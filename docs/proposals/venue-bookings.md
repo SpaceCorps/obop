@@ -16,7 +16,7 @@ One user only: the booker. Performers do not sign in to the MVP.
 
 ## Stories
 
-The user story above, split into stories that can each be checked on their own. The acceptance criteria are the test plan: tried by hand in the back office, then through the CLI, then in the e2e test. Two groups: the **booker** (`venue_bookings.booker`) and the **manager** (`venue_bookings.manager`), who manages the stages and can also be a booker.
+The user story above, split into stories that can each be checked on their own. The acceptance criteria are the test plan: tried through the CLI first (what the server enforces), then by hand in the back office, then in the e2e test. Two groups: the **booker** (`venue_bookings.booker`) and the **manager** (`venue_bookings.manager`), who manages the stages and can also be a booker.
 
 **S1. Manage stages.** As a manager, I want to add the venue's stages and take one out of use, so that bookers only book stages that exist.
 - Given I am a manager, when I add a stage named *Main room*, then it is active and appears in the stage list.
