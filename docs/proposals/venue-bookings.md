@@ -1,6 +1,6 @@
 # Proposal: Venue Bookings
 
-Author: Javier Diaz · Status: draft for review by Mikael · 2026-11-23
+Author: Javier Diaz · Status: approved by Mikael, 2026-11-26 · 2026-11-23
 
 ## Why
 
@@ -58,10 +58,11 @@ The user story above, split into stories that can each be checked on their own. 
 
 ## For a later version
 
-Two questions are not settled for the MVP. The MVP keeps the behaviour of the draft package, and each is to be decided with Mikael before a later version changes it:
+Three questions are not settled for the MVP. The MVP keeps the behaviour of the draft package, and each is to be decided with Mikael before a later version changes it:
 
 1. **Cancelling a confirmed booking.** MVP: allowed (`cancel_confirmed`), because a confirmed gig can still fall through. Later: decide whether only *requested → cancelled* is allowed, or whether cancelling a confirmed booking needs something more (a reason, a manager).
 2. **Marking a booking as played before its day.** MVP: not refused; the question "Mark this booking as played?" is the only check. Later: refuse it before the booking's day, if the expression language can compare `day` with today in an action's check (to be found out then).
+3. **A booking on a day in the past.** MVP: allowed (catching up on a past gig, fixing a date). Later: refuse or warn for a new booking before today, once obop can compare a date with today (`docs/ISSUES.md` K45; `now()` in model rules, D88).
 
 ## What the booker can do (MVP)
 
