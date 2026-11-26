@@ -33,6 +33,7 @@ name = "name"
 description = "Name of the stage, for example Main room"
 class = "none"
 required = true
+min_length = 1
 
 [[model.field]]
 name = "active"
@@ -110,6 +111,7 @@ write_group = "venue_bookings.booker"
   description = "Name of the performer."
   class = "none"
   required = true
+  min_length = 1
 
   [[model.field]]
   name = "performer_email"
