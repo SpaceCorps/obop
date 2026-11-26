@@ -13,7 +13,7 @@ categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 changelog = "0.1.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking."
-home = "venue_bookings_stage"
+home = "venue_bookings_booking"
 
 [[model]]
 name = "venue_bookings_stage"
@@ -50,7 +50,7 @@ write_group = "venue_bookings.booker"
 
   [model.ui]
   title = "{performer_name} on {stage_id} · {day}"
-  list = ["stage_id", "day", "start_minute", "end_minute", "performer_name", "state"]
+  list = ["performer_name", "stage_id", "day", "start_minute", "end_minute", "state"]
   card = ["stage_id", "performer_name", "day", "start_minute", "end_minute"]
   quick_create = ["stage_id", "day", "start_minute", "performer_name"]
   order = "day asc, start_minute asc"
