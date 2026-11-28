@@ -30,6 +30,9 @@ use obop_values::{Bucket, Decimal, Instant, Zone, Zones};
 use serde_json::Value as J;
 use std::cmp::Ordering;
 
+/// What a scan calls for each record: `false` stops it.
+pub(crate) type Visit<'a> = dyn FnMut(&str, &Fields) -> obop_storage::Result<bool> + 'a;
+
 /// Hard maximum of `limit` per call.
 pub const MAX_LIMIT: usize = 5000;
 const MAX_FILTERS: usize = 50;
@@ -93,7 +96,6 @@ pub(crate) struct Sort {
 /// A parsed query taken apart for the pushdown (D76), which lowers the conditions and the order
 /// to SQL and leaves paging to the database.
 #[derive(Debug)]
-#[allow(dead_code, reason = "read by the D76 pushdown")]
 pub(crate) struct QueryParts<'a> {
     pub(crate) conds: &'a [Cond],
     pub(crate) order: &'a [Sort],
@@ -179,7 +181,6 @@ pub(crate) fn stored_key(kind: &FieldKind, v: &J) -> Option<Key> {
 /// always empty. A select's key is the position of its option, so the slot is `SelPos`; an
 /// equality on a select may also compare the option text through `Slot::Str`. The match is
 /// exhaustive, so a new kind has to say what it is.
-#[allow(dead_code, reason = "read by the D76 pushdown and the D78 indexes")]
 pub(crate) fn slot_of(kind: &FieldKind) -> Option<Slot> {
     match kind {
         FieldKind::Text | FieldKind::LongText | FieldKind::Ref(_) => Some(Slot::Str),
@@ -429,7 +430,6 @@ impl Query {
     }
 
     /// The conditions, order, paging and language, for the pushdown (D76).
-    #[allow(dead_code, reason = "read by the D76 pushdown")]
     pub(crate) fn parts(&self) -> QueryParts<'_> {
         QueryParts {
             conds: &self.conds,
@@ -481,6 +481,17 @@ impl Query {
                 visible,
             )
         })
+    }
+
+    /// `run_aggregate` over any source of records, here a scan the database filters (D76).
+    pub(crate) fn run_aggregate_with(
+        &self,
+        scan: &mut dyn FnMut(&mut Visit<'_>) -> obop_storage::Result<()>,
+        visible: &dyn Fn(&Fields) -> bool,
+    ) -> Option<Result<(Vec<Value>, usize), String>> {
+        self.aggregate
+            .as_ref()
+            .map(|a| a.run_with(self, &mut |v| scan(v), visible))
     }
 
     /// Whether the input asked for an aggregate.

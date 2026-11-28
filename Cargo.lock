@@ -1347,6 +1347,7 @@ dependencies = [
  "getrandom 0.4.3",
  "icu_collator",
  "icu_locale",
+ "icu_properties",
  "obop-blob-gdrive",
  "obop-brand",
  "obop-keys",
