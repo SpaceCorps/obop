@@ -26,16 +26,30 @@
 //! by value. That catches a row shown wrongly; a row hidden wrongly is what the differential
 //! test and shadow mode look for.
 //!
+//! Text rules (D76 Decision 5). On PostgreSQL with the switch `on`, text follows the database:
+//! the order, the ranges and `contains` of text and long text fields are those of a collation of
+//! the database, which `OBOP_QUERY_COLLATION` names (`default`, the database's own collation, is
+//! the default). A pushed query has the collation in its SQL (`COLLATE`, `ILIKE`); `Finish` and
+//! `Oracle` ask the database for the order and the matches of the strings they evaluate
+//! (`collate::DbRules`), so every strategy gives the database's answer. Equality and `in` are
+//! byte equality under both rules, since the collation must be deterministic. With
+//! `OBOP_QUERY_COLLATION=obop`, text follows obop's own rules (`collate::TextOrder`, Rust's
+//! `to_lowercase`, byte order for ranges), which memory and SQLite always keep; the pushdown then
+//! uses the `obop_l1_<tag>` collations and ICU's `lower()`, which order and fold as those rules
+//! do. The switch `off` is D49 unchanged, and `shadow` answers with obop's rules and compares the
+//! database's answer with it, so it measures what switching on changes.
+//!
 //! Settings (read once, when the dispatcher is made): `OBOP_QUERY_PUSHDOWN` = `off` (the
-//! default), `on` or `shadow`; `OBOP_QUERY_CANDIDATE_CAP` (20,000; 0 = no cap);
-//! `OBOP_QUERY_SHADOW_PERCENT` (100); `OBOP_QUERY_STRICT` (`1` makes a data exception and a
-//! disagreement of the gate an error).
+//! default), `on` or `shadow`; `OBOP_QUERY_COLLATION` (`default`, a collation name, or `obop`);
+//! `OBOP_QUERY_CANDIDATE_CAP` (20,000; 0 = no cap); `OBOP_QUERY_SHADOW_PERCENT` (100);
+//! `OBOP_QUERY_STRICT` (`1` makes a data exception, a disagreement of the gate and a missing
+//! collation an error).
 
 pub(crate) mod lower;
 pub(crate) mod rule;
 
 use crate::Value;
-use crate::collate::TextOrder;
+use crate::collate::{DbRules, TextOrder};
 use crate::engine::access::Gate;
 use crate::engine::computed::Computer;
 use crate::engine::crud::to_row;
@@ -44,10 +58,12 @@ use crate::engine::unit::Plain;
 use crate::engine::{Actor, Engine};
 use crate::query::Query;
 use obop_registry::ModelDef;
-use obop_storage::spec::{CollTag, CollationProbe, Ident, Pred, QueryCaps, QuerySpec, Total};
+use obop_storage::spec::{
+    CollName, CollTag, CollationProbe, Ident, Pred, QueryCaps, QuerySpec, Total,
+};
 use obop_storage::{Backend, Fields};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, RwLock};
 
 /// The default of `OBOP_QUERY_CANDIDATE_CAP`.
 pub const DEFAULT_CANDIDATE_CAP: u64 = 20_000;
@@ -96,9 +112,41 @@ impl Mode {
     }
 }
 
+/// `OBOP_QUERY_COLLATION`: whose text rules text follows on PostgreSQL with the switch on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TextRules {
+    /// The database's: a collation of the database (`default`, the one it was created with, or
+    /// a named one). The default.
+    Database(CollName),
+    /// obop's own, the rules of memory and SQLite.
+    Obop,
+}
+
+impl TextRules {
+    /// The value of `OBOP_QUERY_COLLATION`: unset or empty is `default`.
+    pub fn parse(v: Option<&str>) -> Result<TextRules, String> {
+        match v.map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(TextRules::Database(CollName::database_default())),
+            Some(v) if v.eq_ignore_ascii_case("obop") => Ok(TextRules::Obop),
+            Some(v) => CollName::new(v).map(TextRules::Database).map_err(|e| {
+                format!("OBOP_QUERY_COLLATION: {v:?} is not default, obop or a collation name: {e}")
+            }),
+        }
+    }
+
+    /// The collation of the database's rules.
+    pub fn collation(&self) -> Option<&CollName> {
+        match self {
+            TextRules::Database(c) => Some(c),
+            TextRules::Obop => None,
+        }
+    }
+}
+
 /// The settings of the pushdown of one dispatcher, and what it learnt about its stores.
 pub struct Settings {
     mode: AtomicU8,
+    text: RwLock<TextRules>,
     cap: AtomicU64,
     shadow_percent: AtomicU8,
     strict: AtomicBool,
@@ -117,6 +165,7 @@ impl Settings {
     pub fn new() -> Settings {
         Settings {
             mode: AtomicU8::new(Mode::Off.code()),
+            text: RwLock::new(TextRules::Database(CollName::database_default())),
             cap: AtomicU64::new(DEFAULT_CANDIDATE_CAP),
             shadow_percent: AtomicU8::new(100),
             strict: AtomicBool::new(false),
@@ -132,6 +181,15 @@ impl Settings {
         match Mode::parse(env("OBOP_QUERY_PUSHDOWN").as_deref()) {
             Ok(m) => s.set_mode(m),
             Err(e) => eprintln!("{e}; the query pushdown stays off"),
+        }
+        match TextRules::parse(env("OBOP_QUERY_COLLATION").as_deref()) {
+            Ok(t) => s.set_text_rules(t),
+            Err(e) => {
+                // A name that cannot be a collation: the pushdown stays off rather than follow
+                // rules the operator did not name.
+                eprintln!("{e}; the query pushdown stays off");
+                s.set_mode(Mode::Off);
+            }
         }
         if let Some(v) = env("OBOP_QUERY_CANDIDATE_CAP").filter(|v| !v.trim().is_empty()) {
             match v.trim().parse::<u64>() {
@@ -159,6 +217,12 @@ impl Settings {
     pub fn set_mode(&self, m: Mode) {
         self.mode.store(m.code(), Relaxed);
     }
+    pub fn text_rules(&self) -> TextRules {
+        self.text.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    pub fn set_text_rules(&self, t: TextRules) {
+        *self.text.write().unwrap_or_else(|e| e.into_inner()) = t;
+    }
     /// The candidate cap; `None` is no cap.
     pub fn candidate_cap(&self) -> Option<u64> {
         Some(self.cap.load(Relaxed)).filter(|n| *n > 0)
@@ -185,10 +249,14 @@ impl Settings {
     }
 
     /// What `backend` answers. The store remembers it; the first call checks it (the collations
-    /// and their probe). Until a check succeeds, `contains` and text order are not pushed.
+    /// and their probe, and the collation of the database's text rules). Until a check
+    /// succeeds, `contains` and text order are not pushed.
     pub(crate) fn caps(&self, backend: &dyn Backend) -> QueryCaps {
         let caps = backend.query_caps();
-        if !caps.pushdown || caps.checked {
+        let rules = self.text_rules();
+        let want = rules.collation();
+        let asked = want.is_none_or(|w| caps.database.as_ref().is_some_and(|(c, _)| c == w));
+        if !caps.pushdown || (caps.checked && asked) {
             return caps;
         }
         let now = std::time::SystemTime::now()
@@ -198,7 +266,11 @@ impl Settings {
         if failed != 0 && now < failed + 60 {
             return caps;
         }
-        match backend.ensure_query_support(probe()) {
+        let probe = CollationProbe {
+            expected: probe().expected.clone(),
+            database: want.cloned(),
+        };
+        match backend.ensure_query_support(&probe) {
             Ok(c) => c,
             Err(e) => {
                 self.check_failed_at.store(now.max(1), Relaxed);
@@ -233,6 +305,7 @@ pub(crate) fn probe() -> &'static CollationProbe {
             .iter()
             .map(|t| (*t, expected_order(*t, PROBE)))
             .collect(),
+        database: None,
     })
 }
 
@@ -263,6 +336,7 @@ static ORACLE: AtomicU64 = AtomicU64::new(0);
 static RULE_NOT_COMPILED: AtomicU64 = AtomicU64::new(0);
 static NOT_ANSWERED: AtomicU64 = AtomicU64::new(0);
 static GATE_REFUSED: AtomicU64 = AtomicU64::new(0);
+static COLLATION_MISSING: AtomicU64 = AtomicU64::new(0);
 static SHADOW_SAME: AtomicU64 = AtomicU64::new(0);
 static SHADOW_DIFFERENT: AtomicU64 = AtomicU64::new(0);
 static SHADOW_FAILED: AtomicU64 = AtomicU64::new(0);
@@ -281,6 +355,9 @@ pub struct Metrics {
     /// Calls where the gate refused a row the database returned (a compiled rule that disagrees
     /// with the gate: always worth a look).
     pub gate_refused: u64,
+    /// Calls answered with obop's own text rules because the collation of
+    /// `OBOP_QUERY_COLLATION` is missing or not deterministic (always worth a look).
+    pub collation_missing: u64,
     /// Shadow comparisons: equal, different, or the pushed side failed.
     pub shadow_same: u64,
     pub shadow_different: u64,
@@ -297,6 +374,7 @@ pub fn metrics() -> Metrics {
         rule_not_compiled: RULE_NOT_COMPILED.load(Relaxed),
         not_answered: NOT_ANSWERED.load(Relaxed),
         gate_refused: GATE_REFUSED.load(Relaxed),
+        collation_missing: COLLATION_MISSING.load(Relaxed),
         shadow_same: SHADOW_SAME.load(Relaxed),
         shadow_different: SHADOW_DIFFERENT.load(Relaxed),
         shadow_failed: SHADOW_FAILED.load(Relaxed),
@@ -326,6 +404,61 @@ fn took(s: Strategy) {
 struct Plan {
     spec: QuerySpec,
     strategy: Strategy,
+    /// The collation of the database's text rules, which the memory side of `Finish` follows
+    /// too; `None` under obop's own rules.
+    coll: Option<CollName>,
+    /// By condition index: in the spec, so the database checked it exactly.
+    pushed: Vec<bool>,
+}
+
+impl Plan {
+    /// The text rules of the memory side of the call.
+    fn rules<'a>(&self, backend: &'a dyn Backend) -> Option<DbRules<'a>> {
+        self.coll.clone().map(|coll| DbRules {
+            backend,
+            coll,
+            skip: self.pushed.clone(),
+        })
+    }
+}
+
+/// The collation the call's text follows: `Ok(None)` under obop's own rules. A collation that
+/// the store does not have (or that is not deterministic) sends the call to the oracle with
+/// obop's own rules, counted and logged; strict, it is an error.
+fn collation_of(eng: &Engine, caps: &QueryCaps) -> Result<Result<Option<CollName>, ()>, String> {
+    match eng.pushdown.text_rules() {
+        TextRules::Obop => Ok(Ok(None)),
+        TextRules::Database(c) if caps.follows(&c) => Ok(Ok(Some(c))),
+        TextRules::Database(c) => {
+            COLLATION_MISSING.fetch_add(1, Relaxed);
+            if eng.pushdown.strict() {
+                return Err(format!(
+                    "query pushdown: the collation {} of OBOP_QUERY_COLLATION is missing or not \
+                     deterministic in this database",
+                    c.sql()
+                ));
+            }
+            Ok(Err(()))
+        }
+    }
+}
+
+/// The text rules of an answer from memory while the switch is on, on a store whose database
+/// has the collation of `OBOP_QUERY_COLLATION`: the database's, with nothing pushed. `None`
+/// (obop's own rules) everywhere else: the switch off or in shadow, memory and SQLite, or the
+/// rules `obop`.
+pub(crate) fn oracle_rules(eng: &Engine) -> Option<DbRules<'_>> {
+    if eng.pushdown.mode() != Mode::On {
+        return None;
+    }
+    let backend = eng.backend();
+    let caps = eng.pushdown.caps(backend);
+    let coll = eng.pushdown.text_rules().collation()?.clone();
+    (caps.pushdown && caps.follows(&coll)).then_some(DbRules {
+        backend,
+        coll,
+        skip: Vec::new(),
+    })
 }
 
 fn plan(
@@ -334,6 +467,7 @@ fn plan(
     q: &Query,
     actor: &Actor,
     caps: &QueryCaps,
+    coll: Option<CollName>,
     aggregate: bool,
 ) -> Result<Plan, &'static str> {
     let model = Ident::new(def.name).map_err(|_| "the model name is not an identifier")?;
@@ -343,7 +477,7 @@ fn plan(
     })?;
     let computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let parts = q.parts();
-    let lowered = lower::lower(&parts, caps, &computed);
+    let lowered = lower::lower(&parts, caps, &computed, coll.as_ref());
     let mut spec = QuerySpec::new(model);
     spec.filter = Pred::and(vec![rule, lowered.filter]);
     spec.strict = eng.pushdown.strict();
@@ -356,6 +490,8 @@ fn plan(
             Ok(Plan {
                 spec,
                 strategy: Strategy::Push,
+                coll,
+                pushed: lowered.pushed,
             })
         }
         _ => {
@@ -364,9 +500,23 @@ fn plan(
             Ok(Plan {
                 spec,
                 strategy: Strategy::Finish,
+                coll,
+                pushed: lowered.pushed,
             })
         }
     }
+}
+
+/// A test may send every call of its thread to the oracle while the switch is on, to compare
+/// the database's text rules in SQL with the same rules in memory.
+#[cfg(test)]
+fn forced_oracle() -> bool {
+    force::ORACLE.with(|c| c.get())
+}
+
+#[cfg(not(test))]
+fn forced_oracle() -> bool {
+    false
 }
 
 fn too_many(def: &ModelDef, cap: Option<u64>) -> String {
@@ -406,11 +556,15 @@ pub(crate) fn pushed_list(
 ) -> Result<Option<(Vec<Value>, usize)>, String> {
     let backend = eng.backend();
     let caps = eng.pushdown.caps(backend);
-    if !caps.pushdown {
+    if !caps.pushdown || forced_oracle() {
         took(Strategy::Oracle);
         return Ok(None);
     }
-    let Ok(plan) = plan(eng, def, q, actor, &caps, false) else {
+    let Ok(coll) = collation_of(eng, &caps)? else {
+        took(Strategy::Oracle);
+        return Ok(None);
+    };
+    let Ok(plan) = plan(eng, def, q, actor, &caps, coll, false) else {
         took(Strategy::Oracle);
         return Ok(None);
     };
@@ -441,14 +595,15 @@ pub(crate) fn pushed_list(
             (rows, total)
         }
         _ => {
-            // The rest is the oracle's own path over the candidates.
+            // The rest is the oracle's own path over the candidates, under the call's text rules.
+            let db = plan.rules(backend);
             let needs_early =
                 has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
             if needs_early {
                 Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
-                q.apply(rows)
+                q.apply_rules(rows, db.as_ref())?
             } else {
-                let (mut page, total) = q.apply(rows);
+                let (mut page, total) = q.apply_rules(rows, db.as_ref())?;
                 if has_computed {
                     Computer::new(&reads, &look, page.len() > 16).fill_all(def, &mut page);
                 }
@@ -473,14 +628,19 @@ pub(crate) fn aggregate(
 ) -> Result<Option<(Vec<Value>, usize)>, String> {
     let backend = eng.backend();
     let caps = eng.pushdown.caps(backend);
-    if !caps.pushdown {
+    if !caps.pushdown || forced_oracle() {
         took(Strategy::Oracle);
         return Ok(None);
     }
-    let Ok(plan) = plan(eng, def, q, actor, &caps, true) else {
+    let Ok(coll) = collation_of(eng, &caps)? else {
         took(Strategy::Oracle);
         return Ok(None);
     };
+    let Ok(plan) = plan(eng, def, q, actor, &caps, coll, true) else {
+        took(Strategy::Oracle);
+        return Ok(None);
+    };
+    let db = plan.rules(backend);
     let reads = Plain(backend);
     let look = lookup_fn(eng);
     let gate = Gate::new(&reads, &look, actor);
@@ -507,7 +667,7 @@ pub(crate) fn aggregate(
             return Ok(None);
         }
         Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
-        q.run_aggregate_rows(&rows, &|_| true)
+        q.run_aggregate_rows(&rows, &|_| true, db.as_ref())
     } else {
         let refused = std::cell::Cell::new(false);
         let restricts = gate.restricts(def);
@@ -525,6 +685,7 @@ pub(crate) fn aggregate(
                 Ok(())
             },
             &visible,
+            db.as_ref(),
         );
         if !answered {
             NOT_ANSWERED.fetch_add(1, Relaxed);
@@ -665,6 +826,14 @@ pub(crate) mod trace {
     }
 }
 
+/// The switch of [`forced_oracle`], per thread.
+#[cfg(test)]
+pub(crate) mod force {
+    thread_local! {
+        pub(crate) static ORACLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod mutants {
     pub(crate) use super::Cmd;
@@ -707,10 +876,29 @@ mod tests {
         }
         let s = Settings::new();
         assert_eq!(s.mode(), Mode::Off);
+        assert_eq!(
+            s.text_rules(),
+            TextRules::Database(CollName::database_default())
+        );
         assert_eq!(s.candidate_cap(), Some(DEFAULT_CANDIDATE_CAP));
         s.set_candidate_cap(0);
         assert_eq!(s.candidate_cap(), None);
         assert!(!s.strict());
+    }
+
+    #[test]
+    fn the_text_rules_are_the_database_default_unless_named() {
+        let db = |n: &str| Ok(TextRules::Database(CollName::new(n).unwrap()));
+        assert_eq!(TextRules::parse(None), db("default"));
+        assert_eq!(TextRules::parse(Some(" ")), db("default"));
+        assert_eq!(TextRules::parse(Some("default")), db("default"));
+        assert_eq!(TextRules::parse(Some("en_US.utf8")), db("en_US.utf8"));
+        assert_eq!(TextRules::parse(Some(" und-x-icu ")), db("und-x-icu"));
+        assert_eq!(TextRules::parse(Some("OBOP")), Ok(TextRules::Obop));
+        for bad in ["a b", "x\"y", "é", "a;b"] {
+            assert!(TextRules::parse(Some(bad)).is_err(), "{bad}");
+        }
+        assert_eq!(TextRules::Obop.collation(), None);
     }
 
     #[test]

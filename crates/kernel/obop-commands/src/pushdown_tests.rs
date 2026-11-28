@@ -24,11 +24,13 @@
 use crate::keyexpr_parity::{
     Rng, gen_date, gen_decimal, gen_instant, gen_members, gen_number, gen_other,
 };
-use crate::pushdown::{self, Mode, Strategy, mutants::Cmd};
+use crate::pushdown::{self, Mode, Strategy, TextRules, mutants::Cmd};
 use crate::{ADMIN_GROUP, Dispatcher, Principal, Store, Surface, Value, Vault};
 use obop_registry::{Access, FieldDef as F, FieldKind, ModelDef, Module, intern};
+use obop_storage::CollationProbe;
 use obop_storage::Op;
 use obop_storage::pg_sql::Mutant;
+use obop_storage::spec::CollName;
 use obop_types::DataClass;
 use serde_json::Value as J;
 use std::collections::BTreeMap;
@@ -471,6 +473,9 @@ fn new_rig(
     d.register_crud(&m, &store);
     d.query_pushdown().set_strict(true);
     d.query_pushdown().set_mode(Mode::Off);
+    // obop's own text rules, so that the oracle with the switch off is the reference; the tests
+    // of the database's rules at the end of this file set them.
+    d.query_pushdown().set_text_rules(TextRules::Obop);
     d.query_pushdown()
         .set_candidate_cap(pushdown::DEFAULT_CANDIDATE_CAP);
     let ids = seed_data(&store, &p, seed, sizes);
@@ -935,13 +940,35 @@ fn pushdown_mutants_are_caught() {
     let who = principals();
     let mut missed = Vec::new();
     let mut report = Vec::new();
+    // The mistakes of the database's text rules are looked for under those rules, in a
+    // collation whose order is not byte order: the reference is then the same rules in memory.
+    let colls = database_collations(&rig);
+    let coll = colls
+        .iter()
+        .find(|c| c.as_str() == "und-x-icu")
+        .or_else(|| colls.iter().find(|c| c.as_str() != "C"))
+        .cloned();
     for m in &all {
+        let database = matches!(m, Mistake::Sql(x) if Mutant::DATABASE_RULES.contains(x));
+        if database {
+            let Some(c) = &coll else {
+                missed.push(format!("{m:?} (no collation other than C)"));
+                continue;
+            };
+            rig.d
+                .query_pushdown()
+                .set_text_rules(TextRules::Database(c.clone()));
+        }
         let mut r = Rng(seed);
         let mut caught = None;
         for k in 0..2000 {
             let q = gen_query(&mut r, &rig.ids);
             let p = &who[k % who.len()].1;
-            let (want, _) = call(&rig, p, &q, Mode::Off);
+            let (want, _) = if database {
+                call_db(&rig, p, &q, true)
+            } else {
+                call(&rig, p, &q, Mode::Off)
+            };
             set_mistake(Some(*m));
             let (got, _) = call(&rig, p, &q, Mode::On);
             set_mistake(None);
@@ -950,6 +977,7 @@ fn pushdown_mutants_are_caught() {
                 break;
             }
         }
+        rig.d.query_pushdown().set_text_rules(TextRules::Obop);
         match caught {
             Some(k) => report.push(format!("{m:?} after {} queries", k + 1)),
             None => missed.push(format!("{m:?}")),
@@ -1236,4 +1264,248 @@ fn kill_switch_off_uses_the_oracle() {
     assert_eq!(s, Some(Strategy::Push));
     assert_eq!(want, got);
     let _ = &rig.store;
+}
+
+// ---- the database's text rules (D76 Decision 5) ------------------------------------------------
+
+/// The collations of the database's text rules that the test server has: `default` (the
+/// database's own), `C`, ICU's root and libc `en_US.utf8`, where they exist and are
+/// deterministic.
+fn database_collations(rig: &Rig) -> Vec<CollName> {
+    ["default", "C", "und-x-icu", "en_US.utf8"]
+        .iter()
+        .filter_map(|n| {
+            let c = CollName::new(n).unwrap();
+            let probe = CollationProbe {
+                expected: pushdown::probe().expected.clone(),
+                database: Some(c.clone()),
+            };
+            let caps = rig.store.backend.ensure_query_support(&probe).ok()?;
+            caps.follows(&c).then_some(c)
+        })
+        .collect()
+}
+
+/// A call with the switch on under the rules the rig has set: through the database (`Push`,
+/// `Finish`), or, `forced`, through the oracle, which follows the same rules in memory by asking
+/// the database for the order and the matches of its strings.
+fn call_db(rig: &Rig, who: &Principal, q: &Q, forced: bool) -> (Answer, Option<Strategy>) {
+    pushdown::force::ORACLE.with(|c| c.set(forced));
+    let out = call(rig, who, q, Mode::On);
+    pushdown::force::ORACLE.with(|c| c.set(false));
+    out
+}
+
+fn differs_db(rig: &Rig, who: &Principal, q: &Q) -> Option<(Answer, Answer)> {
+    let (want, _) = call_db(rig, who, q, true);
+    let (got, _) = call_db(rig, who, q, false);
+    (want != got).then_some((want, got))
+}
+
+/// `per` generated queries for every principal under the collation `coll`: the database's rules
+/// in SQL against the same rules in memory.
+fn database_differential(rig: &Rig, coll: &CollName, seed: u64, per: usize) -> Tally {
+    rig.d
+        .query_pushdown()
+        .set_text_rules(TextRules::Database(coll.clone()));
+    let mut t = Tally::default();
+    for (pi, (kind, who)) in principals().iter().enumerate() {
+        let mut r = Rng(seed ^ ((pi as u64 + 1) * 0x9E37_79B9));
+        for qi in 0..per {
+            let q = gen_query(&mut r, &rig.ids);
+            let (want, ws) = call_db(rig, who, &q, true);
+            let (got, strategy) = call_db(rig, who, &q, false);
+            t.queries += 1;
+            match strategy {
+                Some(Strategy::Push) => t.push += 1,
+                Some(Strategy::Finish) => t.finish += 1,
+                _ => t.oracle += 1,
+            }
+            assert!(
+                ws.is_none() || ws == Some(Strategy::Oracle),
+                "the forced call took {ws:?}"
+            );
+            match &want {
+                Err(_) => t.errors += 1,
+                Ok(Value::List(l)) => t.rows += l.len(),
+                Ok(_) => {}
+            }
+            if want != got && t.failures.len() < 5 {
+                let mut small = q.clone();
+                'shrink: loop {
+                    for c in smaller(&small) {
+                        if differs_db(rig, who, &c).is_some() {
+                            small = c;
+                            continue 'shrink;
+                        }
+                    }
+                    break;
+                }
+                let (w2, g2) = differs_db(rig, who, &small).unwrap_or((want.clone(), got.clone()));
+                t.failures.push(format!(
+                    "collation {coll}, seed {seed}, principal {kind}, query {qi}: {}.{} {:?}\n  shrunk to {}.{} {:?}\n  in memory: {}\n  in SQL:    {}",
+                    q.model,
+                    q.cmd,
+                    q.input,
+                    small.model,
+                    small.cmd,
+                    small.input,
+                    short(&w2),
+                    short(&g2)
+                ));
+            }
+        }
+    }
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+    t
+}
+
+#[test]
+fn database_rules_differential() {
+    // Under the database's text rules every strategy gives the database's answer: a pushed
+    // query (the collation in SQL) and the oracle in memory (which asks the database for the
+    // order and the matches of its strings) agree on rows, order, totals, groups and errors, for
+    // every collation the server has. `default` is the database's own, the default of
+    // `OBOP_QUERY_COLLATION`.
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0010);
+    let Some(rig) = pg_rig(seed) else { return };
+    let per = env_num("OBOP_PUSHDOWN_DB_PER_PRINCIPAL", 250) as usize;
+    let colls = database_collations(&rig);
+    assert!(
+        colls.iter().any(|c| c.as_str() == "default") && colls.iter().any(|c| c.as_str() == "C"),
+        "{colls:?}"
+    );
+    let mut failures = Vec::new();
+    for coll in &colls {
+        let started = std::time::Instant::now();
+        let t = database_differential(&rig, coll, seed, per);
+        eprintln!(
+            "database_rules_differential: collation {coll}, seed {seed}, {} queries ({per} per principal) in {:.1} s: push {}, finish {}, oracle {}; {} errors (equal on both paths), {} rows compared; {} differences",
+            t.queries,
+            started.elapsed().as_secs_f64(),
+            t.push,
+            t.finish,
+            t.oracle,
+            t.errors,
+            t.rows,
+            t.failures.len()
+        );
+        assert!(t.rows > 0 && t.push > t.queries / 2, "{coll}: {t:?}");
+        failures.extend(t.failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn the_database_rules_are_not_obop_rules() {
+    // The two rules differ where the collations differ: obop's own order is ICU at primary
+    // strength with numeric digit runs, ties broken by bytes ("Item 1" < "item 2" < "item 10");
+    // under "C" it is byte order ("Item 1" < "item 10" < "item 2"). Shadow mode answers with
+    // obop's rules and counts the database's answer as different: it measures the change, it
+    // does not decide the answer.
+    let Some(rig) = pg_rig(0x0D76_0011) else {
+        return;
+    };
+    let admin = &principals()[0].1;
+    let words = [
+        "item 10", "item 2", "Item 1", "apple", "Apple", "_x", "Zebra",
+    ];
+    let ops: Vec<Op> = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| Op::Insert {
+            model: format!("{}_c5", rig.p),
+            id: format!("zz{i}"),
+            fields: [("label".to_string(), J::String((*w).to_string()))]
+                .into_iter()
+                .collect(),
+        })
+        .collect();
+    rig.store.backend.apply(&ops).unwrap();
+    let mut input = BTreeMap::new();
+    input.insert(
+        "filter".into(),
+        Value::List(vec![obj(vec![
+            ("field", t("id")),
+            ("op", t("in")),
+            (
+                "value",
+                Value::List((0..words.len()).map(|i| t(&format!("zz{i}"))).collect()),
+            ),
+        ])]),
+    );
+    input.insert(
+        "order".into(),
+        Value::List(vec![obj(vec![("field", t("label")), ("dir", t("asc"))])]),
+    );
+    let q = Q {
+        model: "c5",
+        cmd: "list",
+        input,
+        supported: true,
+    };
+    let labels = |a: &Answer| -> Vec<String> {
+        match a {
+            Ok(Value::List(rows)) => rows
+                .iter()
+                .map(|r| match r {
+                    Value::Map(m) => match m.get("label") {
+                        Some(Value::Text(s)) => s.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                })
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let (own, _) = call(&rig, admin, &q, Mode::Off);
+    assert_eq!(
+        labels(&own),
+        [
+            "_x", "Apple", "apple", "Item 1", "item 2", "item 10", "Zebra"
+        ]
+    );
+    rig.d
+        .query_pushdown()
+        .set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
+    let (bytes, s) = call_db(&rig, admin, &q, false);
+    assert_eq!(s, Some(Strategy::Push));
+    assert_eq!(
+        labels(&bytes),
+        [
+            "Apple", "Item 1", "Zebra", "_x", "apple", "item 10", "item 2"
+        ]
+    );
+    let (in_memory, s) = call_db(&rig, admin, &q, true);
+    assert_eq!(s, Some(Strategy::Oracle));
+    assert_eq!(
+        in_memory, bytes,
+        "the oracle follows the database's rules too"
+    );
+    let before = pushdown::metrics();
+    let (shadowed, _) = call(&rig, admin, &q, Mode::Shadow);
+    assert_eq!(shadowed, own, "shadow mode answers with obop's rules");
+    let after = pushdown::metrics();
+    assert!(
+        after.shadow_different > before.shadow_different,
+        "{before:?} {after:?}"
+    );
+    // A collation the database does not have: obop's own rules, counted; strict, an error.
+    rig.d.query_pushdown().set_text_rules(TextRules::Database(
+        CollName::new("no_such_collation_x7").unwrap(),
+    ));
+    rig.d.query_pushdown().set_strict(false);
+    let before = pushdown::metrics();
+    let (fallback, s) = call_db(&rig, admin, &q, false);
+    assert_eq!(s, Some(Strategy::Oracle));
+    assert_eq!(fallback, own);
+    assert!(pushdown::metrics().collation_missing > before.collation_missing);
+    rig.d.query_pushdown().set_strict(true);
+    let (strict, _) = call_db(&rig, admin, &q, false);
+    assert!(
+        matches!(&strict, Err(e) if e.contains("no_such_collation_x7")),
+        "{strict:?}"
+    );
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
 }

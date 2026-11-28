@@ -21,9 +21,10 @@
 
 use crate::Value;
 use crate::aggregate::Aggregate;
-use crate::collate::{self, TextOrder};
+use crate::collate::{self, DbRules, DbText, TextOrder};
 use obop_registry::{FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
+use obop_storage::TextAsk;
 use obop_storage::keyexpr::Slot;
 use obop_values::datetime::{bucket_label, days_from_civil, parse_date, weekday};
 use obop_values::{Bucket, Decimal, Instant, Zone, Zones};
@@ -68,7 +69,12 @@ pub(crate) struct Bucketed {
 pub(crate) enum Op {
     Eq(Key),
     Ne(Key),
-    Contains(String),
+    /// The needle as the caller wrote it (the database's text rules fold it themselves) and
+    /// lower-cased with Rust's `to_lowercase` (obop's own rules).
+    Contains {
+        raw: String,
+        lower: String,
+    },
     In(Vec<Key>),
     Gt(Key),
     Gte(Key),
@@ -466,6 +472,7 @@ impl Query {
         &self,
         rows: &[(String, Fields)],
         visible: &dyn Fn(&Fields) -> bool,
+        db: Option<&DbRules<'_>>,
     ) -> Option<Result<(Vec<Value>, usize), String>> {
         self.aggregate.as_ref().map(|a| {
             a.run_with(
@@ -479,19 +486,22 @@ impl Query {
                     Ok(())
                 },
                 visible,
+                db,
             )
         })
     }
 
-    /// `run_aggregate` over any source of records, here a scan the database filters (D76).
+    /// `run_aggregate` over any source of records, here a scan the database filters (D76), with
+    /// the database's text rules when `db` is given.
     pub(crate) fn run_aggregate_with(
         &self,
         scan: &mut dyn FnMut(&mut Visit<'_>) -> obop_storage::Result<()>,
         visible: &dyn Fn(&Fields) -> bool,
+        db: Option<&DbRules<'_>>,
     ) -> Option<Result<(Vec<Value>, usize), String>> {
         self.aggregate
             .as_ref()
-            .map(|a| a.run_with(self, &mut |v| scan(v), visible))
+            .map(|a| a.run_with(self, &mut |v| scan(v), visible, db))
     }
 
     /// Whether the input asked for an aggregate.
@@ -517,29 +527,34 @@ impl Query {
             // Text sorts with the collation of `lang` (see `collate`); ties end at the record id,
             // so the order does not depend on how the backend returned the records.
             let text = TextOrder::new(self.lang.as_ref());
-            rows.sort_by(|(ia, a), (ib, b)| {
-                for s in &self.order {
-                    let (ka, kb) = (
-                        sort_key(&s.field, &s.kind, ia, a),
-                        sort_key(&s.field, &s.kind, ib, b),
-                    );
-                    // Empty values sort last in both directions.
-                    let ord = match (ka, kb) {
-                        (None, None) => Ordering::Equal,
-                        (None, Some(_)) => return Ordering::Greater,
-                        (Some(_), None) => return Ordering::Less,
-                        (Some(x), Some(y)) => {
-                            let o = cmp_sort(&text, &s.kind, &s.field, &x, &y);
-                            if s.desc { o.reverse() } else { o }
-                        }
-                    };
-                    if ord != Ordering::Equal {
-                        return ord;
-                    }
-                }
-                ia.cmp(ib)
-            });
+            self.sort(&mut rows, &|x, y| text.compare(x, y));
         }
+        self.page(rows)
+    }
+
+    /// [`Query::apply`] under the database's text rules when `db` is given (D76 Decision 5):
+    /// the conditions the database checked are not evaluated again, and text ranges, `contains`
+    /// and text order take the database's answers, which are asked for in one read.
+    pub(crate) fn apply_rules(
+        &self,
+        rows: Vec<(String, Fields)>,
+        db: Option<&DbRules<'_>>,
+    ) -> Result<(Vec<(String, Fields)>, usize), String> {
+        let Some(db) = db else {
+            return Ok(self.apply(rows));
+        };
+        let text = self.db_text(&rows, db, true)?;
+        let mut rows: Vec<_> = rows
+            .into_iter()
+            .filter(|(id, f)| self.matches_with(id, f, Some(&text), &|i| db.skips(i)))
+            .collect();
+        if !self.order.is_empty() {
+            self.sort(&mut rows, &|x, y| text.compare(x, y));
+        }
+        Ok(self.page(rows))
+    }
+
+    fn page(&self, rows: Vec<(String, Fields)>) -> (Vec<(String, Fields)>, usize) {
         let total = rows.len();
         let page = rows
             .into_iter()
@@ -549,8 +564,122 @@ impl Query {
         (page, total)
     }
 
+    /// Sort by the order keys; `text` orders two texts of a text or long text field.
+    fn sort(&self, rows: &mut [(String, Fields)], text: &dyn Fn(&str, &str) -> Ordering) {
+        rows.sort_by(|(ia, a), (ib, b)| {
+            for s in &self.order {
+                let (ka, kb) = (
+                    sort_key(&s.field, &s.kind, ia, a),
+                    sort_key(&s.field, &s.kind, ib, b),
+                );
+                // Empty values sort last in both directions.
+                let ord = match (ka, kb) {
+                    (None, None) => Ordering::Equal,
+                    (None, Some(_)) => return Ordering::Greater,
+                    (Some(_), None) => return Ordering::Less,
+                    (Some(x), Some(y)) => {
+                        let o = cmp_sort(text, &s.kind, &s.field, &x, &y);
+                        if s.desc { o.reverse() } else { o }
+                    }
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            ia.cmp(ib)
+        });
+    }
+
+    /// The text questions of an evaluation of `rows` under the database's text rules, asked
+    /// and answered: every value and bound of a text range, the values of each `contains`, and,
+    /// with `order`, every value of a text order key. Conditions `db` skips ask nothing.
+    pub(crate) fn db_text(
+        &self,
+        rows: &[(String, Fields)],
+        db: &DbRules<'_>,
+        order: bool,
+    ) -> Result<DbText, String> {
+        let mut rank: std::collections::BTreeSet<String> = Default::default();
+        let mut contains: Vec<(String, Vec<String>)> = Vec::new();
+        let mut conds = Vec::new();
+        let value = |c: &Cond, id: &str, f: &Fields| match sort_key(&c.field, &c.kind, id, f) {
+            Some(Key::Str(s)) => Some(s),
+            _ => None,
+        };
+        for (i, c) in self.conds.iter().enumerate() {
+            if db.skips(i) || !text_ruled(&c.field, &c.kind) || c.bucket.is_some() {
+                continue;
+            }
+            match &c.op {
+                Op::Gt(Key::Str(b))
+                | Op::Gte(Key::Str(b))
+                | Op::Lt(Key::Str(b))
+                | Op::Lte(Key::Str(b)) => {
+                    rank.insert(b.clone());
+                    rank.extend(rows.iter().filter_map(|(id, f)| value(c, id, f)));
+                }
+                Op::Contains { raw, .. } => {
+                    let hay: std::collections::BTreeSet<String> =
+                        rows.iter().filter_map(|(id, f)| value(c, id, f)).collect();
+                    contains.push((raw.clone(), hay.into_iter().collect()));
+                    conds.push(i);
+                }
+                _ => {}
+            }
+        }
+        if order {
+            for s in &self.order {
+                if text_ruled(&s.field, &s.kind) {
+                    rank.extend(rows.iter().filter_map(|(id, f)| {
+                        match sort_key(&s.field, &s.kind, id, f) {
+                            Some(Key::Str(v)) => Some(v),
+                            _ => None,
+                        }
+                    }));
+                }
+            }
+        }
+        let ask = TextAsk {
+            coll: None,
+            rank: rank.into_iter().collect(),
+            contains,
+        };
+        let answer = db.ask(ask.clone())?;
+        DbText::new(ask, &conds, answer)
+    }
+
+    /// Does the evaluation of `rows` under the database's text rules need answers for its
+    /// conditions (a text range or `contains` the database did not check)?
+    pub(crate) fn needs_text_answers(&self, db: &DbRules<'_>) -> bool {
+        self.conds.iter().enumerate().any(|(i, c)| {
+            !db.skips(i)
+                && c.bucket.is_none()
+                && text_ruled(&c.field, &c.kind)
+                && matches!(
+                    c.op,
+                    Op::Gt(_) | Op::Gte(_) | Op::Lt(_) | Op::Lte(_) | Op::Contains { .. }
+                )
+        })
+    }
+
     pub(crate) fn matches(&self, id: &str, f: &Fields) -> bool {
-        self.conds.iter().all(|c| {
+        self.matches_with(id, f, None, &|_| false)
+    }
+
+    /// Does the record meet the conditions that `skip` does not name? With `db`, text ranges and
+    /// `contains` follow the database's answers; equality and `in` are byte equality under both
+    /// rules (the collations of the database's rules are deterministic).
+    pub(crate) fn matches_with(
+        &self,
+        id: &str,
+        f: &Fields,
+        db: Option<&DbText>,
+        skip: &dyn Fn(usize) -> bool,
+    ) -> bool {
+        self.conds.iter().enumerate().all(|(i, c)| {
+            if skip(i) {
+                return true;
+            }
             let key = if c.field == "id" {
                 Some(Key::Str(id.to_string()))
             } else if let Some(b) = &c.bucket {
@@ -558,21 +687,35 @@ impl Query {
             } else {
                 f.get(&c.field).and_then(|v| stored_key(&c.kind, v))
             };
+            let ruled = db.filter(|_| c.bucket.is_none() && text_ruled(&c.field, &c.kind));
+            let cmp = |k: &Key, x: &Key| match (ruled, k, x) {
+                (Some(t), Key::Str(a), Key::Str(b)) => t.compare(a, b),
+                _ => k.cmp(x),
+            };
             match (&c.op, key) {
                 (Op::IsNull(want), k) => k.is_none() == *want,
                 (Op::Ne(x), k) => k.as_ref() != Some(x),
                 (_, None) => false,
                 (Op::Eq(x), Some(k)) => k == *x,
                 (Op::In(xs), Some(k)) => xs.contains(&k),
-                (Op::Gt(x), Some(k)) => k > *x,
-                (Op::Gte(x), Some(k)) => k >= *x,
-                (Op::Lt(x), Some(k)) => k < *x,
-                (Op::Lte(x), Some(k)) => k <= *x,
-                (Op::Contains(n), Some(Key::Str(s))) => s.to_lowercase().contains(n),
-                (Op::Contains(_), Some(_)) => false,
+                (Op::Gt(x), Some(k)) => cmp(&k, x) == Ordering::Greater,
+                (Op::Gte(x), Some(k)) => cmp(&k, x) != Ordering::Less,
+                (Op::Lt(x), Some(k)) => cmp(&k, x) == Ordering::Less,
+                (Op::Lte(x), Some(k)) => cmp(&k, x) != Ordering::Greater,
+                (Op::Contains { lower, .. }, Some(Key::Str(s))) => match ruled {
+                    Some(t) => t.contains(i, &s),
+                    None => s.to_lowercase().contains(lower.as_str()),
+                },
+                (Op::Contains { .. }, Some(_)) => false,
             }
         })
     }
+}
+
+/// Text and long text follow the text rules; the id, refs and every other kind compare by their
+/// typed key (byte order for the id and refs, which is also the order of PostgreSQL's `uuid`).
+pub(crate) fn text_ruled(field: &str, kind: &FieldKind) -> bool {
+    field != "id" && matches!(kind, FieldKind::Text | FieldKind::LongText)
 }
 
 fn sort_key(field: &str, kind: &FieldKind, id: &str, f: &Fields) -> Option<Key> {
@@ -583,13 +726,15 @@ fn sort_key(field: &str, kind: &FieldKind, id: &str, f: &Fields) -> Option<Key> 
 }
 
 /// Text and long text sort by collation; ids, refs and everything else by their typed key.
-fn cmp_sort(text: &TextOrder, kind: &FieldKind, field: &str, a: &Key, b: &Key) -> Ordering {
+fn cmp_sort(
+    text: &dyn Fn(&str, &str) -> Ordering,
+    kind: &FieldKind,
+    field: &str,
+    a: &Key,
+    b: &Key,
+) -> Ordering {
     match (a, b) {
-        (Key::Str(x), Key::Str(y))
-            if field != "id" && matches!(kind, FieldKind::Text | FieldKind::LongText) =>
-        {
-            text.compare(x, y)
-        }
+        (Key::Str(x), Key::Str(y)) if text_ruled(field, kind) => text(x, y),
         _ => a.cmp(b),
     }
 }
@@ -673,7 +818,10 @@ fn parse_cond(
             match value {
                 Value::Text(t) => {
                     no_nul(def.name, name, t)?;
-                    Op::Contains(t.to_lowercase())
+                    Op::Contains {
+                        raw: t.clone(),
+                        lower: t.to_lowercase(),
+                    }
                 }
                 _ => {
                     return Err(format!(

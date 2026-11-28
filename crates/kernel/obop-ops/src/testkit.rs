@@ -206,6 +206,12 @@ impl Backend for Flaky {
         self.refused(spec.model.as_str())?;
         self.inner.query(spec)
     }
+    fn text_answers(
+        &self,
+        ask: &obop_storage::TextAsk,
+    ) -> Result<Option<obop_storage::TextAnswer>> {
+        self.inner.text_answers(ask)
+    }
     fn scan_query(
         &self,
         spec: &QuerySpec,

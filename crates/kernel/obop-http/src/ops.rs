@@ -686,7 +686,7 @@ fn render_query_pushdown(t: &mut String) {
     }
     let _ = writeln!(
         t,
-        "# HELP obop_query_fallback_total Calls that were answered in memory although the pushdown was on, by reason; gate_refused (the compiled row rule let through a record the gate refuses) should stay 0."
+        "# HELP obop_query_fallback_total Calls that were answered in memory although the pushdown was on, by reason; gate_refused (the compiled row rule let through a record the gate refuses) and collation_missing (the collation of OBOP_QUERY_COLLATION is missing or not deterministic, so text followed obop's own rules) should stay 0."
     );
     let _ = writeln!(t, "# TYPE obop_query_fallback_total counter");
     for (name, n) in [
@@ -694,6 +694,7 @@ fn render_query_pushdown(t: &mut String) {
         ("not_answered", m.not_answered),
         ("gate_refused", m.gate_refused),
         ("data_exception", m.data_exceptions),
+        ("collation_missing", m.collation_missing),
     ] {
         let _ = writeln!(t, "obop_query_fallback_total{{reason=\"{name}\"}} {n}");
     }

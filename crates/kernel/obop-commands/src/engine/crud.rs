@@ -10,6 +10,7 @@ use super::seq;
 use super::unit::{Plain, R, Reads, Unit};
 use super::{Actor, Engine};
 use crate::Value;
+use crate::collate::DbRules;
 use crate::guards;
 use crate::kinds::{self, Path};
 use crate::pushdown::{self, Mode};
@@ -304,13 +305,14 @@ pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<
     let q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
     q.no_aggregate()?;
     match eng.pushdown.mode() {
-        Mode::Off => oracle_query(eng, def, &q, &actor),
+        Mode::Off => oracle_query(eng, def, &q, &actor, None),
         Mode::On => match pushdown::pushed_list(eng, def, &q, &actor)? {
             Some(r) => Ok(r),
-            None => oracle_query(eng, def, &q, &actor),
+            // In memory, but with the database's text rules where the store has them.
+            None => oracle_query(eng, def, &q, &actor, pushdown::oracle_rules(eng).as_ref()),
         },
         Mode::Shadow => {
-            let r = oracle_query(eng, def, &q, &actor)?;
+            let r = oracle_query(eng, def, &q, &actor, None)?;
             pushdown::shadow(eng, def, &r, || pushdown::pushed_list(eng, def, &q, &actor));
             Ok(r)
         }
@@ -319,12 +321,13 @@ pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<
 
 /// The in-memory evaluator (D49), the definition of what `list` and `search` answer: every record
 /// of the model is read, the row rule applied by the gate, and `Query::apply` filters, orders and
-/// pages.
+/// pages. With `db`, text follows the database's text rules (D76 Decision 5).
 pub(crate) fn oracle_query(
     eng: &Engine,
     def: &Arc<ModelDef>,
     q: &Query,
     actor: &Actor,
+    db: Option<&DbRules<'_>>,
 ) -> R<(Vec<Value>, usize)> {
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
@@ -335,9 +338,9 @@ pub(crate) fn oracle_query(
     let (page, total) = if needs_early {
         let c = Computer::new(&reads, &look, rows.len() > 16);
         c.fill_all(def, &mut rows);
-        q.apply(rows)
+        q.apply_rules(rows, db)?
     } else {
-        let (mut page, total) = q.apply(rows);
+        let (mut page, total) = q.apply_rules(rows, db)?;
         if has_computed {
             Computer::new(&reads, &look, page.len() > 16).fill_all(def, &mut page);
         }
@@ -359,13 +362,13 @@ pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
     }
     let actor = Actor::from_input(input);
     let (groups, total) = match eng.pushdown.mode() {
-        Mode::Off => oracle_aggregate(eng, def, &q, &actor)?,
+        Mode::Off => oracle_aggregate(eng, def, &q, &actor, None)?,
         Mode::On => match pushdown::aggregate(eng, def, &q, &actor)? {
             Some(r) => r,
-            None => oracle_aggregate(eng, def, &q, &actor)?,
+            None => oracle_aggregate(eng, def, &q, &actor, pushdown::oracle_rules(eng).as_ref())?,
         },
         Mode::Shadow => {
-            let r = oracle_aggregate(eng, def, &q, &actor)?;
+            let r = oracle_aggregate(eng, def, &q, &actor, None)?;
             pushdown::shadow(eng, def, &r, || pushdown::aggregate(eng, def, &q, &actor));
             r
         }
@@ -380,12 +383,14 @@ pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
 /// The groups of an aggregate and the number of records counted, in memory. An aggregate over a
 /// computed field loads and evaluates the visible records first (memory grows with the model),
 /// and so does one over a model whose row rule reads the store (`via`, a computed
-/// `public_field`); otherwise it streams.
+/// `public_field`); otherwise it streams. With `db`, text follows the database's text rules
+/// (D76 Decision 5).
 pub(crate) fn oracle_aggregate(
     eng: &Engine,
     def: &Arc<ModelDef>,
     q: &Query,
     actor: &Actor,
+    db: Option<&DbRules<'_>>,
 ) -> R<(Vec<Value>, usize)> {
     let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let reads = Plain(eng.backend());
@@ -403,9 +408,9 @@ pub(crate) fn oracle_aggregate(
         let mut rows = reads.all(def.name)?;
         gate.retain(def, &mut rows);
         Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
-        q.run_aggregate_rows(&rows, &|_| true)
+        q.run_aggregate_rows(&rows, &|_| true, db)
     } else {
-        q.run_aggregate(eng.backend(), def.name, &visible)
+        q.run_aggregate_with(&mut |v| eng.backend().scan(def.name, v), &visible, db)
     };
     match result {
         Some(r) => r,

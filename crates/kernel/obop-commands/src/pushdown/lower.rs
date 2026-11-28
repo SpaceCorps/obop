@@ -6,11 +6,16 @@
 //! superset and the caller finishes the query in memory over the candidates (`Finish`). Every
 //! mapping from a kind to a slot goes through `query::slot_of`, and every value is converted to
 //! the canonical form of its slot, so a condition means here what it means in memory.
+//!
+//! Under the database's text rules (a collation `coll`, D76 Decision 5) text and long text
+//! compare, range and order as `Col::Text` in that collation, and `contains` is `Pred::ILike`;
+//! the `lang` hint does not change the order, and ICU is not needed. Ids and refs keep byte
+//! order under both rules.
 
-use crate::query::{Cond, Key, Op, QueryParts, Sort, slot_of};
+use crate::query::{Cond, Key, Op, QueryParts, Sort, slot_of, text_ruled};
 use obop_registry::FieldKind;
 use obop_storage::spec::{
-    CmpOp, Col, CollTag, Ident, OrderCol, OrderKey, Pred, QueryCaps, Slot, Val, Vals,
+    CmpOp, Col, CollName, CollTag, Ident, OrderCol, OrderKey, Pred, QueryCaps, Slot, Val, Vals,
 };
 use obop_values::Instant;
 
@@ -23,6 +28,8 @@ pub(crate) struct Lowered {
     pub exact: bool,
     /// The order, when every key can be sorted in the database.
     pub order: Option<Vec<OrderKey>>,
+    /// By condition index: in `filter`.
+    pub pushed: Vec<bool>,
 }
 
 /// The collation of a `lang` (none: the root order): only a language of the set, with no script,
@@ -129,11 +136,19 @@ fn column(field: &str, kind: &FieldKind) -> Result<Option<Col>, ()> {
 }
 
 /// One condition, or `None` when the database cannot check it exactly.
-fn cond(c: &Cond, caps: &QueryCaps, computed: &dyn Fn(&str) -> bool) -> Option<Pred> {
+fn cond(
+    c: &Cond,
+    caps: &QueryCaps,
+    computed: &dyn Fn(&str) -> bool,
+    coll: Option<&CollName>,
+) -> Option<Pred> {
     if c.bucket.is_some() || computed(&c.field) {
         return None;
     }
     let id_field = c.field == "id";
+    if let Some(coll) = coll.filter(|_| text_ruled(&c.field, &c.kind)) {
+        return database_text(c, coll);
+    }
     let col = column(&c.field, &c.kind).ok()?;
     let Some(col) = col else {
         // An image or a file: its key is always empty (`stored_key` says so for every value).
@@ -169,7 +184,7 @@ fn cond(c: &Cond, caps: &QueryCaps, computed: &dyn Fn(&str) -> bool) -> Option<P
             vals: vals(&c.kind, id_field, keys)?,
         }),
         Op::IsNull(empty) => Some(Pred::IsNull { col, null: *empty }),
-        Op::Contains(needle) => {
+        Op::Contains { lower, .. } => {
             // The id is not a document field, and lower-casing needs ICU.
             if id_field || !caps.lower {
                 return None;
@@ -181,7 +196,7 @@ fn cond(c: &Cond, caps: &QueryCaps, computed: &dyn Fn(&str) -> bool) -> Option<P
                 } if matches!(c.kind, FieldKind::Text | FieldKind::LongText) => {
                     Some(Pred::Contains {
                         field,
-                        needle: needle.clone(),
+                        needle: lower.clone(),
                     })
                 }
                 _ => None,
@@ -190,17 +205,70 @@ fn cond(c: &Cond, caps: &QueryCaps, computed: &dyn Fn(&str) -> bool) -> Option<P
     }
 }
 
+/// A condition on a text or long text field under the database's text rules: the column in the
+/// collation, `contains` as the database's `ILIKE` of the needle as written.
+fn database_text(c: &Cond, coll: &CollName) -> Option<Pred> {
+    let field = Ident::new(&c.field).ok()?;
+    let col = Col::Text {
+        field: field.clone(),
+        coll: coll.clone(),
+    };
+    let text = |k: &Key| match k {
+        Key::Str(s) => Some(Val::Text(s.clone())),
+        _ => None,
+    };
+    let cmp = |op: CmpOp, k: &Key| -> Option<Pred> {
+        Some(Pred::Cmp {
+            col: col.clone(),
+            op,
+            val: text(k)?,
+        })
+    };
+    match &c.op {
+        Op::Eq(k) => cmp(CmpOp::Eq, k),
+        Op::Ne(k) => cmp(CmpOp::Ne, k),
+        Op::Gt(k) => cmp(CmpOp::Gt, k),
+        Op::Gte(k) => cmp(CmpOp::Gte, k),
+        Op::Lt(k) => cmp(CmpOp::Lt, k),
+        Op::Lte(k) => cmp(CmpOp::Lte, k),
+        Op::In(keys) if keys.is_empty() => Some(Pred::False),
+        Op::In(keys) => Some(Pred::In {
+            col,
+            vals: Vals::Text(
+                keys.iter()
+                    .map(|k| match k {
+                        Key::Str(s) => Some(s.clone()),
+                        _ => None,
+                    })
+                    .collect::<Option<_>>()?,
+            ),
+        }),
+        Op::IsNull(empty) => Some(Pred::IsNull { col, null: *empty }),
+        Op::Contains { raw, .. } => Some(Pred::ILike {
+            field,
+            needle: raw.clone(),
+            coll: coll.clone(),
+        }),
+    }
+}
+
 fn order_key(
     s: &Sort,
     lang: Option<&icu_locale::Locale>,
     caps: &QueryCaps,
     computed: &dyn Fn(&str) -> bool,
+    coll: Option<&CollName>,
 ) -> Option<Option<OrderKey>> {
     if s.field != "id" && computed(&s.field) {
         return None;
     }
     let col = match (&s.kind, s.field.as_str()) {
         (_, "id") => OrderCol::Col(Col::Id),
+        // Under the database's text rules: its collation, whatever the `lang` hint says.
+        (FieldKind::Text | FieldKind::LongText, f) if coll.is_some() => OrderCol::Col(Col::Text {
+            field: Ident::new(f).ok()?,
+            coll: coll?.clone(),
+        }),
         // Text and long text sort by the collation of `lang`; a ref sorts in byte order.
         (FieldKind::Text | FieldKind::LongText, f) => {
             let tag = tag_of(lang)?;
@@ -221,24 +289,33 @@ fn order_key(
     Some(Some(OrderKey { col, desc: s.desc }))
 }
 
-/// Lower the conditions and the order of `parts`. `computed` says which fields are computed.
+/// Lower the conditions and the order of `parts`. `computed` says which fields are computed;
+/// `coll` is the collation of the database's text rules (`None`: obop's own rules).
 pub(crate) fn lower(
     parts: &QueryParts<'_>,
     caps: &QueryCaps,
     computed: &dyn Fn(&str) -> bool,
+    coll: Option<&CollName>,
 ) -> Lowered {
     let mut preds = Vec::new();
     let mut exact = true;
+    let mut pushed = Vec::with_capacity(parts.conds.len());
     for c in parts.conds {
-        match cond(c, caps, computed) {
-            Some(p) => preds.push(p),
-            None => exact = false,
+        match cond(c, caps, computed, coll) {
+            Some(p) => {
+                preds.push(p);
+                pushed.push(true);
+            }
+            None => {
+                exact = false;
+                pushed.push(false);
+            }
         }
     }
     let mut keys = Vec::new();
     let mut order_ok = true;
     for s in parts.order {
-        match order_key(s, parts.lang, caps, computed) {
+        match order_key(s, parts.lang, caps, computed, coll) {
             Some(Some(k)) => keys.push(k),
             Some(None) => {}
             None => {
@@ -260,6 +337,7 @@ pub(crate) fn lower(
         filter: Pred::and(preds),
         exact,
         order: order_ok.then_some(keys),
+        pushed,
     }
 }
 
@@ -365,7 +443,7 @@ mod tests {
             vec![],
             None,
         );
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false);
+        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
         assert!(l.exact);
         let Pred::And(ps) = l.filter else {
             panic!("{:?}", l.filter)
@@ -397,6 +475,84 @@ mod tests {
     }
 
     #[test]
+    fn under_the_database_rules_text_takes_the_collation() {
+        // Text compares, ranges and orders in the collation, `contains` is ILIKE of the needle as
+        // written, and neither ICU nor a collation tag of `lang` is needed. A ref keeps its byte
+        // order, and a computed field is still left to memory.
+        let en = CollName::new("en_US.utf8").unwrap();
+        let query = q(
+            vec![
+                c("title", "eq", t("Äpple")),
+                c("title", "gt", t("M")),
+                c("title", "in", Value::List(vec![t("a"), t("B")])),
+                c("title", "contains", t("ÄP")),
+                c("owner", "eq", t("u1")),
+                c("n", "eq", Value::Int(1)),
+            ],
+            vec![("title", "desc"), ("owner", "asc")],
+            Some("sv"),
+        );
+        let l = lower(&query.parts(), &caps(false, &[]), &|f| f == "n", Some(&en));
+        assert!(!l.exact);
+        assert_eq!(l.pushed, [true, true, true, true, true, false]);
+        let text = Col::Text {
+            field: Ident::new("title").unwrap(),
+            coll: en.clone(),
+        };
+        let Pred::And(ps) = l.filter else {
+            panic!("{:?}", l.filter)
+        };
+        assert_eq!(
+            ps[0],
+            Pred::Cmp {
+                col: text.clone(),
+                op: CmpOp::Eq,
+                val: Val::Text("Äpple".into())
+            }
+        );
+        assert!(matches!(&ps[1], Pred::Cmp { col, op: CmpOp::Gt, .. } if *col == text));
+        assert!(
+            matches!(&ps[2], Pred::In { col, vals: Vals::Text(v) } if *col == text && v == &["a", "B"])
+        );
+        assert_eq!(
+            ps[3],
+            Pred::ILike {
+                field: Ident::new("title").unwrap(),
+                needle: "ÄP".into(),
+                coll: en.clone()
+            }
+        );
+        assert!(matches!(
+            &ps[4],
+            Pred::Cmp {
+                col: Col::Field {
+                    slot: Slot::Str,
+                    ..
+                },
+                ..
+            }
+        ));
+        let order = l.order.unwrap();
+        assert_eq!(
+            order[0],
+            OrderKey {
+                col: OrderCol::Col(text),
+                desc: true
+            }
+        );
+        assert!(matches!(
+            &order[1].col,
+            OrderCol::Col(Col::Field {
+                slot: Slot::Str,
+                ..
+            })
+        ));
+        // Without a collation the same query needs ICU and a tag for `sv`.
+        let own = lower(&query.parts(), &caps(false, &[]), &|_| false, None);
+        assert!(!own.exact && own.order.is_none());
+    }
+
+    #[test]
     fn what_the_database_cannot_check_exactly_is_left_out() {
         let query = q(
             vec![
@@ -414,10 +570,10 @@ mod tests {
             None,
         );
         // Without ICU, contains is not checked; a bucket never is; the id is never a contains.
-        let l = lower(&query.parts(), &caps(false, &[]), &|_| false);
+        let l = lower(&query.parts(), &caps(false, &[]), &|_| false, None);
         assert!(!l.exact);
         assert!(matches!(l.filter, Pred::Cmp { .. }), "{:?}", l.filter);
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false);
+        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
         assert!(!l.exact);
         assert!(
             matches!(&l.filter, Pred::And(p) if p.len() == 2),
@@ -426,7 +582,7 @@ mod tests {
         );
         // A computed field is never checked.
         let only = q(vec![c("n", "eq", Value::Int(1))], vec![], None);
-        let l = lower(&only.parts(), &caps(true, &[]), &|f| f == "n");
+        let l = lower(&only.parts(), &caps(true, &[]), &|f| f == "n", None);
         assert!(!l.exact && l.filter == Pred::True);
     }
 
@@ -444,7 +600,7 @@ mod tests {
             (Some("en-US-posix"), None),
         ] {
             let query = q(vec![], vec![("title", "desc")], lang);
-            let l = lower(&query.parts(), &caps(true, all), &|_| false);
+            let l = lower(&query.parts(), &caps(true, all), &|_| false, None);
             match pushed {
                 Some(tag) => assert_eq!(
                     l.order.unwrap()[0].col,
@@ -457,7 +613,7 @@ mod tests {
                 None => assert!(l.order.is_none(), "{lang:?}"),
             }
             // A collation that failed its probe is not used.
-            let l = lower(&query.parts(), &caps(true, &[]), &|_| false);
+            let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
             assert!(l.order.is_none());
         }
         // A ref, the id and the typed kinds need no collation; an image key is dropped.
@@ -471,7 +627,7 @@ mod tests {
             ],
             Some("nb"),
         );
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false);
+        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
         let keys = l.order.unwrap();
         assert_eq!(keys.len(), 3);
         assert!(matches!(
@@ -486,7 +642,7 @@ mod tests {
         // An order by an image alone is the id order of the oracle, not insertion order.
         for dir in ["asc", "desc"] {
             let query = q(vec![], vec![("pic", dir)], None);
-            let keys = lower(&query.parts(), &caps(true, &[]), &|_| false)
+            let keys = lower(&query.parts(), &caps(true, &[]), &|_| false, None)
                 .order
                 .unwrap();
             assert_eq!(keys.len(), 1, "{dir}");
@@ -494,7 +650,7 @@ mod tests {
         }
         // No order at all stays insertion order.
         let query = q(vec![], vec![], None);
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false);
+        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
         assert!(l.order.unwrap().is_empty());
     }
 }
