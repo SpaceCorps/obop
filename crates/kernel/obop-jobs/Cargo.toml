@@ -1,0 +1,24 @@
+[package]
+name = "obop-jobs"
+version.workspace = true
+description = "Queued work with leases and fencing tokens: enqueue with an idempotency key, claim, retry classes, dead letters, pause (D100)"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-storage.workspace = true
+serde_json = "1"
+sha2 = "0.11"
+rusqlite = { version = "0.41", features = ["bundled"] }
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+uuid = { version = "1", features = ["v7"] }
+getrandom = "0.4"
+
+[dev-dependencies]
+obop-storage = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
