@@ -31,7 +31,7 @@ use crate::history::{
 use crate::sysfields::ChangeRow;
 use crate::{
     ApplyError, Backend, CollationProbe, Fields, J, LockGuard, Op, Page, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Swap,
+    Result, Row, RowSink, Swap, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
@@ -423,6 +423,9 @@ impl Backend for Tracked {
     }
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.inner.query(spec)
+    }
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        self.inner.text_answers(ask)
     }
     fn scan_query(
         &self,

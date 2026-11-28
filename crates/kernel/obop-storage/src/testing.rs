@@ -6,7 +6,7 @@ use crate::fault::{self, Fault};
 use crate::{
     ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
     HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Sealer, Swap, Track, Tracking, WriteCtx, guarded,
+    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, guarded,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -1031,6 +1031,9 @@ impl Backend for Flaky {
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.gate_m(false, spec.model.as_str())?;
         self.inner.query(spec)
+    }
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        self.inner.text_answers(ask)
     }
     fn scan_query(
         &self,

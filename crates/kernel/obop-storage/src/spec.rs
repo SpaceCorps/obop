@@ -105,6 +105,50 @@ impl CollTag {
     }
 }
 
+/// A collation of the database that text follows under the database's text rules (D76 Decision
+/// 5): `default`, the collation the database was created with, or any collation the server has
+/// (`en_US.utf8`, `und-x-icu`, `C`, one an operator made). It is a parameter of the instance
+/// (`OBOP_QUERY_COLLATION`), not a constant of obop. The name is written into a statement quoted,
+/// so it is checked first: ASCII letters, digits, `_`, `.`, `@` and `-`, one to 63 bytes (the
+/// length of a PostgreSQL name).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CollName(String);
+
+impl CollName {
+    pub fn new(name: &str) -> crate::Result<CollName> {
+        let ok = !name.is_empty()
+            && name.len() <= 63
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'@' | b'-'));
+        if ok {
+            Ok(CollName(name.to_string()))
+        } else {
+            Err("a collation name is 1 to 63 of the characters A-Z, a-z, 0-9, _, ., @ and -".into())
+        }
+    }
+
+    /// The database's default collation.
+    pub fn database_default() -> CollName {
+        CollName("default".into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The name as a quoted identifier (`"en_US.utf8"`).
+    pub fn sql(&self) -> String {
+        format!("\"{}\"", self.0)
+    }
+}
+
+impl std::fmt::Display for CollName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// A column of a record as the database reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Col {
@@ -116,10 +160,14 @@ pub enum Col {
     /// The 1-based position of a select field's value among its options (`NULL` when it is not
     /// one). The options are bound as one parameter.
     SelPos { field: Ident, options: Vec<String> },
+    /// A text field as the collation `coll` of the database compares it
+    /// (`(raw COLLATE "coll")`): equality, ranges and order are the database's. The column of
+    /// text and long text under the database's text rules.
+    Text { field: Ident, coll: CollName },
 }
 
 /// One value to compare a column with. Its variant must be the type of the column's slot: `Text`
-/// for `Str`, `Date`, `Instant` and `Id` (the canonical text, which sorts as the value), `Int` for
+/// for `Str`, `Date`, `Instant`, `Id` and [`Col::Text`] (the canonical text, which sorts as the value), `Int` for
 /// `Int` and `SelPos` (1-based), `Bool` for `Bool`, `Dec` for `Dec` (a decimal that
 /// `obop_values::Decimal` wrote).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,6 +227,15 @@ pub enum Pred {
     Contains {
         field: Ident,
         needle: String,
+    },
+    /// The text field contains `needle` as the database's case rules under `coll` say:
+    /// `(raw COLLATE "coll") ILIKE '%needle%'`, with `\`, `%` and `_` of the needle escaped. The
+    /// needle is as the caller wrote it: the database folds both sides. The `contains` of the
+    /// database's text rules.
+    ILike {
+        field: Ident,
+        needle: String,
+        coll: CollName,
     },
     /// The member list in `field` (`keyexpr::Slot::Members`) names `who` (non-empty).
     Member {
@@ -241,7 +298,9 @@ impl Pred {
             Pred::Cmp { col, .. } | Pred::In { col, .. } | Pred::IsNull { col, .. } => {
                 out.push(col_name(col));
             }
-            Pred::Contains { field, .. } | Pred::Member { field, .. } => {
+            Pred::Contains { field, .. }
+            | Pred::ILike { field, .. }
+            | Pred::Member { field, .. } => {
                 out.push(field.to_string());
             }
             Pred::Parent { via, .. } => out.push(via.to_string()),
@@ -252,14 +311,17 @@ impl Pred {
 fn col_name(c: &Col) -> String {
     match c {
         Col::Id => "id".into(),
-        Col::Field { field, .. } | Col::SelPos { field, .. } => field.to_string(),
+        Col::Field { field, .. } | Col::SelPos { field, .. } | Col::Text { field, .. } => {
+            field.to_string()
+        }
     }
 }
 
 /// What an order key sorts by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OrderCol {
-    /// A typed column, in its own order (byte order for text slots).
+    /// A typed column, in its own order (byte order for text slots, the collation's for
+    /// [`Col::Text`]).
     Col(Col),
     /// A text field in the order of an ICU collation ([`CollTag`]), which must be in
     /// [`QueryCaps::collations`].
@@ -367,6 +429,16 @@ pub struct QueryCaps {
     pub collations_failed: Vec<CollTag>,
     /// [`crate::Backend::ensure_query_support`] has run: `lower` and the collations are known.
     pub checked: bool,
+    /// The database collation the probe asked about ([`CollationProbe::database`]), and whether
+    /// it exists and is deterministic, which the database's text rules need.
+    pub database: Option<(CollName, bool)>,
+}
+
+impl QueryCaps {
+    /// The database's text rules can follow `coll` here.
+    pub fn follows(&self, coll: &CollName) -> bool {
+        matches!(&self.database, Some((c, true)) if c == coll)
+    }
 }
 
 /// The strings [`crate::Backend::ensure_query_support`] orders under each collation, in the order
@@ -374,6 +446,30 @@ pub struct QueryCaps {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CollationProbe {
     pub expected: Vec<(CollTag, Vec<String>)>,
+    /// The collation of the database's text rules, to check that it exists and is deterministic.
+    pub database: Option<CollName>,
+}
+
+/// Questions about text for the database's text rules (D76 Decision 5), from an evaluation in
+/// memory (the `Finish` and `Oracle` strategies), so that it orders, compares and matches text as
+/// a pushed query does: the database answers all of them in one read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextAsk {
+    pub coll: Option<CollName>,
+    /// Strings to rank in the order of `coll`.
+    pub rank: Vec<String>,
+    /// For each needle, the strings to match with `ILIKE` under `coll` (as [`Pred::ILike`]).
+    pub contains: Vec<(String, Vec<String>)>,
+}
+
+/// The answers to a [`TextAsk`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextAnswer {
+    /// One rank per string of [`TextAsk::rank`], in its order, from 0: equal ranks only for equal
+    /// strings (the collation is deterministic).
+    pub rank: Vec<u64>,
+    /// One answer per string of each question of [`TextAsk::contains`].
+    pub contains: Vec<Vec<bool>>,
 }
 
 #[cfg(test)]
@@ -416,6 +512,37 @@ mod tests {
         for other in ["", "EN", "nb", "de-AT", "sr", "zh", "und-x-icu", "sv_SE"] {
             assert_eq!(CollTag::of_language(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn collation_names_are_checked_and_quoted() {
+        for ok in [
+            "default",
+            "C",
+            "POSIX",
+            "en_US.utf8",
+            "und-x-icu",
+            "sv-SE-x-icu",
+            "a@b",
+            "x",
+        ] {
+            let c = CollName::new(ok).unwrap();
+            assert_eq!(c.sql(), format!("\"{ok}\""));
+        }
+        for bad in [
+            "",
+            "a b",
+            "a\"b",
+            "a'b",
+            "é",
+            "a;b",
+            "a\0",
+            "a)",
+            &"a".repeat(64),
+        ] {
+            assert!(CollName::new(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(CollName::database_default().sql(), "\"default\"");
     }
 
     #[test]

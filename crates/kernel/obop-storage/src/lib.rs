@@ -412,8 +412,9 @@ pub trait Backend: Send + Sync {
     /// Make sure of what the pushdown needs and say what the store can answer: on PostgreSQL the
     /// ICU collations of text order (created when the store may create its schema, else only
     /// looked for), ordered against `probe` (a collation that orders the probe otherwise than
-    /// the caller is not used), and ICU's lower-casing for `contains`. A missing piece is a flag
-    /// of the answer, not an error. The default answers nothing.
+    /// the caller is not used), ICU's lower-casing for `contains`, and whether the collation of
+    /// the database's text rules that `probe` names exists and is deterministic. A missing piece
+    /// is a flag of the answer, not an error. The default answers nothing.
     fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
         let _ = probe;
         Ok(QueryCaps::default())
@@ -424,6 +425,14 @@ pub trait Backend: Send + Sync {
     /// strict); the caller then evaluates the query itself.
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         let _ = spec;
+        Ok(None)
+    }
+    /// The database's answers to `ask`, for an evaluation in memory that follows the database's
+    /// text rules (D76 Decision 5): the rank of each string in the order of the collation and,
+    /// per needle, which strings contain it by the database's `ILIKE`, all from one read.
+    /// `Ok(None)` when the store has no such rules (the default: memory and SQLite).
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        let _ = ask;
         Ok(None)
     }
     /// Visit every record of the model that meets the filter of `spec`, in insertion order, from
@@ -954,7 +963,7 @@ pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };
 pub use pgpool::{PgPoolConfig, Pooler, statement_timeouts};
-pub use spec::{CollationProbe, Page, QueryCaps, QuerySpec};
+pub use spec::{CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
 pub use sysfields::ChangeRow;
 pub use tracked::{Sealer, Track, Tracked, Tracking, Treat};
 

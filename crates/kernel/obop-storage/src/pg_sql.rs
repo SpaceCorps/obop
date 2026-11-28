@@ -6,7 +6,8 @@
 //!   lets the planner prove the predicate of a partial index and does not change with a value);
 //! * the expressions of `keyexpr`, the one writer of reads out of a document, through
 //!   [`Layout`];
-//! * keywords, operators, casts and the names of the collations of a closed set ([`CollTag`]);
+//! * keywords, operators, casts, the names of the collations of a closed set ([`CollTag`]) and
+//!   the collation of the database's text rules (a `CollName`, checked and quoted);
 //! * placeholders `$n`. Every value, the option list of a select and the pattern of `contains`
 //!   included, is a bound parameter; an `in` list is one array parameter.
 //!
@@ -148,10 +149,18 @@ pub enum Mutant {
     ContainsUnescaped,
     /// A parent that the via field does not name is accepted too (no join on the id).
     ParentAnyRecord,
+    /// The database's text rules: a text column compared in byte order, not in its collation.
+    CollationIgnored,
+    /// The database's text rules: `contains` as `LIKE`, which keeps case.
+    ILikeKeepsCase,
 }
 
 impl Mutant {
-    pub const ALL: [Mutant; 10] = [
+    /// The mistakes that only the database's text rules can show (the others show under obop's
+    /// own rules).
+    pub const DATABASE_RULES: [Mutant; 2] = [Mutant::CollationIgnored, Mutant::ILikeKeepsCase];
+
+    pub const ALL: [Mutant; 12] = [
         Mutant::NullsFirst,
         Mutant::NeDropsEmpty,
         Mutant::GtIsGte,
@@ -162,6 +171,8 @@ impl Mutant {
         Mutant::MemberAsSubstring,
         Mutant::ContainsUnescaped,
         Mutant::ParentAnyRecord,
+        Mutant::CollationIgnored,
+        Mutant::ILikeKeepsCase,
     ];
 }
 
@@ -211,7 +222,7 @@ enum Ty {
 
 fn col_ty(col: &Col) -> Result<Ty> {
     match col {
-        Col::Id => Ok(Ty::Text),
+        Col::Id | Col::Text { .. } => Ok(Ty::Text),
         Col::SelPos { .. } => Ok(Ty::Int),
         Col::Field { slot, field } => match slot {
             Slot::Str | Slot::Date | Slot::Instant => Ok(Ty::Text),
@@ -322,6 +333,14 @@ impl Emitter<'_> {
                 self.layout
                     .select_pos(alias, field, &format!("{ph}::text[]"))
             }
+            Col::Text { field, coll } => {
+                let raw = self.layout.field(alias, Slot::Raw, field)?;
+                if mutant(M::CollationIgnored) {
+                    Ok(format!("({raw} COLLATE \"C\")"))
+                } else {
+                    Ok(format!("({raw} COLLATE {})", coll.sql()))
+                }
+            }
         }
     }
 
@@ -401,6 +420,22 @@ impl Emitter<'_> {
                 };
                 let ph = p.push(Param::Text(pattern));
                 format!("({e} LIKE {ph}::text)")
+            }
+            Pred::ILike {
+                field,
+                needle,
+                coll,
+            } => {
+                // The database folds the case of both sides under the collation; the needle is
+                // only escaped (`like_pattern` adds the `%` and escapes `\`, `%` and `_`).
+                let raw = self.layout.field(&alias, Slot::Raw, field)?;
+                let ph = p.push(Param::Text(keyexpr::like_pattern(needle)));
+                let op = if mutant(M::ILikeKeepsCase) {
+                    "LIKE"
+                } else {
+                    "ILIKE"
+                };
+                format!("(({raw} COLLATE {}) {op} {ph}::text)", coll.sql())
             }
             Pred::Member { field, who } => {
                 if who.is_empty() {
@@ -569,7 +604,7 @@ pub(crate) fn emit_scan(spec: &QuerySpec, layout: &dyn Layout) -> Result<Stateme
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spec::{CollTag, keyset};
+    use crate::spec::{CollName, CollTag, keyset};
 
     fn id(s: &str) -> Ident {
         Ident::new(s).unwrap()
@@ -833,6 +868,85 @@ mod tests {
     }
 
     #[test]
+    fn emit_golden_database_text_rules() {
+        // Under the database's text rules a text column compares, ranges and orders in the
+        // collation the instance names, and `contains` is the database's ILIKE with the needle
+        // only escaped.
+        let raw_title = raw("title");
+        let en = CollName::new("en_US.utf8").unwrap();
+        let col = Col::Text {
+            field: id("title"),
+            coll: en.clone(),
+        };
+        for (op, sql) in [
+            (CmpOp::Eq, "="),
+            (CmpOp::Ne, "IS DISTINCT FROM"),
+            (CmpOp::Gt, ">"),
+            (CmpOp::Lte, "<="),
+        ] {
+            let text = rows_sql(&spec(Pred::Cmp {
+                col: col.clone(),
+                op,
+                val: Val::Text("M".into()),
+            }));
+            assert!(
+                text.contains(&format!(
+                    "AND (({raw_title} COLLATE \"en_US.utf8\") {sql} $1::text) ORDER BY"
+                )),
+                "{text}"
+            );
+        }
+        let e = emit(
+            &spec(Pred::In {
+                col: col.clone(),
+                vals: Vals::Text(vec!["a".into(), "B".into()]),
+            }),
+            &DocLayout,
+        )
+        .unwrap();
+        assert!(
+            e.rows.sql.contains(&format!(
+                "(({raw_title} COLLATE \"en_US.utf8\") = ANY($1::text[]))"
+            )),
+            "{}",
+            e.rows.sql
+        );
+        let e = emit(
+            &spec(Pred::ILike {
+                field: id("title"),
+                needle: "Ab%_\\".into(),
+                coll: en.clone(),
+            }),
+            &DocLayout,
+        )
+        .unwrap();
+        assert!(
+            e.rows.sql.contains(&format!(
+                "AND (({raw_title} COLLATE \"en_US.utf8\") ILIKE $1::text) ORDER BY"
+            )),
+            "{}",
+            e.rows.sql
+        );
+        // Not lower-cased: the database folds both sides.
+        assert_eq!(e.rows.params[0], Param::Text("%Ab\\%\\_\\\\%".into()));
+        let mut s = spec(Pred::True);
+        s.order = vec![OrderKey {
+            col: OrderCol::Col(Col::Text {
+                field: id("title"),
+                coll: CollName::database_default(),
+            }),
+            desc: true,
+        }];
+        assert!(
+            rows_sql(&s).contains(&format!(
+                "ORDER BY ({raw_title} COLLATE \"default\") DESC NULLS LAST, (r.id COLLATE \"C\") ASC"
+            )),
+            "{}",
+            rows_sql(&s)
+        );
+    }
+
+    #[test]
     fn the_cap_asks_for_one_more_row_and_totals_are_counted_or_capped_or_skipped() {
         let mut s = spec(Pred::True);
         s.cap = Some(100);
@@ -914,6 +1028,20 @@ mod tests {
                 field: id("name"),
                 needle: t.into(),
             },
+            // The database's text rules.
+            Pred::ILike {
+                field: id("title"),
+                needle: t.into(),
+                coll: CollName::new("en_US.utf8").unwrap(),
+            },
+            Pred::Cmp {
+                col: Col::Text {
+                    field: id("title"),
+                    coll: CollName::database_default(),
+                },
+                op: CmpOp::Gt,
+                val: Val::Text(t.into()),
+            },
             Pred::or(vec![
                 Pred::Member {
                     field: id("members"),
@@ -938,13 +1066,22 @@ mod tests {
                 val: Val::Int(n),
             },
         ]));
-        s.order = vec![OrderKey {
-            col: OrderCol::Text {
-                field: id("name"),
-                tag: CollTag::De,
+        s.order = vec![
+            OrderKey {
+                col: OrderCol::Text {
+                    field: id("name"),
+                    tag: CollTag::De,
+                },
+                desc: n % 2 == 0,
             },
-            desc: n % 2 == 0,
-        }];
+            OrderKey {
+                col: OrderCol::Col(Col::Text {
+                    field: id("title"),
+                    coll: CollName::database_default(),
+                }),
+                desc: false,
+            },
+        ];
         s.limit = Some(n.unsigned_abs() % 5000 + 1);
         s.offset = n.unsigned_abs() % 1000;
         s

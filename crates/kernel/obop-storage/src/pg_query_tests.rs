@@ -7,7 +7,10 @@
 
 use crate::keyexpr::Slot;
 use crate::pg_query::fault::FAULT;
-use crate::spec::{CmpOp, Col, CollTag, CollationProbe, Ident, Pred, QuerySpec, Total, Val};
+use crate::spec::{
+    CmpOp, Col, CollName, CollTag, CollationProbe, Ident, OrderCol, OrderKey, Pred, QuerySpec,
+    TextAsk, Total, Val,
+};
 use crate::testing::TestDb;
 use crate::{Backend, Fields, Op};
 use serde_json::{Value as J, json};
@@ -70,6 +73,7 @@ fn probe(wrong: Option<CollTag>) -> CollationProbe {
                 (*t, v)
             })
             .collect(),
+        database: None,
     }
 }
 
@@ -110,6 +114,281 @@ fn pg_collations_installed_and_probe_passes() {
     assert!(!caps.collations.contains(&CollTag::Pl), "{caps:?}");
     assert_eq!(caps.collations_failed, vec![CollTag::Pl], "{caps:?}");
     assert_eq!(caps.collations.len(), CollTag::ALL.len() - 1);
+}
+
+/// The collations of the database's text rules that this server has: `default`, `C`, ICU's
+/// root and, where the image has the locale, libc `en_US.utf8`.
+fn database_collations(c: &mut postgres::Client) -> Vec<CollName> {
+    let mut out = vec![CollName::database_default(), CollName::new("C").unwrap()];
+    for name in ["und-x-icu", "en_US.utf8"] {
+        let quoted = format!("\"{name}\"");
+        if c.query_opt("SELECT to_regcollation($1)::oid", &[&quoted])
+            .ok()
+            .flatten()
+            .and_then(|r| r.get::<_, Option<u32>>(0))
+            .is_some()
+        {
+            out.push(CollName::new(name).unwrap());
+        }
+    }
+    out
+}
+
+#[test]
+fn pg_database_collation_is_checked() {
+    // The collation of the database's text rules must exist and be deterministic; a name that is
+    // missing or a collation that calls different strings equal is a flag, not an error.
+    let Some((db, b)) = store() else { return };
+    let mut c = client(&db);
+    let ask = |name: &str| {
+        let mut p = probe(None);
+        p.database = Some(CollName::new(name).unwrap());
+        b.ensure_query_support(&p).unwrap().database
+    };
+    for coll in database_collations(&mut c) {
+        let got = ask(coll.as_str());
+        assert_eq!(got, Some((coll.clone(), true)), "{coll}");
+        assert!(b.query_caps().follows(&coll), "remembered: {coll}");
+    }
+    assert_eq!(
+        ask("no_such_collation_x7"),
+        Some((CollName::new("no_such_collation_x7").unwrap(), false))
+    );
+    assert!(!b.query_caps().follows(&CollName::database_default()));
+    if has_icu(&mut c) {
+        c.batch_execute(
+            "CREATE COLLATION obop_test_nd (provider = icu, locale = 'und-u-ks-level2', \
+             deterministic = false)",
+        )
+        .unwrap();
+        assert_eq!(
+            ask("obop_test_nd"),
+            Some((CollName::new("obop_test_nd").unwrap(), false))
+        );
+    }
+}
+
+/// Text that tests the rules: case, marks, ligatures, digits, punctuation, spaces, other
+/// scripts, Han and emoji (the database decides, so nothing is left out).
+fn hostile_texts() -> Vec<String> {
+    let mut out = strings(&[
+        "", " ", "a", "A", "á", "Á", "ä", "Ä", "å", "Å", "æ", "ß", "SS", "ss", "ẞ", "İ", "i", "I",
+        "ı", "Σ", "σ", "ς", "ǅ", "ǆ", "ﬁ", "fi", "item 2", "item 10", "Item 1", "a b", "a-b", "ab",
+        "a_b", "a%b", "100%", "x_y", "a\\b", "it's", "zebra", "Zebra", "дом", "ДОМ", "ω", "Ω",
+        "中文", "日本", "😀", "a😀b", "\u{a0}", "o\u{308}", "ö", "Øre", "øre", "1.5", "10", "9",
+    ]);
+    let base = out.len();
+    let mut r: u64 = 0x5eed;
+    for _ in 0..200 {
+        let mut s = String::new();
+        for _ in 0..(r % 6) {
+            r = r.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let pick = (r >> 33) as usize;
+            s.push_str(&out[pick % base]);
+        }
+        r = r.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        out.push(s);
+    }
+    out
+}
+
+#[test]
+fn pg_text_answers_follow_the_collation() {
+    // The answers that an evaluation in memory takes from the database are the database's own:
+    // the rank order is the order of `ORDER BY ... COLLATE`, equal ranks only for equal strings,
+    // `contains` is `ILIKE`, and under "C" the rank order is byte order.
+    let Some((db, b)) = store() else { return };
+    let mut c = client(&db);
+    let texts = hostile_texts();
+    let needles = strings(&[
+        "a", "A", "ss", "SS", "ß", "i", "İ", "σ", "Σ", "%", "_", "\\", "дом", "",
+    ]);
+    for coll in database_collations(&mut c) {
+        let ask = TextAsk {
+            coll: Some(coll.clone()),
+            rank: texts.clone(),
+            contains: needles.iter().map(|n| (n.clone(), texts.clone())).collect(),
+        };
+        let got = b.text_answers(&ask).unwrap().unwrap();
+        assert_eq!(got.rank.len(), texts.len());
+        for (i, a) in texts.iter().enumerate() {
+            for (j, x) in texts.iter().enumerate() {
+                assert_eq!(got.rank[i] == got.rank[j], a == x, "{coll}: {a:?} {x:?}");
+            }
+        }
+        let mut by_rank: Vec<(u64, &String)> = got.rank.iter().copied().zip(&texts).collect();
+        by_rank.sort();
+        by_rank.dedup();
+        let sql = format!(
+            "SELECT DISTINCT v, v COLLATE {0} FROM unnest($1::text[]) AS u(v) ORDER BY v COLLATE {0}",
+            coll.sql()
+        );
+        let want: Vec<String> = c
+            .query(&sql, &[&texts])
+            .unwrap()
+            .iter()
+            .map(|r| r.get::<_, String>(0))
+            .collect();
+        let have: Vec<String> = by_rank.iter().map(|(_, s)| (*s).clone()).collect();
+        assert_eq!(have, want, "{coll}");
+        if coll.as_str() == "C" {
+            let mut bytes = want.clone();
+            bytes.sort();
+            assert_eq!(want, bytes, "C is byte order");
+        }
+        for ((needle, _), answers) in ask.contains.iter().zip(&got.contains) {
+            let sql = format!(
+                "SELECT (v COLLATE {}) ILIKE $2::text FROM unnest($1::text[]) WITH ORDINALITY AS u(v, o) ORDER BY o",
+                coll.sql()
+            );
+            let pattern = crate::keyexpr::like_pattern(needle);
+            let want: Vec<bool> = c
+                .query(&sql, &[&texts, &pattern])
+                .unwrap()
+                .iter()
+                .map(|r| r.get::<_, bool>(0))
+                .collect();
+            assert_eq!(answers, &want, "{coll} {needle:?}");
+            // The escapes hold: `%` and `_` are characters, not wildcards.
+            if needle == "%" || needle == "_" || needle == "\\" {
+                for (t, a) in texts.iter().zip(answers) {
+                    assert_eq!(
+                        *a,
+                        t.contains(needle.as_str()),
+                        "{coll} {needle:?} in {t:?}"
+                    );
+                }
+            }
+        }
+    }
+    let nul = TextAsk {
+        coll: Some(CollName::database_default()),
+        rank: strings(&["a\0b"]),
+        contains: vec![],
+    };
+    assert!(b.text_answers(&nul).is_err());
+    for other in ["memory:", "sqlite::memory:"] {
+        let m = crate::open(other).unwrap();
+        assert_eq!(
+            m.text_answers(&TextAsk::default()).unwrap(),
+            None,
+            "{other}"
+        );
+    }
+}
+
+#[test]
+fn pg_database_rules_query_matches_text_answers() {
+    // Two ways to the same rules: a pushed query (the collation in SQL) and the answers an
+    // evaluation in memory asks for (`text_answers`), on the same records, must agree on the
+    // rows and their order, for ranges, `contains` and both directions.
+    let Some((db, b)) = store() else { return };
+    let mut c = client(&db);
+    let texts = hostile_texts();
+    let mut ops: Vec<Op> = texts
+        .iter()
+        .enumerate()
+        .map(|(i, t)| ins("txt", &format!("r{i:04}"), json!({ "t": t })))
+        .collect();
+    ops.push(ins("txt", "n1", json!({ "t": 5 })));
+    ops.push(ins("txt", "n2", json!({})));
+    b.apply(&ops).unwrap();
+    let ids: Vec<String> = (0..texts.len()).map(|i| format!("r{i:04}")).collect();
+    let t = Ident::new("t").unwrap();
+    for coll in database_collations(&mut c) {
+        let col = Col::Text {
+            field: t.clone(),
+            coll: coll.clone(),
+        };
+        let bounds = strings(&["M", "a", "item 2", "ß", "дом", "中"]);
+        let needles = strings(&["a", "SS", "İ", "%", "Σ"]);
+        let mut ask_rank = texts.clone();
+        ask_rank.extend(bounds.iter().cloned());
+        let answers = b
+            .text_answers(&TextAsk {
+                coll: Some(coll.clone()),
+                rank: ask_rank.clone(),
+                contains: needles.iter().map(|n| (n.clone(), texts.clone())).collect(),
+            })
+            .unwrap()
+            .unwrap();
+        let rank = |s: &str| answers.rank[ask_rank.iter().position(|x| x == s).unwrap()];
+        let run = |filter: Pred, desc: bool| -> Vec<String> {
+            let mut spec = all_of("txt");
+            spec.filter = filter;
+            spec.order = vec![OrderKey {
+                col: OrderCol::Col(col.clone()),
+                desc,
+            }];
+            spec.strict = true;
+            b.query(&spec)
+                .unwrap()
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect()
+        };
+        // Order: empty values last in both directions, ties at the id.
+        for desc in [false, true] {
+            let mut want: Vec<(u64, String)> = texts
+                .iter()
+                .zip(&ids)
+                .map(|(s, id)| (rank(s), id.clone()))
+                .collect();
+            want.sort_by(|a, x| {
+                let o = a.0.cmp(&x.0);
+                (if desc { o.reverse() } else { o }).then_with(|| a.1.cmp(&x.1))
+            });
+            let mut want: Vec<String> = want.into_iter().map(|(_, id)| id).collect();
+            want.extend(["n1".to_string(), "n2".to_string()]);
+            assert_eq!(run(Pred::True, desc), want, "{coll} order desc={desc}");
+        }
+        for bound in &bounds {
+            for (op, keep) in [
+                (CmpOp::Gt, std::cmp::Ordering::Greater),
+                (CmpOp::Lt, std::cmp::Ordering::Less),
+            ] {
+                let got = run(
+                    Pred::Cmp {
+                        col: col.clone(),
+                        op,
+                        val: Val::Text(bound.clone()),
+                    },
+                    false,
+                );
+                let mut want: Vec<(u64, String)> = texts
+                    .iter()
+                    .zip(&ids)
+                    .filter(|(s, _)| rank(s).cmp(&rank(bound)) == keep)
+                    .map(|(s, id)| (rank(s), id.clone()))
+                    .collect();
+                want.sort();
+                let want: Vec<String> = want.into_iter().map(|(_, id)| id).collect();
+                assert_eq!(got, want, "{coll} {op:?} {bound:?}");
+            }
+        }
+        for (k, needle) in needles.iter().enumerate() {
+            let got = run(
+                Pred::ILike {
+                    field: t.clone(),
+                    needle: needle.clone(),
+                    coll: coll.clone(),
+                },
+                false,
+            );
+            let mut want: Vec<(u64, String)> = texts
+                .iter()
+                .zip(&ids)
+                .zip(&answers.contains[k])
+                .filter(|(_, hit)| **hit)
+                .map(|((s, id), _)| (rank(s), id.clone()))
+                .collect();
+            want.sort();
+            let want: Vec<String> = want.into_iter().map(|(_, id)| id).collect();
+            assert_eq!(got, want, "{coll} contains {needle:?}");
+        }
+    }
 }
 
 #[test]

@@ -717,6 +717,9 @@ impl Backend for Pg {
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         crate::pg_query::query(self, spec)
     }
+    fn text_answers(&self, ask: &crate::TextAsk) -> Result<Option<crate::TextAnswer>> {
+        crate::pg_query::text_answers(self, ask)
+    }
     fn scan_query(
         &self,
         spec: &QuerySpec,

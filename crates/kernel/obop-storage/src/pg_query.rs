@@ -17,9 +17,10 @@ use crate::pg::Pg;
 use crate::pg_sql::{self, DocLayout, Param, Statement};
 use crate::pgpool::{Class, PErr, PR, connection_failed};
 use crate::spec::{
-    Col, CollTag, CollationProbe, Ident, Page, Pred, QueryCaps, QuerySpec, Slot, Total, Vals,
+    Col, CollName, CollTag, CollationProbe, Ident, Page, Pred, QueryCaps, QuerySpec, Slot,
+    TextAnswer, TextAsk, Total, Vals,
 };
-use crate::{Ddl, Fields, J, Result, schema};
+use crate::{Ddl, Fields, J, Result, keyexpr, schema};
 use postgres::Transaction;
 use postgres::error::SqlState;
 use postgres::types::ToSql;
@@ -293,6 +294,105 @@ pub(crate) fn find_in(
     Ok(query(pg, &spec)?.map(|p| p.rows))
 }
 
+/// Does the collation of the database's text rules exist, and is it deterministic? A
+/// nondeterministic collation (one that calls different strings equal) is refused: equality,
+/// `in` and the tie between two keys would then differ from byte equality, which the in-memory
+/// side of the rules and the record id as the last key assume. What the collation is gets logged
+/// once, so an operator can see which rules the instance follows.
+fn database_collation(c: &mut postgres::Client, coll: &CollName) -> PR<bool> {
+    let row = c.query_opt(
+        "SELECT k.collisdeterministic, k.collprovider::text, \
+                CASE WHEN k.collname = 'default' THEN d.datcollate::text \
+                     ELSE coalesce(k.collcollate, '')::text END, \
+                coalesce(pg_collation_actual_version(k.oid), '') \
+         FROM pg_collation k, pg_database d \
+         WHERE k.oid = to_regcollation($1) AND d.datname = current_database()",
+        &[&coll.sql()],
+    )?;
+    let Some(row) = row else {
+        eprintln!(
+            "query pushdown: the collation {} of OBOP_QUERY_COLLATION does not exist in this \
+             database; text is not compared in the database",
+            coll.sql()
+        );
+        return Ok(false);
+    };
+    let (deterministic, provider, locale, version): (bool, String, String, String) =
+        (row.get(0), row.get(1), row.get(2), row.get(3));
+    if deterministic {
+        eprintln!(
+            "query pushdown: text follows the collation {} of the database (provider {provider}, \
+             locale {locale:?}, version {version:?})",
+            coll.sql()
+        );
+    } else {
+        eprintln!(
+            "query pushdown: the collation {} of OBOP_QUERY_COLLATION is not deterministic; \
+             text is not compared in the database",
+            coll.sql()
+        );
+    }
+    Ok(deterministic)
+}
+
+/// `Backend::text_answers` on PostgreSQL: the rank of each string in the order of the collation
+/// (`dense_rank`, from 0, over one array parameter) and, per needle, the database's `ILIKE` of
+/// each string, in one repeatable-read transaction. The statements are the same text for every
+/// value; the collation name is checked and quoted.
+pub(crate) fn text_answers(pg: &Pg, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+    let Some(coll) = &ask.coll else {
+        return Ok(None);
+    };
+    // PostgreSQL text cannot hold a NUL; no stored value has one.
+    let has_nul = ask.rank.iter().any(|s| s.contains('\0'))
+        || ask
+            .contains
+            .iter()
+            .any(|(n, h)| n.contains('\0') || h.iter().any(|s| s.contains('\0')));
+    if has_nul {
+        return Err("text with a NUL character cannot be compared by the database".into());
+    }
+    let rank_sql = format!(
+        "SELECT o, dense_rank() OVER (ORDER BY v COLLATE {}) - 1 \
+         FROM unnest($1::text[]) WITH ORDINALITY AS u(v, o)",
+        coll.sql()
+    );
+    let like_sql = format!(
+        "SELECT o, (v COLLATE {}) ILIKE $2::text \
+         FROM unnest($1::text[]) WITH ORDINALITY AS u(v, o)",
+        coll.sql()
+    );
+    let at = |o: i64, n: usize| -> PR<usize> {
+        usize::try_from(o - 1)
+            .ok()
+            .filter(|i| *i < n)
+            .ok_or_else(|| PErr::Msg("the database answered a position out of range".into()))
+    };
+    pg.main.read_tx(Class::List, |tx| {
+        let mut rank = vec![0u64; ask.rank.len()];
+        if !ask.rank.is_empty() {
+            for r in tx.query(&rank_sql, &[&ask.rank])? {
+                let i = at(r.get::<_, i64>(0), rank.len())?;
+                rank[i] = r.get::<_, i64>(1).max(0) as u64;
+            }
+        }
+        let mut contains = Vec::with_capacity(ask.contains.len());
+        for (needle, hay) in &ask.contains {
+            let mut out = vec![false; hay.len()];
+            if !hay.is_empty() {
+                let pattern = keyexpr::like_pattern(needle);
+                let params: [&(dyn ToSql + Sync); 2] = [hay, &pattern];
+                for r in tx.query(&like_sql, &params)? {
+                    let i = at(r.get::<_, i64>(0), out.len())?;
+                    out[i] = r.get::<_, bool>(1);
+                }
+            }
+            contains.push(out);
+        }
+        Ok(Some(TextAnswer { rank, contains }))
+    })
+}
+
 /// The SQL that makes the collation of `tag` in `schema` (a quoted identifier).
 pub(crate) fn collation_sql(schema: &str, tag: CollTag) -> String {
     format!(
@@ -379,6 +479,9 @@ pub(crate) fn ensure(pg: &Pg, probe: &CollationProbe) -> Result<QueryCaps> {
                 );
                 caps.collations_failed.push(*tag);
             }
+        }
+        if let Some(coll) = &probe.database {
+            caps.database = Some((coll.clone(), database_collation(c, coll)?));
         }
         Ok(caps)
     })?;

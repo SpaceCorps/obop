@@ -24,7 +24,7 @@
 use crate::{
     ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
     HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Sealer, Swap, Track, Tracking, WriteCtx, fault,
+    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, fault,
 };
 use std::sync::Arc;
 
@@ -239,6 +239,9 @@ impl Backend for Guarded {
     }
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.inner.query(spec)
+    }
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        self.inner.text_answers(ask)
     }
     fn scan_query(
         &self,
