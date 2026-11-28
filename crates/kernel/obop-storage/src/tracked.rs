@@ -29,7 +29,10 @@ use crate::history::{
     Backfilled, ChangePage, ChangeQuery, HistoryQuery, HistoryStats, PartitionEnsured,
 };
 use crate::sysfields::ChangeRow;
-use crate::{ApplyError, Backend, Fields, J, LockGuard, Op, Result, Row, RowSink, Swap};
+use crate::{
+    ApplyError, Backend, CollationProbe, Fields, J, LockGuard, Op, Page, QueryCaps, QuerySpec,
+    Result, Row, RowSink, Swap,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
 
@@ -411,6 +414,31 @@ impl Backend for Tracked {
         keys: &[Vec<J>],
     ) -> Result<Vec<(String, Fields)>> {
         self.inner.find_unique_many(model, fields, keys)
+    }
+    fn query_caps(&self) -> QueryCaps {
+        self.inner.query_caps()
+    }
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        self.inner.ensure_query_support(probe)
+    }
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        self.inner.query(spec)
+    }
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        self.inner.scan_query(spec, visit)
+    }
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        self.inner.find_in(model, field, values, limit)
     }
     fn ensure_unique(&self, name: &str, model: &str, fields: &[&str]) -> Result<()> {
         self.inner.ensure_unique(name, model, fields)

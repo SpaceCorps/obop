@@ -32,6 +32,8 @@ pub(crate) struct Pg {
     /// What this process knows of the change history (D75): whether it is installed, the months
     /// it has made partitions for, the clock tests set.
     pub(crate) hist: pg_hist::State,
+    /// What this process knows of the query pushdown of its database (D76).
+    pub(crate) query: crate::pg_query::State,
 }
 
 /// A batch that locks more stripes than this is a bulk write.
@@ -43,7 +45,7 @@ const NOW: &str = "(extract(epoch from clock_timestamp()) * 1000)::bigint";
 /// Rows fetched from the server at a time by a streaming scan.
 const SCAN_CHUNK: i32 = 500;
 
-fn e(err: postgres::Error) -> String {
+pub(crate) fn e(err: postgres::Error) -> String {
     describe(&err)
 }
 
@@ -164,6 +166,7 @@ impl Pg {
             locks: Arc::default(),
             batches: std::sync::RwLock::new(()),
             hist: pg_hist::State::new(ddl, history_ready),
+            query: crate::pg_query::State::new(ddl),
         })
     }
 
@@ -704,6 +707,34 @@ impl Backend for Pg {
             )?;
             rows_with_id(rows)
         })
+    }
+    fn query_caps(&self) -> QueryCaps {
+        self.query.caps()
+    }
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        crate::pg_query::ensure(self, probe)
+    }
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        crate::pg_query::query(self, spec)
+    }
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        crate::pg_query::scan_query(self, spec, visit)
+    }
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        match crate::pg_query::find_in(self, model, field, values, limit)? {
+            Some(rows) => Ok(rows),
+            None => crate::find_in_by_list(self, model, field, values, limit),
+        }
     }
     fn find_unique(
         &self,
