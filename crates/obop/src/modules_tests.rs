@@ -475,6 +475,7 @@ fn the_tree_list_and_plan_commands_run() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     assert!(crate::modules_list(&o).is_ok());
     assert!(modules_tree(&o, Some("timesheets")).is_ok());

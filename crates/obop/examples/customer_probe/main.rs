@@ -1,0 +1,29 @@
+//! A customer's binary in miniature (D98, C2): the stock obop plus one native module. The test
+//! `tests/native_build.rs` starts this program and checks what the command line, MCP and the
+//! other surfaces say about the module. It is not part of the release build (`cargo build` does
+//! not build examples) and not an example for a customer to copy; C4 adds the fixture for that.
+//!
+//! Two environment variables let the test make the module wrong on purpose: `PROBE_LICENCE`
+//! changes its licence and `PROBE_API` the native API it says it was written for.
+
+mod probe;
+
+fn main() -> std::process::ExitCode {
+    let mut module = probe::Probe::new();
+    if let Ok(licence) = std::env::var("PROBE_LICENCE") {
+        module.meta = obop_registry::ModuleMeta::customer(
+            "Example Customer AB",
+            &licence,
+            "A probe module of an example customer build",
+        )
+        .with_version("0.3.1");
+    }
+    if let Some(api) = std::env::var("PROBE_API").ok().and_then(|v| v.parse().ok()) {
+        module.api = api;
+    }
+    obop::run(
+        obop::Build::stock()
+            .identity("Example Customer", "build-1")
+            .module(module),
+    )
+}

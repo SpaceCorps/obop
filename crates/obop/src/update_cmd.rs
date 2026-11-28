@@ -36,7 +36,7 @@ fn url_of(db: Option<String>, default: &str) -> String {
 }
 
 /// Handle `update` and the platform release commands; `None` for anything else.
-pub fn dispatch(args: &[String]) -> Option<ExitCode> {
+pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     let first = args.first()?.as_str();
     let second = args.get(1).map(String::as_str);
     let mine = first == "update"
@@ -50,7 +50,7 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
     }
     let mut rest: Vec<String> = args[1..].to_vec();
     let r = if first == "update" {
-        update(&mut rest)
+        update(&mut rest, build)
     } else {
         rest.remove(0);
         platform(second.unwrap_or(""), &mut rest)
@@ -58,7 +58,7 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
     Some(r.map_or_else(|c| c, |()| ExitCode::SUCCESS))
 }
 
-fn app_for(url: &str) -> Result<App, ExitCode> {
+fn app_for(url: &str, build: &crate::Build) -> Result<App, ExitCode> {
     let o = Opts {
         db: Some(url.to_string()),
         token: None,
@@ -67,11 +67,12 @@ fn app_for(url: &str) -> Result<App, ExitCode> {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: build.clone(),
     };
     crate::open_app(&o)
 }
 
-fn update(args: &mut Vec<String>) -> Exit {
+fn update(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let url = url_of(crate::ops::take_flag(args, "--db"), "sqlite://obop.db");
     let sub = if args.is_empty() {
         return Err(usage());
@@ -84,7 +85,7 @@ fn update(args: &mut Vec<String>) -> Exit {
     if !args.is_empty() {
         return Err(usage());
     }
-    let app = app_for(&url)?;
+    let app = app_for(&url, build)?;
     let up = &app.updater;
     match sub.as_str() {
         "check" => {
