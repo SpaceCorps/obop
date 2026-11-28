@@ -183,6 +183,19 @@ Behind a pooler in **transaction mode** the server connection behind a client co
 
 **Not tried:** a managed PostgreSQL service or pooler, PgBouncer in session mode or any version other than 1.26.1, PostgreSQL 18, Linux, a network partition that drops packets silently (obop sets TCP keep-alive of 60 s and a user timeout of 30 s on its connections, which helps on Linux only), more than one hour of continuous load, a sustained 503 storm of minutes. Migrations, `obop backup` and `obop restore` run through the same pools; if you use a transaction-mode pooler, point those commands at the direct address with `--db` (see "Which address a command uses").
 
+## Query pushdown (D76, PROPOSED)
+
+`list`, `search` and the input of an aggregate are evaluated in memory over every record of the model unless the switch is on. With `OBOP_QUERY_PUSHDOWN=on`, a PostgreSQL store answers them with one statement whose `WHERE` holds the filter and the caller's row rule; what the database cannot evaluate exactly as the in-memory evaluator does (a computed field, a `bucket`, a text order in a language without a collation) is finished in memory over at most the candidate cap of records. Memory and SQLite always answer in memory. On first use the server creates eight deterministic ICU collations `obop_l1_<tag>` (tags `und en de fr pl fi sv es`) in its schema when it may run DDL, and probes each against the in-memory order; a collation that is missing or fails the probe is not used, and that language's text order is finished in memory. A server without ICU answers `contains` and every text order in memory.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OBOP_QUERY_PUSHDOWN` | `off` | `on` evaluates `list`, `search` and the input of an aggregate in PostgreSQL, with the row rules compiled into the query (D76); `shadow` runs both and returns the in-memory answer, logging differences (it reads whole models, for staging); any other value is reported and the pushdown stays off. Memory and SQLite always answer in memory. |
+| `OBOP_QUERY_CANDIDATE_CAP` | 20000 | The most records a query that is finished in memory (a computed field, a bucket, a text order in a language without a collation) may read; more is an error that asks for a narrower filter. `0` is no cap. |
+| `OBOP_QUERY_SHADOW_PERCENT` | 100 | The share of calls compared in shadow mode. |
+| `OBOP_QUERY_STRICT` | not set | `1` makes a data exception of the database, or a row rule that disagrees with the gate, an error instead of a fallback (the tests set it). |
+
+The counters are under "Health and metrics": `obop_query_strategy_total`, `obop_query_fallback_total` and `obop_query_shadow_total`.
+
 ## Change history and system fields on PostgreSQL (D75)
 
 A model that is *tracked* gets six system fields in every record (`created_at`, `updated_at`, `created_by`, `updated_by`, `row_version`, `sys_backfilled`) and, when it asks for it, an append-only entry in the change history for every change, deletions included. Memory and SQLite have done this since the first D75 slice; PostgreSQL does it from this package. **No model is tracked until the command layer switches it on** (a later package), so a PostgreSQL instance behaves exactly as before, and **a start creates nothing for it**: a database that an older version installed opens as it always did, under the same role.
@@ -283,6 +296,9 @@ Three read-only routes on every instance, served next to the API (so a `--static
 | `obop_db_pool_acquire_timeouts_total{pool}`, `obop_db_pool_acquire_rejected_total{pool}` | callers refused after the whole acquire timeout / at once because the wait queue was full (both are `storage_busy`) |
 | `obop_db_pool_connect_failures_total{pool}`, `obop_db_pool_connections_opened_total{pool}`, `obop_db_pool_connections_closed_total{pool}` | connection churn |
 | `obop_db_statement_timeouts_total` | statements cancelled by their time limit |
+| `obop_query_strategy_total{strategy}` | `list` and `search` calls while `OBOP_QUERY_PUSHDOWN` is `on` or `shadow`, by how they were answered: `push`, `finish` or `oracle` (D76) |
+| `obop_query_fallback_total{reason}` | calls answered in memory although the pushdown was on: `rule_not_compiled`, `not_answered`, `data_exception`, and `gate_refused`, which should stay 0 (alert on any) |
+| `obop_query_shadow_total{result}` | shadow comparisons: `same`, `different` (logged by model and id), `failed` |
 | `obop_storage_faults_total{fault="busy"\|"unavailable"\|"timeout",answer="503"\|"kept"}` | requests that hit a storage fault: answered 503 with `answer="503"` (applied none, or unknown after `storage_unavailable`), `answer="partial"` (503 with applied partial: part was applied and a step it needed was refused; alert on this one, somebody should read the records it touched) or `kept` (a change had committed and only an optional step was lost, so the request kept its own answer; see "What a 503 means") |
 | `obop_active_sessions` | people's valid sign-in sessions (read at most every 15 seconds) |
 | `obop_job_queue_depth{queue="connectors",state}` | connector deliveries waiting, leased, dead (read at most every 15 seconds) |
