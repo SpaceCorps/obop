@@ -246,6 +246,19 @@ impl Default for ClientConfig {
     }
 }
 
+/// The longest a call may be given when its caller asks for more than the client's own time.
+pub const CALL_TIMEOUT_CEILING: Duration = Duration::from_secs(60);
+/// The largest response a call may be given room for when its caller asks for more than the
+/// client's own cap.
+pub const CALL_RESPONSE_CEILING: usize = 16 * 1024 * 1024;
+
+/// Limits for one call, opt in: `None` keeps the client's own (see [`Client::send_with`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CallLimits {
+    pub timeout: Option<Duration>,
+    pub max_response: Option<usize>,
+}
+
 pub struct Request<'a> {
     pub method: &'a str,
     pub url: &'a str,
@@ -505,17 +518,44 @@ impl Client {
     }
 
     pub fn send(&self, req: Request) -> Result<Response, NetError> {
-        self.send_timed(req, self.cfg.timeout)
+        self.send_timed(req, self.cfg.timeout, self.cfg.max_response)
+    }
+
+    /// Like [`Client::send`] with limits that the caller asked for, one call at a time. A limit
+    /// the caller leaves out is the client's own; a limit it names is cut to
+    /// [`CALL_TIMEOUT_CEILING`] and [`CALL_RESPONSE_CEILING`], so that nothing a module asks for
+    /// can hold a thread for longer than a minute or a response of more than 16 MiB in memory.
+    /// The client's own limits (20 seconds, 2 MiB) are what every other caller still gets.
+    pub fn send_with(&self, req: Request, limits: CallLimits) -> Result<Response, NetError> {
+        let (timeout, max_response) = self.effective(limits);
+        self.send_timed(req, timeout, max_response)
+    }
+
+    /// The time and the response size a call with `limits` gets.
+    pub fn effective(&self, limits: CallLimits) -> (Duration, usize) {
+        (
+            limits
+                .timeout
+                .map_or(self.cfg.timeout, |t| t.min(CALL_TIMEOUT_CEILING)),
+            limits
+                .max_response
+                .map_or(self.cfg.max_response, |m| m.min(CALL_RESPONSE_CEILING)),
+        )
     }
 
     /// Like [`Client::send`] with a limit of its own for the whole call, never longer than the
     /// client's (a caller that must not hold a thread for twenty seconds). The resolution of the
     /// host name is not part of the limit.
     pub fn send_within(&self, req: Request, limit: Duration) -> Result<Response, NetError> {
-        self.send_timed(req, limit.min(self.cfg.timeout))
+        self.send_timed(req, limit.min(self.cfg.timeout), self.cfg.max_response)
     }
 
-    fn send_timed(&self, req: Request, timeout: Duration) -> Result<Response, NetError> {
+    fn send_timed(
+        &self,
+        req: Request,
+        timeout: Duration,
+        max_response: usize,
+    ) -> Result<Response, NetError> {
         if req
             .body
             .as_ref()
@@ -562,7 +602,7 @@ impl Client {
         let body = resp
             .body_mut()
             .with_config()
-            .limit(self.cfg.max_response as u64)
+            .limit(max_response as u64)
             .read_to_vec()
             .map_err(|e| match e {
                 ureq::Error::BodyExceedsLimit(_) => NetError::TooLarge("the response"),
