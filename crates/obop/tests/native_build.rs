@@ -832,10 +832,8 @@ fn a_refused_build_ends_a_customer_binary_with_status_two_and_a_line_that_names_
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// The two operator commands that open an app without the `Opts` of the other commands, `storage
-/// prune-indexes` and `update ...`, are given the build. The stock binary is the control: on the
-/// same database it sees the customer's unique index as an orphan, and it cannot load an installed
-/// package that depends on the customer's module.
+/// `storage prune-indexes`, which can drop indexes with `--yes`, is given the build. The stock
+/// binary is the control: on the same database it sees the customer's unique index as an orphan.
 #[test]
 fn the_operator_commands_that_open_an_app_see_the_build() {
     let dir = scratch("operator");
@@ -863,57 +861,18 @@ fn the_operator_commands_that_open_an_app_see_the_build() {
         r.err
     );
 
-    // `update check`: an installed package that depends on the customer's module still loads.
-    std::fs::write(
-        dir.join("addon.toml"),
-        r#"[module]
-id = "addon"
-version = "0.1.0"
-name = "Addon"
-description = "A package that depends on a customer module"
-author = "Example"
-summary = "A package that depends on a customer module"
-license = "MIT"
-requires_core = "^0.2.2"
-
-[module.dependencies]
-probe = ">=0.2, <1"
-
-[[model]]
-name = "addon_extra"
-description = "A model of the package"
-read_group = "addon.user"
-write_group = "addon.user"
-
-  [[model.field]]
-  name = "title"
-  description = "A title"
-  class = "none"
-"#,
-    )
-    .unwrap();
+    // `update check` runs in the customer's binary with the feed off (no network). Its output is
+    // the same for a stock build today, so this pins only that the command runs; the build that
+    // `update` opens its app with is checked by `update_opens_the_app_of_the_build` in
+    // `update_cmd.rs`.
     let r = run_in(
         &dir,
-        &["modules", "install", "addon.toml", "--db", db],
-        &[],
+        &["update", "check", "--db", db],
+        &[("OBOP_UPDATE_FEED", "off")],
         "",
     );
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
-    let r = run_in(&dir, &["update", "check", "--db", db], &[], "");
-    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
-    assert!(
-        !r.err.contains("could not load installed module"),
-        "{}",
-        r.err
-    );
-    assert!(r.out.contains("running obop"), "{}", r.out);
-    let r = run_bin(&stock, &dir, &["update", "check", "--db", db], &[], "");
-    assert!(
-        r.err.contains("could not load installed module addon"),
-        "the stock build should not load a package that needs the customer's module: {}{}",
-        r.out,
-        r.err
-    );
+    assert!(r.out.contains("feed: off"), "{}", r.out);
     let _ = std::fs::remove_dir_all(dir);
 }
 
