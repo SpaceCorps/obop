@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 pub struct Probe {
     pub id: &'static str,
-    pub model: &'static str,
+    pub noun: &'static str,
     pub reader: &'static str,
     pub writer: &'static str,
     pub meta: ModuleMeta,
@@ -25,7 +25,7 @@ impl Probe {
     pub fn new() -> Self {
         Self {
             id: "probe",
-            model: "probe_note",
+            noun: "probe_note",
             reader: "probe.reader",
             writer: "probe.writer",
             meta: ModuleMeta::customer(
@@ -44,7 +44,7 @@ impl Probe {
             FieldDef::new(name, description, DataClass::None, false, self.reader)
         };
         ModelDef {
-            name: self.model,
+            name: self.noun,
             description: "A note of the probe module",
             read_group: self.reader,
             write_group: self.writer,
@@ -94,7 +94,7 @@ impl NativeModule for Probe {
         ctx.dispatcher.register_crud(&m, &ctx.store);
         ctx.dispatcher.register(
             &m,
-            self.model,
+            self.noun,
             "shout",
             Box::new(|input| {
                 let text = match input {
@@ -112,6 +112,6 @@ impl NativeModule for Probe {
     fn seed_demo(&self, ctx: &Ctx) {
         let fields: BTreeMap<String, Value> =
             [("title".to_string(), Value::text("A note from the probe"))].into();
-        ctx.store.insert(self.model, fields).expect("seed");
+        ctx.store.insert(self.noun, fields).expect("seed");
     }
 }

@@ -166,7 +166,7 @@ fn a_clashing_id_is_refused() {
     );
     // The id of the module added before it.
     let why = refused(&Build::stock().module(Probe::new()).module(Probe {
-        model: "probe_other",
+        noun: "probe_other",
         ..Probe::new()
     }));
     assert!(
@@ -187,7 +187,7 @@ fn a_clashing_id_is_refused() {
 fn a_model_of_another_module_or_of_the_program_is_refused() {
     for taken in ["party", "lead", "user_account", "security_event"] {
         let why = refused(&Build::stock().module(Probe {
-            model: taken,
+            noun: taken,
             ..Probe::new()
         }));
         assert!(
@@ -390,7 +390,7 @@ fn two_in_memory_apps_with_different_builds_do_not_interfere() {
     let custom = make(&Build::stock().module(Probe::new())).unwrap();
     let other = make(&Build::stock().module(Probe {
         id: "probe_two",
-        model: "probe_two_note",
+        noun: "probe_two_note",
         reader: "probe_two.reader",
         writer: "probe_two.writer",
         ..Probe::new()

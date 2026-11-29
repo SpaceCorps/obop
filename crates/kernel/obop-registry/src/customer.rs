@@ -68,7 +68,7 @@ pub fn check_meta(m: &Module) -> Vec<Violation> {
     } else if claims_obop(&meta.author) || meta.authors.iter().any(|a| claims_obop(a)) {
         bad(
             "author",
-            "a customer module cannot name SpaceCorps as its author: that is the author of obop's own modules".into(),
+            "a customer module cannot name SpaceCorps as its author: that is the author of the built-in modules".into(),
         );
     }
     if meta.license.trim().is_empty() {
@@ -76,7 +76,7 @@ pub fn check_meta(m: &Module) -> Vec<Violation> {
     } else if meta.license.trim().eq_ignore_ascii_case("apache-2.0") {
         bad(
             "license",
-            "a customer module cannot name Apache-2.0 as its licence: that is the licence of obop's own modules; name the module's own terms (a LicenseRef-..., proprietary, or the expression of its own choice)".into(),
+            "a customer module cannot name Apache-2.0 as its licence: that is the licence of the built-in modules; name the module's own terms (a LicenseRef-..., proprietary, or the expression of its own choice)".into(),
         );
     }
     for (what, text) in [
@@ -104,8 +104,8 @@ pub fn warnings(m: &Module) -> Vec<String> {
     let licence = m.meta.license.trim();
     if licence.eq_ignore_ascii_case("proprietary") || licence.eq_ignore_ascii_case("unlicensed") {
         vec![format!(
-            "the licence is {licence}: obop's own Apache-2.0 licence lets a build link obop into a proprietary binary, \
-             and the build keeps obop's LICENSE and NOTICE; this module's terms are the customer's own and nobody reading obop's files can see them"
+            "the licence is {licence}: the Apache-2.0 licence of the platform lets a build link it into a proprietary binary, \
+             and the build keeps the platform's LICENSE and NOTICE; this module's terms are the customer's own and nobody reading the platform's files can see them"
         )]
     } else {
         Vec::new()
