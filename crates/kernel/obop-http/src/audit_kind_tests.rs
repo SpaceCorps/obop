@@ -37,7 +37,7 @@ use std::path::Path;
 /// The functions that take the kind of an entry of the log: the name, the number of arguments
 /// the one meant has (0: any; the receiver of a method is not counted) and the place of the
 /// kind among them (from 0).
-const WRITERS: [(&str, usize, usize); 12] = [
+const WRITERS: [(&str, usize, usize); 15] = [
     ("record_event", 6, 3),
     // The wrapper of the command line: `record_event(backend, kind, detail)`.
     ("record_event", 3, 1),
@@ -54,6 +54,11 @@ const WRITERS: [(&str, usize, usize); 12] = [
     ("record", 4, 2),
     ("create_reply", 5, 2),
     ("Change::new", 4, 1),
+    // The service accounts of obop-auth (D102): `svc_event(name, kind, actor, detail)`, its
+    // throttled sibling and `make_key(admin, name, hash, new, kind)`.
+    ("svc_event", 4, 1),
+    ("svc_event_throttled", 5, 1),
+    ("make_key", 5, 4),
 ];
 
 /// Where the list is.

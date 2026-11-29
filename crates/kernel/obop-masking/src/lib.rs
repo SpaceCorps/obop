@@ -8,13 +8,16 @@ use std::collections::HashMap;
 pub enum PrincipalKind {
     User,
     Agent,
+    /// A machine caller with its own account and key (D102): no person behind it, no password and
+    /// no session. It reads under the rules of a user: its groups are the gate.
+    Service,
 }
 
 /// Resolve the mode for a field (D40 defaults). Users see data under normal permissions;
 /// agents get `deny` for sensitive and secret classes and `mask` for other personal data.
 pub fn mode_for(kind: PrincipalKind, class: DataClass, personal_data: bool) -> MaskMode {
     match kind {
-        PrincipalKind::User => {
+        PrincipalKind::User | PrincipalKind::Service => {
             if class == DataClass::Secret {
                 MaskMode::Deny
             } else {
@@ -247,6 +250,26 @@ mod tests {
         assert_eq!(
             mode_for(PrincipalKind::User, Financial, true),
             MaskMode::Allow
+        );
+    }
+
+    #[test]
+    fn a_service_reads_under_the_rules_of_a_user() {
+        use DataClass::*;
+        for (class, personal) in [
+            (Financial, true),
+            (Internal, true),
+            (None, false),
+            (ConfidentialHr, true),
+        ] {
+            assert_eq!(
+                mode_for(PrincipalKind::Service, class, personal),
+                mode_for(PrincipalKind::User, class, personal)
+            );
+        }
+        assert_eq!(
+            mode_for(PrincipalKind::Service, Secret, false),
+            MaskMode::Deny
         );
     }
 

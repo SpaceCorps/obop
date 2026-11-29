@@ -55,6 +55,7 @@ impl Pending {
                 "kind": match self.principal.kind {
                     PrincipalKind::User => "user",
                     PrincipalKind::Agent => "agent",
+                    PrincipalKind::Service => "service",
                 },
                 "groups": list(&self.principal.groups),
                 "scopes": self.principal.scopes.as_ref().map(list),
@@ -66,7 +67,7 @@ impl Pending {
         })
     }
 
-    fn from_json(j: &J) -> Option<Pending> {
+    pub(crate) fn from_json(j: &J) -> Option<Pending> {
         let p = &j["principal"];
         let set = |v: &J| -> Option<HashSet<String>> {
             v.as_array().map(|a| {
@@ -78,6 +79,8 @@ impl Pending {
         let kind = match p["kind"].as_str()? {
             "user" => PrincipalKind::User,
             "agent" => PrincipalKind::Agent,
+            // A service is never given a plan (the dispatcher refuses an approval for it), so a
+            // stored plan that says it was one is not one of ours.
             _ => return None,
         };
         // An agent always carries scopes (`Principal::agent` sets them), and `None` means
@@ -98,6 +101,7 @@ impl Pending {
                 mfa_limited: p["mfa_limited"].as_bool().unwrap_or(false),
                 // A mobile app's token is never refused for approval, so it is never in a plan.
                 device: None,
+                service: None,
             },
             id: j["command"].as_str()?.to_string(),
             input: Value::from_json(&j["input"]),

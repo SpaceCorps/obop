@@ -948,6 +948,42 @@ or `POST /api/user_account/bind_sso` with `{"id","oid"}` (a proposal when an age
 - The flow cookies are not `__Host-` prefixed, so a sibling sub-domain that can set cookies for the host could toss one (ISSUES N11).
 - Not tried against a real tenant, a real directory, Safari, Firefox or a phone. The six translations of the button and its messages are machine-drafted.
 
+## Service accounts and their keys (D102, PROPOSED)
+
+A service account is a caller that is a machine: a build job, a partner's server, a dashboard that reads on a schedule. It has permission groups and keys that end. It has no password, no second factor, no passkey, no Microsoft binding and no session, so it has nothing to sign in with and nothing a stranger can lock out. Its id in the logs is `service:<name>`.
+
+**Make one** (an administrator; in the back office under Customize, Security, Service accounts; or as commands on any surface):
+
+```sh
+obop call service_account add id=report description="The nightly report" groups=reports.read --token $ADMIN_TOKEN
+obop call service_key issue account=report days=90 label="nightly job" --token $ADMIN_TOKEN
+```
+
+The answer of `service_key issue` holds the key, once. Only its SHA-256 is stored. A key is `obop_svc_` and 64 hexadecimal digits. The caller sends it as `Authorization: Bearer <key>` on the REST command route (`POST /api/{model}/{command}`), where it calls commands as the account, with the account's groups, read again at every request.
+
+**Rules.**
+
+- A key must end: `days` is required, 1 to 180. There is no key for ever.
+- An account has at most two keys that work, so a key can be replaced without a gap: make the second, move the caller, revoke the first (`service_key revoke account=report id=KEYID`). A third is refused until one ends or is revoked.
+- A key with `contracts` (for example `reports@1`) works only on the routes of those contracts, which module route trees add (D102 part 2, not built), and is refused with 403 on the command route. A key with none works on the command route and nowhere else.
+- A service account may not hold `platform.admin`, any group of the platform (`platform.*`) or a group named `*.admin` or `*_admin`. A command that needs approval is refused for a service: approval is for a person to decide on what an agent proposed.
+- A service key is answered 403 on `/api/auth/*`, the approval route, the file routes and the drive routes, and 401 on `/mcp` and the OAuth routes.
+- Each account has its own limits: calls a minute (default 600), bulk calls a minute (default 12) and uploads in ten minutes (default 40); `service_account set_limits id=report per_minute=1200`. A call over the first is answered 429 with `Retry-After`. If the store cannot count, the call is let through.
+- `service_account disable` stops every key until `enable`; `retire` revokes every key for good and cannot be undone (the record stays so the log has a name).
+
+**Move a key that outside callers already hold, without anyone seeing it.** On a machine you trust, pipe the key into the hash tool (it reads standard input, prints only the hash, opens no database; it refuses a key under 32 characters or with fewer than 12 different characters):
+
+```sh
+printf '%s
+' "$OLD_KEY" | obop service-key hash
+# obop-key-hash-v1:<64 hex>:<8 hex>
+obop call service_key import account=report days=90 contracts=reports@1 hash='obop-key-hash-v1:...' --token $ADMIN_TOKEN
+```
+
+The imported key works exactly like an issued one, in whatever format it had, and ends in at most 180 days like every key; the list shows the days left and marks a key that ends within 14 days. A bare 64-digit SHA-256 is accepted only with `unchecked=true`: nobody checked its key. The hash of a key that is already stored is refused. No e-mail is sent before a key ends: look at the list, or at `obop call service_key list`.
+
+**What is logged** (Security log, with the account as the user and the administrator as the actor): `service_account_created`, `service_account_groups`, `service_account_limits`, `service_account_disabled`, `service_account_enabled`, `service_account_retired`, `service_key_issued`, `service_key_imported`, `service_key_revoked`, `service_key_used` (the first use of a key, then at most once an hour) and `service_key_refused` (a known key that was refused, at most once an hour per reason). The log names the key id and label, never the key or its hash. A key nobody knows leaves no line. What a service writes carries `service:<name>` as the actor in the record history. Backups and restores carry the accounts and the keys (the tables `auth_service` and `auth_token`).
+
 ## Import map (source keys of imported records)
 
 `bulk_create` (and `obop import`) can record where each created record came from: the source system, the source table and the source id of the row, kept in the table `import_map` (docs/spec/cli.md 3.4a). Nothing is configured: the table appears with the first import that gives a `source`, and an import without one does not touch it. Re-running an import with the same `source` ids reports `already_imported` and creates nothing, so an interrupted or repeated migration can be started again. The entries are ordinary records: a backup contains them and a restore brings them back, so after a restore the keys still find their records. Read them with `obop import-map search|get`, `POST /api/import_map/search|get` or the MCP tools `import_map__search|get` (group `api.import_map_read`; an entry is shown only for a record the caller may read). `obop import party FILE.csv --source-system legacy --source-table customers --source-ids ids.txt` gives one source id per data row, one per line. Deleting a record leaves its entry; the entry is ignored and replaced by the next import of that key. A very large table of entries (millions) makes `import-map get` and `search` without `--model` slower, because they scan it; there is no purge command yet.

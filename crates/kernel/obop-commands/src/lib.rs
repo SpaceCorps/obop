@@ -54,7 +54,7 @@ pub const ADMIN_GROUP: &str = "platform.admin";
 /// A command group that every authenticated principal satisfies.
 pub const ANY_GROUP: &str = "*";
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
     pub id: String,
     pub kind: PrincipalKind,
@@ -69,6 +69,31 @@ pub struct Principal {
     /// for such a token. A principal with a device is the person narrowed to some groups, and the
     /// device commands let it see and end that one device and no other.
     pub device: Option<String>,
+    /// Set for a service principal only (D102): what its account allows it per minute, per bulk
+    /// call and per upload window. The engines that enforce those limits read it from here.
+    pub service: Option<ServiceLimits>,
+}
+
+/// The limits of a service account (D102 Decision 6). `0` for the bulk and upload limits means
+/// none is allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServiceLimits {
+    /// Calls a minute, counted when the key is resolved.
+    pub per_minute: u32,
+    /// Calls of `bulk_create` a minute.
+    pub bulk_per_minute: u32,
+    /// Uploads in ten minutes.
+    pub uploads_per_10_minutes: u32,
+}
+
+impl Default for ServiceLimits {
+    fn default() -> Self {
+        Self {
+            per_minute: 600,
+            bulk_per_minute: 12,
+            uploads_per_10_minutes: 40,
+        }
+    }
 }
 
 impl Principal {
@@ -80,6 +105,21 @@ impl Principal {
             scopes: None,
             mfa_limited: false,
             device: None,
+            service: None,
+        }
+    }
+
+    /// A service account's principal (D102): `id` is `service:<name>`, `groups` are what an
+    /// administrator gave the account. It is not a person, has no scopes and is not an agent.
+    pub fn service(id: &str, groups: &[&str], limits: ServiceLimits) -> Self {
+        Self {
+            id: id.into(),
+            kind: PrincipalKind::Service,
+            groups: set(groups),
+            scopes: None,
+            mfa_limited: false,
+            device: None,
+            service: Some(limits),
         }
     }
 
@@ -91,6 +131,7 @@ impl Principal {
             scopes: Some(set(scopes)),
             mfa_limited: false,
             device: None,
+            service: None,
         }
     }
 
@@ -1590,6 +1631,11 @@ impl Dispatcher {
             }
         }
         self.run_screen(id, p, &mut input)?;
+        // Approval exists for a person to decide on what an agent proposed. Nobody could approve
+        // for a service, so a command that needs it is refused outright (D102 Decision 9).
+        if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Service {
+            return Err(CallError::Forbidden(id.into()));
+        }
         if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Agent {
             // A call that mixes what cannot be stored as a whole gets no plan: the plan would
             // be refused when a person approves it, and spent by that. The agent hears it now.
@@ -2167,6 +2213,27 @@ pub trait Authenticator: Send + Sync {
     fn accounts(&self) -> Option<&dyn AccountsApi> {
         None
     }
+    /// Service accounts and their keys (D102), for authenticators that support them.
+    fn services(&self) -> Option<&dyn ServiceApi> {
+        None
+    }
+    /// Whether `key` is the key of a service account, live or not: a lookup with no effect. The
+    /// REST layer asks it for a token that is no person's or agent's, to answer 403 where a
+    /// service key is at a door that is not for it and 401 where nothing is known.
+    fn is_service_key(&self, _key: &str) -> bool {
+        false
+    }
+    /// Turn a service key into the principal of its account, at a door that says what contract it
+    /// serves (D102). `resolve` and `resolve_with_audience` never return a service principal, so
+    /// a route that has not asked for one cannot be reached with a key. The default knows no
+    /// service key.
+    fn resolve_service(
+        &self,
+        _key: &str,
+        _door: ServiceUse<'_>,
+    ) -> Result<Principal, ServiceError> {
+        Err(ServiceError::Unknown)
+    }
     /// Passkeys (WebAuthn, D65), for authenticators that support them.
     fn passkeys(&self) -> Option<&dyn PasskeyApi> {
         None
@@ -2585,11 +2652,13 @@ mod observe;
 pub mod pay;
 pub mod public;
 pub mod query;
+pub mod service;
 pub mod sign;
 pub mod sso;
 pub mod store;
 
 pub use accounts::{AccountsApi, NewUser};
+pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
 pub use blobs::{BlobError, BlobService, Served, clean_filename, disposition};
 pub use brand::{DEFAULT_TITLE as DEFAULT_SITE_TITLE, FAVICON_KEY as SITE_FAVICON_KEY, SiteRead};
 pub use engine::bulk::has_stored_answer;

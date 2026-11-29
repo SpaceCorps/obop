@@ -272,10 +272,9 @@ impl HttpState {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or(AuthRejection::Unauthorized)?;
-        let (p, audience) = self
-            .auth
-            .resolve_with_audience(token)
-            .ok_or(AuthRejection::Unauthorized)?;
+        let Some((p, audience)) = self.auth.resolve_with_audience(token) else {
+            return self.service_door(token, mobile_ok);
+        };
         // A token issued by the OAuth flow is for one resource only (RFC 8707, D64): /mcp for an
         // MCP client, /api for a mobile app, and a mobile token is no use on the routes of `auth`.
         if let Some(a) = audience
@@ -291,6 +290,37 @@ impl HttpState {
     }
 }
 
+impl HttpState {
+    /// A token that is no person's and no agent's: a service key (D102), or nothing known. A key
+    /// is taken at the doors of the commands and the metadata (`mobile_ok`, the routes of
+    /// `auth_api`) as the principal of its account, if it has no contract; at every other door
+    /// (the account routes, the approval of a plan, the blobs, the drive) it is answered 403, which
+    /// says "this key is real and not for here". `/mcp` and the OAuth routes never ask: they answer
+    /// 401 to a service key as to any token they do not know.
+    fn service_door(
+        &self,
+        token: &str,
+        core_door: bool,
+    ) -> Result<(Principal, shared::VaultRef), AuthRejection> {
+        use obop_commands::{ServiceError, ServiceUse};
+        if !self.auth.is_service_key(token) {
+            return Err(AuthRejection::Unauthorized);
+        }
+        if !core_door {
+            return Err(AuthRejection::ServiceNotHere);
+        }
+        match self.auth.resolve_service(token, ServiceUse::CORE) {
+            Ok(p) => Ok((p, self.shared.vault(token, false))),
+            Err(ServiceError::Unknown) => Err(AuthRejection::Unauthorized),
+            Err(ServiceError::WrongSurface) => Err(AuthRejection::ServiceNotHere),
+            Err(ServiceError::RateLimited { retry_after }) => {
+                Err(AuthRejection::RateLimited(retry_after))
+            }
+            Err(ServiceError::Unavailable(why)) => Err(AuthRejection::Unavailable(why)),
+        }
+    }
+}
+
 type Shared = State<Arc<HttpState>>;
 
 /// Why a bearer token did not get through.
@@ -298,6 +328,12 @@ pub(crate) enum AuthRejection {
     Unauthorized,
     MfaEnrolmentRequired,
     PasswordChangeRequired,
+    /// A service key at a door it is not for (D102): 403 `service_account`.
+    ServiceNotHere,
+    /// A service account spent its calls a minute (D102): 429 with the seconds to wait.
+    RateLimited(u64),
+    /// The store would not answer while the key was looked up.
+    Unavailable(String),
 }
 
 impl IntoResponse for AuthRejection {
@@ -306,6 +342,26 @@ impl IntoResponse for AuthRejection {
             Self::Unauthorized => StatusCode::UNAUTHORIZED.into_response(),
             Self::MfaEnrolmentRequired => mfa::enrolment_required(),
             Self::PasswordChangeRequired => mfa::password_change_required(),
+            Self::ServiceNotHere => api_error(
+                StatusCode::FORBIDDEN,
+                "this service key is not for this route",
+                "service_account",
+                "A service key calls commands on the REST route, or the routes of its contracts. It has no sign-in and cannot use the account, approval, file or drive routes.",
+            ),
+            Self::RateLimited(wait) => {
+                let mut r = api_error(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "this service account has used its calls for this minute",
+                    "rate_limited",
+                    "Try again after the time in Retry-After, or ask an administrator to raise the limit of the account.",
+                );
+                r.headers_mut().insert(
+                    axum::http::header::RETRY_AFTER,
+                    axum::http::HeaderValue::from(wait.max(1)),
+                );
+                r
+            }
+            Self::Unavailable(why) => unavailable(&why),
         }
     }
 }

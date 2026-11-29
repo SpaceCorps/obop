@@ -13,6 +13,7 @@ pub mod marketplace;
 pub mod migrate;
 pub mod resolve;
 pub mod semver;
+pub mod service_accounts;
 pub mod spdx;
 mod sso;
 mod sync;
@@ -26,6 +27,7 @@ pub use installer::{
     UpdateAll, UpdateInfo, admin_module, register_admin,
 };
 pub use manifest::Manifest;
+pub use service_accounts::{register_service_accounts, service_principal};
 pub use marketplace::{Bundled, Chain, Http, Listing, Marketplace};
 #[cfg(test)]
 mod dependency_tests;

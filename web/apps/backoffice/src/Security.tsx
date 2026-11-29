@@ -24,6 +24,7 @@ import {
   SessionsSection,
 } from "./SecurityAccount.tsx";
 import { PeopleSection } from "./People.tsx";
+import { ServiceAccountsSection } from "./ServiceAccounts.tsx";
 import { EVENT_KINDS } from "./securityEvents.ts";
 
 type Notify = (text: string, tone?: "ok" | "error" | "info") => void;
@@ -86,6 +87,7 @@ export function SecurityTab({
       {isAdmin && (
         <>
           <PeopleSection token={token} notify={notify} />
+          <ServiceAccountsSection token={token} notify={notify} />
           <PolicySection
             token={token}
             settings={settings}

@@ -115,6 +115,8 @@ mod public_site_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
+mod service_tests;
+#[cfg(test)]
 mod settings_cmd_tests;
 #[cfg(test)]
 mod shell_pin_tests;
@@ -223,6 +225,11 @@ const USAGE: &str = "usage: obop <command>
   admin reset-mfa USER --db URL                break-glass: remove USER's two-factor (app and passkeys) and sessions (needs database
                                                 access; writes an audit record); see docs/DEPLOY.md
   agent-token USER --scopes a,b [--label TEXT]  issue a scoped agent token (shown once)
+  service-key hash                              D102: read a key of an outside caller from stdin and print its hash, in the form
+                                                `service_key.import` takes, so a key can move to a service account without anyone
+                                                seeing it (no database; a key under 32 characters or with fewer than 12 different
+                                                ones is refused). Service accounts and keys are the commands service_account.* and
+                                                service_key.* (`obop call service_key issue account=NAME days=90`)
   platform serve [--addr A] [--static DIR]      the control plane: sign up and get your own instance
       --provisioner local|sliplane|fake         (default local: child processes on this machine)
       --instance-static DIR                     backoffice build served by local instances
@@ -644,6 +651,7 @@ pub fn run() -> ExitCode {
         ["admin", "import", file] => accounts_cmd::import(&opts, file, has("--dry-run"), out_file),
         ["admin", "create", user] => admin_create(&opts, user, groups, has("--all-groups")),
         ["agent-token", user] => agent_token(&opts, user, scopes, label),
+        ["service-key", "hash"] => service_key_hash(),
         ["serve"] => serve(&opts, addr, static_dir),
         ["platform", "serve"] => {
             platform_serve(&opts, addr, static_dir, provisioner, instance_static)
@@ -1208,6 +1216,22 @@ fn admin_create(o: &Opts, user: &str, groups: Option<&str>, all: bool) -> Exit {
             groups.join(", ")
         }
     );
+    Ok(())
+}
+
+/// `obop service-key hash` (D102): read a key from standard input and print the line that
+/// `service_key.import` takes. The key is never printed, stored or sent anywhere; no database is
+/// opened. A key that is too short or too dull is refused, which is the check a bare hash cannot
+/// have.
+fn service_key_hash() -> Exit {
+    eprintln!("the key to hash (not shown again), then Enter:");
+    let mut key = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut key)
+        .map_err(|e| fail(&e.to_string()))?;
+    let line = obop_auth::service::hash_key_for_import(&key).map_err(|e| fail(&e))?;
+    println!("{line}");
     Ok(())
 }
 

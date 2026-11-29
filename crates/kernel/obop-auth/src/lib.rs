@@ -20,6 +20,7 @@ mod oauth;
 pub mod oidc;
 mod passkey;
 pub mod seal;
+pub mod service;
 pub mod totp;
 pub mod webauthn;
 
@@ -585,6 +586,26 @@ impl Auth {
 }
 
 impl Authenticator for Auth {
+    fn services(&self) -> Option<&dyn obop_commands::ServiceApi> {
+        Some(self)
+    }
+
+    fn is_service_key(&self, key: &str) -> bool {
+        self.backend
+            .get("auth_token", &token_hash(key))
+            .ok()
+            .flatten()
+            .is_some_and(|t| t.get("kind").and_then(J::as_str) == Some("service"))
+    }
+
+    fn resolve_service(
+        &self,
+        key: &str,
+        door: obop_commands::ServiceUse<'_>,
+    ) -> Result<Principal, obop_commands::ServiceError> {
+        Auth::resolve_service(self, key, door)
+    }
+
     fn resolve(&self, token: &str) -> Option<Principal> {
         self.resolve_full(token).map(|(p, _)| p)
     }
@@ -770,6 +791,8 @@ mod mfa_tests;
 mod passkey_tests;
 #[cfg(test)]
 mod policy_fault_tests;
+#[cfg(test)]
+mod service_tests;
 #[cfg(test)]
 mod signin_fault_tests;
 
