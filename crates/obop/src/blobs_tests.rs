@@ -471,24 +471,34 @@ async fn a_service_account_has_its_own_upload_limit() {
         uploads_per_10_minutes: n,
         ..ServiceLimits::default()
     };
-    let upload = |p: &Principal, i: u8| svc.upload(p, "product.image", "image/png", "a.png", &png(i));
+    let upload =
+        |p: &Principal, i: u8| svc.upload(p, "product.image", "image/png", "a.png", &png(i));
     // An account that is allowed three uploads in ten minutes gets three, and then waits.
     let three = Principal::service("service:three", &["product.manager"], limits(3));
     for i in 0..3 {
         upload(&three, i).unwrap();
     }
-    assert!(matches!(upload(&three, 9), Err(obop_commands::blobs::BlobError::Rate(_))));
+    assert!(matches!(
+        upload(&three, 9),
+        Err(obop_commands::blobs::BlobError::Rate(_))
+    ));
     // Another account has its own count, and an account with 0 may upload nothing.
     let other = Principal::service("service:other", &["product.manager"], limits(1));
     upload(&other, 1).unwrap();
     let none = Principal::service("service:none", &["product.manager"], limits(0));
-    assert!(matches!(upload(&none, 2), Err(obop_commands::blobs::BlobError::Rate(_))));
+    assert!(matches!(
+        upload(&none, 2),
+        Err(obop_commands::blobs::BlobError::Rate(_))
+    ));
     // A person keeps the instance's number (40).
     let person = Principal::user("pat", &["product.manager"]);
     for i in 0..40 {
         upload(&person, i).unwrap();
     }
-    assert!(matches!(upload(&person, 99), Err(obop_commands::blobs::BlobError::Rate(_))));
+    assert!(matches!(
+        upload(&person, 99),
+        Err(obop_commands::blobs::BlobError::Rate(_))
+    ));
 }
 
 #[tokio::test]

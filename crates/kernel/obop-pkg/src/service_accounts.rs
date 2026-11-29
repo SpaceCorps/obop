@@ -429,9 +429,8 @@ pub fn register_service_accounts(d: &Arc<Dispatcher>, auth: Arc<dyn Authenticato
             let x = input(v)?;
             let admin = acting(auth, x)?;
             let contracts = list_of(x, "contracts")?;
-            let days = whole(x, "days")?.ok_or(
-                "an imported key must end too: give days, from 1 to 180",
-            )?;
+            let days = whole(x, "days")?
+                .ok_or("an imported key must end too: give days, from 1 to 180")?;
             Ok(flat(&api(auth)?.import_key(
                 &admin,
                 text(x, "account").ok_or("missing account")?,

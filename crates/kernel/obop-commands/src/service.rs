@@ -98,12 +98,7 @@ pub trait ServiceApi: Send + Sync {
     fn list_keys(&self, admin: &Principal, account: Option<&str>) -> Result<Vec<J>, String>;
     /// Make a key that ends in `days` days (1 to 180). Returns the key row and `key`, the only
     /// time the key is ever seen.
-    fn issue_key(
-        &self,
-        admin: &Principal,
-        account: &str,
-        new: &NewKey<'_>,
-    ) -> Result<J, String>;
+    fn issue_key(&self, admin: &Principal, account: &str, new: &NewKey<'_>) -> Result<J, String>;
     /// Take over a key that already exists, by its hash (the answer of `obop service-key hash`, or
     /// a bare 64-digit SHA-256 with `unchecked`). Returns the key row.
     fn import_key(

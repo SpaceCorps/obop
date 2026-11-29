@@ -27,8 +27,8 @@ pub use installer::{
     UpdateAll, UpdateInfo, admin_module, register_admin,
 };
 pub use manifest::Manifest;
-pub use service_accounts::{register_service_accounts, service_principal};
 pub use marketplace::{Bundled, Chain, Http, Listing, Marketplace};
+pub use service_accounts::{register_service_accounts, service_principal};
 #[cfg(test)]
 mod dependency_tests;
 #[cfg(test)]

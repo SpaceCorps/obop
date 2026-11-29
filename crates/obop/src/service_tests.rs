@@ -86,9 +86,16 @@ async fn a_service_key_calls_commands_and_has_no_door_to_the_account_routes() {
     // It calls commands as the account, with the account's group and no other.
     let (s, b) = post(r, Some(&key), "/api/party/list", json!({})).await;
     assert_eq!(s, 200, "{b}");
-    assert_eq!(post(r, Some(&key), "/api/lead/list", json!({})).await.0, 404);
+    assert_eq!(
+        post(r, Some(&key), "/api/lead/list", json!({})).await.0,
+        404
+    );
     // It is no administrator: the service commands answer as they do to anyone without the group.
-    for id in ["service_account/list", "service_key/issue", "user_account/list"] {
+    for id in [
+        "service_account/list",
+        "service_key/issue",
+        "user_account/list",
+    ] {
         let (s, _) = post(r, Some(&key), &format!("/api/{id}"), json!({})).await;
         assert!(s == 403 || s == 404, "{id}: {s}");
     }
@@ -138,7 +145,10 @@ async fn a_service_key_calls_commands_and_has_no_door_to_the_account_routes() {
     )
     .await;
     assert_eq!(s, 200, "{b}");
-    assert_eq!(post(r, Some(&key), "/api/party/list", json!({})).await.0, 401);
+    assert_eq!(
+        post(r, Some(&key), "/api/party/list", json!({})).await.0,
+        401
+    );
 }
 
 #[tokio::test]
@@ -164,13 +174,7 @@ async fn an_agent_can_only_propose_a_key_and_never_sees_it() {
     )
     .await;
     assert_eq!(s, 202, "{b}");
-    let (s, b) = post(
-        r,
-        Some(&root),
-        "/api/service_account/list",
-        json!({}),
-    )
-    .await;
+    let (s, b) = post(r, Some(&root), "/api/service_account/list", json!({})).await;
     assert_eq!((s, b["value"].as_array().unwrap().len()), (200, 0));
     // Make it for real as the person, then let the agent propose the key.
     let (s, _) = post(
@@ -195,11 +199,20 @@ async fn an_agent_can_only_propose_a_key_and_never_sees_it() {
     let (_, keys) = post(r, Some(&root), "/api/service_key/list", json!({})).await;
     assert_eq!(keys["value"].as_array().unwrap().len(), 0);
     // The person approves and is the one who sees the key, once.
-    let (s, done) = post(r, Some(&root), &format!("/api/approve/{plan_id}"), json!({})).await;
+    let (s, done) = post(
+        r,
+        Some(&root),
+        &format!("/api/approve/{plan_id}"),
+        json!({}),
+    )
+    .await;
     assert_eq!(s, 200, "{done}");
     let key = done["value"]["key"].as_str().unwrap().to_string();
     assert!(key.starts_with("obop_svc_"));
-    assert_eq!(post(r, Some(&key), "/api/party/list", json!({})).await.0, 200);
+    assert_eq!(
+        post(r, Some(&key), "/api/party/list", json!({})).await.0,
+        200
+    );
     // The agent cannot read it back, and the list never has it.
     let (_, listed) = post(r, Some(&agent), "/api/service_key/list", json!({})).await;
     assert!(!listed.to_string().contains(&key["obop_svc_".len()..]));
@@ -222,7 +235,12 @@ async fn an_agent_can_only_propose_a_key_and_never_sees_it() {
         .collect();
     assert_eq!(issued.len(), 1);
     assert_eq!(issued[0]["user"], "service:proposed");
-    assert!(issued[0]["detail"].as_str().unwrap().contains("approved by root"));
+    assert!(
+        issued[0]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("approved by root")
+    );
 }
 
 #[tokio::test]
@@ -236,7 +254,10 @@ async fn a_command_that_needs_approval_is_refused_for_a_service() {
     let before = parties["value"][0].clone();
     let (s, b) = post(r, Some(&key), "/api/party/erase", json!({"id": id})).await;
     assert!(s == 403 || s == 404, "{s} {b}");
-    assert!(b.get("plan_id").is_none(), "no plan is made for a service: {b}");
+    assert!(
+        b.get("plan_id").is_none(),
+        "no plan is made for a service: {b}"
+    );
     // The party is as it was.
     let (_, after) = post(r, Some(&root), "/api/party/get", json!({"id": id})).await;
     assert_eq!(after["value"]["name"], before["name"]);
@@ -287,7 +308,10 @@ async fn a_limited_key_answers_429_with_retry_after() {
     .await;
     assert_eq!(s, 200, "{b}");
     for _ in 0..2 {
-        assert_eq!(post(r, Some(&key), "/api/party/list", json!({})).await.0, 200);
+        assert_eq!(
+            post(r, Some(&key), "/api/party/list", json!({})).await.0,
+            200
+        );
     }
     let resp = r
         .clone()
@@ -312,11 +336,14 @@ async fn a_limited_key_answers_429_with_retry_after() {
         .parse()
         .unwrap();
     assert!((1..=60).contains(&wait), "{wait}");
-    let body: J = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes())
-        .unwrap();
+    let body: J =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(body["code"], "rate_limited");
     // The other callers are not slowed: a person has no such limit.
-    assert_eq!(post(r, Some(&root), "/api/party/list", json!({})).await.0, 200);
+    assert_eq!(
+        post(r, Some(&root), "/api/party/list", json!({})).await.0,
+        200
+    );
 }
 
 #[tokio::test]
@@ -343,7 +370,10 @@ async fn the_service_tables_are_internal_and_in_a_backup() {
         Ok(())
     })
     .unwrap();
-    assert!(rows.iter().any(|(m, id, _)| m == "auth_service" && id == "kept"));
+    assert!(
+        rows.iter()
+            .any(|(m, id, _)| m == "auth_service" && id == "kept")
+    );
     let copy = obop_storage::open("memory:").unwrap();
     let mut feed = Some(rows);
     copy.import(true, &mut || Ok(feed.take())).unwrap();

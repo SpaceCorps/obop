@@ -2658,7 +2658,6 @@ pub mod sso;
 pub mod store;
 
 pub use accounts::{AccountsApi, NewUser};
-pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
 pub use blobs::{BlobError, BlobService, Served, clean_filename, disposition};
 pub use brand::{DEFAULT_TITLE as DEFAULT_SITE_TITLE, FAVICON_KEY as SITE_FAVICON_KEY, SiteRead};
 pub use engine::bulk::has_stored_answer;
@@ -2670,6 +2669,7 @@ pub use public::{
     Adjust, Lookup, PublicApi, PublicFilter, PublicRead, PublicReceipt, PublicRecord, PublicSpec,
     PublicSubmit, Receipt, Submission, SubmitError,
 };
+pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
 pub use sign::{Client as SignClient, DoorError, SignForm, SignService};
 pub use sso::{
     AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoIdentity, SsoLeg,

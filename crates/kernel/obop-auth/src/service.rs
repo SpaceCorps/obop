@@ -77,9 +77,9 @@ fn contract_ok(c: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
         && name.starts_with(|ch: char| ch.is_ascii_lowercase())
-        && name
-            .chars()
-            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '.' | '_' | '-'))
+        && name.chars().all(|ch| {
+            ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '.' | '_' | '-')
+        })
         && (1..=4).contains(&major.len())
         && major.chars().all(|ch| ch.is_ascii_digit())
 }
@@ -121,7 +121,9 @@ fn clean_label(label: &str) -> Result<String, String> {
 }
 
 fn is_hash(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The first 8 digits of the SHA-256 of `text`: the typo check of the hash form.
@@ -245,9 +247,7 @@ fn clean_groups_of(
 }
 
 fn admin_ok(admin: &Principal) -> Result<(), String> {
-    if admin.kind == PrincipalKind::User
-        && !admin.mfa_limited
-        && admin.groups.contains(ADMIN_GROUP)
+    if admin.kind == PrincipalKind::User && !admin.mfa_limited && admin.groups.contains(ADMIN_GROUP)
     {
         Ok(())
     } else {
@@ -449,7 +449,10 @@ impl Auth {
         f.insert("created_by".into(), J::from(admin.id.as_str()));
         f.insert("key_id".into(), J::from(key_id.as_str()));
         f.insert("contracts".into(), json!(contracts));
-        f.insert("imported".into(), J::Bool(kind_of_event == "service_key_imported"));
+        f.insert(
+            "imported".into(),
+            J::Bool(kind_of_event == "service_key_imported"),
+        );
         f.insert("last_used_at".into(), J::Null);
         self.backend.insert("auth_token", &hash, &f).map_err(|e| {
             if e.contains("duplicate") || e.contains("UNIQUE") || e.contains("unique") {
@@ -667,11 +670,7 @@ impl ServiceApi for Auth {
             &name,
             "service_account_groups",
             &admin.id,
-            &format!(
-                "from [{}] to [{}]",
-                before.join(", "),
-                after.join(", ")
-            ),
+            &format!("from [{}] to [{}]", before.join(", "), after.join(", ")),
         );
         let row = self.account_row(&name, &self.svc_open(&name)?)?;
         Ok(json!({"name": name, "before": before, "after": after, "account": row}))
@@ -819,12 +818,7 @@ impl ServiceApi for Auth {
         Ok(rows.into_iter().map(|(_, r)| r).collect())
     }
 
-    fn issue_key(
-        &self,
-        admin: &Principal,
-        account: &str,
-        new: &NewKey<'_>,
-    ) -> Result<J, String> {
+    fn issue_key(&self, admin: &Principal, account: &str, new: &NewKey<'_>) -> Result<J, String> {
         let (key, mut row) = self.make_key(admin, account, None, new, "service_key_issued")?;
         row["key"] = J::from(key.unwrap_or_default());
         Ok(row)

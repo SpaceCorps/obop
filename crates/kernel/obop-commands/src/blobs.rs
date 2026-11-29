@@ -174,7 +174,8 @@ impl BlobService {
         while q.front().is_some_and(|t| now.duration_since(*t) >= WINDOW) {
             q.pop_front();
         }
-        let limit = own.unwrap_or_else(|| self.per_window.load(std::sync::atomic::Ordering::Relaxed));
+        let limit =
+            own.unwrap_or_else(|| self.per_window.load(std::sync::atomic::Ordering::Relaxed));
         if q.len() >= limit {
             let wait = q.front().map_or(60, |t| {
                 WINDOW

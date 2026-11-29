@@ -126,7 +126,10 @@ fn a_service_account_has_no_password_no_session_and_no_sign_in() {
         assert!(!rec.contains_key(k), "{k}");
     }
     assert!(r.a.service_principal("nobody").is_none());
-    assert_eq!(r.a.service_principal("Report").unwrap().id, "service:report");
+    assert_eq!(
+        r.a.service_principal("Report").unwrap().id,
+        "service:report"
+    );
 }
 
 #[test]
@@ -142,7 +145,17 @@ fn a_service_name_cannot_clash_with_a_user() {
     // No user name may hold the colon, which is what keeps the ids apart.
     assert!(r.a.create_user("service:x", PW, &[]).is_err());
     // And a service name is checked.
-    for bad in ["", " ", "a b", "a:b", "-a", ".a", "a/b", &"x".repeat(49), "ä"] {
+    for bad in [
+        "",
+        " ",
+        "a b",
+        "a:b",
+        "-a",
+        ".a",
+        "a/b",
+        &"x".repeat(49),
+        "ä",
+    ] {
         assert!(
             r.a.create(&root(), bad, "", &[], ServiceLimits::default(), &known())
                 .is_err(),
@@ -151,9 +164,16 @@ fn a_service_name_cannot_clash_with_a_user() {
     }
     // A name is unique, whatever its case.
     assert!(
-        r.a.create(&root(), "REPORT", "", &[], ServiceLimits::default(), &known())
-            .unwrap_err()
-            .contains("exists")
+        r.a.create(
+            &root(),
+            "REPORT",
+            "",
+            &[],
+            ServiceLimits::default(),
+            &known()
+        )
+        .unwrap_err()
+        .contains("exists")
     );
 }
 
@@ -195,10 +215,7 @@ fn a_third_live_key_is_refused_until_one_ends() {
     let rows = r.a.list_keys(&root(), Some("report")).unwrap();
     assert_eq!(rows.len(), 2);
     // Revoke one: a third may be made, and the other is untouched.
-    let id = rows
-        .iter()
-        .find(|k| k["days_left"] == 30)
-        .unwrap()["id"]
+    let id = rows.iter().find(|k| k["days_left"] == 30).unwrap()["id"]
         .as_str()
         .unwrap()
         .to_string();
@@ -262,13 +279,12 @@ fn keys_are_stored_as_hashes_and_the_key_appears_nowhere() {
     assert!(!dump.contains(&key["obop_svc_".len()..]));
     // The hash is the id of the record of the key, and only there: the log does not hold it.
     assert!(dump.contains(&token_hash(&key)));
-    let log: String = r
-        .b
-        .list(EVENT_TABLE)
-        .unwrap()
-        .iter()
-        .map(|(_, f)| J::Object(f.clone()).to_string())
-        .collect();
+    let log: String =
+        r.b.list(EVENT_TABLE)
+            .unwrap()
+            .iter()
+            .map(|(_, f)| J::Object(f.clone()).to_string())
+            .collect();
     assert!(!log.contains(&token_hash(&key)));
     assert!(!log.contains(&token_hash(OLD_KEY)));
     // Listing shows a key id and never the hash.
@@ -314,7 +330,10 @@ fn an_imported_hash_authenticates_and_its_plaintext_was_never_here() {
     assert!(!everything(&r).contains(OLD_KEY));
     // It ends like any key.
     r.a.set_clock_for_test(T0 + 91 * DAY);
-    assert_eq!(r.a.resolve_service(OLD_KEY, door), Err(ServiceError::Unknown));
+    assert_eq!(
+        r.a.resolve_service(OLD_KEY, door),
+        Err(ServiceError::Unknown)
+    );
 }
 
 #[test]
@@ -334,22 +353,32 @@ fn a_bare_hash_needs_unchecked_and_the_tool_form_does_not() {
     broken.pop();
     broken.push(if tool.ends_with('0') { '1' } else { '0' });
     for unchecked in [false, true] {
-        let e = r.a.import_key(&root(), "legacy", &broken, &plain(30), unchecked);
+        let e =
+            r.a.import_key(&root(), "legacy", &broken, &plain(30), unchecked);
         assert!(e.unwrap_err().contains("check"), "{unchecked}");
     }
     r.a.import_key(&root(), "legacy", &tool, &plain(30), false)
         .unwrap();
     // Not a hash at all.
     for junk in ["", "abc", &"g".repeat(64), "obop-key-hash-v1:abc"] {
-        assert!(r.a.import_key(&root(), "legacy", junk, &plain(30), true).is_err());
+        assert!(
+            r.a.import_key(&root(), "legacy", junk, &plain(30), true)
+                .is_err()
+        );
     }
 }
 
 #[test]
 fn the_hash_tool_refuses_a_short_or_dull_key() {
     assert!(hash_key_for_import("short").is_err());
-    assert!(hash_key_for_import(&"a".repeat(64)).is_err(), "one character");
-    assert!(hash_key_for_import(&"ab12".repeat(16)).is_err(), "four characters");
+    assert!(
+        hash_key_for_import(&"a".repeat(64)).is_err(),
+        "one character"
+    );
+    assert!(
+        hash_key_for_import(&"ab12".repeat(16)).is_err(),
+        "four characters"
+    );
     assert!(hash_key_for_import("has a space in it 0123456789 AbCdEfGhIj").is_err());
     assert!(hash_key_for_import("tab\there-0123456789-AbCdEfGhIjKlMnOp").is_err());
     // A line end from `echo` is not part of the key.
@@ -379,7 +408,8 @@ fn the_hash_of_a_stored_key_is_refused() {
     // Nor can the hash of a session token or an agent token be taken over.
     user_with(&r.a, "ada", &["base.user"]);
     let session = crate::mfa_tests::session(&r.a, "ada").0;
-    let e = r.a.import_key(&root(), "b", &token_hash(&session), &plain(30), true);
+    let e =
+        r.a.import_key(&root(), "b", &token_hash(&session), &plain(30), true);
     assert!(e.unwrap_err().contains("already stored"));
 }
 
@@ -394,14 +424,13 @@ fn a_revoked_key_stops_at_once_in_every_process() {
         let key = issue(&r, "report", 30);
         assert!(core(&r.a, &key).is_ok(), "{trial}");
         assert!(core(&other, &key).is_ok(), "{trial}");
-        let id = r
-            .a
-            .list_keys(&root(), Some("report"))
-            .unwrap()
-            .into_iter()
-            .find(|k| k["status"] == "live")
-            .map(|k| k["id"].as_str().unwrap().to_string())
-            .unwrap_or_else(|| panic!("trial {trial}"));
+        let id =
+            r.a.list_keys(&root(), Some("report"))
+                .unwrap()
+                .into_iter()
+                .find(|k| k["status"] == "live")
+                .map(|k| k["id"].as_str().unwrap().to_string())
+                .unwrap_or_else(|| panic!("trial {trial}"));
         r.a.revoke_key(&root(), "report", &id).unwrap();
         assert_eq!(core(&other, &key), Err(ServiceError::Unknown), "{trial}");
         assert_eq!(core(&r.a, &key), Err(ServiceError::Unknown), "{trial}");
@@ -452,8 +481,15 @@ fn retire_keeps_the_record_and_revokes_for_good() {
     assert!(log[0].2.contains("1 key(s) revoked for good"));
     // The name cannot be made again.
     assert!(
-        r.a.create(&root(), "report", "", &[], ServiceLimits::default(), &known())
-            .is_err()
+        r.a.create(
+            &root(),
+            "report",
+            "",
+            &[],
+            ServiceLimits::default(),
+            &known()
+        )
+        .is_err()
     );
 }
 
@@ -498,13 +534,25 @@ fn a_service_may_not_hold_an_administrative_group() {
         );
         assert!(e.is_err(), "{bad}");
     }
-    assert!(r.b.get("auth_service", "x").unwrap().is_none(), "nothing was made");
+    assert!(
+        r.b.get("auth_service", "x").unwrap().is_none(),
+        "nothing was made"
+    );
     account(&r, "x", &["reports.read"]);
     let e = r.a.set_groups(&root(), "x", &names(&[ADMIN_GROUP]), &known);
     assert!(e.unwrap_err().contains("administrative"));
-    assert!(core(&r.a, &issue(&r, "x", 30)).unwrap().groups.contains("reports.read"));
+    assert!(
+        core(&r.a, &issue(&r, "x", 30))
+            .unwrap()
+            .groups
+            .contains("reports.read")
+    );
     // The refusal does not depend on who asks: an administrator is refused as well.
-    assert!(!core(&r.a, &issue(&r, "x", 30)).unwrap().allows("sales.user"));
+    assert!(
+        !core(&r.a, &issue(&r, "x", 30))
+            .unwrap()
+            .allows("sales.user")
+    );
 }
 
 #[test]
@@ -544,7 +592,15 @@ fn a_contract_key_is_refused_on_the_core_and_a_core_key_on_a_contract() {
         Err(ServiceError::WrongSurface)
     );
     // A malformed contract is refused when the key is made.
-    for bad in ["reports", "Reports@1", "r@", "r@x", "r@12345", "@1", "r s@1"] {
+    for bad in [
+        "reports",
+        "Reports@1",
+        "r@",
+        "r@x",
+        "r@12345",
+        "@1",
+        "r s@1",
+    ] {
         let c = names(&[bad]);
         let e = r.a.issue_key(
             &root(),
@@ -604,7 +660,12 @@ fn the_per_minute_limit_is_the_accounts_own_and_a_refusal_says_when_to_retry() {
     let p = core(&r.a, &slow).unwrap();
     assert_eq!(p.service.unwrap().uploads_per_10_minutes, 0);
     assert_eq!(p.service.unwrap().bulk_per_minute, 2, "the others stay");
-    for (a, b, c) in [(Some(0), None, None), (Some(100_001), None, None), (None, Some(1001), None), (None, None, Some(10_001))] {
+    for (a, b, c) in [
+        (Some(0), None, None),
+        (Some(100_001), None, None),
+        (None, Some(1001), None),
+        (None, None, Some(10_001)),
+    ] {
         assert!(r.a.set_limits(&root(), "slow", a, b, c).is_err());
     }
     // A refused call is not an event of the log for a key nobody has.
@@ -629,7 +690,10 @@ fn use_is_logged_once_an_hour_and_refusals_are_logged() {
     }
     assert!(events(&r, "service_key_refused").is_empty());
     // A known key that is refused is logged once, with its reason.
-    let id = r.a.list_keys(&root(), None).unwrap()[0]["id"].as_str().unwrap().to_string();
+    let id = r.a.list_keys(&root(), None).unwrap()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     r.a.revoke_key(&root(), "report", &id).unwrap();
     for _ in 0..5 {
         assert_eq!(core(&r.a, &key), Err(ServiceError::Unknown));
@@ -671,7 +735,10 @@ fn last_use_is_stored_at_most_every_five_minutes() {
     r.a.set_clock_for_test(T0 + 300);
     core(&r.a, &key).unwrap();
     assert_eq!(last(&r), Some(T0 + 300));
-    assert_eq!(r.a.list_accounts(&root()).unwrap()[0]["last_used_at"], T0 + 300);
+    assert_eq!(
+        r.a.list_accounts(&root()).unwrap()[0]["last_used_at"],
+        T0 + 300
+    );
 }
 
 #[test]
@@ -686,7 +753,10 @@ fn the_list_says_when_a_key_is_about_to_end() {
     assert_eq!(r.a.list_accounts(&root()).unwrap()[0]["live_keys"], 2);
     r.a.set_clock_for_test(T0 + 77 * DAY);
     let rows = r.a.list_keys(&root(), None).unwrap();
-    assert!(rows.iter().all(|k| (k["status"] == "ended") == (k["days_left"] == 0)));
+    assert!(
+        rows.iter()
+            .all(|k| (k["status"] == "ended") == (k["days_left"] == 0))
+    );
     assert_eq!(r.a.list_accounts(&root()).unwrap()[0]["live_keys"], 1);
 }
 
@@ -717,7 +787,10 @@ fn only_an_administrator_may_administer_and_a_key_is_not_a_session() {
     assert!(r.a.issue_key(&limited, "report", &plain(30)).is_err());
     // A key is not a session token, an agent token or anything a person's routes know.
     assert!(r.a.revoke(&key));
-    assert!(core(&r.a, &key).is_err(), "revoke(token) also ends a service key");
+    assert!(
+        core(&r.a, &key).is_err(),
+        "revoke(token) also ends a service key"
+    );
     assert!(!r.a.is_service_key("not a key"));
     let session = crate::mfa_tests::session(&r.a, "ada").0;
     assert!(!r.a.is_service_key(&session));
