@@ -3,6 +3,7 @@
 //! so on stderr when it does not.
 
 use crate::conformance::{Rig, START, shared_tests};
+use crate::schedule_conformance::schedule_tests;
 use crate::{
     Claim, Grants, JobError, JobStore, ManualClock, NewJob, Options, Outcome, PgJobs, State,
     schema_digest,
@@ -28,6 +29,7 @@ fn rig() -> Option<Rig> {
 }
 
 shared_tests!(rig());
+schedule_tests!(rig());
 
 const LEASE: Duration = Duration::from_secs(30);
 
@@ -168,6 +170,9 @@ fn a_restricted_role_can_run_the_guard_and_nothing_more() {
         "INSERT INTO obop_jobs.queue (name) VALUES ('x')",
         "SELECT * FROM obop_jobs.job_run",
         "SELECT * FROM obop_jobs.queue",
+        "SELECT * FROM obop_jobs.schedule",
+        "SELECT * FROM obop_jobs.schedule_fire",
+        "DELETE FROM obop_jobs.schedule",
         "CREATE TABLE obop_jobs.mine (a int)",
     ] {
         let mut tx = r.transaction().unwrap();
@@ -197,6 +202,14 @@ fn the_runtime_grant_lets_a_role_run_the_store() {
     let c = s.claim(&[], "w", LEASE, 1).unwrap();
     assert_eq!(c[0].job.id, id);
     s.complete(&c[0], Outcome::Done).unwrap();
+    // Schedules too: make one, let its slot pass, fire it and read the log.
+    s.create_schedule(crate::NewSchedule::new("tick", "q", "k", "@every 1s"))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(1_200));
+    let fired = s.fire_due(10).unwrap();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(s.fires("tick", 10).unwrap().len(), 1);
+    s.delete_schedule("tick").unwrap();
     // It does not own the objects, so it cannot grant, and a role name is checked.
     assert!(s.grant("someone", Grants::Guard).is_err());
     assert!(matches!(
@@ -246,6 +259,6 @@ fn the_schema_digest_is_pinned() {
     // ledger step that carries the change.
     assert_eq!(
         schema_digest(),
-        "e4183249fa1aaa202b30bf5695e9bd93306dc4f95dfdc7e6c44995c27b84dc6b"
+        "2f13458d9b4bd6ec0799b8032372394f7a6a4e032bc734a3c25db951fefb833e"
     );
 }

@@ -1270,6 +1270,8 @@ dependencies = [
  "obop-community",
  "obop-connectors",
  "obop-http",
+ "obop-jobs",
+ "obop-jobs-module",
  "obop-keys",
  "obop-mail",
  "obop-masking",
@@ -1437,12 +1439,26 @@ name = "obop-jobs"
 version = "0.2.2"
 dependencies = [
  "getrandom 0.4.3",
+ "jiff",
  "obop-storage",
  "postgres",
  "rusqlite",
  "serde_json",
  "sha2",
  "uuid",
+]
+
+[[package]]
+name = "obop-jobs-module"
+version = "0.2.2"
+dependencies = [
+ "obop-commands",
+ "obop-jobs",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "obop-values",
+ "serde_json",
 ]
 
 [[package]]

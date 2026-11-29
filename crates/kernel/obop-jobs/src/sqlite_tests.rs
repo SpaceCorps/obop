@@ -2,6 +2,7 @@
 //! the claimers be separate connections), and the tests that are SQLite's own.
 
 use crate::conformance::{Rig, shared_tests};
+use crate::schedule_conformance::schedule_tests;
 use crate::{JobStore, ManualClock, NewJob, Options, SqliteJobs};
 use obop_storage::testing::TempPath;
 use serde_json::json;
@@ -20,6 +21,7 @@ fn rig() -> Option<Rig> {
 }
 
 shared_tests!(rig());
+schedule_tests!(rig());
 
 #[test]
 fn an_in_memory_store_works_and_a_reopened_file_keeps_its_jobs() {
