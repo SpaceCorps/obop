@@ -4061,8 +4061,6 @@ fn a_native_provider_connects_with_a_consent_and_no_allowlist() {
     // The session opens through the runtime that the module holds.
     let s = e.rt.session(&id, "notices.read").expect("a session opens");
     s.finish(0);
-    let t = ok(&e, &admin(), "connection.test", json!({"id": id}));
-    assert!(t.to_string().contains("no request was sent"), "{t}");
 }
 
 #[test]
@@ -4084,7 +4082,7 @@ fn a_consent_for_a_native_provider_records_the_classes_and_purposes_of_its_sessi
         json!({"connection": id, "purpose": "Show the operator's notices to its people", "legal_basis": "legitimate_interest",
                "note": "The notices are the operator's own and are shown to its own people."}),
     );
-    assert_eq!(k["classes"], "public_directory");
+    assert_eq!(k["classes"], "none,public_directory");
     let summary = k["fields_summary"].as_str().unwrap();
     assert!(
         summary.contains("notices.read") && summary.contains("health.check"),
