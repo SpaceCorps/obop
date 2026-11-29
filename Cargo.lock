@@ -1409,6 +1409,7 @@ version = "0.2.2"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
+ "http-body",
  "http-body-util",
  "hyper",
  "hyper-util",
