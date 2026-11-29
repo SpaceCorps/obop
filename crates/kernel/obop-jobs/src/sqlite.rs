@@ -10,7 +10,8 @@
 use crate::JobStore;
 use crate::clock::Options;
 use crate::plan::{
-    Next, Running, check_lease, check_limit, check_name, check_new, check_owner, clean_text, settle,
+    Next, Running, check_lease, check_limit, check_name, check_new, check_outcome, check_owner,
+    clean_text, settle,
 };
 use crate::types::{
     Backoff, Claim, Enqueued, Job, JobError, Ms, NewJob, Outcome, QueueStats, Run, Settled, State,
@@ -355,6 +356,7 @@ impl JobStore for SqliteJobs {
     }
 
     fn complete(&self, claim: &Claim, outcome: Outcome) -> Result<Settled, JobError> {
+        check_outcome(&outcome)?;
         let now = self.now();
         let jitter = (self.opts.jitter)();
         let sql = format!("SELECT {COLS} FROM obop_jobs_job WHERE id = ?1");

@@ -7,7 +7,8 @@
 use crate::JobStore;
 use crate::clock::Options;
 use crate::plan::{
-    Next, Running, check_lease, check_limit, check_name, check_new, check_owner, clean_text, settle,
+    Next, Running, check_lease, check_limit, check_name, check_new, check_outcome, check_owner,
+    clean_text, settle,
 };
 use crate::types::{
     Backoff, Claim, Enqueued, Job, JobError, Ms, NewJob, Outcome, QueueStats, Run, Settled, State,
@@ -92,10 +93,18 @@ pub fn schema_digest() -> String {
 
 /// What [`PgJobs::grant`] gives a role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Grants {
     /// Enough to run [`PgJobs::guard`] and nothing more: usage of the schema, `SELECT` of the
     /// three columns the guard reads and `UPDATE` of the column `guard`, which nothing else uses
     /// (PostgreSQL requires an `UPDATE` privilege for any row-locking `SELECT`).
+    ///
+    /// What this role cannot do: change a state, a fence or a lease. What it can do: lock job
+    /// rows. That privilege is the same one the guard's `FOR SHARE` needs, so it cannot be
+    /// taken away without taking the guard away. A role that holds the lock in an open
+    /// transaction stalls `complete` and makes `claim` skip those rows. Give this only to a role
+    /// that is trusted to run short transactions, and set `idle_in_transaction_session_timeout`
+    /// and `lock_timeout` on it.
     Guard,
     /// What a process that runs the store needs: usage and `SELECT`, `INSERT`, `UPDATE` and
     /// `DELETE` on the three tables.
@@ -524,6 +533,7 @@ impl JobStore for PgJobs {
     }
 
     fn complete(&self, claim: &Claim, outcome: Outcome) -> Result<Settled, JobError> {
+        check_outcome(&outcome)?;
         let now = self.now();
         let jitter = (self.opts.jitter)();
         let sql = format!("SELECT {COLS} FROM obop_jobs.job j WHERE j.id = $1 FOR UPDATE");

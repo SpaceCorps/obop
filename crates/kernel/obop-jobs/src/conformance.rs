@@ -651,6 +651,38 @@ pub(crate) fn bad_requests(r: &Rig) {
     assert_eq!(q.pause_reason.chars().count(), 1_000);
 }
 
+/// The payload of `More` obeys the limits of a new job: a NUL or too many bytes is refused before
+/// anything is written, the job stays with its holder, and the holder can settle again.
+pub(crate) fn more_payload_is_checked(r: &Rig) {
+    let s = r.store();
+    let id = s.enqueue(job("q")).unwrap().id;
+    let c = take_one(&*s, "a");
+    let more = |p| Outcome::More {
+        payload: Some(p),
+        after: Duration::from_secs(0),
+    };
+    for bad in [
+        json!({"cursor": "a\u{0}b"}),
+        json!({"k\u{0}": 1}),
+        json!("x".repeat(300_000)),
+    ] {
+        assert!(matches!(
+            s.complete(&c, more(bad)),
+            Err(JobError::Invalid(_))
+        ));
+    }
+    // Nothing changed: still running, same payload, same fence, no failure counted.
+    let j = s.get(&id).unwrap().unwrap();
+    assert_eq!(
+        (j.state, j.fence, j.failures, j.payload),
+        (State::Running, 1, 0, json!({"n": 1}))
+    );
+    // The holder settles with a good payload and the next claim reads it.
+    s.complete(&c, more(json!({"cursor": 7}))).unwrap();
+    let again = take_one(&*s, "a");
+    assert_eq!(again.job.payload, json!({"cursor": 7}));
+}
+
 /// 300 jobs, workers that drop their claim at random and sometimes wake up late: every job ends
 /// `done` once, and the history says exactly what happened.
 pub(crate) fn drop_trials(r: &Rig) {
@@ -831,6 +863,11 @@ macro_rules! shared_tests {
         fn a_bad_request_is_refused_and_leaves_nothing() {
             let Some(r) = $rig else { return };
             crate::conformance::bad_requests(&r);
+        }
+        #[test]
+        fn the_payload_of_more_is_checked_like_a_new_job() {
+            let Some(r) = $rig else { return };
+            crate::conformance::more_payload_is_checked(&r);
         }
         #[test]
         fn drop_trials_run_every_job_to_done_once() {

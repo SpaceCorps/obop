@@ -25,6 +25,7 @@ pub const MAX_JITTER_PER_MILLE: u32 = 200;
 
 /// Why a store call failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum JobError {
     /// The caller no longer holds the job: another process took it (a higher fence), or it is
     /// not running. Nothing was changed; the caller must stop work on it.
@@ -55,6 +56,7 @@ impl std::error::Error for JobError {}
 
 /// The state of a job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum State {
     Queued,
     Running,
@@ -238,6 +240,7 @@ impl Claim {
 
 /// Can a retry succeed?
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RetryClass {
     /// Maybe: a timeout, a 5xx, a rate limit, a lock. Retried with backoff until the maximum.
     Retriable,
@@ -248,6 +251,7 @@ pub enum RetryClass {
 
 /// How a holder ends an attempt.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Outcome {
     /// The work is finished.
     Done,
@@ -305,6 +309,7 @@ impl Outcome {
 
 /// What `complete` did.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Settled {
     Done,
     Requeued { run_at_ms: Ms },

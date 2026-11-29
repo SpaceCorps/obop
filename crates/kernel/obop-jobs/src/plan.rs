@@ -192,6 +192,19 @@ pub(crate) fn check_payload(p: &Value) -> Result<String, JobError> {
     Ok(text)
 }
 
+/// What a holder hands back must obey the limits a new job does: the payload of `More` is stored
+/// as the job's next payload, so it may hold no NUL and is at most 256 KiB. Checked before any
+/// write, so a refused outcome changes nothing and the holder may settle again with a good one.
+pub(crate) fn check_outcome(o: &Outcome) -> Result<(), JobError> {
+    if let Outcome::More {
+        payload: Some(p), ..
+    } = o
+    {
+        check_payload(p)?;
+    }
+    Ok(())
+}
+
 fn has_nul(v: &Value) -> bool {
     match v {
         Value::String(s) => s.contains('\0'),
@@ -395,6 +408,14 @@ mod tests {
         assert!(check_payload(&json!({"a": "x\u{0}y"})).is_err());
         assert!(check_payload(&json!({"k\u{0}": 1})).is_err());
         assert!(check_payload(&json!("x".repeat(MAX_PAYLOAD_BYTES))).is_err());
+        let more = |p| Outcome::More {
+            payload: Some(p),
+            after: Duration::ZERO,
+        };
+        assert!(check_outcome(&more(json!({"cursor": 1}))).is_ok());
+        assert!(check_outcome(&more(json!({"cursor": "a\u{0}b"}))).is_err());
+        assert!(check_outcome(&more(json!("x".repeat(MAX_PAYLOAD_BYTES)))).is_err());
+        assert!(check_outcome(&Outcome::Done).is_ok());
         assert!(check_lease(Duration::from_millis(999)).is_err());
         assert!(check_lease(Duration::from_secs(60)).is_ok());
         assert!(check_lease(Duration::from_secs(25 * 3600)).is_err());
