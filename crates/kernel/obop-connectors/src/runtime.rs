@@ -1804,6 +1804,31 @@ impl Runtime {
                     }
                     return;
                 }
+                // A bulk upsert or delete (D103) is one `create`, `update` or `delete` event per
+                // record it changed; a row that changed nothing is no event.
+                if let Some(model) = command
+                    .strip_suffix(".bulk_upsert")
+                    .or_else(|| command.strip_suffix(".bulk_delete"))
+                {
+                    if let Value::Map(m) = out
+                        && let (Some(Value::List(ids)), Some(Value::List(how))) =
+                            (m.get("ids"), m.get("outcomes"))
+                        && let Ok(t) = tx.lock()
+                    {
+                        for (id, how) in ids.iter().zip(how) {
+                            let kind = match how {
+                                Value::Text(h) if h == "created" => "create",
+                                Value::Text(h) if h == "updated" => "update",
+                                Value::Text(h) if h == "deleted" => "delete",
+                                _ => continue,
+                            };
+                            if let Value::Text(id) = id {
+                                let _ = t.send((format!("{model}.{kind}"), id.clone()));
+                            }
+                        }
+                    }
+                    return;
+                }
                 if let Some(Value::Text(id)) = event_id(input, out) {
                     let _ = tx.lock().map(|t| t.send((command.to_string(), id.clone())));
                 }

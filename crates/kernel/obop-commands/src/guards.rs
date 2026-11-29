@@ -430,6 +430,19 @@ impl Dispatcher {
                 true,
                 Box::new(|_, _| Ok(Verdict::default())),
             );
+            // The same for the bulk writes of D103: the rows get the guards of the single
+            // commands inside the handler (`engine::replay`), so there is nothing to check here,
+            // and the call holds the write lock like the single commands do.
+            for c in ["bulk_upsert", "bulk_delete"] {
+                if def.is_generated_command(c) {
+                    self.register_guard(
+                        &module.id,
+                        &id(c),
+                        true,
+                        Box::new(|_, _| Ok(Verdict::default())),
+                    );
+                }
+            }
             if let Some(g) = update_guard(def, &eng) {
                 self.register_guard(&module.id, &id("update"), true, g);
             }

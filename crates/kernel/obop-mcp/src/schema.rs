@@ -283,6 +283,102 @@ pub fn input_schema(model: &ModelInfo, cmd: &str) -> J {
                 &[],
             )
         }
+        "bulk_upsert" => {
+            // A row may carry the id (key id) or the key fields, and any field `update` takes;
+            // nothing is required by the schema, since the rows of an update need only what
+            // changes. A decimal that rounds on import takes any number of fractional digits.
+            let mut row_props = field_properties(model, &[]);
+            row_props.insert("id".into(), id_property(&model.name));
+            for f in model
+                .fields
+                .iter()
+                .filter(|f| f.kind == "decimal" && f.round.is_some())
+            {
+                if let Some(p) = row_props.get_mut(f.name) {
+                    p["pattern"] = json!(f.decimal_import_pattern());
+                }
+            }
+            let keys: Vec<&str> = model
+                .fields
+                .iter()
+                .filter(|f| f.unique && !f.sequence)
+                .map(|f| f.name)
+                .collect();
+            object(
+                json!({
+                    "rows": {
+                        "type": "array",
+                        "maxItems": 1000,
+                        "items": object(J::Object(row_props), &[]),
+                        "description": "The records to create or update, one object per row. With key id each row carries the id of a record that exists; with a key of fields each row carries those fields, and a row whose key is stored updates that record while any other row creates one. At most 1000. Give rows or csv."
+                    },
+                    "csv": {
+                        "type": "string",
+                        "description": "Instead of rows: the text of a CSV file (UTF-8, comma or semicolon, a header line of field names, with the column id when key is id; at most 1 MiB). Cells are converted as for bulk_create."
+                    },
+                    "key": {
+                        "description": format!("How rows name their records: \"id\" (the default; a row names a record that exists, an unknown id is refused and nothing is created under it) or the list of field names of one unique rule of the model (a field that is unique, with the fields that scope its uniqueness). Unique fields of this model: {}.", if keys.is_empty() { "none".to_string() } else { keys.join(", ") }),
+                        "oneOf": [
+                            {"type": "string", "enum": ["id"]},
+                            {"type": "array", "items": {"type": "string"}, "minItems": 1}
+                        ]
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["all_or_nothing", "partial"],
+                        "description": "all_or_nothing (default): one bad row writes nothing. partial: the good rows are written and the bad ones reported by row."
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "description": "Check every row and write nothing; the answer says what each row would do (created, updated, unchanged, failed)."
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "Any text you make up and reuse when you retry the same call: the retry returns the first answer and writes nothing (kept 24 hours). A key reused for a different request is refused."
+                    }
+                }),
+                &[],
+            )
+        }
+        "bulk_delete" => object(
+            json!({
+                "ids": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": id_property(&model.name),
+                    "description": "The ids of the records to delete (key id). At most 1000. Give ids or rows."
+                },
+                "rows": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": {"type": "object", "description": "The key fields of one record, and nothing else."},
+                    "description": "Instead of ids: one object per record with the fields of the key named in key. At most 1000."
+                },
+                "key": {
+                    "description": "How rows name their records: \"id\" (the default) or the list of field names of one unique rule of the model.",
+                    "oneOf": [
+                        {"type": "string", "enum": ["id"]},
+                        {"type": "array", "items": {"type": "string"}, "minItems": 1}
+                    ]
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": ["all_or_nothing", "partial"],
+                    "description": "all_or_nothing (default): one record that cannot be deleted stops the call and deletes nothing. partial: the others are deleted and the refused ones reported by row. A record that does not exist, or that you may not see, is counted as missing and is not an error."
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "description": "Check every row and delete nothing."
+                },
+                "idempotency_key": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "Any text you make up and reuse when you retry the same call: the retry returns the first answer (kept 24 hours)."
+                }
+            }),
+            &[],
+        ),
         "update" => {
             let mut props = field_properties(model, &[]);
             props.insert("id".into(), id_property(&model.name));
@@ -330,8 +426,9 @@ fn annotations(cmd: &str, model: &str) -> J {
     json!({
         "title": format!("{model} {cmd}"),
         "readOnlyHint": read_only,
-        "destructiveHint": cmd == "delete",
-        "idempotentHint": read_only || cmd == "update",
+        "destructiveHint": matches!(cmd, "delete" | "bulk_delete"),
+        // An upsert run again finds its rows unchanged (D103).
+        "idempotentHint": read_only || matches!(cmd, "update" | "bulk_upsert"),
         "openWorldHint": false,
     })
 }
@@ -557,6 +654,8 @@ mod tests {
             }],
             can_create: true,
             can_bulk_create: true,
+            can_bulk_upsert: true,
+            can_bulk_delete: true,
             can_update: true,
             can_delete: true,
             labels: Default::default(),

@@ -508,6 +508,10 @@ pub struct ModelInfo {
     pub can_create: bool,
     /// The caller may create many records at once (D70).
     pub can_bulk_create: bool,
+    /// The caller may create or update many records at once, by id or by a unique key (D103).
+    pub can_bulk_upsert: bool,
+    /// The caller may delete many records at once (D103).
+    pub can_bulk_delete: bool,
     pub can_update: bool,
     pub can_delete: bool,
     pub labels: Texts,
@@ -933,6 +937,10 @@ impl Dispatcher {
                     actions,
                     can_create: can("create"),
                     can_bulk_create: can("bulk_create"),
+                    // A bulk write runs the guards of the single commands per row, so a model whose
+                    // single commands are all refused for everyone offers it to nobody.
+                    can_bulk_upsert: can("bulk_upsert") && (can("create") || can("update")),
+                    can_bulk_delete: can("bulk_delete") && can("delete"),
                     can_update: can("update"),
                     can_delete: can("delete"),
                     access: m
@@ -1119,8 +1127,11 @@ impl Dispatcher {
                 permission_group: c.permission_group,
                 surfaces: c.surfaces,
                 transition: c.transition,
-                // `search` returns {rows, total} and `bulk_create` a report: only rows are shaped.
-                envelope: matches!(command, "search" | "bulk_create"),
+                // `search` returns {rows, total} and the bulk commands a report: only rows are shaped.
+                envelope: matches!(
+                    command,
+                    "search" | "bulk_create" | "bulk_upsert" | "bulk_delete"
+                ),
                 actor,
                 writes: !matches!(command, "get" | "list" | "search"),
                 generated,
@@ -1849,6 +1860,41 @@ impl Dispatcher {
         engine::implied::ask(steps, || (c.handler)(&input))
     }
 
+    /// For `bulk_upsert` and `bulk_delete`: the guards of the model's `create`, `update` and
+    /// `delete`, the caller, and which of those commands the bulk path cannot stand in for (a
+    /// wrapper, a screen or a handler of the module's own), for the length of the call
+    /// (`engine::replay`).
+    fn replay_scope(&self, c: &Registered, p: &Principal) -> Option<engine::replay::Scope> {
+        if !c.generated || !(c.id.ends_with(".bulk_upsert") || c.id.ends_with(".bulk_delete")) {
+            return None;
+        }
+        let mut guards = HashMap::new();
+        let mut wrapped = Vec::new();
+        for cmd in ["create", "update", "delete"] {
+            let id = format!("{}.{cmd}", c.model);
+            if let Some(g) = self.guards.read().unwrap().get(&id) {
+                guards.insert(cmd, g.clone());
+            }
+            let own = self
+                .commands
+                .read()
+                .unwrap()
+                .get(&id)
+                .is_some_and(|r| !r.generated);
+            if own
+                || self.around.read().unwrap().contains_key(&id)
+                || self.screens.read().unwrap().contains_key(&id)
+            {
+                wrapped.push(cmd);
+            }
+        }
+        Some(engine::replay::enter(engine::replay::Replay {
+            principal: p.clone(),
+            guards,
+            wrapped,
+        }))
+    }
+
     fn run(
         &self,
         c: &Registered,
@@ -1878,6 +1924,8 @@ impl Dispatcher {
         // One scope per run of a command, also when it implies nothing: a command that a wrapper
         // calls through the dispatcher must not see the actions or the unit of the call around it.
         let _scope = engine::implied::open(steps);
+        // A bulk write runs the guards of the single commands for each of its rows (D103).
+        let _replay = self.replay_scope(c, p);
         Self::stamp_caller(c, p, &mut input);
         let sent = asked.as_ref().unwrap_or(&input);
         let out = self.invoke(c, p, &input).map_err(|m| refusal(m, sent))?;
@@ -1995,7 +2043,9 @@ impl Dispatcher {
             return Some(hit);
         }
         match m.get("rows") {
-            Some(Value::List(rows)) if c.id.ends_with(".bulk_create") => {
+            Some(Value::List(rows))
+                if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") =>
+            {
                 rows.iter().find_map(|r| match r {
                     Value::Map(r) => check(r),
                     _ => None,
@@ -2635,6 +2685,8 @@ pub mod names {
 mod action_rules_tests;
 #[cfg(test)]
 mod assert_lang_tests;
+#[cfg(test)]
+mod bulk_write_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]

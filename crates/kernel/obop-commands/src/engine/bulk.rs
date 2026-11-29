@@ -49,19 +49,19 @@ use std::sync::Arc;
 /// Table of the stored answers of calls that carried an idempotency key.
 pub const IDEMPOTENCY_TABLE: &str = "bulk_idempotency";
 /// How long a retried call gets the first answer.
-const IDEMPOTENCY_SECS: u64 = 24 * 3600;
-const MAX_KEY_CHARS: usize = 128;
+pub(super) const IDEMPOTENCY_SECS: u64 = 24 * 3600;
+pub(super) const MAX_KEY_CHARS: usize = 128;
 /// Errors listed in an answer; `failed` always counts them all.
-const MAX_LISTED_ERRORS: usize = 100;
+pub(super) const MAX_LISTED_ERRORS: usize = 100;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub(super) enum Mode {
     AllOrNothing,
     Partial,
 }
 
 impl Mode {
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Mode::AllOrNothing => "all_or_nothing",
             Mode::Partial => "partial",
@@ -70,12 +70,12 @@ impl Mode {
 }
 
 /// The lookup of a model by name.
-type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<ModelDef>>;
+pub(super) type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<ModelDef>>;
 
 /// A refusal of a row, with the code the answer lists for it (`already_imported` and the like).
-type Coded = (Option<&'static str>, String);
+pub(super) type Coded = (Option<&'static str>, String);
 /// A row of the answer's list of problems: row, CSV line, text and code.
-type ListedError = (usize, Option<usize>, String, Option<&'static str>);
+pub(super) type ListedError = (usize, Option<usize>, String, Option<&'static str>);
 
 enum Outcome {
     Created(String),
@@ -158,22 +158,22 @@ fn import_row(
 }
 
 /// One row as it arrived: its place in the input and either the fields or why it is unusable.
-struct Incoming {
+pub(super) struct Incoming {
     /// 1 based position among the rows.
-    row: usize,
+    pub row: usize,
     /// The line of the CSV file the row starts on.
-    line: Option<usize>,
-    fields: Result<BTreeMap<String, Value>, String>,
+    pub line: Option<usize>,
+    pub fields: Result<BTreeMap<String, Value>, String>,
 }
 
-fn per_minute() -> u64 {
+pub(super) fn per_minute() -> u64 {
     std::env::var("OBOP_BULK_PER_MINUTE")
         .ok()
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(12)
 }
 
-fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str) -> Option<&'a str> {
     match m.get(k) {
         Some(Value::Text(t)) => Some(t),
         _ => None,
@@ -183,6 +183,11 @@ fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str) -> Option<&'a str> {
 /// One cell of a CSV file as the field's kind wants it. `None`: the cell is empty, the field is
 /// left out (a default or "required" decides).
 fn cell(def: &ModelDef, name: &str, raw: &str) -> Result<Option<Value>, String> {
+    // The column `id` is let through only for a call that names records by id (`check_header`).
+    if name == "id" {
+        let t = raw.trim();
+        return Ok((!t.is_empty()).then(|| Value::Text(t.to_string())));
+    }
     let f = def
         .fields
         .iter()
@@ -220,7 +225,7 @@ fn cell(def: &ModelDef, name: &str, raw: &str) -> Result<Option<Value>, String> 
     }))
 }
 
-fn blob_error(def: &ModelDef, name: &str) -> String {
+pub(super) fn blob_error(def: &ModelDef, name: &str) -> String {
     format!(
         "{}.{name} is an image or file; upload it and attach it with create or update, bulk_create does not take those",
         def.name
@@ -228,8 +233,11 @@ fn blob_error(def: &ModelDef, name: &str) -> String {
 }
 
 /// The header of a CSV file must name fields a caller may set.
-fn check_header(def: &ModelDef, headers: &[String]) -> R<()> {
+pub(super) fn check_header(def: &ModelDef, headers: &[String], allow_id: bool) -> R<()> {
     for h in headers {
+        if h == "id" && allow_id {
+            continue;
+        }
         if h == "id" {
             return Err(
                 "the column \"id\" cannot be imported: ids are assigned by the system, and references are written as the id of the record they point to".into(),
@@ -259,6 +267,16 @@ fn check_header(def: &ModelDef, headers: &[String]) -> R<()> {
 
 /// The input as rows: a list of objects, or the converted lines of the CSV text.
 fn incoming(def: &ModelDef, m: &BTreeMap<String, Value>) -> R<(Vec<Incoming>, bool)> {
+    incoming_with(def, m, false)
+}
+
+/// As `incoming`; with `allow_id` a CSV file may have the column `id` (a call that names records
+/// by their ids, D103).
+pub(super) fn incoming_with(
+    def: &ModelDef,
+    m: &BTreeMap<String, Value>,
+    allow_id: bool,
+) -> R<(Vec<Incoming>, bool)> {
     match (m.get("rows"), m.get("csv")) {
         (Some(_), Some(_)) => Err("give rows or csv, not both".into()),
         (None | Some(Value::Null), None | Some(Value::Null)) => {
@@ -289,7 +307,7 @@ fn incoming(def: &ModelDef, m: &BTreeMap<String, Value>) -> R<(Vec<Incoming>, bo
         (Some(_), _) => Err("rows must be a list of objects".into()),
         (_, Some(Value::Text(t))) => {
             let table = csv::parse(t.as_bytes(), MAX_BULK_ROWS)?;
-            check_header(def, &table.headers)?;
+            check_header(def, &table.headers, allow_id)?;
             Ok((
                 table
                     .rows
@@ -346,7 +364,7 @@ fn fingerprint(model: &str, mode: Mode, m: &BTreeMap<String, Value>) -> String {
     hex(&h.finalize())
 }
 
-fn hex(b: &[u8]) -> String {
+pub(super) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -385,14 +403,14 @@ pub fn has_stored_answer(
             == Some(fingerprint(model, mode, m).as_str())
 }
 
-fn idempotency_id(model: &str, actor: &Actor, key: &str) -> String {
+pub(super) fn idempotency_id(model: &str, actor: &Actor, key: &str) -> String {
     let mut h = Sha256::new();
     h.update(format!("{model}\0{}\0{key}", actor.id).as_bytes());
     hex(&h.finalize())
 }
 
 /// One row, checked and added to `unit` exactly as `create` does it.
-fn create_row(
+pub(super) fn create_row(
     eng: &Engine,
     def: &Arc<ModelDef>,
     look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
@@ -463,7 +481,7 @@ fn create_row(
     Ok(id)
 }
 
-fn now_secs(eng: &Engine) -> u64 {
+pub(super) fn now_secs(eng: &Engine) -> u64 {
     eng.now().max(0) as u64
 }
 
@@ -754,7 +772,7 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
 }
 
 /// Forget stored answers that expired; at most once every ten minutes across all processes.
-fn purge_expired(eng: &Engine) {
+pub(super) fn purge_expired(eng: &Engine) {
     let first = eng
         .backend()
         .counter_add("bulk.purge", 600_000, false)

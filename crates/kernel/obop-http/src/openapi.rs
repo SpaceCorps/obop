@@ -451,6 +451,101 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     ),
                 );
             }
+            if model.can_bulk_upsert {
+                // The rows of an upsert carry the id or the key fields and any field `update`
+                // takes; a blob is attached one record at a time (D60, D103).
+                let mut row_props = input_props.clone();
+                for f in model
+                    .fields
+                    .iter()
+                    .filter(|f| matches!(f.kind, "image" | "file"))
+                {
+                    row_props.remove(f.name);
+                }
+                for f in model
+                    .fields
+                    .iter()
+                    .filter(|f| f.kind == "decimal" && f.round.is_some())
+                {
+                    if let Some(p) = row_props.get_mut(f.name) {
+                        p["pattern"] = json!(f.decimal_import_pattern());
+                    }
+                }
+                row_props.insert("id".to_string(), json!({"type": "string"}));
+                let unique: Vec<&str> = model
+                    .fields
+                    .iter()
+                    .filter(|f| f.unique && !f.sequence)
+                    .map(|f| f.name)
+                    .collect();
+                paths.insert(
+                    format!("/api/{name}/bulk_upsert"),
+                    op(
+                        "bulk_upsert",
+                        &format!("Create or update up to 1000 {name} records in one call, by id or by a unique key; all or nothing unless mode is partial"),
+                        Some(json_body(json!({"type": "object", "properties": {
+                            "rows": {"type": "array", "maxItems": 1000, "items": {"type": "object", "properties": row_props}},
+                            "csv": {"type": "string", "description": "Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create"},
+                            "key": {"description": format!("id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of {name} (unique fields: {})", if unique.is_empty() { "none".to_string() } else { unique.join(", ") }),
+                                "oneOf": [{"type": "string", "enum": ["id"]}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
+                            "mode": {"type": "string", "enum": ["all_or_nothing", "partial"]},
+                            "dry_run": {"type": "boolean"},
+                            "idempotency_key": {"type": "string", "maxLength": 128}
+                        }}))),
+                        ok(json!({"type": "object", "properties": {"value": {"type": "object", "properties": {
+                            "ok": {"type": "boolean"},
+                            "dry_run": {"type": "boolean"},
+                            "mode": {"type": "string"},
+                            "key": {"description": "The key the call used: id or the list of fields"},
+                            "total": {"type": "integer"},
+                            "created": {"type": "integer"},
+                            "updated": {"type": "integer"},
+                            "unchanged": {"type": "integer", "description": "Rows that changed nothing: no write, no history and no audit entry"},
+                            "failed": {"type": "integer"},
+                            "errors": {"type": "array", "items": {"type": "object", "properties": {"row": {"type": "integer"}, "line": {"type": "integer"}, "error": {"type": "string"}, "code": {"type": "string"}}}},
+                            "errors_truncated": {"type": "boolean"},
+                            "outcomes": {"type": "array", "items": {"type": "string", "enum": ["created", "updated", "unchanged", "failed"]}, "description": "One per row, in order"},
+                            "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "The record of each row, in order (not with dry_run)"},
+                            "batch_id": {"type": "string", "description": "Names the call in the history entries and the security log"},
+                            "replayed": {"type": "boolean"}
+                        }}}}), "The report of the call."),
+                    ),
+                );
+            }
+            if model.can_bulk_delete {
+                paths.insert(
+                    format!("/api/{name}/bulk_delete"),
+                    op(
+                        "bulk_delete",
+                        &format!("Delete up to 1000 {name} records in one call, by id or by a unique key (agents only propose)"),
+                        Some(json_body(json!({"type": "object", "properties": {
+                            "ids": {"type": "array", "maxItems": 1000, "items": {"type": "string"}},
+                            "rows": {"type": "array", "maxItems": 1000, "items": {"type": "object"}, "description": "Instead of ids: one object per record with the fields of the key"},
+                            "key": {"description": "id (the default) or the list of field names of one unique rule",
+                                "oneOf": [{"type": "string", "enum": ["id"]}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
+                            "mode": {"type": "string", "enum": ["all_or_nothing", "partial"]},
+                            "dry_run": {"type": "boolean"},
+                            "idempotency_key": {"type": "string", "maxLength": 128}
+                        }}))),
+                        ok(json!({"type": "object", "properties": {"value": {"type": "object", "properties": {
+                            "ok": {"type": "boolean"},
+                            "dry_run": {"type": "boolean"},
+                            "mode": {"type": "string"},
+                            "key": {"description": "The key the call used: id or the list of fields"},
+                            "total": {"type": "integer"},
+                            "deleted": {"type": "integer"},
+                            "missing": {"type": "integer", "description": "Rows whose record does not exist or that the caller may not see"},
+                            "failed": {"type": "integer"},
+                            "errors": {"type": "array", "items": {"type": "object", "properties": {"row": {"type": "integer"}, "error": {"type": "string"}, "code": {"type": "string"}}}},
+                            "errors_truncated": {"type": "boolean"},
+                            "outcomes": {"type": "array", "items": {"type": "string", "enum": ["deleted", "missing", "failed"]}},
+                            "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "The id deleted by each row, or null"},
+                            "batch_id": {"type": "string"},
+                            "replayed": {"type": "boolean"}
+                        }}}}), "The report of the call."),
+                    ),
+                );
+            }
             if model.can_update {
                 let mut upd = json!({"type": "object", "required": ["id"], "properties": input_props.clone()});
                 upd["properties"]["id"] = json!({"type": "string"});

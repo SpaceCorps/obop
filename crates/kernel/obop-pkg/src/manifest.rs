@@ -9,9 +9,9 @@ use obop_registry::labels::{LangLabels, ModelShape, Shape, Translations, check_l
 use obop_registry::rules::{MAX_ASSERT_KEY, MAX_EFFECTS, SeqFormat, assert_key_ok};
 use obop_registry::{
     Access, Assertion, Bound, CommandDef, Computed, Effect, EffectKind, FieldDef, FieldKind,
-    GENERATED_COMMANDS, History, Limits, Lit, Locator, MATURITIES, MODULE_CATEGORIES, ModelDef,
-    ModelExt, Module, ModuleMeta, Reset, SequenceSpec, ShowsOption, Src, Target, Unique,
-    check_installed_module, check_module, intern,
+    GENERATED_COMMANDS, History, LATER_GENERATED, Limits, Lit, Locator, MATURITIES,
+    MODULE_CATEGORIES, ModelDef, ModelExt, Module, ModuleMeta, Reset, SequenceSpec, ShowsOption,
+    Src, Target, Unique, check_installed_module, check_module, intern,
 };
 use obop_types::DataClass;
 use serde::Deserialize;
@@ -1072,13 +1072,15 @@ impl Manifest {
             }
             let mut actions = std::collections::HashSet::new();
             for a in &m.action {
-                let generated = GENERATED_COMMANDS.contains(&a.name.as_str())
-                    && !(installed && a.name == "history");
+                let later = LATER_GENERATED.contains(&a.name.as_str());
+                let generated =
+                    GENERATED_COMMANDS.contains(&a.name.as_str()) && !(installed && later);
                 if !ident_ok(&a.name) || generated {
-                    let hint = if a.name == "history" {
+                    let hint = if later {
                         format!(
-                            " (it is the generated command that reads the change history of a record; call the action `{}` instead)",
-                            obop_registry::rename_hint("history")
+                            " (it is a generated command: {}; call the action `{}` instead)",
+                            obop_registry::generated_what(&a.name),
+                            obop_registry::rename_hint(&a.name)
                         )
                     } else {
                         String::new()
