@@ -319,6 +319,7 @@ fn pg_database_rules_query_matches_text_answers() {
             spec.order = vec![OrderKey {
                 col: OrderCol::Col(col.clone()),
                 desc,
+                nulls_first: desc,
             }];
             spec.strict = true;
             b.query(&spec)
@@ -329,7 +330,8 @@ fn pg_database_rules_query_matches_text_answers() {
                 .map(|(id, _)| id)
                 .collect()
         };
-        // Order: empty values last in both directions, ties at the id.
+        // Order: empty values where PostgreSQL puts NULLs (last ascending, first descending),
+        // ties at the id.
         for desc in [false, true] {
             let mut want: Vec<(u64, String)> = texts
                 .iter()
@@ -341,7 +343,12 @@ fn pg_database_rules_query_matches_text_answers() {
                 (if desc { o.reverse() } else { o }).then_with(|| a.1.cmp(&x.1))
             });
             let mut want: Vec<String> = want.into_iter().map(|(_, id)| id).collect();
-            want.extend(["n1".to_string(), "n2".to_string()]);
+            let empty = ["n1".to_string(), "n2".to_string()];
+            if desc {
+                want.splice(0..0, empty);
+            } else {
+                want.extend(empty);
+            }
             assert_eq!(run(Pred::True, desc), want, "{coll} order desc={desc}");
         }
         for bound in &bounds {

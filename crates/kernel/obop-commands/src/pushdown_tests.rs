@@ -1226,7 +1226,7 @@ fn shadow_mode_counts_a_mismatch() {
     assert_eq!(same, want);
     let mid = pushdown::metrics();
     assert!(mid.shadow_same > before.shadow_same, "{before:?} {mid:?}");
-    set_mistake(Some(Mistake::Sql(Mutant::NullsFirst)));
+    set_mistake(Some(Mistake::Sql(Mutant::NullsFlipped)));
     let (shadowed, _) = call(&rig, admin, &q, Mode::Shadow);
     set_mistake(None);
     assert_eq!(shadowed, want, "shadow mode returns the oracle's answer");

@@ -129,8 +129,8 @@ impl Layout for DocLayout {
 /// or the feature `test-support` can switch one on; in any other build [`mutant`] is `false`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mutant {
-    /// Empty values first instead of last.
-    NullsFirst,
+    /// Empty values at the other end of the order than the key says.
+    NullsFlipped,
     /// `<>` for `ne`, which drops the empty values.
     NeDropsEmpty,
     /// `>=` for `gt`.
@@ -161,7 +161,7 @@ impl Mutant {
     pub const DATABASE_RULES: [Mutant; 2] = [Mutant::CollationIgnored, Mutant::ILikeKeepsCase];
 
     pub const ALL: [Mutant; 12] = [
-        Mutant::NullsFirst,
+        Mutant::NullsFlipped,
         Mutant::NeDropsEmpty,
         Mutant::GtIsGte,
         Mutant::TieFollowsDirection,
@@ -494,7 +494,7 @@ impl Emitter<'_> {
                 }
             };
             let dir = if k.desc { "DESC" } else { "ASC" };
-            let nulls = if mutant(M::NullsFirst) {
+            let nulls = if k.nulls_first != mutant(M::NullsFlipped) {
                 "NULLS FIRST"
             } else {
                 "NULLS LAST"
@@ -839,10 +839,12 @@ mod tests {
                     tag: CollTag::Sv,
                 },
                 desc: true,
+                nulls_first: false,
             },
             OrderKey {
                 col: OrderCol::Col(field(Slot::Int, "n")),
                 desc: false,
+                nulls_first: false,
             },
         ];
         s.limit = Some(10);
@@ -862,6 +864,7 @@ mod tests {
             s.order = vec![OrderKey {
                 col: OrderCol::Col(field(slot, "x")),
                 desc: false,
+                nulls_first: false,
             }];
             assert!(emit(&s, &DocLayout).is_err(), "{slot:?}");
         }
@@ -936,10 +939,12 @@ mod tests {
                 coll: CollName::database_default(),
             }),
             desc: true,
+            nulls_first: true,
         }];
+        // PostgreSQL's place for NULLs: first in a descending key under the database's rules.
         assert!(
             rows_sql(&s).contains(&format!(
-                "ORDER BY ({raw_title} COLLATE \"default\") DESC NULLS LAST, (r.id COLLATE \"C\") ASC"
+                "ORDER BY ({raw_title} COLLATE \"default\") DESC NULLS FIRST, (r.id COLLATE \"C\") ASC"
             )),
             "{}",
             rows_sql(&s)
@@ -1073,13 +1078,17 @@ mod tests {
                     tag: CollTag::De,
                 },
                 desc: n % 2 == 0,
+                nulls_first: false,
             },
             OrderKey {
                 col: OrderCol::Col(Col::Text {
                     field: id("title"),
                     coll: CollName::database_default(),
                 }),
-                desc: false,
+                // Opposite to the first key, so every odd shape (the
+                // operand sets below) also emits `DESC NULLS FIRST`.
+                desc: n % 2 != 0,
+                nulls_first: n % 2 != 0,
             },
         ];
         s.limit = Some(n.unsigned_abs() % 5000 + 1);
@@ -1212,6 +1221,7 @@ mod tests {
             s.order = vec![OrderKey {
                 col: OrderCol::Col(field(Slot::Int, "n")),
                 desc: true,
+                nulls_first: false,
             }];
             s
         };
@@ -1221,7 +1231,7 @@ mod tests {
         set(None);
         assert_ne!(plain, mutated);
         assert_eq!(plain, rows_sql(&s));
-        set(Some(Mutant::NullsFirst));
+        set(Some(Mutant::NullsFlipped));
         assert!(rows_sql(&s).contains("NULLS FIRST"));
         set(Some(Mutant::TieFollowsDirection));
         assert!(rows_sql(&s).contains("(r.id COLLATE \"C\") DESC"));

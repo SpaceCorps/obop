@@ -328,12 +328,16 @@ pub enum OrderCol {
     Text { field: Ident, tag: CollTag },
 }
 
-/// One key of the order. Empty values sort last in both directions; the record id in byte order
-/// always ends the order.
+/// One key of the order. `nulls_first` says where the empty values go: under obop's own text
+/// rules they sort last in both directions (`false`); under the database's text rules (D76
+/// Decision 5) they go where PostgreSQL puts NULLs by default, last for an ascending key and
+/// first for a descending one (`nulls_first == desc`). The record id in byte order always ends
+/// the order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrderKey {
     pub col: OrderCol,
     pub desc: bool,
+    pub nulls_first: bool,
 }
 
 /// How the number of matching records is reported (D78 Decision 7; only `Exact` and `Skip` are

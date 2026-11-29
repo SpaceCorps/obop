@@ -286,7 +286,13 @@ fn order_key(
             None => return Some(None),
         },
     };
-    Some(Some(OrderKey { col, desc: s.desc }))
+    // Under the database's rules empty values go where PostgreSQL puts NULLs: last when
+    // ascending, first when descending. Under obop's own rules they go last in both directions.
+    Some(Some(OrderKey {
+        col,
+        desc: s.desc,
+        nulls_first: coll.is_some() && s.desc,
+    }))
 }
 
 /// Lower the conditions and the order of `parts`. `computed` says which fields are computed;
@@ -330,6 +336,7 @@ pub(crate) fn lower(
         keys.push(OrderKey {
             col: OrderCol::Col(Col::Id),
             desc: false,
+            nulls_first: false,
         });
     }
     super::mutate_order(&mut keys);
@@ -537,7 +544,8 @@ mod tests {
             order[0],
             OrderKey {
                 col: OrderCol::Col(text),
-                desc: true
+                desc: true,
+                nulls_first: true,
             }
         );
         assert!(matches!(

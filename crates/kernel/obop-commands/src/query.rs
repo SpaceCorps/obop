@@ -527,7 +527,7 @@ impl Query {
             // Text sorts with the collation of `lang` (see `collate`); ties end at the record id,
             // so the order does not depend on how the backend returned the records.
             let text = TextOrder::new(self.lang.as_ref());
-            self.sort(&mut rows, &|x, y| text.compare(x, y));
+            self.sort(&mut rows, &|x, y| text.compare(x, y), false);
         }
         self.page(rows)
     }
@@ -549,7 +549,7 @@ impl Query {
             .filter(|(id, f)| self.matches_with(id, f, Some(&text), &|i| db.skips(i)))
             .collect();
         if !self.order.is_empty() {
-            self.sort(&mut rows, &|x, y| text.compare(x, y));
+            self.sort(&mut rows, &|x, y| text.compare(x, y), true);
         }
         Ok(self.page(rows))
     }
@@ -564,18 +564,27 @@ impl Query {
         (page, total)
     }
 
-    /// Sort by the order keys; `text` orders two texts of a text or long text field.
-    fn sort(&self, rows: &mut [(String, Fields)], text: &dyn Fn(&str, &str) -> Ordering) {
+    /// Sort by the order keys; `text` orders two texts of a text or long text field. With
+    /// `pg_nulls` (the database's rules) empty values go where PostgreSQL puts NULLs: last when
+    /// ascending, first when descending; without it they go last in both directions.
+    fn sort(
+        &self,
+        rows: &mut [(String, Fields)],
+        text: &dyn Fn(&str, &str) -> Ordering,
+        pg_nulls: bool,
+    ) {
         rows.sort_by(|(ia, a), (ib, b)| {
             for s in &self.order {
                 let (ka, kb) = (
                     sort_key(&s.field, &s.kind, ia, a),
                     sort_key(&s.field, &s.kind, ib, b),
                 );
-                // Empty values sort last in both directions.
+                let empty_first = pg_nulls && s.desc;
                 let ord = match (ka, kb) {
                     (None, None) => Ordering::Equal,
+                    (None, Some(_)) if empty_first => return Ordering::Less,
                     (None, Some(_)) => return Ordering::Greater,
+                    (Some(_), None) if empty_first => return Ordering::Greater,
                     (Some(_), None) => return Ordering::Less,
                     (Some(x), Some(y)) => {
                         let o = cmp_sort(text, &s.kind, &s.field, &x, &y);
