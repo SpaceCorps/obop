@@ -44,6 +44,8 @@ mod build_commit_tests;
 mod bulk_cmd;
 #[cfg(test)]
 mod bulk_tests;
+#[cfg(test)]
+mod bulk_write_tests;
 mod company_settings;
 #[cfg(test)]
 mod connectors_tests;

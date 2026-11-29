@@ -2934,10 +2934,37 @@ write_group = "fleet.manager"
             "bulk_create",
             "update",
             "delete",
+            "bulk_upsert",
+            "bulk_delete",
             "history",
         ] {
             let bad = FLEET.replace("name = \"dispatch\"", &format!("name = \"{name}\""));
             assert!(err(&bad).contains("bad action name"), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_install_gate_refuses_the_two_names_with_a_hint() {
+        for (name, hint) in [
+            ("bulk_upsert", "upsert_many"),
+            ("bulk_delete", "delete_many"),
+        ] {
+            let text = FLEET.replace("name = \"dispatch\"", &format!("name = \"{name}\""));
+            let e = err(&text);
+            assert!(e.contains(&format!("bad action name \"{name}\"")), "{e}");
+            assert!(e.contains(&format!("`{hint}`")), "{e}");
+            assert!(e.contains("generated command"), "{e}");
+            // A package that is installed already is read, and its action stays an action.
+            let m = Manifest::parse_installed(&text).unwrap();
+            let module = m.to_module_installed().unwrap();
+            let all = module.models[0].all_commands();
+            assert_eq!(all.iter().filter(|c| c.name == name).count(), 1, "{name}");
+            assert!(
+                module.models[0].commands.iter().any(|c| c.name == name),
+                "{name}"
+            );
+            // Only for an installed package.
+            assert!(m.to_module().is_err());
         }
     }
 
@@ -2982,8 +3009,8 @@ write_group = "fleet.manager"
         );
         assert_eq!(
             module.models[0].all_commands().len(),
-            8,
-            "its own, not a ninth"
+            10,
+            "the seven generated, the two bulk writes and its own, and not a second history"
         );
         // Only that name is let through, and only for an installed package; `to_module` still
         // refuses the module built from it.

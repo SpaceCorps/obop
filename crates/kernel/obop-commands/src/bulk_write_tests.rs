@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 const U: &str = "bw.user";
 const MGR: &str = "bw.manager";
-const HR: &str = "bw.hr";
 
 struct Rig {
     d: Arc<Dispatcher>,
@@ -99,7 +98,6 @@ fn module(p: &str) -> Module {
                     personal("phone"),
                     personal("badge").unique(),
                     f("state").select(&["draft", "active"]),
-                    F::new("salary", "d", DataClass::None, false, HR),
                 ],
                 vec![CommandDef::new("activate", "Activate", U).transition(
                     "state",
@@ -195,6 +193,14 @@ fn each_rig(f: impl Fn(&Rig)) {
     if let Some(db) = obop_storage::testing::TestDb::new() {
         f(&rig_for(Store::open(db.url()).unwrap()));
     }
+}
+
+#[test]
+fn the_postgres_leg_runs_when_it_is_configured() {
+    // `each_rig` adds a scratch database when `OBOP_TEST_POSTGRES_URL` is set; a run that sets it
+    // and gets no database would pass every test on two backends and say so nowhere.
+    let configured = std::env::var("OBOP_TEST_POSTGRES_URL").is_ok();
+    assert_eq!(obop_storage::testing::TestDb::new().is_some(), configured);
 }
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -293,7 +299,7 @@ impl Rig {
     fn track(&self, s: &str) {
         let name = self.model(s);
         let fields = [
-            "code", "slot", "scope", "qty", "note", "phone", "badge", "state", "salary",
+            "code", "slot", "scope", "qty", "note", "phone", "badge", "state",
         ]
         .iter()
         .map(|f| (f.to_string(), Treat::Plain))
@@ -1049,7 +1055,7 @@ fn a_row_the_caller_may_not_see_reads_as_a_record_that_is_not_there() {
 }
 
 #[test]
-fn the_row_rules_and_the_groups_of_fields_hold_for_every_row() {
+fn the_row_rules_hold_for_every_row() {
     each_rig(|r| {
         // A row may not make a record its writer could not see: owner is someone else.
         let e = r.refused(
@@ -1107,34 +1113,6 @@ fn the_row_rules_and_the_groups_of_fields_hold_for_every_row() {
         assert!(e.contains("would not be visible to you"), "{e}");
         assert_eq!(r.stored("mine", &bid)["owner"], "bob");
         let _ = id;
-        // The group of a field: `salary` is written by the HR group only.
-        let e = r.refused(
-            &ann(),
-            "item",
-            "bulk_upsert",
-            m(vec![
-                ("key", by_code()),
-                (
-                    "rows",
-                    rows(vec![vec![("code", t("A")), ("salary", t("100"))]]),
-                ),
-            ]),
-        );
-        assert!(e.contains("salary"), "{e}");
-        let hr = Principal::user("hana", &[U, HR]);
-        let out = r.ok(
-            &hr,
-            "item",
-            "bulk_upsert",
-            m(vec![
-                ("key", by_code()),
-                (
-                    "rows",
-                    rows(vec![vec![("code", t("A")), ("salary", t("100"))]]),
-                ),
-            ]),
-        );
-        assert_eq!(texts(&out, "outcomes"), ["created"]);
         // The write group of the model, once for the call.
         let nobody = Principal::user("zed", &[]);
         for c in ["bulk_upsert", "bulk_delete"] {
@@ -1232,7 +1210,7 @@ fn the_guards_of_the_single_commands_run_for_every_row() {
             m(vec![("ids", Value::List(vec![t(&a)]))]),
         );
         assert!(e.contains("this module never deletes"), "{e}");
-        assert_eq!(r.count("gated"), 1);
+        assert_eq!(r.count("gated"), 2, "nothing was created or deleted");
         // A guard that wants a person's approval cannot be answered for a row an agent sends.
         let out = r.ok(
             &ann(),

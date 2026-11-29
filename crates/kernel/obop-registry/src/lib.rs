@@ -1323,19 +1323,23 @@ mod tests {
                 "create",
                 "bulk_create",
                 "update",
-                "delete"
+                "delete",
+                "bulk_upsert",
+                "bulk_delete"
             ]
         );
+        // An agent only proposes a delete, one or many (D103); nothing else needs approval.
+        for c in ["delete", "bulk_delete"] {
+            assert!(cmds.iter().find(|x| x.name == c).unwrap().needs_approval);
+        }
         assert!(
             cmds.iter()
-                .find(|c| c.name == "delete")
-                .unwrap()
-                .needs_approval
+                .filter(|c| !matches!(c.name, "delete" | "bulk_delete"))
+                .all(|c| !c.needs_approval)
         );
         assert!(
             cmds.iter()
-                .filter(|c| c.name != "delete")
-                .all(|c| !c.needs_approval)
+                .all(|c| c.permission_group == "g" && c.surfaces == Surfaces::ALL)
         );
     }
 
@@ -1467,8 +1471,10 @@ mod tests {
             let set: HashSet<_> = list.iter().collect();
             assert_eq!(set.len(), list.len());
         }
-        // `history` is the eighth generated command: its name is taken, but a model has it only
-        // when its history is on (below).
+        // `history` is the last generated command: its name is taken, but a model has it only
+        // when its history is on (below). `bulk_upsert` and `bulk_delete` (D103) are generated
+        // for every model; the three names taken after packages could have used them are the
+        // ones an installed package may keep as an action.
         assert_eq!(
             GENERATED_COMMANDS,
             [
@@ -1479,9 +1485,19 @@ mod tests {
                 "bulk_create",
                 "update",
                 "delete",
+                "bulk_upsert",
+                "bulk_delete",
                 "history"
             ]
         );
+        assert_eq!(LATER_GENERATED, ["history", "bulk_upsert", "bulk_delete"]);
+        assert!(
+            LATER_GENERATED
+                .iter()
+                .all(|n| GENERATED_COMMANDS.contains(n))
+        );
+        assert_eq!(rename_hint("bulk_upsert"), "upsert_many");
+        assert_eq!(rename_hint("bulk_delete"), "delete_many");
         // Every reserved name has a hint for a name to use instead, and the hint is free.
         for n in RESERVED_FIELDS {
             let hint = rename_hint(n);
@@ -1606,6 +1622,8 @@ mod tests {
                 "bulk_create",
                 "update",
                 "delete",
+                "bulk_upsert",
+                "bulk_delete",
                 "history",
                 "merge"
             ]
@@ -1672,6 +1690,60 @@ mod tests {
         // A model without such an action sees `history` as a generated name.
         let plain = module(ok_field());
         assert!(plain.models[0].is_generated_command("history"));
+    }
+
+    #[test]
+    fn an_installed_package_with_an_action_called_bulk_upsert_keeps_it() {
+        for name in ["bulk_upsert", "bulk_delete"] {
+            let mut m = module(ok_field());
+            m.models[0].commands = vec![CommandDef::new(name, "Mine", "g")];
+            // A new package or version is refused, and told what to call the action.
+            let v = check_module(&m);
+            assert_eq!(v.len(), 1, "{name}: {v:?}");
+            assert!(
+                v[0].problem.contains(&format!("`{name}`")),
+                "{}",
+                v[0].problem
+            );
+            assert!(
+                v[0].problem.contains(&format!("`{}`", rename_hint(name))),
+                "{}",
+                v[0].problem
+            );
+            // One that is installed already is registered again, keeps its action, and the model
+            // has no generated command of the name.
+            let v = check_installed_module(&m);
+            assert!(v.is_empty(), "{name}: {v:?}");
+            assert!(!m.models[0].is_generated_command(name));
+            let all = m.models[0].all_commands();
+            assert_eq!(
+                all.iter().filter(|c| c.name == name).count(),
+                1,
+                "{name}: its own, and no generated one"
+            );
+            assert_eq!(
+                all.iter().find(|c| c.name == name).unwrap().description,
+                "Mine"
+            );
+            // The other of the two is still generated.
+            let other = if name == "bulk_upsert" {
+                "bulk_delete"
+            } else {
+                "bulk_upsert"
+            };
+            assert!(m.models[0].is_generated_command(other));
+            assert!(all.iter().any(|c| c.name == other));
+            // Twice is still twice.
+            m.models[0]
+                .commands
+                .push(CommandDef::new(name, "Again", "g"));
+            assert_eq!(check_installed_module(&m).len(), 1);
+        }
+        // A model that declares nothing of the kind has both.
+        let plain = module(ok_field());
+        for name in ["bulk_upsert", "bulk_delete"] {
+            assert!(plain.models[0].is_generated_command(name));
+        }
     }
 
     #[test]
