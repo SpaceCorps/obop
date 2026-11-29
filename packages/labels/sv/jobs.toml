@@ -1,0 +1,91 @@
+# Machine-drafted labels of the built-in Jobs module (D100, J2).
+
+[labels.sv.module]
+name = "Jobb"
+description = "Köat och schemalagt arbete: scheman i en tidszon som lägger ett jobb i en kö vid varje tidpunkt, exakt en gång, oavsett hur många processer som kör en schemaläggare."
+summary = "Scheman för bakgrundsarbete: cron eller var N:e minut, i en namngiven tidszon, med en regel för missade körningar."
+
+[labels.sv.model.schedule]
+name = "Schema"
+plural = "Scheman"
+description = "Ett schema som lägger ett jobb i en kö vid varje tidpunkt: fem cron-fält eller @every, lästa i en namngiven tidszon. En posts id är dess namn"
+
+[labels.sv.model.schedule.field.name]
+label = "Namn"
+description = "Schemats namn: 1 till 64 tecken ur a-z 0-9 _ . : -"
+
+[labels.sv.model.schedule.field.queue]
+label = "Kö"
+description = "Kön som jobben läggs i"
+
+[labels.sv.model.schedule.field.kind]
+label = "Slag"
+description = "Jobbens slag"
+
+[labels.sv.model.schedule.field.timetable]
+label = "Tidtabell"
+description = "Fem cron-fält (minut timme dag månad veckodag), en förkortning (@hourly, @daily, @weekly, @monthly, @yearly) eller @every med en varaktighet som 90s, 5m eller 1h30m"
+
+[labels.sv.model.schedule.field.zone]
+label = "Tidszon"
+description = "IANA-tidszonen som en cron-tidtabell läses i, till exempel Europe/Stockholm; instansens zon om ingen anges"
+
+[labels.sv.model.schedule.field.missed]
+label = "Missade körningar"
+description = "Vad som händer med tidpunkter som förföll när inget kördes: skip kastar dem (den sista körs ändå om den är högst nådetiden sen), catch_up körs en gång för den sista"
+
+[labels.sv.model.schedule.field.missed.options]
+skip = "Kasta"
+catch_up = "Ta igen en gång"
+
+[labels.sv.model.schedule.field.grace_seconds]
+label = "Nådetid"
+description = "Vid skip: hur sen den sista förfallna tidpunkten får vara och ändå köras, i sekunder (standard 60, högst 86400)"
+
+[labels.sv.model.schedule.field.payload]
+label = "Innehåll"
+description = "Varje jobbs innehåll som JSON-text (standard ett tomt objekt); id:n och markörer, aldrig personuppgifter"
+
+[labels.sv.model.schedule.field.next_slot]
+label = "Nästa tidpunkt"
+description = "Nästa tidpunkt som ännu inte har hanterats"
+
+[labels.sv.model.schedule.field.last_slot]
+label = "Senaste tidpunkt"
+description = "Den senaste tidpunkten som hanterades"
+
+[labels.sv.model.schedule.field.paused]
+label = "Pausat"
+description = "Ett pausat schema körs inte"
+
+[labels.sv.model.schedule.field.paused_by]
+label = "Pausat av"
+description = "Vem som pausade det"
+
+[labels.sv.model.schedule.field.paused_reason]
+label = "Orsak till pausen"
+description = "Varför det pausades"
+
+[labels.sv.model.schedule.field.reason]
+label = "Orsak"
+description = "Indata till pause: varför schemat pausas; sparas som orsak till pausen"
+
+[labels.sv.model.schedule.field.declared]
+label = "Deklarerat i kod"
+description = "Skapat av kod som deklarerar sina scheman, inte av ett kommando; en borttagning gäller bara tills koden deklarerar det igen"
+
+[labels.sv.model.schedule.field.created_at]
+label = "Skapat"
+description = "När det skapades"
+
+[labels.sv.model.schedule.field.updated_at]
+label = "Ändrat"
+description = "När det senast ändrades"
+
+[labels.sv.model.schedule.action.pause]
+label = "Pausa"
+description = "Stoppa ett schema; orsaken sparas. Tidpunkter som passerar under tiden tas inte igen"
+
+[labels.sv.model.schedule.action.resume]
+label = "Återuppta"
+description = "Låt ett pausat schema köra igen från sin nästa tidpunkt efter nu"

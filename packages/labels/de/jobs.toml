@@ -1,0 +1,91 @@
+# Machine-drafted labels of the built-in Jobs module (D100, J2).
+
+[labels.de.module]
+name = "Hintergrundaufgaben"
+description = "Eingereihte und geplante Arbeit: Zeitpläne in einer Zeitzone, die zu jedem Termin eine Aufgabe in eine Warteschlange stellen, genau einmal, egal wie viele Prozesse einen Planer laufen lassen."
+summary = "Zeitpläne für Hintergrundarbeit: Cron oder alle N Minuten, in einer benannten Zeitzone, mit Regel für verpasste Läufe."
+
+[labels.de.model.schedule]
+name = "Zeitplan"
+plural = "Zeitpläne"
+description = "Ein Zeitplan, der zu jedem Termin eine Aufgabe in eine Warteschlange stellt: fünf Cron-Felder oder @every, gelesen in einer benannten Zeitzone. Die ID eines Eintrags ist sein Name"
+
+[labels.de.model.schedule.field.name]
+label = "Bezeichnung"
+description = "Der Name des Zeitplans: 1 bis 64 Zeichen aus a-z 0-9 _ . : -"
+
+[labels.de.model.schedule.field.queue]
+label = "Warteschlange"
+description = "Die Warteschlange, in die die Aufgaben kommen"
+
+[labels.de.model.schedule.field.kind]
+label = "Art"
+description = "Die Art der Aufgaben"
+
+[labels.de.model.schedule.field.timetable]
+label = "Zeitplanung"
+description = "Fünf Cron-Felder (Minute Stunde Tag Monat Wochentag), ein Kürzel (@hourly, @daily, @weekly, @monthly, @yearly) oder @every mit einer Dauer wie 90s, 5m oder 1h30m"
+
+[labels.de.model.schedule.field.zone]
+label = "Zeitzone"
+description = "Die IANA-Zeitzone, in der ein Cron-Plan gelesen wird, etwa Europe/Stockholm; ohne Angabe die Zone der Instanz"
+
+[labels.de.model.schedule.field.missed]
+label = "Verpasste Läufe"
+description = "Was mit Terminen geschieht, die fällig wurden, als nichts lief: skip verwirft sie (der letzte läuft noch, wenn er höchstens die Karenzzeit zu spät ist), catch_up läuft einmal für den letzten"
+
+[labels.de.model.schedule.field.missed.options]
+skip = "Verwerfen"
+catch_up = "Einmal nachholen"
+
+[labels.de.model.schedule.field.grace_seconds]
+label = "Karenzzeit"
+description = "Wie spät der letzte fällige Termin bei skip noch laufen darf, in Sekunden (Standard 60, höchstens 86400)"
+
+[labels.de.model.schedule.field.payload]
+label = "Nutzlast"
+description = "Die Nutzlast jeder Aufgabe als JSON-Text (Standard: ein leeres Objekt); IDs und Positionen, nie personenbezogene Daten"
+
+[labels.de.model.schedule.field.next_slot]
+label = "Nächster Termin"
+description = "Der nächste Termin, der noch nicht bearbeitet wurde"
+
+[labels.de.model.schedule.field.last_slot]
+label = "Letzter Termin"
+description = "Der letzte Termin, der bearbeitet wurde"
+
+[labels.de.model.schedule.field.paused]
+label = "Pausiert"
+description = "Ein pausierter Zeitplan läuft nicht"
+
+[labels.de.model.schedule.field.paused_by]
+label = "Pausiert von"
+description = "Wer ihn pausiert hat"
+
+[labels.de.model.schedule.field.paused_reason]
+label = "Pausengrund"
+description = "Warum er pausiert wurde"
+
+[labels.de.model.schedule.field.reason]
+label = "Grund"
+description = "Eingabe von pause: warum der Zeitplan pausiert wird; als Pausengrund gespeichert"
+
+[labels.de.model.schedule.field.declared]
+label = "Im Code deklariert"
+description = "Von Code angelegt, der seine Zeitpläne deklariert, nicht von einem Befehl; ein Löschen hält nur, bis der Code ihn wieder deklariert"
+
+[labels.de.model.schedule.field.created_at]
+label = "Angelegt"
+description = "Wann er angelegt wurde"
+
+[labels.de.model.schedule.field.updated_at]
+label = "Geändert"
+description = "Wann er zuletzt geändert wurde"
+
+[labels.de.model.schedule.action.pause]
+label = "Pausieren"
+description = "Einen Zeitplan anhalten; der Grund wird gespeichert. Termine, die währenddessen vergehen, werden nicht nachgeholt"
+
+[labels.de.model.schedule.action.resume]
+label = "Fortsetzen"
+description = "Einen pausierten Zeitplan ab seinem nächsten Termin nach jetzt wieder laufen lassen"

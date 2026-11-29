@@ -20,6 +20,11 @@ pub struct App {
     pub payments: Arc<obop_payments::Payments>,
     /// Outbound mail (docs/spec/mail.md): servers, templates, the queue and its worker.
     pub mail: Arc<obop_mail::Mail>,
+    /// The job store behind the `schedule` commands (D100, J2). Nothing attaches one in `obop
+    /// serve` yet: the server starts the job runner in J3, which also decides how the job
+    /// schema is created on a customer database. Until then the commands answer that the store
+    /// is not started.
+    pub jobs: Arc<obop_jobs_module::Jobs>,
 }
 
 /// The bundled catalog, plus a remote one when `OBOP_MARKETPLACE_URL` is set.
@@ -67,6 +72,8 @@ impl App {
         ::connectors::register(&d, &store, &connectors);
         let mail = obop_mail::Mail::new(connectors.clone(), obop_mail::Config::from_env());
         mail.register(&d, &store);
+        let jobs = obop_jobs_module::Jobs::new();
+        obop_jobs_module::register(&d, &store, &jobs);
         crate::sie::command::register(&d, &store);
         crate::vat::register(&d, &store);
         crate::invoice_posting::register(&d, &store);
@@ -95,6 +102,7 @@ impl App {
             mileage::module(),
             ::connectors::module(),
             obop_mail::module(),
+            obop_jobs_module::module(),
             obop_pkg::admin_module(),
         ];
         let market = marketplace();
@@ -126,6 +134,7 @@ impl App {
             connectors,
             payments,
             mail,
+            jobs,
         }
     }
 
@@ -160,6 +169,7 @@ pub fn dev_principal(token: &str) -> Option<Principal> {
         "invoicing.manager",
         "connectors.user",
         "connectors.admin",
+        "jobs.admin",
         "mileage.driver",
         "mileage.reviewer",
         "mileage.admin",

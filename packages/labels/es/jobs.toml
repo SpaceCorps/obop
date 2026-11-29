@@ -1,0 +1,91 @@
+# Machine-drafted labels of the built-in Jobs module (D100, J2).
+
+[labels.es.module]
+name = "Tareas"
+description = "Trabajo en cola y programado: programaciones en una zona horaria que ponen una tarea en una cola en cada momento previsto, exactamente una vez, sin importar cuántos procesos ejecuten un planificador."
+summary = "Programaciones del trabajo en segundo plano: cron o cada N minutos, en una zona horaria, con regla para ejecuciones perdidas."
+
+[labels.es.model.schedule]
+name = "Programación"
+plural = "Programaciones"
+description = "Una programación que pone una tarea en una cola en cada momento previsto: cinco campos cron o @every, leídos en una zona horaria con nombre. El id de un registro es su nombre"
+
+[labels.es.model.schedule.field.name]
+label = "Nombre"
+description = "El nombre de la programación: de 1 a 64 caracteres de a-z 0-9 _ . : -"
+
+[labels.es.model.schedule.field.queue]
+label = "Cola"
+description = "La cola a la que van las tareas"
+
+[labels.es.model.schedule.field.kind]
+label = "Clase"
+description = "La clase de las tareas"
+
+[labels.es.model.schedule.field.timetable]
+label = "Calendario"
+description = "Cinco campos cron (minuto hora día mes día de la semana), un atajo (@hourly, @daily, @weekly, @monthly, @yearly) o @every con una duración como 90s, 5m o 1h30m"
+
+[labels.es.model.schedule.field.zone]
+label = "Zona horaria"
+description = "La zona IANA en la que se lee un calendario cron, por ejemplo Europe/Stockholm; la de la instancia si no se indica"
+
+[labels.es.model.schedule.field.missed]
+label = "Ejecuciones perdidas"
+description = "Qué pasa con los momentos que vencieron cuando nada se ejecutaba: skip los descarta (el último se ejecuta si se retrasó como mucho el plazo de gracia), catch_up se ejecuta una vez para el último"
+
+[labels.es.model.schedule.field.missed.options]
+skip = "Descartar"
+catch_up = "Recuperar una vez"
+
+[labels.es.model.schedule.field.grace_seconds]
+label = "Plazo de gracia"
+description = "Con skip, cuánto puede retrasarse el último momento vencido y ejecutarse aún, en segundos (60 por defecto, 86400 como máximo)"
+
+[labels.es.model.schedule.field.payload]
+label = "Contenido"
+description = "El contenido de cada tarea como texto JSON (por defecto un objeto vacío); ids y cursores, nunca datos personales"
+
+[labels.es.model.schedule.field.next_slot]
+label = "Próximo momento"
+description = "El próximo momento que aún no se ha tratado"
+
+[labels.es.model.schedule.field.last_slot]
+label = "Último momento"
+description = "El último momento que se trató"
+
+[labels.es.model.schedule.field.paused]
+label = "En pausa"
+description = "Una programación en pausa no se ejecuta"
+
+[labels.es.model.schedule.field.paused_by]
+label = "Pausada por"
+description = "Quién la puso en pausa"
+
+[labels.es.model.schedule.field.paused_reason]
+label = "Motivo de la pausa"
+description = "Por qué se puso en pausa"
+
+[labels.es.model.schedule.field.reason]
+label = "Motivo"
+description = "Entrada de pause: por qué se pausa la programación; se guarda como motivo de la pausa"
+
+[labels.es.model.schedule.field.declared]
+label = "Declarada en el código"
+description = "Creada por código que declara sus programaciones, no por un comando; un borrado dura solo hasta que el código la declare de nuevo"
+
+[labels.es.model.schedule.field.created_at]
+label = "Creada"
+description = "Cuándo se creó"
+
+[labels.es.model.schedule.field.updated_at]
+label = "Modificada"
+description = "Cuándo cambió por última vez"
+
+[labels.es.model.schedule.action.pause]
+label = "Pausar"
+description = "Detener una programación; se guarda el motivo. Los momentos que pasen mientras tanto no se recuperan"
+
+[labels.es.model.schedule.action.resume]
+label = "Reanudar"
+description = "Volver a ejecutar una programación en pausa desde su próximo momento después de ahora"

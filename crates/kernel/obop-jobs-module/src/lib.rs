@@ -1,0 +1,437 @@
+//! The `jobs` module (D100, J2): the commands that list, create, pause, resume and delete
+//! schedules. The model `schedule` is declared in the registry like any other, so REST, MCP and
+//! the CLI (`obop call schedule create ...`) are generated from it and carry the same permission
+//! group (`jobs.admin`), the approval rule for agents and the security log.
+//!
+//! The store behind the commands is the job store of `obop-jobs`. A host attaches it with
+//! [`Jobs::attach`]; until it does, every command answers that the job store is not started.
+//! Nothing in `obop serve` attaches one yet: the server starts the job runner in J3, which also
+//! decides how the job schema is created on a customer database (a ledger step, D73).
+//!
+//! `schedule` is a computed model: the rows are read from the job store, not from the record
+//! store, so a change to a schedule is not a record write. Each command that changes one writes
+//! an event to the security log (`schedule_created`, `schedule_paused`, `schedule_resumed` and
+//! `schedule_deleted`) with who asked, the schedule's id and its timetable.
+
+use obop_commands::query::Query;
+use obop_commands::{Actor, Dispatcher, Store, Value, audit};
+use obop_jobs::{JobError, JobStore, Missed, NewSchedule, Schedule};
+use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module, ModuleMeta};
+use obop_storage::Fields;
+use obop_types::DataClass::{Internal, None as NoClass};
+use serde_json::{Value as J, json};
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock, Weak};
+
+/// Who may see and change schedules. `platform.admin` holds every group.
+pub const ADMIN: &str = "jobs.admin";
+/// The model of a schedule.
+pub const SCHEDULE: &str = "schedule";
+
+/// The job store the commands work on, attached by the host.
+#[derive(Default)]
+pub struct Jobs {
+    store: RwLock<Option<Arc<dyn JobStore>>>,
+}
+
+impl Jobs {
+    pub fn new() -> Arc<Jobs> {
+        Arc::new(Jobs::default())
+    }
+
+    /// Use `store` for every command from now on.
+    pub fn attach(&self, store: Arc<dyn JobStore>) {
+        *self.store.write().unwrap_or_else(|e| e.into_inner()) = Some(store);
+    }
+
+    /// Whether a store is attached.
+    pub fn attached(&self) -> bool {
+        self.store
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+
+    fn get(&self) -> Result<Arc<dyn JobStore>, String> {
+        self.store
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| {
+                "the job store is not started on this instance: schedules need it (D100)".into()
+            })
+    }
+}
+
+fn t(name: &'static str, desc: &'static str) -> F {
+    F::new(name, desc, NoClass, false, ADMIN)
+}
+
+fn schedule_model() -> ModelDef {
+    ModelDef {
+        name: SCHEDULE,
+        description: "A timetable that puts a job in a queue at each slot: five cron fields or @every, read in a named time zone. The id of a record is its name",
+        read_group: ADMIN,
+        write_group: ADMIN,
+        access: None,
+        fields: vec![
+            t("name", "The name of the schedule: 1 to 64 characters from a-z 0-9 _ . : -")
+                .required(),
+            t("queue", "The queue the jobs go to").required(),
+            t("kind", "The kind of the jobs").required(),
+            t("timetable", "Five cron fields (minute hour day-of-month month day-of-week), a macro (@hourly, @daily, @weekly, @monthly, @yearly) or @every followed by a duration such as 90s, 5m or 1h30m")
+                .required(),
+            t("zone", "The IANA time zone a cron timetable is read in, such as Europe/Stockholm; the instance's zone when not given"),
+            t("missed", "What to do with slots that came due while nothing ran: skip drops them (the latest still runs when it is at most the grace period late), catch_up runs once for the latest")
+                .select(&["skip", "catch_up"]),
+            t("grace_seconds", "Under skip, how late the latest due slot may be and still run (default 60, at most 86,400)")
+                .kind(FieldKind::Number),
+            F::new("payload", "The payload of every job, as JSON text (default {}); ids and cursors, never personal data", Internal, false, ADMIN)
+                .kind(FieldKind::LongText),
+            t("next_slot", "The next slot that has not been handled").datetime().readonly(),
+            t("last_slot", "The latest slot that was handled").datetime().readonly(),
+            t("paused", "A paused schedule does not fire").kind(FieldKind::Bool).readonly(),
+            t("paused_by", "Who paused it").readonly(),
+            t("paused_reason", "Why it was paused").readonly(),
+            t("reason", "Input of pause: why the schedule is paused; stored as paused_reason"),
+            t("declared", "Made by code that declares its schedules, not by a command; deleting it lasts until the code declares it again")
+                .kind(FieldKind::Bool)
+                .readonly(),
+            t("created_at", "When it was made").datetime().readonly(),
+            t("updated_at", "When it last changed").datetime().readonly(),
+        ],
+        commands: vec![
+            // Stopping work is the safe direction and the kill switch of a feed: an agent may do
+            // it without a person's approval. Starting it again needs one.
+            CommandDef::new(
+                "pause",
+                "Stop a schedule from firing; the reason is kept. Slots that pass meanwhile are not caught up",
+                ADMIN,
+            )
+            .of_model(),
+            CommandDef::new(
+                "resume",
+                "Let a paused schedule fire again from its next slot after now",
+                ADMIN,
+            )
+            .of_model()
+            .approval(),
+        ],
+        ext: Default::default(),
+    }
+}
+
+/// The module: one model, `schedule`.
+pub fn module() -> Module {
+    let m = Module {
+        id: "jobs".into(),
+        name: "Jobs".into(),
+        models: vec![schedule_model()],
+        network_destinations: vec![],
+        description: "Queued and scheduled work: schedules in a time zone that put a job in a queue at each slot, once however many processes run a scheduler.".into(),
+        translations: Default::default(),
+        meta: ModuleMeta::first_party(
+            "Schedules for background work: cron or every-N timetables in a named time zone, with a missed-run policy.",
+            &["platform"],
+            &["jobs", "schedule", "cron"],
+            "clock",
+            &[],
+        )
+        .home(SCHEDULE),
+    };
+    m.translated(&[
+        include_str!("../../../../packages/labels/en/jobs.toml"),
+        include_str!("../../../../packages/labels/de/jobs.toml"),
+        include_str!("../../../../packages/labels/fr/jobs.toml"),
+        include_str!("../../../../packages/labels/pl/jobs.toml"),
+        include_str!("../../../../packages/labels/fi/jobs.toml"),
+        include_str!("../../../../packages/labels/sv/jobs.toml"),
+        include_str!("../../../../packages/labels/es/jobs.toml"),
+    ])
+}
+
+type M = BTreeMap<String, Value>;
+
+fn map(v: &Value) -> Result<&M, String> {
+    match v {
+        Value::Map(m) => Ok(m),
+        _ => Err("expected an object".into()),
+    }
+}
+
+fn txt<'a>(m: &'a M, k: &str) -> &'a str {
+    match m.get(k) {
+        Some(Value::Text(t)) => t.trim(),
+        _ => "",
+    }
+}
+
+fn present(m: &M, k: &str) -> bool {
+    match m.get(k) {
+        None | Some(Value::Null) => false,
+        Some(Value::Text(t)) => !t.trim().is_empty(),
+        Some(_) => true,
+    }
+}
+
+fn failed(e: JobError) -> String {
+    e.to_string()
+}
+
+fn instant(ms: u64) -> J {
+    if ms == 0 || ms >= obop_jobs::NEVER_MS {
+        J::Null
+    } else {
+        J::from(audit::rfc3339(ms / 1_000))
+    }
+}
+
+fn fields_of(s: &Schedule) -> Fields {
+    let mut f = Fields::new();
+    let mut put = |k: &str, v: J| {
+        if !v.is_null() {
+            f.insert(k.into(), v);
+        }
+    };
+    put("name", json!(s.id));
+    put("queue", json!(s.queue));
+    put("kind", json!(s.kind));
+    put("timetable", json!(s.timetable));
+    put("zone", json!(s.zone));
+    put("missed", json!(s.missed.as_str()));
+    put("grace_seconds", json!(s.grace_ms / 1_000));
+    put("payload", json!(s.payload.to_string()));
+    put("next_slot", instant(s.next_slot_ms));
+    put("last_slot", instant(s.last_slot_ms));
+    put("paused", json!(s.paused));
+    put("paused_by", json!(s.paused_by));
+    put("paused_reason", json!(s.paused_reason));
+    put("declared", json!(s.declared));
+    put("created_at", instant(s.created_ms));
+    put("updated_at", instant(s.updated_ms));
+    f
+}
+
+fn row(s: &Schedule) -> Value {
+    let mut o = fields_of(s);
+    o.insert("id".into(), J::from(s.id.as_str()));
+    Value::from_json(&J::Object(o))
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Bind the commands of the module to the dispatcher. `store` is the record store: the security
+/// log lives in it.
+pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
+    let m = module();
+    let backend = store.backend();
+    let def = m
+        .models
+        .iter()
+        .find(|x| x.name == SCHEDULE)
+        .expect("declared")
+        .clone();
+
+    // Reads: computed from the job store.
+    let (j, dd) = (jobs.clone(), def.clone());
+    d.register(
+        &m,
+        SCHEDULE,
+        "get",
+        Box::new(move |input| {
+            let id = txt(map(input)?, "id").to_string();
+            match j.get()?.schedule(&id).map_err(failed)? {
+                Some(s) => Ok(row(&s)),
+                None => Err(format!("no schedule {id}")),
+            }
+        }),
+    );
+    let (j, d2) = (jobs.clone(), def.clone());
+    d.register(
+        &m,
+        SCHEDULE,
+        "list",
+        Box::new(move |input| {
+            let q = Query::parse(&d2, input, &|_| true)?;
+            let rows = rows_of(&*j.get()?)?;
+            let (page, _) = q.apply(rows);
+            Ok(Value::List(
+                page.iter().map(|(i, f)| with_id(i, f)).collect(),
+            ))
+        }),
+    );
+    let j = jobs.clone();
+    d.register(
+        &m,
+        SCHEDULE,
+        "search",
+        Box::new(move |input| {
+            let q = Query::parse(&dd, input, &|_| true)?;
+            let rows = rows_of(&*j.get()?)?;
+            let (page, total) = q.apply(rows);
+            Ok(Value::map([
+                (
+                    "rows",
+                    Value::List(page.iter().map(|(i, f)| with_id(i, f)).collect()),
+                ),
+                ("total", Value::Int(total as i64)),
+            ]))
+        }),
+    );
+
+    // Writes.
+    let (j, b, w): (_, _, Weak<Dispatcher>) = (jobs.clone(), backend.clone(), Arc::downgrade(d));
+    d.register_with_actor(
+        &m,
+        SCHEDULE,
+        "create",
+        Box::new(move |input| {
+            let who = Actor::from_input(input);
+            let m = map(input)?;
+            let zone = if present(m, "zone") {
+                txt(m, "zone").to_string()
+            } else {
+                // The instance's own zone (OBOP_ZONE), as a person who names none expects.
+                w.upgrade()
+                    .map(|d| d.zones().platform().name().to_string())
+                    .unwrap_or_else(|| "UTC".into())
+            };
+            let missed = if present(m, "missed") {
+                Missed::parse(txt(m, "missed")).map_err(failed)?
+            } else {
+                Missed::Skip
+            };
+            let grace_ms = match m.get("grace_seconds") {
+                None | Some(Value::Null) => obop_jobs::DEFAULT_GRACE_MS,
+                Some(Value::Int(n)) if (0..=86_400).contains(n) => *n as u64 * 1_000,
+                Some(_) => return Err("grace_seconds is a whole number from 0 to 86400".into()),
+            };
+            let payload: J = if present(m, "payload") {
+                serde_json::from_str(txt(m, "payload"))
+                    .map_err(|e| format!("the payload is not JSON text: {e}"))?
+            } else {
+                json!({})
+            };
+            let new = NewSchedule {
+                id: txt(m, "name").to_string(),
+                queue: txt(m, "queue").to_string(),
+                kind: txt(m, "kind").to_string(),
+                payload,
+                timetable: txt(m, "timetable").to_string(),
+                zone,
+                missed,
+                grace_ms,
+            };
+            let made = j.get()?.create_schedule(new).map_err(failed)?;
+            audit::record_event(
+                &*b,
+                now_secs(),
+                &made.id,
+                "schedule_created",
+                &who.caller,
+                &format!(
+                    "{} in {} on queue {}",
+                    made.timetable, made.zone, made.queue
+                ),
+            );
+            Ok(row(&made))
+        }),
+    );
+
+    let (j, b) = (jobs.clone(), backend.clone());
+    d.register_with_actor(
+        &m,
+        SCHEDULE,
+        "pause",
+        Box::new(move |input| {
+            let who = Actor::from_input(input);
+            let m = map(input)?;
+            let id = txt(m, "id");
+            let reason = txt(m, "reason");
+            let store = j.get()?;
+            store
+                .pause_schedule(id, &who.caller, reason)
+                .map_err(failed)?;
+            audit::record_event(
+                &*b,
+                now_secs(),
+                id,
+                "schedule_paused",
+                &who.caller,
+                &format!("reason: {reason}"),
+            );
+            read_one(&*store, id)
+        }),
+    );
+
+    let (j, b) = (jobs.clone(), backend.clone());
+    d.register_with_actor(
+        &m,
+        SCHEDULE,
+        "resume",
+        Box::new(move |input| {
+            let who = Actor::from_input(input);
+            let id = txt(map(input)?, "id");
+            let store = j.get()?;
+            store.resume_schedule(id).map_err(failed)?;
+            audit::record_event(&*b, now_secs(), id, "schedule_resumed", &who.caller, "");
+            read_one(&*store, id)
+        }),
+    );
+
+    let (j, b) = (jobs.clone(), backend);
+    d.register_with_actor(
+        &m,
+        SCHEDULE,
+        "delete",
+        Box::new(move |input| {
+            let who = Actor::from_input(input);
+            let id = txt(map(input)?, "id");
+            let store = j.get()?;
+            let old = store.schedule(id).map_err(failed)?;
+            store.delete_schedule(id).map_err(failed)?;
+            audit::record_event(
+                &*b,
+                now_secs(),
+                id,
+                "schedule_deleted",
+                &who.caller,
+                &old.map(|s| format!("{} in {}", s.timetable, s.zone))
+                    .unwrap_or_default(),
+            );
+            Ok(Value::map([
+                ("id", Value::text(id)),
+                ("deleted", Value::Bool(true)),
+            ]))
+        }),
+    );
+}
+
+fn read_one(store: &dyn JobStore, id: &str) -> Result<Value, String> {
+    match store.schedule(id).map_err(failed)? {
+        Some(s) => Ok(row(&s)),
+        None => Err(format!("no schedule {id}")),
+    }
+}
+
+fn rows_of(store: &dyn JobStore) -> Result<Vec<(String, Fields)>, String> {
+    Ok(store
+        .schedules()
+        .map_err(failed)?
+        .iter()
+        .map(|s| (s.id.clone(), fields_of(s)))
+        .collect())
+}
+
+fn with_id(id: &str, f: &Fields) -> Value {
+    let mut o = f.clone();
+    o.insert("id".into(), J::from(id));
+    Value::from_json(&J::Object(o))
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,91 @@
+# Machine-drafted labels of the built-in Jobs module (D100, J2).
+
+[labels.fi.module]
+name = "Tehtävät"
+description = "Jonossa ja aikataulun mukaan tehtävä työ: aikavyöhykkeessä luetut aikataulut, jotka lisäävät tehtävän jonoon jokaisella ajankohdalla, täsmälleen kerran riippumatta siitä, kuinka moni prosessi ajaa ajastinta."
+summary = "Taustatyön aikataulut: cron tai joka N. minuutti, nimetyssä aikavyöhykkeessä, ohitettujen ajojen säännöllä."
+
+[labels.fi.model.schedule]
+name = "Aikataulu"
+plural = "Aikataulut"
+description = "Aikataulu, joka lisää tehtävän jonoon jokaisella ajankohdalla: viisi cron-kenttää tai @every, luettuna nimetyssä aikavyöhykkeessä. Tietueen tunnus on sen nimi"
+
+[labels.fi.model.schedule.field.name]
+label = "Nimi"
+description = "Aikataulun nimi: 1–64 merkkiä joukosta a-z 0-9 _ . : -"
+
+[labels.fi.model.schedule.field.queue]
+label = "Jono"
+description = "Jono, johon tehtävät menevät"
+
+[labels.fi.model.schedule.field.kind]
+label = "Laji"
+description = "Tehtävien laji"
+
+[labels.fi.model.schedule.field.timetable]
+label = "Ajoitus"
+description = "Viisi cron-kenttää (minuutti tunti päivä kuukausi viikonpäivä), lyhenne (@hourly, @daily, @weekly, @monthly, @yearly) tai @every ja kesto, kuten 90s, 5m tai 1h30m"
+
+[labels.fi.model.schedule.field.zone]
+label = "Aikavyöhyke"
+description = "IANA-aikavyöhyke, jossa cron-ajoitus luetaan, esimerkiksi Europe/Stockholm; ilman arvoa instanssin vyöhyke"
+
+[labels.fi.model.schedule.field.missed]
+label = "Ohitetut ajot"
+description = "Mitä tehdään ajankohdille, jotka erääntyivät kun mikään ei ollut käynnissä: skip hylkää ne (viimeisin ajetaan silti, jos se on myöhässä enintään lykkäysajan verran), catch_up ajaa kerran viimeisimmän"
+
+[labels.fi.model.schedule.field.missed.options]
+skip = "Hylkää"
+catch_up = "Ota kiinni kerran"
+
+[labels.fi.model.schedule.field.grace_seconds]
+label = "Lykkäysaika"
+description = "Skipissä: kuinka monta sekuntia viimeisin erääntynyt ajankohta saa olla myöhässä ja silti ajettavaksi (oletus 60, enintään 86400)"
+
+[labels.fi.model.schedule.field.payload]
+label = "Sisältö"
+description = "Jokaisen tehtävän sisältö JSON-tekstinä (oletus tyhjä objekti); tunnisteita ja kursoreita, ei koskaan henkilötietoja"
+
+[labels.fi.model.schedule.field.next_slot]
+label = "Seuraava ajankohta"
+description = "Seuraava ajankohta, jota ei ole vielä käsitelty"
+
+[labels.fi.model.schedule.field.last_slot]
+label = "Viimeisin ajankohta"
+description = "Viimeisin ajankohta, joka käsiteltiin"
+
+[labels.fi.model.schedule.field.paused]
+label = "Tauolla"
+description = "Tauolla oleva aikataulu ei aja"
+
+[labels.fi.model.schedule.field.paused_by]
+label = "Tauolle asettanut"
+description = "Kuka asetti sen tauolle"
+
+[labels.fi.model.schedule.field.paused_reason]
+label = "Tauon syy"
+description = "Miksi se asetettiin tauolle"
+
+[labels.fi.model.schedule.field.reason]
+label = "Syy"
+description = "Pausen syöte: miksi aikataulu asetetaan tauolle; tallennetaan tauon syyksi"
+
+[labels.fi.model.schedule.field.declared]
+label = "Määritelty koodissa"
+description = "Luonut koodi, joka ilmoittaa aikataulunsa, ei komento; poisto pysyy vain siihen asti, kunnes koodi ilmoittaa sen uudelleen"
+
+[labels.fi.model.schedule.field.created_at]
+label = "Luotu"
+description = "Milloin se luotiin"
+
+[labels.fi.model.schedule.field.updated_at]
+label = "Muokattu"
+description = "Milloin se muuttui viimeksi"
+
+[labels.fi.model.schedule.action.pause]
+label = "Aseta tauolle"
+description = "Pysäytä aikataulu; syy säilytetään. Ajankohtia, jotka ohittuvat sillä välin, ei oteta kiinni"
+
+[labels.fi.model.schedule.action.resume]
+label = "Jatka"
+description = "Aja tauolla oleva aikataulu taas seuraavasta ajankohdasta nyt-hetken jälkeen"
