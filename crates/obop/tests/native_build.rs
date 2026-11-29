@@ -756,21 +756,25 @@ write_group = "clash.user"
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
-        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"probe_note_shout","arguments":{"text":"mcp"}}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"probe_note__shout","arguments":{"text":"mcp"}}}"#,
     ]
     .join("\n")
         + "\n";
     let r = run_in(&dir, &["mcp", "--dev-auth", "--db", db], &[], &mcp);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     assert!(
-        r.out.contains("probe_note_shout") && r.out.contains("probe_note_list"),
+        r.out.contains("probe_note__shout") && r.out.contains("probe_note__list"),
         "{}",
         r.out
     );
+    let answer = r
+        .out
+        .lines()
+        .find(|l| l.contains("\"id\":3"))
+        .unwrap_or_else(|| panic!("no answer to the tool call: {}", r.out));
     assert!(
-        r.out.contains("MCP"),
-        "the tool call did not answer: {}",
-        r.out
+        answer.contains("MCP") && !answer.contains("\"error\""),
+        "the tool call did not answer: {answer}"
     );
 
     let _ = std::fs::remove_dir_all(dir);
