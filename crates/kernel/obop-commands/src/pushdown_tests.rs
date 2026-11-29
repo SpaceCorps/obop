@@ -933,6 +933,8 @@ fn pushdown_mutants_are_caught() {
     let Some(rig) = pg_rig(seed) else { return };
     let all: Vec<Mistake> = Mutant::ALL
         .iter()
+        // The mistake of the keyset arms needs a cursor: `paging_tests` looks for it.
+        .filter(|m| **m != Mutant::KeysetInclusive)
         .map(|m| Mistake::Sql(*m))
         .chain(pushdown::mutants::ALL.iter().map(|m| Mistake::Cmd(*m)))
         .collect();
