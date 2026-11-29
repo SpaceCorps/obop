@@ -3,9 +3,17 @@
 //! depends on obop's crates at one exact commit, lists its modules in an `obop::Build` and calls
 //! `obop::run`. The stock binary lists none.
 //!
-//! Only these items are the native API, and [`NATIVE_API_VERSION`] counts its breaking changes.
-//! Everything else in obop's crates is internal and may change without a bump, even where Rust
-//! lets a customer crate name it.
+//! The native API is this crate (the trait, [`Ctx`] and [`NATIVE_API_VERSION`]) together with the
+//! types that a module's code has to name to implement the trait, and [`NATIVE_API_VERSION`]
+//! counts its breaking changes. Those types are, from `obop_registry`, `Module`, `ModuleMeta`
+//! (made by `ModuleMeta::customer` and its builder methods, never by a struct literal), `ModelDef`,
+//! `FieldDef` and `CommandDef`, and from `obop_commands`, `Value`, `Dispatcher` (`register_crud`
+//! and `register`) and `Store`. Everything else in obop's crates is internal and may change
+//! without a bump, even where Rust lets a customer crate name it.
+//!
+//! Only this crate's own three exports are pinned by a test (`tests/surface.rs`). For the types of
+//! the other two crates the bump is a matter of review until a test compiles a customer crate
+//! against them (the fixture of C4); a change to them that breaks such a crate bumps the number.
 //!
 //! A native module is trusted code. It runs in the same process as the rest of obop, with the
 //! same access to every record and every sealed secret of its own instance, and it is not

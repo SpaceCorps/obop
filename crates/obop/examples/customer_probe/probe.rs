@@ -51,6 +51,9 @@ impl Probe {
             access: None,
             fields: vec![
                 field("title", "The title of the note").required(),
+                // A unique field, so the model owns a unique index (`obop_uq_...`): the operator
+                // command that lists orphaned indexes must know the customer's module.
+                field("code", "A short code of the note, unique when set").unique(),
                 // The input and the answer of `shout`: a command answers only with fields that its
                 // model declares, as `pos_opening.propose` does.
                 field("text", "Input of shout: the text to answer in capitals"),

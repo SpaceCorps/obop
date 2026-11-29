@@ -46,9 +46,9 @@ impl Build {
     }
 
     /// Compile a native module into this build. Modules register in the order they are added,
-    /// after every module of obop's own. The module's origin is set to "customer" here whatever
-    /// its metadata says; a module whose metadata claims first-party origin is refused when an
-    /// app is made from the build.
+    /// after every module of obop's own. Nothing is checked here: when an app is made from the
+    /// build, a module whose metadata claims first-party origin is refused, and the origin of every
+    /// other module is then set to "customer" (an undeclared origin becomes customer too).
     pub fn module(mut self, module: impl NativeModule) -> Self {
         self.modules.push(Arc::new(module));
         self

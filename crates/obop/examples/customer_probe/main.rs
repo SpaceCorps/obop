@@ -3,8 +3,9 @@
 //! other surfaces say about the module. It is not part of the release build (`cargo build` does
 //! not build examples) and not an example for a customer to copy; C4 adds the fixture for that.
 //!
-//! Two environment variables let the test make the module wrong on purpose: `PROBE_LICENCE`
-//! changes its licence and `PROBE_API` the native API it says it was written for.
+//! Three environment variables let the test make the module different on purpose: `PROBE_LICENCE`
+//! changes its licence, `PROBE_API` the native API it says it was written for and `PROBE_GROUP`
+//! the one permission group its model reads and writes with (for example `platform.admin`).
 
 mod probe;
 
@@ -20,6 +21,11 @@ fn main() -> std::process::ExitCode {
     }
     if let Some(api) = std::env::var("PROBE_API").ok().and_then(|v| v.parse().ok()) {
         module.api = api;
+    }
+    if let Ok(group) = std::env::var("PROBE_GROUP") {
+        let group: &'static str = Box::leak(group.into_boxed_str());
+        module.reader = group;
+        module.writer = group;
     }
     obop::run(
         obop::Build::stock()

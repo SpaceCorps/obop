@@ -227,7 +227,9 @@ impl Authenticator for DevAuth {
 
 /// `--dev-auth` in a customer's build: the same three principals, and `dev-admin` and `dev-agent`
 /// also hold the groups of the customer's modules, which the fixed list above cannot know. Only
-/// those two are widened and only by groups of modules of origin customer, so the stock build
+/// those two are widened and only by groups in the own namespace of a module of origin customer
+/// (`probe.reader` for the module `probe`; never `platform.admin` or another module's group, which
+/// a customer module may use but which are not its own), so the stock build
 /// (which uses `DevAuth`) and `dev-sales` are what they always were. Loopback only, as `DevAuth`.
 pub(crate) struct DevAuthPlus(pub(crate) Vec<String>);
 
@@ -251,13 +253,20 @@ impl Authenticator for DevAuthPlus {
 }
 
 impl App {
-    /// Every permission group the modules of a customer's build declare (none in the stock build).
+    /// Every permission group in the own namespace of a module of a customer's build (none in the
+    /// stock build). A group of another namespace that a customer module uses, such as
+    /// `platform.admin`, is not in the list: `--dev-auth` does not turn it into more power.
     pub(crate) fn customer_groups(&self) -> Vec<String> {
         let mut g: Vec<String> = self
             .modules
             .iter()
             .filter(|m| m.meta.origin == obop_registry::Origin::Customer)
-            .flat_map(|m| m.permission_groups())
+            .flat_map(|m| {
+                let own = format!("{}.", m.id);
+                m.permission_groups()
+                    .into_iter()
+                    .filter(move |g| g.starts_with(&own))
+            })
             .map(String::from)
             .collect();
         g.sort();

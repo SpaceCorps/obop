@@ -532,7 +532,18 @@ fn probe_bin() -> PathBuf {
 }
 
 fn run_in(dir: &std::path::Path, args: &[&str], env: &[(&str, &str)], stdin: &str) -> Ran {
-    let mut cmd = Command::new(probe_bin());
+    run_bin(&probe_bin(), dir, args, env, stdin)
+}
+
+/// The same for any binary: the customer's example, or the stock `obop` of this package.
+fn run_bin(
+    bin: &std::path::Path,
+    dir: &std::path::Path,
+    args: &[&str],
+    env: &[(&str, &str)],
+    stdin: &str,
+) -> Ran {
+    let mut cmd = Command::new(bin);
     cmd.args(args)
         .current_dir(dir)
         .env_remove("OBOP_DATABASE_URL")
@@ -626,26 +637,27 @@ fn all_call_sites_see_the_build() {
     assert!(r.out.lines().any(|l| l == "ok    probe"), "{}", r.out);
 
     // `modules check FILE`: a package is checked against the customer's modules too. This one
-    // takes the model name of the customer's module and is refused; with the stock binary it is
-    // an ordinary model name.
-    let package = dir.join("clash.toml");
+    // takes the id of the customer's module. A stock binary has no module `probe`, so it prints
+    // `ok` and exits 0 for the same file (checked by hand against the stock binary of this
+    // branch); the customer's binary refuses it.
+    let package = dir.join("probe.toml");
     std::fs::write(
         &package,
         r#"[module]
-id = "clash"
+id = "probe"
 version = "0.1.0"
-name = "Clash"
-description = "A package that takes the model name of a customer module"
+name = "Probe clash"
+description = "A package that takes the id of a customer module"
 author = "Example"
-summary = "A package that takes a model name"
+summary = "A package that takes a module id"
 license = "MIT"
 requires_core = "^0.2.2"
 
 [[model]]
-name = "probe_note"
-description = "A model that a customer module already has"
-read_group = "clash.user"
-write_group = "clash.user"
+name = "probe_extra"
+description = "A model of the package"
+read_group = "probe.user"
+write_group = "probe.user"
 
   [[model.field]]
   name = "title"
@@ -654,10 +666,12 @@ write_group = "clash.user"
 "#,
     )
     .unwrap();
-    let r = run_in(&dir, &["modules", "check", "clash.toml"], &[], "");
-    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["modules", "check", "probe.toml"], &[], "");
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
     assert!(
-        r.out.contains("FAIL  clash.toml") && r.out.contains("probe_note"),
+        r.out
+            .lines()
+            .any(|l| l == "FAIL  probe.toml: probe is a built-in module"),
         "{}",
         r.out
     );
@@ -815,5 +829,125 @@ fn a_refused_build_ends_a_customer_binary_with_status_two_and_a_line_that_names_
         "{}",
         r.out
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The two operator commands that open an app without the `Opts` of the other commands, `storage
+/// prune-indexes` and `update ...`, are given the build. The stock binary is the control: on the
+/// same database it sees the customer's unique index as an orphan, and it cannot load an installed
+/// package that depends on the customer's module.
+#[test]
+fn the_operator_commands_that_open_an_app_see_the_build() {
+    let dir = scratch("operator");
+    let db = "sqlite://operator.db";
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+
+    // `storage prune-indexes` (a dry run): the customer's build owns its model's unique index.
+    let r = run_in(&dir, &["storage", "prune-indexes", "--db", db], &[], "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("no orphaned unique index"), "{}", r.out);
+    let r = run_bin(
+        &stock,
+        &dir,
+        &["storage", "prune-indexes", "--db", db],
+        &[],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .lines()
+            .any(|l| l.starts_with("would drop obop_uq_") && l.contains("probe_note")),
+        "the stock build should see the customer's index as an orphan: {}{}",
+        r.out,
+        r.err
+    );
+
+    // `update check`: an installed package that depends on the customer's module still loads.
+    std::fs::write(
+        dir.join("addon.toml"),
+        r#"[module]
+id = "addon"
+version = "0.1.0"
+name = "Addon"
+description = "A package that depends on a customer module"
+author = "Example"
+summary = "A package that depends on a customer module"
+license = "MIT"
+requires_core = "^0.2.2"
+
+[module.dependencies]
+probe = ">=0.2, <1"
+
+[[model]]
+name = "addon_extra"
+description = "A model of the package"
+read_group = "addon.user"
+write_group = "addon.user"
+
+  [[model.field]]
+  name = "title"
+  description = "A title"
+  class = "none"
+"#,
+    )
+    .unwrap();
+    let r = run_in(
+        &dir,
+        &["modules", "install", "addon.toml", "--db", db],
+        &[],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["update", "check", "--db", db], &[], "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        !r.err.contains("could not load installed module"),
+        "{}",
+        r.err
+    );
+    assert!(r.out.contains("running obop"), "{}", r.out);
+    let r = run_bin(&stock, &dir, &["update", "check", "--db", db], &[], "");
+    assert!(
+        r.err.contains("could not load installed module addon"),
+        "the stock build should not load a package that needs the customer's module: {}{}",
+        r.out,
+        r.err
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// `--dev-auth` widens `dev-admin` only by groups in the namespace of a customer's own module. A
+/// customer module that uses `platform.admin` (allowed: the group exists) does not turn the
+/// development principals into administrators, which the stock build never does.
+#[test]
+fn dev_auth_does_not_grant_a_group_of_another_namespace() {
+    let dir = scratch("devgroup");
+    let db = "sqlite://devgroup.db";
+    let env = [("PROBE_GROUP", "platform.admin")];
+    let r = run_in(
+        &dir,
+        &["call", "module", "list", "--dev-auth", "--db", db],
+        &env,
+        "",
+    );
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.err.contains("Forbidden"), "{}{}", r.out, r.err);
+    let r = run_in(
+        &dir,
+        &["call", "probe_note", "list", "--dev-auth", "--db", db],
+        &env,
+        "",
+    );
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.err.contains("Forbidden"), "{}{}", r.out, r.err);
+    // The module's own groups are what is granted, as before.
+    let r = run_in(
+        &dir,
+        &["call", "probe_note", "list", "--dev-auth", "--db", db],
+        &[],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     let _ = std::fs::remove_dir_all(dir);
 }
