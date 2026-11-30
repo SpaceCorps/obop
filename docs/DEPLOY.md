@@ -60,6 +60,7 @@ Command line flags win over variables. Secrets are set as secret environment var
 |---|---|
 | `OBOP_DATABASE_URL` | Where the data lives (`--db`): `sqlite://obop.db` (the default for an instance; `sqlite://obop-platform.db` for the control plane), `postgres://user:pass@host/db?sslmode=require` (see "Database connections and TLS"), `memory:`. |
 | `OBOP_DB_POOL_SIZE` and the other `OBOP_DB_*` variables, `OBOP_LOCK_DATABASE_URL` | The PostgreSQL connection pool: size, acquire timeout, recycling, statement time limits, pooler mode, direct address for locks. See "Connection pool and poolers". |
+| `OBOP_MODULE_DATABASE_URL`, `OBOP_MODULE_DB_*`, `OBOP_DB_MODULE_ROLE` | Module SQL of a customer build (D99): the address of the database logged in as the module login role, the module pool and its time limits, and the login role's name for `obop modules sql provision`. Not read by a build whose modules declare no SQL. See "Module SQL". |
 | `OBOP_PRODUCTION` | **Reserved, not read by this version.** It will make a server start without creating tables (`Ddl::Never` in `obop-storage`): the database must already have the schema, which includes the table of the byte store when files are kept in the database. It stays unread until a command installs the schema as the database owner (`obop migrate run --owner-db`, D77): read earlier, it would make `obop restore` into a fresh database, the restore drill, `obop migrate rehearse --scratch` and the control plane's first start refuse an empty database. Setting it today changes nothing. The change history of D75 is made on first use, not at start (see "Change history and system fields on PostgreSQL"): a production server that may not create tables needs it installed by the owner before a model that keeps history is tracked. |
 | `OBOP_SECRET_KEY` | The current server key, 32 random bytes as 64 hex digits (`openssl rand -hex 32`). Seals two-factor secrets and connector credentials, and the sessions and approval plans kept in the database. See "The server key". Without it a key is generated and stored in the database next to the data, which protects nothing against someone holding a copy of the database. |
 | `OBOP_SECRET_KEY_PREVIOUS` | Earlier keys, comma separated: what the current key replaced and that may still protect stored values. Only needed between a key change and the end of `obop secrets rotate`. Default: none. |
@@ -166,7 +167,7 @@ Every process that uses PostgreSQL keeps a few small pools of connections. A req
 
 A value that is not a number in range, an unknown pooler, or a pooler in transaction mode without a lock address stops the server at start-up with a message that names the variable (and never echoes a value that looks like an address). Each of the three pools is opened lazily; a process with no traffic holds one to three connections. A `connect_timeout`, `keepalives_idle` or `tcp_user_timeout` in the database URL wins over `OBOP_DB_CONNECT_TIMEOUT_MS` and the pool's keep-alive defaults (60 s idle, 30 s user timeout). **Which address a command uses.** `OBOP_DB_POOLER` and `OBOP_LOCK_DATABASE_URL` describe how the server reaches its database, the one in `OBOP_DATABASE_URL`. A command that is given an address of its own (`--db URL`, and the other flags that name a database: `--scratch URL` of `obop drill` and `obop migrate rehearse`, `--record-in URL`; `obop backup`, `restore`, `migrate`, `secrets`, `drill`, `storage`, `update`, `admin`, and the others that take them) goes where it is told, directly: both variables are ignored for that command, so in a transaction-pooler layout `obop migrate run --db <direct address>` works and is not refused as "the same address as the database URL". Two cases keep the guard where it belongs: a `--db` that is the very address of `OBOP_DATABASE_URL` is the server's own (the pooler's) address and keeps the variables, so it needs the lock address and is refused if that is the same address; and `obop serve` and `obop platform serve` always keep the variables, whatever address they serve from and wherever the global options stand (`obop --db URL serve` is `serve`). Give `--db` the direct address for maintenance; a pooler's address given with `--db` in transaction mode is not detected, and the locks of that command would go through the pooler (do not). The other `OBOP_DB_*` variables (sizes, time limits) apply to every command. The control plane opens the databases of new instances with one connection and none of these settings.
 
-**Sizing.** Count what PostgreSQL must allow: for every obop process up to `OBOP_DB_POOL_SIZE` + `OBOP_DB_LOCK_POOL_SIZE` + `OBOP_DB_BLOB_POOL_SIZE` (20 with the defaults) plus one for each connection being opened, summed over all processes, plus your own tools and `superuser_reserved_connections`, must stay under `max_connections` (100 by default). Raise `max_connections`, lower the pool sizes, or put a pooler in front. Connections are named `obop-main`, `obop-lock` and `obop-blob` in `pg_stat_activity` (`application_name`, unless your URL sets one).
+**Sizing.** Count what PostgreSQL must allow: for every obop process up to `OBOP_DB_POOL_SIZE` + `OBOP_DB_LOCK_POOL_SIZE` + `OBOP_DB_BLOB_POOL_SIZE` (20 with the defaults) plus one for each connection being opened, summed over all processes, plus your own tools and `superuser_reserved_connections`, must stay under `max_connections` (100 by default). Raise `max_connections`, lower the pool sizes, or put a pooler in front. Connections are named `obop-main`, `obop-lock` and `obop-blob` in `pg_stat_activity` (`application_name`, unless your URL sets one). A customer build whose modules own SQL (D99) adds the module pool, `OBOP_MODULE_DB_POOL_SIZE` (4 by default) per process, named `obop-module`: see "Module SQL".
 
 **Supported topologies.**
 
@@ -182,6 +183,45 @@ Behind a pooler in **transaction mode** the server connection behind a client co
 **Limits.** The lock pool is capped at 8 connections per process (the requirement says at most 8), and a lock-holding request holds one for its whole duration (an MCP request keeps its session lock until it finishes): a ninth concurrent lock-holder in one process waits the acquire timeout and gets `storage_busy`. Per-person fairness is not built: one person with many parallel requests can occupy the pool; run a reverse proxy with connection and request limits in front of a public instance. Requests beyond the runtime's blocking-thread limit queue in the runtime before they reach the pool.
 
 **Not tried:** a managed PostgreSQL service or pooler, PgBouncer in session mode or any version other than 1.26.1, PostgreSQL 18, Linux, a network partition that drops packets silently (obop sets TCP keep-alive of 60 s and a user timeout of 30 s on its connections, which helps on Linux only), more than one hour of continuous load, a sustained 503 storm of minutes. Migrations, `obop backup` and `obop restore` run through the same pools; if you use a transaction-mode pooler, point those commands at the direct address with `--db` (see "Which address a command uses").
+
+## Module SQL (D99, PROPOSED)
+
+Only a customer build (D98) whose native module owns SQL tables of its own uses this. The stock binary and every package of tier X1 are unaffected: they never read the variables below, and they never make a role.
+
+**What it is.** A module that declares SQL (`NativeModule::declares_sql`) owns the schema `mod_<module id>` in the instance's PostgreSQL database. Its statements run on a pool of their own, logged in as a **module login role**, and every call runs as that module's own **group role** (`SET LOCAL ROLE`). The group role can use its own schema and read and write the tables in it, and nothing else: it cannot create a table, a schema or a function anywhere, it has no privilege on obop's tables (the records, the key-value table, the counters, the history), it cannot run obop's `SECURITY DEFINER` functions and it cannot reach another module's schema. SQLite and memory do not have it: a module that owns SQL is refused there, by name, when the app starts.
+
+**What you set up, once per instance.**
+
+1. Make the module login role. Choose its password yourself; obop never sees it. It is a plain login:
+
+   ```sql
+   CREATE ROLE obop_prod_modsql LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+   ```
+
+   Keep the name short: each module's group is named `<login role>__<module id>` and PostgreSQL keeps 63 bytes. Use a different login role for each instance, also when two instances share one server: roles belong to the server, and the group names carry the login role's name so that two instances never share a group.
+2. Make the groups, the schemas and the grants, as the owner role (the role that owns the database objects and runs `obop migrate`; it needs CREATEROLE or to be a superuser):
+
+   ```sh
+   OBOP_DB_MODULE_ROLE=obop_prod_modsql \
+     obop modules sql provision --db 'postgres://owner:...@host/obop?sslmode=verify-full'
+   ```
+
+   (In a customer build the binary has its own name.) It runs in one transaction and checks the result before it commits, so a refusal changes nothing. It can be run again (a second run says `kept`) and again when a module is added. `--dry-run` prints the statements and connects to nothing, for a host where the owner role cannot create roles and the statements are run by hand. What it makes, per module: the group role (`NOLOGIN`), the schema, `USAGE` on the schema, `SELECT, INSERT, UPDATE, DELETE` on the tables in it and `USAGE, SELECT, UPDATE` on its sequences (also for the tables the owner role makes later, by default privileges), and the login role's membership in the group with `INHERIT FALSE, SET TRUE`. `CREATE` is granted on nothing. The login role holds no privilege of its own.
+3. Give the serving process the login role's address and, optionally, its pool:
+
+   | Variable | Default | Meaning |
+   |---|---|---|
+   | `OBOP_MODULE_DATABASE_URL` | not set | The address of the same database, logged in as the module login role (`sslmode` as in "Database connections and TLS"). **Required** when a module of the build declares SQL. Never printed. |
+   | `OBOP_MODULE_DB_POOL_SIZE` | 4 (1 to 64) | Connections of the module pool, per process. |
+   | `OBOP_MODULE_DB_STATEMENT_TIMEOUT_MS` | 10000 (100 to 3600000) | The time limit of one statement. |
+   | `OBOP_MODULE_DB_LOCK_TIMEOUT_MS` | 2000 (100 to 600000) | How long a statement waits for a lock. |
+   | `OBOP_DB_MODULE_ROLE` | not set | For `obop modules sql provision` only: the name of the module login role. |
+
+   Count the module pool in the sizing of `max_connections` (the connections are named `obop-module` in `pg_stat_activity`). It is separate from the main, lock and blob pools, so a module that is busy cannot starve the requests that serve records.
+
+**What start-up checks.** Before it registers any module, the server connects as the module login role and asks the database whether the roles are what this section says. It refuses to start, and names what to fix, when: a role is a superuser, may create roles or databases, bypasses row security or may replicate; a group role can log in; a role may `CREATE` in the database or in any schema (a database that was made before PostgreSQL 15 lets everybody create in `public`: run `REVOKE CREATE ON SCHEMA public FROM PUBLIC;` as the owner); a role has any privilege on a table, view or sequence outside its own schema; a role can run a `SECURITY DEFINER` function outside its own schema; a role is a member of any role but the module groups; a group or schema is missing. Passing the check means that a mistake or an injection in a module's statement cannot reach obop's records. It does not make a module's own Rust code untrusted: a native module runs in the same process as the rest of obop (D98).
+
+**Limits of this package.** There is no way yet to make the module's tables from the build: the owner role makes them by hand until the migration steps of a later package (S2). Module rows are not in `obop backup` yet (S3a and S3b): back up the database as a whole (`pg_dump` or the provider's backup) while a module owns data. `PUBLIC` keeps the `TEMP` privilege that PostgreSQL gives it by default, so a statement can make a temporary table. Nothing here is tried on a managed server, on PostgreSQL 17 or through a pooler (D99, Not tried).
 
 ## Change history and system fields on PostgreSQL (D75)
 
