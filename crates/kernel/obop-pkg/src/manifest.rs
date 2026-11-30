@@ -3162,11 +3162,12 @@ history_retention_days = 5",
     /// way round it.
     #[test]
     fn the_read_only_key_reaches_the_registry_and_the_gate_refuses_what_defeats_it() {
-        let no_action = |keys: &str| {
+        let text_without_action = |keys: &str| {
             let t = with_history(keys);
             let cut = t.find("  [[model.action]]").unwrap();
-            Manifest::parse(&t[..cut]).unwrap()
+            t[..cut].to_string()
         };
+        let no_action = |keys: &str| Manifest::parse(&text_without_action(keys)).unwrap();
         // Off by default, and `false` says the same.
         let plain = Manifest::parse(FLEET).unwrap().to_module().unwrap();
         assert!(!plain.models[0].ext.read_only);
@@ -3196,13 +3197,12 @@ history_retention_days = 5",
             );
         }
         // A public submission is an anonymous write.
-        let t = no_action(
+        let t = text_without_action(
             "read_only = true
 [model.public]
 submit = true
 submit_fields = [\"plate\"]",
-        )
-        .text;
+        );
         let e = Manifest::parse(&t).unwrap_err();
         assert!(e.contains("cannot take public submissions"), "{e}");
         // The key is a boolean.
