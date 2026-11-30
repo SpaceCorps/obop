@@ -327,6 +327,9 @@ pub struct Dispatcher {
     /// The instance currency (D95 `$instance.currency`, `currency` in `/api/meta`); empty until
     /// set, which reads as [`DEFAULT_CURRENCY`].
     currency: Arc<std::sync::RwLock<String>>,
+    /// The query pushdown of D76: the switch `OBOP_QUERY_PUSHDOWN` and what it learnt about the
+    /// stores, read from the environment when the dispatcher is made.
+    pushdown: Arc<pushdown::Settings>,
     /// Commands a module refuses for everyone (`refuse_always`): the metadata says the caller
     /// cannot do them (`can_delete: false`), so the interface agrees with the server.
     never: std::sync::RwLock<HashMap<String, String>>,
@@ -569,6 +572,7 @@ impl Dispatcher {
     /// same database (B1): the lock becomes the backend's cross-process lock and plans become
     /// sealed, expiring records. Call once, before serving.
     pub fn set_shared(&self, backend: Arc<dyn obop_storage::Backend>, ring: obop_keys::KeyRing) {
+        self.pushdown.set_ring(ring.clone());
         let _ = self.shared.set(Shared::new(backend, ring));
     }
 
@@ -592,6 +596,11 @@ impl Dispatcher {
     /// when an authenticated call arrived.
     pub fn sync_installed_modules(&self) {
         self.sync();
+    }
+
+    /// The settings of the query pushdown (D76), for the server's start and the tests.
+    pub fn query_pushdown(&self) -> &pushdown::Settings {
+        &self.pushdown
     }
 
     pub fn shared_backend(&self) -> Option<Arc<dyn obop_storage::Backend>> {
@@ -2582,8 +2591,10 @@ pub mod inline_pdf;
 pub mod json;
 mod kinds;
 mod observe;
+mod paging;
 pub mod pay;
 pub mod public;
+pub mod pushdown;
 pub mod query;
 pub mod sign;
 pub mod sso;
@@ -2636,6 +2647,8 @@ mod action_rules_tests;
 #[cfg(test)]
 mod assert_lang_tests;
 #[cfg(test)]
+mod collation_tests;
+#[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
 mod guard_tests;
@@ -2660,7 +2673,11 @@ mod observe_tests;
 #[cfg(test)]
 mod one_way_tests;
 #[cfg(test)]
+mod paging_tests;
+#[cfg(test)]
 mod pattern_fixture_tests;
+#[cfg(test)]
+mod pushdown_tests;
 #[cfg(test)]
 mod shows_option_tests;
 #[cfg(test)]

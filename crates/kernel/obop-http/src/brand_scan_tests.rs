@@ -3731,7 +3731,7 @@ const WORD_CRATES: [&str; 4] = [
     "modules/mileage/",
 ];
 
-const WORD_ALLOWED: [LiteralRow; 3] = [
+const WORD_ALLOWED: [LiteralRow; 4] = [
     (
         "kernel/obop-commands/src/brand/reader.rs",
         "note",
@@ -3755,6 +3755,14 @@ const WORD_ALLOWED: [LiteralRow; 3] = [
         1,
         "admin",
         "the line the process writes to its own stderr (S1e) when an enrolment was refused because the store could not be read for the branding; it names the command an operator runs (`obop admin brand status`) and carries the store's text with its control characters blanked. It is an operator's text: the person who enrols is answered with the fixed message of `UNREADABLE`, which names no product",
+    ),
+    (
+        "kernel/obop-commands/src/pushdown/mod.rs",
+        "parse",
+        None,
+        2,
+        "admin",
+        "the value `obop` of the setting `OBOP_QUERY_COLLATION` (D76, the text rules of the query pushdown) and the error the process gives at its start when the setting holds something else. An operator sets it and reads the error in the log of the process; no request answers with it",
     ),
 ];
 
