@@ -61,13 +61,13 @@ Each process keeps small pools of connections instead of one connection behind a
 
 Only a customer build (a build of obop with native modules of the customer's own, D98) whose module owns SQL tables reads these. The stock binary never does. See "Module SQL" in the operator guide for the roles and the check that runs at start-up.
 
-| Variable                                | Meaning                                                                                                                                                      | Default |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `OBOP_MODULE_DATABASE_URL`              | The `postgres://` address of the same database, logged in as the module login role. Required when a module of the build declares SQL. Never printed.       | not set |
-| `OBOP_MODULE_DB_POOL_SIZE`              | Connections of the module pool, per process (1 to 64).                                                                                                       | 4       |
-| `OBOP_MODULE_DB_STATEMENT_TIMEOUT_MS`   | The time limit of one module statement (100 to 3600000).                                                                                                     | 10000   |
-| `OBOP_MODULE_DB_LOCK_TIMEOUT_MS`        | How long a module statement waits for a lock (100 to 600000).                                                                                                | 2000    |
-| `OBOP_DB_MODULE_ROLE`                   | The name of the module login role, read only by `obop modules sql provision`.                                                                                | not set |
+| Variable                              | Meaning                                                                                                                                              | Default |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `OBOP_MODULE_DATABASE_URL`            | The `postgres://` address of the same database, logged in as the module login role. Required when a module of the build declares SQL. Never printed. | not set |
+| `OBOP_MODULE_DB_POOL_SIZE`            | Connections of the module pool, per process (1 to 64).                                                                                               | 4       |
+| `OBOP_MODULE_DB_STATEMENT_TIMEOUT_MS` | The time limit of one module statement (100 to 3600000).                                                                                             | 10000   |
+| `OBOP_MODULE_DB_LOCK_TIMEOUT_MS`      | How long a module statement waits for a lock (100 to 600000).                                                                                        | 2000    |
+| `OBOP_DB_MODULE_ROLE`                 | The name of the module login role, read only by `obop modules sql provision`.                                                                        | not set |
 
 ## Control plane
 
