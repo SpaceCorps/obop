@@ -1132,7 +1132,18 @@ fn rule_compile_matches_gate_at_scale() {
         return;
     };
     let sizes = (n * 6 / 100, n * 60 / 100, n * 34 / 100 / LEVELS);
-    let rig = new_rig(Store::open(db.url()).unwrap(), Some(db), seed, sizes);
+    // The whole answer of a model of tens of thousands of records can outlast the statement time
+    // limits of a production pool on a loaded machine (a CI runner): this test compares answers,
+    // it does not measure speed, so the limits are off here (the server's own, none).
+    let pool = obop_storage::PgPoolConfig {
+        point_ms: None,
+        list_ms: None,
+        aggregate_ms: None,
+        batch_ms: None,
+        ..Default::default()
+    };
+    let store = Store::over(obop_storage::open_with(db.url(), Some(pool)).unwrap());
+    let rig = new_rig(store, Some(db), seed, sizes);
     let total = sizes.0 + sizes.1 + sizes.2 * LEVELS;
     assert!(total * 100 >= n * 99, "{total} records for {n}");
     let mut seen_rows = 0usize;
