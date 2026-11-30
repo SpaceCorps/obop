@@ -944,6 +944,7 @@ mod guard;
 pub mod history;
 pub mod index;
 pub mod keyexpr;
+pub mod keyset;
 pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
