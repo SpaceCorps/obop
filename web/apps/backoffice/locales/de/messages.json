@@ -427,7 +427,6 @@
   "Adds a choice field called state, one action per step and a status bar on the form.": "Fügt ein Auswahlfeld namens state, eine Aktion pro Schritt und eine Statusleiste im Formular hinzu.",
   "Adjusted to stay readable": "Angepasst, damit es lesbar bleibt",
   "Administration": "Verwaltung",
-  "Administrator": "Administrator",
   "Administrators who can still sign in with a password and a second step: {names}.": "Administratoren, die sich weiterhin mit Passwort und zweitem Schritt anmelden können: {names}.",
   "Agent token": "Agent-Token",
   "Agent token {name} revoked.": "Agent-Token {name} widerrufen.",

@@ -427,7 +427,6 @@
   "Adds a choice field called state, one action per step and a status bar on the form.": "Lägger till ett valfält som heter state, en åtgärd per steg och en statusrad i formuläret.",
   "Adjusted to stay readable": "Justerad för att förbli läsbar",
   "Administration": "Administration",
-  "Administrator": "Administratör",
   "Administrators who can still sign in with a password and a second step: {names}.": "Administratörer som fortfarande kan logga in med lösenord och ett andra steg: {names}.",
   "Agent token": "Agenttoken",
   "Agent token {name} revoked.": "Agenttoken {name} återkallad.",

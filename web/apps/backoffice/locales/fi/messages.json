@@ -427,7 +427,6 @@
   "Adds a choice field called state, one action per step and a status bar on the form.": "Lisää state-nimisen valintakentän, yhden toiminnon kutakin vaihetta kohden ja tilapalkin lomakkeelle.",
   "Adjusted to stay readable": "Säädetty luettavaksi",
   "Administration": "Hallinta",
-  "Administrator": "Ylläpitäjä",
   "Administrators who can still sign in with a password and a second step: {names}.": "Ylläpitäjät, jotka voivat yhä kirjautua salasanalla ja toisella vaiheella: {names}.",
   "Agent token": "Agenttitunnus",
   "Agent token {name} revoked.": "Agenttitunnus {name} peruutettu.",
