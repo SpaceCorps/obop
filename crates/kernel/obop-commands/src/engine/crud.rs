@@ -93,6 +93,21 @@ fn check_json(
             if unchanged {
                 Ok(())
             } else {
+                // A btree row above 2,704 bytes makes an INSERT fail (D78), so a value of an
+                // indexed field is refused above 1,000 bytes before it reaches the database.
+                if s.len() > obop_registry::index::INDEXED_TEXT_MAX_BYTES
+                    && lookup(model).is_some_and(|d| crate::indexes::text_is_indexed(&d, f))
+                {
+                    let size = if say_value {
+                        format!("; this value has {} bytes", s.len())
+                    } else {
+                        String::new()
+                    };
+                    return Err(format!(
+                        "{model}.{name} is indexed and holds at most {} bytes{size}",
+                        obop_registry::index::INDEXED_TEXT_MAX_BYTES
+                    ));
+                }
                 kinds::check_text_limits(model, f, s, say_value)
             }
         }
