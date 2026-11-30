@@ -121,6 +121,7 @@ function detail(over: Partial<PlanDetail> = {}): PlanDetail {
       { field: "amount", from: "1200.00", to: "1500.00", hidden: false },
       { field: "customer_note", from: null, to: "Paid in two parts", hidden: false },
       { field: "bank_secret", from: null, to: null, hidden: true },
+      { field: "*", from: null, to: null, hidden: true },
     ],
     seen_version: 7,
     record: { id: "inv-1" } as never,
@@ -491,6 +492,8 @@ describe("the detail", () => {
     expect(pairs).toContain("Amount1200.00 → 1500.00");
     expect(pairs).toContain("Customer noteNot set → Paid in two parts");
     expect(pairs).toContain("Bank secretSet, not shown to you");
+    // The one line for inputs the model does not declare: a fixed label, never the agent's words.
+    expect(pairs).toContain("Other fieldsSet, not shown to you");
     expect(flat(p), "a secret value on screen").not.toContain(SECRET);
     expect(flat(p)).toContain("Proposed by ada's agent");
     expect(flat(p)).toMatch(/Expires on /);
