@@ -442,11 +442,19 @@ fn three_values_at_the_limit_break_a_composite_row_which_the_api_refuses_first()
     // The reason for the 2,000 byte budget of one index row (D78 Q126): three text values of
     // 1,000 bytes make a btree row above 2,704 bytes, and the INSERT fails with a database error.
     let Some(db) = TestDb::new() else { return };
+    let p = pg(&db);
+    let spec = IndexSpec {
+        model: Some("ix3".into()),
+        kind: SpecKind::Btree,
+        cols: vec![
+            col("a", Slot::Str, false),
+            col("b", Slot::Str, false),
+            col("c", Slot::Str, false),
+        ],
+        filter: vec![],
+    };
+    assert_eq!(p.index_build(&spec, false).unwrap(), IndexOutcome::Built);
     let mut c = db.connect();
-    c.batch_execute(
-        "CREATE INDEX lane_ix3 ON obop_record ((CASE WHEN jsonb_typeof(data -> 'a') = 'string' THEN data ->> 'a' END COLLATE \"C\"),          (CASE WHEN jsonb_typeof(data -> 'b') = 'string' THEN data ->> 'b' END COLLATE \"C\"),          (CASE WHEN jsonb_typeof(data -> 'c') = 'string' THEN data ->> 'c' END COLLATE \"C\"))          WHERE model = 'ix3'",
-    )
-    .unwrap();
     let insert = |c: &mut postgres::Client, n: usize| {
         c.execute(
             "INSERT INTO obop_record (model, id, data) VALUES ('ix3', $1,              jsonb_build_object('a', (SELECT string_agg(md5(g::text), '') FROM generate_series(1, $2) g),                                 'b', (SELECT string_agg(md5((g+1000)::text), '') FROM generate_series(1, $2) g),                                 'c', (SELECT string_agg(md5((g+2000)::text), '') FROM generate_series(1, $2) g)))",
