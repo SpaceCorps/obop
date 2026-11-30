@@ -94,7 +94,7 @@ test.describe("service accounts", () => {
     await section.getByRole("button", { name: "Close" }).click();
     await row.getByRole("button", { name: "Change" }).click();
     const edit = page.getByRole("dialog", { name: `Change ${name}` });
-    await edit.getByLabel("Calls a minute").fill("2");
+    await edit.getByLabel("Calls a minute", { exact: true }).fill("2");
     await edit.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(`${name} saved.`)).toBeVisible();
     expect((await api.post("/api/sale_order/list", {}, second)).status).toBe(200);

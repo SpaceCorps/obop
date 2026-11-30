@@ -882,3 +882,163 @@ description = "När posten importerades"
 [labels.sv.model.import_map.field.imported_by]
 label = "Importerad av"
 description = "Vem som importerade den"
+
+[labels.sv.model.service_account]
+name = "Tjänstekonto"
+description = "En maskinell anropare med behörighetsgrupper och nycklar som upphör, utan lösenord och inloggning. Bara administratörer ändrar det; en agent kan bara föreslå en ändring"
+
+[labels.sv.model.service_account.field.description]
+label = "Beskrivning"
+description = "Vad kontot är till för, på en rad"
+
+[labels.sv.model.service_account.field.groups]
+label = "Grupper"
+description = "Kontots behörighetsgrupper, avgränsade med kommatecken. Aldrig plattformens grupper eller grupper som heter admin"
+
+[labels.sv.model.service_account.field.per_minute]
+label = "Anrop per minut"
+description = "Hur många anrop per minut kontot får göra, 1 till 100000"
+
+[labels.sv.model.service_account.field.bulk_per_minute]
+label = "Massanrop per minut"
+description = "Hur många bulk_create-anrop per minut; 0 tillåter inga"
+
+[labels.sv.model.service_account.field.uploads_per_10_minutes]
+label = "Uppladdningar på tio minuter"
+description = "Hur många uppladdningar på tio minuter; 0 tillåter inga"
+
+[labels.sv.model.service_account.field.disabled]
+label = "Inaktiverat"
+description = "Om dess nycklar är stoppade tills det aktiveras"
+
+[labels.sv.model.service_account.field.retired]
+label = "Avvecklat"
+description = "Om det avvecklades för gott, med alla nycklar återkallade"
+
+[labels.sv.model.service_account.field.live_keys]
+label = "Fungerande nycklar"
+description = "Hur många nycklar som fungerar nu, högst 2"
+
+[labels.sv.model.service_account.field.last_used_at]
+label = "Senast använd"
+description = "När en nyckel senast användes, i sekunder sedan 1970"
+
+[labels.sv.model.service_account.field.made_at]
+label = "Skapad"
+description = "När det skapades, i sekunder sedan 1970"
+
+[labels.sv.model.service_account.field.made_by]
+label = "Skapad av"
+description = "Vem som skapade det"
+
+[labels.sv.model.service_account.field.previous_groups]
+label = "Tidigare grupper"
+description = "Resultat av set_groups: grupperna det hade förut"
+
+[labels.sv.model.service_account.field.note]
+label = "Anteckning"
+description = "Indata till retire: en kort orsak till säkerhetsloggen, inga hemligheter"
+
+[labels.sv.model.service_account.field.revoked_keys]
+label = "Återkallade nycklar"
+description = "Resultat av retire: hur många nycklar som återkallades"
+
+[labels.sv.model.service_account.action.add]
+label = "Lägg till"
+description = "Skapa ett tjänstekonto. Ange: id, description, groups och eventuellt gränserna"
+
+[labels.sv.model.service_account.action.set_groups]
+label = "Ange grupper"
+description = "Ersätt grupperna. Ange: id och groups"
+
+[labels.sv.model.service_account.action.set_limits]
+label = "Ange gränser"
+description = "Ändra gränserna. Ange: id och någon av de tre"
+
+[labels.sv.model.service_account.action.disable]
+label = "Inaktivera"
+description = "Stoppa dess nycklar tills det aktiveras. Ange: id"
+
+[labels.sv.model.service_account.action.enable]
+label = "Aktivera"
+description = "Låt dess nycklar fungera igen. Ange: id"
+
+[labels.sv.model.service_account.action.retire]
+label = "Avveckla"
+description = "Inaktivera det för gott och återkalla varje nyckel. Ange: id och eventuellt note"
+
+[labels.sv.model.service_key]
+name = "Tjänstenyckel"
+description = "En nyckel till ett tjänstekonto: den upphör ett visst datum, högst två fungerar samtidigt och bara en hash sparas. Bara administratörer ändrar den; en agent kan bara föreslå en ändring"
+
+[labels.sv.model.service_key.field.account]
+label = "Konto"
+description = "Tjänstekontot som nyckeln tillhör"
+
+[labels.sv.model.service_key.field.label]
+label = "Etikett"
+description = "Vad nyckeln är till för, på en rad, inga hemligheter"
+
+[labels.sv.model.service_key.field.days]
+label = "Dagar"
+description = "Indata till issue och import: hur många dagar nyckeln gäller, 1 till 180"
+
+[labels.sv.model.service_key.field.contracts]
+label = "Kontrakt"
+description = "Kontrakten som nyckeln är begränsad till, avgränsade med kommatecken; tomt för en nyckel som anropar kommandon"
+
+[labels.sv.model.service_key.field.hash]
+label = "Nyckelns hash"
+description = "Indata till import: hashverktygets rad för den befintliga nyckeln, aldrig nyckeln själv"
+
+[labels.sv.model.service_key.field.unchecked]
+label = "Ej kontrollerad"
+description = "Indata till import: true för en ren hash som ingen har kontrollerat"
+
+[labels.sv.model.service_key.field.key]
+label = "Nyckel"
+description = "Resultat av issue: visas en gång för den som godkänner, sparas aldrig"
+
+[labels.sv.model.service_key.field.imported]
+label = "Importerad"
+description = "Om den importerades via sin hash"
+
+[labels.sv.model.service_key.field.status]
+label = "Status"
+description = "live (gäller), ended (utgången) eller revoked (återkallad)"
+
+[labels.sv.model.service_key.field.expires_at]
+label = "Upphör"
+description = "När den upphör, i sekunder sedan 1970"
+
+[labels.sv.model.service_key.field.days_left]
+label = "Dagar kvar"
+description = "Dagar tills den upphör"
+
+[labels.sv.model.service_key.field.expiring_soon]
+label = "Upphör snart"
+description = "Om den upphör inom 14 dagar"
+
+[labels.sv.model.service_key.field.last_used_at]
+label = "Senast använd"
+description = "När den senast användes, med fem minuters noggrannhet, i sekunder sedan 1970"
+
+[labels.sv.model.service_key.field.made_at]
+label = "Skapad"
+description = "När det skapades, i sekunder sedan 1970"
+
+[labels.sv.model.service_key.field.made_by]
+label = "Skapad av"
+description = "Vem som skapade det"
+
+[labels.sv.model.service_key.action.issue]
+label = "Utfärda"
+description = "Skapa en nyckel som upphör om days dagar, 1 till 180. Ange: account, days och eventuellt label och contracts. Svaret visar nyckeln en gång"
+
+[labels.sv.model.service_key.action.import]
+label = "Importera"
+description = "Ta över en befintlig nyckel via dess hash. Ange: account, hash, days och eventuellt label och contracts"
+
+[labels.sv.model.service_key.action.revoke]
+label = "Återkalla"
+description = "Avsluta en nyckel för gott. Ange: account och id"

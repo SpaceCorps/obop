@@ -2700,7 +2700,7 @@
   "The last 50 messages. The text of a message is never shown here.": "Die letzten 50 Nachrichten. Der Text einer Nachricht wird hier nie angezeigt.",
   "The last sign-in only let obop read. Press “Sign in again” and allow creating files.": "Die letzte Anmeldung hat obop nur Lesen erlaubt. Wählen Sie „Erneut anmelden“ und erlauben Sie das Anlegen von Dateien.",
   "The legal basis was withdrawn on {date}.": "Die Rechtsgrundlage wurde am {date} widerrufen.",
-  "The line that `obop service-key hash` prints for the key the caller already holds. The key itself is never given to this instance.": "Die Zeile, die `obop service-key hash` für den Schlüssel ausgibt, den der Aufrufer bereits besitzt. Der Schlüssel selbst wird dieser Instanz nie übergeben.",
+  "The line that the key-hash command prints for the key the caller already holds. The key itself is never given to this instance.": "Die Zeile, die der Schlüssel-Hash-Befehl für den Schlüssel ausgibt, den der Aufrufer bereits besitzt. Der Schlüssel selbst wird dieser Instanz nie übergeben.",
   "The link works once and stops working on {date}.": "Der Link funktioniert nur einmal und endet am {date}.",
   "The living style guide. Everything on these pages is rendered with the real components in your current theme, so it is always accurate. The rules are written down in <code>docs/brand/BRAND.md</code>.": "Der lebendige Styleguide. Alles auf diesen Seiten wird mit den echten Komponenten im aktuellen Erscheinungsbild dargestellt und ist daher stets aktuell. Die Regeln sind in <code>docs/brand/BRAND.md</code> festgehalten.",
   "The logo will be removed when you save.": "Das Logo wird beim Speichern entfernt.",

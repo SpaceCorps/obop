@@ -3198,11 +3198,10 @@ mod tests {
     #[test]
     fn every_linked_module_passes_the_gate() {
         let app = App::new();
-        assert!(
-            app.modules
-                .iter()
-                .all(|m| obop_registry::check_module(m).is_empty())
-        );
+        for m in &app.modules {
+            let found = obop_registry::check_module(m);
+            assert!(found.is_empty(), "{}: {found:?}", m.id);
+        }
         // Effects reach across modules (a confirmed order creates an invoice): checked against
         // all the linked modules together, where an unknown model is an error.
         let all: Vec<std::sync::Arc<obop_registry::ModelDef>> = app

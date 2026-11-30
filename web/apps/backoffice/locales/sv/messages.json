@@ -2700,7 +2700,7 @@
   "The last 50 messages. The text of a message is never shown here.": "De senaste 50 meddelandena. Texten i ett meddelande visas aldrig här.",
   "The last sign-in only let obop read. Press “Sign in again” and allow creating files.": "Den senaste inloggningen lät obop bara läsa. Tryck på ”Logga in igen” och tillåt att filer skapas.",
   "The legal basis was withdrawn on {date}.": "Den rättsliga grunden drogs tillbaka {date}.",
-  "The line that `obop service-key hash` prints for the key the caller already holds. The key itself is never given to this instance.": "Raden som `obop service-key hash` skriver ut för nyckeln som anroparen redan har. Själva nyckeln ges aldrig till den här instansen.",
+  "The line that the key-hash command prints for the key the caller already holds. The key itself is never given to this instance.": "Raden som kommandot för nyckelhash skriver ut för nyckeln som anroparen redan har. Själva nyckeln ges aldrig till den här instansen.",
   "The link works once and stops working on {date}.": "Länken fungerar bara en gång och slutar fungera {date}.",
   "The living style guide. Everything on these pages is rendered with the real components in your current theme, so it is always accurate. The rules are written down in <code>docs/brand/BRAND.md</code>.": "Den levande stilguiden. Allt på de här sidorna återges med de riktiga komponenterna i ditt aktuella tema, så det stämmer alltid. Reglerna finns nedskrivna i <code>docs/brand/BRAND.md</code>.",
   "The logo will be removed when you save.": "Logotypen tas bort när du sparar.",

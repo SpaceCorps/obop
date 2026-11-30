@@ -500,7 +500,7 @@ function KeysPanel({
           <Input
             label={t("Hash of the key")}
             hint={t(
-              "The line that `obop service-key hash` prints for the key the caller already holds. The key itself is never given to this instance.",
+              "The line that the key-hash command prints for the key the caller already holds. The key itself is never given to this instance.",
             )}
             value={hash}
             onChange={(e) => setHash(e.target.value)}

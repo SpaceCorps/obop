@@ -2700,7 +2700,7 @@
   "The last 50 messages. The text of a message is never shown here.": "Viimeiset 50 viestiä. Viestin tekstiä ei koskaan näytetä täällä.",
   "The last sign-in only let obop read. Press “Sign in again” and allow creating files.": "Viimeisin kirjautuminen salli obopin vain lukea. Paina ”Kirjaudu uudelleen” ja salli tiedostojen luominen.",
   "The legal basis was withdrawn on {date}.": "Oikeusperuste peruutettiin {date}.",
-  "The line that `obop service-key hash` prints for the key the caller already holds. The key itself is never given to this instance.": "Rivi, jonka `obop service-key hash` tulostaa avaimelle, joka kutsujalla jo on. Itse avainta ei koskaan anneta tälle instanssille.",
+  "The line that the key-hash command prints for the key the caller already holds. The key itself is never given to this instance.": "Rivi, jonka avaimen tiivistekomento tulostaa avaimelle, joka kutsujalla jo on. Itse avainta ei koskaan anneta tälle instanssille.",
   "The link works once and stops working on {date}.": "Linkki toimii kerran ja lakkaa toimimasta {date}.",
   "The living style guide. Everything on these pages is rendered with the real components in your current theme, so it is always accurate. The rules are written down in <code>docs/brand/BRAND.md</code>.": "Elävä tyyliopas. Kaikki näiden sivujen sisältö piirretään oikeilla komponenteilla nykyisellä teemallasi, joten se on aina ajan tasalla. Säännöt on kirjattu tiedostoon <code>docs/brand/BRAND.md</code>.",
   "The logo will be removed when you save.": "Logo poistetaan, kun tallennat.",

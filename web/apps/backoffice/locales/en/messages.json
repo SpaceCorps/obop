@@ -2700,7 +2700,7 @@
   "The last 50 messages. The text of a message is never shown here.": "The last 50 messages. The text of a message is never shown here.",
   "The last sign-in only let obop read. Press “Sign in again” and allow creating files.": "The last sign-in only let obop read. Press “Sign in again” and allow creating files.",
   "The legal basis was withdrawn on {date}.": "The legal basis was withdrawn on {date}.",
-  "The line that `obop service-key hash` prints for the key the caller already holds. The key itself is never given to this instance.": "The line that `obop service-key hash` prints for the key the caller already holds. The key itself is never given to this instance.",
+  "The line that the key-hash command prints for the key the caller already holds. The key itself is never given to this instance.": "The line that the key-hash command prints for the key the caller already holds. The key itself is never given to this instance.",
   "The link works once and stops working on {date}.": "The link works once and stops working on {date}.",
   "The living style guide. Everything on these pages is rendered with the real components in your current theme, so it is always accurate. The rules are written down in <code>docs/brand/BRAND.md</code>.": "The living style guide. Everything on these pages is rendered with the real components in your current theme, so it is always accurate. The rules are written down in <code>docs/brand/BRAND.md</code>.",
   "The logo will be removed when you save.": "The logo will be removed when you save.",

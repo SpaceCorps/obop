@@ -24,60 +24,92 @@ fn field(name: &'static str, description: &'static str) -> FieldDef {
 pub fn service_account_model() -> ModelDef {
     ModelDef {
         name: "service_account",
-        description: "A machine caller of this instance: an account with permission groups and expiring keys, and no password, no session and no sign-in. Changed only by administrators; an agent can only propose a change",
+        description: "A machine caller with permission groups and keys that end, and no password or sign-in. Only administrators change it; an agent can only propose a change",
         read_group: ADMIN_GROUP,
         write_group: ADMIN_GROUP,
         access: None,
         fields: vec![
-            field("description", "What the account is for, one line of at most 200 characters"),
-            field("groups", "The permission groups the account holds, separated by commas. Input of add and set_groups: the complete list the account should hold afterwards. Never the groups of the platform or one named admin"),
-            field("per_minute", "Calls a minute the account may make, 1 to 100000 (default 600)").kind(FieldKind::Number),
-            field("bulk_per_minute", "Calls of bulk_create a minute, 0 to 1000; 0 allows none (default 12)").kind(FieldKind::Number),
-            field("uploads_per_10_minutes", "Uploads in ten minutes, 0 to 10000; 0 allows none (default 40)").kind(FieldKind::Number),
-            field("disabled", "Whether the account is disabled: its keys do not work until it is enabled again").kind(FieldKind::Bool),
-            field("retired", "Whether the account was retired: disabled for good, with every key revoked for good").kind(FieldKind::Bool),
-            field("live_keys", "How many keys of the account work now (at most 2)").kind(FieldKind::Number),
-            field("last_used_at", "When a key of the account was last used, as seconds since 1970; empty when never").kind(FieldKind::Number),
-            field("created_at", "When the account was made, as seconds since 1970").kind(FieldKind::Number),
-            field("created_by", "Who made the account"),
-            field("previous_groups", "Result of set_groups: the groups the account held before"),
-            field("note", "Input of retire: a short reason kept in the security log (no secrets; 200 characters)"),
-            field("revoked_keys", "Result of retire: how many keys were revoked for good").kind(FieldKind::Number),
+            field("description", "What the account is for, on one line"),
+            field(
+                "groups",
+                "The permission groups the account holds, separated by commas. Never platform groups or groups named admin",
+            ),
+            field(
+                "per_minute",
+                "How many calls a minute the account may make, 1 to 100000",
+            )
+            .kind(FieldKind::Number),
+            field(
+                "bulk_per_minute",
+                "How many bulk_create calls a minute; 0 allows none",
+            )
+            .kind(FieldKind::Number),
+            field(
+                "uploads_per_10_minutes",
+                "How many uploads in ten minutes; 0 allows none",
+            )
+            .kind(FieldKind::Number),
+            field(
+                "disabled",
+                "Whether its keys are stopped until it is enabled",
+            )
+            .kind(FieldKind::Bool),
+            field(
+                "retired",
+                "Whether it was retired for good, with every key revoked",
+            )
+            .kind(FieldKind::Bool),
+            field("live_keys", "How many keys work now, at most 2").kind(FieldKind::Number),
+            field(
+                "last_used_at",
+                "When a key was last used, in seconds since 1970",
+            )
+            .kind(FieldKind::Number),
+            field("made_at", "When it was made, in seconds since 1970").kind(FieldKind::Number),
+            field("made_by", "Who made it"),
+            field(
+                "previous_groups",
+                "Result of set_groups: the groups it held before",
+            ),
+            field(
+                "note",
+                "Input of retire: a short reason for the security log, no secrets",
+            ),
+            field(
+                "revoked_keys",
+                "Result of retire: how many keys were revoked",
+            )
+            .kind(FieldKind::Number),
         ],
         commands: vec![
             CommandDef::new(
                 "add",
-                "Make a service account. Give id (the name: lower case letters, digits, . _ or -), description, groups and optionally per_minute, bulk_per_minute and uploads_per_10_minutes. It has no key until service_key.issue makes one",
+                "Make a service account: give id, description, groups and optionally the limits",
                 ADMIN_GROUP,
             )
             .approval(),
             CommandDef::new(
                 "set_groups",
-                "Replace the permission groups of a service account. Give id and groups (the complete list afterwards). Takes effect on its next call. Refused for unknown groups and for the groups of the platform or any group named admin",
+                "Replace the groups: give id and groups",
                 ADMIN_GROUP,
             )
             .approval(),
             CommandDef::new(
                 "set_limits",
-                "Change what a service account may do: per_minute (calls), bulk_per_minute (bulk_create calls) and uploads_per_10_minutes. Give id and any of the three; the others stay",
+                "Change the limits: give id and any of the three",
                 ADMIN_GROUP,
             )
             .approval(),
             CommandDef::new(
                 "disable",
-                "Disable a service account: its keys stop working until it is enabled again. Give id",
+                "Stop its keys until it is enabled: give id",
                 ADMIN_GROUP,
             )
             .approval(),
-            CommandDef::new(
-                "enable",
-                "Enable a disabled service account again. Keys that were revoked or have ended stay so. Give id",
-                ADMIN_GROUP,
-            )
-            .approval(),
+            CommandDef::new("enable", "Let its keys work again: give id", ADMIN_GROUP).approval(),
             CommandDef::new(
                 "retire",
-                "Disable a service account for good and revoke every key it has. It cannot be enabled again; the record stays so the log has a name to point at. Give id and optionally note",
+                "Disable it for good and revoke every key: give id and optionally note",
                 ADMIN_GROUP,
             )
             .approval(),
@@ -90,43 +122,43 @@ pub fn service_account_model() -> ModelDef {
 pub fn service_key_model() -> ModelDef {
     ModelDef {
         name: "service_key",
-        description: "A key of a service account: it ends on a date (at most 180 days), an account has at most two that work, and only a hash of it is kept. Changed only by administrators; an agent can only propose a change",
+        description: "A key of a service account: it ends on a date, at most two work at once, and only a hash is kept. Only administrators change it; an agent can only propose a change",
         read_group: ADMIN_GROUP,
         write_group: ADMIN_GROUP,
         access: None,
         fields: vec![
-            field("account", "The name of the service account the key belongs to. Input of list (to show one account's keys), issue, import and revoke"),
-            field("label", "What the key is for, one line of at most 80 characters (no secrets)"),
-            field("days", "Input of issue and import: how many days the key works, 1 to 180. Required").kind(FieldKind::Number),
-            field("contracts", "The contracts the key is scoped to, separated by commas, each written name@major. Empty for a core key, which calls commands on the REST route; a key with contracts works only on the routes of those contracts"),
-            field("hash", "Input of import: the line `obop service-key hash` prints for the existing key, or the 64 hexadecimal digits of its SHA-256 with unchecked set. The key itself is never given to this instance"),
-            field("unchecked", "Input of import: true to import a bare hash whose key nobody checked with the tool").kind(FieldKind::Bool),
-            field("key", "Result of issue: the key, shown this once to the person who approves it and never again, never stored (only its hash is)"),
-            field("imported", "Whether the key was imported by its hash").kind(FieldKind::Bool),
-            field("status", "live, ended (its date has passed) or revoked"),
-            field("expires_at", "When the key ends, as seconds since 1970").kind(FieldKind::Number),
-            field("days_left", "Days until the key ends; 0 once it has").kind(FieldKind::Number),
-            field("expiring_soon", "Whether the key ends within 14 days").kind(FieldKind::Bool),
-            field("last_used_at", "When the key was last used (kept to the nearest five minutes), as seconds since 1970; empty when never").kind(FieldKind::Number),
-            field("created_at", "When the key was made, as seconds since 1970").kind(FieldKind::Number),
-            field("created_by", "Who made the key"),
+            field("account", "The service account the key belongs to"),
+            field("label", "What the key is for, on one line, no secrets"),
+            field("days", "Input of issue and import: how many days the key works, 1 to 180").kind(FieldKind::Number),
+            field("contracts", "The contracts the key is scoped to, separated by commas; empty for a key that calls commands"),
+            field("hash", "Input of import: the line of the hash tool for the existing key, never the key"),
+            field("unchecked", "Input of import: true for a bare hash that nobody checked").kind(FieldKind::Bool),
+            field("key", "Result of issue: shown once to the person who approves, never stored"),
+            field("imported", "Whether it was imported by its hash").kind(FieldKind::Bool),
+            field("status", "live, ended or revoked"),
+            field("expires_at", "When it ends, in seconds since 1970").kind(FieldKind::Number),
+            field("days_left", "Days until it ends").kind(FieldKind::Number),
+            field("expiring_soon", "Whether it ends within 14 days").kind(FieldKind::Bool),
+            field("last_used_at", "When it was last used, to the nearest five minutes, in seconds since 1970").kind(FieldKind::Number),
+            field("made_at", "When it was made, in seconds since 1970").kind(FieldKind::Number),
+            field("made_by", "Who made it"),
         ],
         commands: vec![
             CommandDef::new(
                 "issue",
-                "Make a key for a service account that ends in days days (1 to 180, required). Give account, days and optionally label and contracts. An account has at most two keys that work; revoke one first for a third. The answer holds the key, which is shown only this once",
+                "Make a key that ends in days days, 1 to 180: give account, days and optionally label and contracts. The answer shows the key once",
                 ADMIN_GROUP,
             )
             .approval(),
             CommandDef::new(
                 "import",
-                "Take over a key that outside callers already hold, by its hash, so nobody has to see it. Give account, hash, days (1 to 180) and optionally label and contracts. Make the hash with `obop service-key hash`; a bare SHA-256 needs unchecked set to true",
+                "Take over an existing key by its hash: give account, hash, days and optionally label and contracts",
                 ADMIN_GROUP,
             )
             .approval(),
             CommandDef::new(
                 "revoke",
-                "End a key for good. Give account and id (the key id of service_key.list)",
+                "End a key for good: give account and id",
                 ADMIN_GROUP,
             )
             .approval(),
