@@ -96,12 +96,23 @@ fn names_that_could_not_be_quoted_safely_are_refused() {
         "a b",
         "a\"b",
         "a;drop",
+        "a__b",
         &"a".repeat(41),
     ] {
         assert!(check_module_id(bad).is_err(), "{bad:?}");
         assert!(group_role_of("obop_modsql", bad).is_err(), "{bad:?}");
     }
-    for bad in ["", "Obop", "obop-m", "obop\"m", "_x", "1x", &"a".repeat(61)] {
+    for bad in [
+        "",
+        "Obop",
+        "obop-m",
+        "obop\"m",
+        "_x",
+        "1x",
+        "a__b",
+        "a_",
+        &"a".repeat(61),
+    ] {
         assert!(check_login_role(bad).is_err(), "{bad:?}");
         assert!(group_role_of(bad, "m").is_err(), "{bad:?}");
     }
@@ -114,6 +125,17 @@ fn names_that_could_not_be_quoted_safely_are_refused() {
     assert_ne!(
         group_role_of("obop_prod_modsql", "m").unwrap(),
         group_role_of("obop_stg_modsql", "m").unwrap()
+    );
+    // Two different pairs of login role and module id never make one group name: the name is
+    // split on its first `__`, and neither part may hold one. Roles belong to the server, so a
+    // shared name would be a shared group in two databases.
+    assert!(check_login_role("a__b").is_err());
+    assert!(check_module_id("b__c").is_err());
+    assert!(group_role_of("a__b", "c").is_err());
+    assert!(group_role_of("a", "b__c").is_err());
+    assert_ne!(
+        group_role_of("a_b", "c").unwrap(),
+        group_role_of("a", "b_c").unwrap()
     );
     // A login role that fits alone but leaves no room for the longest module id.
     let long_login = "l".repeat(50);
@@ -812,6 +834,11 @@ fn the_check_finds_each_way_a_module_role_could_reach_more() {
             "may create objects in the schema(s) public",
         ),
         (
+            "a grant on one column of the record table (a table check alone does not see it)",
+            format!("GRANT SELECT (data) ON public.obop_record TO \"{group}\""),
+            "public.obop_record",
+        ),
+        (
             "a table of obop's readable by everybody",
             "GRANT SELECT ON public.obop_kv TO PUBLIC".to_string(),
             "public.obop_kv",
@@ -841,6 +868,7 @@ fn the_check_finds_each_way_a_module_role_could_reach_more() {
         ),
         format!("REVOKE CREATE ON SCHEMA mod_notes FROM \"{group}\""),
         "REVOKE CREATE ON SCHEMA public FROM PUBLIC".to_string(),
+        format!("REVOKE SELECT (data) ON public.obop_record FROM \"{group}\""),
         "REVOKE SELECT ON public.obop_kv FROM PUBLIC".to_string(),
         "DROP FUNCTION public.test_definer()".to_string(),
         format!(
@@ -963,4 +991,111 @@ fn another_role_of_the_database_cannot_use_a_module_schema() {
         .batch_execute(&format!("SET ROLE \"{}\"", w.groups[0]))
         .unwrap_err();
     assert_eq!(e.as_db_error().unwrap().code().code(), "42501", "{e:?}");
+}
+
+#[test]
+fn the_group_of_a_module_taken_out_of_the_build_stops_the_pool_until_it_is_removed() {
+    let Some(mut w) = World::new(&["notes"]) else {
+        return;
+    };
+    let old = format!("{}__old", w.login);
+    w.groups.push(old.clone());
+    let mut admin = w.admin();
+    // The module "old" was in an earlier build; its group is still held by the login role.
+    admin
+        .batch_execute(&format!(
+            "CREATE ROLE \"{old}\" NOLOGIN; GRANT \"{old}\" TO \"{}\" WITH INHERIT FALSE, SET TRUE",
+            w.login
+        ))
+        .unwrap();
+    let e = ModuleSqlPool::open(&w.cfg(), &["notes".to_string()]).unwrap_err();
+    assert!(
+        e.contains(&old) && e.contains("Taking a module out"),
+        "the refusal names the group and the page that says what to do: {e}"
+    );
+    // The steps of docs/DEPLOY.md, "Taking a module out".
+    admin
+        .batch_execute(&format!(
+            "REVOKE \"{old}\" FROM \"{}\"; DROP OWNED BY \"{old}\"; DROP ROLE \"{old}\"",
+            w.login
+        ))
+        .unwrap();
+    w.pool(&["notes"]);
+}
+
+#[test]
+fn the_script_for_an_operator_who_runs_it_by_hand_can_be_run_again() {
+    let Some(mut w) = World::new(&["notes"]) else {
+        return;
+    };
+    let extra = group_role_of(&w.login, "extra").unwrap();
+    w.groups.push(extra);
+    let script = {
+        let mut s = vec!["BEGIN".to_string()];
+        for id in ["notes", "extra"] {
+            s.extend(provision_sql_repeatable(&w.login, id).unwrap());
+        }
+        s.push("COMMIT".to_string());
+        s.join(";\n")
+    };
+    let mut admin = w.admin();
+    // The first run makes the group of "extra" and keeps the one of "notes"; the second keeps both.
+    for run in 1..=2 {
+        admin
+            .batch_execute(&script)
+            .unwrap_or_else(|e| panic!("run {run}: {}", db_text(&e)));
+    }
+    let pairs: Vec<(String, String)> = ["notes", "extra"]
+        .iter()
+        .map(|m| (group_role_of(&w.login, m).unwrap(), schema_of(m)))
+        .collect();
+    let mut problems = isolation_problems(&mut admin, &w.login, &pairs, true).unwrap();
+    for (g, _) in &pairs {
+        problems.extend(isolation_problems(&mut admin, g, &pairs, false).unwrap());
+    }
+    assert!(problems.is_empty(), "{problems:?}");
+    w.pool(&["notes", "extra"]);
+}
+
+#[test]
+fn a_module_write_keeps_the_rule_of_the_request_guard() {
+    use crate::fault::{self, Fault, Outcome};
+    let Some(w) = World::new(&["notes"]) else {
+        return;
+    };
+    w.admin()
+        .batch_execute("CREATE TABLE mod_notes.item (body text NOT NULL)")
+        .unwrap();
+    let notes = w.pool(&["notes"]).handle("notes").unwrap();
+    let count = |notes: &ModuleSql| -> i64 {
+        notes.query("SELECT count(*) FROM item", &[]).unwrap()[0].get(0)
+    };
+    fault::begin_request(Outcome::default());
+    assert_eq!(
+        notes
+            .execute("INSERT INTO item (body) VALUES ($1)", &[&"a"])
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        fault::state().wrote,
+        true,
+        "a change that committed is reported to the request"
+    );
+    // The request now hits a storage fault elsewhere: the next change is refused and sends nothing.
+    fault::note(Fault::Busy);
+    let e = notes
+        .execute("INSERT INTO item (body) VALUES ($1)", &[&"b"])
+        .unwrap_err();
+    assert_eq!(Fault::of_message(&e), Some(Fault::Busy), "{e}");
+    // A read still answers, and shows that the refused row was never sent.
+    assert_eq!(count(&notes), 1);
+    fault::end_request();
+    // Outside a request scope nothing is refused.
+    assert_eq!(
+        notes
+            .execute("INSERT INTO item (body) VALUES ($1)", &[&"c"])
+            .unwrap(),
+        1
+    );
 }

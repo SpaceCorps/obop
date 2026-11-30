@@ -955,6 +955,16 @@ fn the_provision_command_prints_its_statements_and_connects_to_nothing_with_dry_
         "{}",
         r.out
     );
+    // The script can be run again: the group is made only when it does not exist, and the whole
+    // script is one transaction.
+    assert!(
+        r.out.contains(
+            "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'modsql_login__probe')"
+        ) && r.out.contains("BEGIN;\n")
+            && r.out.trim_end().ends_with("COMMIT;"),
+        "{}",
+        r.out
+    );
     // Without --dry-run it needs the owner role's address, and a PostgreSQL one.
     let r = run_in(&dir, &["modules", "sql", "provision"], &named, "");
     assert_eq!(r.code, 1, "{}{}", r.out, r.err);

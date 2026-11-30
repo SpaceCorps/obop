@@ -1020,7 +1020,9 @@ fn modules_check_files_for(build: &Build, files: &[&str], complete: bool, catalo
 /// `OBOP_DB_MODULE_ROLE` names. The login role is made by the operator beforehand. `--dry-run`
 /// prints the statements and connects to nothing, for an operator who runs them by hand.
 fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
-    use obop_storage::modsql::{check_login_role, check_module_id, provision, provision_sql};
+    use obop_storage::modsql::{
+        check_login_role, check_module_id, provision, provision_sql_repeatable,
+    };
     let ids = o.build.sql_module_ids();
     if ids.is_empty() {
         println!("no module of this build declares SQL of its own: nothing to provision");
@@ -1041,11 +1043,18 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         println!(
             "-- Run as the owner role of the database. The login role {login} must exist already."
         );
+        println!(
+            "-- It can be run again: a group that exists is kept. It does not check the result; the module pool does that at start-up."
+        );
+        println!("BEGIN;");
         for id in &ids {
-            for s in provision_sql(&login, id, true).map_err(|e| fail(&format!("error: {e}")))? {
+            for s in
+                provision_sql_repeatable(&login, id).map_err(|e| fail(&format!("error: {e}")))?
+            {
                 println!("{s};");
             }
         }
+        println!("COMMIT;");
         return Ok(());
     }
     let Some(url) = o.db.as_deref() else {

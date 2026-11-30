@@ -116,11 +116,14 @@ impl ModuleSqlConfig {
 
 /// A module id is the namespace of a module: lowercase letters, digits and underscores, starting
 /// with a letter, at most 40 characters (the rule of `Build`, and the rule that keeps the names of
-/// the schema and the group role inside PostgreSQL's limit).
+/// the schema and the group role inside PostgreSQL's limit). A module that declares SQL may not
+/// have two underscores in a row in its id: the group role's name is split on `__`, and the name
+/// must tell the login role and the module id apart.
 pub fn check_module_id(id: &str) -> Result<(), String> {
     let ok = !id.is_empty()
         && id.len() <= 40
         && id.starts_with(|c: char| c.is_ascii_lowercase())
+        && !id.contains("__")
         && id
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
@@ -128,18 +131,21 @@ pub fn check_module_id(id: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "the module id {id:?} cannot name a schema: use lowercase letters, digits and underscores, starting with a letter, at most 40 characters"
+            "the module id {id:?} cannot name a schema: use lowercase letters, digits and single underscores, starting with a letter, at most 40 characters"
         ))
     }
 }
 
 /// A role name that is safe to put between double quotes: lowercase letters, digits and
 /// underscores, starting with a letter, and short enough to leave room for the group names built
-/// from it.
+/// from it. No `__` and no final `_`, so that the group name `<login>__<module>` has one reading
+/// only and two instances on one server never make the same group.
 pub fn check_login_role(name: &str) -> Result<(), String> {
     let ok = !name.is_empty()
         && name.len() < NAMEDATALEN - 2
         && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && !name.contains("__")
+        && !name.ends_with('_')
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
@@ -147,7 +153,7 @@ pub fn check_login_role(name: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "the login role {name:?} is not a name this uses: lowercase letters, digits and underscores, starting with a letter"
+            "the login role {name:?} is not a name this uses: lowercase letters, digits and single underscores, starting with a letter and not ending in an underscore"
         ))
     }
 }
@@ -216,6 +222,24 @@ pub fn provision_sql(
         ),
         format!("GRANT {g} TO {l} WITH INHERIT FALSE, SET TRUE"),
     ]);
+    Ok(v)
+}
+
+/// The same statements as [`provision_sql`], for an operator who runs them by hand: the group is
+/// made only when it does not exist yet (PostgreSQL has no `CREATE ROLE IF NOT EXISTS`), so the
+/// script can be run again when a module is added. Not the check of the real command: that one
+/// also asks the database whether the result is isolated, and this one does not.
+pub fn provision_sql_repeatable(login_role: &str, module_id: &str) -> Result<Vec<String>, String> {
+    let group = group_role_of(login_role, module_id)?;
+    let mut v = provision_sql(login_role, module_id, true)?;
+    // Names are checked: letters, digits and underscores only, so single quotes are safe.
+    let create = v.remove(0);
+    v.insert(
+        0,
+        format!(
+            "DO $do$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{group}') THEN {create}; END IF; END $do$"
+        ),
+    );
     Ok(v)
 }
 
@@ -435,8 +459,9 @@ pub fn isolation_problems(
              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
              WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') \
                AND n.nspname !~ '^pg_(toast|temp)' AND n.nspname::text <> ALL ($2::text[]) \
-               AND ((c.relkind IN ('r', 'p', 'v', 'm', 'f') AND has_table_privilege($1::text, c.oid, \
-                      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')) \
+               AND ((c.relkind IN ('r', 'p', 'v', 'm', 'f') AND (has_table_privilege($1::text, c.oid, \
+                      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                      OR has_any_column_privilege($1::text, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))) \
                  OR (c.relkind = 'S' AND has_sequence_privilege($1::text, c.oid, 'USAGE, SELECT, UPDATE'))) \
              ORDER BY 1",
             &[&role, &own],
@@ -489,7 +514,7 @@ pub fn isolation_problems(
         .collect();
     if !member_of.is_empty() {
         out.push(format!(
-            "the role {role} is a member of {}, which it could become with SET ROLE",
+            "the role {role} is a member of {}, which it could become with SET ROLE (the group of a module taken out of the build is removed as docs/DEPLOY.md, \"Taking a module out\", says)",
             list(member_of)
         ));
     }
@@ -671,16 +696,27 @@ impl ModuleSql {
         &self.group
     }
 
-    /// Run one statement that changes rows and say how many it changed.
+    /// Run one statement that changes rows and say how many it changed. It keeps the rule of the
+    /// request guard (D74) as a change of a record does: in a request that has already hit a
+    /// storage fault it is refused with that fault and sends nothing, and a change that commits
+    /// is reported to the request (so the answer can say `applied`).
     pub fn execute(
         &self,
         sql: &'static str,
         params: &[&(dyn ToSql + Sync)],
     ) -> Result<u64, String> {
-        self.run(|c| Ok((c.execute(sql, params)?, true)))
+        crate::fault::before_write()?;
+        let n = self.run(|c| Ok((c.execute(sql, params)?, true)))?;
+        if n > 0 {
+            crate::fault::wrote();
+        }
+        Ok(n)
     }
 
-    /// Run one statement and return its rows. Changes it makes are committed.
+    /// Run one statement and return its rows. Changes it makes are committed. The request guard
+    /// does not see this call as a change, because a statement cannot tell here whether it is
+    /// `INSERT ... RETURNING` or a plain read: a module changes rows with [`ModuleSql::execute`]
+    /// when it can (D99 says what is not built).
     pub fn query(
         &self,
         sql: &'static str,
