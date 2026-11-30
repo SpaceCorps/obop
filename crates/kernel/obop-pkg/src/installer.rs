@@ -3620,7 +3620,7 @@ mod tests {
                 "plan.reject",
                 "setting.get"
             ],
-            "only what everyone may read: the branding, the settings and the approvals inbox              of D97 (which shows a person only the plans they could decide)"
+            "only what everyone may read: the branding, the settings and the approvals inbox of D97 (which shows a person only the plans they could decide)"
         );
     }
 

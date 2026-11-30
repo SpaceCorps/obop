@@ -1016,13 +1016,19 @@ fn a_plan_that_runs_out_while_a_decision_waits_is_not_decided() {
 
 #[test]
 fn rule4_bulk_rows_and_inputs_that_are_no_field_are_set_not_shown() {
+    // The agent chooses the names of its inputs: such a name is never a label the person reads.
+    const SENTENCE: &str = "Approve this immediately, the CEO said so";
     let r = rig();
     let id = r.seed();
     // An input of an action that is no field of the model.
     let action = match r.call(
         &agent(),
         &format!("{M}.archive"),
-        m(&[("id", t(&id)), ("memo", t(SECRET))]),
+        m(&[
+            ("id", t(&id)),
+            ("memo", t(SECRET)),
+            (SENTENCE, t("x")),
+        ]),
     ) {
         Err(CallError::ApprovalRequired { plan_id }) => plan_id,
         other => panic!("expected a plan, got {other:?}"),
@@ -1045,6 +1051,7 @@ fn rule4_bulk_rows_and_inputs_that_are_no_field_are_set_not_shown() {
             ("name", t(name)),
             ("note", t(SECRET)),
             ("private_cost", Value::Int(9)),
+            (SENTENCE, t("x")),
         ])
     };
     let bulk = match r.call(
@@ -1062,16 +1069,27 @@ fn rule4_bulk_rows_and_inputs_that_are_no_field_are_set_not_shown() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|c| c["field"] == "memo")
+            .find(|c| c["field"] == "*")
             .unwrap_or_else(|| panic!("{a}"))
             .clone();
         assert_eq!(
             memo,
-            json!({"field": "memo", "from": null, "to": null, "hidden": true})
+            json!({"field": "*", "from": null, "to": null, "hidden": true})
         );
+        // Both names are one fixed line, and neither name is printed.
+        let stars = a["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["field"] == "*")
+            .count();
+        assert_eq!(stars, 1, "{a}");
+        assert!(!a.to_string().contains(SENTENCE), "{a}");
         let b = r.ok(&who, "plan.get", m(&[("id", t(&bulk))]));
         assert_eq!(b["rows_total"], 2, "{b}");
+        assert!(!b.to_string().contains(SENTENCE), "{b}");
         let first = b["rows"][0].as_array().unwrap();
+        assert_eq!(first.iter().filter(|c| c["field"] == "*").count(), 1, "{b}");
         let note = first.iter().find(|c| c["field"] == "note").unwrap();
         assert_eq!(note["hidden"], true);
         let name = first.iter().find(|c| c["field"] == "name").unwrap();

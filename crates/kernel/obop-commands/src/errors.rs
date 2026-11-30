@@ -189,7 +189,7 @@ pub const TABLE: &[Row] = &[
         status: 412,
         retry_after: None,
         origin: "D75",
-        hint: "Read the record again and retry with the new if_version.",
+        hint: "Read the record again and retry with the new version: if_version for a write, seen_version for plan.approve (the plan keeps waiting).",
     },
     Row {
         code: code::IMMUTABLE_RECORD,
@@ -1160,7 +1160,7 @@ mod tests {
                 "error": "the record was changed since you read it",
                 "code": "precondition_failed",
                 "current_version": 8,
-                "hint": "Read the record again and retry with the new if_version.",
+                "hint": "Read the record again and retry with the new version: if_version for a write, seen_version for plan.approve (the plan keeps waiting).",
             })
         );
         assert_eq!(

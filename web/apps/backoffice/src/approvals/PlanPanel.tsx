@@ -481,6 +481,9 @@ function confirmQuestion(plan: PlanDetail, names: Names, record: string): string
   return t("{do}? This cannot be undone.", { do: thingOf(plan, names) });
 }
 
+/** The name the server gives the one line for inputs that are no field of the model. */
+const OTHER_FIELDS = "*";
+
 /** The change, only the fields that differ; a hidden one is "Set, not shown to you". */
 function WhatChanges({ plan, names, record }: { plan: PlanDetail; names: Names; record: string }) {
   const d = useData();
@@ -500,7 +503,9 @@ function WhatChanges({ plan, names, record }: { plan: PlanDetail; names: Names; 
       : null;
   const rows = (plan.rows ?? []) as (PlanChange[] | null)[];
   const pair = (c: PlanChange): ReactNode => {
-    const f = names.fieldOf(plan.model, c.field);
+    // `*` stands for every input the model does not declare: the agent's own words are never a label.
+    const f: ReturnType<Names["fieldOf"]> =
+      c.field === OTHER_FIELDS ? { title: t("Other fields") } : names.fieldOf(plan.model, c.field);
     return (
       <div key={c.field} className="appr-change" data-field={c.field}>
         <dt>{f.title}</dt>

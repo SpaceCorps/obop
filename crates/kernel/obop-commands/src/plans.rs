@@ -263,6 +263,14 @@ fn target_of(input: &Value) -> Option<String> {
     }
 }
 
+/// The one line that stands for every name of an input the model does not declare. `*` is no
+/// field name, so it cannot be taken for one; the screen words it ("Other fields", not shown).
+const OTHER_FIELDS: &str = "*";
+
+fn other_fields() -> J {
+    json!({"field": OTHER_FIELDS, "from": null, "to": null, "hidden": true})
+}
+
 fn rfc(t: Option<i64>) -> J {
     t.map_or(J::Null, |s| J::from(audit::rfc3339(s.max(0) as u64)))
 }
@@ -1056,11 +1064,19 @@ impl Dispatcher {
                         .take(5)
                         .map(|row| {
                             let Value::Map(r) = row else { return J::Null };
-                            J::Array(
-                                r.iter()
-                                    .map(|(k, v)| self.change(p, model, k, Value::Null, v.clone()))
-                                    .collect(),
-                            )
+                            let mut cells = Vec::new();
+                            let mut other = false;
+                            for (k, v) in r {
+                                if self.declared(model, k) {
+                                    cells.push(self.change(p, model, k, Value::Null, v.clone()));
+                                } else {
+                                    other = true;
+                                }
+                            }
+                            if other {
+                                cells.push(other_fields());
+                            }
+                            J::Array(cells)
                         })
                         .collect(),
                 );
@@ -1074,8 +1090,15 @@ impl Dispatcher {
             }
         } else if short != "delete" {
             let transition = reg.as_ref().and_then(|c| c.transition);
+            let mut other = false;
             for (k, v) in &input {
                 if k == "id" || k.starts_with('_') {
+                    continue;
+                }
+                if !self.declared(model, k) {
+                    // A name the model does not declare is the agent's own text: it is never
+                    // printed as a label, only counted in one fixed line.
+                    other = true;
                     continue;
                 }
                 if transition.is_some_and(|t| t.field == k) {
@@ -1086,6 +1109,9 @@ impl Dispatcher {
                     continue;
                 }
                 changes.push(self.change(p, model, k, from, v.clone()));
+            }
+            if other {
+                changes.push(other_fields());
             }
             if let Some(t) = transition {
                 changes.push(self.change(p, model, t.field, now_of(t.field), Value::text(t.to)));
@@ -1103,6 +1129,15 @@ impl Dispatcher {
             "done": ui.as_ref().and_then(|u| u.done.clone()),
             "edges": [],
         })
+    }
+
+    /// Whether the model declares a field of this name.
+    fn declared(&self, model: &str, field: &str) -> bool {
+        self.models
+            .read()
+            .unwrap()
+            .get(model)
+            .is_some_and(|m| m.fields.iter().any(|f| f.name == field))
     }
 
     fn change(&self, p: &Principal, model: &str, field: &str, from: Value, to: Value) -> J {
