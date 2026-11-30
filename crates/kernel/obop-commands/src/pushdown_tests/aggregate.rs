@@ -431,6 +431,14 @@ impl Small {
             pushed, oracle,
             "the statement and the evaluator differ: {aggregate:?}"
         );
+        // The bytes a client reads, not only the value tree.
+        if let (Ok(p), Ok(o)) = (&pushed, &oracle) {
+            assert_eq!(
+                p.to_json().to_string(),
+                o.to_json().to_string(),
+                "the JSON of the statement and of the evaluator differ: {aggregate:?}"
+            );
+        }
         pushed
     }
 
@@ -619,6 +627,18 @@ fn sum_beyond_64_bits_is_exact() {
     assert_eq!(
         measure_of(&g[0], "sum:n"),
         Value::Num("18446744073709551614".into())
+    );
+    // Beyond the unsigned 64-bit range too: the wire form keeps every digit (a string, because
+    // no JSON number of the readers in use does).
+    let s = with_rows(vec![
+        serde_json::json!({"n": i64::MAX}),
+        serde_json::json!({"n": i64::MAX}),
+        serde_json::json!({"n": i64::MAX}),
+    ]);
+    let g = s.groups(agg(vec![], vec![measure("sum", "n")]));
+    assert_eq!(
+        measure_of(&g[0], "sum:n").to_json(),
+        serde_json::json!("27670116110564327421")
     );
 }
 
@@ -912,8 +932,9 @@ fn total_agrees_with_the_groups_and_an_empty_model_has_no_group() {
 fn obop_rules_aggregate_unchanged() {
     let Some(s) = small_rig() else { return };
     s.insert(&[
-        serde_json::json!({"name": "a", "n": 1, "dec": "1.5"}),
-        serde_json::json!({"name": "a", "n": 2, "dec": "2.25"}),
+        serde_json::json!({"name": "a", "n": 1, "dec": "1.5", "day": "2026-02-10"}),
+        serde_json::json!({"name": "a", "n": 2, "dec": "2.25", "day": "2026-05-01"}),
+        serde_json::json!({"name": "a", "n": 4, "day": "2026-05-20"}),
     ]);
     let a = agg(
         vec![t("name")],
@@ -932,7 +953,25 @@ fn obop_rules_aggregate_unchanged() {
     let Some(Value::List(gs)) = m.get("groups") else {
         panic!()
     };
-    assert_eq!(measure_of(&gs[0], "sum:n"), Value::Int(3));
+    assert_eq!(measure_of(&gs[0], "sum:n"), Value::Int(7));
     assert_eq!(measure_of(&gs[0], "sum:dec"), t("3.7500"));
     assert_eq!(measure_of(&gs[0], "avg:dec"), t("1.9"));
+    // The quarter bucket and the count of a field exist under obop's rules too, and the switch
+    // does not change them.
+    let q = agg(
+        vec![bucketed("day", "quarter", None)],
+        vec![measure("count", "dec"), measure("sum", "n")],
+    );
+    let off = s.run_own(q.clone(), Mode::Off).unwrap();
+    assert_eq!(off, s.run_own(q, Mode::On).unwrap());
+    let Value::Map(m) = off else { panic!() };
+    let Some(Value::List(gs)) = m.get("groups") else {
+        panic!()
+    };
+    assert_eq!(gs.len(), 2, "{gs:?}");
+    assert_eq!(key_of(&gs[0], "day"), t("2026-Q1"));
+    assert_eq!(measure_of(&gs[0], "count:dec"), Value::Int(1));
+    assert_eq!(key_of(&gs[1], "day"), t("2026-Q2"));
+    assert_eq!(measure_of(&gs[1], "count:dec"), Value::Int(1));
+    assert_eq!(measure_of(&gs[1], "sum:n"), Value::Int(6));
 }
