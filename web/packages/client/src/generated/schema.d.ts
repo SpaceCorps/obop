@@ -4189,7 +4189,7 @@ export interface components {
              * @description How the connection authenticates
              * @enum {string}
              */
-            auth_kind?: "api_key" | "bearer_token" | "basic" | "oauth2" | "webhook_in" | "webhook_out" | "none";
+            auth_kind?: "api_key" | "bearer_token" | "basic" | "oauth2" | "oauth2_app" | "webhook_in" | "webhook_out" | "none";
             /**
              * @description Kind of service
              * @enum {string}
