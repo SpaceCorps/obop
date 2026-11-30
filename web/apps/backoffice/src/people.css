@@ -29,6 +29,14 @@
 .access-more-chip:hover {
   color: var(--text);
 }
+/* A touch screen of any width: the chip is a button a finger must hit (44 px), also on a tablet
+   where the table keeps its columns. */
+@media (pointer: coarse) {
+  .access-more-chip {
+    min-block-size: 2.75rem;
+    padding-inline: 0.75rem;
+  }
+}
 /* The picker of New person and Access of NAME. */
 .access-picker {
   display: flex;
