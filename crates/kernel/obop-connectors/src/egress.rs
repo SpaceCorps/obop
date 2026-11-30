@@ -452,6 +452,9 @@ impl Egress {
         if !beyond.is_empty() {
             return Err(Refusal::ClassNotAllowed(beyond));
         }
+        // The "model" of a session is its purpose, written as the flow log writes it, so that
+        // the name is not one that a package could declare as a model.
+        let model = format!("session:{}", purpose.id);
         let denied: Vec<String> = purpose
             .classes
             .iter()
@@ -459,8 +462,8 @@ impl Egress {
                 conn.policy
                     .decide(
                         &FieldInfo {
-                            model: "session",
-                            field: purpose.id,
+                            model: &model,
+                            field: "class",
                             class: **c,
                             personal_data: purpose.personal_data,
                         },

@@ -4216,7 +4216,7 @@ export interface components {
              * @description The generic engine that runs it
              * @enum {string}
              */
-            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "none";
+            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "native" | "none";
             /**
              * @description Whether transfers rest on EU or adequate-country processing: yes, no or verify with the provider
              * @enum {string}
@@ -5085,7 +5085,7 @@ export interface components {
              * @description What started it
              * @enum {string}
              */
-            kind?: "manual" | "event" | "pull" | "webhook" | "test";
+            kind?: "manual" | "event" | "pull" | "webhook" | "test" | "session";
             /** @description Owner of the connection (personal data: agents see it masked) */
             owner_user?: string;
             /** @description Changes held for approval */
