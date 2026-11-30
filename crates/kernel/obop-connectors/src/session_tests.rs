@@ -692,7 +692,11 @@ fn the_base64_of_a_user_name_and_password_never_appears_in_a_reason_a_log_or_a_r
 
 // ---- OAuth: the token is read again, a refresh has a class ---------------------------------
 
-const NEW_ACCESS: &str = "newaccesstoken5678";
+/// The access token the counterpart hands out (a function, not a constant, so the scan of table
+/// names does not take it for a model).
+fn new_access() -> String {
+    "newaccesstoken5678".to_string()
+}
 
 /// An OAuth provider whose token endpoint is on the counterpart, a connection whose stored token
 /// has expired, and a counterpart that answers `/token` with `token_reply` and anything else by
@@ -759,13 +763,14 @@ fn token_hits(r: &Rig) -> usize {
 fn an_oauth_token_is_refreshed_once_and_the_new_one_is_never_in_a_reason() {
     let r = oauth_rig(|| {
         testserver::ok(&format!(
-            "{{\"access_token\":\"{NEW_ACCESS}\",\"refresh_token\":\"newrefreshtoken9999\",\"expires_in\":3600}}"
+            "{{\"access_token\":\"{}\",\"refresh_token\":\"newrefreshtoken9999\",\"expires_in\":3600}}",
+            new_access()
         ))
     });
     let mut s = r.open("notices.read").unwrap();
     for _ in 0..3 {
         let e = s.call(CallRequest::get(r.url("/a"))).unwrap_err();
-        assert!(!e.reason().contains(NEW_ACCESS), "{}", e.reason());
+        assert!(!e.reason().contains(&new_access()), "{}", e.reason());
         assert!(e.reason().contains("[secret]"), "{}", e.reason());
     }
     assert_eq!(
@@ -784,7 +789,7 @@ fn an_oauth_token_is_refreshed_once_and_the_new_one_is_never_in_a_reason() {
     assert_eq!(api.len(), 3);
     assert!(
         api.iter()
-            .all(|q| q.contains(&format!("Bearer {NEW_ACCESS}")))
+            .all(|q| q.contains(&format!("Bearer {}", new_access())))
     );
     let e = s.call(CallRequest::get(r.url("/a"))).unwrap_err();
     s.fail(&e);
@@ -795,7 +800,7 @@ fn an_oauth_token_is_refreshed_once_and_the_new_one_is_never_in_a_reason() {
         }
     }
     assert!(
-        !all.contains(NEW_ACCESS),
+        !all.contains(&new_access()),
         "a stored row holds the new token"
     );
 }
@@ -839,7 +844,8 @@ fn a_token_endpoint_that_is_busy_is_retriable_and_one_that_refuses_is_not() {
 fn a_revocation_stops_an_oauth_session_at_the_next_call() {
     let r = oauth_rig(|| {
         testserver::ok(&format!(
-            "{{\"access_token\":\"{NEW_ACCESS}\",\"expires_in\":3600}}"
+            "{{\"access_token\":\"{}\",\"expires_in\":3600}}",
+            new_access()
         ))
     });
     let mut s = r.open("notices.read").unwrap();
