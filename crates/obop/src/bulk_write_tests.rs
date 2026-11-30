@@ -228,8 +228,7 @@ async fn rest_agents_only_propose_bulk_delete_and_may_upsert_with_the_scope_of_c
         json!({"ids": ids}),
     )
     .await;
-    assert_eq!(s, 200, "{b}");
-    assert_eq!(b["status"], "approval_required", "{b}");
+    assert_eq!((s, &b["approval_required"]), (202, &json!(true)), "{b}");
     assert_eq!(product_count(r, &root).await, before, "nothing was deleted");
 }
 

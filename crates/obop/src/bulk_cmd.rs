@@ -11,6 +11,7 @@
 
 use super::{Exit, Opts, call_failure, fail, open_app, principal, refused_answer};
 use obop_commands::{CallError, Surface, Value, Vault, errors};
+use std::process::ExitCode;
 
 pub struct Args<'a> {
     pub model: &'a str,
@@ -29,12 +30,12 @@ fn int(v: Option<&Value>) -> i64 {
     }
 }
 
-fn read(file: &str) -> Result<String, i32> {
+fn read(file: &str) -> Result<String, ExitCode> {
     let bytes = std::fs::read(file).map_err(|e| fail(&format!("cannot read {file}: {e}")))?;
     String::from_utf8(bytes).map_err(|_| fail(&format!("{file} is not UTF-8 text")))
 }
 
-fn json_list(file: &str, text: &str) -> Result<Vec<Value>, i32> {
+fn json_list(file: &str, text: &str) -> Result<Vec<Value>, ExitCode> {
     let j: serde_json::Value =
         serde_json::from_str(text).map_err(|e| fail(&format!("{file} is not JSON: {e}")))?;
     match Value::from_json(&j) {
