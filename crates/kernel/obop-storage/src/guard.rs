@@ -22,9 +22,9 @@
 //! nothing but delegate.
 
 use crate::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, Fields, HistoryQuery,
-    HistoryStats, J, LockGuard, Op, PartitionEnsured, Result, Row, RowSink, Sealer, Swap, Track,
-    Tracking, WriteCtx, fault,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
+    HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
+    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, fault,
 };
 use std::sync::Arc;
 
@@ -230,6 +230,34 @@ impl Backend for Guarded {
         keys: &[Vec<J>],
     ) -> Result<Vec<(String, Fields)>> {
         self.inner.find_unique_many(model, fields, keys)
+    }
+    fn query_caps(&self) -> QueryCaps {
+        self.inner.query_caps()
+    }
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        self.inner.ensure_query_support(probe)
+    }
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        self.inner.query(spec)
+    }
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        self.inner.text_answers(ask)
+    }
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        self.inner.scan_query(spec, visit)
+    }
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        self.inner.find_in(model, field, values, limit)
     }
     fn unique_indexes(&self) -> Result<Vec<String>> {
         self.inner.unique_indexes()
