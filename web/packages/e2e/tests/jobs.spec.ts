@@ -127,6 +127,7 @@ test.describe("Jobs page", () => {
   test("the lists of queues, jobs and schedules are the generated pages, and a job opens with its payload", async ({
     page,
     signIn,
+    api,
     uid,
   }) => {
     const queue = uid("e2e")
@@ -135,7 +136,13 @@ test.describe("Jobs page", () => {
     seed([{ id: `${queue}-w`, queue, kind: "pull", state: "queued" }]);
     try {
       await signIn("root", `/jobs/job?view=list&id=${queue}-w`);
-      await expect(page.getByText("secret_cursor").first()).toBeVisible();
+      // The record opens in the side panel, read only, with its state and its queue in the list.
+      await expect(page.getByText("Read only for you")).toBeVisible();
+      await expect(page.getByText(queue).first()).toBeVisible();
+      await expect(page.getByText("Set by the system")).toBeVisible();
+      // The payload is the stored JSON, as text.
+      const job = (await api.run("root", "job.get", { id: `${queue}-w` })) as any;
+      expect(JSON.parse(job.payload)).toEqual({ secret_cursor: 41 });
       await page.goto("/#/jobs/schedule");
       await expect(page.getByRole("heading", { name: "Schedules" }).first()).toBeVisible();
       await page.goto("/#/jobs/queue");
