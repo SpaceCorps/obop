@@ -11,10 +11,9 @@ use obop_commands::{ADMIN_GROUP, Principal, ServiceError, ServiceUse, Surface};
 use serde_json::{Value as J, json};
 use tower::ServiceExt;
 
-const COMMANDS: [&str; 15] = [
+const COMMANDS: [&str; 12] = [
     "service_account.list",
     "service_account.get",
-    "service_account.search",
     "service_account.add",
     "service_account.set_groups",
     "service_account.set_limits",
@@ -22,8 +21,6 @@ const COMMANDS: [&str; 15] = [
     "service_account.enable",
     "service_account.retire",
     "service_key.list",
-    "service_key.get",
-    "service_key.search",
     "service_key.issue",
     "service_key.import",
     "service_key.revoke",
@@ -69,9 +66,7 @@ fn the_service_commands_are_on_rest_mcp_and_cli() {
     // The ones that change anything need approval when an agent asks; the reads do not.
     let rest = a.app.dispatcher.catalog(Surface::Rest, &admin);
     for c in rest.iter().filter(|c| COMMANDS.contains(&c.id.as_str())) {
-        let read = [".list", ".get", ".search"]
-            .iter()
-            .any(|e| c.id.ends_with(e));
+        let read = c.id.ends_with(".list") || c.id.ends_with(".get");
         assert_eq!(c.needs_approval, !read, "{}", c.id);
     }
     // A person without the administrator group sees none of them.
