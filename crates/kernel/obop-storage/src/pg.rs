@@ -38,6 +38,9 @@ pub(crate) struct Pg {
     migrate_connector: PgConnector,
 }
 
+/// What a module SQL step runs inside the transaction of a batch, before its record writes.
+type PreStep<'a> = &'a dyn Fn(&mut Client) -> std::result::Result<(), String>;
+
 /// A batch that locks more stripes than this is a bulk write.
 const BULK_STRIPES: usize = 32;
 
@@ -183,7 +186,7 @@ impl Pg {
         ctx: &WriteCtx,
         ops: &[Op],
         tracking: &Tracking,
-        pre: Option<&dyn Fn(&mut Client) -> std::result::Result<(), String>>,
+        pre: Option<PreStep<'_>>,
     ) -> std::result::Result<(), ApplyError> {
         struct P<'a> {
             c: &'a mut Client,
