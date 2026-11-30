@@ -18,10 +18,13 @@ use tower::ServiceExt;
 /// `can_update` false in the metadata): registered on REST, absent from the document. Every other
 /// command has an operation, those of a model without a `list` included (K26).
 const KNOWN_OMITTED: &[&str] = &[
+    "mileage_point.bulk_delete",
     "mileage_point.delete",
     "mileage_point.update",
+    "mileage_trip.bulk_delete",
     "mileage_trip.delete",
     "outbound_mail.bulk_create",
+    "outbound_mail.bulk_upsert",
     "outbound_mail.create",
     "outbound_mail.update",
 ];

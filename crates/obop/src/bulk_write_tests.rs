@@ -117,7 +117,7 @@ async fn rest_bulk_upsert_and_bulk_delete() {
     .await;
     assert_eq!(s, 400, "{b}");
     assert!(
-        b["error"].as_str().unwrap().contains("image or file"),
+        b["error"].as_str().unwrap().contains("product.image"),
         "{b}"
     );
     // Who may: nobody without a token, and a person without the write group does not see it.
