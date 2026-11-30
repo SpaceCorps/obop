@@ -576,6 +576,58 @@ pub(crate) fn revive_dead(r: &Rig) {
     assert_eq!(s.revive("nope"), Err(JobError::NotFound));
 }
 
+pub(crate) fn listing_by_state_and_queue(r: &Rig) {
+    let s = r.store();
+    let a = s.enqueue(job("one")).unwrap().id;
+    let b = s.enqueue(job("one").max_attempts(2)).unwrap().id;
+    let c = s.enqueue(job("two")).unwrap().id;
+    let ids = |v: Vec<crate::Job>| {
+        let mut ids: Vec<String> = v.into_iter().map(|j| j.id).collect();
+        ids.sort();
+        ids
+    };
+    let mut all = vec![a.clone(), b.clone(), c.clone()];
+    all.sort();
+    assert_eq!(ids(s.jobs(None, None, 10).unwrap()), all);
+    let mut one = vec![a.clone(), b.clone()];
+    one.sort();
+    assert_eq!(ids(s.jobs(None, Some("one"), 10).unwrap()), one);
+    assert_eq!(
+        ids(s.jobs(Some(State::Queued), Some("two"), 10).unwrap()),
+        [c.clone()]
+    );
+    // One job runs, one is dead, one is done.
+    let taken = s.claim(&["one"], "w", LEASE, 2).unwrap();
+    assert_eq!(taken.len(), 2);
+    let first = taken.iter().find(|t| t.job.id == a).unwrap();
+    let second = taken.iter().find(|t| t.job.id == b).unwrap();
+    s.complete(second, Outcome::permanent("no")).unwrap();
+    assert_eq!(
+        ids(s.jobs(Some(State::Running), None, 10).unwrap()),
+        [a.clone()]
+    );
+    assert_eq!(
+        ids(s.jobs(Some(State::Dead), None, 10).unwrap()),
+        [b.clone()]
+    );
+    s.complete(first, Outcome::Done).unwrap();
+    assert_eq!(
+        ids(s.jobs(Some(State::Done), None, 10).unwrap()),
+        [a.clone()]
+    );
+    assert!(s.jobs(Some(State::Running), None, 10).unwrap().is_empty());
+    // The most recently changed first, and a limit.
+    r.advance(5);
+    s.revive(&b).unwrap();
+    let recent = s.jobs(None, None, 1).unwrap();
+    assert_eq!(recent[0].id, b);
+    assert!(matches!(s.jobs(None, None, 0), Err(JobError::Invalid(_))));
+    assert!(matches!(
+        s.jobs(None, Some("Bad Name"), 5),
+        Err(JobError::Invalid(_))
+    ));
+}
+
 pub(crate) fn order_limit_and_filter(r: &Rig) {
     let s = r.store();
     let t = r.now();
@@ -868,6 +920,11 @@ macro_rules! shared_tests {
         fn the_payload_of_more_is_checked_like_a_new_job() {
             let Some(r) = $rig else { return };
             crate::conformance::more_payload_is_checked(&r);
+        }
+        #[test]
+        fn jobs_are_listed_by_state_and_queue_newest_change_first() {
+            let Some(r) = $rig else { return };
+            crate::conformance::listing_by_state_and_queue(&r);
         }
         #[test]
         fn drop_trials_run_every_job_to_done_once() {

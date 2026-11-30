@@ -80,6 +80,17 @@ pub fn migrate(args: &mut Vec<String>) -> Exit {
             args.remove(0);
             return rollback(&url, args);
         }
+        Some("jobs") => {
+            args.remove(0);
+            if !args.is_empty() {
+                return Err(usage());
+            }
+            let backend = open_existing(&url)?;
+            let line = crate::jobs_host::migrate_jobs(&url, &backend)
+                .map_err(|e| fail(&format!("error: {e}")))?;
+            println!("{line}");
+            return Ok(());
+        }
         _ => {}
     }
     let dry = has(args, "--dry-run");

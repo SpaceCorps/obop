@@ -68,6 +68,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS job_idem ON obop_jobs.job (queue, idem_key) WH
 CREATE INDEX IF NOT EXISTS job_due ON obop_jobs.job (queue, priority DESC, run_at_ms) WHERE state = 'queued';
 CREATE INDEX IF NOT EXISTS job_lease ON obop_jobs.job (lease_until_ms) WHERE state = 'running';
 CREATE INDEX IF NOT EXISTS job_dead ON obop_jobs.job (finished_ms) WHERE state = 'dead';
+CREATE INDEX IF NOT EXISTS job_state_changed ON obop_jobs.job (state, updated_ms DESC);
 CREATE TABLE IF NOT EXISTS obop_jobs.job_run (
     job_id      TEXT NOT NULL REFERENCES obop_jobs.job (id) ON DELETE CASCADE,
     attempt     INTEGER NOT NULL,
@@ -853,6 +854,28 @@ impl JobStore for PgJobs {
         self.tx(|tx| {
             let rows = tx
                 .query(&sql, &[&queue, &(limit as i64)])
+                .map_err(unavailable)?;
+            rows.iter().map(job_of).collect()
+        })
+    }
+
+    fn jobs(
+        &self,
+        state: Option<State>,
+        queue: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Job>, JobError> {
+        let limit = check_limit(limit)?;
+        if let Some(q) = queue {
+            check_name("queue", q)?;
+        }
+        let state = state.map(State::as_str);
+        let sql = format!(
+            "SELECT {COLS} FROM obop_jobs.job j WHERE ($1::text IS NULL OR j.state = $1)              AND ($2::text IS NULL OR j.queue = $2)              ORDER BY j.updated_ms DESC, j.id LIMIT $3"
+        );
+        self.tx(|tx| {
+            let rows = tx
+                .query(&sql, &[&state, &queue, &(limit as i64)])
                 .map_err(unavailable)?;
             rows.iter().map(job_of).collect()
         })

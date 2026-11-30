@@ -46,3 +46,35 @@ fn an_in_memory_store_works_and_a_reopened_file_keeps_its_jobs() {
     assert!(!again.created);
     assert_eq!(again.id, id);
 }
+
+#[test]
+fn the_sqlite_schema_digest_is_pinned() {
+    // Edited SQL must not reach a database unannounced: change this value together with a new
+    // ledger step that carries the change.
+    assert_eq!(crate::sqlite_schema_digest(), "84b7d52fbc04c41fce43451279a26baa2c73c4d972cc97035b558f3d55261e3c");
+}
+
+#[test]
+fn open_existing_makes_nothing_and_refuses_a_file_without_the_tables() {
+    let path = TempPath::new("obop-jobs-sqlite-existing");
+    let file = path.path().to_string_lossy().to_string();
+    let e = SqliteJobs::open_existing(&file, Options::default())
+        .err()
+        .expect("no tables yet");
+    assert!(e.to_string().contains("jobs/0001"), "{e}");
+    // The refusal made nothing: the file has no tables.
+    {
+        let c = rusqlite::Connection::open(&file).unwrap();
+        let n: i64 = c
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 0);
+    }
+    SqliteJobs::open(&file).unwrap();
+    let s = SqliteJobs::open_existing(&file, Options::default()).unwrap();
+    s.enqueue(NewJob::new("q", "k", json!({}))).unwrap();
+}

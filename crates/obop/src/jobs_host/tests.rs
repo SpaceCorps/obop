@@ -1,0 +1,171 @@
+//! The roles, the schema step and the start of the job side of `obop serve` (D100, J3).
+
+use super::*;
+use obop_commands::Store;
+use obop_jobs::{NewJob, Outcome};
+use serde_json::json;
+
+fn app_on(path: &obop_storage::testing::TempPath) -> (App, String) {
+    let url = path.url();
+    (App::with_store(Store::open(&url).unwrap()), url)
+}
+
+#[test]
+fn the_roles_are_read_and_the_default_is_http_only() {
+    assert_eq!(Roles::DEFAULT.describe(), "http");
+    let r = |t: &str| Roles::parse(t).unwrap();
+    assert_eq!(r("http").describe(), "http");
+    assert_eq!(r("workers").describe(), "workers");
+    assert_eq!(r("scheduler").describe(), "scheduler");
+    assert_eq!(
+        r("cron").describe(),
+        "scheduler",
+        "D37's name for scheduled work"
+    );
+    assert_eq!(r("jobs").describe(), "scheduler,workers");
+    assert_eq!(r("http, jobs").describe(), "http,scheduler,workers");
+    assert_eq!(r("ALL").describe(), "http,scheduler,workers");
+    assert_eq!(r("workers,workers").describe(), "workers");
+    assert!(r("jobs").jobs() && !r("http").jobs());
+    // The flag wins over the environment; with neither, the default.
+    assert_eq!(
+        Roles::from_args_env(Some("workers")).unwrap().describe(),
+        "workers"
+    );
+}
+
+#[test]
+fn a_bad_role_is_refused_by_name_and_so_is_an_empty_list() {
+    for t in ["bus", "ext", "hub"] {
+        let e = Roles::parse(t).unwrap_err();
+        assert!(e.contains("is not built"), "{t}: {e}");
+    }
+    let e = Roles::parse("http,worker").unwrap_err();
+    assert!(e.contains("unknown role \"worker\""), "{e}");
+    assert!(Roles::parse("").is_err());
+    assert!(Roles::parse(" , ").is_err());
+}
+
+#[test]
+fn the_step_installs_the_schema_once_and_the_ledger_says_so() {
+    let path = obop_storage::testing::TempPath::new("obop-jobs-host-step");
+    let (app, url) = app_on(&path);
+    let db = app.store.backend();
+    assert_eq!(step_state(&db), Ok(StepState::Missing));
+    // Without the step the job store does not open: nothing is made behind the operator's back.
+    assert!(open_store(&url, "sqlite").is_err());
+
+    assert_eq!(install(&db, &url, "operator"), Ok(true));
+    assert_eq!(step_state(&db), Ok(StepState::Applied));
+    assert_eq!(install(&db, &url, "operator"), Ok(false), "once");
+    let row = db
+        .get(ledger::MODEL, STEP_ID)
+        .unwrap()
+        .expect("the ledger row");
+    let e = Entry::from_fields(STEP_ID, &row).unwrap();
+    assert_eq!(
+        (
+            e.module.as_str(),
+            e.kind.as_str(),
+            e.step.as_str(),
+            e.by.as_str()
+        ),
+        ("jobs", "rust", "0001", "operator")
+    );
+    assert_eq!(e.status, ledger::Status::Applied);
+    // The store opens and works.
+    let store = open_store(&url, "sqlite").unwrap();
+    store.enqueue(NewJob::new("q", "k", json!({}))).unwrap();
+}
+
+#[test]
+fn a_schema_whose_sql_changed_after_the_step_ran_refuses_the_job_roles() {
+    let path = obop_storage::testing::TempPath::new("obop-jobs-host-drift");
+    let (app, url) = app_on(&path);
+    let db = app.store.backend();
+    install(&db, &url, "operator").unwrap();
+    // Stand in for a later build whose SQL differs: the row carries another digest.
+    let mut row = db.get(ledger::MODEL, STEP_ID).unwrap().unwrap();
+    row.insert("checksum".into(), json!("0".repeat(64)));
+    db.apply(&[obop_storage::Op::Put {
+        model: ledger::MODEL.into(),
+        id: STEP_ID.into(),
+        fields: row,
+    }])
+    .unwrap();
+    assert!(matches!(step_state(&db), Ok(StepState::Drifted(_))));
+    assert!(install(&db, &url, "operator").is_err());
+    let roles = Roles::parse("workers").unwrap();
+    let e = start(&app, &url, &roles, settings(&roles).unwrap(), true)
+        .err()
+        .expect("refused");
+    assert!(e.contains("will not start the job roles"), "{e}");
+    // A web node only says so and goes on.
+    let host = start(&app, &url, &Roles::DEFAULT, None, true).unwrap();
+    assert!(!host.has_runner() && !app.jobs.attached());
+}
+
+#[test]
+fn a_web_node_has_no_store_until_the_schema_is_installed_and_then_has_it() {
+    let path = obop_storage::testing::TempPath::new("obop-jobs-host-web");
+    let (app, url) = app_on(&path);
+    let host = start(&app, &url, &Roles::DEFAULT, None, true).unwrap();
+    assert!(
+        !host.has_runner() && !app.jobs.attached(),
+        "nothing was made for a web node"
+    );
+    assert!(open_store(&url, "sqlite").is_err());
+
+    install(&app.store.backend(), &url, "operator").unwrap();
+    let host = start(&app, &url, &Roles::DEFAULT, None, true).unwrap();
+    assert!(!host.has_runner(), "a web node starts no runner");
+    assert!(app.jobs.attached(), "but it reads the queues");
+}
+
+#[test]
+fn a_jobs_role_installs_the_schema_when_the_database_may_migrate_and_refuses_when_it_may_not() {
+    let path = obop_storage::testing::TempPath::new("obop-jobs-host-roles");
+    let (app, url) = app_on(&path);
+    let roles = Roles::parse("scheduler").unwrap();
+    let e = start(&app, &url, &roles, settings(&roles).unwrap(), false)
+        .err()
+        .expect("refused without --auto-migrate");
+    assert!(e.contains("obop migrate jobs"), "{e}");
+    assert!(!app.jobs.attached());
+
+    let host = start(&app, &url, &roles, settings(&roles).unwrap(), true).unwrap();
+    assert!(host.has_runner() && app.jobs.attached());
+    assert_eq!(step_state(&app.store.backend()), Ok(StepState::Applied));
+    let report = host.shutdown().unwrap();
+    assert_eq!((report.finished, report.released), (0, 0));
+}
+
+#[test]
+fn the_scheduler_role_fires_a_schedule_into_the_queue_of_the_attached_store() {
+    let path = obop_storage::testing::TempPath::new("obop-jobs-host-fire");
+    let (app, url) = app_on(&path);
+    let roles = Roles::parse("scheduler").unwrap();
+    // A tick of 100 ms keeps the test short; the environment is not touched.
+    let (mut cfg, reserve) = settings(&roles).unwrap().unwrap();
+    cfg.schedule_tick = std::time::Duration::from_millis(100);
+    let host = start(&app, &url, &roles, Some((cfg, reserve)), true).unwrap();
+    let store = open_store(&url, "sqlite").unwrap();
+    store
+        .create_schedule(obop_jobs::NewSchedule::new("tick", "q", "k", "@every 1s"))
+        .unwrap();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        if store
+            .stats()
+            .unwrap()
+            .iter()
+            .any(|q| q.queue == "q" && q.queued >= 2)
+        {
+            break;
+        }
+        assert!(std::time::Instant::now() < until, "no job was made");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    host.shutdown();
+    let _ = Outcome::Done;
+}

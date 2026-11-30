@@ -1,0 +1,381 @@
+//! The job runner inside `obop serve` (D100, J3): the process roles, the ledger step that installs
+//! the job schema, the job store the commands read, and the runner that claims jobs and fires
+//! schedules.
+//!
+//! **Roles** (`obop serve --roles http,scheduler,workers`, or `OBOP_ROLES`; D37 and Q93):
+//! `http` serves the REST API, MCP and the back office, and keeps the other background services of
+//! the server (outbound mail and connector deliveries, scheduled backups, the upload clean-up);
+//! `scheduler` calls `fire_due`; `workers` claims and runs jobs; `jobs` is both of those and the
+//! name D37's `cron` becomes if Q93 is answered yes (`cron` is accepted as the scheduler); `all`
+//! is every role. With no `--roles` and no `OBOP_ROLES` the process is `http` and nothing else
+//! changes. `bus`, `ext` and `hub` of D37 are not built and are refused by name.
+//!
+//! **The schema step** `jobs/0001` is a row of the migration ledger written by this module (as
+//! `mileage/0001` is), not a core step of the gated plan: the tables are new and empty, so the DDL
+//! is instant and has nothing to back up or rehearse. It is applied by `obop migrate jobs`, and by
+//! `obop serve` when a jobs role is on and the database may migrate itself (SQLite by default,
+//! PostgreSQL with `--auto-migrate`); otherwise a jobs role refuses to start and says which command
+//! to run. The ledger row holds the digest of the schema SQL: a build whose SQL differs from the
+//! recorded digest refuses to start the jobs roles, so an edited step never reaches a database
+//! unannounced.
+//!
+//! **Which processes have the store.** A process with a jobs role has it. A process with only
+//! `http` has it too when the step is already recorded (a worker node made the schema), so that the
+//! Jobs page and the commands work on every web node; without the step the commands answer that the
+//! job store is not started.
+
+use crate::App;
+use obop_jobs::{
+    Handlers, JobError, JobStore, PgJobs, Runner, RunnerConfig, Shutdown, SqliteJobs,
+    effective_concurrency, schema_digest, sqlite_schema_digest,
+};
+use obop_migrate::ledger::{self, Entry};
+use obop_storage::{Backend, Ddl};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The ledger id of the step that installs the job schema.
+pub const STEP_ID: &str = "jobs/0001";
+const STEP_NAME: &str =
+    "jobs: install the job schema (queue, job, job_run, schedule, schedule_fire)";
+
+/// The roles of one `obop serve` process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Roles {
+    pub http: bool,
+    pub scheduler: bool,
+    pub workers: bool,
+}
+
+impl Roles {
+    /// What a process is when no role is named: today's server.
+    pub const DEFAULT: Roles = Roles {
+        http: true,
+        scheduler: false,
+        workers: false,
+    };
+
+    /// `http,scheduler` and the like: names separated by commas, spaces allowed.
+    pub fn parse(text: &str) -> Result<Roles, String> {
+        let mut r = Roles {
+            http: false,
+            scheduler: false,
+            workers: false,
+        };
+        let mut any = false;
+        for name in text.split(',').map(|n| n.trim().to_ascii_lowercase()) {
+            if name.is_empty() {
+                continue;
+            }
+            any = true;
+            match name.as_str() {
+                "http" => r.http = true,
+                "scheduler" | "cron" => r.scheduler = true,
+                "workers" => r.workers = true,
+                "jobs" => {
+                    r.scheduler = true;
+                    r.workers = true;
+                }
+                "all" => {
+                    r.http = true;
+                    r.scheduler = true;
+                    r.workers = true;
+                }
+                "bus" | "ext" | "hub" => {
+                    return Err(format!(
+                        "the role {name} of D37 is not built; the roles are http, scheduler (or cron), workers, jobs (scheduler and workers) and all"
+                    ));
+                }
+                other => {
+                    return Err(format!(
+                        "unknown role {other:?}: the roles are http, scheduler (or cron), workers, jobs (scheduler and workers) and all"
+                    ));
+                }
+            }
+        }
+        if any {
+            Ok(r)
+        } else {
+            Err("--roles needs at least one role: http, scheduler, workers, jobs or all".into())
+        }
+    }
+
+    /// The roles of the flag, else of `OBOP_ROLES`, else the default.
+    pub fn from_args_env(flag: Option<&str>) -> Result<Roles, String> {
+        match flag.map(String::from).or_else(|| {
+            std::env::var("OBOP_ROLES")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+        }) {
+            Some(t) => Roles::parse(&t).map_err(|e| format!("error: {e}")),
+            None => Ok(Roles::DEFAULT),
+        }
+    }
+
+    /// Whether this process runs the scheduler or the workers.
+    pub fn jobs(&self) -> bool {
+        self.scheduler || self.workers
+    }
+
+    pub fn describe(&self) -> String {
+        let mut v = Vec::new();
+        if self.http {
+            v.push("http");
+        }
+        if self.scheduler {
+            v.push("scheduler");
+        }
+        if self.workers {
+            v.push("workers");
+        }
+        v.join(",")
+    }
+}
+
+/// What the ledger says about the schema step.
+#[derive(Debug, PartialEq, Eq)]
+pub enum StepState {
+    Missing,
+    Applied,
+    /// Recorded, but the SQL of this build is not the SQL that was applied.
+    Drifted(String),
+}
+
+/// What the ledger row of this build must carry: the digest of the schema SQL of the store kind.
+fn checksum(kind: &str) -> String {
+    let digest = if kind == "postgres" {
+        schema_digest()
+    } else {
+        sqlite_schema_digest()
+    };
+    ledger::sha256_hex(format!("obop-jobs-schema/v1\nstore={kind}\ndigest={digest}\n").as_bytes())
+}
+
+pub fn step_state(db: &Arc<dyn Backend>) -> Result<StepState, String> {
+    let Some(row) = db.get(ledger::MODEL, STEP_ID)? else {
+        return Ok(StepState::Missing);
+    };
+    let Some(entry) = Entry::from_fields(STEP_ID, &row) else {
+        return Ok(StepState::Missing);
+    };
+    if entry.status != ledger::Status::Applied {
+        return Ok(StepState::Missing);
+    }
+    if entry.checksum != checksum(db.kind()) {
+        return Ok(StepState::Drifted(format!(
+            "the migration ledger says {STEP_ID} installed a job schema that is not the one this build carries (the SQL of the schema changed after the step ran): a change to the schema is a new step, so this build will not start the job roles on this database"
+        )));
+    }
+    Ok(StepState::Applied)
+}
+
+fn sqlite_path(url: &str) -> Option<&str> {
+    url.strip_prefix("sqlite://")
+        .or_else(|| url.strip_prefix("sqlite:"))
+}
+
+fn unsupported(kind: &str) -> String {
+    format!("the job store needs SQLite or PostgreSQL (this database is {kind})")
+}
+
+/// Run the step: make the schema when the ledger has no row for it, then record it. `true` when it
+/// ran now, `false` when it had run already. Idempotent and safe for several processes at once (the
+/// DDL is `IF NOT EXISTS` under the schema lock; two rows of the same id are one row).
+pub fn install(db: &Arc<dyn Backend>, url: &str, by: &str) -> Result<bool, String> {
+    match step_state(db)? {
+        StepState::Applied => return Ok(false),
+        StepState::Drifted(m) => return Err(m),
+        StepState::Missing => {}
+    }
+    let began = ledger::now_ms();
+    match db.kind() {
+        "postgres" => {
+            PgJobs::open(url, Ddl::IfMissing).map_err(|e| e.to_string())?;
+        }
+        "sqlite" => {
+            let path = sqlite_path(url).ok_or_else(|| unsupported("sqlite"))?;
+            SqliteJobs::open(path).map_err(|e| e.to_string())?;
+        }
+        k => return Err(unsupported(k)),
+    }
+    let entry = Entry {
+        id: STEP_ID.into(),
+        module: "jobs".into(),
+        kind: "rust".into(),
+        step: "0001".into(),
+        version: None,
+        name: STEP_NAME.into(),
+        class: ledger::Class::Expand,
+        ddl: ledger::Ddl::Instant,
+        checksum: checksum(db.kind()),
+        status: ledger::Status::Applied,
+        at: ledger::now_secs(),
+        duration_ms: ledger::now_ms().saturating_sub(began),
+        by: by.into(),
+        role: "application".into(),
+        app_version: obop_types::CORE_VERSION.into(),
+        backup_id: None,
+        restore_point: None,
+        note: String::new(),
+        attempts: 1,
+    };
+    db.apply(&[entry.put()])?;
+    Ok(true)
+}
+
+/// Open the job store on a database whose schema exists; nothing is created.
+pub fn open_store(url: &str, kind: &str) -> Result<Arc<dyn JobStore>, JobError> {
+    match kind {
+        "postgres" => Ok(Arc::new(PgJobs::open(url, Ddl::Never)?)),
+        "sqlite" => {
+            let path =
+                sqlite_path(url).ok_or_else(|| JobError::Unavailable(unsupported("sqlite")))?;
+            Ok(Arc::new(SqliteJobs::open_existing(
+                path,
+                obop_jobs::Options::default(),
+            )?))
+        }
+        k => Err(JobError::Unavailable(unsupported(k))),
+    }
+}
+
+/// `obop migrate jobs [--db URL]`: install the job schema.
+pub fn migrate_jobs(url: &str, db: &Arc<dyn Backend>) -> Result<String, String> {
+    let ran = install(db, url, &crate::ops::operator_name())?;
+    if ran {
+        crate::ops::record_event(db, "migration_run", &format!("ran {STEP_ID}: {STEP_NAME}"));
+        Ok(format!("ran {STEP_ID}: {STEP_NAME}"))
+    } else {
+        Ok(format!("{STEP_ID} has run already; nothing to do"))
+    }
+}
+
+/// What `serve` keeps of the job side: the runner, when this process has a jobs role.
+pub struct Host {
+    runner: Option<Runner>,
+    drain: Duration,
+}
+
+impl Host {
+    pub fn none() -> Host {
+        Host {
+            runner: None,
+            drain: Duration::ZERO,
+        }
+    }
+
+    pub fn has_runner(&self) -> bool {
+        self.runner.is_some()
+    }
+
+    /// Stop claiming and scheduling, wait for the running handlers up to the drain time, and give
+    /// back the leases that are still held.
+    pub fn shutdown(&self) -> Option<Shutdown> {
+        self.runner.as_ref().map(|r| r.shutdown(self.drain))
+    }
+}
+
+/// The handlers this build registers. Core has none: the modules that enqueue jobs bring theirs
+/// (D98 native modules) and add them here.
+fn handlers(_app: &App) -> Handlers {
+    Handlers::new()
+}
+
+/// How many connections of the record store's pool the runner leaves to requests
+/// (`OBOP_JOBS_HTTP_RESERVE`, 0 to 32, default 2).
+fn http_reserve() -> Result<usize, String> {
+    match std::env::var("OBOP_JOBS_HTTP_RESERVE") {
+        Err(_) => Ok(2),
+        Ok(v) if v.trim().is_empty() => Ok(2),
+        Ok(v) => match v.trim().parse::<usize>() {
+            Ok(n) if n <= 32 => Ok(n),
+            _ => Err("OBOP_JOBS_HTTP_RESERVE must be a whole number from 0 to 32".into()),
+        },
+    }
+}
+
+/// The runner settings of the environment, checked before the database is opened so that a typo
+/// stops the start with nothing written.
+pub fn settings(roles: &Roles) -> Result<Option<(RunnerConfig, usize)>, String> {
+    if !roles.jobs() {
+        return Ok(None);
+    }
+    let cfg = RunnerConfig::from_env(&format!("obop-{}", std::process::id()))?;
+    Ok(Some((cfg, http_reserve()?)))
+}
+
+/// Attach the job store to the app and start the runner for the roles of this process.
+pub fn start(
+    app: &App,
+    url: &str,
+    roles: &Roles,
+    settings: Option<(RunnerConfig, usize)>,
+    auto_migrate: bool,
+) -> Result<Host, String> {
+    let db = app.store.backend();
+    let kind = db.kind();
+    let state = step_state(&db)?;
+    if let StepState::Drifted(m) = &state {
+        if roles.jobs() {
+            return Err(format!("error: {m}"));
+        }
+        eprintln!("jobs: {m}");
+        return Ok(Host::none());
+    }
+    if state == StepState::Missing {
+        if !roles.jobs() {
+            // A web node on a database nobody has installed the job schema in: the commands say
+            // the store is not started.
+            return Ok(Host::none());
+        }
+        if !auto_migrate {
+            return Err(format!(
+                "error: the job schema is not installed in this database: run `obop migrate jobs` once (or start with --auto-migrate); the roles {} need it",
+                roles.describe()
+            ));
+        }
+        if install(&db, url, "server")? {
+            eprintln!("jobs: installed the job schema ({STEP_ID})");
+        }
+    }
+    let store = open_store(url, kind).map_err(|e| format!("error: {e}"))?;
+    app.jobs.attach(store.clone());
+    let Some((mut cfg, reserve)) = settings else {
+        return Ok(Host::none());
+    };
+    cfg.workers = roles.workers;
+    cfg.scheduler = roles.scheduler;
+    let pool = (kind == "postgres")
+        .then(|| obop_storage::PgPoolConfig::from_env().map(|p| p.size))
+        .transpose()?;
+    let wanted = cfg.max_concurrent;
+    cfg.max_concurrent = effective_concurrency(wanted, pool, reserve);
+    if cfg.max_concurrent < wanted {
+        eprintln!(
+            "jobs: {} handler(s) at most at once, not {wanted}: the record store's pool has {} connections and {reserve} are kept for requests (OBOP_JOBS_HTTP_RESERVE)",
+            cfg.max_concurrent,
+            pool.unwrap_or(0)
+        );
+    }
+    let handlers = handlers(app);
+    if roles.workers && handlers.is_empty() {
+        eprintln!(
+            "jobs: workers: no job handler is registered in this build, so no worker thread was started"
+        );
+    }
+    let drain = cfg.drain;
+    eprintln!(
+        "jobs: roles {}; up to {} handler(s) at once, lease {} s, drain {} s",
+        roles.describe(),
+        cfg.max_concurrent,
+        cfg.lease.as_secs(),
+        drain.as_secs()
+    );
+    Ok(Host {
+        runner: Some(Runner::start(store, handlers, cfg)),
+        drain,
+    })
+}
+
+#[cfg(test)]
+mod tests;

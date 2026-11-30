@@ -2,8 +2,9 @@
 
 use super::*;
 use obop_commands::{ADMIN_GROUP, CallError, Principal, Surface, Vault};
-use obop_jobs::{ManualClock, Options, SqliteJobs};
+use obop_jobs::{JobStore, ManualClock, NewJob, Options, Outcome, SqliteJobs};
 use serde_json::{Value as J, json};
+use std::time::Duration;
 
 const START: u64 = 1_795_000_000_000;
 
@@ -343,21 +344,403 @@ fn the_module_declares_its_surface_in_the_registry() {
     let m = module();
     assert_eq!(m.id, "jobs");
     assert_eq!(m.permission_groups(), vec![ADMIN]);
-    let def = &m.models[0];
-    let names: Vec<_> = def.all_commands().into_iter().map(|c| c.name).collect();
-    for want in [
-        "list", "get", "search", "create", "delete", "pause", "resume",
+    let model = |n: &str| m.models.iter().find(|x| x.name == n).unwrap();
+    for (name, want) in [
+        (
+            "schedule",
+            vec![
+                "list", "get", "search", "create", "delete", "pause", "resume",
+            ],
+        ),
+        ("queue", vec!["list", "get", "search", "pause", "resume"]),
+        ("job", vec!["list", "get", "search", "revive"]),
     ] {
-        assert!(names.contains(&want), "{want} is declared");
-    }
-    // Every command is on every surface (D41: all or none).
-    for c in def.all_commands() {
-        assert!(
-            c.surfaces.rest && c.surfaces.mcp && c.surfaces.cli,
-            "{}",
-            c.name
-        );
-        assert_eq!(c.permission_group, ADMIN, "{}", c.name);
+        let def = model(name);
+        let names: Vec<_> = def.all_commands().into_iter().map(|c| c.name).collect();
+        for w in want {
+            assert!(names.contains(&w), "{name}.{w} is declared");
+        }
+        // Every command is on every surface (D41: all or none) and needs the one group.
+        for c in def.all_commands() {
+            assert!(
+                c.surfaces.rest && c.surfaces.mcp && c.surfaces.cli,
+                "{name}.{}",
+                c.name
+            );
+            assert_eq!(c.permission_group, ADMIN, "{name}.{}", c.name);
+        }
     }
     let _ = json!(null);
+}
+
+fn seed(r: &Rig) -> (String, String, String) {
+    let s = &r.jobstore;
+    let waiting = s
+        .enqueue(NewJob::new("mail", "send", json!({"to": "box"})).key("w1"))
+        .unwrap()
+        .id;
+    let dead = s
+        .enqueue(NewJob::new("sync", "pull", json!({"cursor": 7})).max_attempts(1))
+        .unwrap()
+        .id;
+    let running = s
+        .enqueue(NewJob::new("sync", "push", json!({})).priority(5))
+        .unwrap()
+        .id;
+    // `push` runs (priority), `pull` dies.
+    let got = s
+        .claim(&["sync"], "worker-a", Duration::from_secs(60), 1)
+        .unwrap();
+    assert_eq!(got[0].job.id, running);
+    let got = s
+        .claim(&["sync"], "worker-b", Duration::from_secs(60), 1)
+        .unwrap();
+    s.complete(&got[0], Outcome::permanent("the provider refused for good"))
+        .unwrap();
+    (waiting, dead, running)
+}
+
+#[test]
+fn queues_are_listed_with_counts_and_a_queue_is_paused_and_resumed() {
+    let r = rig();
+    seed(&r);
+    let list = r.ok("queue.list", json!({}));
+    let by = |n: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["name"] == n)
+            .cloned()
+            .unwrap()
+    };
+    let (mail, sync) = (by("mail"), by("sync"));
+    assert_eq!(
+        (
+            mail["queued"].clone(),
+            mail["running"].clone(),
+            mail["dead"].clone(),
+            mail["paused"].clone()
+        ),
+        (json!(1), json!(0), json!(0), json!(false))
+    );
+    assert_eq!(
+        (
+            sync["queued"].clone(),
+            sync["running"].clone(),
+            sync["dead"].clone()
+        ),
+        (json!(0), json!(1), json!(1))
+    );
+    assert!(mail["oldest_queued"].is_string());
+    assert_eq!(r.ok("queue.search", json!({}))["total"], 2);
+    assert_eq!(r.ok("queue.get", json!({"id": "sync"}))["dead"], 1);
+
+    let p = r.ok(
+        "queue.pause",
+        json!({"id": "mail", "reason": "the mail server is down"}),
+    );
+    assert_eq!(
+        (p["paused"].clone(), p["paused_reason"].clone()),
+        (json!(true), json!("the mail server is down"))
+    );
+    // A paused queue is not claimed; a new job is still accepted.
+    r.jobstore
+        .enqueue(NewJob::new("mail", "send", json!({})))
+        .unwrap();
+    assert!(
+        r.jobstore
+            .claim(&["mail"], "w", Duration::from_secs(60), 5)
+            .unwrap()
+            .is_empty()
+    );
+    let back = r.ok("queue.resume", json!({"id": "mail"}));
+    assert_eq!(back["paused"], false);
+    assert_eq!(
+        r.jobstore
+            .claim(&["mail"], "w", Duration::from_secs(60), 5)
+            .unwrap()
+            .len(),
+        2
+    );
+    // A queue nobody has named has no page.
+    let e = r
+        .run(&admin(), "queue.get", json!({"id": "nope"}))
+        .unwrap_err();
+    assert!(handler_message(e).contains("no queue nope"));
+    // Pausing a queue nothing has used yet is allowed: it exists from then on.
+    r.ok("queue.pause", json!({"id": "later"}));
+    assert_eq!(r.ok("queue.get", json!({"id": "later"}))["paused"], true);
+
+    let mut got: Vec<_> = r
+        .events()
+        .into_iter()
+        .map(|(k, u, a, _)| (k, u, a))
+        .filter(|(k, ..)| k.starts_with("queue_"))
+        .collect();
+    let mut want: Vec<(String, String, String)> = vec![
+        ("queue_paused".into(), "mail".into(), "ada".into()),
+        ("queue_resumed".into(), "mail".into(), "ada".into()),
+        ("queue_paused".into(), "later".into(), "ada".into()),
+    ];
+    got.sort();
+    want.sort();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn jobs_are_listed_by_state_and_a_dead_one_is_revived_with_a_log_entry() {
+    let r = rig();
+    let (waiting, dead, running) = seed(&r);
+    let all = r.ok("job.list", json!({}));
+    assert_eq!(all.as_array().unwrap().len(), 3);
+    let found = r.ok(
+        "job.search",
+        json!({"filter": [{"field": "state", "op": "eq", "value": "dead"}]}),
+    );
+    assert_eq!(found["total"], 1);
+    assert_eq!(found["rows"][0]["id"], dead.as_str());
+    assert!(
+        found["rows"][0]["dead_reason"]
+            .as_str()
+            .unwrap()
+            .contains("provider refused")
+    );
+    let run = r.ok("job.get", json!({"id": running}));
+    assert_eq!(
+        (run["state"].clone(), run["lease_owner"].clone()),
+        (json!("running"), json!("worker-a"))
+    );
+    assert!(run["lease_until"].is_string());
+    // The payload is there for a jobs administrator, as JSON text.
+    assert_eq!(
+        r.ok("job.get", json!({"id": dead}))["payload"],
+        "{\"cursor\":7}"
+    );
+    assert_eq!(r.ok("job.get", json!({"id": waiting}))["key"], "w1");
+
+    let back = r.ok("job.revive", json!({"id": dead}));
+    assert_eq!(back["state"], "queued");
+    assert_eq!(back["failures"], 0);
+    let e = r
+        .run(&admin(), "job.revive", json!({"id": dead}))
+        .unwrap_err();
+    assert!(
+        handler_message(e).contains("only a dead job can be revived"),
+        "a job that is not dead is refused"
+    );
+    let e = r
+        .run(&admin(), "job.get", json!({"id": "nope"}))
+        .unwrap_err();
+    assert!(handler_message(e).contains("no job nope"));
+    let revived: Vec<_> = r
+        .events()
+        .into_iter()
+        .filter(|(k, ..)| k == "job_revived")
+        .collect();
+    assert_eq!(revived.len(), 1);
+    assert_eq!(
+        (revived[0].1.as_str(), revived[0].2.as_str()),
+        (dead.as_str(), "ada")
+    );
+    assert!(
+        revived[0].3.contains("provider refused"),
+        "{}",
+        revived[0].3
+    );
+}
+
+#[test]
+fn a_list_keeps_every_dead_letter_and_running_job_and_the_newest_of_the_rest() {
+    let r = rig();
+    for i in 0..3 {
+        let id = r
+            .jobstore
+            .enqueue(NewJob::new("q", "k", json!({"i": i})).max_attempts(1))
+            .unwrap()
+            .id;
+        let c = r
+            .jobstore
+            .claim(&["q"], "w", Duration::from_secs(60), 1)
+            .unwrap();
+        assert_eq!(c[0].job.id, id);
+        r.jobstore
+            .complete(&c[0], Outcome::permanent("no"))
+            .unwrap();
+    }
+    for _ in 0..250 {
+        r.jobstore
+            .enqueue(NewJob::new("q", "k", json!({})))
+            .unwrap();
+        let c = r
+            .jobstore
+            .claim(&["q"], "w", Duration::from_secs(60), 1)
+            .unwrap();
+        r.jobstore.complete(&c[0], Outcome::Done).unwrap();
+        r.clock.advance_ms(1);
+    }
+    let list = r.ok("job.list", json!({"limit": 1000}));
+    let rows = list.as_array().unwrap();
+    let state = |s: &str| rows.iter().filter(|j| j["state"] == s).count();
+    assert_eq!(
+        (state("dead"), state("done")),
+        (3, 200),
+        "all the dead, the newest 200 done"
+    );
+}
+
+#[test]
+fn without_a_job_store_the_queue_and_job_reads_are_empty_and_the_writes_say_so() {
+    let store = Store::new();
+    let d = Arc::new(Dispatcher::new());
+    let jobs = Jobs::new();
+    register(&d, &store, &jobs);
+    let mut vault = Vault::new();
+    let mut call = |id: &str, input: J| d.call(Surface::Rest, &admin(), &mut vault, id, &v(input));
+    for m in ["queue", "job"] {
+        assert_eq!(
+            call(&format!("{m}.list"), json!({}))
+                .unwrap()
+                .value
+                .to_json(),
+            json!([])
+        );
+        assert_eq!(
+            call(&format!("{m}.search"), json!({}))
+                .unwrap()
+                .value
+                .to_json()["total"],
+            0
+        );
+    }
+    for (id, input) in [
+        ("queue.pause", json!({"id": "q"})),
+        ("queue.resume", json!({"id": "q"})),
+        ("job.revive", json!({"id": "j"})),
+    ] {
+        let err = call(id, input).unwrap_err();
+        assert!(
+            handler_message(err).contains("job store is not started"),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn queues_and_jobs_are_not_made_changed_or_removed_by_hand() {
+    let r = rig();
+    let (_, dead, _) = seed(&r);
+    for (id, input) in [
+        ("queue.create", json!({"name": "x"})),
+        ("queue.update", json!({"id": "mail", "name": "y"})),
+        ("queue.delete", json!({"id": "mail"})),
+        ("queue.bulk_create", json!({"rows": [{"name": "x"}]})),
+        ("job.create", json!({"queue": "q", "kind": "k"})),
+        ("job.update", json!({"id": dead.clone(), "state": "done"})),
+        ("job.delete", json!({"id": dead.clone()})),
+        (
+            "job.bulk_create",
+            json!({"rows": [{"queue": "q", "kind": "k"}]}),
+        ),
+    ] {
+        let e = r.run(&admin(), id, input).unwrap_err();
+        let m = handler_message(e);
+        assert!(m.contains("not made") || m.contains("by hand"), "{id}: {m}");
+    }
+    assert_eq!(
+        r.jobstore.get(&dead).unwrap().unwrap().state,
+        obop_jobs::State::Dead
+    );
+    // Nothing went into the record store either.
+    assert!(r.store.backend().list("job").unwrap_or_default().is_empty());
+    assert!(
+        r.store
+            .backend()
+            .list("queue")
+            .unwrap_or_default()
+            .is_empty()
+    );
+}
+
+#[test]
+fn queue_and_job_commands_need_jobs_admin_and_an_agent_may_only_pause() {
+    let r = rig();
+    let (_, dead, _) = seed(&r);
+    let nobody = Principal::user("bo", &["base.user"]);
+    for (id, input) in [
+        ("queue.list", json!({})),
+        ("queue.get", json!({"id": "mail"})),
+        ("queue.pause", json!({"id": "mail"})),
+        ("queue.resume", json!({"id": "mail"})),
+        ("job.list", json!({})),
+        ("job.get", json!({"id": dead.clone()})),
+        ("job.revive", json!({"id": dead.clone()})),
+    ] {
+        assert!(
+            matches!(r.run(&nobody, id, input), Err(CallError::Forbidden(_))),
+            "{id} should be forbidden"
+        );
+    }
+    let agent = Principal::agent("ada/agent", &[ADMIN], &[ADMIN]);
+    // Stopping is the safe direction.
+    let p = r.run(
+        &agent,
+        "queue.pause",
+        json!({"id": "mail", "reason": "agent saw errors"}),
+    );
+    assert_eq!(p.unwrap()["paused"], true);
+    // Starting again, and running a dead job again, are proposals.
+    for (id, input) in [
+        ("queue.resume", json!({"id": "mail"})),
+        ("job.revive", json!({"id": dead.clone()})),
+    ] {
+        assert!(
+            matches!(
+                r.run(&agent, id, input),
+                Err(CallError::ApprovalRequired { .. })
+            ),
+            "{id} waits for a person"
+        );
+    }
+    assert!(
+        r.jobstore
+            .stats()
+            .unwrap()
+            .iter()
+            .find(|q| q.queue == "mail")
+            .unwrap()
+            .paused
+    );
+    assert_eq!(
+        r.jobstore.get(&dead).unwrap().unwrap().state,
+        obop_jobs::State::Dead
+    );
+}
+
+#[test]
+fn the_schedule_model_does_not_write_a_record_when_updated_by_hand() {
+    // `update` and `bulk_create` of `schedule` are generated commands; without a handler they
+    // would write a record into the record store under a model that is computed.
+    let r = rig();
+    r.ok(
+        "schedule.create",
+        json!({"name": "a", "queue": "q", "kind": "k", "timetable": "@daily"}),
+    );
+    let _ = r.run(
+        &admin(),
+        "schedule.update",
+        json!({"id": "a", "queue": "other"}),
+    );
+    let _ = r.run(
+        &admin(),
+        "schedule.bulk_create",
+        json!({"rows": [{"name": "b", "queue": "q", "kind": "k", "timetable": "@daily"}]}),
+    );
+    assert!(
+        r.store
+            .backend()
+            .list("schedule")
+            .unwrap_or_default()
+            .is_empty()
+    );
+    assert_eq!(r.jobstore.schedule("a").unwrap().unwrap().queue, "q");
 }

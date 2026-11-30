@@ -45,7 +45,7 @@ pub fn take_migrate_flags(args: Vec<String>) -> Vec<String> {
 }
 
 /// Whether pending migration steps run by themselves when a command opens the database.
-fn auto_migrate(kind: &str) -> bool {
+pub(crate) fn auto_migrate(kind: &str) -> bool {
     match AUTO_FLAG.load(Ordering::Relaxed) {
         1 => return true,
         2 => return false,

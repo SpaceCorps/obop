@@ -28,6 +28,7 @@
 mod clock;
 mod pg;
 mod plan;
+mod runner;
 mod schedule;
 mod sqlite;
 mod timetable;
@@ -45,11 +46,15 @@ mod sqlite_tests;
 pub use clock::{Clock, Jitter, ManualClock, Options, SystemClock};
 pub use pg::{Grants, PgJobs, schema_digest, schema_sql};
 pub use plan::backoff_delay_ms;
+pub use runner::{
+    Config as RunnerConfig, HandlerFn, Handlers, JobCtx, Runner, Shutdown, effective_concurrency,
+    parse_queue_limits,
+};
 pub use schedule::{
     DEFAULT_GRACE_MS, Fire, FireOutcome, MAX_FIRE_BATCH, MAX_GRACE_MS, Missed, NEVER_MS,
     NewSchedule, Schedule, slot_key,
 };
-pub use sqlite::SqliteJobs;
+pub use sqlite::{SqliteJobs, sqlite_schema_digest, sqlite_schema_sql};
 pub use timetable::{MAX_EVERY_MS, MIN_EVERY_MS, Timetable, Zone};
 pub use types::{
     Backoff, Claim, Enqueued, Job, JobError, MAX_BLOCK_MS, MAX_CLAIM, MAX_LEASE_MS,
@@ -89,6 +94,15 @@ pub trait JobStore: Send + Sync {
 
     /// Dead letters, newest first.
     fn dead(&self, queue: Option<&str>, limit: usize) -> Result<Vec<Job>, JobError>;
+
+    /// Jobs of one state and one queue (either may be left out), the most recently changed first.
+    /// `limit` is 1 to 1,000. It is what the Jobs page and the `job` commands read.
+    fn jobs(
+        &self,
+        state: Option<State>,
+        queue: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Job>, JobError>;
 
     /// Put a dead job back in its queue, now, with a fresh failure budget. Refused for a job that
     /// is not dead.
