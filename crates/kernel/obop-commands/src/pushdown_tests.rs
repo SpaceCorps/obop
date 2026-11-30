@@ -515,6 +515,7 @@ fn typed_module(p: &str) -> Module {
     use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
     let mut m = module(p);
     for def in m.models.iter_mut() {
+        let model = def.name;
         let fields: Vec<TypedField> = def
             .fields
             .iter()
@@ -539,7 +540,17 @@ fn typed_module(p: &str) -> Module {
                     },
                     _ => PgType::Text,
                 };
-                TypedField::new(f.name, ty)
+                let mut tf = TypedField::new(f.name, ty);
+                // Two text fields of the item declare their own collation, which is neither the
+                // instance's nor each other's (D104 Decision 5 (c)).
+                if model.ends_with("_item") {
+                    match f.name {
+                        "title" => tf.collation = Some("C".into()),
+                        "body" => tf.collation = Some("und-x-icu".into()),
+                        _ => {}
+                    }
+                }
+                tf
             })
             .collect();
         let spec = TypedSpec::new(def.name, IdType::Uuid, IdDefault::None, fields, vec![])
@@ -1016,6 +1027,110 @@ fn typed_pushdown_differential() {
     );
     assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
     assert!(t.rows > 0 && t.push > t.queries / 2, "{t:?}");
+}
+
+/// D104 Decision 5 (c): under the database's text rules a typed text field follows the collation
+/// its column declares, and every other field the instance's. The title of an item is `"C"` and
+/// its body `und-x-icu`, so the instance's collation is a third thing for both. A pushed query
+/// (the collation in SQL) and the oracle in memory (which asks the database in that collation)
+/// give the same answer, and an order by the title is byte order, not the instance's.
+#[test]
+fn typed_fields_follow_their_declared_collation() {
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0106);
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the typed collation test is skipped");
+        return;
+    };
+    let store = Store::open(db.url()).unwrap();
+    let rig = new_rig_with(store, Some(db), seed, (60, 420, 50), true);
+    let colls = database_collations(&rig);
+    for need in ["C", "und-x-icu", "default"] {
+        assert!(
+            colls.iter().any(|c| c.as_str() == need),
+            "{need}: {colls:?}"
+        );
+    }
+    // The catalogue holds the collation of the column.
+    let mut c =
+        postgres::Client::connect(rig._db.as_ref().unwrap().url(), postgres::NoTls).unwrap();
+    let have: String = c
+        .query_one(
+            "SELECT k.collname::text FROM pg_attribute a JOIN pg_collation k ON k.oid = a.attcollation \
+             WHERE a.attrelid = to_regclass($1::text) AND a.attname = 'title'",
+            &[&format!("\"{}_item\"", rig.p)],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(have, "C");
+    // An order by title under an instance collation that is not byte order: the see-all
+    // principal reads the items in the byte order of their titles, the same on both paths.
+    let see_all = &principals()[1].1;
+    let mut input = BTreeMap::new();
+    input.insert(
+        "order".into(),
+        Value::List(vec![obj(vec![("field", t("title")), ("dir", t("asc"))])]),
+    );
+    input.insert("limit".into(), Value::Int(400));
+    let q = Q {
+        model: "item",
+        cmd: "search",
+        input,
+        supported: true,
+    };
+    rig.d
+        .query_pushdown()
+        .set_text_rules(TextRules::Database(CollName::new("und-x-icu").unwrap()));
+    let (want, _) = call_db(&rig, see_all, &q, true);
+    let (got, strategy) = call_db(&rig, see_all, &q, false);
+    assert_eq!(strategy, Some(Strategy::Push));
+    assert_eq!(
+        want, got,
+        "the oracle and the pushed query order the titles alike"
+    );
+    let titles: Vec<String> = match &got {
+        Ok(Value::Map(m)) => match m.get("rows") {
+            Some(Value::List(l)) => l
+                .iter()
+                .filter_map(|r| match r {
+                    Value::Map(r) => match r.get("title") {
+                        Some(Value::Text(s)) => Some(s.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect(),
+            _ => vec![],
+        },
+        other => panic!("{other:?}"),
+    };
+    assert!(titles.len() > 50, "{}", titles.len());
+    assert!(
+        titles
+            .windows(2)
+            .all(|w| w[0].as_bytes() <= w[1].as_bytes()),
+        "the titles are in byte order (their column's collation \"C\")"
+    );
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+    // The generated queries, under three instance collations, on both paths.
+    let per = env_num("OBOP_PUSHDOWN_DB_PER_PRINCIPAL", 120) as usize;
+    let mut failures = Vec::new();
+    for coll in ["default", "und-x-icu", "C"] {
+        let coll = CollName::new(coll).unwrap();
+        let t = database_differential(&rig, &coll, seed, per);
+        eprintln!(
+            "typed_fields_follow_their_declared_collation: instance collation {coll}, seed {seed}, {} queries: push {}, finish {}, oracle {}; {} errors, {} rows compared; {} differences",
+            t.queries,
+            t.push,
+            t.finish,
+            t.oracle,
+            t.errors,
+            t.rows,
+            t.failures.len()
+        );
+        assert!(t.rows > 0 && t.push > t.queries / 2, "{coll}: {t:?}");
+        failures.extend(t.failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 /// D104: memory and SQLite keep a typed model as documents under the same contract: the same

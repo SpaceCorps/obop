@@ -819,3 +819,49 @@ fn a_model_with_document_rows_is_not_converted_here() {
     // The records are where they were.
     assert!(b.get("t_old", "a").unwrap().is_some());
 }
+
+#[test]
+fn a_declared_collation_must_exist_and_be_deterministic() {
+    let Some((db, b)) = store() else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    let one = |model: &str, coll: &str| {
+        let mut name = field("name", PgType::Text);
+        name.collation = Some(coll.into());
+        TypedSpec::new(model, IdType::Text, IdDefault::None, vec![name], vec![]).unwrap()
+    };
+    // One that is not in the database is refused, naming model and field, and makes no table.
+    let e = b
+        .layout_set(&one("t_coll_a", "no_such_collation"), "test")
+        .unwrap_err();
+    assert!(
+        e.contains("t_coll_a.name") && e.contains("does not exist"),
+        "{e}"
+    );
+    let mut c = client(&db);
+    let made: bool = c
+        .query_one("SELECT to_regclass('t_coll_a') IS NOT NULL", &[])
+        .unwrap()
+        .get(0);
+    assert!(!made, "a refused declaration leaves no table");
+    // A nondeterministic one calls different strings equal: refused.
+    c.batch_execute(
+        "CREATE COLLATION t_ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false)",
+    )
+    .unwrap();
+    let e = b.layout_set(&one("t_coll_b", "t_ci"), "test").unwrap_err();
+    assert!(e.contains("not deterministic"), "{e}");
+    // A deterministic collation is made, and text orders in it.
+    b.layout_set(&one("t_coll_c", "C"), "test").unwrap();
+    for (i, w) in ["b", "B", "a", "A"].iter().enumerate() {
+        insert(&*b, "t_coll_c", &format!("k{i}"), json!({"name": w})).unwrap();
+    }
+    let order: Vec<String> = c
+        .query("SELECT name FROM t_coll_c ORDER BY name", &[])
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(order, ["A", "B", "a", "b"]);
+}

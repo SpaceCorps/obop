@@ -26,10 +26,12 @@ use obop_registry::{FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
 use obop_storage::TextAsk;
 use obop_storage::keyexpr::Slot;
+use obop_storage::spec::CollName;
 use obop_values::datetime::{bucket_label, days_from_civil, parse_date, weekday};
 use obop_values::{Bucket, Decimal, Instant, Zone, Zones};
 use serde_json::Value as J;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 /// What a scan calls for each record: `false` stops it.
 pub(crate) type Visit<'a> = dyn FnMut(&str, &Fields) -> obop_storage::Result<bool> + 'a;
@@ -108,6 +110,9 @@ pub(crate) struct QueryParts<'a> {
     pub(crate) limit: Option<usize>,
     pub(crate) offset: usize,
     pub(crate) lang: Option<&'a icu_locale::Locale>,
+    /// The collation a typed model declares for a text field (D104 Decision 5 (c)); under the
+    /// database's text rules it replaces the instance's collation for that field.
+    pub(crate) colls: &'a BTreeMap<String, CollName>,
 }
 
 #[derive(Debug, Default)]
@@ -118,6 +123,8 @@ pub struct Query {
     offset: usize,
     /// Collation language of text sorts and group order (`lang`), root order when absent.
     lang: Option<icu_locale::Locale>,
+    /// Field name to the collation its typed column declares.
+    colls: BTreeMap<String, CollName>,
     pub(crate) aggregate: Option<Aggregate>,
 }
 
@@ -353,6 +360,13 @@ impl Query {
             kind_of(def, name).ok_or_else(|| unknown(def, name))
         };
         let mut q = Query::default();
+        if let Some(t) = &def.ext.typed {
+            for f in &t.0.fields {
+                if let Some(c) = f.collation.as_deref().and_then(|c| CollName::new(c).ok()) {
+                    q.colls.insert(f.name.clone(), c);
+                }
+            }
+        }
         match m.get("filter") {
             None | Some(Value::Null) => {}
             Some(Value::List(items)) => {
@@ -443,7 +457,19 @@ impl Query {
             limit: self.limit,
             offset: self.offset,
             lang: self.lang.as_ref(),
+            colls: &self.colls,
         }
+    }
+
+    /// The collations that typed fields declare, by field name.
+    pub(crate) fn colls(&self) -> &BTreeMap<String, CollName> {
+        &self.colls
+    }
+
+    /// The collation the database's text rules use for `field`: the one its typed column
+    /// declares, else `default` (the instance's).
+    pub(crate) fn coll_of<'a>(&'a self, field: &str, default: &'a CollName) -> &'a CollName {
+        self.colls.get(field).unwrap_or(default)
     }
 
     /// `list` and the public routes do not aggregate.
@@ -527,7 +553,7 @@ impl Query {
             // Text sorts with the collation of `lang` (see `collate`); ties end at the record id,
             // so the order does not depend on how the backend returned the records.
             let text = TextOrder::new(self.lang.as_ref());
-            self.sort(&mut rows, &|x, y| text.compare(x, y), false);
+            self.sort(&mut rows, &|_, x, y| text.compare(x, y), false);
         }
         self.page(rows)
     }
@@ -549,7 +575,7 @@ impl Query {
             .filter(|(id, f)| self.matches_with(id, f, Some(&text), &|i| db.skips(i)))
             .collect();
         if !self.order.is_empty() {
-            self.sort(&mut rows, &|x, y| text.compare(x, y), true);
+            self.sort(&mut rows, &|f, x, y| text.compare(f, x, y), true);
         }
         Ok(self.page(rows))
     }
@@ -570,7 +596,7 @@ impl Query {
     fn sort(
         &self,
         rows: &mut [(String, Fields)],
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         pg_nulls: bool,
     ) {
         rows.sort_by(|(ia, a), (ib, b)| {
@@ -608,9 +634,14 @@ impl Query {
         db: &DbRules<'_>,
         order: bool,
     ) -> Result<DbText, String> {
-        let mut rank: std::collections::BTreeSet<String> = Default::default();
-        let mut contains: Vec<(String, Vec<String>)> = Vec::new();
-        let mut conds = Vec::new();
+        // One question set per collation: the instance's, and each one a typed field declares.
+        #[derive(Default)]
+        struct Group {
+            rank: std::collections::BTreeSet<String>,
+            contains: Vec<(String, Vec<String>)>,
+            conds: Vec<usize>,
+        }
+        let mut groups: BTreeMap<CollName, Group> = BTreeMap::new();
         let value = |c: &Cond, id: &str, f: &Fields| match sort_key(&c.field, &c.kind, id, f) {
             Some(Key::Str(s)) => Some(s),
             _ => None,
@@ -619,19 +650,23 @@ impl Query {
             if db.skips(i) || !text_ruled(&c.field, &c.kind) || c.bucket.is_some() {
                 continue;
             }
+            let g = groups
+                .entry(self.coll_of(&c.field, &db.coll).clone())
+                .or_default();
             match &c.op {
                 Op::Gt(Key::Str(b))
                 | Op::Gte(Key::Str(b))
                 | Op::Lt(Key::Str(b))
                 | Op::Lte(Key::Str(b)) => {
-                    rank.insert(b.clone());
-                    rank.extend(rows.iter().filter_map(|(id, f)| value(c, id, f)));
+                    g.rank.insert(b.clone());
+                    g.rank
+                        .extend(rows.iter().filter_map(|(id, f)| value(c, id, f)));
                 }
                 Op::Contains { raw, .. } => {
                     let hay: std::collections::BTreeSet<String> =
                         rows.iter().filter_map(|(id, f)| value(c, id, f)).collect();
-                    contains.push((raw.clone(), hay.into_iter().collect()));
-                    conds.push(i);
+                    g.contains.push((raw.clone(), hay.into_iter().collect()));
+                    g.conds.push(i);
                 }
                 _ => {}
             }
@@ -639,22 +674,30 @@ impl Query {
         if order {
             for s in &self.order {
                 if text_ruled(&s.field, &s.kind) {
-                    rank.extend(rows.iter().filter_map(|(id, f)| {
-                        match sort_key(&s.field, &s.kind, id, f) {
-                            Some(Key::Str(v)) => Some(v),
-                            _ => None,
-                        }
-                    }));
+                    groups
+                        .entry(self.coll_of(&s.field, &db.coll).clone())
+                        .or_default()
+                        .rank
+                        .extend(rows.iter().filter_map(|(id, f)| {
+                            match sort_key(&s.field, &s.kind, id, f) {
+                                Some(Key::Str(v)) => Some(v),
+                                _ => None,
+                            }
+                        }));
                 }
             }
         }
-        let ask = TextAsk {
-            coll: None,
-            rank: rank.into_iter().collect(),
-            contains,
-        };
-        let answer = db.ask(ask.clone())?;
-        DbText::new(ask, &conds, answer)
+        let mut text = DbText::new(db.coll.clone(), self.colls.clone());
+        for (coll, g) in groups {
+            let ask = TextAsk {
+                coll: None,
+                rank: g.rank.into_iter().collect(),
+                contains: g.contains,
+            };
+            let answer = db.ask_in(&coll, ask.clone())?;
+            text.add(&coll, ask, &g.conds, answer)?;
+        }
+        Ok(text)
     }
 
     /// Does the evaluation of `rows` under the database's text rules need answers for its
@@ -698,7 +741,7 @@ impl Query {
             };
             let ruled = db.filter(|_| c.bucket.is_none() && text_ruled(&c.field, &c.kind));
             let cmp = |k: &Key, x: &Key| match (ruled, k, x) {
-                (Some(t), Key::Str(a), Key::Str(b)) => t.compare(a, b),
+                (Some(t), Key::Str(a), Key::Str(b)) => t.compare(&c.field, a, b),
                 _ => k.cmp(x),
             };
             match (&c.op, key) {
@@ -736,14 +779,14 @@ fn sort_key(field: &str, kind: &FieldKind, id: &str, f: &Fields) -> Option<Key> 
 
 /// Text and long text sort by collation; ids, refs and everything else by their typed key.
 fn cmp_sort(
-    text: &dyn Fn(&str, &str) -> Ordering,
+    text: &dyn Fn(&str, &str, &str) -> Ordering,
     kind: &FieldKind,
     field: &str,
     a: &Key,
     b: &Key,
 ) -> Ordering {
     match (a, b) {
-        (Key::Str(x), Key::Str(y)) if text_ruled(field, kind) => text(x, y),
+        (Key::Str(x), Key::Str(y)) if text_ruled(field, kind) => text(field, x, y),
         _ => a.cmp(b),
     }
 }

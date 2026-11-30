@@ -469,29 +469,37 @@ impl Aggregate {
                 let order = TextOrder::new(q.lang());
                 let ruled = |k: &FieldKind| matches!(k, FieldKind::Text);
                 entries.sort_by(|(a, _), (b, _)| {
-                    self.cmp_keys(&|x, y| order.compare(x, y), &ruled, a, b)
+                    self.cmp_keys(&|_, x, y| order.compare(x, y), &ruled, a, b)
                 });
             }
             Some(rules) => {
                 // The text groups in the order of the database's collation.
                 let ruled = |k: &FieldKind| matches!(k, FieldKind::Text | FieldKind::LongText);
-                let mut strings = std::collections::BTreeSet::new();
+                // One set of strings per collation: the instance's, and each one a typed field
+                // declares.
+                let mut strings: BTreeMap<_, std::collections::BTreeSet<String>> = BTreeMap::new();
                 for (key, _) in &entries {
                     for (g, part) in self.group_by.iter().zip(key) {
                         if let (true, Some(Key::Str(s))) = (ruled(&g.kind), part) {
-                            strings.insert(s.clone());
+                            strings
+                                .entry(q.coll_of(&g.field, &rules.coll).clone())
+                                .or_default()
+                                .insert(s.clone());
                         }
                     }
                 }
-                let ask = TextAsk {
-                    coll: None,
-                    rank: strings.into_iter().collect(),
-                    contains: Vec::new(),
-                };
-                let answer = rules.ask(ask.clone())?;
-                let text = DbText::new(ask, &[], answer)?;
+                let mut text = DbText::new(rules.coll.clone(), q.colls().clone());
+                for (coll, set) in strings {
+                    let ask = TextAsk {
+                        coll: None,
+                        rank: set.into_iter().collect(),
+                        contains: Vec::new(),
+                    };
+                    let answer = rules.ask_in(&coll, ask.clone())?;
+                    text.add(&coll, ask, &[], answer)?;
+                }
                 entries.sort_by(|(a, _), (b, _)| {
-                    self.cmp_keys(&|x, y| text.compare(x, y), &ruled, a, b)
+                    self.cmp_keys(&|f, x, y| text.compare(f, x, y), &ruled, a, b)
                 });
             }
         }
@@ -531,7 +539,7 @@ impl Aggregate {
 
     fn cmp_keys(
         &self,
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         ruled: &dyn Fn(&FieldKind) -> bool,
         a: &GKey,
         b: &GKey,
@@ -541,7 +549,7 @@ impl Aggregate {
                 (None, None) => Ordering::Equal,
                 (None, Some(_)) => Ordering::Greater,
                 (Some(_), None) => Ordering::Less,
-                (Some(Key::Str(x)), Some(Key::Str(y))) if ruled(&g.kind) => text(x, y),
+                (Some(Key::Str(x)), Some(Key::Str(y))) if ruled(&g.kind) => text(&g.field, x, y),
                 (Some(x), Some(y)) => x.cmp(y),
             };
             if o != Ordering::Equal {

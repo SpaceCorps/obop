@@ -694,6 +694,34 @@ pub(crate) fn ensure_table(
             spec.model
         ));
     }
+    // A declared collation must exist and be deterministic: a query on the field compares and
+    // orders in it (D104 Decision 5 (c)), and equality in the database must stay byte equality,
+    // as it is in memory.
+    for f in &spec.fields {
+        let Some(coll) = &f.collation else { continue };
+        let found = c
+            .query_opt(
+                "SELECT collisdeterministic FROM pg_collation WHERE oid = to_regcollation($1::text)",
+                &[&format!("\"{coll}\"")],
+            )
+            .map_err(e)?;
+        match found.map(|r| r.get::<_, bool>(0)) {
+            None => {
+                return Err(format!(
+                    "{}.{}: the collation {coll:?} does not exist in this database",
+                    spec.model, f.name
+                ));
+            }
+            Some(false) => {
+                return Err(format!(
+                    "{}.{}: the collation {coll:?} is not deterministic (it calls different \
+                     strings equal), and a typed field compares text as bytes",
+                    spec.model, f.name
+                ));
+            }
+            Some(true) => {}
+        }
+    }
     for en in &spec.enums {
         let have = c
             .query_opt(

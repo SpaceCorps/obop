@@ -295,6 +295,16 @@ fn order_key(
     }))
 }
 
+/// The collation of the database's text rules for `field`: the one a typed column declares
+/// (D104 Decision 5 (c)), else the instance's. Under obop's own rules (`None`) nothing changes.
+fn field_coll<'a>(
+    coll: Option<&'a CollName>,
+    parts: &'a QueryParts<'_>,
+    field: &str,
+) -> Option<&'a CollName> {
+    coll.map(|d| parts.colls.get(field).unwrap_or(d))
+}
+
 /// Lower the conditions and the order of `parts`. `computed` says which fields are computed;
 /// `coll` is the collation of the database's text rules (`None`: obop's own rules).
 pub(crate) fn lower(
@@ -307,7 +317,7 @@ pub(crate) fn lower(
     let mut exact = true;
     let mut pushed = Vec::with_capacity(parts.conds.len());
     for c in parts.conds {
-        match cond(c, caps, computed, coll) {
+        match cond(c, caps, computed, field_coll(coll, parts, &c.field)) {
             Some(p) => {
                 preds.push(p);
                 pushed.push(true);
@@ -321,7 +331,13 @@ pub(crate) fn lower(
     let mut keys = Vec::new();
     let mut order_ok = true;
     for s in parts.order {
-        match order_key(s, parts.lang, caps, computed, coll) {
+        match order_key(
+            s,
+            parts.lang,
+            caps,
+            computed,
+            field_coll(coll, parts, &s.field),
+        ) {
             Some(Some(k)) => keys.push(k),
             Some(None) => {}
             None => {

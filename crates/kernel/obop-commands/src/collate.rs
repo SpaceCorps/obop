@@ -28,7 +28,7 @@ use icu_locale::Locale;
 use obop_storage::spec::CollName;
 use obop_storage::{Backend, TextAnswer, TextAsk};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// An evaluation in memory that follows the database's text rules: the store that answers the
 /// text questions, the collation, and the conditions the database has already checked (they are
@@ -41,12 +41,19 @@ pub(crate) struct DbRules<'a> {
 }
 
 impl DbRules<'_> {
-    /// The database's answers to `ask` (nothing is asked when it is empty).
-    pub(crate) fn ask(&self, mut ask: TextAsk) -> Result<TextAnswer, String> {
+    /// The database's answers to `ask` in the instance's collation (nothing is asked when it is
+    /// empty).
+    pub(crate) fn ask(&self, ask: TextAsk) -> Result<TextAnswer, String> {
+        self.ask_in(&self.coll, ask)
+    }
+
+    /// The database's answers to `ask` in `coll`: the instance's, or the one a typed text field
+    /// declares (D104 Decision 5 (c)).
+    pub(crate) fn ask_in(&self, coll: &CollName, mut ask: TextAsk) -> Result<TextAnswer, String> {
         if ask.rank.is_empty() && ask.contains.is_empty() {
             return Ok(TextAnswer::default());
         }
-        ask.coll = Some(self.coll.clone());
+        ask.coll = Some(coll.clone());
         self.backend
             .text_answers(&ask)?
             .ok_or_else(|| "the store does not answer the questions of its text rules".to_string())
@@ -57,23 +64,45 @@ impl DbRules<'_> {
     }
 }
 
-/// What the database answered for the text of one evaluation: the rank of each string in the
-/// order of its collation, and per condition the strings that contain its needle.
-#[derive(Debug, Default)]
+/// What the database answered for the text of one evaluation: per collation the rank of each
+/// string in its order, and per condition the strings that contain its needle. A field orders
+/// and compares in the collation its typed column declares, else in the instance's.
+#[derive(Debug)]
 pub(crate) struct DbText {
-    rank: HashMap<String, u64>,
+    default: CollName,
+    colls: BTreeMap<String, CollName>,
+    rank: HashMap<CollName, HashMap<String, u64>>,
     contains: HashMap<usize, HashSet<String>>,
 }
 
 impl DbText {
-    /// From the questions (`conds` names the condition of each `contains` question) and the
-    /// answers.
-    pub(crate) fn new(ask: TextAsk, conds: &[usize], answer: TextAnswer) -> Result<DbText, String> {
+    /// An evaluation with no answers yet: `default` is the instance's collation and `colls` the
+    /// collation of each field that declares one.
+    pub(crate) fn new(default: CollName, colls: BTreeMap<String, CollName>) -> DbText {
+        DbText {
+            default,
+            colls,
+            rank: HashMap::new(),
+            contains: HashMap::new(),
+        }
+    }
+
+    /// Add the answers to the questions `ask` put in `coll` (`conds` names the condition of each
+    /// `contains` question).
+    pub(crate) fn add(
+        &mut self,
+        coll: &CollName,
+        ask: TextAsk,
+        conds: &[usize],
+        answer: TextAnswer,
+    ) -> Result<(), String> {
         if answer.rank.len() != ask.rank.len() || answer.contains.len() != ask.contains.len() {
             return Err("the database answered another number of text questions".into());
         }
-        let rank = ask.rank.into_iter().zip(answer.rank).collect();
-        let mut contains = HashMap::new();
+        self.rank
+            .entry(coll.clone())
+            .or_default()
+            .extend(ask.rank.into_iter().zip(answer.rank));
         for ((i, (_, hay)), hits) in conds.iter().zip(ask.contains).zip(answer.contains) {
             if hits.len() != hay.len() {
                 return Err("the database answered another number of text questions".into());
@@ -83,15 +112,17 @@ impl DbText {
                 .zip(hits)
                 .filter_map(|(s, hit)| hit.then_some(s))
                 .collect();
-            contains.insert(*i, set);
+            self.contains.insert(*i, set);
         }
-        Ok(DbText { rank, contains })
+        Ok(())
     }
 
-    /// The order of two texts in the collation. Every string of the evaluation was ranked; a
-    /// string that was not (a bug) sorts by its bytes after the ranked ones.
-    pub(crate) fn compare(&self, a: &str, b: &str) -> Ordering {
-        match (self.rank.get(a), self.rank.get(b)) {
+    /// The order of two texts of `field` in its collation. Every string of the evaluation was
+    /// ranked; a string that was not (a bug) sorts by its bytes after the ranked ones.
+    pub(crate) fn compare(&self, field: &str, a: &str, b: &str) -> Ordering {
+        let coll = self.colls.get(field).unwrap_or(&self.default);
+        let ranks = self.rank.get(coll);
+        match (ranks.and_then(|r| r.get(a)), ranks.and_then(|r| r.get(b))) {
             (Some(x), Some(y)) => x.cmp(y),
             (Some(_), None) => Ordering::Less,
             (None, Some(_)) => Ordering::Greater,
