@@ -157,15 +157,21 @@ const UNINSTALL_TIMEOUT = 60_000;
 async function install(api: Api, request: APIRequestContext, id: string) {
   const had = await installed(api);
   if (had.includes(id)) return;
-  const r = await request.post("/api/marketplace_listing/install", {
-    data: { id },
-    headers: { authorization: `Bearer ${await api.token("root")}` },
-    timeout: 120_000,
-  });
-  expect(r.status(), `install ${id}`).toBe(200);
-  // The package first, then the ones it needs: a package cannot go before those that need it.
-  const brought = (await installed(api)).filter((x) => x !== id && !had.includes(x));
-  added.unshift(id, ...brought);
+  try {
+    const r = await request.post("/api/marketplace_listing/install", {
+      data: { id },
+      headers: { authorization: `Bearer ${await api.token("root")}` },
+      timeout: 120_000,
+    });
+    expect(r.status(), `install ${id}`).toBe(200);
+  } finally {
+    // Noted whether the call answered 200, answered another status or timed out after a partial
+    // install: the cleanup then removes whatever of it is there, and only that.
+    const now = await installed(api);
+    // The package first, then the ones it needs: a package cannot go before those that need it.
+    const brought = now.filter((x) => x !== id && !had.includes(x));
+    added.unshift(...(now.includes(id) ? [id] : []), ...brought);
+  }
 }
 
 test.afterEach(async ({ api }) => {
