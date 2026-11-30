@@ -135,7 +135,7 @@ export function JobsApp({ app }: { app: App }) {
                   <EmptyState
                     title={t("No queues yet")}
                     hint={t(
-                      "A queue appears here as soon as a job names it. If the job store is not started on this instance (run obop migrate jobs, then start the server with a jobs role), nothing is listed.",
+                      "A queue appears here as soon as a job names it. If the job store is not started on this instance (an administrator sets up the job schema once and starts the server with a jobs role), nothing is listed.",
                     )}
                   />
                 ) : (
