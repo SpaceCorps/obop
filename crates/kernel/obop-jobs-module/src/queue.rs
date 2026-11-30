@@ -23,7 +23,7 @@ pub(crate) fn model() -> ModelDef {
         write_group: ADMIN,
         access: None,
         fields: vec![
-            t("name", "The name of the queue").required().readonly(),
+            t("name", "The name of the queue").readonly(),
             t("paused", "A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish")
                 .kind(FieldKind::Bool)
                 .readonly(),

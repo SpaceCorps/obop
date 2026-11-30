@@ -140,8 +140,8 @@ label = "Fortsetzen"
 description = "Eine angehaltene Warteschlange wieder abholen lassen"
 
 [labels.de.model.job]
-name = "Job"
-plural = "Jobs"
+name = "Auftrag"
+plural = "Aufträge"
 description = "Eine Einheit Hintergrundarbeit: eine Warteschlange, eine Art, eine Nutzlast und ein Zustand. Von Code und von Zeitplänen angelegt, nie von Hand. Die ID eines Datensatzes ist die Job-ID"
 
 [labels.de.model.job.field.queue]
@@ -183,7 +183,7 @@ label = "Höchstzahl der Versuche"
 description = "Wie viele fehlgeschlagene Versuche in einem Dead Letter enden"
 
 [labels.de.model.job.field.fence]
-label = "Fence"
+label = "Sperrzähler"
 description = "Zählt die Abholungen des Jobs; die Schreibvorgänge eines Halters nennen den Fence, den er bekam"
 
 [labels.de.model.job.field.lease_owner]

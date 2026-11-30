@@ -744,3 +744,12 @@ fn the_schedule_model_does_not_write_a_record_when_updated_by_hand() {
     );
     assert_eq!(r.jobstore.schedule("a").unwrap().unwrap().queue, "q");
 }
+
+#[test]
+fn the_module_passes_the_install_gate() {
+    let problems: Vec<String> = obop_registry::check_module(&module())
+        .into_iter()
+        .map(|v| format!("{}: {}", v.path, v.problem))
+        .collect();
+    assert!(problems.is_empty(), "{problems:#?}");
+}
