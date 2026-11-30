@@ -227,6 +227,12 @@ fn current_schema(c: &mut Client) -> Result<String> {
     })
 }
 
+/// [`current_schema`], for the parts made outside [`parts`] (the collations of the query
+/// pushdown, D76).
+pub(crate) fn current_schema_of(c: &mut Client) -> Result<String> {
+    current_schema(c)
+}
+
 fn ddl_error(part: &str, err: &postgres::Error) -> String {
     let text = describe(err);
     if err.code() == Some(&SqlState::INSUFFICIENT_PRIVILEGE) {

@@ -246,6 +246,7 @@ impl Dispatcher {
             zones: self.zones.clone(),
             clock_replaced: self.clock_replaced.clone(),
             currency: self.currency.clone(),
+            pushdown: self.pushdown.clone(),
         }
     }
 
