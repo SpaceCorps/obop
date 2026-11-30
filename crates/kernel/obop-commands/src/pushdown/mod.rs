@@ -128,6 +128,10 @@ impl TextRules {
         match v.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(TextRules::Database(CollName::database_default())),
             Some(v) if v.eq_ignore_ascii_case("obop") => Ok(TextRules::Obop),
+            // The words `default` and `obop` are settings, not collation names: any case.
+            Some(v) if v.eq_ignore_ascii_case("default") => {
+                Ok(TextRules::Database(CollName::database_default()))
+            }
             Some(v) => CollName::new(v).map(TextRules::Database).map_err(|e| {
                 format!("OBOP_QUERY_COLLATION: {v:?} is not default, obop or a collation name: {e}")
             }),
@@ -1005,6 +1009,8 @@ mod tests {
         assert_eq!(TextRules::parse(None), db("default"));
         assert_eq!(TextRules::parse(Some(" ")), db("default"));
         assert_eq!(TextRules::parse(Some("default")), db("default"));
+        assert_eq!(TextRules::parse(Some("DEFAULT")), db("default"));
+        assert_eq!(TextRules::parse(Some(" Default ")), db("default"));
         assert_eq!(TextRules::parse(Some("en_US.utf8")), db("en_US.utf8"));
         assert_eq!(TextRules::parse(Some(" und-x-icu ")), db("und-x-icu"));
         assert_eq!(TextRules::parse(Some("OBOP")), Ok(TextRules::Obop));

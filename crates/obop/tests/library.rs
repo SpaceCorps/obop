@@ -1,7 +1,8 @@
-//! D98, C1: the `obop` crate is a library and the binary is one call into it. An integration test
+//! D98: the `obop` crate is a library and the binary is one call into it. An integration test
 //! is a separate crate that links the library the way any other crate would, which is what these
 //! tests rely on; the command line itself is held by the other files of this directory, which
-//! start the binary and check what it prints and returns.
+//! start the binary and check what it prints and returns. `native_build.rs` holds the tests of
+//! the native module API (C2).
 
 use std::path::Path;
 
@@ -20,12 +21,16 @@ fn code(src: &str) -> Vec<String> {
 
 /// The binary target holds nothing but the call: no module, no function besides `main`, no
 /// logic. Everything the command line does is in the library, so that another crate can build the
-/// same server.
+/// same server. The call is the stock build: no customer module is compiled into the stock binary.
 #[test]
 fn the_binary_is_one_call_into_the_library() {
     assert_eq!(
         code(&source("main.rs")),
-        ["fn main() -> std::process::ExitCode {", "obop::run()", "}"]
+        [
+            "fn main() -> std::process::ExitCode {",
+            "obop::run(obop::Build::stock())",
+            "}"
+        ]
     );
 }
 
@@ -34,7 +39,7 @@ fn the_binary_is_one_call_into_the_library() {
 /// declares is in `all_groups`, sorted and without duplicates.
 #[test]
 fn another_crate_can_link_the_library_and_build_the_stock_app() {
-    let _entry: fn() -> std::process::ExitCode = obop::run;
+    let _entry: fn(obop::Build) -> std::process::ExitCode = obop::run;
     let app = obop::app::App::new();
     let ids: Vec<&str> = app.modules.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(
@@ -64,13 +69,15 @@ fn another_crate_can_link_the_library_and_build_the_stock_app() {
     }
 }
 
-/// The library's public surface is the entry point and the composition root and nothing else:
-/// every other module stays private until C2 decides, for a customer's crates, what else is an
-/// API (D98 Decision 3). A crate-root item is public only by a line that starts in column 0, so
-/// that is what is read; in `app.rs` the only item public outside the crate is `App` (the fixed
-/// development principals `DevAuth` and `dev_principal` are `pub(crate)`).
+/// The library's public surface is the entry point, the build, the build's error and the
+/// composition root, and nothing else: every other module stays private until a customer's crate
+/// needs it (D98 Decision 3). A crate-root item is public only by a line that starts in column 0,
+/// so that is what is read; in `app.rs` the only item public outside the crate is `App` (the fixed
+/// development principals `DevAuth` and `dev_principal` are `pub(crate)`), and in `build.rs` they
+/// are `Build` and `BuildError`. The native module API (the trait, `Ctx`, `NATIVE_API_VERSION`)
+/// is the crate `obop-native`, whose own surface test holds it.
 #[test]
-fn the_library_exports_only_run_and_app() {
+fn the_library_exports_only_run_build_and_app() {
     let lib = source("lib.rs");
     let exported: Vec<&str> = lib
         .lines()
@@ -78,18 +85,32 @@ fn the_library_exports_only_run_and_app() {
             l.starts_with("pub ") || (l.starts_with("pub(") && !l.starts_with("pub(crate)"))
         })
         .collect();
-    assert_eq!(exported, ["pub mod app;", "pub fn run() -> ExitCode {"]);
-    // No re-export hides another item behind a private module, and no macro leaves the crate.
-    assert!(
-        !lib.lines().any(|l| l.starts_with("pub use ")),
-        "a re-export"
+    assert_eq!(
+        exported,
+        [
+            "pub mod app;",
+            "pub use build::{Build, BuildError};",
+            "pub fn run(build: Build) -> ExitCode {"
+        ]
+    );
+    // No other re-export hides an item behind a private module, and no macro leaves the crate.
+    assert_eq!(
+        lib.lines().filter(|l| l.starts_with("pub use ")).count(),
+        1,
+        "a re-export besides Build and BuildError"
     );
     assert!(!lib.contains("#[macro_export]"), "an exported macro");
-    let app = source("app.rs");
-    let exported: Vec<&str> = app
-        .lines()
-        .take_while(|l| !l.starts_with("#[cfg(test)]"))
-        .filter(|l| l.starts_with("pub "))
-        .collect();
-    assert_eq!(exported, ["pub struct App {"]);
+    let public_items = |file: &str| -> Vec<String> {
+        source(file)
+            .lines()
+            .take_while(|l| !l.starts_with("#[cfg(test)]"))
+            .filter(|l| l.starts_with("pub "))
+            .map(String::from)
+            .collect()
+    };
+    assert_eq!(public_items("app.rs"), ["pub struct App {"]);
+    assert_eq!(
+        public_items("build.rs"),
+        ["pub struct Build {", "pub struct BuildError(String);"]
+    );
 }
