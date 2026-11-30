@@ -113,8 +113,6 @@ pub(crate) struct QueryParts<'a> {
     /// The collation a typed model declares for a text field (D104 Decision 5 (c)); under the
     /// database's text rules it replaces the instance's collation for that field.
     pub(crate) colls: &'a BTreeMap<String, CollName>,
-    /// The model's key is an integer: `id` compares and orders as a number (D104 Decision 5 (d)).
-    pub(crate) id_int: bool,
 }
 
 #[derive(Debug, Default)]
@@ -363,8 +361,10 @@ impl Query {
             }
             kind_of(def, name).ok_or_else(|| unknown(def, name))
         };
-        let mut q = Query::default();
-        q.id_int = int_key_model(def);
+        let mut q = Query {
+            id_int: int_key_model(def),
+            ..Query::default()
+        };
         if let Some(t) = &def.ext.typed {
             for f in &t.0.fields {
                 if let Some(c) = f.collation.as_deref().and_then(|c| CollName::new(c).ok()) {
@@ -463,7 +463,6 @@ impl Query {
             offset: self.offset,
             lang: self.lang.as_ref(),
             colls: &self.colls,
-            id_int: self.id_int,
         }
     }
 

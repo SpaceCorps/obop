@@ -41,12 +41,6 @@ pub(crate) struct DbRules<'a> {
 }
 
 impl DbRules<'_> {
-    /// The database's answers to `ask` in the instance's collation (nothing is asked when it is
-    /// empty).
-    pub(crate) fn ask(&self, ask: TextAsk) -> Result<TextAnswer, String> {
-        self.ask_in(&self.coll, ask)
-    }
-
     /// The database's answers to `ask` in `coll`: the instance's, or the one a typed text field
     /// declares (D104 Decision 5 (c)).
     pub(crate) fn ask_in(&self, coll: &CollName, mut ask: TextAsk) -> Result<TextAnswer, String> {
