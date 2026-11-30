@@ -36,6 +36,18 @@ jobs:
       - run: cargo test --locked
       - name: Install gate over every linked module
         run: cargo run --locked -q -- modules check
+      # D98 C4: a customer's workspace outside this one, built against the library the way a
+      # customer builds (its own lock file, its own binary), with the test kit. It shares this job's
+      # target folder, so the obop crates are not compiled twice.
+      - name: Native-build fixture (a customer build in miniature)
+        working-directory: examples/native-build
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo run --locked -q -p example-obop -- modules check
       - name: "Restore drill (B4, D73): back up a PostgreSQL database sealed and plain, restore each into a scratch one, check the copy, serve it"
         env:
           DRILL_ADMIN_URL: postgres://postgres:obop-test@127.0.0.1:5432/postgres
