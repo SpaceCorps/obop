@@ -168,11 +168,11 @@ pub(crate) fn ddl(spec: &TypedSpec, record_seq: &str) -> Vec<String> {
     let t = q(&spec.model);
     let id = match spec.id_default {
         IdDefault::None => format!("\"id\" {} NOT NULL", id_sql_type(spec)),
-        IdDefault::Uuid => format!("\"id\" uuid NOT NULL DEFAULT gen_random_uuid()"),
+        IdDefault::Uuid => "\"id\" uuid NOT NULL DEFAULT gen_random_uuid()".to_string(),
         IdDefault::Sequence => format!(
             "\"id\" {} NOT NULL DEFAULT nextval('{}'::regclass)",
             id_sql_type(spec),
-            key_sequence(spec).replace('"', "\"")
+            key_sequence(spec)
         ),
         IdDefault::Identity => format!("\"id\" {} GENERATED ALWAYS AS IDENTITY", id_sql_type(spec)),
         IdDefault::IdentityByDefault => {

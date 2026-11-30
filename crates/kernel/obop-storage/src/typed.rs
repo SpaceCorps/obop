@@ -52,7 +52,7 @@ impl PgType {
         if let Some(rest) = t.strip_prefix("numeric(").and_then(|r| r.strip_suffix(')')) {
             let (p, sc) = rest.split_once(',')?;
             let (precision, scale): (u8, u8) = (p.trim().parse().ok()?, sc.trim().parse().ok()?);
-            return (precision >= 1 && precision <= 38 && scale <= precision)
+            return ((1..=38).contains(&precision) && scale <= precision)
                 .then_some(PgType::NumericPs { precision, scale });
         }
         Some(match t {
@@ -1025,7 +1025,7 @@ impl Parser<'_> {
                 if w == "extract" {
                     let field = self.word()?.to_ascii_lowercase();
                     let field = EXTRACT_FIELDS.iter().find(|f| **f == field)?;
-                    if self.word()?.to_ascii_lowercase() != "from" {
+                    if !self.word()?.eq_ignore_ascii_case("from") {
                         return None;
                     }
                     let e = self.concat()?;

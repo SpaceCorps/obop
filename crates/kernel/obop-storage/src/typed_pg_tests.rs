@@ -776,7 +776,7 @@ fn a_uuid_key_and_the_ids_of_every_type() {
         .unwrap()
         .get(0);
     assert_eq!(docs, 0);
-    assert_eq!(b.total().unwrap() >= 5, true);
+    assert!(b.total().unwrap() >= 5);
     // The catalogue lists the model once, and a second start of the same declaration is a no-op,
     // while a model with another declaration is refused as drift.
     b.layout_set(&plain, "test").unwrap();
