@@ -1403,7 +1403,7 @@ async fn the_wildcard_origin_is_only_on_open_routes() {
                     }
                     CorsMode::Instance => {
                         assert_ne!(acao, "*", "{label}");
-                        if acao != "" {
+                        if !acao.is_empty() {
                             assert_eq!(Some(acao.as_str()), origin, "{label}");
                             assert_eq!(acao, APP, "{label}: only the listed origin");
                         }
@@ -1429,13 +1429,16 @@ async fn the_wildcard_origin_is_only_on_open_routes() {
     assert_eq!(RouteTree::new("m", "p").cors, CorsMode::None);
 }
 
+/// A method, a path and the request headers of one case.
+type Case = (&'static str, &'static str, Vec<(&'static str, String)>);
+
 #[tokio::test]
 async fn the_instance_cors_layer_is_unchanged_outside_the_trees() {
     let with = build(vec![parties(), browser()], &[APP]).unwrap();
     let without = build_plain(&[APP]);
     let t_with = token(&with.r, "root").await;
     let t_without = token(&without.r, "root").await;
-    let cases: Vec<(&str, &str, Vec<(&str, String)>)> = vec![
+    let cases: Vec<Case> = vec![
         ("GET", "/api/commands", vec![("origin", APP.into())]),
         ("GET", "/api/commands", vec![("origin", EVIL.into())]),
         ("POST", "/api/party/search", vec![("origin", APP.into())]),
