@@ -97,9 +97,9 @@ impl Arm {
     /// The condition that selects this arm's rows (to be ANDed with the call's filter).
     pub fn pred(&self, order: &[OrderKey], bound: &Bound) -> Result<Pred> {
         let mut parts = Vec::new();
-        for i in 0..self.prefix {
-            let col = col_of(&order[i])?;
-            parts.push(match &bound.keys[i] {
+        for (key, value) in order.iter().zip(&bound.keys).take(self.prefix) {
+            let col = col_of(key)?;
+            parts.push(match value {
                 Some(v) => Pred::Cmp {
                     col,
                     op: CmpOp::Eq,

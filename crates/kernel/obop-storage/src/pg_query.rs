@@ -232,10 +232,7 @@ fn total_of(
             Some(got) if got <= *n => Some((Some(got), false)),
             // More than the bound matched: the count stopped at `bound + 1`, the planner says
             // how many there are, and the answer is never below what was counted.
-            Some(got) => match estimate_of(tx, est, strict)? {
-                None => None,
-                Some(e) => Some((Some(e.max(got)), true)),
-            },
+            Some(got) => estimate_of(tx, est, strict)?.map(|e| (Some(e.max(got)), true)),
         },
         (_, Some(_), _) if derived.is_some() => Some((derived, false)),
         (_, Some(c), _) => count(tx, c)?.map(|n| (Some(n), false)),
