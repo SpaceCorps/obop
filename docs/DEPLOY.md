@@ -194,8 +194,12 @@ Behind a pooler in **transaction mode** the server connection behind a client co
 | `OBOP_QUERY_CANDIDATE_CAP` | 20000 | The most records a query that is finished in memory (a computed field, a bucket, a text order in a language without a collation) may read; more is an error that asks for a narrower filter. `0` is no cap. |
 | `OBOP_QUERY_SHADOW_PERCENT` | 100 | The share of calls compared in shadow mode. |
 | `OBOP_QUERY_STRICT` | not set | `1` makes a data exception of the database, or a row rule that disagrees with the gate, an error instead of a fallback (the tests set it). |
+| `OBOP_QUERY_PAGING` | `off` | `on` applies the limits of D78 (the owner has not ruled on them yet, Q54, Q129): `offset` above 10,000 is `offset_too_large`; a call without `limit` on a model of more than `OBOP_QUERY_CANDIDATE_CAP` records is `limit_required`; a call with `limit` or `offset` is ordered by its `order` and then the id; on PostgreSQL an exact total is exact up to 50,000 and then the planner's estimate (`total_is_estimate`). `off` keeps every one of these as it was. The cursor (`after`, `next`), `total` and `updated_since` of `search` work under both settings; under both, a `search` that has a `limit` and an order reads one row more than the limit and its answer gains the key `next` (`null` on the last page). |
+| `OBOP_SYNC_OVERLAP_MS` | 65000 | How far before the first page of an `updated_since` read `next_since` is set, so that a write that was stamped and committed late is not missed (the lock wait plus 5 s). |
 
 The counters are under "Health and metrics": `obop_query_strategy_total`, `obop_query_fallback_total` and `obop_query_shadow_total`.
+
+Cursors (D78) are sealed with the instance key (`OBOP_SECRET_KEY`), so every process of an instance reads the cursors of the others and a rotated key (`OBOP_SECRET_KEY_PREVIOUS`) still opens them; a process that has no key seals with a key of its own and its cursors die with it. A cursor lives 24 hours. To read every row of a model, `POST /api/{model}/search` with `Accept: application/x-ndjson` (or `obop call MODEL search --all`) streams the rows page by page; see docs/MODULES.md section 4.1.
 
 ## Change history and system fields on PostgreSQL (D75)
 

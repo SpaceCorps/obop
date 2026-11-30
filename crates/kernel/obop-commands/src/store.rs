@@ -408,7 +408,7 @@ impl Dispatcher {
                     &module.id,
                     &format!("{}.{c}", def.name),
                     false,
-                    guards::query_guard(def, &eng),
+                    guards::query_guard(def, &eng, c == "list"),
                 );
             }
         }

@@ -36,6 +36,7 @@ mod sign;
 mod sign_page;
 pub mod sign_text;
 pub(crate) mod sso;
+mod stream;
 pub mod website;
 
 #[cfg(test)]
@@ -54,6 +55,8 @@ mod platform_health_tests;
 mod serve_tests;
 #[cfg(test)]
 mod src_scan;
+#[cfg(test)]
+mod stream_tests;
 
 pub struct HttpState {
     dispatcher: Arc<Dispatcher>,
@@ -759,6 +762,9 @@ async fn call(
     body: Option<Json<J>>,
 ) -> Response {
     let lang = request_language(&uri, &h);
+    if command == "search" && stream::wanted(&h) {
+        return stream::search(s, h, lang, model, body).await;
+    }
     blocking(move || call_blocking(s, h, lang, model, command, body)).await
 }
 
