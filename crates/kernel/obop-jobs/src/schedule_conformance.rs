@@ -390,7 +390,7 @@ pub(crate) fn create_and_declare(r: &Rig) {
     assert!(matches!(s.fire_due(1_001), Err(JobError::Invalid(_))));
 }
 
-/// Three scheduler processes (three stores on one database, each on its own thread) step a
+/// Three schedulers (three stores on one database, each on its own thread) step a
 /// per-minute schedule through 24 injected hours, a round per minute: it fires exactly 1,440
 /// times, once per slot, and every fire made one job.
 pub(crate) fn three_schedulers_over_24_hours(r: &Rig) {
@@ -480,6 +480,42 @@ pub(crate) fn racing_schedulers_make_one_job_per_slot(r: &Rig) {
     assert_eq!(queued(&*r.store(), "q"), 5);
 }
 
+/// Start-up code on every process declares the same new schedules at once: none of them may fail,
+/// and a plain `create_schedule` race has one winner and losers told that the name exists.
+pub(crate) fn racing_declares_and_creates(r: &Rig) {
+    set(r, "2026-11-28T09:00:00Z");
+    let racers = 4;
+    for round in 0..8 {
+        let declared = format!("d{round}");
+        let created = format!("c{round}");
+        let gate = Arc::new(Barrier::new(racers));
+        let mut handles = Vec::new();
+        for _ in 0..racers {
+            let (s, gate) = (r.store(), gate.clone());
+            let (declared, created) = (declared.clone(), created.clone());
+            handles.push(std::thread::spawn(move || {
+                gate.wait();
+                let d = s.declare_schedule(NewSchedule::new(&declared, "q", "k", "0 * * * *"));
+                gate.wait();
+                let c = s.create_schedule(NewSchedule::new(&created, "q", "k", "0 * * * *"));
+                (d, c)
+            }));
+        }
+        let mut won = 0;
+        for h in handles {
+            let (d, c) = h.join().unwrap();
+            assert!(d.is_ok(), "a declare of a new id failed: {d:?}");
+            match c {
+                Ok(_) => won += 1,
+                Err(JobError::Invalid(m)) => assert!(m.contains("exists"), "{m}"),
+                Err(e) => panic!("a losing create must say the name exists, got {e:?}"),
+            }
+        }
+        assert_eq!(won, 1, "one create of {created} wins");
+    }
+    assert_eq!(r.store().schedules().unwrap().len(), 16);
+}
+
 macro_rules! schedule_tests {
     ($rig:expr) => {
         #[test]
@@ -521,6 +557,11 @@ macro_rules! schedule_tests {
         fn racing_schedulers_make_one_job_per_slot() {
             let Some(r) = $rig else { return };
             crate::schedule_conformance::racing_schedulers_make_one_job_per_slot(&r);
+        }
+        #[test]
+        fn racing_declares_and_creates_of_a_new_schedule_do_not_fail() {
+            let Some(r) = $rig else { return };
+            crate::schedule_conformance::racing_declares_and_creates(&r);
         }
         #[test]
         fn three_schedulers_fire_a_per_minute_schedule_1440_times_in_24_hours() {

@@ -349,6 +349,14 @@ impl PgJobs {
         let sql =
             format!("SELECT {SCHEDULE_COLS} FROM obop_jobs.schedule WHERE id = $1 FOR UPDATE");
         self.tx(|tx| {
+            // `FOR UPDATE` locks nothing while the row is absent, so two processes declaring a
+            // new id would both try the INSERT and one would fail on the key. Serialise them on
+            // the id for the length of this transaction.
+            tx.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                &[&format!("obop_jobs.schedule:{}", schedule.id)],
+            )
+            .map_err(unavailable)?;
             let rows = tx.query(&sql, &[&schedule.id]).map_err(unavailable)?;
             match rows.first() {
                 None => {

@@ -308,7 +308,11 @@ fn field(
         let mut v = lo;
         while v <= hi {
             mask |= 1u64 << v;
-            v += step;
+            // A step past the end of the field (`1/9223372036854775807`) selects the start only.
+            match v.checked_add(step) {
+                Some(n) => v = n,
+                None => break,
+            }
         }
     }
     if mask == 0 && !last {
@@ -845,6 +849,27 @@ mod tests {
             next("0 0 1 mar *", "UTC", "2026-11-28T00:00:00Z"),
             "2027-03-01T00:00:00Z"
         );
+    }
+
+    #[test]
+    fn a_huge_step_selects_the_start_and_does_not_overflow() {
+        for t in [
+            "* * * 1/9223372036854775807 *",
+            "5/9223372036854775807 * * * *",
+            "* * 1/9223372036854775807 * *",
+            "*/9223372036854775807 * * * *",
+        ] {
+            assert!(Timetable::parse(t).is_ok(), "{t:?}");
+        }
+        assert_eq!(
+            next(
+                "5/9223372036854775807 * * * *",
+                "UTC",
+                "2026-11-28T10:07:00Z"
+            ),
+            "2026-11-28T11:05:00Z"
+        );
+        assert!(Timetable::parse("* * * * 1/99999999999999999999").is_err());
     }
 
     #[test]

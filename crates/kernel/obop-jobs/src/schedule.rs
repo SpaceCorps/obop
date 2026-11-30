@@ -20,7 +20,9 @@ pub enum Missed {
     /// an older one is recorded as skipped. The default: a schedule that fires late with nobody
     /// to ask is rarely what a person wants.
     Skip,
-    /// Run once for the latest due slot, however late it is, and drop the earlier ones.
+    /// Run once for the latest due slot, however late it is, and drop the earlier ones. The one
+    /// exception: when more than 10,000 slots were due and none fell in the last day, the latest
+    /// slot is not known and nothing runs (the fire log says so).
     CatchUp,
 }
 
