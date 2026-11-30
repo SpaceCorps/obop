@@ -11,9 +11,10 @@
 //! and `register`) and `Store`. Everything else in obop's crates is internal and may change
 //! without a bump, even where Rust lets a customer crate name it.
 //!
-//! Only this crate's own three exports are pinned by a test (`tests/surface.rs`). For the types of
-//! the other two crates the bump is a matter of review until a test compiles a customer crate
-//! against them (the fixture of C4); a change to them that breaks such a crate bumps the number.
+//! Only this crate's own three exports are pinned by a test (`tests/surface.rs`). The types of the
+//! other two crates are pinned by compilation: the fixture `examples/native-build` is a customer
+//! crate that CI builds against them, so a change that breaks it is a change to the native API and
+//! bumps the number. `docs/CUSTOMER-BUILDS.md` is the guide for the author of such a crate.
 //!
 //! A native module is trusted code. It runs in the same process as the rest of obop, with the
 //! same access to every record and every sealed secret of its own instance, and it is not
