@@ -285,7 +285,10 @@ fn find_by_reads_the_records_with_the_slug_and_no_others() {
         );
     }
     let shadow_after = pushdown::metrics();
-    assert_eq!(shadow_after.shadow_different, shadow_before.shadow_different);
+    assert_eq!(
+        shadow_after.shadow_different,
+        shadow_before.shadow_different
+    );
     assert_eq!(shadow_after.shadow_failed, shadow_before.shadow_failed);
     assert!(shadow_after.shadow_same > shadow_before.shadow_same);
     // The first published one of several, a draft before it, and what is gone.
@@ -382,7 +385,10 @@ fn a_receipt_reads_the_order_and_its_lines_and_no_others() {
         }
     }
     let shadow_after = pushdown::metrics();
-    assert_eq!(shadow_after.shadow_different, shadow_before.shadow_different);
+    assert_eq!(
+        shadow_after.shadow_different,
+        shadow_before.shadow_different
+    );
     assert_eq!(shadow_after.shadow_failed, shadow_before.shadow_failed);
     assert!(shadow_after.shadow_same > shadow_before.shadow_same);
     let (found, _) = r.counted(Mode::On, || r.api.receipt(&order, &right[1]).unwrap());
@@ -645,7 +651,10 @@ fn a_backlog_of_expired_answers_is_one_whole_model_read_off_and_paged_on() {
     // Off: the whole-model read of before, once, however long the backlog is.
     r.insert_raw(table, docs("a"));
     let off = run_sweep(&r, Mode::Off);
-    assert_eq!(off.lists, 1, "one read of the model, not one per page: {off:?}");
+    assert_eq!(
+        off.lists, 1,
+        "one read of the model, not one per page: {off:?}"
+    );
     check("a");
     // On: every expired answer goes, in pages, and no pass reads the model.
     r.insert_raw(table, docs("b"));
