@@ -89,7 +89,7 @@ A model needs a description and two groups: people holding `read_group` can read
 
 Each model automatically gets seven commands, with the same names on REST, MCP and the CLI: `<model>.get`, `.list`, `.search`, `.create`, `.bulk_create`, `.update` and `.delete`. Records get an `id` assigned by the server. `list` and `search` take the optional `filter`, `order`, `limit` and `offset` of section 4.1; `delete` removes a record that no other record refers to and, being destructive, is only *proposed* by an agent. A field that is the target of an action is governed (section 6.1): `create` and `update` cannot set it freely.
 
-`bulk_create` (D70) makes up to 1,000 records in one call, from `rows` (a list of objects) or `csv` (the text of a CSV file whose header names the fields). Each row gets exactly the checks of `create` (kinds, field limits (D90: a row over a limit is named by its number and the limit, without the `limit_violated` code; a call in the default `all_or_nothing` mode answers a 400 that names the first five rows and creates nothing, while `partial` mode and `dry_run` answer a success whose `errors` list names every refused row), required fields, references the caller may see, governed fields starting at their first option, unique values also among the rows of the call, sequences, `own` defaulting to the caller, the row-level rule that a creator may not make what they could not then see; computed and numbered fields cannot be set), the write group of the model is the permission, and an agent needs approval exactly where `create` would. The call is all or nothing unless `mode` is `partial`; `dry_run` checks without writing; `idempotency_key` makes a retried call return the first answer. A CSV file is UTF-8 (a byte order mark is dropped), separated by commas or semicolons, at most 1 MiB; references are the **id** of the record they point to (there is no way to point at a record of the same file, and no remapping of ids); `number` and `money` cells are whole numbers (money in minor units such as cents: a decimal point is an error); a `decimal` cell is written with a point and no thousands separator (`12.50`) and, when it has more fractional digits than the field's `scale`, is rounded with the field's `round` mode, or is an error where the field has none; yes/no fields take `true`, `false`, `yes`, `no`, `1` or `0`; dates are `YYYY-MM-DD`; a `datetime` cell is an RFC 3339 instant with an offset or `Z` (`2026-03-29T03:30:00+02:00`); an empty cell leaves the field out, while a cell of only spaces is an error for a `decimal` or `datetime`; **image and file fields cannot be imported** (upload and attach them one record at a time). A module needs to do nothing to get it, and a model that its caller cannot `create` does not offer it.
+`bulk_create` (D70) makes up to 1,000 records in one call, from `rows` (a list of objects) or `csv` (the text of a CSV file whose header names the fields). Each row gets exactly the checks of `create` (kinds, field limits (D90: a row over a limit is named by its number and the limit, without the `limit_violated` code; a call in the default `all_or_nothing` mode answers a 400 that names the first five rows and creates nothing, while `partial` mode and `dry_run` answer a success whose `errors` list names every refused row), required fields, references the caller may see, governed fields starting at their first option, unique values also among the rows of the call, sequences, `own` defaulting to the caller, the row-level rule that a creator may not make what they could not then see; computed and numbered fields cannot be set), the write group of the model is the permission, and an agent needs approval exactly where `create` would. The call is all or nothing unless `mode` is `partial`; `dry_run` checks without writing; `idempotency_key` makes a retried call return the first answer. A CSV file is UTF-8 (a byte order mark is dropped), separated by commas or semicolons, at most 1 MiB; references are the **id** of the record they point to (the back office's Import dialog also takes the record's name and sends its id, D70 amendment, PROPOSED; there is no way to point at a record of the same file, and no remapping of ids); `number` and `money` cells are whole numbers (money in minor units such as cents: a decimal point is an error); a `decimal` cell is written with a point and no thousands separator (`12.50`) and, when it has more fractional digits than the field's `scale`, is rounded with the field's `round` mode, or is an error where the field has none; yes/no fields take `true`, `false`, `yes`, `no`, `1` or `0`; dates are `YYYY-MM-DD`; a `datetime` cell is an RFC 3339 instant with an offset or `Z` (`2026-03-29T03:30:00+02:00`); an empty cell leaves the field out, while a cell of only spaces is an error for a `decimal` or `datetime`; **image and file fields cannot be imported** (upload and attach them one record at a time). A module needs to do nothing to get it, and a model that its caller cannot `create` does not offer it.
 
 ### 2.3 The main model: kinds, refs, a field-level group, personal data
 
@@ -851,6 +851,49 @@ A guard of `mutable_fields` alone (no `immutable_when`, `lock_date`, `children_o
 **In Rust** (built-in modules): `ModelDef::with_guard(Guard::frozen_in("state", &["posted"]).exit("cancelled", "cancel", &[]).mutable(&["note"]).lock_by_closed("date", "accounting_period").message("..."))`, `Guard::child_of("order_id")`, `Guard::append_only()`, `.no_delete_in(..)`, `.lock_by_setting(..)`.
 
 Not built yet (D77): the database trigger that holds the same rule for writes outside the command layer, the guard rows and the role split. A handler that writes the store directly is not held to the guard.
+
+### 3.12 Indexes: `index = true` and `[[model.index]]` (D78)
+
+RATIFIED (D78, OR-45; the declared and automatic indexes; built in this release as described here). Every key is optional. A package that uses one writes `requires_core = "^0.2.3"` (the patch number the integration commit gives this wave, see "Compatibility policy" and the open item there; an older core refuses the keys because of `deny_unknown_fields`).
+
+```toml
+[[model.field]]
+name = "customer_id"
+kind = "ref"
+to = "party"
+index = true            # one ascending btree on this field (the id is appended)
+# ...
+
+[[model.index]]
+fields = ["state", "-due_date"]     # one to four stored fields; a leading - is descending
+where = [{ field = "state", op = "ne", value = "cancelled" }]   # optional, at most three conditions
+
+[[model.index]]
+fields = ["title"]
+kind = "trigram"                    # for `contains`: exactly one text or long text field, alone
+
+[[model.index]]
+fields = ["code", "company_id"]
+unique = true                       # sugar for D57: `code` unique_with `company_id`
+```
+
+| Key | Rules (the gate refuses with `<module>.<model>` and the problem) |
+|---|---|
+| `index = true` on a field | A stored field of any kind except `longtext` (a btree on long text is refused), `image`, `file` and computed. One ascending btree `(model, expression, id)`. |
+| `fields` | 1 to 4 stored fields of the model, no repeat; a leading `-` is descending; the id, bytewise ascending, is always appended. |
+| `kind` | `btree` (the default) or `trigram` (exactly one `text` or `longtext` field, no direction, no `where`; needs the extension `pg_trgm` and an ICU build, otherwise the index is reported as unsupported and nothing fails). A members index is made only for `access.shared_with`. |
+| `unique` | `btree` only, no `where`, no direction. Desugared when the manifest is read into D57's `unique` of the first field with the others as `unique_with`, so one uniqueness path remains. A field that is unique already refuses it. |
+| `where` | At most 3 conditions, all of them must hold. `{ field, op = "eq" or "ne", value }`, `{ field, op = "in", values = [...] }` (1 to 10), `{ field, op = "is_null" }` (`value = false` for "is not null"). The field is stored, not a decimal, not long text. A value has the field's kind (a select value is one of its options; a number or money a whole number; a bool) and a text must match `^[A-Za-z0-9 _.@:+-]{0,64}$`: that grammar is the injection defence, DDL is built only from validated names and these literals. |
+
+Caps: 12 declared indexes per model, 60 per package, and 24 per model counting the automatic ones. A declared index that equals an automatic one is not counted and not built twice. The messages begin with the package and the model (`package fleet declares 13 indexes on model fleet_trip; at most 12`).
+
+**Automatic indexes** (the platform makes them without being asked, and counts them in the 24 and not in the 12 or the 60): a btree `(model, expression, id)` for every stored `ref` field (`access.via` included), for `access.own` and for every field an action moves (a governed state field); a members GIN index for `access.shared_with`; a btree for a stored boolean `access.public_field` (a computed one has none); `created_at` of a tracked model; and one system index `(model, id)` on the whole table. `updated_at` is indexed only when a package declares it, because every write changes it.
+
+**A value of an indexed text field** is at most 1,000 bytes. `create` and `update` (and every writer that checks values) refuse a longer one (`<model>.<field> is indexed and holds at most 1000 bytes`), because a btree row above 2,704 bytes makes the database refuse the INSERT; the same limit protects the D57 unique indexes. The text values that one index row holds together (the columns of one index, or a D57 unique field with its `unique_with` fields) are at most 2,000 bytes in all (`<model>.<fields> are indexed together and hold at most 2000 bytes in all`), because the 2,704 bytes are the limit of the whole row. A stored value is not checked again until it is changed. A field that only a members or trigram index reads has no such limit.
+
+**Names and builds.** An index is named `obop_ix_<model, first 20 characters>_<16 hex of the SHA-256 of its definition>`, so any change of expression, direction, condition or of the expression version is a new name and the old index shows as an `orphan` (reported, dropped only by `obop storage index prune --yes`). A package install returns at once; queries stay correct, without the index, until it is valid. Indexes are built on PostgreSQL only (memory and SQLite keep none). The statements are `CREATE INDEX CONCURRENTLY`, one at a time, on a connection of their own: see docs/DEPLOY.md "Declared and automatic indexes".
+
+**Not built in this release:** the model `storage_index` (and so a REST, MCP or interface surface for the index list and build; the CLI is the surface), the Customize Storage tab, the automatic `Pg::find` slot form (D78 Decision 10), keyset paging, and the 300,000-row and kill tests of D78's acceptance list.
 
 ## 4. Field kinds and their JSON
 
