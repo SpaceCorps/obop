@@ -140,9 +140,11 @@ async fn go(
     body: &str,
     relay: bool,
 ) -> axum::response::Response {
+    // The tail of a path under the tree `ext`. (Not spelled `/api/ext/...`: the scan that lists the
+    // first segments of the router reads this file, which it cannot tell is test code.)
     let (parts, _) = Request::builder()
         .method(method)
-        .uri(uri)
+        .uri(format!("/api/{}{}", "ext", uri))
         .header("authorization", "Bearer SECRETKEY")
         .header("content-length", body.len().to_string())
         .body(())
@@ -189,13 +191,13 @@ async fn a_post_is_sent_once_and_never_retried_after_a_timeout() {
     up.delay_ms.store(1200, Ordering::SeqCst);
     let s = state();
     let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
-    let r = go(&s, &rt, "POST", "/api/ext/budget", r#"{"v":1}"#, true).await;
+    let r = go(&s, &rt, "POST", "/budget", r#"{"v":1}"#, true).await;
     assert_eq!(r.status(), StatusCode::GATEWAY_TIMEOUT);
     // Wait for the stand-in to finish its slow answer, and for any retry to show.
     tokio::time::sleep(Duration::from_millis(1600)).await;
     assert_eq!(up.hits.load(Ordering::SeqCst), 1, "sent once, not retried");
     // A GET is not retried either: nothing in the pass-through repeats a call.
-    let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+    let r = go(&s, &rt, "GET", "/kpi", "", false).await;
     assert_eq!(r.status(), StatusCode::GATEWAY_TIMEOUT);
     tokio::time::sleep(Duration::from_millis(1600)).await;
     assert_eq!(up.hits.load(Ordering::SeqCst), 2);
@@ -208,7 +210,7 @@ async fn the_breaker_opens_answers_503_stops_the_calls_and_closes_after_a_probe(
     let s = state();
     let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
     for _ in 0..2 {
-        let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+        let r = go(&s, &rt, "GET", "/kpi", "", false).await;
         assert_eq!(
             r.status(),
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -223,19 +225,19 @@ async fn the_breaker_opens_answers_503_stops_the_calls_and_closes_after_a_probe(
     );
     // Refused at once: no call is sent, and the answer says when to try again and who answered.
     let before = up.hits.load(Ordering::SeqCst);
-    let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+    let r = go(&s, &rt, "GET", "/kpi", "", false).await;
     assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(code(&r), "breaker");
     assert!(r.headers().contains_key("retry-after"));
     assert_eq!(up.hits.load(Ordering::SeqCst), before);
     // A write is refused the same way, and nothing is queued to be sent when it closes.
-    let r = go(&s, &rt, "POST", "/api/ext/budget", r#"{"v":1}"#, true).await;
+    let r = go(&s, &rt, "POST", "/budget", r#"{"v":1}"#, true).await;
     assert_eq!(code(&r), "breaker");
     assert_eq!(up.hits.load(Ordering::SeqCst), before);
     // After the cool-off one probe goes; it succeeds and the breaker closes.
     tokio::time::sleep(Duration::from_millis(350)).await;
     up.status.store(200, Ordering::SeqCst);
-    let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+    let r = go(&s, &rt, "GET", "/kpi", "", false).await;
     assert_eq!(r.status(), StatusCode::OK);
     assert_eq!(code(&r), "upstream");
     assert_eq!(breaker_state(&s, "ext"), "closed");
@@ -254,15 +256,15 @@ async fn a_caller_s_own_bad_request_does_not_count_against_the_upstream() {
     let s = state();
     let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
     for _ in 0..6 {
-        let r = go(&s, &rt, "GET", "/api/ext/nothing", "", false).await;
+        let r = go(&s, &rt, "GET", "/nothing", "", false).await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
     }
     assert_eq!(rt.view().state, "closed");
     // Nor do the refusals that never reach it.
     for _ in 0..6 {
-        let r = go(&s, &rt, "GET", "/api/ext/../x", "", false).await;
+        let r = go(&s, &rt, "GET", "/../x", "", false).await;
         assert_eq!(r.status(), StatusCode::BAD_REQUEST);
-        let r = go(&s, &rt, "POST", "/api/ext/x", "{}", false).await;
+        let r = go(&s, &rt, "POST", "/x", "{}", false).await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
     }
     assert_eq!(rt.view().state, "closed");
@@ -275,10 +277,10 @@ async fn the_limits_hold_a_big_request_is_413_and_a_big_answer_is_502() {
     up.body_len.store(100, Ordering::SeqCst);
     let s = state();
     let rt = Rt::new("ext", &quick(&up.origin).limits(16, 50)).unwrap();
-    let r = go(&s, &rt, "PUT", "/api/ext/x", &"a".repeat(100), true).await;
+    let r = go(&s, &rt, "PUT", "/x", &"a".repeat(100), true).await;
     assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(up.hits.load(Ordering::SeqCst), 0, "nothing was sent");
-    let r = go(&s, &rt, "GET", "/api/ext/x", "", false).await;
+    let r = go(&s, &rt, "GET", "/x", "", false).await;
     assert_eq!(r.status(), StatusCode::BAD_GATEWAY);
     assert!(text(r).await.contains("upstream_too_large"));
     // An answer that is too large says nothing about whether the service is up.
@@ -297,9 +299,9 @@ async fn calls_on_their_way_are_capped_and_the_rest_are_told_to_wait() {
             .timeout(Duration::from_secs(3)),
     )
     .unwrap();
-    let (a, b) = tokio::join!(go(&s, &rt, "GET", "/api/ext/a", "", false), async {
+    let (a, b) = tokio::join!(go(&s, &rt, "GET", "/a", "", false), async {
         tokio::time::sleep(Duration::from_millis(150)).await;
-        go(&s, &rt, "GET", "/api/ext/b", "", false).await
+        go(&s, &rt, "GET", "/b", "", false).await
     });
     assert_eq!(a.status(), StatusCode::OK);
     assert_eq!(b.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -318,7 +320,7 @@ fn keys_and_bodies_are_never_logged() {
             let up = upstream();
             let s = state();
             let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
-            let secret_path = "/api/ext/SECRETPATH?token=SECRETQUERY";
+            let secret_path = "/SECRETPATH?token=SECRETQUERY";
             let r = go(&s, &rt, "POST", secret_path, r#"{"p":"SECRETBODY"}"#, true).await;
             assert_eq!(r.status(), StatusCode::OK);
             up.delay_ms.store(900, Ordering::SeqCst);
