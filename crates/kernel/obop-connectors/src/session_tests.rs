@@ -52,20 +52,31 @@ struct Rig {
 }
 
 fn rig_with(p: Provider, reply: impl Fn(&str) -> String + Send + Sync + 'static) -> Rig {
+    rig_full(|_| p, json!({"api_key": SECRET}), reply)
+}
+
+/// A rig whose provider is made once the port of the counterpart is known, and whose connection
+/// holds `creds`.
+fn rig_full(
+    make: impl FnOnce(u16) -> Provider,
+    creds: J,
+    reply: impl Fn(&str) -> String + Send + Sync + 'static,
+) -> Rig {
     let (flaky, b) = Flaky::memory();
     let srv = testserver::serve(reply);
+    let p = make(srv.port);
     let rt = Runtime::with_providers(
         b.clone(),
         Arc::new(Dispatcher::new()),
         SecretBox::for_tests(),
         Config {
-            public_url: None,
+            public_url: Some("https://obop.example".into()),
             allow_loopback: true,
         },
         vec![p],
         None,
     );
-    let sealed = rt.seal_credentials(json!({"api_key": SECRET}).as_object().unwrap());
+    let sealed = rt.seal_credentials(creds.as_object().unwrap());
     put(
         &b,
         CONNECTION,
@@ -198,6 +209,18 @@ fn a_session_that_cannot_be_recorded_does_not_start() {
     r.flaky.fail_inserts_into(FLOW_LOG, "storage_busy: test");
     assert_eq!(r.refused_with("health.check"), Refusal::StoreBusy);
     assert!(r.runs().is_empty(), "no run without its log row");
+    assert_eq!(r.requests(), 0);
+}
+
+#[test]
+fn a_session_whose_run_cannot_be_recorded_leaves_no_released_log_row() {
+    let r = rig();
+    r.flaky.fail_inserts_into(SYNC_RUN, "storage_busy: test");
+    assert_eq!(r.refused_with("health.check"), Refusal::StoreBusy);
+    assert!(
+        r.logs().is_empty(),
+        "a released row that no session follows would count against the rate cap"
+    );
     assert_eq!(r.requests(), 0);
 }
 
@@ -421,8 +444,18 @@ fn the_rate_cap_counts_sessions_and_the_volume_cap_counts_the_records_they_repor
     // Two sessions in the hour, and 6 records against a cap of 5: the rate cap is met first
     // only when it is lower; here the order of the checks says which.
     assert_eq!(r.refused_with("health.check"), Refusal::RateLimited(2));
+    // A cap clears by itself as the hour or the day moves on: it is retriable, with the length of
+    // its window as the delay, and it is not a gate that waits for a person.
+    let capped = r.open("health.check").unwrap_err();
+    assert_eq!(capped.class(), RetryClass::Retriable);
+    assert!(!capped.is_blocked());
+    assert_eq!(capped.retry_after(), Some(Duration::from_secs(3600)));
     r.set(CONNECTION, "c1", json!({"rate_limit_per_hour": 100}));
     assert_eq!(r.refused_with("health.check"), Refusal::VolumeCap(5));
+    let capped = r.open("health.check").unwrap_err();
+    assert_eq!(capped.class(), RetryClass::Retriable);
+    assert!(!capped.is_blocked());
+    assert_eq!(capped.retry_after(), Some(RETRY_AFTER_CEILING));
     // A refused open writes a row that does not count as a released session.
     r.set(CONNECTION, "c1", json!({"volume_cap_per_day": 100}));
     r.open("health.check").unwrap().finish(0);
@@ -616,6 +649,216 @@ fn the_credential_never_appears_in_an_error_a_log_or_a_run_row() {
     assert!(str_of(run, "error_summary").contains("[secret]"));
 }
 
+/// The line of the request that carries the credential, as a server that echoes it back.
+fn auth_line(req: &str) -> String {
+    req.lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
+        .unwrap_or("")
+        .to_string()
+}
+
+#[test]
+fn the_base64_of_a_user_name_and_password_never_appears_in_a_reason_a_log_or_a_run_row() {
+    use base64::Engine as _;
+    let mut p = provider();
+    p.auth_kind = "basic";
+    p.classifier = Some(leaky_classifier);
+    let r = rig_full(
+        |_| p,
+        json!({"username": "alice_user", "password": "hunter2hunter2"}),
+        |req| {
+            answer(
+                "500 Internal Server Error",
+                "",
+                &format!("{{\"echo\":\"{}\"}}", auth_line(req)),
+            )
+        },
+    );
+    let wire = base64::engine::general_purpose::STANDARD.encode("alice_user:hunter2hunter2");
+    let mut s = r.open("notices.read").unwrap();
+    let e = s.call(CallRequest::get(r.url("/a"))).unwrap_err();
+    assert!(r.seen.lock().unwrap()[0].contains(&wire), "it was sent");
+    assert!(!e.reason().contains(&wire), "{}", e.reason());
+    assert!(e.reason().contains("[secret]"), "{}", e.reason());
+    s.fail(&e);
+    let mut all = String::new();
+    for model in [FLOW_LOG, SYNC_RUN, CONNECTION] {
+        for (_, f) in r.b.list(model).unwrap() {
+            all.push_str(&serde_json::to_string(&f).unwrap());
+        }
+    }
+    assert!(!all.contains(&wire), "a stored row holds the credential");
+}
+
+// ---- OAuth: the token is read again, a refresh has a class ---------------------------------
+
+const NEW_ACCESS: &str = "newaccesstoken5678";
+
+/// An OAuth provider whose token endpoint is on the counterpart, a connection whose stored token
+/// has expired, and a counterpart that answers `/token` with `token_reply` and anything else by
+/// echoing the request's credential in a 500.
+fn oauth_rig(token_reply: impl Fn() -> String + Send + Sync + 'static) -> Rig {
+    let mut p = provider();
+    p.auth_kind = "oauth2";
+    p.classifier = Some(leaky_classifier);
+    let r = rig_full(
+        move |port| {
+            p.oauth = Some(crate::catalog::OAuthDef {
+                auth_url: "https://acme.example/auth",
+                token_url: Box::leak(format!("http://127.0.0.1:{port}/token").into_boxed_str()),
+                scopes: "read",
+                extra: &[],
+            });
+            p
+        },
+        json!({}),
+        move |req| {
+            if req.starts_with("POST /token") {
+                token_reply()
+            } else {
+                answer(
+                    "500 Internal Server Error",
+                    "",
+                    &format!("{{\"echo\":\"{}\"}}", auth_line(req)),
+                )
+            }
+        },
+    );
+    r.set(
+        PROVIDER_POLICY,
+        "pp",
+        json!({
+            "oauth_client_id": "client-1",
+            "oauth_client_secret": r.rt.seal_client_secret("client-secret-xyz"),
+        }),
+    );
+    let conn = Connection::load(&*r.b, "c1").unwrap();
+    r.rt.store_tokens(
+        &conn,
+        &crate::oauth::Tokens {
+            access_token: "oldaccesstoken1234".into(),
+            refresh_token: Some("oldrefreshtoken1234".into()),
+            expires_at: 1,
+            scope: "read".into(),
+        },
+    )
+    .unwrap();
+    r
+}
+
+fn token_hits(r: &Rig) -> usize {
+    r.seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|q| q.starts_with("POST /token"))
+        .count()
+}
+
+#[test]
+fn an_oauth_token_is_refreshed_once_and_the_new_one_is_never_in_a_reason() {
+    let r = oauth_rig(|| {
+        testserver::ok(&format!(
+            "{{\"access_token\":\"{NEW_ACCESS}\",\"refresh_token\":\"newrefreshtoken9999\",\"expires_in\":3600}}"
+        ))
+    });
+    let mut s = r.open("notices.read").unwrap();
+    for _ in 0..3 {
+        let e = s.call(CallRequest::get(r.url("/a"))).unwrap_err();
+        assert!(!e.reason().contains(NEW_ACCESS), "{}", e.reason());
+        assert!(e.reason().contains("[secret]"), "{}", e.reason());
+    }
+    assert_eq!(
+        token_hits(&r),
+        1,
+        "the refresh token is spent once, not at every call"
+    );
+    let api: Vec<String> = r
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|q| !q.starts_with("POST /token"))
+        .cloned()
+        .collect();
+    assert_eq!(api.len(), 3);
+    assert!(
+        api.iter()
+            .all(|q| q.contains(&format!("Bearer {NEW_ACCESS}")))
+    );
+    let e = s.call(CallRequest::get(r.url("/a"))).unwrap_err();
+    s.fail(&e);
+    let mut all = String::new();
+    for model in [FLOW_LOG, SYNC_RUN, CONNECTION] {
+        for (_, f) in r.b.list(model).unwrap() {
+            all.push_str(&serde_json::to_string(&f).unwrap());
+        }
+    }
+    assert!(
+        !all.contains(NEW_ACCESS),
+        "a stored row holds the new token"
+    );
+}
+
+#[test]
+fn a_token_endpoint_that_is_busy_is_retriable_and_one_that_refuses_is_not() {
+    let busy = oauth_rig(|| {
+        answer(
+            "503 Service Unavailable",
+            "retry-after: 5\r\n",
+            "{\"error\":\"temporarily_unavailable\"}",
+        )
+    });
+    let mut s = busy.open("notices.read").unwrap();
+    let e = s.call(CallRequest::get(busy.url("/a"))).unwrap_err();
+    assert_eq!(e.class(), RetryClass::Retriable, "{}", e.reason());
+    assert_eq!(e.retry_after(), Some(Duration::from_secs(5)));
+    assert!(e.reason().contains("temporarily_unavailable"));
+    assert!(!e.is_blocked());
+    s.fail(&e);
+    assert_eq!(str_of(&busy.runs()[0], "status"), "retrying");
+    assert_eq!(token_hits(&busy), 1);
+    assert_eq!(busy.requests(), 1, "nothing was sent to the provider");
+
+    // An error code that says the same under a status that does not.
+    let sick = oauth_rig(|| answer("400 Bad Request", "", "{\"error\":\"server_error\"}"));
+    let mut s = sick.open("notices.read").unwrap();
+    let e = s.call(CallRequest::get(sick.url("/a"))).unwrap_err();
+    assert_eq!(e.class(), RetryClass::Retriable);
+    drop(s);
+
+    let gone = oauth_rig(|| answer("400 Bad Request", "", "{\"error\":\"invalid_grant\"}"));
+    let mut s = gone.open("notices.read").unwrap();
+    let e = s.call(CallRequest::get(gone.url("/a"))).unwrap_err();
+    assert_eq!(e.class(), RetryClass::Permanent);
+    assert_eq!(e.retry_after(), None);
+    assert!(e.reason().contains("invalid_grant"));
+}
+
+#[test]
+fn a_revocation_stops_an_oauth_session_at_the_next_call() {
+    let r = oauth_rig(|| {
+        testserver::ok(&format!(
+            "{{\"access_token\":\"{NEW_ACCESS}\",\"expires_in\":3600}}"
+        ))
+    });
+    let mut s = r.open("notices.read").unwrap();
+    let _ = s.call(CallRequest::get(r.url("/a")));
+    // What a revocation does to the connection: the state, and no tokens.
+    r.set(
+        CONNECTION,
+        "c1",
+        json!({"state": "revoked", "oauth_tokens": ""}),
+    );
+    let e = s.call(CallRequest::get(r.url("/a"))).unwrap_err();
+    assert_eq!(e.class(), RetryClass::Permanent);
+    assert_eq!(
+        r.requests(),
+        2,
+        "one token request and one call; nothing after"
+    );
+}
+
 // ---- retry classes ------------------------------------------------------------------------
 
 fn failure_of(status: &str, headers: &str) -> SessionError {
@@ -785,6 +1028,43 @@ fn the_providers_classifier_reads_first_and_may_call_a_200_a_failure() {
     // A status the classifier reads differently from the standard rule.
     let e = s.call(CallRequest::get(r.url("/gone"))).unwrap_err();
     assert_eq!(e.class(), RetryClass::Retriable);
+}
+
+#[test]
+fn exchange_hands_the_module_a_304_and_call_reads_it_as_a_failure() {
+    let r = rig_with(provider(), |_| {
+        answer("304 Not Modified", "etag: \"v1\"\r\n", "")
+    });
+    let mut s = r.open("health.check").unwrap();
+    let reply = s
+        .exchange(CallRequest::get(r.url("/photo")).header("if-none-match", "\"v1\""))
+        .unwrap();
+    assert_eq!(reply.status, 304);
+    assert_eq!(reply.header("etag"), Some("\"v1\""));
+    // `call` is for answers that are wanted: a 304 there is not one.
+    let e = s.call(CallRequest::get(r.url("/photo"))).unwrap_err();
+    assert_eq!(e.class(), RetryClass::Permanent);
+}
+
+#[test]
+fn a_gate_that_closes_during_a_session_ends_the_run_as_retrying_and_never_trips_the_connection() {
+    let r = rig();
+    for _ in 0..6 {
+        let mut s = r.open("health.check").unwrap();
+        s.recheck_every(Duration::ZERO);
+        r.set(CONSENT, "k1", json!({"state": "withdrawn"}));
+        let e = s.call(CallRequest::get(r.url("/a"))).unwrap_err();
+        assert!(e.is_blocked());
+        s.fail(&e);
+        r.set(CONSENT, "k1", json!({"state": "active"}));
+    }
+    assert!(r.runs().iter().all(|x| str_of(x, "status") == "retrying"));
+    let c = r.b.get(CONNECTION, "c1").unwrap().unwrap();
+    assert_eq!(
+        str_of(&c, "state"),
+        "connected",
+        "six blocked runs are not six failures"
+    );
 }
 
 #[test]

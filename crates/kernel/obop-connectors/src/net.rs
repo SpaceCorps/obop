@@ -11,6 +11,7 @@
 //! - Loopback, private, link-local, carrier-grade NAT, documentation, multicast, reserved and
 //!   cloud-metadata ranges (IPv4 and IPv6, including IPv4-mapped and NAT64 forms) are refused.
 //! - Redirects are never followed: a 3xx is an error, so a redirect cannot lead to another host.
+//!   The one 3xx that is not a redirect, 304 Not Modified, is handed to the caller.
 //! - Timeouts and size caps on both directions; no URL query, header or body is ever put in an
 //!   error or a log line.
 
@@ -591,7 +592,9 @@ impl Client {
             .map_err(|_| NetError::BadUrl("request could not be built"))?;
         let mut resp = agent.run(request).map_err(map_err)?;
         let status = resp.status().as_u16();
-        if (300..400).contains(&status) {
+        // 304 is not a redirect: it names no other place, and only a request that asked a
+        // question with `If-None-Match` or `If-Modified-Since` meets it. Its caller reads it.
+        if (300..400).contains(&status) && status != 304 {
             return Err(NetError::Redirect(status));
         }
         let headers = resp
@@ -1087,6 +1090,26 @@ mod tests {
         let r = short.send_within(req(), Duration::from_secs(30));
         assert!(matches!(r, Err(NetError::Timeout)), "{r:?}");
         assert!(began.elapsed() < Duration::from_millis(2000));
+    }
+
+    #[test]
+    fn a_304_is_an_answer_not_a_redirect() {
+        let s = serve(|_| {
+            "HTTP/1.1 304 Not Modified\r\netag: \"v1\"\r\nconnection: close\r\n\r\n".into()
+        });
+        let c = local();
+        let allowed = vec!["127.0.0.1".to_string()];
+        let r = c
+            .send(Request {
+                method: "GET",
+                url: &format!("http://127.0.0.1:{}/photo", s.port),
+                headers: vec![("if-none-match".into(), "\"v1\"".into())],
+                body: None,
+                allowed_hosts: &allowed,
+            })
+            .unwrap();
+        assert_eq!((r.status, r.header("etag")), (304, Some("\"v1\"")));
+        assert!(r.body.is_empty());
     }
 
     #[test]

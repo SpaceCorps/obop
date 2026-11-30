@@ -423,6 +423,25 @@ impl Runtime {
         })
     }
 
+    /// Take back a run that was started for a session that then did not open (its log row could
+    /// not be written). A run that cannot be taken back is closed as `retrying` with the reason,
+    /// so it never stays `running` and never counts as a failure.
+    pub(crate) fn discard_run(&self, id: &str) {
+        let gone = obop_storage::fault::patiently(4, Duration::from_millis(250), || {
+            obop_storage::fault::bookkeeping(|| self.backend.delete(SYNC_RUN, id))
+        });
+        if gone.is_err() {
+            self.finish_run(
+                id,
+                "retrying",
+                0,
+                0,
+                0,
+                "the session could not be recorded and did not start",
+            );
+        }
+    }
+
     pub(crate) fn finish_run(
         &self,
         id: &str,
@@ -1437,6 +1456,12 @@ impl Runtime {
 
     /// A usable access token, refreshed when it is about to expire.
     pub fn access_token(&self, c: &Connection) -> Result<String, String> {
+        self.access_token_typed(c).map_err(|e| e.to_string())
+    }
+
+    /// As [`Runtime::access_token`], with the kind of a failed refresh kept: a provider sessions
+    /// tells a token endpoint that is busy from one that refused (D101, N1).
+    pub(crate) fn access_token_typed(&self, c: &Connection) -> Result<String, oauth::TokenError> {
         if c.oauth_tokens.is_empty() {
             return Err("the connection is not authorised yet".into());
         }
@@ -1455,7 +1480,7 @@ impl Runtime {
             .as_deref()
             .ok_or("the access token expired and there is no refresh token; authorise again")?;
         let hosts = self.oauth_hosts(&p, &cfg);
-        let fresh = oauth::refresh(&self.client, &cfg, rt, &hosts)?;
+        let fresh = oauth::refresh_typed(&self.client, &cfg, rt, &hosts)?;
         self.store_tokens(c, &fresh)?;
         Ok(fresh.access_token)
     }

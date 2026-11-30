@@ -19,7 +19,12 @@
 //!
 //! A session never retries by itself: the job that owns the work decides. It also never keeps
 //! the credential: it is opened for one request, used and dropped, and every reason a failure
-//! carries is cleaned of every secret value the connection holds.
+//! carries is cleaned of every secret value the connection holds and of every credential the
+//! session put on the wire (a refreshed token, the Base64 of a user name and password).
+//!
+//! The rate cap and the volume cap are retriable, with the length of their window as the delay:
+//! they clear by themselves. A gate that a person closes (consent, revocation, the master switch)
+//! is blocked, and a run that ends on it is `retrying`, not `failed`.
 
 use obop_types::DataClass;
 use std::sync::Arc;
@@ -216,21 +221,30 @@ pub enum SessionError {
 impl SessionError {
     pub fn class(&self) -> RetryClass {
         match self {
-            // A store that was busy is the one refusal that a later try may not meet again.
-            Self::Refused(Refusal::StoreBusy) => RetryClass::Retriable,
+            // A store that was busy, and a cap that clears by itself as the hour or the day moves
+            // on, are the refusals that a later try may not meet again.
+            Self::Refused(Refusal::StoreBusy | Refusal::RateLimited(_) | Refusal::VolumeCap(_)) => {
+                RetryClass::Retriable
+            }
             Self::Refused(_) => RetryClass::Permanent,
             Self::Failed(f) => f.class,
         }
     }
 
     /// Is a gate closed, so that the work should wait for a person rather than count a failure?
+    /// A busy store and a cap that clears by itself are not: they are retriable.
     pub fn is_blocked(&self) -> bool {
-        matches!(self, Self::Refused(r) if *r != Refusal::StoreBusy)
+        matches!(self, Self::Refused(_)) && self.class() == RetryClass::Permanent
     }
 
+    /// How long to wait before a retry. For a failed call it is what the provider asked. For a
+    /// cap it is the length of the window the cap counts over: the hour of the rate cap, the day
+    /// of the volume cap. Both windows roll, so this is the latest the cap can stay.
     pub fn retry_after(&self) -> Option<Duration> {
         match self {
             Self::Failed(f) => f.retry_after,
+            Self::Refused(Refusal::RateLimited(_)) => Some(Duration::from_secs(3600)),
+            Self::Refused(Refusal::VolumeCap(_)) => Some(RETRY_AFTER_CEILING),
             Self::Refused(_) => None,
         }
     }
@@ -371,6 +385,10 @@ pub struct Session {
     bytes: u64,
     /// A gate that said no on a recheck: every later call says the same.
     closed: Option<Refusal>,
+    /// What went on the wire as a credential (a token the session had refreshed, the Base64 of a
+    /// user name and password): a reason is cleaned of these as well as of what the connection
+    /// holds. Never shown, never in `Debug`.
+    wire: Vec<String>,
     ended: bool,
 }
 
@@ -464,8 +482,15 @@ impl Runtime {
             }
         };
         // Written before the first call, and both or none: a session that cannot be recorded does
-        // not start.
-        self.egress
+        // not start. The run goes first and the row of the log second, because the log row is the
+        // one that counts against the rate cap and the one an auditor reads: a session that
+        // stops at the second write leaves no released row behind, only a run that is taken
+        // away again (and, if even that is refused, one that is closed as retrying).
+        let run = self
+            .try_start_run(&conn, declared.flow.as_str(), "session")
+            .map_err(|_| SessionError::Refused(Refusal::StoreBusy))?;
+        if self
+            .egress
             .try_log(
                 &conn,
                 declared.flow.as_str(),
@@ -478,10 +503,11 @@ impl Runtime {
                 "released",
                 "",
             )
-            .map_err(|_| SessionError::Refused(Refusal::StoreBusy))?;
-        let run = self
-            .try_start_run(&conn, declared.flow.as_str(), "session")
-            .map_err(|_| SessionError::Refused(Refusal::StoreBusy))?;
+            .is_err()
+        {
+            self.discard_run(&run);
+            return Err(SessionError::Refused(Refusal::StoreBusy));
+        }
         let limits = declared.limits.capped();
         Ok(Session {
             rt: self.clone(),
@@ -497,6 +523,7 @@ impl Runtime {
             calls: 0,
             bytes: 0,
             closed: None,
+            wire: Vec::new(),
             ended: false,
         })
     }
@@ -507,14 +534,14 @@ impl Runtime {
         &self,
         conn: &Connection,
         provider: &Provider,
-    ) -> Result<Vec<(String, String)>, String> {
+    ) -> Result<Vec<(String, String)>, AuthFailure> {
         match provider.auth_kind {
             "none" => Ok(vec![]),
             "api_key" | "bearer_token" => {
-                let creds = self.credentials(conn)?;
+                let creds = self.credentials(conn).map_err(AuthFailure::text)?;
                 let key = str_of(&creds, "api_key");
                 if key.is_empty() {
-                    return Err("the connection holds no key".into());
+                    return Err(AuthFailure::permanent("the connection holds no key"));
                 }
                 let name = match conn.cfg("header_name") {
                     "" => provider.api_key_header,
@@ -528,10 +555,10 @@ impl Runtime {
             }
             "basic" => {
                 use base64::Engine as _;
-                let creds = self.credentials(conn)?;
+                let creds = self.credentials(conn).map_err(AuthFailure::text)?;
                 let (user, pass) = (str_of(&creds, "username"), str_of(&creds, "password"));
                 if user.is_empty() {
-                    return Err("the connection holds no user name".into());
+                    return Err(AuthFailure::permanent("the connection holds no user name"));
                 }
                 let token = base64::engine::general_purpose::STANDARD
                     .encode(format!("{user}:{pass}").as_bytes());
@@ -539,9 +566,14 @@ impl Runtime {
             }
             "oauth2" => Ok(vec![(
                 "authorization".into(),
-                format!("Bearer {}", self.access_token(conn)?),
+                format!(
+                    "Bearer {}",
+                    self.access_token_typed(conn).map_err(AuthFailure::token)?
+                ),
             )]),
-            _ => Err("the provider's way of signing in is not one a session can use".into()),
+            _ => Err(AuthFailure::permanent(
+                "the provider's way of signing in is not one a session can use",
+            )),
         }
     }
 
@@ -569,6 +601,81 @@ impl Runtime {
             }
         }
         out
+    }
+}
+
+/// Why the credential could not be put on a request.
+#[derive(Debug)]
+pub(crate) enum AuthFailure {
+    /// The store was busy: a later try may meet it again.
+    Busy,
+    Failed {
+        kind: FailureKind,
+        class: RetryClass,
+        reason: String,
+        status: Option<u16>,
+        retry_after: Option<Duration>,
+    },
+}
+
+impl AuthFailure {
+    fn permanent(reason: &str) -> Self {
+        Self::Failed {
+            kind: FailureKind::Request,
+            class: RetryClass::Permanent,
+            reason: reason.into(),
+            status: None,
+            retry_after: None,
+        }
+    }
+
+    /// A text from the runtime: a busy store is `Busy`, anything else will not pass.
+    fn text(e: String) -> Self {
+        if obop_storage::fault::Fault::is_transient(&e) {
+            Self::Busy
+        } else {
+            Self::permanent(&e)
+        }
+    }
+
+    /// A refresh that failed: a token endpoint that timed out, that answered 5xx or 429, or that
+    /// said `temporarily_unavailable` may pass; one that refused the grant (`invalid_grant`) will
+    /// not.
+    fn token(e: crate::oauth::TokenError) -> Self {
+        use crate::oauth::TokenError as T;
+        let class = if e.is_retriable() {
+            RetryClass::Retriable
+        } else {
+            RetryClass::Permanent
+        };
+        let reason = e.to_string();
+        match e {
+            T::Other(text) => Self::text(text),
+            T::Net(_) => Self::Failed {
+                kind: if class == RetryClass::Retriable {
+                    FailureKind::Network
+                } else {
+                    FailureKind::Request
+                },
+                class,
+                reason,
+                status: None,
+                retry_after: None,
+            },
+            T::Refused {
+                status, headers, ..
+            } => Self::Failed {
+                kind: FailureKind::Status,
+                class,
+                reason,
+                status: Some(status),
+                retry_after: if class == RetryClass::Retriable {
+                    retry_after_of(&headers)
+                } else {
+                    None
+                },
+            },
+        }
     }
 }
 
@@ -680,7 +787,7 @@ impl Session {
             None => Ok(reply),
             Some(mut f) => {
                 // The reason is cleaned of every secret the connection holds, whoever wrote it.
-                f.reason = clean(&f.reason, &self.rt.secret_values(&self.conn));
+                f.reason = clean(&f.reason, &self.secrets());
                 Err(SessionError::Failed(f))
             }
         }
@@ -729,18 +836,36 @@ impl Session {
         // of it is held: the request waits on the network with no connection, lock or
         // transaction of the store in hand.
         let mut headers = req.headers;
+        // An OAuth token is read again for every call: another session, or this one a call ago,
+        // may have refreshed it, and a refresh token that rotates is spent by the first use.
+        let oauth = self.provider.auth_kind == "oauth2";
+        if oauth {
+            self.reload_tokens()?;
+        }
         match self.rt.session_auth(&self.conn, &self.provider) {
-            Ok(h) => headers.extend(h),
-            Err(e) if obop_storage::fault::Fault::is_transient(&e) => {
-                return Err(SessionError::Refused(Refusal::StoreBusy));
+            Ok(h) => {
+                if oauth {
+                    // The call may have refreshed the token and stored the new pair.
+                    self.reload_tokens()?;
+                }
+                self.remember(&h);
+                headers.extend(h);
             }
-            Err(e) => {
-                let secrets = self.rt.secret_values(&self.conn);
-                return Err(failed(
-                    FailureKind::Request,
-                    RetryClass::Permanent,
-                    &clean(&e, &secrets),
-                ));
+            Err(AuthFailure::Busy) => return Err(SessionError::Refused(Refusal::StoreBusy)),
+            Err(AuthFailure::Failed {
+                kind,
+                class,
+                reason,
+                status,
+                retry_after,
+            }) => {
+                return Err(SessionError::Failed(Failure {
+                    kind,
+                    class,
+                    reason: clean(&reason, &self.secrets()),
+                    retry_after,
+                    status,
+                }));
             }
         }
         self.calls += 1;
@@ -770,7 +895,51 @@ impl Session {
                     }
                     TooLarge(_) => (FailureKind::Limit, RetryClass::Permanent),
                 };
-                Err(failed(kind, class, &e.to_string()))
+                // Cleaned like every other reason: the text of a network error is the transport's.
+                Err(failed(kind, class, &clean(&e.to_string(), &self.secrets())))
+            }
+        }
+    }
+
+    /// Every secret this session can name: what the connection holds and what it has sent.
+    fn secrets(&self) -> Vec<String> {
+        let mut v = self.rt.secret_values(&self.conn);
+        v.extend(self.wire.iter().cloned());
+        v
+    }
+
+    /// Keep the values of the credential headers just built (and what follows `Bearer ` or
+    /// `Basic `), so that a reason is cleaned of them.
+    fn remember(&mut self, headers: &[(String, String)]) {
+        for (_, v) in headers {
+            let bare = v
+                .strip_prefix("Bearer ")
+                .or_else(|| v.strip_prefix("Basic "))
+                .unwrap_or(v.as_str());
+            for x in [v.as_str(), bare] {
+                if x.chars().count() >= 4 && !self.wire.iter().any(|w| w == x) {
+                    self.wire.push(x.to_string());
+                }
+            }
+        }
+    }
+
+    /// Read the connection's tokens again, and nothing else: the gates are asked on their own
+    /// schedule, the tokens are asked at every call. A connection whose tokens were cleared (a
+    /// revocation) stops here at once.
+    fn reload_tokens(&mut self) -> Result<(), SessionError> {
+        match Connection::load(&*self.rt.backend, &self.conn.id) {
+            Ok(c) => {
+                self.conn.oauth_tokens = c.oauth_tokens;
+                Ok(())
+            }
+            Err(e) if obop_storage::fault::Fault::is_transient(&e) => {
+                Err(SessionError::Refused(Refusal::StoreBusy))
+            }
+            Err(_) => {
+                let r = Refusal::NotConnected("gone".into());
+                self.closed = Some(r.clone());
+                Err(SessionError::Refused(r))
             }
         }
     }
@@ -859,20 +1028,23 @@ impl Session {
     /// End the session with part of the work done: the run is `partial` and says why.
     pub fn finish_partial(mut self, records: usize, why: &str) {
         self.ended = true;
-        let secrets = self.rt.secret_values(&self.conn);
+        let secrets = self.secrets();
         self.rt
             .finish_run(&self.run, "partial", records, 0, 0, &clean(why, &secrets));
     }
 
     /// End the session with a failure. A failure that may pass is `retrying`, one that will not is
     /// `failed`; five failed runs in a row stop the connection until someone has looked, as for
-    /// every other flow.
+    /// every other flow. A gate that closed during the session (a withdrawn consent, a
+    /// revocation) is not a failure of the connection and is recorded as `retrying` too, with
+    /// the reason: the work waits for the gate, and it does not count towards the five.
     pub fn fail(mut self, err: &SessionError) {
         self.ended = true;
-        let secrets = self.rt.secret_values(&self.conn);
-        let status = match err.class() {
-            RetryClass::Retriable => "retrying",
-            RetryClass::Permanent => "failed",
+        let secrets = self.secrets();
+        let status = if err.is_blocked() || err.class() == RetryClass::Retriable {
+            "retrying"
+        } else {
+            "failed"
         };
         self.rt
             .finish_run(&self.run, status, 0, 0, 0, &clean(&err.reason(), &secrets));
