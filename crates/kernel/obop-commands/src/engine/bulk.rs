@@ -457,7 +457,7 @@ fn create_row(
     if let Some(why) = creator_blocked(&Gate::new(unit, look, actor), def, &f) {
         return Err(why);
     }
-    let id = uuid::Uuid::now_v7().to_string();
+    let id = unit.new_id(def)?;
     unit.insert(def.name, &id, f)?;
     seq::check_unique_keys(unit, look, &[(def.name.to_string(), id.clone())])?;
     Ok(id)

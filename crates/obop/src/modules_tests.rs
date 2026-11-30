@@ -62,6 +62,7 @@ fn every_existing_model_has_the_default_extensions() {
         guard: None,
         rules: Vec::new(),
         no_overlap: None,
+        typed: None,
         ..ext.clone()
     };
     let mut seen = 0;

@@ -27,7 +27,22 @@ pub struct ModelExt {
     pub rules: Vec<crate::model_rules::ModelRule>,
     /// `[model.no_overlap]` (D88 amendment): no two records of one key with overlapping times.
     pub no_overlap: Option<crate::model_rules::NoOverlap>,
+    /// `layout = "typed"` (D104): the model has a table of its own on PostgreSQL, with the columns
+    /// this declares; `None`: the records are documents. Set by `ModelDef::with_typed`.
+    pub typed: Option<TypedDecl>,
 }
+
+/// The declaration of a typed model (D104): the table, as `obop-storage` builds it.
+#[derive(Debug, Clone)]
+pub struct TypedDecl(pub std::sync::Arc<obop_storage::typed::TypedSpec>);
+
+impl PartialEq for TypedDecl {
+    fn eq(&self, other: &Self) -> bool {
+        *self.0 == *other.0
+    }
+}
+
+impl Eq for TypedDecl {}
 
 /// Record history of one model (D75). A model that does not turn it off keeps the full history,
 /// for ever.
@@ -138,4 +153,97 @@ pub struct Guard {
     /// What an interface says about a frozen record ("A posted invoice cannot be changed."); plain
     /// English, at most 200 characters. Display only (D95).
     pub message: Option<&'static str>,
+}
+
+// ---- the typed layout (D104) ----------------------------------------------------------------
+
+use obop_storage::typed::{IdDefault, PgType, TypedField};
+
+/// The install gate of a typed model (D104 Decision 1): the declaration says what the model's
+/// own fields are. Path `<module>.<model>.layout` for the model, `<module>.<model>.<field>` for a
+/// field.
+pub(crate) fn check_typed(m: &crate::Module) -> Vec<crate::Violation> {
+    let mut v = Vec::new();
+    for model in &m.models {
+        let Some(TypedDecl(spec)) = &model.ext.typed else {
+            continue;
+        };
+        let mp = format!("{}.{}", m.id, model.name);
+        let mut bad = |path: String, problem: String| {
+            v.push(crate::Violation { path, problem });
+        };
+        let lp = format!("{mp}.layout");
+        if spec.model != model.name {
+            bad(lp.clone(), format!("the typed declaration is for {}, not this model", spec.model));
+            continue;
+        }
+        if model.name.len() > 63 || model.name.starts_with("obop_") || model.name.starts_with("pg_") {
+            bad(lp.clone(), "a typed model's name is at most 63 characters and does not begin with obop_ or pg_".into());
+        }
+        if model.history_on() || model.ext.guard.is_some() {
+            // Tracking and guards on a typed table are packages of their own (D104 Decision 11).
+            bad(lp.clone(), "a typed model cannot keep history or declare a guard yet".into());
+        }
+        let stored: Vec<&crate::FieldDef> = model
+            .fields
+            .iter()
+            .filter(|f| f.computed.is_none())
+            .collect();
+        for tf in &spec.fields {
+            let fp = format!("{mp}.{}", tf.name);
+            let Some(f) = stored.iter().find(|f| f.name == tf.name) else {
+                bad(fp, "the typed declaration names a field that is not a stored field of this model".into());
+                continue;
+            };
+            if let Some(why) = kind_problem(f, tf, spec) {
+                bad(fp, why);
+            }
+            if tf.not_null && !(f.required || tf.default.is_some() || tf.identity.is_some() || tf.generated.is_some()) {
+                bad(
+                    format!("{mp}.{}", tf.name),
+                    "not_null needs required, a pg_default, an identity or a generated expression".into(),
+                );
+            }
+        }
+        // Every stored field of the model is a column: a typed model's field set is closed.
+        for f in &stored {
+            if !spec.fields.iter().any(|t| t.name == f.name) {
+                bad(
+                    format!("{mp}.{}", f.name),
+                    "a stored field of a typed model must be declared in its typed layout".into(),
+                );
+            }
+        }
+        if spec.id_default == IdDefault::Uuid && spec.id_type != obop_storage::typed::IdType::Uuid {
+            bad(lp, "id_default uuid needs id_type uuid".into());
+        }
+    }
+    v
+}
+
+/// Why the field's kind cannot be the column `tf` (the table of D104 Decision 3), if it cannot.
+fn kind_problem(f: &crate::FieldDef, tf: &TypedField, spec: &obop_storage::typed::TypedSpec) -> Option<String> {
+    use crate::FieldKind as K;
+    let ok = match (&f.kind, &tf.ty) {
+        (K::Text | K::LongText | K::Ref(_), PgType::Text | PgType::Uuid | PgType::Numeric) => true,
+        (K::Image(_) | K::File(_), PgType::Text) => true,
+        (K::Number | K::Money, PgType::SmallInt | PgType::Integer | PgType::BigInt) => true,
+        (K::Date, PgType::Date) | (K::Datetime, PgType::Timestamptz) | (K::Bool, PgType::Boolean) => true,
+        (K::Select(_), PgType::Text) => true,
+        (K::Select(options), PgType::Enum(name)) => {
+            let labels = spec.enums.iter().find(|e| &e.name == name).map(|e| e.labels.clone());
+            labels.is_some_and(|l| l.len() == options.len() && l.iter().zip(options.iter()).all(|(a, b)| a == b))
+        }
+        (K::Decimal { precision, scale, .. }, PgType::NumericPs { precision: p, scale: s }) => {
+            p == precision && s == scale
+        }
+        _ => false,
+    };
+    (!ok).then(|| {
+        format!(
+            "a {} field cannot be the column type {}",
+            f.kind.name(),
+            tf.ty.sql()
+        )
+    })
 }

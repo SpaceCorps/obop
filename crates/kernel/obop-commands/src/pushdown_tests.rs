@@ -328,6 +328,11 @@ fn word(r: &mut Rng) -> String {
     }
 }
 
+/// An id in the form of a uuid, for the typed rig: every model has a `uuid` key there.
+fn uuid_id_of(r: &mut Rng, i: usize) -> String {
+    format!("{:08x}-{:04x}-4000-8000-{:012x}", r.next() as u32, r.next() as u16, i)
+}
+
 fn id_of(r: &mut Rng, i: usize) -> String {
     let pre = *r.pick(&["", "", "A", "a", "_", "Z", "é", "0", "a-", "B"]);
     format!("{pre}{:03x}-{i}", r.next() & 0xfff)
@@ -411,13 +416,26 @@ fn value(r: &mut Rng, k: K, ids: &Ids, up: &[String]) -> Option<J> {
     })
 }
 
-fn seed_data(store: &Store, p: &str, seed: u64, sizes: (usize, usize, usize)) -> Ids {
+fn seed_data(
+    store: &Store,
+    p: &str,
+    seed: u64,
+    sizes: (usize, usize, usize),
+    typed: Option<&Module>,
+) -> Ids {
     let mut r = Rng(seed);
+    let mk = |r: &mut Rng, i: usize| {
+        if typed.is_some() {
+            uuid_id_of(r, i)
+        } else {
+            id_of(r, i)
+        }
+    };
     let ids = Ids {
-        project: (0..sizes.0).map(|i| id_of(&mut r, i)).collect(),
-        item: (0..sizes.1).map(|i| id_of(&mut r, i)).collect(),
+        project: (0..sizes.0).map(|i| mk(&mut r, i)).collect(),
+        item: (0..sizes.1).map(|i| mk(&mut r, i)).collect(),
         chain: (0..LEVELS)
-            .map(|_| (0..sizes.2).map(|i| id_of(&mut r, i)).collect())
+            .map(|_| (0..sizes.2).map(|i| mk(&mut r, i)).collect())
             .collect(),
     };
     let mut lists: Vec<(String, &Vec<String>, &[String])> = vec![
@@ -443,6 +461,23 @@ fn seed_data(store: &Store, p: &str, seed: u64, sizes: (usize, usize, usize)) ->
                     continue;
                 }
                 if let Some(v) = value(&mut r, *k, &ids, up) {
+                    // A typed table cannot hold a value its column cannot (D104 Decision 2): the
+                    // dirty half of the proof stays with the document layout, and the typed run
+                    // leaves those values out, for the database and the oracle alike. A value the
+                    // column holds in another form (a decimal at the scale of its column) is
+                    // written as the column holds it.
+                    let v = match typed.and_then(|m| {
+                        m.models
+                            .iter()
+                            .find(|d| d.name == format!("{p}_{model}"))
+                            .and_then(|d| d.ext.typed.as_ref())
+                            .and_then(|t| t.0.field(name))
+                            .map(|f| f.ty.canon(&v, &[]).ok())
+                    }) {
+                        Some(Some(c)) => c,
+                        Some(None) => continue,
+                        None => v,
+                    };
                     fields.insert((*name).to_string(), v);
                 }
             }
@@ -465,9 +500,55 @@ fn new_rig(
     seed: u64,
     sizes: (usize, usize, usize),
 ) -> Rig {
+    new_rig_with(store, db, seed, sizes, false)
+}
+
+/// The module with every model in the typed layout of D104: a `uuid` key, the columns of the
+/// field kinds, a few of them of another exact type (`smallint`, `integer`) and every reference a
+/// `uuid` column.
+fn typed_module(p: &str) -> Module {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let mut m = module(p);
+    for def in m.models.iter_mut() {
+        let fields: Vec<TypedField> = def
+            .fields
+            .iter()
+            .filter(|f| f.computed.is_none())
+            .map(|f| {
+                let ty = match (&f.kind, f.name) {
+                    (FieldKind::Number, "n") => PgType::SmallInt,
+                    (FieldKind::Money, "amt") => PgType::Integer,
+                    (FieldKind::Number | FieldKind::Money, _) => PgType::BigInt,
+                    (FieldKind::Ref(_), _) => PgType::Uuid,
+                    (FieldKind::Date, _) => PgType::Date,
+                    (FieldKind::Datetime, _) => PgType::Timestamptz,
+                    (FieldKind::Bool, _) => PgType::Boolean,
+                    (FieldKind::Decimal { precision, scale, .. }, _) => PgType::NumericPs {
+                        precision: *precision,
+                        scale: *scale,
+                    },
+                    _ => PgType::Text,
+                };
+                TypedField::new(f.name, ty)
+            })
+            .collect();
+        let spec = TypedSpec::new(def.name, IdType::Uuid, IdDefault::None, fields, vec![])
+            .expect("a typed spec");
+        def.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+    }
+    m
+}
+
+fn new_rig_with(
+    store: Store,
+    db: Option<obop_storage::testing::TestDb>,
+    seed: u64,
+    sizes: (usize, usize, usize),
+    typed: bool,
+) -> Rig {
     let p = format!("pd{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
     let d = Arc::new(Dispatcher::new());
-    let m = module(&p);
+    let m = if typed { typed_module(&p) } else { module(&p) };
     let v = obop_registry::check_module(&m);
     assert!(v.is_empty(), "{v:?}");
     d.register_crud(&m, &store);
@@ -478,7 +559,7 @@ fn new_rig(
     d.query_pushdown().set_text_rules(TextRules::Obop);
     d.query_pushdown()
         .set_candidate_cap(pushdown::DEFAULT_CANDIDATE_CAP);
-    let ids = seed_data(&store, &p, seed, sizes);
+    let ids = seed_data(&store, &p, seed, sizes, typed.then_some(&m));
     Rig {
         d,
         p,
@@ -886,6 +967,72 @@ fn pushdown_differential() {
     );
     assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
     assert!(t.rows > 0 && t.push > t.queries / 2, "{t:?}");
+}
+
+/// D104: the same differential, with every model in the typed layout (a table of its own, real
+/// columns, `uuid` keys and references), against the in-memory evaluator. The values that a column
+/// cannot hold are left out of the generated records, for the database and the oracle alike.
+#[test]
+fn typed_pushdown_differential() {
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0104);
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the typed pushdown test is skipped");
+        return;
+    };
+    let store = Store::open(db.url()).unwrap();
+    let rig = new_rig_with(store, Some(db), seed, (60, 420, 50), true);
+    // The records are in tables of their own, not in the document table.
+    let mut c = postgres::Client::connect(rig._db.as_ref().unwrap().url(), postgres::NoTls).unwrap();
+    let docs: i64 = c
+        .query_one(
+            "SELECT count(*) FROM obop_record WHERE model LIKE $1",
+            &[&format!("{}\\_%", rig.p)],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(docs, 0, "typed records must not be documents");
+    let per = env_num("OBOP_PUSHDOWN_PER_PRINCIPAL", 600) as usize;
+    let t = differential(&rig, seed, per, 5);
+    eprintln!(
+        "typed_pushdown_differential: seed {seed}, {} queries: push {}, finish {}, oracle {}; {} errors, {} rows compared; {} differences",
+        t.queries, t.push, t.finish, t.oracle, t.errors, t.rows, t.failures.len()
+    );
+    assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
+    assert!(t.rows > 0 && t.push > t.queries / 2, "{t:?}");
+}
+
+/// D104: memory and SQLite keep a typed model as documents under the same contract: the same
+/// seed lands, ids are the key's own form, and a value its column cannot hold is not stored.
+#[test]
+fn a_typed_model_on_memory_and_sqlite_holds_the_same_records() {
+    let seed = 0x0D76_0105;
+    let sqlite = obop_storage::testing::TempPath::new("typed-sqlite");
+    let mut seen = Vec::new();
+    for url in ["memory:".to_string(), sqlite.url()] {
+        let store = Store::open(&url).unwrap();
+        let rig = new_rig_with(store, None, seed, (6, 20, 5), true);
+        let item = format!("{}_item", rig.p);
+        let mut rows = rig.store.backend.list(&item).unwrap();
+        assert_eq!(rows.len(), 20);
+        for (id, rec) in &rows {
+            assert_eq!(id.len(), 36, "a uuid key: {id}");
+            // Only values the columns hold, in the form the columns hold them.
+            for (k, v) in rec {
+                assert!(!v.is_null(), "{k}");
+            }
+        }
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        seen.push(rows);
+        // A write the contract refuses is refused here too.
+        let id = rig.ids.item[0].clone();
+        let bad = rig.store.backend.apply(&[Op::Merge {
+            model: item.clone(),
+            id,
+            patch: json("{\"n\": 99999}").as_object().unwrap().clone(),
+        }]);
+        assert!(bad.is_err(), "a smallint out of range");
+    }
+    assert_eq!(seen[0], seen[1], "memory and SQLite hold the same records");
 }
 
 #[test]

@@ -433,7 +433,7 @@ pub(crate) fn system_error(def: &ModelDef, name: &str) -> String {
 pub(crate) fn create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
     let actor = Actor::from_input(input);
     let mut unit = eng.unit();
-    let id = uuid::Uuid::now_v7().to_string();
+    let id = unit.new_id(def)?;
     let held = create_in(eng, &mut unit, def, &actor, input, &id)?;
     commit(eng, unit)?;
     crate::blobs::hold_created(&eng.store, def, &id, &held, &actor.caller);

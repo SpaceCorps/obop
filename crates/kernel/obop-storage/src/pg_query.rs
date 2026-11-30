@@ -14,7 +14,7 @@
 //! can quote data, so its first 200 characters are logged on the server and never returned.
 
 use crate::pg::Pg;
-use crate::pg_sql::{self, DocLayout, Param, Statement};
+use crate::pg_sql::{self, Param, Statement};
 use crate::pgpool::{Class, PErr, PR, connection_failed};
 use crate::spec::{
     Col, CollName, CollTag, CollationProbe, Ident, Page, Pred, QueryCaps, QuerySpec, Slot,
@@ -162,7 +162,7 @@ const LOCAL_SETTINGS: &str = "SET LOCAL plan_cache_mode = force_custom_plan";
 
 /// `Backend::query` on PostgreSQL.
 pub(crate) fn query(pg: &Pg, spec: &QuerySpec) -> Result<Option<Page>> {
-    let emitted = pg_sql::emit(spec, &DocLayout)?;
+    let emitted = pg_sql::emit(spec, &crate::pg_typed::PgLayouts::new(pg.typed.all()))?;
     let strict = spec.strict;
     pg.main.read_tx(Class::List, |tx| {
         tx.batch_execute(LOCAL_SETTINGS)?;
@@ -215,7 +215,7 @@ pub(crate) fn scan_query(
     spec: &QuerySpec,
     visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
 ) -> Result<bool> {
-    let st = pg_sql::emit_scan(spec, &DocLayout)?;
+    let st = pg_sql::emit_scan(spec, &crate::pg_typed::PgLayouts::new(pg.typed.all()))?;
     let strict = spec.strict;
     pg.main.snapshot(Class::Aggregate, |tx| {
         tx.batch_execute(LOCAL_SETTINGS)?;

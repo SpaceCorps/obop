@@ -35,6 +35,9 @@ pub struct Manifest {
     /// version when an older version is upgraded.
     #[serde(default)]
     pub migration: Vec<MigrationM>,
+    /// `[[pg_enum]]` (D104): enum types of the typed models of this package, labels in sort order.
+    #[serde(default)]
+    pub pg_enum: Vec<PgEnumM>,
     /// The text this manifest was parsed from (what is stored and installed).
     #[serde(skip)]
     pub text: String,
@@ -132,9 +135,26 @@ pub struct MigrationM {
     pub description: String,
 }
 
+/// `[[pg_enum]]` (D104).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PgEnumM {
+    pub name: String,
+    pub labels: Vec<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelM {
+    /// `"document"` (the default) or `"typed"` (D104): whether the model has a table of its own
+    /// with real columns on PostgreSQL.
+    pub layout: Option<String>,
+    /// `layout = "typed"`: the type of the key column (`text`, `uuid`, `bigint`, `integer` or
+    /// `smallint`; default `text`).
+    pub id_type: Option<String>,
+    /// `layout = "typed"`: how the key is made (`none`, `uuid`, `sequence`, `identity` or
+    /// `identity_by_default`; default `none`).
+    pub id_default: Option<String>,
     pub name: String,
     pub description: String,
     pub read_group: String,
@@ -445,6 +465,22 @@ pub struct PublicM {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldM {
+    /// `layout = "typed"` (D104): the exact PostgreSQL column type, from the closed list
+    /// (`text`, `uuid`, `smallint`, `integer`, `bigint`, `numeric`, `numeric(p,s)`, `date`,
+    /// `timestamptz`, `boolean`, `jsonb`, `text[]`, `enum:<name>`).
+    pub pg_type: Option<String>,
+    /// `layout = "typed"`: `NOT NULL`.
+    #[serde(default)]
+    pub not_null: bool,
+    /// `layout = "typed"`: the column default, a closed form (`now()`, `CURRENT_DATE`,
+    /// `gen_random_uuid()`, `(now() AT TIME ZONE 'zone')::date`) or a literal of the type.
+    pub pg_default: Option<toml::Value>,
+    /// `layout = "typed"`: `always` or `by_default`, on an integer field.
+    pub identity: Option<String>,
+    /// `layout = "typed"`: a stored generated column, an expression of the closed grammar.
+    pub generated: Option<String>,
+    /// `layout = "typed"`: the collation of a text column.
+    pub collation: Option<String>,
     pub name: String,
     pub description: String,
     /// One of the data classes of CONVENTIONS section 5, or `none` for explicitly non-personal.
@@ -2507,6 +2543,7 @@ impl Manifest {
             });
             let guard = Self::model_guard(m, &commands)?;
             let (rules, no_overlap) = Self::model_rules(m)?;
+            let typed = self.model_typed(m)?;
             out.push(ModelDef {
                 name: intern(&m.name),
                 description: intern(&m.description),
@@ -2527,11 +2564,148 @@ impl Manifest {
                     guard,
                     rules,
                     no_overlap,
+                    typed,
                     ..ModelExt::default()
                 },
             });
         }
         Ok(out)
+    }
+
+    /// The typed layout of `m` (D104), when it declares one: the table, from the keys of the model
+    /// and its fields. Anything that says what the table is without `layout = "typed"` is refused,
+    /// and what the closed lists do not allow is refused with the key named.
+    fn model_typed(&self, m: &ModelM) -> Result<Option<obop_registry::TypedDecl>, String> {
+        use obop_storage::typed::{
+            DefaultForm, EnumDef, Gen, IdDefault, IdType, Identity, PgType, TypedField, TypedSpec,
+        };
+        let name = &m.name;
+        let typed = match m.layout.as_deref() {
+            None | Some("document") => false,
+            Some("typed") => true,
+            Some(other) => {
+                return Err(format!(
+                    "{name}: layout must be \"document\" or \"typed\", not {other:?}"
+                ));
+            }
+        };
+        let field_keys = m.field.iter().any(|f| {
+            f.pg_type.is_some()
+                || f.not_null
+                || f.pg_default.is_some()
+                || f.identity.is_some()
+                || f.generated.is_some()
+                || f.collation.is_some()
+        });
+        if !typed {
+            if m.id_type.is_some() || m.id_default.is_some() || field_keys {
+                return Err(format!(
+                    "{name}: id_type, id_default, pg_type, not_null, pg_default, identity, generated and collation need layout = \"typed\""
+                ));
+            }
+            return Ok(None);
+        }
+        let id_type = match m.id_type.as_deref() {
+            None => IdType::Text,
+            Some(t) => IdType::parse(t).ok_or_else(|| {
+                format!("{name}: id_type must be text, uuid, bigint, integer or smallint, not {t:?}")
+            })?,
+        };
+        let id_default = match m.id_default.as_deref() {
+            None => IdDefault::None,
+            Some(t) => IdDefault::parse(t).ok_or_else(|| {
+                format!("{name}: id_default must be none, uuid, sequence, identity or identity_by_default, not {t:?}")
+            })?,
+        };
+        let enums: Vec<EnumDef> = self
+            .pg_enum
+            .iter()
+            .map(|e| EnumDef {
+                name: e.name.clone(),
+                labels: e.labels.clone(),
+            })
+            .collect();
+        let mut fields = Vec::new();
+        for f in m.field.iter().filter(|f| f.computed.is_none()) {
+            let at = format!("{name}.{}", f.name);
+            let ty = match f.pg_type.as_deref() {
+                Some(t) => PgType::parse(t).ok_or_else(|| {
+                    format!("{at}: pg_type {t:?} is not one of text, uuid, smallint, integer, bigint, numeric, numeric(p,s), date, timestamptz, boolean, jsonb, text[], enum:<name>")
+                })?,
+                None => match f.kind.as_str() {
+                    "number" | "money" => PgType::BigInt,
+                    "decimal" => PgType::NumericPs {
+                        precision: u8::try_from(f.precision.unwrap_or(0)).unwrap_or(0),
+                        scale: u8::try_from(f.scale.unwrap_or(0)).unwrap_or(0),
+                    },
+                    "date" => PgType::Date,
+                    "datetime" => PgType::Timestamptz,
+                    "bool" => PgType::Boolean,
+                    _ => PgType::Text,
+                },
+            };
+            let mut tf = TypedField::new(&f.name, ty);
+            tf.not_null = f.not_null;
+            tf.collation = f.collation.clone();
+            tf.identity = match f.identity.as_deref() {
+                None => None,
+                Some("always") => Some(Identity::Always),
+                Some("by_default") => Some(Identity::ByDefault),
+                Some(o) => {
+                    return Err(format!("{at}: identity must be always or by_default, not {o:?}"));
+                }
+            };
+            if let Some(g) = &f.generated {
+                tf.generated = Some(Gen::parse(g).ok_or_else(|| {
+                    format!("{at}: generated is not an expression of the closed grammar")
+                })?);
+            }
+            if let Some(d) = &f.pg_default {
+                tf.default = Some(match d {
+                    toml::Value::String(t) => match t.as_str() {
+                        "now()" | "CURRENT_TIMESTAMP" => DefaultForm::Now,
+                        "CURRENT_DATE" => DefaultForm::CurrentDate,
+                        "gen_random_uuid()" => DefaultForm::RandomUuid,
+                        other => match other
+                            .strip_prefix("(now() AT TIME ZONE '")
+                            .and_then(|r| r.strip_suffix("')::date"))
+                        {
+                            Some(zone)
+                                if !zone.is_empty()
+                                    && zone.chars().all(|c| {
+                                        c.is_ascii_alphanumeric() || "_+-/".contains(c)
+                                    }) =>
+                            {
+                                DefaultForm::DateInZone(zone.to_string())
+                            }
+                            _ => DefaultForm::Literal(serde_json::Value::String(other.to_string())),
+                        },
+                    },
+                    toml::Value::Integer(n) => DefaultForm::Literal(serde_json::Value::from(*n)),
+                    toml::Value::Boolean(b) => DefaultForm::Literal(serde_json::Value::Bool(*b)),
+                    toml::Value::Array(a) => DefaultForm::Literal(serde_json::Value::Array(
+                        a.iter()
+                            .filter_map(|e| e.as_str().map(|s| serde_json::Value::String(s.into())))
+                            .collect(),
+                    )),
+                    _ => {
+                        return Err(format!("{at}: pg_default must be a string, a whole number, true or false, or a list of texts"));
+                    }
+                });
+            }
+            fields.push(tf);
+        }
+        // Only the enum types a field names are made.
+        let used: Vec<EnumDef> = enums
+            .into_iter()
+            .filter(|e| {
+                fields
+                    .iter()
+                    .any(|f| matches!(&f.ty, PgType::Enum(n) if *n == e.name))
+            })
+            .collect();
+        let spec = TypedSpec::new(name, id_type, id_default, fields, used)?;
+        Ok(Some(obop_registry::TypedDecl(std::sync::Arc::new(spec))))
     }
 
     /// `[[model.rule]]` and `[model.no_overlap]` of `m` (D88), parsed; their meaning is checked by
@@ -3778,5 +3952,118 @@ write_group = "desk.manager"
                 .iter()
                 .any(|u| u.contains("dependency hr"))
         );
+    }
+
+    const TYPED: &str = r#"
+[module]
+id = "ledger"
+version = "0.1.0"
+name = "Ledger"
+description = "A typed ledger"
+requires_core = "^0.2"
+
+[[pg_enum]]
+name = "ledger_status"
+labels = ["open", "paid", "closed"]
+
+[[model]]
+name = "ledger_entry"
+description = "An entry"
+read_group = "ledger.user"
+write_group = "ledger.user"
+layout = "typed"
+id_type = "bigint"
+id_default = "sequence"
+
+  [[model.field]]
+  name = "code"
+  description = "Code"
+  class = "none"
+  required = true
+  not_null = true
+  collation = "C"
+
+  [[model.field]]
+  name = "state"
+  description = "State"
+  class = "none"
+  kind = "select"
+  options = ["open", "paid", "closed"]
+  pg_type = "enum:ledger_status"
+
+  [[model.field]]
+  name = "amount"
+  description = "Amount"
+  class = "none"
+  kind = "decimal"
+  precision = 12
+  scale = 2
+
+  [[model.field]]
+  name = "n"
+  description = "A small number"
+  class = "none"
+  kind = "number"
+  pg_type = "smallint"
+
+  [[model.field]]
+  name = "made_at"
+  description = "When"
+  class = "none"
+  kind = "datetime"
+  pg_default = "now()"
+
+  [[model.field]]
+  name = "label"
+  description = "Label"
+  class = "none"
+  generated = "upper(code) || '-' || n::text"
+"#;
+
+    #[test]
+    fn a_typed_model_declares_its_table_and_nothing_else_changes() {
+        use obop_storage::typed::{DefaultForm, IdDefault, IdType, PgType};
+        let module = Manifest::parse(TYPED).unwrap().to_module().unwrap();
+        let spec = &module.models[0].ext.typed.as_ref().expect("a typed model").0;
+        assert_eq!((spec.id_type, spec.id_default), (IdType::BigInt, IdDefault::Sequence));
+        let ty = |f: &str| spec.field(f).unwrap().ty.clone();
+        assert_eq!(ty("code"), PgType::Text);
+        assert_eq!(ty("state"), PgType::Enum("ledger_status".into()));
+        assert_eq!(ty("amount"), PgType::NumericPs { precision: 12, scale: 2 });
+        assert_eq!(ty("n"), PgType::SmallInt);
+        assert_eq!(ty("made_at"), PgType::Timestamptz);
+        assert_eq!(spec.field("made_at").unwrap().default, Some(DefaultForm::Now));
+        assert!(spec.field("code").unwrap().not_null);
+        assert_eq!(spec.field("code").unwrap().collation.as_deref(), Some("C"));
+        assert!(spec.field("label").unwrap().generated.is_some());
+        assert_eq!(spec.enums.len(), 1);
+        // The install gate takes it, and the generated field is a column but not a computed one.
+        assert!(obop_registry::check_module(&module).is_empty());
+        // A model that declares nothing has no typed layout and no extension at all.
+        let plain = Manifest::parse(FLEET).unwrap().to_module().unwrap();
+        assert!(plain.models[0].ext.typed.is_none());
+    }
+
+    #[test]
+    fn the_typed_keys_are_checked() {
+        let with = |from: &str, to: &str| TYPED.replace(from, to);
+        for (text, needle) in [
+            (with("layout = \"typed\"", "layout = \"tabular\""), "layout must be"),
+            (with("layout = \"typed\"
+", ""), "need layout = \"typed\""),
+            (with("id_type = \"bigint\"", "id_type = \"serial\""), "id_type must be"),
+            (with("id_default = \"sequence\"", "id_default = \"magic\""), "id_default must be"),
+            (with("pg_type = \"smallint\"", "pg_type = \"real\""), "pg_type \"real\" is not one of"),
+            (with("pg_type = \"smallint\"", "pg_type = \"text\""), "cannot be the column type"),
+            (with("generated = \"upper(code) || '-' || n::text\"", "generated = \"pg_sleep(1)\""), "closed grammar"),
+            (with("pg_default = \"now()\"", "pg_default = 1.5"), "pg_default must be"),
+            (with("labels = [\"open\", \"paid\", \"closed\"]", "labels = [\"open\", \"closed\", \"paid\"]"), "cannot be the column type"),
+            (with("pg_type = \"enum:ledger_status\"", "pg_type = \"enum:nope\""), "enum that is not declared"),
+            (with("not_null = true", "not_null = false
+  identity = \"sometimes\""), "identity must be"),
+        ] {
+            let e = err(&text);
+            assert!(e.contains(needle), "{needle}: {e}");
+        }
     }
 }

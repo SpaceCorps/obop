@@ -17,6 +17,7 @@ pub mod template;
 pub mod ui;
 pub use ext::{
     CondOp, Exit, Guard, History, IndexCond, IndexDef, IndexKind, LockDate, ModelExt, StateSet,
+    TypedDecl,
 };
 pub use labels::Translations;
 pub use limits::{
@@ -530,6 +531,14 @@ impl ModelDef {
     /// tracked model, read by the model's read group), and `ext.system_fields` set. Doing it
     /// again changes nothing. A model that declares one of the names itself (a module installed
     /// before the names were reserved) is returned as it is: its field stays its own.
+    /// This model with the typed layout of D104: a table of its own on PostgreSQL, and the write
+    /// contract of its columns on every backend. The spec's model is this model, and each of its
+    /// fields is a stored field of this one (the install gate says otherwise).
+    pub fn with_typed(mut self, spec: obop_storage::typed::TypedSpec) -> ModelDef {
+        self.ext.typed = Some(ext::TypedDecl(std::sync::Arc::new(spec)));
+        self
+    }
+
     pub fn with_system_fields(&self) -> ModelDef {
         let mut def = self.clone();
         if def.ext.system_fields || self.fields.iter().any(|f| is_system_name(f.name)) {
@@ -888,6 +897,7 @@ pub struct Violation {
 /// group and a data class; personal data cannot be classed `none`; surfaces are all or none.
 pub fn check_module(m: &Module) -> Vec<Violation> {
     let mut v = check_basics(m, true);
+    v.extend(ext::check_typed(m));
     // Rules (D56 to D58). Effects on models outside the module cannot be resolved here; the
     // install checks them against the dependencies (`check_module_in`).
     v.extend(rules::check_rules(m, &|_| None, false));
@@ -905,6 +915,7 @@ pub fn check_module(m: &Module) -> Vec<Violation> {
 /// else is checked as before.
 pub fn check_installed_module(m: &Module) -> Vec<Violation> {
     let mut v = check_basics(m, false);
+    v.extend(ext::check_typed(m));
     v.extend(rules::check_installed_rules(m, &|_| None));
     v.extend(ui::check(m, &|_| None, false));
     v.extend(guard::check(m, &|_| None, false));
@@ -918,6 +929,7 @@ pub fn check_module_in(
     lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
 ) -> Vec<Violation> {
     let mut v = check_basics(m, true);
+    v.extend(ext::check_typed(m));
     v.extend(rules::check_rules(m, lookup, true));
     v.extend(ui::check(m, lookup, true));
     v.extend(guard::check(m, lookup, true));

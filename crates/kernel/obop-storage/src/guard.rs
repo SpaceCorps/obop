@@ -278,6 +278,12 @@ impl Backend for Guarded {
         }
         r
     }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, module: &str) -> Result<()> {
+        self.inner.layout_set(spec, module)
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        self.inner.next_key(model)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
     }

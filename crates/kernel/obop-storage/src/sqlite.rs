@@ -13,6 +13,8 @@ pub(crate) struct Sqlite {
     locks: Arc<LocalLocks>,
     /// The instants of the stamps (D75): the host clock, made to only grow.
     clock: Clock,
+    /// The typed models (D104): their records are documents here, under the same contract.
+    typed: crate::typed::Registry,
 }
 
 const SCHEMA: &str = "PRAGMA journal_mode = WAL;
@@ -234,6 +236,7 @@ impl Sqlite {
             path: (!memory).then(|| path.to_string()),
             locks: Arc::default(),
             clock,
+            typed: crate::typed::Registry::default(),
         })
     }
 }
@@ -275,6 +278,8 @@ impl Backend for Sqlite {
             .map_err(e)
     }
     fn get(&self, model: &str, id: &str) -> Result<Option<Fields>> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         let g = self.conn.lock().unwrap();
         let mut st = g
             .prepare("SELECT data FROM obop_record WHERE model = ?1 AND id = ?2")
@@ -302,6 +307,8 @@ impl Backend for Sqlite {
         .collect()
     }
     fn update(&self, model: &str, id: &str, patch: &Fields) -> Result<bool> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         let mut g = self.conn.lock().unwrap();
         let tx = g
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -339,6 +346,8 @@ impl Backend for Sqlite {
             .map_err(e)
     }
     fn delete(&self, model: &str, id: &str) -> Result<bool> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         self.conn
             .lock()
             .unwrap()
@@ -394,8 +403,15 @@ impl Backend for Sqlite {
         ops: &[Op],
         tracking: &Tracking,
     ) -> std::result::Result<(), ApplyError> {
-        struct S<'a>(&'a rusqlite::Transaction<'a>, &'a Clock);
+        struct S<'a>(
+            &'a rusqlite::Transaction<'a>,
+            &'a Clock,
+            &'a crate::typed::Registry,
+        );
         impl TxView for S<'_> {
+            fn typed(&self, model: &str) -> Option<Arc<crate::typed::TypedSpec>> {
+                self.2.get(model)
+            }
             fn tx_get(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
                 let text: Option<String> = self
                     .0
@@ -523,7 +539,7 @@ impl Backend for Sqlite {
         let tx = g
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| ApplyError::Storage(e.to_string()))?;
-        let r = run_ops(&mut S(&tx, &self.clock), ops, ctx, tracking);
+        let r = run_ops(&mut S(&tx, &self.clock, &self.typed), ops, ctx, tracking);
         match r {
             Ok(()) => tx.commit().map_err(|e| ApplyError::Storage(e.to_string())),
             Err(e) => {
@@ -646,6 +662,17 @@ impl Backend for Sqlite {
             .unwrap()
             .execute_batch(&format!("DROP INDEX IF EXISTS {name}"))
             .map_err(|e| e.to_string())
+    }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, _module: &str) -> Result<()> {
+        self.typed.set(spec.clone());
+        Ok(())
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        let Some(spec) = self.typed.get(model) else {
+            return Ok(None);
+        };
+        let ids: Vec<String> = self.list(model)?.into_iter().map(|(i, _)| i).collect();
+        Ok(spec.next_id(ids.iter().map(String::as_str)))
     }
     fn kind(&self) -> &'static str {
         "sqlite"

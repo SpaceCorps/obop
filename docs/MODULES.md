@@ -852,6 +852,29 @@ A guard of `mutable_fields` alone (no `immutable_when`, `lock_date`, `children_o
 
 Not built yet (D77): the database trigger that holds the same rule for writes outside the command layer, the guard rows and the role split. A handler that writes the store directly is not held to the guard.
 
+### 3.12 `layout = "typed"`: a model with a table of its own (D104, first package)
+
+**Status.** PROPOSED. The first package of D104 (Q6a) builds the declaration, the table on PostgreSQL and the write contract on every backend. It does not build the conversion of a model that already holds records (`obop storage layout ...`), the DDL of a package update that changes the columns, the D78 indexes or the roles of a typed table, or the manifest kinds `numeric`, `json` and `text_list` (see "Not built" below).
+
+A model may say `layout = "typed"` (the default is `"document"`). On PostgreSQL the model then has a table named as the model, in the schema of the connection, with one real column per stored field, the key column `id` first and `obop_seq bigint` last (the one counter that orders every record of the database). Memory and SQLite keep the records as documents under the same write contract.
+
+| Key | On | Meaning |
+|---|---|---|
+| `layout` | `[[model]]` | `"document"` (default) or `"typed"`. |
+| `id_type` | `[[model]]` | The key column: `text` (default), `uuid`, `bigint`, `integer` or `smallint`. |
+| `id_default` | `[[model]]` | `none` (default), `uuid` (`gen_random_uuid()`), `sequence` (a sequence the column owns, as `bigserial`), `identity` (`GENERATED ALWAYS AS IDENTITY`) or `identity_by_default`. |
+| `pg_type` | `[[model.field]]` | The exact column type: `text`, `uuid`, `smallint`, `integer`, `bigint`, `numeric` (each value keeps its own scale), `numeric(p,s)`, `date`, `timestamptz`, `boolean`, `jsonb`, `text[]` or `enum:<name>`. Without it the default of the field's kind: `bigint` for `number` and `money`, `numeric(p,s)` for `decimal`, `date`, `timestamptz` for `datetime`, `boolean`, `text` for the rest. |
+| `not_null` | `[[model.field]]` | `NOT NULL`. Needs `required`, a `pg_default`, an `identity` or `generated`. |
+| `pg_default` | `[[model.field]]` | `now()`, `CURRENT_DATE`, `gen_random_uuid()`, `(now() AT TIME ZONE '<zone>')::date`, or a literal of the type. PostgreSQL computes the first four. |
+| `identity` | `[[model.field]]` | `always` or `by_default`, on an integer field. |
+| `generated` | `[[model.field]]` | A stored generated column: fields of the model, literals, casts, `+ - * /`, `\|\|`, `extract(<field> FROM x)`, `md5`, `lower`, `upper`, `coalesce`, `nullif`, `abs`, `round`. The DDL is printed from the parsed tree, never from the text. The field is then read-only. |
+| `collation` | `[[model.field]]` | `COLLATE "<name>"` of a text column. |
+| `[[pg_enum]]` | manifest | `name` and `labels` in sort order; a `select` field with `pg_type = "enum:<name>"` has that type, and its options must be the labels in the same order. |
+
+**The contract, on every backend.** A write of a typed model is refused, whole, when it sets a key that is not a stored field, a value its column cannot hold (a number in a text field, `5.0` in an integer, `"2026-02-30"` in a date, an instant that is not `YYYY-MM-DDTHH:MM:SS.ffffffZ`, a decimal with too many integer digits, a label that is not one, a uuid that PostgreSQL would refuse), a change of a generated field, or a `not_null` field with no value. The message names the model, the record and the field, never the value. A JSON null and an absent key are one value, and a typed record never answers `"f": null`. A decimal with more fractional digits than its scale is rounded half away from zero, which is what `numeric(p,s)` does; a `numeric` value is kept as PostgreSQL prints it (`"1.50e1"` becomes `"15.0"`); a uuid is stored as PostgreSQL prints it.
+
+**Not built (Q6a).** Each of these is named in D104 and is left to a later package: the manifest kinds `numeric`, `json` and `text_list` (a `jsonb` or `text[]` column is held and tested by the storage layer, but a manifest field cannot declare it yet; an unconstrained `numeric` column is a `text` field with `pg_type = "numeric"`); composite keys (`key = [...]`); the per-field collation in the query pushdown (the column has it, the pushdown uses the instance's `OBOP_QUERY_COLLATION`); the D57 unique index and the D78 indexes of a typed table; history, guards and roles on a typed table; the numeric order of integer ids (ids order as text in byte order in both layouts, D76); and on memory and SQLite an identity column that is not the key (only PostgreSQL draws it).
+
 ## 4. Field kinds and their JSON
 
 Values travel as JSON on REST and MCP, and as `key=value` text on the CLI (which converts `number`, `money` and `bool` using the metadata; a decimal or an instant stays text, exactly as written). The server validates every create and update (HTTP 400, `<model>.<field> must be <description>`); existing records are not re-validated.

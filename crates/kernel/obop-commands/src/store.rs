@@ -385,6 +385,8 @@ impl Dispatcher {
                     crud::update(&e, &def, input)
                 }),
             );
+            // The table of a typed model (D104), before the first write to it.
+            seq::ensure_layout(&*store.backend, module, def);
             // Database constraints for the unique fields (D57); a write is checked either way.
             seq::ensure_indexes(&*store.backend, def);
         }

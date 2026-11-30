@@ -47,6 +47,8 @@ pub(crate) struct Memory {
     /// key -> (value, expiry in ms; 0 = never)
     counters: Mutex<BTreeMap<String, (u64, u64)>>,
     kv: Mutex<BTreeMap<String, (String, u64)>>,
+    /// The typed models (D104): their records are documents here, under the same contract.
+    typed: crate::typed::Registry,
 }
 
 impl Memory {
@@ -81,6 +83,8 @@ impl Backend for Memory {
         Ok(())
     }
     fn get(&self, model: &str, id: &str) -> Result<Option<Fields>> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         let g = self.rows.lock().unwrap();
         Ok(g.get(model)
             .and_then(|r| r.iter().find(|(i, _)| i == id))
@@ -96,6 +100,8 @@ impl Backend for Memory {
             .unwrap_or_default())
     }
     fn update(&self, model: &str, id: &str, patch: &Fields) -> Result<bool> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         let mut g = self.rows.lock().unwrap();
         match g
             .get_mut(model)
@@ -112,6 +118,8 @@ impl Backend for Memory {
         Ok(self.rows.lock().unwrap().get(model).map_or(0, Vec::len))
     }
     fn delete(&self, model: &str, id: &str) -> Result<bool> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         let mut g = self.rows.lock().unwrap();
         let Some(rows) = g.get_mut(model) else {
             return Ok(false);
@@ -173,8 +181,12 @@ impl Backend for Memory {
             rows: &'a mut BTreeMap<String, Vec<(String, Fields)>>,
             history: &'a mut MemHistory,
             clock: &'a Clock,
+            typed: &'a crate::typed::Registry,
         }
         impl TxView for M<'_> {
+            fn typed(&self, model: &str) -> Option<Arc<crate::typed::TypedSpec>> {
+                self.typed.get(model)
+            }
             fn tx_get(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
                 Ok(self
                     .rows
@@ -268,6 +280,7 @@ impl Backend for Memory {
                 rows: &mut g,
                 history: &mut h,
                 clock: &self.clock,
+                typed: &self.typed,
             },
             ops,
             ctx,
@@ -294,6 +307,23 @@ impl Backend for Memory {
             }
         }
         r
+    }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, _module: &str) -> Result<()> {
+        self.typed.set(spec.clone());
+        Ok(())
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        let Some(spec) = self.typed.get(model) else {
+            return Ok(None);
+        };
+        let g = self.rows.lock().unwrap();
+        let ids: Vec<&str> = g
+            .get(model)
+            .into_iter()
+            .flatten()
+            .map(|(i, _)| i.as_str())
+            .collect();
+        Ok(spec.next_id(ids.into_iter()))
     }
     fn kind(&self) -> &'static str {
         "memory"
