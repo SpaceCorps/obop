@@ -643,6 +643,45 @@ impl Installer {
         Ok(m)
     }
 
+    /// Why a package may not be registered because of a module that is compiled in and switched
+    /// off (D98 C3): it needs one, or it needs an installed package that does (and that package
+    /// is not loaded either). `None` for every package of a build that has no such module: the
+    /// store is not read then.
+    fn needs_switched_off(&self, m: &Manifest) -> Option<String> {
+        if self.kept_ids.is_empty() {
+            return None;
+        }
+        let stored: BTreeMap<String, Manifest> = self
+            .stored()
+            .into_iter()
+            .filter_map(|(k, f)| Self::installed_manifest(&k, &f).map(|m| (k, m)))
+            .collect();
+        let mut seen = BTreeSet::new();
+        self.switched_off_in(m, &stored, &mut seen)
+    }
+
+    fn switched_off_in(
+        &self,
+        m: &Manifest,
+        stored: &BTreeMap<String, Manifest>,
+        seen: &mut BTreeSet<String>,
+    ) -> Option<String> {
+        if !seen.insert(m.module.id.clone()) {
+            return None;
+        }
+        let deps = m.dependency_ids();
+        if let Some(dep) = deps.iter().find(|d| self.kept_ids.contains(*d)) {
+            return Some(format!(
+                "it needs the module {dep}, which is compiled in and switched off; name {dep} in the instance's list of optional modules"
+            ));
+        }
+        deps.iter().find_map(|dep| {
+            let other = stored.get(dep)?;
+            self.switched_off_in(other, stored, seen)
+                .map(|why| format!("it needs the package {dep}, which is not loaded: {why}"))
+        })
+    }
+
     fn register(&self, m: &Manifest, module: &Module) -> Result<(), String> {
         // A model name that a model registered before any package already has (every built-in
         // model: the branding, the log of security events, the settings, the accounts, the devices
@@ -661,6 +700,14 @@ impl Installer {
         // one, or one the binary registers itself such as the SIE exchange), and that is refused
         // too (it would be registered under the module's id and unregistered with the module's
         // commands at the next uninstall, upgrade or sync).
+        // A package that needs a module that is compiled in and switched off, or a package that
+        // needs one that does (D98 C3), is not registered, by any route: the load at start, the
+        // sync with another process (which may have the module on) and the restore after a failed
+        // upgrade or a rollback all come through here. Its record and data stay, and it loads
+        // again when the module is switched on.
+        if let Some(why) = self.needs_switched_off(m) {
+            return Err(why);
+        }
         let d = self.d()?;
         match self.id_conflict(Some(&d), &module.id) {
             Some(IdConflict::Program) => return Err(builtin_id_refusal(&module.id)),
@@ -1818,18 +1865,6 @@ impl Installer {
         let mut failed = Vec::new();
         for (id, f) in self.stored() {
             let r = Self::stored_manifest(&id, &f).and_then(|m| {
-                // A package that needs a module that is compiled in and switched off is not
-                // loaded (D98 C3); its record and data stay, and it loads again when the module
-                // is switched on.
-                if let Some(dep) = m
-                    .dependency_ids()
-                    .into_iter()
-                    .find(|d| self.kept_ids.contains(d))
-                {
-                    return Err(format!(
-                        "it needs the module {dep}, which is compiled in and switched off; name {dep} in the instance's list of optional modules"
-                    ));
-                }
                 m.to_module_installed()
                     .and_then(|module| self.register(&m, &module))
             });

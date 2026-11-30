@@ -1379,6 +1379,80 @@ fn a_package_cannot_take_the_id_or_a_model_of_a_module_that_is_off() {
     install(&on, "pkg_three", "pkg_three_note", true).unwrap();
 }
 
+/// Two processes of one instance, one with the module on and one with it off (a rolling restart,
+/// a changed list): a package that needs the module is installed through the first. The second
+/// does not load it when it syncs, and loads it once the module is on there too.
+#[test]
+fn a_package_that_needs_a_module_that_is_off_is_not_loaded_by_a_sync_either() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    let off = App::with_build(store.clone(), &optional("")).unwrap();
+    on.installer
+        .install(
+            &package("pkg_three", "pkg_three_note", true),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    assert_eq!(
+        on.dispatcher.model_owner("pkg_three_note").as_deref(),
+        Some("pkg_three")
+    );
+    off.installer.sync_modules();
+    assert!(
+        off.dispatcher.model_owner("pkg_three_note").is_none(),
+        "the process with the module off registered the package"
+    );
+    assert!(!off.dispatcher.module_ids().iter().any(|i| i == "pkg_three"));
+    // Its record is still there, so a process that has the module on loads it.
+    let again = App::with_build(store, &optional("probe")).unwrap();
+    assert_eq!(
+        again.dispatcher.model_owner("pkg_three_note").as_deref(),
+        Some("pkg_three")
+    );
+}
+
+/// A package that needs a package that is not loaded (because it needs a module that is off) is
+/// not loaded either, and loads again with the module.
+#[test]
+fn a_package_that_needs_a_package_that_is_not_loaded_is_not_loaded_either() {
+    let dir = scratch("optional-package-chain");
+    let db = "sqlite://chain.db";
+    let on = env_with("probe");
+    let off = env_with("");
+    let needs = package("pkg_needs", "pkg_needs_note", true);
+    let dep = package("pkg_dep", "pkg_dep_note", false).replace(
+        "[[model]]",
+        "[module.dependencies]
+pkg_needs = \"*\"
+
+[[model]]",
+    );
+    std::fs::write(dir.join("needs.toml"), needs).unwrap();
+    std::fs::write(dir.join("dep.toml"), dep).unwrap();
+    for f in ["needs.toml", "dep.toml"] {
+        let r = run_in(&dir, &["modules", "install", f, "--db", db], &on, "");
+        assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    }
+    let r = run_in(&dir, &["modules", "list", "--db", db], &off, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("could not load installed module pkg_needs"),
+        "{}",
+        r.err
+    );
+    assert!(
+        r.err.contains("could not load installed module pkg_dep")
+            && r.err.contains("pkg_needs")
+            && r.err.contains("probe"),
+        "{}",
+        r.err
+    );
+    let r = run_in(&dir, &["modules", "list", "--db", db], &on, "");
+    assert!(!r.err.contains("could not load"), "{}", r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 // ---- optional modules in a customer's binary, as a process ---------------------------------
 
 /// The example binary with `probe` and `second` as optional modules.
@@ -1388,6 +1462,78 @@ fn env_with(list: &str) -> Vec<(&str, &str)> {
     let mut e = OPT.to_vec();
     e.push(("OBOP_OPTIONAL_MODULES", list));
     e
+}
+
+/// The REST surface of `app` through the router, as a user who holds every group of the app:
+/// the status and the body of a request.
+async fn http_request(app: &App, method: &str, path: &str, body: Option<&str>) -> (u16, String) {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let auth = Arc::new(obop_auth::Auth::with_test_params(app.store.backend()));
+    // The user is in the app's store already when this is the second request on the same app.
+    let _ = auth.create_user("ada", "correct horse battery", &app.all_groups());
+    let router = obop_http::router(
+        obop_http::HttpState::new(app.dispatcher.clone(), auth.clone()),
+        None,
+    );
+    let resp = router
+        .clone()
+        .oneshot(
+            Request::post("/api/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"username":"ada","password":"correct horse battery"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+    let b: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let token = b["token"].as_str().unwrap().to_string();
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.unwrap_or("").to_string()))
+        .unwrap();
+    let resp = router.oneshot(req).await.unwrap();
+    let status = resp.status().as_u16();
+    let text =
+        String::from_utf8_lossy(&resp.into_body().collect().await.unwrap().to_bytes()).to_string();
+    (status, text)
+}
+
+/// The REST surface: a command of an unlisted module refuses with the same answer as a command
+/// that does not exist, and the catalogue and the OpenAPI document do not name the module. Listed,
+/// the command answers. (The surfaces of the process are in the test above.)
+#[tokio::test]
+async fn an_unlisted_module_is_absent_on_the_rest_surface() {
+    let body = r#"{"text":"quiet"}"#;
+    let off = make(&optional("")).unwrap();
+    let (status, text) = http_request(&off, "POST", "/api/probe_note/shout", Some(body)).await;
+    let (missing, missing_text) =
+        http_request(&off, "POST", "/api/no_such_note/shout", Some(body)).await;
+    assert!(status >= 400, "{status} {text}");
+    assert!(!text.contains("QUIET"), "{text}");
+    assert_eq!(status, missing, "{text} / {missing_text}");
+    let (code, commands) = http_request(&off, "GET", "/api/commands", None).await;
+    assert_eq!(code, 200);
+    assert!(!commands.contains("probe_note"), "{commands}");
+    let (code, openapi) = http_request(&off, "GET", "/api/openapi.json", None).await;
+    assert_eq!(code, 200);
+    assert!(!openapi.contains("probe_note"), "{openapi}");
+
+    let on = make(&optional("probe")).unwrap();
+    let (status, text) = http_request(&on, "POST", "/api/probe_note/shout", Some(body)).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains("QUIET"), "{text}");
+    let (_, commands) = http_request(&on, "GET", "/api/commands", None).await;
+    assert!(commands.contains("probe_note"), "{commands}");
 }
 
 /// `modules check`, `modules list`, `commands`, `call`, `openapi`, `modules labels` and MCP over
