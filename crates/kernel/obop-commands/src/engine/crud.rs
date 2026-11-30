@@ -10,8 +10,10 @@ use super::seq;
 use super::unit::{Plain, R, Reads, Unit};
 use super::{Actor, Engine};
 use crate::Value;
+use crate::collate::DbRules;
 use crate::guards;
 use crate::kinds::{self, Path};
+use crate::pushdown::{self, Mode};
 use crate::query::Query;
 use crate::store::{declared_fields, id_of};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, is_valid_date};
@@ -302,18 +304,43 @@ pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<
     // only needs the structure.
     let q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
     q.no_aggregate()?;
+    match eng.pushdown.mode() {
+        Mode::Off => oracle_query(eng, def, &q, &actor, None),
+        Mode::On => match pushdown::pushed_list(eng, def, &q, &actor)? {
+            Some(r) => Ok(r),
+            // In memory, but with the database's text rules where the store has them.
+            None => oracle_query(eng, def, &q, &actor, pushdown::oracle_rules(eng).as_ref()),
+        },
+        Mode::Shadow => {
+            let r = oracle_query(eng, def, &q, &actor, None)?;
+            pushdown::shadow(eng, def, &r, || pushdown::pushed_list(eng, def, &q, &actor));
+            Ok(r)
+        }
+    }
+}
+
+/// The in-memory evaluator (D49), the definition of what `list` and `search` answer: every record
+/// of the model is read, the row rule applied by the gate, and `Query::apply` filters, orders and
+/// pages. With `db`, text follows the database's text rules (D76 Decision 5).
+pub(crate) fn oracle_query(
+    eng: &Engine,
+    def: &Arc<ModelDef>,
+    q: &Query,
+    actor: &Actor,
+    db: Option<&DbRules<'_>>,
+) -> R<(Vec<Value>, usize)> {
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
     let mut rows = reads.all(def.name)?;
-    Gate::new(&reads, &look, &actor).retain(def, &mut rows);
+    Gate::new(&reads, &look, actor).retain(def, &mut rows);
     let has_computed = def.computed_fields().next().is_some();
     let needs_early = has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
     let (page, total) = if needs_early {
         let c = Computer::new(&reads, &look, rows.len() > 16);
         c.fill_all(def, &mut rows);
-        q.apply(rows)
+        q.apply_rules(rows, db)?
     } else {
-        let (mut page, total) = q.apply(rows);
+        let (mut page, total) = q.apply_rules(rows, db)?;
         if has_computed {
             Computer::new(&reads, &look, page.len() > 16).fill_all(def, &mut page);
         }
@@ -323,9 +350,7 @@ pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<
 }
 
 /// `search`: a page of visible records and the total, or, with `aggregate`, the groups over the
-/// records the caller may see. An aggregate over a computed field loads and evaluates the
-/// visible records first (memory grows with the model), and so does one over a model whose row
-/// rule reads the store (`via`, a computed `public_field`); otherwise it streams.
+/// records the caller may see.
 pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
     let q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
     if q.aggregate_fields().is_empty() && !q.has_aggregate() {
@@ -335,11 +360,42 @@ pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
             ("total", Value::Int(total as i64)),
         ]));
     }
-    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let actor = Actor::from_input(input);
+    let (groups, total) = match eng.pushdown.mode() {
+        Mode::Off => oracle_aggregate(eng, def, &q, &actor, None)?,
+        Mode::On => match pushdown::aggregate(eng, def, &q, &actor)? {
+            Some(r) => r,
+            None => oracle_aggregate(eng, def, &q, &actor, pushdown::oracle_rules(eng).as_ref())?,
+        },
+        Mode::Shadow => {
+            let r = oracle_aggregate(eng, def, &q, &actor, None)?;
+            pushdown::shadow(eng, def, &r, || pushdown::aggregate(eng, def, &q, &actor));
+            r
+        }
+    };
+    Ok(Value::map([
+        ("rows", Value::List(Vec::new())),
+        ("total", Value::Int(total as i64)),
+        ("groups", Value::List(groups)),
+    ]))
+}
+
+/// The groups of an aggregate and the number of records counted, in memory. An aggregate over a
+/// computed field loads and evaluates the visible records first (memory grows with the model),
+/// and so does one over a model whose row rule reads the store (`via`, a computed
+/// `public_field`); otherwise it streams. With `db`, text follows the database's text rules
+/// (D76 Decision 5).
+pub(crate) fn oracle_aggregate(
+    eng: &Engine,
+    def: &Arc<ModelDef>,
+    q: &Query,
+    actor: &Actor,
+    db: Option<&DbRules<'_>>,
+) -> R<(Vec<Value>, usize)> {
+    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
-    let gate = Gate::new(&reads, &look, &actor);
+    let gate = Gate::new(&reads, &look, actor);
     let visible = |f: &Fields| gate.visible(def, f);
     let result = if q.aggregate_fields().iter().any(|n| is_computed(n))
         || q.touches(&|n| is_computed(n))
@@ -352,19 +408,12 @@ pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
         let mut rows = reads.all(def.name)?;
         gate.retain(def, &mut rows);
         Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
-        q.run_aggregate_rows(&rows, &|_| true)
+        q.run_aggregate_rows(&rows, &|_| true, db)
     } else {
-        q.run_aggregate(eng.backend(), def.name, &visible)
+        q.run_aggregate_with(&mut |v| eng.backend().scan(def.name, v), &visible, db)
     };
     match result {
-        Some(r) => {
-            let (groups, total) = r?;
-            Ok(Value::map([
-                ("rows", Value::List(Vec::new())),
-                ("total", Value::Int(total as i64)),
-                ("groups", Value::List(groups)),
-            ]))
-        }
+        Some(r) => r,
         None => Err("aggregate input could not be read".into()),
     }
 }
