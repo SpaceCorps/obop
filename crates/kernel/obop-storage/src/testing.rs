@@ -4,9 +4,9 @@
 
 use crate::fault::{self, Fault};
 use crate::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, Fields, HistoryQuery,
-    HistoryStats, J, LockGuard, Op, PartitionEnsured, Result, Row, RowSink, Sealer, Swap, Track,
-    Tracking, WriteCtx, guarded,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
+    HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
+    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, guarded,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -1021,6 +1021,37 @@ impl Backend for Flaky {
         r.finds += 1;
         r.find_rows += rows.len() as u64;
         Ok(rows)
+    }
+    fn query_caps(&self) -> QueryCaps {
+        self.inner.query_caps()
+    }
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        self.inner.ensure_query_support(probe)
+    }
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        self.gate_m(false, spec.model.as_str())?;
+        self.inner.query(spec)
+    }
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        self.inner.text_answers(ask)
+    }
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        self.gate_m(false, spec.model.as_str())?;
+        self.inner.scan_query(spec, visit)
+    }
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        self.gate_m(false, model)?;
+        self.inner.find_in(model, field, values, limit)
     }
     fn find_unique(
         &self,

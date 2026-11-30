@@ -404,7 +404,14 @@ const USAGE: &str = "usage: obop <command>
                                                 copy: obop openapi --out web/packages/client/openapi.json
   call [--token TOKEN] <model> <command> [k=v...]
                                                 values are text, converted by field type; for list and search
-                                                filter, order and aggregate are JSON text (in single quotes)
+                                                filter, order and aggregate are JSON text (in single quotes);
+                                                search also takes after (the next of the previous page, with the same
+                                                filter and order), total=exact|estimate|none and updated_since
+  call [--token TOKEN] --all <model> search [k=v...]
+                                                every matching row, one JSON object per line, read page by page by the
+                                                cursor (limit is the page size, default 1000); the last line is
+                                                _stream_end N (with denied, and next_since for updated_since), and
+                                                output without it was cut or failed
   upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size
@@ -527,6 +534,7 @@ pub fn run(build: Build) -> ExitCode {
                 | "--allow-broken-chain"
                 | "--default-account-types"
                 | "--allow-straight-line"
+                | "--all"
         )
     });
     let has = |f: &str| flags.contains(&f);
@@ -766,6 +774,7 @@ pub fn run(build: Build) -> ExitCode {
         ["mcp"] => mcp(&opts),
         ["commands"] => commands(&opts),
         ["openapi"] => openapi_cmd::run(&opts.build, out_file),
+        ["call", model, "search", kv @ ..] if has("--all") => call_all(&opts, model, kv),
         ["call", model, command, kv @ ..] => call(&opts, model, command, kv),
         ["upload", file] => {
             let url = up_url.map(String::from).or_else(|| {
@@ -1398,10 +1407,110 @@ fn call_json(
 ) -> Result<(serde_json::Value, Vec<String>), ExitCode> {
     let app = open_app(o)?;
     let p = principal(&app, o)?;
+    call_in(&app, &p, model, command, kv)
+}
+
+/// `obop call MODEL search [k=v...] --all` (D78 Decision 12): every row that matches, one JSON
+/// object per line, read page by page by the cursor with the row rules of every page, and a last
+/// line that says how many rows there were and what was withheld (`{"_stream_end": N, "denied":
+/// [..]}`, plus `"next_since"` for an `updated_since` read: the watermark to start the next one
+/// from). `limit` is the size of a page (1 to 5000, default 1000); the order is the id unless an
+/// order is given. A page that fails ends the command with its error on stderr and a non-zero
+/// exit, and no last line: output without `_stream_end` is incomplete (REST says the same in a
+/// `_stream_error` line that carries a `resume` cursor; the command line leaves the cursor out).
+fn call_all(o: &Opts, model: &str, kv: &[&str]) -> Exit {
+    let read = read_all(o, model, kv, &mut |row| {
+        println!("{}", serde_json::to_string(row).unwrap());
+    })?;
+    let mut end = serde_json::json!({"_stream_end": read.sent, "denied": read.denied});
+    if let (Some(t), Some(m)) = (read.next_since, end.as_object_mut()) {
+        m.insert("next_since".into(), serde_json::json!(t));
+    }
+    println!("{end}");
+    Ok(())
+}
+
+/// What `read_all` read.
+struct Read {
+    /// How many rows were handed over.
+    sent: usize,
+    /// The fields withheld from the caller on any page, each once.
+    denied: Vec<String>,
+    /// The watermark of an `updated_since` read, from its last page.
+    next_since: Option<String>,
+}
+
+/// Every row of `search` over `kv`, page by page by the cursor, each handed to `each` as it is
+/// read, and what was read. A page is a full call: the row rules run on every page.
+fn read_all(
+    o: &Opts,
+    model: &str,
+    kv: &[&str],
+    each: &mut dyn FnMut(&serde_json::Value),
+) -> Result<Read, ExitCode> {
+    let app = open_app(o)?;
+    let p = principal(&app, o)?;
+    let mut base: Vec<String> = kv
+        .iter()
+        .filter(|a| {
+            !["after=", "offset=", "total=", "aggregate="]
+                .iter()
+                .any(|k| a.starts_with(k))
+        })
+        .map(|a| a.to_string())
+        .collect();
+    let has = |base: &[String], k: &str| base.iter().any(|a| a.starts_with(k));
+    if !has(&base, "limit=") {
+        base.push("limit=1000".into());
+    }
+    if !has(&base, "order=") && !has(&base, "updated_since=") {
+        base.push("order=[{\"field\":\"id\"}]".into());
+    }
+    base.push("total=none".into());
+    let mut after: Option<String> = None;
+    let mut sent = 0usize;
+    let mut denied: Vec<String> = Vec::new();
+    loop {
+        let mut args = base.clone();
+        if let Some(a) = &after {
+            args.push(format!("after={a}"));
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (value, page_denied) = call_in(&app, &p, model, "search", &refs)?;
+        for d in page_denied {
+            if !denied.contains(&d) {
+                denied.push(d);
+            }
+        }
+        for row in value["rows"].as_array().into_iter().flatten() {
+            each(row);
+            sent += 1;
+        }
+        match value["next"].as_str() {
+            Some(n) => after = Some(n.to_string()),
+            None => {
+                return Ok(Read {
+                    sent,
+                    denied,
+                    next_since: value["next_since"].as_str().map(String::from),
+                });
+            }
+        }
+    }
+}
+
+/// One call of `obop call` against an app that is already open.
+fn call_in(
+    app: &App,
+    p: &Principal,
+    model: &str,
+    command: &str,
+    kv: &[&str],
+) -> Result<(serde_json::Value, Vec<String>), ExitCode> {
     let id = names::from_cli(&[model, command]).ok_or(ExitCode::from(2))?;
     // Command-line values are all text; give number, money and bool fields their JSON types so
     // typed fields (D47) validate the same way as over REST. Anything else stays a string.
-    let meta = app.dispatcher.meta(Surface::Cli, &p);
+    let meta = app.dispatcher.meta(Surface::Cli, p);
     let kind_of = |field: &str| cli_kind(&app.dispatcher, &meta, model, field);
     let input = Value::Map(
         kv.iter()
@@ -1432,7 +1541,7 @@ fn call_json(
             })
             .collect(),
     );
-    dispatch_call(&app, &p, &id, &input).map_err(|(line, status)| {
+    dispatch_call(app, p, &id, &input).map_err(|(line, status)| {
         eprintln!("{line}");
         ExitCode::from(status)
     })
