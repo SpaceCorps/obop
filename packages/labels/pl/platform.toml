@@ -1042,3 +1042,59 @@ description = "Przejmij istniejący klucz przez jego skrót. Podaj: account, has
 [labels.pl.model.service_key.action.revoke]
 label = "Unieważnij"
 description = "Zakończ klucz na stałe. Podaj: account i id"
+
+[labels.pl.model.route_owner]
+name = "Właściciel trasy"
+description = "Kto odpowiada na trasę, na którą może odpowiadać usługa nadrzędna: instancja (local) czy usługa nadrzędna. Zmiana działa od następnego żądania. Trasę może przełączyć tylko operator, który sam ma routes.operator, i tylko osoba"
+
+[labels.pl.model.route_owner.field.owner]
+label = "Właściciel"
+description = "local lub upstream. Wejście set: kto odpowiada na trasę od teraz"
+
+[labels.pl.model.route_owner.field.tree]
+label = "Drzewo tras"
+description = "Prefiks drzewa tras, do którego należy trasa"
+
+[labels.pl.model.route_owner.field.kind]
+label = "Rodzaj"
+description = "route, albo fallback dla ścieżek drzewa, których nie posiada żadna trasa"
+
+[labels.pl.model.route_owner.field.source]
+label = "Źródło"
+description = "record, gdy operator ustawił właściciela, start, gdy jest to właściciel zadeklarowany przez build"
+
+[labels.pl.model.route_owner.field.start]
+label = "Właściciel początkowy"
+description = "Właściciel zadeklarowany przez build"
+
+[labels.pl.model.route_owner.field.relay_writes]
+label = "Przekazuje zapisy"
+description = "Czy trasa przekazuje metodę inną niż GET i HEAD, gdy posiada ją usługa nadrzędna"
+
+[labels.pl.model.route_owner.field.writes]
+label = "Zapisuje"
+description = "Czy trasa odpowiada na metodę inną niż GET i HEAD"
+
+[labels.pl.model.route_owner.field.breaker]
+label = "Wyłącznik"
+description = "Wyłącznik usługi nadrzędnej drzewa tak, jak serwer zgłosił go ostatnio: closed, open lub half_open, albo unknown przed pierwszym żądaniem"
+
+[labels.pl.model.route_owner.field.breaker_since]
+label = "Wyłącznik od"
+description = "Kiedy wyłącznik ostatnio zmienił stan, w sekundach od 1970"
+
+[labels.pl.model.route_owner.field.changed_at]
+label = "Zmieniono"
+description = "Kiedy operator ostatnio ustawił właściciela, w sekundach od 1970"
+
+[labels.pl.model.route_owner.field.changed_by]
+label = "Zmienił"
+description = "Kto ostatnio ustawił właściciela"
+
+[labels.pl.model.route_owner.field.previous]
+label = "Poprzedni"
+description = "Wynik set: poprzedni właściciel"
+
+[labels.pl.model.route_owner.action.set]
+label = "Ustaw właściciela"
+description = "Określ, kto odpowiada na trasę od następnego żądania: podaj id (identyfikator trasy albo DRZEWO:fallback dla ścieżek drzewa, których nie posiada żadna trasa) i owner (local lub upstream). Tylko osoba z routes.operator może to uruchomić"

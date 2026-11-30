@@ -1042,3 +1042,59 @@ description = "Ta över en befintlig nyckel via dess hash. Ange: account, hash, 
 [labels.sv.model.service_key.action.revoke]
 label = "Återkalla"
 description = "Avsluta en nyckel för gott. Ange: account och id"
+
+[labels.sv.model.route_owner]
+name = "Ruttägare"
+description = "Vem som svarar på en rutt som en uppströmstjänst kan svara på: instansen (local) eller uppströmstjänsten. Ett byte gäller från nästa anrop. Bara operatörer som själva har routes.operator får byta en rutt, och bara en person"
+
+[labels.sv.model.route_owner.field.owner]
+label = "Ägare"
+description = "local eller upstream. Indata till set: vem som svarar på rutten från nu"
+
+[labels.sv.model.route_owner.field.tree]
+label = "Rutträd"
+description = "Prefixet för rutträdet som rutten tillhör"
+
+[labels.sv.model.route_owner.field.kind]
+label = "Slag"
+description = "route, eller fallback för de sökvägar i trädet som ingen rutt äger"
+
+[labels.sv.model.route_owner.field.source]
+label = "Källa"
+description = "record när en operatör satte ägaren, start när det är ägaren som bygget deklarerade"
+
+[labels.sv.model.route_owner.field.start]
+label = "Startägare"
+description = "Ägaren som bygget deklarerade"
+
+[labels.sv.model.route_owner.field.relay_writes]
+label = "Vidarebefordrar skrivningar"
+description = "Om rutten vidarebefordrar en metod som inte är GET och HEAD när uppströmstjänsten äger den"
+
+[labels.sv.model.route_owner.field.writes]
+label = "Skriver"
+description = "Om rutten svarar på en metod som inte är GET och HEAD"
+
+[labels.sv.model.route_owner.field.breaker]
+label = "Brytare"
+description = "Brytaren för trädets uppströmstjänst så som servern senast rapporterade den: closed, open eller half_open, eller unknown före första anropet"
+
+[labels.sv.model.route_owner.field.breaker_since]
+label = "Brytare sedan"
+description = "När brytaren senast bytte tillstånd, i sekunder sedan 1970"
+
+[labels.sv.model.route_owner.field.changed_at]
+label = "Ändrad"
+description = "När en operatör senast satte ägaren, i sekunder sedan 1970"
+
+[labels.sv.model.route_owner.field.changed_by]
+label = "Ändrad av"
+description = "Vem som senast satte ägaren"
+
+[labels.sv.model.route_owner.field.previous]
+label = "Tidigare"
+description = "Resultat av set: ägaren före"
+
+[labels.sv.model.route_owner.action.set]
+label = "Sätt ägare"
+description = "Ange vem som svarar på en rutt från nästa anrop: ange id (ett rutt-id, eller TRÄD:fallback för de sökvägar i ett träd som ingen rutt äger) och owner (local eller upstream). Bara en person som har routes.operator får köra det"

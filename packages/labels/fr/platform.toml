@@ -1042,3 +1042,59 @@ description = "Reprendre une clé existante par son empreinte. Donner : account,
 [labels.fr.model.service_key.action.revoke]
 label = "Révoquer"
 description = "Mettre fin définitivement à une clé. Donner : account et id"
+
+[labels.fr.model.route_owner]
+name = "Propriétaire de route"
+description = "Qui répond à une route à laquelle un service amont peut répondre : l'instance (local) ou le service amont. Un changement prend effet à la requête suivante. Seuls les opérateurs qui détiennent eux-mêmes routes.operator peuvent basculer une route, et seulement une personne"
+
+[labels.fr.model.route_owner.field.owner]
+label = "Propriétaire"
+description = "local ou upstream. Entrée de set : qui répond à la route à partir de maintenant"
+
+[labels.fr.model.route_owner.field.tree]
+label = "Arbre de routes"
+description = "Le préfixe de l'arbre de routes auquel la route appartient"
+
+[labels.fr.model.route_owner.field.kind]
+label = "Genre"
+description = "route, ou fallback pour les chemins de l'arbre qu'aucune route ne possède"
+
+[labels.fr.model.route_owner.field.source]
+label = "Source"
+description = "record quand un opérateur a fixé le propriétaire, start quand c'est le propriétaire déclaré par le build"
+
+[labels.fr.model.route_owner.field.start]
+label = "Propriétaire initial"
+description = "Le propriétaire déclaré par le build"
+
+[labels.fr.model.route_owner.field.relay_writes]
+label = "Relaie les écritures"
+description = "Si la route transmet une méthode autre que GET et HEAD quand le service amont la possède"
+
+[labels.fr.model.route_owner.field.writes]
+label = "Écrit"
+description = "Si la route répond à une méthode autre que GET et HEAD"
+
+[labels.fr.model.route_owner.field.breaker]
+label = "Disjoncteur"
+description = "Le disjoncteur du service amont de l'arbre tel que le serveur l'a signalé en dernier : closed, open ou half_open, ou unknown avant la première requête"
+
+[labels.fr.model.route_owner.field.breaker_since]
+label = "Disjoncteur depuis"
+description = "Quand le disjoncteur a changé d'état pour la dernière fois, en secondes depuis 1970"
+
+[labels.fr.model.route_owner.field.changed_at]
+label = "Modifié"
+description = "Quand un opérateur a fixé le propriétaire pour la dernière fois, en secondes depuis 1970"
+
+[labels.fr.model.route_owner.field.changed_by]
+label = "Modifié par"
+description = "Qui a fixé le propriétaire en dernier"
+
+[labels.fr.model.route_owner.field.previous]
+label = "Précédent"
+description = "Résultat de set : le propriétaire d'avant"
+
+[labels.fr.model.route_owner.action.set]
+label = "Fixer le propriétaire"
+description = "Dire qui répond à une route à partir de la requête suivante : donner id (un identifiant de route, ou ARBRE:fallback pour les chemins d'un arbre qu'aucune route ne possède) et owner (local ou upstream). Seule une personne qui détient routes.operator peut l'exécuter"

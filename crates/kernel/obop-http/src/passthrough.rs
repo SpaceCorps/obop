@@ -38,14 +38,13 @@ use super::{HttpState, api_error, blocking};
 use crate::routes::{CorsMode, Route, RouteTree, count, header_ok};
 use axum::{
     body::Body,
-    extract::{ConnectInfo, OriginalUri},
+    extract::OriginalUri,
     http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header, request::Parts},
     response::Response,
 };
 use obop_commands::route_owner;
 use obop_connectors::net::{Client, ClientConfig, NetError, Request as NetRequest};
 use std::collections::VecDeque;
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -57,7 +56,7 @@ pub const LIMIT_MAX: usize = 16 * 1024 * 1024;
 /// The longest path and query a request may have to be forwarded.
 const TARGET_MAX: usize = 8 * 1024;
 /// How a forwarded call is counted: no obop principal is involved.
-pub(crate) const WHO: &str = "forwarded";
+pub(crate) const WHO: &str = "relayed";
 /// The header that says who answered.
 pub const SERVED_BY: &str = "x-obop-served-by";
 
@@ -734,17 +733,18 @@ pub(crate) fn checked_target(uri: &Uri) -> Result<String, &'static str> {
 }
 
 /// The request headers that go to the upstream service: those the route allows (its key reader's
-/// among them), `If-None-Match`, and `X-Forwarded-For` extended with the peer. Everything else,
-/// cookies included, stays here.
+/// among them), `If-None-Match`, and the extended chain of addresses (`chain`, made by
+/// `addr::outgoing_chain`, which is the one place that reads them). Everything else, cookies
+/// included, stays here.
 fn forwarded_headers(
     h: &HeaderMap,
     allowed: &[String],
-    peer: Option<&SocketAddr>,
+    chain: Option<(&'static str, String)>,
 ) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     for name in allowed.iter().map(String::as_str).chain(["if-none-match"]) {
-        if seen.contains(&name) || name == "x-forwarded-for" {
+        if seen.contains(&name) || chain.as_ref().is_some_and(|(n, _)| *n == name) {
             continue;
         }
         seen.push(name);
@@ -755,22 +755,8 @@ fn forwarded_headers(
             }
         }
     }
-    let mut chain: Vec<String> = h
-        .get_all("x-forwarded-for")
-        .iter()
-        .map(|v| {
-            String::from_utf8_lossy(v.as_bytes())
-                .chars()
-                .filter(|c| c.is_ascii_graphic() || *c == ' ')
-                .collect::<String>()
-        })
-        .filter(|s| !s.trim().is_empty())
-        .collect();
-    if let Some(p) = peer {
-        chain.push(p.ip().to_string());
-    }
-    if !chain.is_empty() {
-        out.push(("x-forwarded-for".into(), chain.join(", ")));
+    if let Some((name, value)) = chain {
+        out.push((name.into(), value));
     }
     // The answer is read as it is, never decoded here.
     out.push(("accept-encoding".into(), "identity".into()));
@@ -894,11 +880,8 @@ pub(crate) async fn serve(
         drop(body);
         None
     };
-    let peer = parts
-        .extensions
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|c| c.0);
-    let headers = forwarded_headers(&parts.headers, &target.allowed, peer.as_ref());
+    let chain = crate::addr::outgoing_chain(&parts.headers, &parts.extensions);
+    let headers = forwarded_headers(&parts.headers, &target.allowed, chain);
     let method = parts.method.as_str().to_string();
     blocking(move || {
         let _permit = permit;
@@ -1023,29 +1006,35 @@ mod tests {
     }
 
     #[test]
-    fn only_the_allowed_headers_go_and_the_chain_is_extended() {
+    fn only_the_allowed_headers_go_and_the_chain_is_added_once() {
         let mut h = HeaderMap::new();
         h.append("authorization", HeaderValue::from_static("Bearer k1"));
         h.append("cookie", HeaderValue::from_static("session=abc"));
         h.append("x-actor-email", HeaderValue::from_static("a@example.com"));
         h.append("x-other", HeaderValue::from_static("nope"));
-        h.append("x-forwarded-for", HeaderValue::from_static("203.0.113.9"));
         h.append("if-none-match", HeaderValue::from_static("\"v1\""));
-        let allowed: Vec<String> = ["accept", "authorization", "x-actor-email"]
-            .into_iter()
-            .map(String::from)
-            .collect();
-        let peer: SocketAddr = "198.51.100.7:4000".parse().unwrap();
-        let out = forwarded_headers(&h, &allowed, Some(&peer));
-        let get = |k: &str| out.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
-        assert_eq!(
-            get("authorization"),
-            Some("Bearer k1"),
-            "the key as it came"
+        // A route that lists the chain header as its own does not send it twice.
+        let allowed: Vec<String> = [
+            "accept",
+            "authorization",
+            "x-actor-email",
+            "x-chain",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        h.append("x-chain", HeaderValue::from_static("the caller's own"));
+        let out = forwarded_headers(
+            &h,
+            &allowed,
+            Some(("x-chain", "203.0.113.9, 198.51.100.7".into())),
         );
+        let get = |k: &str| out.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+        assert_eq!(get("authorization"), Some("Bearer k1"), "the key as it came");
         assert_eq!(get("x-actor-email"), Some("a@example.com"));
         assert_eq!(get("if-none-match"), Some("\"v1\""));
-        assert_eq!(get("x-forwarded-for"), Some("203.0.113.9, 198.51.100.7"));
+        assert_eq!(get("x-chain"), Some("203.0.113.9, 198.51.100.7"));
+        assert_eq!(out.iter().filter(|(n, _)| n == "x-chain").count(), 1);
         assert_eq!(get("accept-encoding"), Some("identity"));
         assert_eq!(get("cookie"), None);
         assert_eq!(get("x-other"), None);

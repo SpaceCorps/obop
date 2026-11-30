@@ -1042,3 +1042,59 @@ description = "Asumir una clave existente por su hash. Indique: account, hash, d
 [labels.es.model.service_key.action.revoke]
 label = "Revocar"
 description = "Terminar una clave para siempre. Indique: account e id"
+
+[labels.es.model.route_owner]
+name = "Propietario de ruta"
+description = "Quién responde a una ruta que un servicio ascendente puede responder: la instancia (local) o el servicio ascendente. Un cambio rige desde la siguiente petición. Solo los operadores que tienen routes.operator pueden cambiar una ruta, y solo una persona"
+
+[labels.es.model.route_owner.field.owner]
+label = "Propietario"
+description = "local o upstream. Entrada de set: quién responde a la ruta a partir de ahora"
+
+[labels.es.model.route_owner.field.tree]
+label = "Árbol de rutas"
+description = "El prefijo del árbol de rutas al que pertenece la ruta"
+
+[labels.es.model.route_owner.field.kind]
+label = "Tipo"
+description = "route, o fallback para las rutas del árbol que ninguna ruta posee"
+
+[labels.es.model.route_owner.field.source]
+label = "Origen"
+description = "record cuando un operador fijó el propietario, start cuando es el propietario que declaró la compilación"
+
+[labels.es.model.route_owner.field.start]
+label = "Propietario inicial"
+description = "El propietario que declaró la compilación"
+
+[labels.es.model.route_owner.field.relay_writes]
+label = "Reenvía escrituras"
+description = "Si la ruta reenvía un método distinto de GET y HEAD cuando el servicio ascendente la posee"
+
+[labels.es.model.route_owner.field.writes]
+label = "Escribe"
+description = "Si la ruta responde a un método distinto de GET y HEAD"
+
+[labels.es.model.route_owner.field.breaker]
+label = "Cortacircuitos"
+description = "El cortacircuitos del servicio ascendente del árbol según lo informó el servidor por última vez: closed, open o half_open, o unknown antes de la primera petición"
+
+[labels.es.model.route_owner.field.breaker_since]
+label = "Cortacircuitos desde"
+description = "Cuándo cambió de estado el cortacircuitos por última vez, en segundos desde 1970"
+
+[labels.es.model.route_owner.field.changed_at]
+label = "Cambiado"
+description = "Cuándo fijó un operador el propietario por última vez, en segundos desde 1970"
+
+[labels.es.model.route_owner.field.changed_by]
+label = "Cambiado por"
+description = "Quién fijó el propietario por última vez"
+
+[labels.es.model.route_owner.field.previous]
+label = "Anterior"
+description = "Resultado de set: el propietario de antes"
+
+[labels.es.model.route_owner.action.set]
+label = "Fijar propietario"
+description = "Decir quién responde a una ruta desde la siguiente petición: indique id (un id de ruta, o ARBOL:fallback para las rutas de un árbol que ninguna ruta posee) y owner (local o upstream). Solo una persona que tenga routes.operator puede ejecutarlo"

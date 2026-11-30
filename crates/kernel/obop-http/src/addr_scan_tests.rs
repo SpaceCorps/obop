@@ -60,7 +60,7 @@ use std::path::Path;
 
 /// Where the address may be read: the whole path from `crates/`, the function (`<use>` is a `use`
 /// declaration), the header name (lower case) or identifier, and how many times.
-const ALLOWED: [(&str, &str, &str, usize); 12] = [
+const ALLOWED: [(&str, &str, &str, usize); 14] = [
     // The listener puts the peer on each request for the rule above to read; it decides nothing
     // (O38: `serve_on` replaced `axum::serve`, which did the same out of sight).
     ("kernel/obop-http/src/lib.rs", "serve_on", "ConnectInfo", 1),
@@ -78,6 +78,20 @@ const ALLOWED: [(&str, &str, &str, usize); 12] = [
         1,
     ),
     ("kernel/obop-http/src/addr.rs", "<use>", "ConnectInfo", 1),
+    // The chain a call forwarded to an upstream service carries (D102 R3, F12): the lines the caller
+    // sent and the peer after them, as a proxy would extend it. It decides nothing.
+    (
+        "kernel/obop-http/src/addr.rs",
+        "outgoing_chain",
+        "x-forwarded-for",
+        1,
+    ),
+    (
+        "kernel/obop-http/src/addr.rs",
+        "outgoing_chain",
+        "ConnectInfo",
+        1,
+    ),
     // The log entry of the signer door: the lines as they came and the peer, beside the address
     // the rule gave. The address itself is `client_ip`, three lines above the peer.
     (
