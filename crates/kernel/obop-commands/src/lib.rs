@@ -1462,6 +1462,13 @@ impl Dispatcher {
             .collect())
     }
 
+    /// The indexes the registered models want (D78): the automatic and the declared ones, and
+    /// the system index of the whole table. Pure; what builds them is `obop-ops` and the CLI.
+    pub fn desired_indexes(&self) -> Vec<obop_storage::DesiredIndex> {
+        let g = self.models.read().unwrap();
+        indexes::desired(g.values().map(|m| &*m.def))
+    }
+
     /// The names of the models that have a command registered right now, sorted. The installer
     /// takes them when it starts: every model that exists before any package is registered is a
     /// built-in one, and no package may declare its name.
@@ -2592,6 +2599,7 @@ mod engine;
 pub mod errors;
 mod guards;
 pub mod import_map;
+pub mod indexes;
 pub mod inline_pdf;
 pub mod json;
 mod kinds;
@@ -2665,6 +2673,8 @@ mod hints_tests;
 mod implied_tests;
 #[cfg(test)]
 mod import_map_tests;
+#[cfg(test)]
+mod indexes_tests;
 #[cfg(test)]
 mod keyexpr_parity;
 #[cfg(test)]
