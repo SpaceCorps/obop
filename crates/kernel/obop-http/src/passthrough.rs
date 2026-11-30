@@ -1014,15 +1014,10 @@ mod tests {
         h.append("x-other", HeaderValue::from_static("nope"));
         h.append("if-none-match", HeaderValue::from_static("\"v1\""));
         // A route that lists the chain header as its own does not send it twice.
-        let allowed: Vec<String> = [
-            "accept",
-            "authorization",
-            "x-actor-email",
-            "x-chain",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
+        let allowed: Vec<String> = ["accept", "authorization", "x-actor-email", "x-chain"]
+            .into_iter()
+            .map(String::from)
+            .collect();
         h.append("x-chain", HeaderValue::from_static("the caller's own"));
         let out = forwarded_headers(
             &h,
@@ -1030,7 +1025,11 @@ mod tests {
             Some(("x-chain", "203.0.113.9, 198.51.100.7".into())),
         );
         let get = |k: &str| out.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
-        assert_eq!(get("authorization"), Some("Bearer k1"), "the key as it came");
+        assert_eq!(
+            get("authorization"),
+            Some("Bearer k1"),
+            "the key as it came"
+        );
         assert_eq!(get("x-actor-email"), Some("a@example.com"));
         assert_eq!(get("if-none-match"), Some("\"v1\""));
         assert_eq!(get("x-chain"), Some("203.0.113.9, 198.51.100.7"));

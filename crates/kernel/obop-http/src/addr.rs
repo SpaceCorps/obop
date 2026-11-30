@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn the_chain_a_forwarded_call_carries_is_the_callers_lines_and_then_the_peer() {
         let peer = with_peer("198.51.100.7:4000");
-        let h = headers(&[b"203.0.113.9", b"é", b"192.0.2.1"]);
+        let h = headers(&[b"203.0.113.9", b"\xe9", b"192.0.2.1"]);
         let (name, value) = outgoing_chain(&h, &peer).unwrap();
         assert_eq!(name, "x-forwarded-for");
         assert_eq!(value, "203.0.113.9, 192.0.2.1, 198.51.100.7");
