@@ -2663,6 +2663,8 @@ mod kinds_tests;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
+mod lookup_tests;
+#[cfg(test)]
 mod mask_restore_tests;
 #[cfg(test)]
 mod masked_guess_tests;

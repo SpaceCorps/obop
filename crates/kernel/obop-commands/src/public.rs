@@ -576,10 +576,15 @@ impl PublicApi {
             return Err(format!("unknown field {model}.{field}"));
         }
         let mut gone = false;
-        for (id, rec) in self.store.backend.list(model)? {
-            if rec.get(field).and_then(J::as_str) != Some(value) {
-                continue;
-            }
+        // D76 Q9: only the records that hold this value are read, not the whole model.
+        let same = crate::pushdown::lookup::text_is(
+            self.d.query_pushdown(),
+            &*self.store.backend,
+            model,
+            field,
+            value,
+        )?;
+        for (id, rec) in same {
             if spec.published(&rec) {
                 return Ok(Lookup::Found(self.project(&spec, &id, &rec, true)));
             }
@@ -629,9 +634,17 @@ impl PublicApi {
         if token.len() < 32 || token.len() > 128 {
             return Ok(None);
         }
+        // D76 Q9: the database finds the record that holds this token (an exact match of a
+        // 256-bit random text, served by the index of the field when it has one), and the match
+        // is checked again here in constant time, so no record is read but the one that matches.
         let mut found = None;
-        for (id, rec) in self.store.backend.list(model)? {
-            // Compare every candidate the same way, without stopping at the first difference.
+        for (id, rec) in crate::pushdown::lookup::text_is(
+            self.d.query_pushdown(),
+            &*self.store.backend,
+            model,
+            tf,
+            token,
+        )? {
             if rec
                 .get(tf)
                 .and_then(J::as_str)
@@ -672,14 +685,18 @@ impl PublicApi {
             if !points_here {
                 continue;
             }
-            let rows = self
-                .store
-                .backend
-                .list(&cs.model)?
-                .into_iter()
-                .filter(|(_, c)| c.get(pf).and_then(J::as_str) == Some(id.as_str()))
-                .map(|(cid, c)| pick(&cid, &c, &cr.fields))
-                .collect();
+            // The child records that point at this one: a lookup by the reference, not a read of
+            // the whole child model.
+            let rows = crate::pushdown::lookup::text_is(
+                self.d.query_pushdown(),
+                &*self.store.backend,
+                &cs.model,
+                pf,
+                &id,
+            )?
+            .into_iter()
+            .map(|(cid, c)| pick(&cid, &c, &cr.fields))
+            .collect();
             children.push((cs.model.clone(), rows));
         }
         Ok(Some(Receipt {
