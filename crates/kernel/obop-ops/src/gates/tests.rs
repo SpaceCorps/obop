@@ -82,6 +82,8 @@ fn gate(b: &Arc<dyn Backend>, url: &str, clock: &Arc<FakeClock>, mode: Mode) -> 
             window_rows: None,
         },
         steps: None,
+        module_steps: Vec::new(),
+        module_login: None,
     }
 }
 
@@ -118,6 +120,7 @@ fn rehearse_to_receipt(g: &Gate, backup: &Path, out: &Path, steps: Option<Vec<St
         avoid: Some(g.options.url.clone()),
         now: g.clock.now(),
         steps,
+        module_steps: Vec::new(),
     })
     .unwrap();
     std::fs::write(
@@ -372,6 +375,7 @@ fn a_rehearsal_never_restores_into_production_and_leaves_production_alone() {
         avoid: Some(url.clone()),
         now: T0,
         steps: None,
+        module_steps: Vec::new(),
     })
     .unwrap_err();
     assert!(e.contains("production database"), "{e}");
@@ -390,6 +394,7 @@ fn a_rehearsal_never_restores_into_production_and_leaves_production_alone() {
         avoid: None,
         now: T0,
         steps: None,
+        module_steps: Vec::new(),
     })
     .unwrap_err();
     assert!(e.starts_with("restore_key_required"), "{e}");
@@ -679,6 +684,7 @@ fn a_server_that_migrates_itself_takes_a_verified_backup_first_when_it_has_a_dir
     let pending = obop_migrate::Pending {
         stored: 0,
         steps: vec![(1, "adopt")],
+        module_steps: Vec::new(),
     };
     let hook = |dir: Option<PathBuf>, need: Option<u64>| {
         auto_backup_hook(

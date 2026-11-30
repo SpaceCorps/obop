@@ -167,8 +167,10 @@ impl Build {
             }
             out.push(
                 obop_migrate::ModuleSteps::new(&id, &migrations).map_err(|e| {
-                    BuildError::new(format!("module {id}: SQL migration steps refused:
-{e}"))
+                    BuildError::new(format!(
+                        "module {id}: SQL migration steps refused:
+{e}"
+                    ))
                 })?,
             );
         }

@@ -94,7 +94,10 @@ fn function(body: &str) -> String {
 fn dynamic_sql_is_refused_in_each_form() {
     refused("DO $$ BEGIN PERFORM 1; END $$ -- {schema}", "dynamic-sql");
     refused("EXECUTE 'select 1' -- {schema}", "dynamic-sql");
-    refused("PREPARE p AS INSERT INTO {schema}.t VALUES (1)", "dynamic-sql");
+    refused(
+        "PREPARE p AS INSERT INTO {schema}.t VALUES (1)",
+        "dynamic-sql",
+    );
     refused(
         &function("EXECUTE 'DELETE FROM t WHERE id = ' || n;"),
         "dynamic-sql",
@@ -137,8 +140,14 @@ fn a_trigger_may_execute_a_function() {
 #[test]
 fn statements_outside_the_module_schema_are_refused() {
     refused("CREATE TABLE t (id int)", "placeholder");
-    refused("INSERT INTO public.t VALUES (1) -- {schema}", "outside-schema");
-    refused("CREATE TABLE public.t (id int) -- {schema}", "outside-schema");
+    refused(
+        "INSERT INTO public.t VALUES (1) -- {schema}",
+        "outside-schema",
+    );
+    refused(
+        "CREATE TABLE public.t (id int) -- {schema}",
+        "outside-schema",
+    );
     refused(
         "ALTER TABLE pg_catalog.pg_class ADD COLUMN x int -- {schema}",
         "outside-schema",
@@ -171,10 +180,7 @@ fn statements_outside_the_module_schema_are_refused() {
         "outside-schema",
     );
     refused("ALTER TABLE {schema}.t OWNER TO postgres", "role-change");
-    refused(
-        "ALTER TABLE {schema}.t SET SCHEMA public",
-        "outside-schema",
-    );
+    refused("ALTER TABLE {schema}.t SET SCHEMA public", "outside-schema");
     refused(
         "CREATE TABLE {schema}.t (id int) TABLESPACE pg_default",
         "outside-schema",
@@ -194,9 +200,7 @@ fn aliases_and_the_modules_own_names_are_not_outside_the_schema() {
     passes(
         "INSERT INTO {schema}.t (a, b) SELECT u.a, v.b FROM {schema}.u u JOIN {schema}.v AS v ON v.id = u.id",
     );
-    passes(
-        "INSERT INTO {schema}.t (a) SELECT u.a FROM {schema}.u JOIN {schema}.w ON w.id = u.id",
-    );
+    passes("INSERT INTO {schema}.t (a) SELECT u.a FROM {schema}.u JOIN {schema}.w ON w.id = u.id");
     passes("INSERT INTO {schema}.t (a) SELECT x.a FROM (SELECT 1 AS a) x");
     passes(
         "CREATE TRIGGER t BEFORE UPDATE ON {schema}.a FOR EACH ROW EXECUTE FUNCTION {schema}.f()",

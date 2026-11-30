@@ -718,25 +718,18 @@ impl Migrator {
                             .module_schema_facts(&m.schema, &[], None)?
                             .invalid_indexes;
                         for name in invalid {
-                            let drop = format!(
-                                "DROP INDEX IF EXISTS {}.{}",
-                                m.schema,
-                                quote(&name)
-                            );
+                            let drop =
+                                format!("DROP INDEX IF EXISTS {}.{}", m.schema, quote(&name));
                             self.with_lock_retries(|| {
                                 self.backend.module_ddl_statement(&m.schema, &drop, &limits)
                             })
-                            .map_err(|e| {
-                                self.module_failed(s, &e, started, &role, opts, again)
-                            })?;
+                            .map_err(|e| self.module_failed(s, &e, started, &role, opts, again))?;
                         }
                         for t in &texts {
                             self.with_lock_retries(|| {
                                 self.backend.module_ddl_statement(&m.schema, t, &limits)
                             })
-                            .map_err(|e| {
-                                self.module_failed(s, &e, started, &role, opts, again)
-                            })?;
+                            .map_err(|e| self.module_failed(s, &e, started, &role, opts, again))?;
                         }
                         let note = format!("{} statement(s), one per transaction", texts.len());
                         let ops = vec![
@@ -787,7 +780,9 @@ impl Migrator {
         )?;
         for s in m.steps.iter().filter(|s| s.version <= current) {
             for t in s.texts() {
-                self.with_lock_retries(|| self.backend.module_ddl_statement(&m.schema, &t, &limits))?;
+                self.with_lock_retries(|| {
+                    self.backend.module_ddl_statement(&m.schema, &t, &limits)
+                })?;
             }
         }
         Ok(())
@@ -798,4 +793,3 @@ impl Migrator {
         self.policy
     }
 }
-

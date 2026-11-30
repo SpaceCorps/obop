@@ -305,7 +305,9 @@ const USAGE: &str = "usage: obop <command>
                                                 and the ledger is clean; records the backup and a restore point in the ledger and a
                                                 `migration_run` line in the security log. With nothing pending it asks for none of it.
                                                 --dry-run needs none of it: it lists what would refuse a real run and what each
-                                                step would do. On SQLite the same checks warn
+                                                step would do. On SQLite the same checks warn. A customer build whose modules own SQL (D99)
+                                                also runs their SQL steps after obop's own, in the same run and under the same gates, as the
+                                                owner role (`obop serve` never runs them; `modules check` reads them with the SQL lint)
   migrate rollback --from BACKUP --reason TEXT [--yes] [--other-database] [--allow-plain] [--db URL]
                                                 replace the database with a verified backup of it and record why in the ledger and the
                                                 security log, in the same transaction as the restore (forward-only migrations: this

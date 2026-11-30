@@ -5,7 +5,7 @@
 //! through a real process of a customer's binary.
 
 use obop_commands::Value;
-use obop_native::{Ctx, NATIVE_API_VERSION, NativeModule};
+use obop_native::{Ctx, ModuleMigration, NATIVE_API_VERSION, NativeModule};
 use obop_registry::{CommandDef, FieldDef, ModelDef, Module, ModuleMeta};
 use obop_types::DataClass;
 use std::collections::BTreeMap;
@@ -21,6 +21,24 @@ pub struct Probe {
     pub forget_register: bool,
     /// Declare SQL of its own (D99, S1): the module then needs PostgreSQL and the module login.
     pub sql: bool,
+    /// The SQL migration steps it lists (D99, S2).
+    pub migrations: Vec<ModuleMigration>,
+}
+
+/// The two steps of the probe: a table and a row, then a column.
+pub fn probe_steps() -> Vec<ModuleMigration> {
+    vec![
+        ModuleMigration::sql(
+            "create the note table",
+            "CREATE TABLE {schema}.note (id bigserial PRIMARY KEY, title text NOT NULL);\nINSERT INTO {schema}.note (title) VALUES ('first');",
+        )
+        .tables(&["note"]),
+        ModuleMigration::sql(
+            "add a pinned flag",
+            "ALTER TABLE {schema}.note ADD COLUMN pinned boolean NOT NULL DEFAULT false;",
+        )
+        .tables(&["note"]),
+    ]
 }
 
 impl Probe {
@@ -39,6 +57,7 @@ impl Probe {
             api: NATIVE_API_VERSION,
             forget_register: false,
             sql: false,
+            migrations: Vec::new(),
         }
     }
 
@@ -94,6 +113,10 @@ impl NativeModule for Probe {
 
     fn declares_sql(&self) -> bool {
         self.sql
+    }
+
+    fn migrations(&self) -> Vec<ModuleMigration> {
+        self.migrations.clone()
     }
 
     fn register(&self, ctx: &Ctx) {

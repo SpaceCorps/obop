@@ -6,7 +6,6 @@ use crate::ops::{
     Exit, db_url, fail, has, open_existing, operator_name, ring_for, server_info, take, usage,
 };
 use obop_keys::KeyRing;
-use obop_migrate::Migrator;
 use obop_ops::drill::Scratch;
 use obop_ops::gates::{self, Gate, Mode, Options, RehearseOptions};
 use obop_ops::schedule::{Clock, SystemClock};
@@ -242,7 +241,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
                 &backend,
                 "migration_run",
                 &format!(
-                    "ran {} step(s) under gates {}; backup {}; restore point {}",
+                    "ran {} step(s) under gates {}; backup {}; restore point {}{}",
                     ran.applied.len() + ran.module_applied.len(),
                     if gate_mode == obop_ops::gates::Mode::Strict {
                         "strict"
@@ -250,7 +249,8 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
                         "relaxed"
                     },
                     ran.backup.as_ref().map_or("none", |b| b.id.as_str()),
-                    ran.restore_point.as_deref().unwrap_or("none")
+                    ran.restore_point.as_deref().unwrap_or("none"),
+                    module_summary(&ran.module_applied)
                 ),
             );
             for (v, name, what) in &ran.applied {
@@ -272,6 +272,35 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             Ok(())
         }
     }
+}
+
+/// The module steps a run ran, for the security log: `; module steps: notes 0001-0003, other 0001`.
+/// Never a statement's text.
+fn module_summary(applied: &[(String, u32, String, String)]) -> String {
+    if applied.is_empty() {
+        return String::new();
+    }
+    let mut by: Vec<(&str, u32, u32)> = Vec::new();
+    for (m, v, _, _) in applied {
+        match by.iter_mut().find(|x| x.0 == m.as_str()) {
+            Some(x) => {
+                x.1 = x.1.min(*v);
+                x.2 = x.2.max(*v);
+            }
+            None => by.push((m.as_str(), *v, *v)),
+        }
+    }
+    let parts: Vec<String> = by
+        .iter()
+        .map(|(m, a, b)| {
+            if a == b {
+                format!("{m} {a:04}")
+            } else {
+                format!("{m} {a:04}-{b:04}")
+            }
+        })
+        .collect();
+    format!("; module steps: {}", parts.join(", "))
 }
 
 /// `obop migrate rehearse --from BACKUP [--scratch URL] [--db URL] [--out FILE] [--allow-plain]`.

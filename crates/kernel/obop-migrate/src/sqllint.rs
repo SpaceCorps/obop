@@ -164,7 +164,8 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
         } else if c == '\'' {
             let start_line = line;
             // `E'...'` lets a backslash escape the quote.
-            let escapes = matches!(out.last(), Some(Tok{t: T::Word(w), end, ..}) if w == "e" && *end == pos);
+            let escapes =
+                matches!(out.last(), Some(Tok{t: T::Word(w), end, ..}) if w == "e" && *end == pos);
             let mut s = String::new();
             let first = if escapes {
                 out.pop().map_or(pos, |t| t.start)
@@ -340,7 +341,10 @@ const BAD_QUALIFIERS: [&str; 3] = ["public", "pg_catalog", "information_schema"]
 
 /// Functions and words that reach the server's files, programs, other databases or its settings.
 const BANNED_WORDS: [(&str, &str); 14] = [
-    ("set_config", "set_config changes the session: a step does not"),
+    (
+        "set_config",
+        "set_config changes the session: a step does not",
+    ),
     ("pg_read_file", "files of the server"),
     ("pg_read_binary_file", "files of the server"),
     ("pg_ls_dir", "files of the server"),
@@ -452,8 +456,8 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
             let prev = i.checked_sub(1).map(|k| &t[k].t);
             let after_keyword =
                 matches!(prev, Some(T::Word(w)) if RELATION_AFTER.contains(&w.as_str()));
-            let in_list = matches!(prev, Some(T::Sym(',' | '(')))
-                && qualifier_relation_context(t, i);
+            let in_list =
+                matches!(prev, Some(T::Sym(',' | '('))) && qualifier_relation_context(t, i);
             let relation = after_keyword || in_list;
             let bad_name = BAD_QUALIFIERS.contains(&q.as_str())
                 || q.starts_with("pg_")
@@ -503,10 +507,42 @@ fn qualifier_relation_context(t: &[Tok], i: usize) -> bool {
 
 /// Words after which a name is a relation, a column or a value, not an alias.
 const NOT_ALIAS_AFTER: [&str; 36] = [
-    "from", "join", "into", "update", "table", "on", "references", "only", "exists", "index",
-    "view", "sequence", "type", "function", "procedure", "trigger", "like", "inherits", "truncate",
-    "analyze", "select", "where", "and", "or", "not", "set", "by", "using", "when", "then", "else",
-    "returning", "case", "is", "in", "to",
+    "from",
+    "join",
+    "into",
+    "update",
+    "table",
+    "on",
+    "references",
+    "only",
+    "exists",
+    "index",
+    "view",
+    "sequence",
+    "type",
+    "function",
+    "procedure",
+    "trigger",
+    "like",
+    "inherits",
+    "truncate",
+    "analyze",
+    "select",
+    "where",
+    "and",
+    "or",
+    "not",
+    "set",
+    "by",
+    "using",
+    "when",
+    "then",
+    "else",
+    "returning",
+    "case",
+    "is",
+    "in",
+    "to",
 ];
 
 /// The name occurs in the text as something the text itself defines and that is not a qualifier:
@@ -564,7 +600,11 @@ fn format_is_safe(s: &str) -> Result<(), String> {
                     ));
                 }
             }
-            Some(x) => return Err(format!("the format specifier %{x} is not %I or %L (%s puts a value into the text as it is)")),
+            Some(x) => {
+                return Err(format!(
+                    "the format specifier %{x} is not %I or %L (%s puts a value into the text as it is)"
+                ));
+            }
             None => return Err("the template ends in a bare %".into()),
         }
     }
@@ -669,13 +709,19 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
 /// Words that start a statement and are not allowed, with what to say.
 fn why_not(first: &str) -> &'static str {
     match first {
-        "grant" | "revoke" => "grants are made by the platform (`obop modules sql provision` and the runner of the step), never by a step",
+        "grant" | "revoke" => {
+            "grants are made by the platform (`obop modules sql provision` and the runner of the step), never by a step"
+        }
         "set" | "reset" | "show" | "discard" => "a step does not change the session",
-        "do" => "DO runs a block that the lint cannot read: write a function and call it from a trigger",
+        "do" => {
+            "DO runs a block that the lint cannot read: write a function and call it from a trigger"
+        }
         "execute" | "prepare" | "deallocate" => "prepared statements and EXECUTE are dynamic SQL",
         "copy" => "COPY reads and writes files and runs programs on the server",
         "select" => "a step changes things: use INSERT ... SELECT, UPDATE or DELETE",
-        "begin" | "start" | "commit" | "end" | "rollback" | "savepoint" | "release" | "abort" => "the runner owns the transaction",
+        "begin" | "start" | "commit" | "end" | "rollback" | "savepoint" | "release" | "abort" => {
+            "the runner owns the transaction"
+        }
         "lock" | "vacuum" | "cluster" | "checkpoint" => "not allowed in a step",
         "listen" | "notify" | "unlisten" => "not allowed in a step",
         _ => "not on the list of statements a step may use",
@@ -684,7 +730,10 @@ fn why_not(first: &str) -> &'static str {
 
 fn check_statement_kind(c: &mut Ctx, t: &[Tok]) -> bool {
     let line = t[0].line;
-    let Some(Tok { t: T::Word(first), .. }) = t.first() else {
+    let Some(Tok {
+        t: T::Word(first), ..
+    }) = t.first()
+    else {
         c.add(line, "statement-kind", "a statement starts with a keyword");
         return false;
     };
@@ -706,16 +755,34 @@ fn check_statement_kind(c: &mut Ctx, t: &[Tok]) -> bool {
         "create" => {
             let i = rest(1);
             let i2 = if word(t, i, "constraint") { i + 1 } else { i };
-            ["table", "index", "view", "sequence", "trigger", "function", "procedure", "type"]
-                .iter()
-                .any(|k| word(t, i2, k))
+            [
+                "table",
+                "index",
+                "view",
+                "sequence",
+                "trigger",
+                "function",
+                "procedure",
+                "type",
+            ]
+            .iter()
+            .any(|k| word(t, i2, k))
                 || words(t, i2, &["materialized", "view"])
         }
         "alter" => ["table", "index", "sequence"].iter().any(|k| word(t, 1, k)),
         "drop" => {
-            ["table", "index", "view", "sequence", "trigger", "function", "procedure", "type"]
-                .iter()
-                .any(|k| word(t, 1, k))
+            [
+                "table",
+                "index",
+                "view",
+                "sequence",
+                "trigger",
+                "function",
+                "procedure",
+                "type",
+            ]
+            .iter()
+            .any(|k| word(t, 1, k))
                 || words(t, 1, &["materialized", "view"])
         }
         "insert" | "update" | "delete" | "with" | "comment" | "analyze" | "reindex" => true,
@@ -746,11 +813,7 @@ fn check_statement_kind(c: &mut Ctx, t: &[Tok]) -> bool {
             "set" | "reset" => "role-change",
             _ => "statement-kind",
         };
-        c.add(
-            line,
-            rule,
-            format!("{what}: {}", why_not(first)),
-        );
+        c.add(line, rule, format!("{what}: {}", why_not(first)));
     }
     ok
 }
@@ -862,7 +925,10 @@ pub fn lint(sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
                 Err((l, m)) => c.add(tok.line + l - 1, "syntax", format!("in the body: {m}")),
             }
         }
-        if kind == SqlKind::Sql && g.iter().any(|x| matches!(&x.t, T::Word(w) if w == "concurrently")) {
+        if kind == SqlKind::Sql
+            && g.iter()
+                .any(|x| matches!(&x.t, T::Word(w) if w == "concurrently"))
+        {
             c.add(
                 line,
                 "concurrently",
@@ -895,7 +961,11 @@ pub fn lint(sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
             }),
         }
     }
-    if problems.is_empty() { Ok(out) } else { Err(problems) }
+    if problems.is_empty() {
+        Ok(out)
+    } else {
+        Err(problems)
+    }
 }
 
 /// A step that is resumed runs its statements again: they must be written so that a second run
@@ -905,8 +975,17 @@ fn check_rerunnable(c: &mut Ctx, t: &[Tok]) {
     let creates = word(t, 0, "create") && !words(t, 1, &["or", "replace"]);
     let drops = word(t, 0, "drop");
     let adds_column = word(t, 0, "alter")
-        && (0..t.len()).any(|i| word(t, i, "add") && (word(t, i + 1, "column") || !word(t, i + 1, "constraint") && !word(t, i + 1, "primary") && !word(t, i + 1, "unique") && !word(t, i + 1, "foreign") && !word(t, i + 1, "check")));
-    let has_if = (0..t.len()).any(|i| words(t, i, &["if", "not", "exists"]) || words(t, i, &["if", "exists"]));
+        && (0..t.len()).any(|i| {
+            word(t, i, "add")
+                && (word(t, i + 1, "column")
+                    || !word(t, i + 1, "constraint")
+                        && !word(t, i + 1, "primary")
+                        && !word(t, i + 1, "unique")
+                        && !word(t, i + 1, "foreign")
+                        && !word(t, i + 1, "check"))
+        });
+    let has_if = (0..t.len())
+        .any(|i| words(t, i, &["if", "not", "exists"]) || words(t, i, &["if", "exists"]));
     if (creates || drops || adds_column) && !has_if {
         c.add(
             line,

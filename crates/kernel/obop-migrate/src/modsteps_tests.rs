@@ -49,7 +49,10 @@ fn steps_are_numbered_by_their_place_and_the_lint_names_the_step_and_the_line() 
         [1, 2]
     );
     assert_eq!(s.latest(), 2);
-    assert_eq!(s.steps[0].texts()[0].lines().next().unwrap(), "CREATE TABLE mod_notes.notice (");
+    assert_eq!(
+        s.steps[0].texts()[0].lines().next().unwrap(),
+        "CREATE TABLE mod_notes.notice ("
+    );
     assert_eq!(s.steps[1].ddl, ddl::Class::Instant);
     assert_eq!(s.steps[0].ddl, ddl::Class::Instant, "a new table and a row");
 
@@ -81,7 +84,10 @@ fn steps_are_numbered_by_their_place_and_the_lint_names_the_step_and_the_line() 
 #[test]
 fn the_checksum_follows_the_statements_and_not_the_comments_or_the_layout() {
     let sum = |sql: &'static str| {
-        ModuleSteps::new("notes", &[ModuleMigration::sql("s", sql)]).unwrap().steps[0].checksum()
+        ModuleSteps::new("notes", &[ModuleMigration::sql("s", sql)])
+            .unwrap()
+            .steps[0]
+            .checksum()
     };
     let base = sum("CREATE TABLE {schema}.t (id int);");
     assert_eq!(
@@ -96,11 +102,17 @@ fn the_checksum_follows_the_statements_and_not_the_comments_or_the_layout() {
     let sql = "CREATE TABLE {schema}.t (id int);";
     let b = t(ModuleMigration::sql("s", sql));
     assert_ne!(b, t(ModuleMigration::sql("renamed", sql)));
-    assert_ne!(b, t(ModuleMigration::sql("s", sql).class(ledger::Class::Backfill)));
+    assert_ne!(
+        b,
+        t(ModuleMigration::sql("s", sql).class(ledger::Class::Backfill))
+    );
     assert_ne!(b, t(ModuleMigration::sql("s", sql).tables(&["t"])));
     assert_ne!(
         b,
-        ModuleSteps::new("other", &[ModuleMigration::sql("s", sql)]).unwrap().steps[0].checksum(),
+        ModuleSteps::new("other", &[ModuleMigration::sql("s", sql)])
+            .unwrap()
+            .steps[0]
+            .checksum(),
         "the same text in another module is another step"
     );
     assert_eq!(b.len(), 64);
@@ -118,8 +130,8 @@ fn the_id_of_a_plan_without_module_steps_is_what_it_was() {
 #[test]
 fn module_steps_need_postgresql() {
     let b = mem();
-    let m = Migrator::with_steps(b.clone(), ring(), Vec::new())
-        .with_module_steps(steps(&[step1()]));
+    let m =
+        Migrator::with_steps(b.clone(), ring(), Vec::new()).with_module_steps(steps(&[step1()]));
     let e = m.plan().unwrap_err();
     assert!(e.contains("need PostgreSQL"), "{e}");
     let e = m.run(false).unwrap_err();
@@ -208,7 +220,10 @@ fn a_step_commits_with_its_ledger_row_and_the_modules_version() {
     let Some(w) = World::new(true) else { return };
     let m = w.migrator(&[step1(), step2()]);
     let before = m.module_status().unwrap();
-    assert_eq!((before[0].stored, before[0].latest, before[0].pending.len()), (0, 2, 2));
+    assert_eq!(
+        (before[0].stored, before[0].latest, before[0].pending.len()),
+        (0, 2, 2)
+    );
     let r = m.run(false).unwrap();
     assert_eq!(
         r.module_applied.iter().map(|x| x.1).collect::<Vec<_>>(),
@@ -227,13 +242,22 @@ fn a_step_commits_with_its_ledger_row_and_the_modules_version() {
     );
     let first = &rows[0];
     assert_eq!(
-        (first.module.as_str(), first.kind.as_str(), first.step.as_str(), first.version),
+        (
+            first.module.as_str(),
+            first.kind.as_str(),
+            first.step.as_str(),
+            first.version
+        ),
         ("notes", "sql", "0001", Some(1))
     );
     assert_eq!(first.status, EntryStatus::Applied);
     assert_eq!(first.by, "test");
     assert_eq!(first.checksum, m.module_steps()[0].steps[0].checksum());
-    assert!(!first.role.is_empty() && first.role != "application", "the role that ran it: {}", first.role);
+    assert!(
+        !first.role.is_empty() && first.role != "application",
+        "the role that ran it: {}",
+        first.role
+    );
     // The module's version is one record, and the core's is untouched.
     let v = w.backend.get("obop_meta", "sql-notes").unwrap().unwrap();
     assert_eq!(v["version"], J::from(2));
@@ -245,13 +269,19 @@ fn a_step_commits_with_its_ledger_row_and_the_modules_version() {
     assert!(m.verify().unwrap().ok(), "{:?}", m.verify().unwrap());
     // The group role of the module can use what the owner role made, and nothing else of it.
     let mut c = w.admin();
-    c.batch_execute(&format!("SET ROLE \"{}\"", w.group)).unwrap();
-    c.batch_execute("INSERT INTO mod_notes.notice (title) VALUES ('second')").unwrap();
+    c.batch_execute(&format!("SET ROLE \"{}\"", w.group))
+        .unwrap();
+    c.batch_execute("INSERT INTO mod_notes.notice (title) VALUES ('second')")
+        .unwrap();
     assert_eq!(
-        c.query_one("SELECT count(*) FROM mod_notes.notice", &[]).unwrap().get::<_, i64>(0),
+        c.query_one("SELECT count(*) FROM mod_notes.notice", &[])
+            .unwrap()
+            .get::<_, i64>(0),
         2
     );
-    let e = c.batch_execute("CREATE TABLE mod_notes.nope (id int)").unwrap_err();
+    let e = c
+        .batch_execute("CREATE TABLE mod_notes.nope (id int)")
+        .unwrap_err();
     assert!(db_text(&e).contains("permission denied"), "{}", db_text(&e));
 }
 
@@ -270,20 +300,36 @@ fn a_failing_step_keeps_nothing_and_leaves_a_failed_row() {
         "{e}"
     );
     assert_eq!(
-        w.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'mod_notes' AND tablename = 'half'"),
+        w.count(
+            "SELECT count(*) FROM pg_tables WHERE schemaname = 'mod_notes' AND tablename = 'half'"
+        ),
         0,
         "the first statement of the step was rolled back"
     );
     let rows = w.rows();
-    assert!(rows.iter().any(|r| r.id == "sql/notes/0001" && r.status == EntryStatus::Applied));
+    assert!(
+        rows.iter()
+            .any(|r| r.id == "sql/notes/0001" && r.status == EntryStatus::Applied)
+    );
     assert!(!rows.iter().any(|r| r.id == "sql/notes/0002"));
-    let failed: Vec<_> = rows.iter().filter(|r| r.status == EntryStatus::Failed).collect();
+    let failed: Vec<_> = rows
+        .iter()
+        .filter(|r| r.status == EntryStatus::Failed)
+        .collect();
     assert_eq!(failed.len(), 1);
-    assert!(failed[0].id.starts_with("sql/notes/0002/failed-"), "{}", failed[0].id);
+    assert!(
+        failed[0].id.starts_with("sql/notes/0002/failed-"),
+        "{}",
+        failed[0].id
+    );
     assert_eq!(m.module_status().unwrap()[0].stored, 1);
     // The same failure again is the same row, counted.
     assert!(m.run(false).is_err());
-    let failed: Vec<_> = w.rows().into_iter().filter(|r| r.status == EntryStatus::Failed).collect();
+    let failed: Vec<_> = w
+        .rows()
+        .into_iter()
+        .filter(|r| r.status == EntryStatus::Failed)
+        .collect();
     assert_eq!((failed.len(), failed[0].attempts), (1, 2));
 }
 
@@ -294,9 +340,14 @@ fn drift_stops_serve_and_verify_names_it_but_a_comment_does_not() {
     // A comment is not a change.
     let commented = ModuleMigration::sql(
         "create the notice table",
-        Box::leak(format!("-- a comment that was added later
+        Box::leak(
+            format!(
+                "-- a comment that was added later
 
-{CREATE}").into_boxed_str()),
+{CREATE}"
+            )
+            .into_boxed_str(),
+        ),
     )
     .tables(&["notice"]);
     assert!(
@@ -319,11 +370,20 @@ fn drift_stops_serve_and_verify_names_it_but_a_comment_does_not() {
     );
     let v = m.verify().unwrap();
     assert!(!v.ok());
-    assert!(v.problems.iter().any(|p| p.contains("of module notes")), "{:?}", v.problems);
+    assert!(
+        v.problems.iter().any(|p| p.contains("of module notes")),
+        "{:?}",
+        v.problems
+    );
     let e = m.run(false).unwrap_err();
     assert!(e.contains("was changed after it ran"), "{e}");
     // The unchanged build serves.
-    assert!(w.migrator(&[step1(), step2()]).check_for_serve(false, "x").unwrap().is_empty());
+    assert!(
+        w.migrator(&[step1(), step2()])
+            .check_for_serve(false, "x")
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -332,8 +392,16 @@ fn a_module_that_is_ahead_of_the_build_is_refused_everywhere() {
     w.migrator(&[step1(), step2()]).run(false).unwrap();
     let older = w.migrator(&[step1()]);
     let e = older.check_for_serve(true, "x").unwrap_err();
-    assert!(e.contains("module notes is at sql step 2") && e.contains("newer than this build (1)"), "{e}");
-    assert!(older.run(false).unwrap_err().contains("newer than this build"));
+    assert!(
+        e.contains("module notes is at sql step 2") && e.contains("newer than this build (1)"),
+        "{e}"
+    );
+    assert!(
+        older
+            .run(false)
+            .unwrap_err()
+            .contains("newer than this build")
+    );
     assert!(older.plan().unwrap_err().contains("newer than this build"));
     assert!(!older.verify().unwrap().ok());
 }
@@ -343,7 +411,9 @@ fn a_server_never_runs_module_steps_not_even_with_auto_migrate() {
     let Some(w) = World::new(true) else { return };
     let m = w.migrator(&[step1()]);
     for auto in [false, true] {
-        let e = m.check_for_serve_with(auto, "x", &RunOptions::default()).unwrap_err();
+        let e = m
+            .check_for_serve_with(auto, "x", &RunOptions::default())
+            .unwrap_err();
         assert!(
             e.contains("`obop serve` never runs them") && e.contains("obop migrate run"),
             "{e}"
@@ -363,7 +433,9 @@ fn the_plan_counts_sql_tables_and_a_long_lock_on_a_big_table_needs_a_window() {
     let Some(w) = World::new(true) else { return };
     w.migrator(&[step1()]).run(false).unwrap();
     w.admin()
-        .batch_execute("INSERT INTO mod_notes.notice (title) SELECT 'n' || g FROM generate_series(1, 30) g")
+        .batch_execute(
+            "INSERT INTO mod_notes.notice (title) SELECT 'n' || g FROM generate_series(1, 30) g",
+        )
         .unwrap();
     let lock = ModuleMigration::sql(
         "make title unique",
@@ -374,14 +446,21 @@ fn the_plan_counts_sql_tables_and_a_long_lock_on_a_big_table_needs_a_window() {
     let plan = m.plan().unwrap();
     assert_eq!(plan.module_steps.len(), 1);
     let s = &plan.module_steps[0];
-    assert_eq!((s.module.as_str(), s.version, s.kind.as_str()), ("notes", 2, "sql"));
+    assert_eq!(
+        (s.module.as_str(), s.version, s.kind.as_str()),
+        ("notes", 2, "sql")
+    );
     assert_eq!(s.ddl, ddl::Class::Blocking);
     assert_eq!(
         s.sql_tables,
         [("notice".to_string(), 31), ("not_yet".to_string(), 0)]
     );
     assert!(s.needs_window && plan.needs_window());
-    assert!(plan.describe().contains("module notes sql step 0002"), "{}", plan.describe());
+    assert!(
+        plan.describe().contains("module notes sql step 0002"),
+        "{}",
+        plan.describe()
+    );
     assert!(plan.describe().contains("NEEDS --window"));
     // It is kept, and found again by the id.
     m.store_plan(&plan).unwrap();
@@ -392,9 +471,16 @@ fn the_plan_counts_sql_tables_and_a_long_lock_on_a_big_table_needs_a_window() {
     });
     // The run refuses without the window and goes with it.
     let e = m.run(false).unwrap_err();
-    assert!(e.contains("module notes sql step 0002") && e.contains("--window"), "{e}");
+    assert!(
+        e.contains("module notes sql step 0002") && e.contains("--window"),
+        "{e}"
+    );
     assert_eq!(m.module_status().unwrap()[0].stored, 1);
-    m.run_with(&RunOptions { window: true, ..RunOptions::default() }).unwrap();
+    m.run_with(&RunOptions {
+        window: true,
+        ..RunOptions::default()
+    })
+    .unwrap();
     assert_eq!(m.module_status().unwrap()[0].stored, 2);
     // A table that is small is not a reason for a window.
     let small = w.migrator(&[step1(), step2()]).with_window_rows(1_000_000);
@@ -407,7 +493,11 @@ fn a_dry_run_says_what_would_run_and_writes_nothing() {
     let m = w.migrator(&[step1()]);
     let r = m.run(true).unwrap();
     assert_eq!(r.module_applied.len(), 1);
-    assert!(r.module_applied[0].3.contains("would run 2 statement(s)"), "{:?}", r.module_applied);
+    assert!(
+        r.module_applied[0].3.contains("would run 2 statement(s)"),
+        "{:?}",
+        r.module_applied
+    );
     assert_eq!(w.rows().len(), 0);
     assert_eq!(
         w.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'mod_notes'"),
@@ -425,7 +515,8 @@ fn a_module_that_was_not_provisioned_is_refused_before_any_step_runs() {
         .with_module_login(Some(w.login.clone()));
     let e = m.run(false).unwrap_err();
     assert!(
-        e.contains("the schema mod_notes does not exist") && e.contains("obop modules sql provision"),
+        e.contains("the schema mod_notes does not exist")
+            && e.contains("obop modules sql provision"),
         "{e}"
     );
     assert!(
@@ -435,7 +526,10 @@ fn a_module_that_was_not_provisioned_is_refused_before_any_step_runs() {
     // The schema exists but the group was never made for this login: also refused.
     w.admin().batch_execute("CREATE SCHEMA mod_notes").unwrap();
     let e = m.run(false).unwrap_err();
-    assert!(e.contains(&format!("the group role {} does not exist", w.group)), "{e}");
+    assert!(
+        e.contains(&format!("the group role {} does not exist", w.group)),
+        "{e}"
+    );
     assert_eq!(m.module_problems().unwrap().len(), 1);
 }
 
@@ -498,18 +592,35 @@ fn a_concurrent_build_resumes_after_it_stopped_midway() {
     .tables(&["notice"]);
     let m = w.migrator(&[step1(), build]);
     let e = m.run(false).unwrap_err();
-    assert!(e.contains("sql step 0002") && e.contains("run the migration again to resume"), "{e}");
+    assert!(
+        e.contains("sql step 0002") && e.contains("run the migration again to resume"),
+        "{e}"
+    );
     let rows = w.rows();
     let own = rows.iter().find(|r| r.id == "sql/notes/0002").unwrap();
-    assert_eq!(own.status, EntryStatus::Partial, "written before the first statement");
-    assert_eq!(m.module_status().unwrap()[0].stored, 1, "the version did not move");
+    assert_eq!(
+        own.status,
+        EntryStatus::Partial,
+        "written before the first statement"
+    );
+    assert_eq!(
+        m.module_status().unwrap()[0].stored,
+        1,
+        "the version did not move"
+    );
     assert_eq!(
         w.count("SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = 'notice_title_uq' AND NOT i.indisvalid"),
         1,
         "the failed build left an invalid index"
     );
     let v = m.verify().unwrap();
-    assert!(v.ok() && v.notes.iter().any(|n| n.contains("was interrupted; the next run resumes it")), "{v:?}");
+    assert!(
+        v.ok()
+            && v.notes
+                .iter()
+                .any(|n| n.contains("was interrupted; the next run resumes it")),
+        "{v:?}"
+    );
     // The cause is mended, and the same run goes on from the first statement of the step.
     w.admin()
         .batch_execute("DELETE FROM mod_notes.notice WHERE id > 1")
@@ -520,13 +631,18 @@ fn a_concurrent_build_resumes_after_it_stopped_midway() {
         1
     );
     assert_eq!(w.count("SELECT count(*) FROM pg_index WHERE NOT indisvalid AND indrelid = 'mod_notes.notice'::regclass"), 0);
-    let own = w.rows().into_iter().find(|r| r.id == "sql/notes/0002").unwrap();
+    let own = w
+        .rows()
+        .into_iter()
+        .find(|r| r.id == "sql/notes/0002")
+        .unwrap();
     assert_eq!(own.status, EntryStatus::Applied);
     assert_eq!(m.module_status().unwrap()[0].stored, 2);
     assert!(m.verify().unwrap().ok());
     // The group role may use the index's table as before: the grants ran at the end of the step.
     let mut c = w.admin();
-    c.batch_execute(&format!("SET ROLE \"{}\"", w.group)).unwrap();
+    c.batch_execute(&format!("SET ROLE \"{}\"", w.group))
+        .unwrap();
     c.batch_execute("SELECT * FROM mod_notes.notice").unwrap();
 }
 
@@ -555,14 +671,21 @@ fn a_step_that_a_killed_process_left_partial_is_run_again_from_its_start() {
     assert_eq!(m.module_status().unwrap()[0].stored, 1);
     let r = m.run(false).unwrap();
     assert_eq!(r.module_applied.len(), 1);
-    assert_eq!(w.count("SELECT count(*) FROM mod_notes.notice WHERE rank = 1"), 1);
+    assert_eq!(
+        w.count("SELECT count(*) FROM mod_notes.notice WHERE rank = 1"),
+        1
+    );
     assert_eq!(
         w.rows().iter().filter(|r| r.id == "sql/notes/0002").count(),
         1,
         "one row for the step, now applied"
     );
     assert_eq!(
-        w.rows().iter().find(|r| r.id == "sql/notes/0002").unwrap().status,
+        w.rows()
+            .iter()
+            .find(|r| r.id == "sql/notes/0002")
+            .unwrap()
+            .status,
         EntryStatus::Applied
     );
 }
@@ -581,7 +704,9 @@ fn a_statement_that_waits_for_a_lock_is_tried_again_and_then_given_up() {
     let m = w.migrator(&[step1(), step2()]).with_ddl_policy(policy);
     // Another session holds the table for a moment: the step waits, times out, waits again.
     let mut holder = w.admin();
-    holder.batch_execute("BEGIN; LOCK TABLE mod_notes.notice IN ACCESS EXCLUSIVE MODE").unwrap();
+    holder
+        .batch_execute("BEGIN; LOCK TABLE mod_notes.notice IN ACCESS EXCLUSIVE MODE")
+        .unwrap();
     let release = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(700));
         holder.batch_execute("COMMIT").unwrap();
@@ -589,18 +714,26 @@ fn a_statement_that_waits_for_a_lock_is_tried_again_and_then_given_up() {
     let started = std::time::Instant::now();
     m.run(false).unwrap();
     release.join().unwrap();
-    assert!(started.elapsed() >= Duration::from_millis(600), "it waited for the lock");
+    assert!(
+        started.elapsed() >= Duration::from_millis(600),
+        "it waited for the lock"
+    );
     assert_eq!(m.module_status().unwrap()[0].stored, 2);
     // A table that stays locked: the step is given up, with the lock named, and nothing is kept.
     let mut holder = w.admin();
-    holder.batch_execute("BEGIN; LOCK TABLE mod_notes.notice IN ACCESS EXCLUSIVE MODE").unwrap();
+    holder
+        .batch_execute("BEGIN; LOCK TABLE mod_notes.notice IN ACCESS EXCLUSIVE MODE")
+        .unwrap();
     let again = ModuleMigration::sql(
         "another column",
         "ALTER TABLE {schema}.notice ADD COLUMN other int;",
     );
     let m = w
         .migrator(&[step1(), step2(), again])
-        .with_ddl_policy(ddl::Policy { max_retries: 2, ..policy });
+        .with_ddl_policy(ddl::Policy {
+            max_retries: 2,
+            ..policy
+        });
     let e = m.run(false).unwrap_err();
     assert!(e.contains("lock timeout"), "{e}");
     holder.batch_execute("ROLLBACK").unwrap();
@@ -609,18 +742,23 @@ fn a_statement_that_waits_for_a_lock_is_tried_again_and_then_given_up() {
 
 #[test]
 fn the_serving_role_cannot_create_in_or_read_the_module_schema() {
-    let Some(mut w) = World::new(true) else { return };
+    let Some(mut w) = World::new(true) else {
+        return;
+    };
     w.migrator(&[step1()]).run(false).unwrap();
-    let serving_url = w
-        .db
-        .as_mut()
-        .unwrap()
-        .role("serving", "NOSUPERUSER NOCREATEDB NOCREATEROLE")
-        .unwrap();
+    let serving_url =
+        w.db.as_mut()
+            .unwrap()
+            .role("serving", "NOSUPERUSER NOCREATEDB NOCREATEROLE")
+            .unwrap();
     let mut c = postgres::Client::connect(&serving_url, postgres::NoTls).unwrap();
-    let e = c.batch_execute("CREATE TABLE mod_notes.x (id int)").unwrap_err();
+    let e = c
+        .batch_execute("CREATE TABLE mod_notes.x (id int)")
+        .unwrap_err();
     assert!(db_text(&e).contains("permission denied"), "{}", db_text(&e));
-    let e = c.batch_execute("SELECT * FROM mod_notes.notice").unwrap_err();
+    let e = c
+        .batch_execute("SELECT * FROM mod_notes.notice")
+        .unwrap_err();
     assert!(db_text(&e).contains("permission denied"), "{}", db_text(&e));
 }
 
@@ -657,7 +795,11 @@ fn a_rehearsal_makes_the_schema_and_replays_the_steps_the_copy_says_have_run() {
     );
     assert_eq!(w.count("SELECT count(*) FROM mod_notes.notice"), 1);
     let rows = w.rows();
-    assert_eq!(rows.len(), 1, "a replayed step leaves no ledger row of its own");
+    assert_eq!(
+        rows.len(),
+        1,
+        "a replayed step leaves no ledger row of its own"
+    );
     assert_eq!(rows[0].id, "sql/notes/0002");
     assert_eq!(rows[0].by, "rehearsal");
     assert_eq!(m.module_status().unwrap()[0].stored, 2);

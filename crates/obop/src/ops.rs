@@ -5,7 +5,6 @@
 
 use obop_keys::KeyRing;
 use obop_keys::reseal::Options as ResealOptions;
-use obop_migrate::Migrator;
 use obop_storage::Backend;
 use std::path::Path;
 use std::process::ExitCode;

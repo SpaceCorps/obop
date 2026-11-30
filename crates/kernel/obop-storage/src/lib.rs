@@ -1002,10 +1002,10 @@ mod unique_tests;
 
 pub use ctx::{ACTOR_PUBLIC, ACTOR_SYSTEM, ActionRun, Via, WriteCtx};
 pub use guard::guarded;
-pub use modddl::{DdlLimits, SchemaFacts};
 pub use history::{
     Backfilled, ChangeCursor, ChangePage, ChangeQuery, HistoryQuery, HistoryStats, PartitionEnsured,
 };
+pub use modddl::{DdlLimits, SchemaFacts};
 pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };

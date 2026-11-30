@@ -4,9 +4,10 @@
 
 use crate::fault::{self, Fault};
 use crate::{
-    ApplyError, Backend, DdlLimits, SchemaFacts, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
-    HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, guarded,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, DdlLimits,
+    Fields, HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps,
+    QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, TextAnswer, TextAsk, Track,
+    Tracking, WriteCtx, guarded,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

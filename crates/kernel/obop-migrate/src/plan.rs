@@ -58,7 +58,11 @@ impl Plan {
         self.steps
             .iter()
             .flat_map(|s| s.tables.iter().map(|t| t.1))
-            .chain(self.module_steps.iter().flat_map(|s| s.sql_tables.iter().map(|t| t.1)))
+            .chain(
+                self.module_steps
+                    .iter()
+                    .flat_map(|s| s.sql_tables.iter().map(|t| t.1)),
+            )
             .max()
             .unwrap_or(0)
     }
@@ -81,8 +85,11 @@ impl Plan {
             text.push_str(&format!("step={}:{}\n", s.version, s.checksum));
         }
         for s in module_steps {
-            text.push_str(&format!("sql={}/{}:{}
-", s.module, s.version, s.checksum));
+            text.push_str(&format!(
+                "sql={}/{}:{}
+",
+                s.module, s.version, s.checksum
+            ));
         }
         ledger::sha256_hex(text.as_bytes())[..16].to_string()
     }

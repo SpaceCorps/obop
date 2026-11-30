@@ -832,7 +832,9 @@ impl Migrator {
                 ));
             }
         }
-        if !opts.rehearsal && let Some(p) = self.module_problems()?.first() {
+        if !opts.rehearsal
+            && let Some(p) = self.module_problems()?.first()
+        {
             return Err(p.clone());
         }
         if let Some(st) = self.module_status()?.iter().find(|st| st.ahead) {
@@ -966,6 +968,15 @@ impl Migrator {
         }
         if let Some(d) = self.drift()?.first() {
             return Err(d.message());
+        }
+        if let Some(m) = self.modules.first()
+            && self.backend.kind() != "postgres"
+        {
+            return Err(format!(
+                "module {}: declares SQL of its own, and module SQL needs PostgreSQL (D99); this instance's database is {}. Give the instance a postgres:// address (OBOP_DATABASE_URL), or take the module out of the build",
+                m.module,
+                self.backend.kind()
+            ));
         }
         let modules = self.module_status()?;
         if let Some(m) = modules.iter().find(|m| m.ahead) {
@@ -1108,9 +1119,9 @@ impl Migrator {
 #[cfg(test)]
 mod ledger_tests;
 #[cfg(test)]
-mod review_tests;
-#[cfg(test)]
 mod modsteps_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod sqllint_tests;
 #[cfg(test)]

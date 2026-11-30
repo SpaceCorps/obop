@@ -30,8 +30,8 @@ use crate::history::{
 };
 use crate::sysfields::ChangeRow;
 use crate::{
-    ApplyError, Backend, DdlLimits, SchemaFacts, CollationProbe, Fields, J, LockGuard, Op, Page, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Swap, TextAnswer, TextAsk,
+    ApplyError, Backend, CollationProbe, DdlLimits, Fields, J, LockGuard, Op, Page, QueryCaps,
+    QuerySpec, Result, Row, RowSink, SchemaFacts, Swap, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
