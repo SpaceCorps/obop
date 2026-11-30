@@ -499,11 +499,8 @@ fn join_differential(
                 Ok(_) => {}
             }
             // The bytes a client reads, not only the value tree.
-            if let (Ok(a), Ok(b)) = (&want, &got)
-                && a == b
-                && a.to_json().to_string() != b.to_json().to_string()
-                && tally.failures.len() < 5
-            {
+            let bytes = |a: &Answer| a.as_ref().ok().map(|v| v.to_json().to_string());
+            if want == got && bytes(&want) != bytes(&got) && tally.failures.len() < 5 {
                 tally.failures.push(format!(
                     "seed {seed}, principal {kind}, query {qi}: equal values, different JSON: {:?}",
                     q.input

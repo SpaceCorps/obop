@@ -159,7 +159,7 @@ mod tests {
             .iter()
             .map(|n| {
                 Value::map([
-                    ("field", Value::text(*n)),
+                    ("field", Value::text(n)),
                     ("op", Value::text("is_null")),
                     ("value", Value::Bool(true)),
                 ])
