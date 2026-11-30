@@ -131,6 +131,9 @@ pub struct Installer {
     /// the module's commands by the next uninstall, upgrade or sync. (A module that something else
     /// registers later is caught by `id_conflict`, which asks the dispatcher too.)
     reserved_ids: BTreeSet<String>,
+    /// The ids of the modules that are compiled in and switched off (D98 C3), given to
+    /// [`Installer::new_reserving`]. An installed package that needs one is not loaded at start.
+    kept_ids: BTreeSet<String>,
     /// The ids of the modules this installer has registered, and only those. The installer removes
     /// only what it registered, and lets a package register again the models of a module of its own
     /// id only if the installer made that module: a module of the same id that anything else
@@ -335,6 +338,7 @@ impl Installer {
             .map(|m| m.id.clone())
             .chain(dispatcher.module_ids())
             .collect();
+        let kept_ids = kept.iter().map(|m| m.id.clone()).collect();
         Arc::new(Self {
             backend: store.backend(),
             store,
@@ -342,6 +346,7 @@ impl Installer {
             builtin,
             reserved,
             reserved_ids,
+            kept_ids,
             ours: Mutex::default(),
             market,
             apply: Mutex::new(()),
@@ -1813,6 +1818,18 @@ impl Installer {
         let mut failed = Vec::new();
         for (id, f) in self.stored() {
             let r = Self::stored_manifest(&id, &f).and_then(|m| {
+                // A package that needs a module that is compiled in and switched off is not
+                // loaded (D98 C3); its record and data stay, and it loads again when the module
+                // is switched on.
+                if let Some(dep) = m
+                    .dependency_ids()
+                    .into_iter()
+                    .find(|d| self.kept_ids.contains(d))
+                {
+                    return Err(format!(
+                        "it needs the module {dep}, which is compiled in and switched off; add {dep} to OBOP_OPTIONAL_MODULES"
+                    ));
+                }
                 m.to_module_installed()
                     .and_then(|module| self.register(&m, &module))
             });
