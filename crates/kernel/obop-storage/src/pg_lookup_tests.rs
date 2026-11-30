@@ -4,9 +4,9 @@
 //! field: the plan of a model of 30,000 records, once the index of the field's slot exists, reads
 //! the index and not the model.
 //!
-//! The index in these tests is made by hand with the text of `keyexpr::field_expr` and a
-//! `WHERE model = '...'` (the form D78's builder makes for a declared index), because this
-//! package does not build indexes. The tests return early, saying so, when
+//! The index in these tests is made by hand, in the shape D78's builder makes for a declared
+//! index (`(model, expr, id)`, the expression from `keyexpr::field_expr`), because this package
+//! does not build indexes. The tests return early, saying so, when
 //! `OBOP_TEST_POSTGRES_URL` is not set.
 
 use crate::keyexpr::{self, Slot};
@@ -269,10 +269,13 @@ fn analyse(db: &TestDb) {
 }
 
 fn index_on(db: &TestDb, name: &str, model: &str, slot: Slot, field: &str) {
+    // The shape of a declared index of D78 (`index = true`): `(model, expr, id)`.
     let expr = keyexpr::field_expr(slot, field, None).unwrap();
+    let id = keyexpr::id_expr(None).unwrap();
+    let _ = model;
     client(db)
         .batch_execute(&format!(
-            "CREATE INDEX {name} ON obop_record ({expr}) WHERE model = '{model}'"
+            "CREATE INDEX {name} ON obop_record (model, {expr}, {id})"
         ))
         .unwrap();
 }

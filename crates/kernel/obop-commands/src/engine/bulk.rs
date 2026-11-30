@@ -779,7 +779,7 @@ fn purge_expired(eng: &Engine) {
         ])
     });
     loop {
-        let rows = crate::pushdown::lookup::candidates(
+        let (rows, complete) = crate::pushdown::lookup::candidates(
             &eng.pushdown,
             eng.backend(),
             IDEMPOTENCY_TABLE,
@@ -800,7 +800,9 @@ fn purge_expired(eng: &Engine) {
                 deleted += 1;
             }
         }
-        if asked < PURGE_BATCH || deleted == 0 {
+        // `complete`: the whole-model read handed over every expired answer, so a second pass
+        // would only read the model again to find none.
+        if complete || asked < PURGE_BATCH || deleted == 0 {
             break;
         }
     }

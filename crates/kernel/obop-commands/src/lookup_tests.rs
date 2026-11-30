@@ -269,6 +269,7 @@ fn find_by_reads_the_records_with_the_slug_and_no_others() {
         "%",
         "_",
     ];
+    let shadow_before = pushdown::metrics();
     for v in values {
         let (want, off) = r.counted(Mode::Off, || r.api.find_by(&page, "slug", v));
         let (got, on) = r.counted(Mode::On, || r.api.find_by(&page, "slug", v));
@@ -283,6 +284,10 @@ fn find_by_reads_the_records_with_the_slug_and_no_others() {
             on.rows_read()
         );
     }
+    let shadow_after = pushdown::metrics();
+    assert_eq!(shadow_after.shadow_different, shadow_before.shadow_different);
+    assert_eq!(shadow_after.shadow_failed, shadow_before.shadow_failed);
+    assert!(shadow_after.shadow_same > shadow_before.shadow_same);
     // The first published one of several, a draft before it, and what is gone.
     r.mode(Mode::On);
     assert!(
@@ -358,6 +363,7 @@ fn a_receipt_reads_the_order_and_its_lines_and_no_others() {
         format!("{}\0", token(7)),
     ];
     let right = [token(0), token(1234), token(SIZE - 1)];
+    let shadow_before = pushdown::metrics();
     for t in right.iter().chain(wrong.iter()) {
         let (want, off) = r.counted(Mode::Off, || r.api.receipt(&order, t).unwrap());
         let (got, on) = r.counted(Mode::On, || r.api.receipt(&order, t).unwrap());
@@ -375,6 +381,10 @@ fn a_receipt_reads_the_order_and_its_lines_and_no_others() {
             None => assert!(on.rows_read() == 0, "a wrong token reads nothing: {on:?}"),
         }
     }
+    let shadow_after = pushdown::metrics();
+    assert_eq!(shadow_after.shadow_different, shadow_before.shadow_different);
+    assert_eq!(shadow_after.shadow_failed, shadow_before.shadow_failed);
+    assert!(shadow_after.shadow_same > shadow_before.shadow_same);
     let (found, _) = r.counted(Mode::On, || r.api.receipt(&order, &right[1]).unwrap());
     let found = found.unwrap();
     assert_eq!(found.record.id, "order-01234");
@@ -574,6 +584,89 @@ fn the_sweep_of_idempotency_answers_reads_the_expired_ones_and_no_others() {
         2 * (SIZE + 2),
         "the live answers of both are kept, and a bulk call without a key stores none"
     );
+}
+
+/// A bulk call that lets the sweep run once, and what the store was handed during it.
+fn run_sweep(r: &Rig, mode: Mode) -> Reads {
+    r.store.backend.counter_reset("bulk.purge").unwrap();
+    let (_, reads) = r.counted(mode, || {
+        r.d.call(
+            Surface::Rest,
+            &who(),
+            &mut Vault::new(),
+            &format!("{}.bulk_create", r.model("ticket")),
+            &Value::Map(
+                [(
+                    "rows".to_string(),
+                    Value::List(vec![Value::Map(
+                        [("subject".to_string(), Value::text("sweep"))]
+                            .into_iter()
+                            .collect(),
+                    )]),
+                )]
+                .into_iter()
+                .collect(),
+            ),
+        )
+        .unwrap()
+    });
+    reads
+}
+
+#[test]
+fn a_backlog_of_expired_answers_is_one_whole_model_read_off_and_paged_on() {
+    let Some(r) = rig() else { return };
+    let table = crate::engine::bulk::IDEMPOTENCY_TABLE;
+    let now = r.d_now();
+    let live = (now as u64) + 100_000;
+    // More expired answers than one page of the sweep (500), so a second pass is needed when the
+    // database answers a page at a time.
+    const BACKLOG: usize = 1_300;
+    let docs = |tag: &str| -> Vec<(String, J)> {
+        let mut d: Vec<(String, J)> = (0..SIZE)
+            .map(|i| (format!("{tag}-live-{i:05}"), answer(json!(live + i as u64))))
+            .collect();
+        d.extend((0..BACKLOG).map(|i| (format!("{tag}-old-{i:05}"), answer(json!(1_000 + i)))));
+        d
+    };
+    let check = |tag: &str| {
+        for i in 0..BACKLOG {
+            let id = format!("{tag}-old-{i:05}");
+            assert!(r.store.backend.get(table, &id).unwrap().is_none(), "{id}");
+        }
+        assert!(
+            r.store
+                .backend
+                .get(table, &format!("{tag}-live-00000"))
+                .unwrap()
+                .is_some()
+        );
+    };
+    // Off: the whole-model read of before, once, however long the backlog is.
+    r.insert_raw(table, docs("a"));
+    let off = run_sweep(&r, Mode::Off);
+    assert_eq!(off.lists, 1, "one read of the model, not one per page: {off:?}");
+    check("a");
+    // On: every expired answer goes, in pages, and no pass reads the model.
+    r.insert_raw(table, docs("b"));
+    let on = run_sweep(&r, Mode::On);
+    assert_eq!(on.lists + on.scans + on.finds, 0, "{on:?}");
+    assert!(
+        on.rows_read() <= (BACKLOG + 6) as u64,
+        "the sweep read {} records: {on:?}",
+        on.rows_read()
+    );
+    check("b");
+    // Shadow: the whole-model read answers, once, and the database's candidates agree with it.
+    r.insert_raw(table, docs("c"));
+    let before = pushdown::metrics();
+    let shadow = run_sweep(&r, Mode::Shadow);
+    let after = pushdown::metrics();
+    assert_eq!(shadow.lists, 1, "{shadow:?}");
+    assert_eq!(after.shadow_different, before.shadow_different);
+    assert_eq!(after.shadow_failed, before.shadow_failed);
+    assert!(after.shadow_same > before.shadow_same);
+    check("c");
 }
 
 impl Rig {

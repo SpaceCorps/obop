@@ -119,10 +119,14 @@ pub(crate) fn rows(
 ///
 /// Together the specs ask for a superset of the records that meet `whole`; the caller checks each
 /// returned record again with `whole` before it acts. The answer is the records of the specs one
-/// after the other, each once. With the switch off, or on a store that does not answer, it is the
-/// records that meet `whole`, in insertion order, at most `limit`. In shadow mode the whole-model
-/// read answers, and the records of the specs that meet `whole` are compared with it: the same
-/// set when no statement reached its limit, otherwise at least a full page of them.
+/// after the other, each once, and `false`: a page, which may be followed by another.
+///
+/// With the switch off, or on a store that does not answer, the answer is every record that meets
+/// `whole`, in insertion order, from one whole-model read, and `true`: nothing is left for a
+/// second call to find, so the caller does not ask again (and does not read the model again). In
+/// shadow mode the same whole-model read answers, and the records of the specs that meet `whole`
+/// are compared with it: the same set when no statement reached its limit, otherwise at least a
+/// full page of them.
 pub(crate) fn candidates(
     settings: &Settings,
     backend: &dyn Backend,
@@ -130,7 +134,7 @@ pub(crate) fn candidates(
     specs: Option<Vec<QuerySpec>>,
     limit: usize,
     whole: &dyn Fn(&Fields) -> bool,
-) -> Result<Rows, String> {
+) -> Result<(Rows, bool), String> {
     let mode = settings.mode();
     let specs = specs.map(|v| {
         v.into_iter()
@@ -162,22 +166,21 @@ pub(crate) fn candidates(
         (super::Mode::On, Some(specs)) => match pushed(&specs)? {
             Some((rows, _)) => {
                 LOOKUP_PUSH.fetch_add(1, Relaxed);
-                Ok(rows)
+                Ok((rows, false))
             }
             None => {
                 LOOKUP_ORACLE.fetch_add(1, Relaxed);
-                whole_model(backend, model, Some(limit), whole)
+                Ok((whole_model(backend, model, None, whole)?, true))
             }
         },
         (super::Mode::Shadow, Some(specs)) => {
-            let answer = whole_model(backend, model, Some(limit), whole)?;
+            let answer = whole_model(backend, model, None, whole)?;
             if settings.sample() {
                 match pushed(&specs) {
                     Ok(None) => {}
                     Ok(Some((rows, full))) => {
-                        let everything = whole_model(backend, model, None, whole)?;
                         let all: std::collections::HashSet<&str> =
-                            everything.iter().map(|r| r.0.as_str()).collect();
+                            answer.iter().map(|r| r.0.as_str()).collect();
                         let meet: Vec<&str> = rows
                             .iter()
                             .filter(|r| whole(&r.1))
@@ -186,9 +189,9 @@ pub(crate) fn candidates(
                         let inside = meet.iter().all(|id| all.contains(id));
                         let same = inside
                             && if full {
-                                meet.len() >= limit.min(everything.len())
+                                meet.len() >= limit.min(answer.len())
                             } else {
-                                meet.len() == everything.len()
+                                meet.len() == answer.len()
                             };
                         if same {
                             SHADOW_SAME.fetch_add(1, Relaxed);
@@ -197,7 +200,7 @@ pub(crate) fn candidates(
                             eprintln!(
                                 "query pushdown shadow: a lookup in {model}: the database's                                  candidates differ from the whole-model read ({} of {}                                  records); a write between the two reads can explain it",
                                 meet.len(),
-                                everything.len()
+                                answer.len()
                             );
                         }
                     }
@@ -210,9 +213,9 @@ pub(crate) fn candidates(
                     }
                 }
             }
-            Ok(answer)
+            Ok((answer, true))
         }
-        _ => whole_model(backend, model, Some(limit), whole),
+        _ => Ok((whole_model(backend, model, None, whole)?, true)),
     }
 }
 
