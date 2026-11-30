@@ -37,7 +37,10 @@ fn app(rows: usize) -> Router {
 }
 
 fn state(d: Arc<Dispatcher>) -> Router {
-    (state(d.clone()), d)
+    router(
+        HttpState::with_mcp(d, Arc::new(Tokens), crate::mcp::McpConfig::default()),
+        None,
+    )
 }
 
 /// A model that keeps `updated_at` (D75), with five records changed on known days.
@@ -130,10 +133,7 @@ fn app_and_dispatcher(rows: usize) -> (Router, Arc<Dispatcher>) {
     for chunk in ops.chunks(1000) {
         store.backend().apply(chunk).unwrap();
     }
-    router(
-        HttpState::with_mcp(d, Arc::new(Tokens), crate::mcp::McpConfig::default()),
-        None,
-    )
+    (state(d.clone()), d)
 }
 
 fn request(model: &str, token: &str, accept: &str, body: &J) -> HttpRequest<Body> {

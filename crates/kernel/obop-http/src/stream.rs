@@ -193,9 +193,8 @@ pub(crate) async fn search(
     tokio::spawn(async move {
         let mut sent = 0usize;
         let mut denied: Vec<String> = Vec::new();
-        let mut since: Option<String> = None;
         let mut current = first;
-        loop {
+        let since: Option<String> = loop {
             sent += current.rows.len();
             for d in &current.denied {
                 if !denied.contains(d) {
@@ -206,8 +205,7 @@ pub(crate) async fn search(
                 return;
             }
             let Some(cursor) = current.next.take() else {
-                since = current.next_since.take();
-                break;
+                break current.next_since.take();
             };
             if let Some(m) = input.as_object_mut() {
                 m.insert("after".into(), json!(cursor));
@@ -236,7 +234,7 @@ pub(crate) async fn search(
                     return;
                 }
             };
-        }
+        };
         let mut end = json!({"_stream_end": sent, "denied": denied});
         if let (Some(t), Some(m)) = (since, end.as_object_mut()) {
             m.insert("next_since".into(), json!(t));
