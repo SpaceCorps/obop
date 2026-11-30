@@ -355,6 +355,8 @@ struct Take {
     hasher: Sha256,
     buf: Vec<u8>,
     sniffed: bool,
+    /// The bytes handed on so far, kept when the read fails part-way.
+    seen: u64,
     verdict: Option<Verdict>,
 }
 
@@ -366,6 +368,7 @@ impl Take {
             hasher: Sha256::new(),
             buf: Vec::new(),
             sniffed: false,
+            seen: 0,
             verdict: None,
         }
     }
@@ -395,6 +398,7 @@ impl Take {
 
     /// One chunk of the body. `false` stops the read.
     fn feed(&mut self, chunk: &[u8]) -> bool {
+        self.seen += chunk.len() as u64;
         self.hasher.update(chunk);
         self.buf.extend_from_slice(chunk);
         if !self.sniffed && self.buf.len() >= SNIFF {
@@ -452,6 +456,9 @@ impl Session {
                 )
             },
             &|s: &Streamed| (s.status, s.streamed + s.captured.len() as u64),
+            // A body that failed part-way still cost the bytes that were read (the chunk that
+            // crossed the cap is not among them).
+            &|| take.borrow().seen,
         )?;
         let take = take.into_inner();
 
@@ -558,10 +565,12 @@ impl Session {
             &plan.target,
         );
         match stored {
+            // The type of the blob is the store's: the same bytes may have been kept before with
+            // another type, and that is the one the blob is served with.
             Ok(info) if info.id == id => Ok(Fetched::Stored(Stored {
                 id,
                 size: take.buf.len() as u64,
-                content_type: take.content_type,
+                content_type: info.content_type,
                 etag: etag_of(&streamed.headers),
             })),
             Ok(_) => refuse("the blob store gave the bytes another id".to_string()),

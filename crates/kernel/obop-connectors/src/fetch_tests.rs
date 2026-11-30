@@ -738,6 +738,70 @@ fn the_bytes_of_a_download_count_against_the_limit_of_the_session() {
     s.fail(&SessionError::Failed(f));
 }
 
+#[test]
+fn the_bytes_of_a_download_that_failed_part_way_count_against_the_limit_of_the_session() {
+    let mut p = provider();
+    p.sessions[0] =
+        SessionPurpose::inbound("photos.fetch", "Fetch photos", &[C::PublicDirectory], true)
+            .with_limits(SessionLimits {
+                max_calls: 100,
+                max_bytes: 40_000,
+                lifetime: Duration::from_secs(60),
+            });
+    let r = rig_with(p, move |_, s| {
+        endless(s, "image/jpeg", &jpeg(64));
+    });
+    let mut s = r.open();
+    assert!(s.has_room());
+    // The body runs past the cap of 64 KiB and is cut there: what was read is paid for.
+    let f = failure(
+        s.fetch_bytes(&r.spec("/endless").max_bytes(64 * 1024))
+            .unwrap_err(),
+    );
+    assert_eq!(f.kind, FailureKind::Limit);
+    assert!(
+        !s.has_room(),
+        "a body of more than 40,000 bytes was read and the session still has room"
+    );
+    let f2 = failure(s.fetch_bytes(&r.spec("/endless")).unwrap_err());
+    assert_eq!(f2.kind, FailureKind::Limit);
+    assert_eq!(
+        r.requests().len(),
+        1,
+        "the second download was not asked for"
+    );
+    s.fail(&SessionError::Failed(f));
+}
+
+#[test]
+fn the_type_returned_is_the_type_the_blob_is_kept_with() {
+    let bytes = jpeg(3_000);
+    let r = rig_with(provider(), serve_file(bytes.clone(), "image/jpeg"));
+    // The same bytes were stored before, with another type: that is the type the blob is served
+    // with, and the one the download reports.
+    r.blobs
+        .put(
+            &bytes,
+            NewBlob {
+                content_type: "text/plain".into(),
+                width: None,
+                height: None,
+                uploader: "user-1".into(),
+                filename: "old.txt".into(),
+            },
+        )
+        .unwrap();
+    let mut s = r.open();
+    match s.fetch_bytes(&r.spec("/again")).unwrap() {
+        Fetched::Stored(st) => {
+            let kept = r.blobs.info(&st.id).unwrap().unwrap().content_type;
+            assert_eq!(st.content_type, kept);
+        }
+        other => panic!("{other:?}"),
+    }
+    s.finish(1);
+}
+
 // ---- the allow-list and the signature -------------------------------------------------------
 
 #[test]

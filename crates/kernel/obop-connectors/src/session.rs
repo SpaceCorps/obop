@@ -838,6 +838,7 @@ impl Session {
             req,
             &mut |client, request, limits| client.send_with(request, limits),
             &|r: &Response| (r.status, r.body.len() as u64),
+            &|| 0,
         )
     }
 
@@ -845,12 +846,16 @@ impl Session {
     /// session, the credential, the one repeat after a 401 of an app-only provider, the hardened
     /// client. `send` makes the request and reads the answer (all at once, or in chunks, D101
     /// N4), and `measure` says the status and the number of bytes the answer brought, which the
-    /// session counts against its own limit. `send` runs once per attempt.
+    /// session counts against its own limit. `send` runs once per attempt. `partial` says how
+    /// many bytes the last attempt took before it failed with an error (a body that ran past the
+    /// cap, a read that timed out): they are counted too, so that a provider that keeps sending
+    /// bodies that are too large cannot read past the session's byte limit.
     pub(crate) fn exchange_via<R>(
         &mut self,
         req: CallRequest,
         send: &mut dyn FnMut(&Client, Request<'_>, CallLimits) -> Result<R, NetError>,
         measure: &dyn Fn(&R) -> (u16, u64),
+        partial: &dyn Fn() -> u64,
     ) -> Result<R, SessionError> {
         if self.ended {
             return Err(failed(
@@ -984,6 +989,7 @@ impl Session {
                     return Ok(r);
                 }
                 Err(e) => {
+                    self.bytes += partial();
                     use crate::net::NetError::*;
                     let (kind, class) = match &e {
                         Timeout | Transport(_) | Resolve(_) => {
