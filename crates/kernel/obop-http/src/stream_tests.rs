@@ -112,7 +112,13 @@ fn lines(bytes: &[u8]) -> Vec<J> {
 async fn a_stream_reads_more_than_5000_rows_in_one_request() {
     let r = app(6_200);
     // Without the header the call is as it was: one page, at most 5,000 rows.
-    let (s, _, b) = post(&r, TOKEN, "application/json", json!({"limit": 5000})).await;
+    let (s, _, b) = post(
+        &r,
+        TOKEN,
+        "application/json",
+        json!({"limit": 5000, "order": [{"field": "id"}]}),
+    )
+    .await;
     assert_eq!(s, StatusCode::OK);
     let v: J = serde_json::from_slice(&b).unwrap();
     assert_eq!(v["value"]["rows"].as_array().unwrap().len(), 5000);

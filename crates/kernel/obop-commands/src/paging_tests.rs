@@ -387,7 +387,7 @@ fn cursor_cross_user_agent_model_query_all_invalid() {
     assert!(with(&ann, "item", vec![]).is_ok());
     // Another person, that person's agent, another model, another filter, another order and
     // another language: one text for all of them.
-    let agent = Principal::agent("ann", &[U], &[U]);
+    let agent = Principal::agent("ann/agent", &[U], &[U]);
     let other_filter = vec![(
         "filter",
         Value::List(vec![m(vec![
