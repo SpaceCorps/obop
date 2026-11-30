@@ -344,7 +344,7 @@ fn sql_head(sql: &str) -> String {
 
 /// The server's own words for an error: the code and the message, never the driver's bare
 /// "db error".
-fn db_text(e: &postgres::Error) -> String {
+pub(crate) fn db_text(e: &postgres::Error) -> String {
     match e.as_db_error() {
         Some(d) => format!("{} (SQLSTATE {})", d.message(), d.code().code()),
         None => e.to_string(),
