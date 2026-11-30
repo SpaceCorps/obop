@@ -936,7 +936,11 @@ fn pushdown_mutants_are_caught() {
         .map(|m| Mistake::Sql(*m))
         .chain(pushdown::mutants::ALL.iter().map(|m| Mistake::Cmd(*m)))
         .collect();
-    assert!(all.len() >= 13, "D76 asks for thirteen mistakes");
+    assert_eq!(
+        all.len(),
+        17,
+        "D76 names seventeen mistakes: twelve of the emitter, five of the lowering and the rule compiler"
+    );
     let who = principals();
     let mut missed = Vec::new();
     let mut report = Vec::new();
@@ -1090,27 +1094,57 @@ fn pushdown_metamorphic() {
 
 #[test]
 fn rule_compile_matches_gate() {
-    // Every principal, every model, no condition: the compiled rule lets through exactly what the
-    // gate does, in the database's order.
-    let Some(rig) = pg_rig(0x0D76_0005) else {
-        return;
-    };
-    for (kind, who) in principals() {
-        for model in ["project", "item", "c0", "c1", "c4", "c5"] {
-            let q = Q {
-                model,
-                cmd: "search",
-                input: BTreeMap::new(),
-                supported: true,
-            };
-            let (want, _) = call(&rig, &who, &q, Mode::Off);
-            let (got, s) = call(&rig, &who, &q, Mode::On);
-            assert_eq!(want, got, "{kind} {model}");
-            if want.is_ok() {
-                assert_eq!(s, Some(Strategy::Push), "{kind} {model}");
+    // The compiled row rule lets through exactly what the gate does, in the database's order.
+    // Every principal and every model with no condition, then random conditions, orders and
+    // pages, on several rigs with different random records. `OBOP_RULE_COMPILE_RIGS` (default 4)
+    // sets how many rigs; the counted figure is printed. The plan's 100,000 records are reached
+    // with `OBOP_RULE_COMPILE_RIGS=60` or more.
+    let rigs = env_num("OBOP_RULE_COMPILE_RIGS", 4);
+    let per = env_num("OBOP_RULE_COMPILE_PER_PRINCIPAL", 150) as usize;
+    let mut records = 0u64;
+    let mut queries = 0usize;
+    for n in 0..rigs {
+        let seed = 0x0D76_0005 + n * 0x1_0001;
+        let Some(rig) = pg_rig(seed) else {
+            return;
+        };
+        for (kind, who) in principals() {
+            for model in ["project", "item", "c0", "c1", "c4", "c5"] {
+                let q = Q {
+                    model,
+                    cmd: "search",
+                    input: BTreeMap::new(),
+                    supported: true,
+                };
+                let (want, _) = call(&rig, &who, &q, Mode::Off);
+                let (got, s) = call(&rig, &who, &q, Mode::On);
+                assert_eq!(want, got, "seed {seed} {kind} {model}");
+                if want.is_ok() {
+                    assert_eq!(s, Some(Strategy::Push), "seed {seed} {kind} {model}");
+                }
+                // Every record of the model is judged by the rule for this principal: the
+                // administrator's total is the number of records the model has.
+                let all = Q {
+                    model,
+                    cmd: "search",
+                    input: BTreeMap::new(),
+                    supported: true,
+                };
+                let (everything, _) = call(&rig, &principals()[0].1, &all, Mode::Off);
+                records += total_of(&everything).unwrap_or(0).max(0) as u64;
             }
         }
+        // Random shapes of the rest of the call: the rule is combined with each of them.
+        let t = differential(&rig, seed, per, 3);
+        assert!(t.failures.is_empty(), "{}", t.failures.join("
+
+"));
+        queries += t.queries;
     }
+    eprintln!(
+        "rule_compile_matches_gate: {rigs} rigs, {queries} random queries, {records} record judgements (a record and a principal) with no condition, answers equal to the gate"
+    );
+    assert!(records > 0);
 }
 
 #[test]
@@ -1196,13 +1230,39 @@ fn finish_bounds() {
     let (w, _) = call(&rig, admin, &narrow, Mode::Off);
     let (g, _) = call(&rig, admin, &narrow, Mode::On);
     assert_eq!(w, g);
+    // The boundary itself: the candidates are the records that meet the stored condition alone.
+    let mut stored_only = narrow.clone();
+    if let Some(Value::List(l)) = stored_only.input.get_mut("filter") {
+        l.remove(0);
+    }
+    stored_only.input.remove("order");
+    stored_only.input.remove("limit");
+    rig.d.query_pushdown().set_candidate_cap(0);
+    let (stored, _) = call(&rig, admin, &stored_only, Mode::On);
+    let candidates = total_of(&stored).unwrap() as u64;
+    assert!(candidates > 0 && candidates < 50, "{candidates}");
+    rig.d.query_pushdown().set_candidate_cap(candidates);
+    let (at_cap, s) = call(&rig, admin, &narrow, Mode::On);
+    assert_eq!(at_cap, w, "exactly at the cap is answered");
+    assert_eq!(s, Some(Strategy::Finish));
+    rig.d.query_pushdown().set_candidate_cap(candidates - 1);
+    let (over, _) = call(&rig, admin, &narrow, Mode::On);
+    assert!(
+        matches!(&over, Err(e) if e.contains("too many candidates")),
+        "one over the cap is refused: {over:?}"
+    );
     rig.d
         .query_pushdown()
         .set_candidate_cap(pushdown::DEFAULT_CANDIDATE_CAP);
 }
 
+/// The shadow and collation counters are process-wide: the tests that read them take turns, so
+/// another test's increment cannot satisfy their assertions.
+static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn shadow_mode_counts_a_mismatch() {
+    let _turn = COUNTERS.lock().unwrap_or_else(|e| e.into_inner());
     // Shadow mode answers with the oracle and counts the difference of the pushed answer.
     let Some(rig) = pg_rig(0x0D76_0008) else {
         return;
@@ -1398,6 +1458,7 @@ fn database_rules_differential() {
 
 #[test]
 fn the_database_rules_are_not_obop_rules() {
+    let _turn = COUNTERS.lock().unwrap_or_else(|e| e.into_inner());
     // The two rules differ where the collations differ: obop's own order is ICU at primary
     // strength with numeric digit runs, ties broken by bytes ("Item 1" < "item 2" < "item 10");
     // under "C" it is byte order ("Item 1" < "item 10" < "item 2"). Shadow mode answers with
