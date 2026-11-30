@@ -449,3 +449,220 @@ fn a_cancelled_booking_frees_the_slot() {
         }),
     );
 }
+
+// ── S7 criterion 1: overlapping booking is refused ──────────────────
+
+#[test]
+fn overlapping_booking_is_refused() {
+    let app = app();
+    let s = stage(&app);
+
+    // Book 20:00–22:00 (1200–1320).
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Alpha",
+            "day": "2027-03-12", "start_minute": 1200, "end_minute": 1320,
+        }),
+    );
+
+    // 21:00–23:00 (1260–1380) overlaps — refused.
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Beta",
+            "day": "2027-03-12", "start_minute": 1260, "end_minute": 1380,
+        }),
+    )
+    .unwrap_err();
+    assert!(err.contains("already booked"), "unexpected: {err}");
+}
+
+// ── S7 criterion 2: back to back, different stage, different day ────
+
+#[test]
+fn back_to_back_booking_is_accepted() {
+    let app = app();
+    let s = stage(&app);
+
+    // Book 20:00–22:00.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Alpha",
+            "day": "2027-03-12", "start_minute": 1200, "end_minute": 1320,
+        }),
+    );
+
+    // 22:00–23:00 back to back — accepted.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Beta",
+            "day": "2027-03-12", "start_minute": 1320, "end_minute": 1380,
+        }),
+    );
+}
+
+#[test]
+fn same_time_on_another_stage_is_accepted() {
+    let app = app();
+    let s1 = stage(&app);
+    let admin = Principal::user("mgr", &[ADMIN_GROUP]);
+    let s2 = ok(
+        &app,
+        Surface::Rest,
+        &admin,
+        "venue_bookings_stage.create",
+        json!({"name": "Terrace"}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s1, "performer_name": "DJ Alpha",
+            "day": "2027-03-12", "start_minute": 1260, "end_minute": 1380,
+        }),
+    );
+
+    // Same time, different stage — accepted.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s2, "performer_name": "DJ Beta",
+            "day": "2027-03-12", "start_minute": 1260, "end_minute": 1380,
+        }),
+    );
+}
+
+#[test]
+fn same_time_on_another_day_is_accepted() {
+    let app = app();
+    let s = stage(&app);
+
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Alpha",
+            "day": "2027-03-12", "start_minute": 1260, "end_minute": 1380,
+        }),
+    );
+
+    // Same stage and time, different day — accepted.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Beta",
+            "day": "2027-03-13", "start_minute": 1260, "end_minute": 1380,
+        }),
+    );
+}
+
+// ── S7 criterion 3: booking that ends at or before its start ────────
+
+#[test]
+fn booking_that_ends_before_start_is_refused() {
+    let app = app();
+    let s = stage(&app);
+
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Bad",
+            "day": "2027-03-12", "start_minute": 1320, "end_minute": 1200,
+        }),
+    )
+    .unwrap_err();
+    assert!(err.contains("ends before it starts"), "unexpected: {err}");
+}
+
+#[test]
+fn zero_length_booking_is_refused() {
+    let app = app();
+    let s = stage(&app);
+
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ Zero",
+            "day": "2027-03-12", "start_minute": 1260, "end_minute": 1260,
+        }),
+    )
+    .unwrap_err();
+    assert!(err.contains("ends before it starts"), "unexpected: {err}");
+}
+
+// ── S7 criterion 4: played or cancelled booking cannot be changed ───
+
+#[test]
+fn played_booking_cannot_be_changed() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    // requested → confirmed → played.
+    ok(&app, Surface::Rest, &booker(), "venue_bookings_booking.confirm", json!({"id": b}));
+    ok(&app, Surface::Rest, &booker(), "venue_bookings_booking.mark_played", json!({"id": b}));
+
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.update",
+        json!({"id": b, "notes": "changed"}),
+    )
+    .unwrap_err();
+    assert!(err.contains("played or cancelled") || err.contains("immutable"), "unexpected: {err}");
+}
+
+#[test]
+fn cancelled_booking_cannot_be_changed() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    ok(&app, Surface::Rest, &booker(), "venue_bookings_booking.cancel_requested", json!({"id": b}));
+
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.update",
+        json!({"id": b, "notes": "changed"}),
+    )
+    .unwrap_err();
+    assert!(err.contains("played or cancelled") || err.contains("immutable"), "unexpected: {err}");
+}
