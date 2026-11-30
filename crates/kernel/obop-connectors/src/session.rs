@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 use crate::catalog::Provider;
 use crate::egress::Refusal;
 use crate::model::Connection;
-use crate::net::{CallLimits, Request, Response};
+use crate::net::{CallLimits, Client, NetError, Request, Response};
 use crate::runtime::Runtime;
 use crate::util::{now, parse_http_date, str_of};
 
@@ -121,6 +121,10 @@ pub struct SessionPurpose {
     /// Whether what it carries is personal data: this decides the agreement and the EU rule.
     pub personal_data: bool,
     pub limits: SessionLimits,
+    /// The most bytes one [`Session::fetch_bytes`] of this purpose may take (D101, N4, Q159): 5 MiB
+    /// unless the purpose asks for more, and never more than 16 MiB. A request for a download cannot
+    /// ask for more than this.
+    pub fetch_cap: usize,
 }
 
 impl SessionPurpose {
@@ -138,6 +142,7 @@ impl SessionPurpose {
             classes: classes.to_vec(),
             personal_data,
             limits: SessionLimits::default(),
+            fetch_cap: crate::fetch::DEFAULT_MAX_BYTES,
         }
     }
 
@@ -150,11 +155,19 @@ impl SessionPurpose {
             classes: vec![DataClass::None],
             personal_data: false,
             limits: SessionLimits::default(),
+            fetch_cap: crate::fetch::DEFAULT_MAX_BYTES,
         }
     }
 
     pub fn with_limits(mut self, limits: SessionLimits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// Let a download of this purpose be larger than the 5 MiB it gets by default, up to the
+    /// 16 MiB ceiling of a call (the answer to Q159 that D101 proposes).
+    pub fn with_fetch_cap(mut self, bytes: usize) -> Self {
+        self.fetch_cap = bytes.clamp(1, crate::fetch::MAX_BYTES_CEILING);
         self
     }
 }
@@ -266,7 +279,7 @@ impl std::fmt::Display for SessionError {
 
 impl std::error::Error for SessionError {}
 
-fn failed(kind: FailureKind, class: RetryClass, reason: &str) -> SessionError {
+pub(crate) fn failed(kind: FailureKind, class: RetryClass, reason: &str) -> SessionError {
     SessionError::Failed(Failure {
         kind,
         class,
@@ -696,7 +709,7 @@ impl AuthFailure {
 }
 
 /// `text` with every secret value replaced, and cut to 200 characters.
-fn clean(text: &str, secrets: &[String]) -> String {
+pub(crate) fn clean(text: &str, secrets: &[String]) -> String {
     let mut out = text.to_string();
     // Longest first, so that a secret that holds another is replaced whole.
     let mut s: Vec<&String> = secrets.iter().collect();
@@ -821,6 +834,24 @@ impl Session {
     /// read (a 404 that means "there is none", a 304 that means "unchanged"). Everything that
     /// stops the call from happening or from being answered is still an error.
     pub fn exchange(&mut self, req: CallRequest) -> Result<Response, SessionError> {
+        self.exchange_via(
+            req,
+            &mut |client, request, limits| client.send_with(request, limits),
+            &|r: &Response| (r.status, r.body.len() as u64),
+        )
+    }
+
+    /// The one path of a call, whatever way its answer is read: the limits and the gates of the
+    /// session, the credential, the one repeat after a 401 of an app-only provider, the hardened
+    /// client. `send` makes the request and reads the answer (all at once, or in chunks, D101
+    /// N4), and `measure` says the status and the number of bytes the answer brought, which the
+    /// session counts against its own limit. `send` runs once per attempt.
+    pub(crate) fn exchange_via<R>(
+        &mut self,
+        req: CallRequest,
+        send: &mut dyn FnMut(&Client, Request<'_>, CallLimits) -> Result<R, NetError>,
+        measure: &dyn Fn(&R) -> (u16, u64),
+    ) -> Result<R, SessionError> {
         if self.ended {
             return Err(failed(
                 FailureKind::Limit,
@@ -924,7 +955,8 @@ impl Session {
                 req.body.take()
             };
             self.calls += 1;
-            let sent = self.rt.client.send_with(
+            let sent = send(
+                &self.rt.client,
                 Request {
                     method: req.method,
                     url: &req.url,
@@ -936,8 +968,9 @@ impl Session {
             );
             match sent {
                 Ok(r) => {
-                    self.bytes += r.body.len() as u64;
-                    if r.status == 401
+                    let (status, size) = measure(&r);
+                    self.bytes += size;
+                    if status == 401
                         && repeat_possible
                         && used.is_some()
                         && self.calls < self.limits.max_calls
@@ -977,6 +1010,44 @@ impl Session {
         self.calls < self.limits.max_calls
             && self.bytes < self.limits.max_bytes
             && self.opened.elapsed() < self.limits.lifetime
+    }
+
+    /// What a download of this session may be at most (D101, N4): the purpose's cap.
+    pub(crate) fn fetch_cap(&self) -> usize {
+        self.purpose
+            .fetch_cap
+            .clamp(1, crate::fetch::MAX_BYTES_CEILING)
+    }
+
+    /// Does this session bring data in? A download is an inbound flow.
+    pub(crate) fn is_inbound(&self) -> bool {
+        self.purpose.flow == Flow::Inbound
+    }
+
+    /// Does the provider's own classifier call this answer a failure, whatever its status says?
+    pub(crate) fn classifier_fails(&self, reply: &Response) -> bool {
+        self.provider
+            .classifier
+            .and_then(|c| c(reply.status, &reply.headers, &reply.body))
+            .is_some()
+    }
+
+    /// `text` cleaned of every secret this session can name, and cut to 200 characters.
+    pub(crate) fn clean_text(&self, text: &str) -> String {
+        clean(text, &self.secrets())
+    }
+
+    /// The blob store of the instance (D60), through the dispatcher the runtime serves. A build
+    /// without one (no module is registered against a store) cannot download.
+    pub(crate) fn blob_store(&self) -> Result<Arc<dyn obop_storage::blob::Blobs>, SessionError> {
+        match self.rt.dispatcher().map(|d| d.blob_service()) {
+            Ok(Some(svc)) => Ok(svc.blobs()),
+            _ => Err(failed(
+                FailureKind::Request,
+                RetryClass::Permanent,
+                "this instance has no blob store to keep a download in",
+            )),
+        }
     }
 
     /// Every secret this session can name: what the connection holds and what it has sent.
