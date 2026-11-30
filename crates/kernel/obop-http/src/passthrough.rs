@@ -16,8 +16,10 @@
 //! a control character is refused before anything is sent, so the request cannot leave the tree's
 //! path (the host is the operator's fixed origin and never comes from a request). A method other
 //! than GET and HEAD is forwarded only for a route (or a fallback) that says `relay_writes`. A body
-//! over the limit (2 MiB, 16 MiB at most) is refused with 413 and an answer over the limit is a 502.
-//! A redirect of the upstream service is a 502: it is never followed.
+//! over the route's own limit (and the tree's, 2 MiB by default and 16 MiB at most, is the ceiling)
+//! is refused with 413, one that does not arrive within the time of the call with 408, and an
+//! answer over the limit is a 502. A redirect of the upstream service is a 502: it is never
+//! followed. A 304 Not Modified is not a redirect and is relayed as it is.
 //!
 //! **No retry.** A forwarded call is sent once. Nothing is retried and nothing is replayed, so no
 //! write can reach the upstream service twice because of obop. A request that the breaker refuses is
@@ -123,6 +125,8 @@ pub struct Fallback {
     pub cors: Option<CorsMode>,
     /// Request headers besides the ones the key reader reads (identity hints).
     pub request_headers: Vec<String>,
+    /// What a forwarded write may carry; a route's own limit when it has one.
+    pub body_limit: usize,
 }
 
 impl Fallback {
@@ -133,7 +137,13 @@ impl Fallback {
             relay_writes: false,
             cors: None,
             request_headers: Vec::new(),
+            body_limit: crate::routes::BODY_LIMIT_DEFAULT,
         }
+    }
+
+    pub fn body_limit(mut self, bytes: usize) -> Self {
+        self.body_limit = bytes;
+        self
     }
 
     pub fn start(mut self, owner: Owner) -> Self {
@@ -255,6 +265,9 @@ impl Upstream {
             for h in &f.request_headers {
                 header_ok(h)?;
             }
+            if f.body_limit == 0 || f.body_limit > crate::routes::BODY_LIMIT_MAX {
+                return Err("the body limit of the fallback is 1 byte to 16 MiB".into());
+            }
         }
         Ok(())
     }
@@ -296,7 +309,7 @@ struct Inner {
 
 /// What the breaker allows a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Admit {
+pub(crate) enum Admit {
     /// Send it. `probe` is the one call that decides whether the breaker closes again.
     Go { probe: bool },
     /// Do not send it; the caller may try again after this many seconds.
@@ -305,7 +318,7 @@ pub enum Admit {
 
 /// A change of the breaker's state, for the store and the operator.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Change {
+pub(crate) struct Change {
     pub state: &'static str,
     pub since: u64,
 }
@@ -321,7 +334,7 @@ pub struct BreakerView {
     pub failures: usize,
 }
 
-pub struct Breaker {
+pub(crate) struct Breaker {
     cfg: BreakerConfig,
     inner: Mutex<Inner>,
 }
@@ -341,7 +354,7 @@ fn name(st: St) -> &'static str {
 }
 
 impl Breaker {
-    pub fn new(cfg: BreakerConfig) -> Self {
+    pub(crate) fn new(cfg: BreakerConfig) -> Self {
         Self {
             cfg,
             inner: Mutex::new(Inner {
@@ -367,7 +380,7 @@ impl Breaker {
 
     /// Whether a call would be refused now, without changing anything: the check made before a
     /// body is read.
-    pub fn would_refuse(&self) -> Option<u64> {
+    pub(crate) fn would_refuse(&self) -> Option<u64> {
         let i = self.lock();
         let now = Instant::now();
         match i.st {
@@ -381,7 +394,7 @@ impl Breaker {
 
     /// Let a call through or refuse it. An open breaker whose cool-off is over becomes half open and
     /// lets this one call through as the probe.
-    pub fn admit(&self) -> (Admit, Option<Change>) {
+    pub(crate) fn admit(&self) -> (Admit, Option<Change>) {
         let mut i = self.lock();
         let now = Instant::now();
         match i.st {
@@ -408,7 +421,7 @@ impl Breaker {
     }
 
     /// Note how a call that was let through ended.
-    pub fn record(&self, probe: bool, ok: bool) -> Option<Change> {
+    pub(crate) fn record(&self, probe: bool, ok: bool) -> Option<Change> {
         let mut i = self.lock();
         match i.st {
             St::Half { .. } if probe => {
@@ -442,7 +455,7 @@ impl Breaker {
         }
     }
 
-    pub fn view(&self) -> BreakerView {
+    pub(crate) fn view(&self) -> BreakerView {
         let i = self.lock();
         BreakerView {
             state: name(i.st),
@@ -769,6 +782,8 @@ pub(crate) struct Target {
     pub id: String,
     pub allowed: Vec<String>,
     pub relay_writes: bool,
+    /// What the route itself reads of a request body: the same limit whoever answers.
+    pub body_limit: usize,
 }
 
 /// The request headers a route or a fallback allows: the ones of the tree's key reader, the
@@ -778,6 +793,7 @@ pub(crate) fn target_of_route(tree: &RouteTree, route: &Route, relay_writes: boo
         id: route.id.clone(),
         allowed: tree.allowed_headers(route),
         relay_writes,
+        body_limit: route.body_limit,
     }
 }
 
@@ -789,8 +805,6 @@ pub(crate) async fn serve(
     parts: Parts,
     body: Body,
 ) -> Response {
-    let (s, id) = (state.clone(), target.id.clone());
-    blocking(move || count(&s, &id, route_owner::UPSTREAM, WHO)).await;
     let m = &parts.method;
     let write = !(m == Method::GET || m == Method::HEAD);
     if write && ![Method::POST, Method::PUT, Method::PATCH, Method::DELETE].contains(m) {
@@ -851,7 +865,8 @@ pub(crate) async fn serve(
         return breaker_refusal(wait);
     }
     let bytes = if write {
-        let limit = rt.cfg.request_limit;
+        // The route's own limit holds whoever answers; the tree's limit is the ceiling.
+        let limit = target.body_limit.min(rt.cfg.request_limit);
         let declared = parts
             .headers
             .get(header::CONTENT_LENGTH)
@@ -860,7 +875,22 @@ pub(crate) async fn serve(
         let read = if declared.is_some_and(|n| n > limit) {
             None
         } else {
-            axum::body::to_bytes(body, limit).await.ok()
+            // A caller that sends no key is let through to the upstream service, so a slow body must
+            // not hold a place for longer than the call may take.
+            match tokio::time::timeout(rt.cfg.timeout, axum::body::to_bytes(body, limit)).await {
+                Ok(r) => r.ok(),
+                Err(_) => {
+                    return served(
+                        api_error(
+                            StatusCode::REQUEST_TIMEOUT,
+                            "the request body did not arrive in time",
+                            "request_timeout",
+                            "The body of a forwarded call must arrive within the time of the call.",
+                        ),
+                        "local",
+                    );
+                }
+            }
         };
         match read {
             Some(b) => Some(b.to_vec()),
@@ -883,8 +913,11 @@ pub(crate) async fn serve(
     let chain = crate::addr::outgoing_chain(&parts.headers, &parts.extensions);
     let headers = forwarded_headers(&parts.headers, &target.allowed, chain);
     let method = parts.method.as_str().to_string();
+    let id = target.id;
     blocking(move || {
         let _permit = permit;
+        // Counted when a call is sent: a refusal made here is not a forwarded call.
+        count(&state, &id, route_owner::UPSTREAM, WHO);
         rt.send(&state, &method, &path, headers, bytes)
     })
     .await

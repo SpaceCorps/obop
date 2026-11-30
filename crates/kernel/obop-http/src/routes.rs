@@ -1222,11 +1222,11 @@ pub(crate) fn mount(state: &Arc<HttpState>, app: Router) -> Router {
 // ---- counters -------------------------------------------------------------------------------
 
 /// `YYYYMMDD` of a Unix time.
-fn day_of(secs: u64) -> String {
+pub(crate) fn day_of(secs: u64) -> String {
     obop_commands::audit::rfc3339(secs)[..10].replace('-', "")
 }
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
@@ -1325,6 +1325,7 @@ fn fallback_route(tree: &RouteTree, f: &Fallback) -> Route {
     }
     r.cors = f.cors;
     r.request_headers = f.request_headers.clone();
+    r.body_limit = f.body_limit;
     r
 }
 
@@ -1368,14 +1369,21 @@ async fn serve_fallback(state: Arc<HttpState>, tree: Arc<RouteTree>, req: Reques
         return preflight(&state, &tree, &[&route], req);
     }
     match owner_now(&state, &route.id, f.start).await {
-        Err(e) => unavailable(&e),
-        Ok(Owner::Local) => api_not_found_response(),
+        Err(e) => served_local(unavailable(&e)),
+        Ok(Owner::Local) => served_local(api_not_found_response()),
         Ok(Owner::Upstream) => {
             let target = passthrough::target_of_route(&tree, &route, f.relay_writes);
             let resp = passthrough::serve(state.clone(), rt, target, parts, body).await;
             finish(resp, &state, &tree, &route, origin.as_deref())
         }
     }
+}
+
+/// An answer of the instance itself, on a route that an upstream service could have answered.
+fn served_local(mut r: Response) -> Response {
+    r.headers_mut()
+        .insert(SERVED_BY, HeaderValue::from_static("local"));
+    r
 }
 
 fn allow_header(verbs: &[Verb]) -> String {
@@ -1619,7 +1627,7 @@ async fn serve_route(
         && let Some(rt) = upstream_of(&state, &tree)
     {
         match owner_now(&state, &route.id, pass.start).await {
-            Err(e) => return done(unavailable(&e)),
+            Err(e) => return done(served_local(unavailable(&e))),
             Ok(Owner::Upstream) => {
                 let target = passthrough::target_of_route(&tree, route, pass.relay_writes);
                 let resp = passthrough::serve(state.clone(), rt, target, parts, body).await;
@@ -1630,12 +1638,12 @@ async fn serve_route(
     }
     // The answer of the command says so, where either could have answered.
     let done = |resp: Response| {
-        let mut r = finish(resp, &state, &tree, route, origin.as_deref());
+        let r = finish(resp, &state, &tree, route, origin.as_deref());
         if route.pass.is_some() {
-            r.headers_mut()
-                .insert(SERVED_BY, HeaderValue::from_static("local"));
+            served_local(r)
+        } else {
+            r
         }
-        r
     };
 
     // The key first, so that nobody who has none makes the server read a body.

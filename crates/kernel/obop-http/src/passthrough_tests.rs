@@ -15,6 +15,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// A body that has promised bytes and sends none.
+struct Stalled;
+
+impl http_body::Body for Stalled {
+    type Data = axum::body::Bytes;
+    type Error = std::io::Error;
+
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        std::task::Poll::Pending
+    }
+}
+
 struct Up {
     origin: String,
     hits: Arc<AtomicUsize>,
@@ -91,7 +106,7 @@ fn upstream() -> Up {
                 let body = "x".repeat(len.load(Ordering::SeqCst));
                 let _ = write!(
                     c,
-                    "HTTP/1.1 {} S\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 {} S\r\netag: \"v1\"\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                     status.load(Ordering::SeqCst),
                     body.len()
                 );
@@ -129,6 +144,7 @@ fn target(relay: bool) -> Target {
             .map(String::from)
             .collect(),
         relay_writes: relay,
+        body_limit: 1 << 20,
     }
 }
 
@@ -139,6 +155,17 @@ async fn go(
     uri: &str,
     body: &str,
     relay: bool,
+) -> axum::response::Response {
+    go_with(s, rt, target(relay), method, uri, body).await
+}
+
+async fn go_with(
+    s: &Arc<HttpState>,
+    rt: &Arc<Rt>,
+    target: Target,
+    method: &str,
+    uri: &str,
+    body: &str,
 ) -> axum::response::Response {
     // The tail of a path under the tree `ext`. (Not spelled `/api/ext/...`: the scan that lists the
     // first segments of the router reads this file, which it cannot tell is test code.)
@@ -153,7 +180,7 @@ async fn go(
     passthrough::serve(
         s.clone(),
         rt.clone(),
-        target(relay),
+        target,
         parts,
         Body::from(body.to_string()),
     )
@@ -285,6 +312,133 @@ async fn the_limits_hold_a_big_request_is_413_and_a_big_answer_is_502() {
     assert!(text(r).await.contains("upstream_too_large"));
     // An answer that is too large says nothing about whether the service is up.
     assert_eq!(rt.view().state, "closed");
+}
+
+#[tokio::test]
+async fn a_conditional_get_answered_304_is_relayed_and_is_not_a_failure() {
+    let up = upstream();
+    up.status.store(304, Ordering::SeqCst);
+    up.body_len.store(0, Ordering::SeqCst);
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    // More revalidations than the window holds: a failure each would have opened the breaker.
+    for _ in 0..8 {
+        let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+        assert_eq!(r.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(r.headers().get("etag").unwrap(), "\"v1\"");
+        assert_eq!(code(&r), "upstream");
+    }
+    assert_eq!(rt.view().state, "closed");
+    assert_eq!(up.hits.load(Ordering::SeqCst), 8);
+    // A redirect is still never followed, and still a failure.
+    up.status.store(302, Ordering::SeqCst);
+    let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+    assert_eq!(r.status(), StatusCode::BAD_GATEWAY);
+    assert!(text(r).await.contains("upstream_redirect"));
+}
+
+#[tokio::test]
+async fn the_route_s_own_body_limit_holds_when_the_upstream_service_owns_it() {
+    let up = upstream();
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let mut t = target(true);
+    t.body_limit = 16;
+    let r = go_with(&s, &rt, t, "POST", "/x", &"a".repeat(17)).await;
+    assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    let mut t = target(true);
+    t.body_limit = 16;
+    let r = go_with(&s, &rt, t, "POST", "/x", &"a".repeat(16)).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    // The tree's limit is the ceiling even for a route that asks for more.
+    let rt = Rt::new("ext", &quick(&up.origin).limits(8, 50)).unwrap();
+    let mut t = target(true);
+    t.body_limit = 1 << 20;
+    let r = go_with(&s, &rt, t, "POST", "/x", &"a".repeat(9)).await;
+    assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn a_body_that_never_arrives_gives_the_place_back() {
+    let up = upstream();
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin).max_in_flight(1)).unwrap();
+    let (parts, _) = Request::builder()
+        .method("POST")
+        .uri(format!("/api/{}{}", "ext", "/x"))
+        .header("content-length", "100")
+        .body(())
+        .unwrap()
+        .into_parts();
+    // A caller with no key sends a header that promises a body and then says nothing.
+    let started = std::time::Instant::now();
+    let r = passthrough::serve(
+        s.clone(),
+        rt.clone(),
+        target(true),
+        parts,
+        Body::new(Stalled),
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::REQUEST_TIMEOUT);
+    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(text(r).await.contains("request_timeout"));
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    // The only place is free again.
+    let r = go(&s, &rt, "GET", "/x", "", false).await;
+    assert_eq!(r.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_refused_call_is_not_counted_as_forwarded_and_a_sent_one_is() {
+    let up = upstream();
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let total = |s: &HttpState| {
+        let day = crate::routes::day_of(crate::routes::now_secs());
+        s.shared
+            .backend
+            .counter_get(&format!("routes.calls:{day}:r1:upstream"))
+            .unwrap_or(0)
+    };
+    assert_eq!(go(&s, &rt, "GET", "/../x", "", false).await.status(), 400);
+    assert_eq!(go(&s, &rt, "POST", "/x", "{}", false).await.status(), 403);
+    assert_eq!(go(&s, &rt, "TRACE", "/x", "", false).await.status(), 405);
+    assert_eq!(total(&s), 0, "refusals made here are not forwarded calls");
+    assert_eq!(go(&s, &rt, "GET", "/x", "", false).await.status(), 200);
+    assert!(total(&s) > 0, "a sent call is counted");
+}
+
+#[tokio::test]
+async fn an_upstream_address_that_is_not_public_is_never_called() {
+    let s = state();
+    // Literal addresses: private, link-local, cloud metadata, loopback and unique-local. The
+    // pass-through is built with `allow_loopback` off, so none of them is reached, and the caller
+    // is told only that the service could not be reached (never the address).
+    for origin in [
+        "https://169.254.169.254",
+        "https://10.0.0.5",
+        "https://192.168.1.1",
+        "https://127.0.0.1",
+        "https://[::1]",
+        "https://[fd00::1]",
+    ] {
+        let rt = Rt::new(
+            "ext",
+            &Upstream::new(origin).timeout(Duration::from_secs(2)),
+        )
+        .unwrap();
+        let started = std::time::Instant::now();
+        let r = go(&s, &rt, "GET", "/latest/meta-data", "", false).await;
+        assert_eq!(r.status(), StatusCode::BAD_GATEWAY, "{origin}");
+        assert_eq!(code(&r), "upstream");
+        let body = text(r).await;
+        assert!(body.contains("upstream_unreachable"), "{origin}: {body}");
+        let host = origin.trim_start_matches("https://");
+        assert!(!body.contains(host), "{origin}");
+        assert!(started.elapsed() < Duration::from_secs(2), "{origin}");
+    }
 }
 
 #[tokio::test]

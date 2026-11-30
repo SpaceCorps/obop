@@ -11,6 +11,7 @@
 //! - Loopback, private, link-local, carrier-grade NAT, documentation, multicast, reserved and
 //!   cloud-metadata ranges (IPv4 and IPv6, including IPv4-mapped and NAT64 forms) are refused.
 //! - Redirects are never followed: a 3xx is an error, so a redirect cannot lead to another host.
+//!   (A 304 Not Modified answers a conditional request, has no Location and is returned as it is.)
 //! - Timeouts and size caps on both directions; no URL query, header or body is ever put in an
 //!   error or a log line.
 
@@ -551,7 +552,8 @@ impl Client {
             .map_err(|_| NetError::BadUrl("request could not be built"))?;
         let mut resp = agent.run(request).map_err(map_err)?;
         let status = resp.status().as_u16();
-        if (300..400).contains(&status) {
+        // A 304 answers a conditional request and has no Location: it is not a redirect.
+        if (300..400).contains(&status) && status != 304 {
             return Err(NetError::Redirect(status));
         }
         let headers = resp
@@ -1087,6 +1089,43 @@ mod tests {
             2,
             "the redirect target was never contacted"
         );
+    }
+
+    #[test]
+    fn a_304_is_an_answer_and_not_a_redirect() {
+        let s = serve(|req| {
+            if req.starts_with("GET /same") {
+                "HTTP/1.1 304 Not Modified
+etag: \"v1\"
+connection: close
+
+"
+                .into()
+            } else {
+                "HTTP/1.1 300 Multiple
+content-length: 0
+connection: close
+
+"
+                .into()
+            }
+        });
+        let c = local();
+        let allowed = vec!["127.0.0.1".to_string()];
+        let send = |path: &str| {
+            c.send(Request {
+                method: "GET",
+                url: &format!("http://127.0.0.1:{}{path}", s.port),
+                headers: vec![("if-none-match".into(), "\"v1\"".into())],
+                body: None,
+                allowed_hosts: &allowed,
+            })
+        };
+        let r = send("/same").unwrap();
+        assert_eq!(r.status, 304);
+        assert!(r.body.is_empty());
+        assert!(r.headers.iter().any(|(k, v)| k == "etag" && v == "\"v1\""));
+        assert_eq!(send("/other").unwrap_err(), NetError::Redirect(300));
     }
 
     #[test]

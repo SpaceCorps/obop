@@ -364,12 +364,59 @@ async fn only_a_person_who_holds_routes_operator_may_flip_and_every_flip_is_logg
     let up = start_upstream();
     let g = build(vec![ext(&up.origin)]).unwrap();
     // An administrator holds every group, and is still not an operator (Q147).
+    let root = token(&g.r, "root").await;
     let (s, b) = flip(&g, "root", "ext.list", "upstream").await;
     assert_ne!(s, 200, "{b}");
     assert!(b.to_string().contains("routes.operator"), "{b}");
     // A person with another group is refused by the permission check.
     let (s, _) = flip(&g, "ada", "ext.list", "upstream").await;
     assert!(s == 403 || s == 404, "{s}");
+    // An agent token of the operator, scoped to the operator group, is not a person: refused.
+    let opr = token(&g.r, "opr").await;
+    let (s, b) = post(
+        &g.r,
+        Some(&opr),
+        "/api/auth/agent-token",
+        json!({"scopes": [obop_commands::route_owner::OPERATOR_GROUP]}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let agent = b["token"].as_str().unwrap().to_string();
+    let (s, b) = post(
+        &g.r,
+        Some(&agent),
+        "/api/route_owner/set",
+        json!({"id": "ext.list", "owner": "upstream"}),
+    )
+    .await;
+    assert_ne!(s, 200, "an agent cannot flip: {b}");
+    assert!(b.to_string().contains("not an agent"), "{b}");
+    // A service account that holds the operator group is not a person either.
+    let (s, b) = post(
+        &g.r,
+        Some(&root),
+        "/api/service_account/add",
+        json!({"id": "opsvc", "description": "a test", "groups": obop_commands::route_owner::OPERATOR_GROUP}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let (s, b) = post(
+        &g.r,
+        Some(&root),
+        "/api/service_key/issue",
+        json!({"account": "opsvc", "days": 30, "label": "test", "contracts": "ext@1"}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let svc = b["value"]["key"].as_str().unwrap().to_string();
+    let (s, b) = post(
+        &g.r,
+        Some(&svc),
+        "/api/route_owner/set",
+        json!({"id": "ext.list", "owner": "upstream"}),
+    )
+    .await;
+    assert_ne!(s, 200, "a service key cannot flip: {b}");
     // Nothing changed.
     let call1 = call(&g.r, "GET", "/api/ext/parties", &[], None).await;
     assert_eq!(call1.status, 401, "still the command, which needs a key");
@@ -381,7 +428,6 @@ async fn only_a_person_who_holds_routes_operator_may_flip_and_every_flip_is_logg
     let (s, b) = flip(&g, "opr", "ext.list", "upstream").await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["value"]["previous"], "upstream");
-    let root = token(&g.r, "root").await;
     let (s, b) = post(&g.r, Some(&root), "/api/security_event/list", json!({})).await;
     assert_eq!(s, 200);
     let lines: Vec<&J> = b["value"]
@@ -653,6 +699,11 @@ async fn the_paths_a_tree_does_not_own_go_upstream_and_never_to_the_command_rout
     .await;
     assert_eq!(got.status, 404);
     assert!(!got.has("x-obop-contract"));
+    assert_eq!(
+        served_by(&got),
+        "local",
+        "a route that can be either says who answered"
+    );
     assert_eq!(up.hits(), before);
 }
 
