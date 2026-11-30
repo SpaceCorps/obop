@@ -418,7 +418,7 @@ Waiting for the browser (5 minutes)..."
             if !args.is_empty() {
                 return Err(usage());
             }
-            let (app, backend) = open_for_indexes(&url)?;
+            let (app, backend) = open_for_indexes(&url, build)?;
             let desired = app.dispatcher.desired_indexes();
             let rep = obop_ops::indexes::report(&*backend, &desired)
                 .map_err(|e| fail(&format!("error: {e}")))?;
@@ -436,7 +436,7 @@ Waiting for the browser (5 minutes)..."
                     if !args.is_empty() {
                         return Err(usage());
                     }
-                    let (app, backend) = open_for_indexes(&url)?;
+                    let (app, backend) = open_for_indexes(&url, build)?;
                     let desired = app.dispatcher.desired_indexes();
                     let pass =
                         obop_ops::indexes::reconcile(&*backend, &desired, owner_db, "operator")
@@ -460,6 +460,9 @@ Waiting for the browser (5 minutes)..."
                     for (n, why) in &pass.failed {
                         println!("failed {n}: {why}");
                     }
+                    for (n, why) in &pass.unsupported {
+                        println!("unsupported {n}: {why}");
+                    }
                     match &pass.stopped {
                         Some(obop_storage::IndexOutcome::NeedsOwner) => {
                             return Err(fail(
@@ -468,13 +471,16 @@ Waiting for the browser (5 minutes)..."
                         }
                         Some(obop_storage::IndexOutcome::NeedsDirect) => {
                             return Err(fail(
-                                "needs_direct: a pooler in transaction mode cannot run a concurrent build; set OBOP_LOCK_DATABASE_URL or OBOP_DATABASE_OWNER_URL to a direct address",
+                                "needs_direct: a pooler in transaction mode cannot run a concurrent build; set OBOP_LOCK_DATABASE_URL to a direct address, or run with --owner-db and OBOP_DATABASE_OWNER_URL set to one",
                             ));
+                        }
+                        Some(obop_storage::IndexOutcome::Unsupported(why)) => {
+                            return Err(fail(&format!("unsupported: {why}")));
                         }
                         Some(other) => return Err(fail(&format!("error: {other:?}"))),
                         None => {}
                     }
-                    if pass.failed.is_empty() {
+                    if pass.failed.is_empty() && pass.unsupported.is_empty() {
                         Ok(())
                     } else {
                         Err(ExitCode::FAILURE)
@@ -485,7 +491,20 @@ Waiting for the browser (5 minutes)..."
                     if !args.is_empty() {
                         return Err(usage());
                     }
-                    let (app, backend) = open_for_indexes(&url)?;
+                    let (app, backend) = open_for_indexes(&url, build)?;
+                    // With a module that did not load, the registry is incomplete and every index
+                    // of that module would look like an orphan.
+                    if yes && !app.load_failures.is_empty() {
+                        let ids: Vec<&str> = app
+                            .load_failures
+                            .iter()
+                            .map(|(id, _)| id.as_str())
+                            .collect();
+                        return Err(fail(&format!(
+                            "error: not dropping anything, because the installed module(s) {} did not load and their indexes would look orphaned; fix the module first (the reasons were printed at start)",
+                            ids.join(", ")
+                        )));
+                    }
                     let desired = app.dispatcher.desired_indexes();
                     let done = obop_ops::indexes::prune(&*backend, &desired, owner_db, !yes)
                         .map_err(|e| fail(&format!("error: {e}")))?;
@@ -562,6 +581,7 @@ Waiting for the browser (5 minutes)..."
 /// is wanted.
 fn open_for_indexes(
     url: &str,
+    build: &crate::Build,
 ) -> Result<(crate::App, std::sync::Arc<dyn obop_storage::Backend>), ExitCode> {
     let app = crate::open_app_with(
         &crate::Opts {
@@ -572,6 +592,7 @@ fn open_for_indexes(
             public_site: false,
             trust_proxy: false,
             admin_prefix: "/admin".into(),
+            build: build.clone(),
         },
         false,
     )?;

@@ -77,14 +77,25 @@ impl Pg {
     /// The address of the DDL session, `None` when there is none to use (a pooler in transaction
     /// mode and no direct address). `owner_db` demands the owner's address.
     fn ddl_url(&self, owner_db: bool) -> Result<Option<String>> {
-        if let Some(u) = owner_url_from_env() {
-            return Ok(Some(u));
-        }
+        self.ddl_url_from(owner_url_from_env(), owner_db)
+    }
+
+    /// [`Self::ddl_url`] with the value of `OBOP_DATABASE_OWNER_URL` given.
+    ///
+    /// The owner's address is used only when the operator asks for it (`--owner-db`, D77
+    /// Decision 6): a server that has the variable in its environment still builds, if it builds
+    /// at all, as its own role, and gets `needs_owner` when that role does not own the table
+    /// (D78 Decision 5).
+    pub(crate) fn ddl_url_from(
+        &self,
+        owner_env: Option<String>,
+        owner_db: bool,
+    ) -> Result<Option<String>> {
         if owner_db {
-            return Err(
+            return owner_env.map(Some).ok_or_else(|| {
                 "--owner-db needs OBOP_DATABASE_OWNER_URL, the address of the role that owns the records table"
-                    .into(),
-            );
+                    .to_string()
+            });
         }
         if let Some(l) = &self.cfg.lock_url {
             return Ok(Some(l.clone()));

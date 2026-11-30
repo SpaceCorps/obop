@@ -25,6 +25,12 @@ pub const MAX_IN_VALUES: usize = 10;
 /// The most bytes a value of an indexed text field has: a btree row above 2,704 bytes makes an
 /// INSERT fail, so the API refuses a longer value before it reaches the database.
 pub const INDEXED_TEXT_MAX_BYTES: usize = 1_000;
+/// The most bytes the text values of one index row have together. The same 2,704-byte limit
+/// applies to the whole row of a composite index, and a row of three values of 1,000 bytes is
+/// refused by PostgreSQL, so the API refuses a record whose values for one index add up to more
+/// than this before it reaches the database. The rest of the row (the model name, the id, the
+/// other columns) fits in the 704 bytes that remain.
+pub const INDEXED_ROW_TEXT_MAX_BYTES: usize = 2_000;
 
 /// Whether `s` is a text a `where` of an index may hold: `^[A-Za-z0-9 _.@:+-]{0,64}$`. This
 /// grammar is the injection defence: nothing else is ever put in DDL as a literal.
@@ -121,6 +127,42 @@ pub fn is_text_indexed(m: &ModelDef, field: &FieldDef) -> bool {
             .iter()
             .chain(automatic(m).iter())
             .any(|d| d.kind == IndexKind::Btree && d.cols.iter().any(|(c, _)| *c == field.name))
+}
+
+/// The groups of text fields that make up one btree row together, for every group of two or more:
+/// the columns of each declared and automatic btree index, and a D57 unique field with its
+/// `unique_with` fields. A value written to any of them counts toward
+/// [`INDEXED_ROW_TEXT_MAX_BYTES`] with the others of its group.
+pub fn text_row_groups(m: &ModelDef) -> Vec<Vec<&'static str>> {
+    let is_text = |n: &str| {
+        field_of(m, n).is_some_and(|f| {
+            f.computed.is_none() && matches!(f.kind, FieldKind::Text | FieldKind::LongText)
+        })
+    };
+    let mut out: Vec<Vec<&'static str>> = Vec::new();
+    let mut add = |g: Vec<&'static str>| {
+        if g.len() >= 2 && !out.contains(&g) {
+            out.push(g);
+        }
+    };
+    for d in m.ext.indexes.iter().chain(automatic(m).iter()) {
+        if d.kind == IndexKind::Btree {
+            add(d
+                .cols
+                .iter()
+                .map(|(c, _)| *c)
+                .filter(|c| is_text(c))
+                .collect());
+        }
+    }
+    for f in &m.fields {
+        if let Some(u) = &f.unique {
+            let mut g: Vec<&'static str> = vec![f.name];
+            g.extend(u.with.iter().copied());
+            add(g.into_iter().filter(|c| is_text(c)).collect());
+        }
+    }
+    out
 }
 
 fn field_of<'a>(m: &'a ModelDef, name: &str) -> Option<&'a FieldDef> {

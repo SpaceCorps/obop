@@ -419,3 +419,42 @@ fn explain_matchable() {
         "explain_mutation_missing_collate_fails: the plan names the index although the text differs:\n{p}"
     );
 }
+
+#[test]
+fn the_owner_address_is_used_only_with_owner_db() {
+    let Some(db) = TestDb::new() else { return };
+    let p = pg(&db);
+    let owner = Some("postgres://owner@example.invalid/db".to_string());
+    // A server with the variable in its environment still builds as its own role.
+    let own = p.ddl_url_from(owner.clone(), false).unwrap().unwrap();
+    assert!(!own.contains("owner@example.invalid"), "{own}");
+    // The operator's `--owner-db` uses it, and demands it.
+    assert_eq!(
+        p.ddl_url_from(owner, true).unwrap().as_deref(),
+        Some("postgres://owner@example.invalid/db")
+    );
+    let e = p.ddl_url_from(None, true).unwrap_err();
+    assert!(e.contains("OBOP_DATABASE_OWNER_URL"), "{e}");
+}
+
+#[test]
+fn three_values_at_the_limit_break_a_composite_row_which_the_api_refuses_first() {
+    // The reason for the 2,000 byte budget of one index row (D78 Q126): three text values of
+    // 1,000 bytes make a btree row above 2,704 bytes, and the INSERT fails with a database error.
+    let Some(db) = TestDb::new() else { return };
+    let mut c = db.connect();
+    c.batch_execute(
+        "CREATE INDEX lane_ix3 ON obop_record ((CASE WHEN jsonb_typeof(data -> 'a') = 'string' THEN data ->> 'a' END COLLATE \"C\"),          (CASE WHEN jsonb_typeof(data -> 'b') = 'string' THEN data ->> 'b' END COLLATE \"C\"),          (CASE WHEN jsonb_typeof(data -> 'c') = 'string' THEN data ->> 'c' END COLLATE \"C\"))          WHERE model = 'ix3'",
+    )
+    .unwrap();
+    let insert = |c: &mut postgres::Client, n: usize| {
+        c.execute(
+            "INSERT INTO obop_record (model, id, data) VALUES ('ix3', $1,              jsonb_build_object('a', (SELECT string_agg(md5(g::text), '') FROM generate_series(1, $2) g),                                 'b', (SELECT string_agg(md5((g+1000)::text), '') FROM generate_series(1, $2) g),                                 'c', (SELECT string_agg(md5((g+2000)::text), '') FROM generate_series(1, $2) g)))",
+            &[&format!("r{n}"), &(n as i32)],
+        )
+    };
+    // 3 x 992 bytes = 2,976: refused by the database.
+    assert!(insert(&mut c, 31).is_err());
+    // 3 x 640 = 1,920 bytes, inside the budget of 2,000: accepted.
+    assert!(insert(&mut c, 20).is_ok());
+}
