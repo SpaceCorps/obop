@@ -529,6 +529,16 @@ impl Gate {
                 )
             },
         );
+        self.backup_checks(&mut v);
+        self.disk_checks(&mut v, plan.largest_table());
+        self.rehearsal_checks(&mut v, &plan.id)?;
+        Ok((plan, v))
+    }
+
+    /// The checks of the backup: one that can be had, sealed or plain, and the server that can be
+    /// asked about itself.
+    pub(crate) fn backup_checks(&self, v: &mut Vec<Check>) {
+        let o = &self.options;
         // Backup.
         let (level, detail) = match (&o.backup_file, &o.backup_dir) {
             (Some(f), _) => match self.existing_backup(f) {
@@ -543,9 +553,9 @@ impl Gate {
                 "no backup: give --backup FILE (verified, of this database, under 24 hours old) or set OBOP_BACKUP_DIR so one is taken first".into(),
             ),
         };
-        add(&mut v, "backup", level, detail);
+        add(v, "backup", level, detail);
         add(
-            &mut v,
+            v,
             "backup_encrypted",
             if o.keys.can_seal() {
                 Level::Pass
@@ -562,13 +572,18 @@ impl Gate {
             // Without it there is no restore point and no size of the database: say so, and do
             // not let a failed second connection quietly drop those gates.
             add(
-                &mut v,
+                v,
                 "server",
                 gated(o.mode, true),
                 "the PostgreSQL server could not be asked about itself (the connection failed): the restore point and the size of the database are part of the gate; fix the connection (a connection limit, a pooler that refuses a session) and run again, or --gates relaxed to go ahead without them",
             );
         }
-        self.disk_checks(&mut v, &plan);
+    }
+
+    /// The check of the rehearsal receipt for the plan `plan_id`, on a backup of this database.
+    pub(crate) fn rehearsal_checks(&self, v: &mut Vec<Check>, plan_id: &str) -> Result<(), String> {
+        let o = &self.options;
+        let m = self.migrator();
         // Rehearsal.
         let target_id = m.instance_id()?;
         let rehearsed = match &o.receipt {
@@ -578,8 +593,8 @@ impl Gate {
                 .and_then(|t| serde_json::from_str::<J>(&t).map_err(|e| format!("the receipt is not JSON: {e}")))
                 .and_then(|j| Receipt::verify(&j, &self.ring))
                 .and_then(|r| {
-                    if r.plan_id != plan.id {
-                        Err(format!("the receipt is for plan {}, this database needs plan {}: rehearse again", r.plan_id, plan.id))
+                    if r.plan_id != plan_id {
+                        Err(format!("the receipt is for plan {}, this database needs plan {}: rehearse again", r.plan_id, plan_id))
                     } else if !r.passed {
                         Err("the rehearsal of this plan FAILED".into())
                     } else if self.clock.now().saturating_sub(r.at) > RECEIPT_MAX_AGE {
@@ -595,14 +610,14 @@ impl Gate {
             Ok((r, checked)) => {
                 if !checked {
                     add(
-                        &mut v,
+                        v,
                         "rehearsal_identity",
                         Level::Warn,
                         "neither the rehearsed backup nor this database has an id (both predate ids): the receipt could not be tied to this database; the next run names the database",
                     );
                 }
                 add(
-                    &mut v,
+                    v,
                     "rehearsal",
                     Level::Pass,
                     format!(
@@ -612,7 +627,7 @@ impl Gate {
                 );
                 if r.engine != self.backend.kind() {
                     add(
-                        &mut v,
+                        v,
                         "rehearsal_engine",
                         Level::Warn,
                         format!(
@@ -623,14 +638,13 @@ impl Gate {
                     );
                 }
             }
-            Err(e) => add(&mut v, "rehearsal", gated(o.mode, true), e),
+            Err(e) => add(v, "rehearsal", gated(o.mode, true), e),
         }
-        Ok((plan, v))
+        Ok(())
     }
 
-    fn disk_checks(&self, v: &mut Vec<Check>, plan: &Plan) {
+    pub(crate) fn disk_checks(&self, v: &mut Vec<Check>, largest: u64) {
         let o = &self.options;
-        let largest = plan.largest_table();
         // The volume the backup goes to, when a backup will be taken.
         if o.backup_file.is_none()
             && let Some(dir) = &o.backup_dir
@@ -1312,5 +1326,10 @@ pub fn rollback(
     })
 }
 
+mod layout;
+pub use layout::*;
+
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod tests;
