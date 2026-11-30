@@ -475,10 +475,15 @@ impl SetupApi for Auth {
         drop(lock);
         // The answer of a password sign-in: limited to enrolment where the policy says so. The
         // policy is applied to the groups just written, not to a read of the account: the groups
-        // are in hand, so no read of the store stands between the new account and the policy (a
+        // are in hand, so no read of the account stands between the new account and the policy (a
         // refused read there is an error since N22, but this path needs none). A new account has
-        // no second factor yet, so there is no second step to ask for.
-        let limited = self.enrolment_required_for(groups);
+        // no second factor yet, so there is no second step to ask for. A refused read of the
+        // policy itself is an error and no session (UB3): read as "not required" it would hand the
+        // first administrator a full session. The account is made and the set-up is closed, so
+        // the person signs in with it, and that sign-in reads the policy again.
+        let limited = self
+            .enrolment_required_for(groups)
+            .map_err(SetupError::Unavailable)?;
         if limited {
             self.event(
                 &name,

@@ -713,6 +713,36 @@ fn a_store_fault_on_any_one_call_never_gives_the_first_administrator_a_full_sess
 }
 
 #[test]
+fn a_policy_the_store_refuses_to_read_at_the_end_gives_no_session_and_the_sign_in_is_limited() {
+    // UB3: a refused read of the two-factor policy is the store's trouble, never "not required".
+    // At the end of the set-up it must not hand the first administrator a full session. The
+    // account is made and the set-up is closed; the person signs in, and the sign-in reads the
+    // policy again and limits the session to enrolment.
+    let (flaky, b) = Flaky::memory();
+    let a = with_config(b.clone(), enforcing());
+    let c = open(&a);
+    flaky.refuse_model("obop_setting", Mode::Reads);
+    let out = a.complete(&req("192.0.2.1", &c, "root"));
+    flaky.allow_models();
+    assert!(
+        matches!(out, Err(SetupError::Unavailable(_))),
+        "no session out of a policy that could not be read: {out:?}"
+    );
+    assert_eq!(accounts(&b), 1, "the account stays");
+    assert!(matches!(
+        a.complete(&req("192.0.2.1", &c, "late")),
+        Err(SetupError::Closed)
+    ));
+    assert!(matches!(
+        a.login_step("root", PW),
+        Ok(LoginOutcome::Session {
+            mfa_enrolment_required: true,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn with_the_policy_off_the_answer_is_a_full_session() {
     let b = obop_storage::open("memory:").unwrap();
     let a = with_config(
