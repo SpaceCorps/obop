@@ -124,13 +124,11 @@ fn trials(url: &str, backing: &Backing, store: Arc<dyn JobStore>, kills: usize, 
     }
     let mut workers: Vec<Worker> = (0..3).map(|n| spawn(url, n)).collect();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let mut spawned = 3;
-    for _ in 0..kills {
+    for spawned in (3..).take(kills) {
         std::thread::sleep(Duration::from_millis(150 + rng.next() % 250));
         let victim = (rng.next() % workers.len() as u64) as usize;
         drop(workers.remove(victim));
         workers.push(spawn(url, spawned));
-        spawned += 1;
     }
     // Let the survivors finish the rest.
     let until = Instant::now() + Duration::from_secs(180);

@@ -594,7 +594,7 @@ pub(crate) fn listing_by_state_and_queue(r: &Rig) {
     assert_eq!(ids(s.jobs(None, Some("one"), 10).unwrap()), one);
     assert_eq!(
         ids(s.jobs(Some(State::Queued), Some("two"), 10).unwrap()),
-        [c.clone()]
+        std::slice::from_ref(&c)
     );
     // One job runs, one is dead, one is done.
     let taken = s.claim(&["one"], "w", LEASE, 2).unwrap();
@@ -604,16 +604,16 @@ pub(crate) fn listing_by_state_and_queue(r: &Rig) {
     s.complete(second, Outcome::permanent("no")).unwrap();
     assert_eq!(
         ids(s.jobs(Some(State::Running), None, 10).unwrap()),
-        [a.clone()]
+        std::slice::from_ref(&a)
     );
     assert_eq!(
         ids(s.jobs(Some(State::Dead), None, 10).unwrap()),
-        [b.clone()]
+        std::slice::from_ref(&b)
     );
     s.complete(first, Outcome::Done).unwrap();
     assert_eq!(
         ids(s.jobs(Some(State::Done), None, 10).unwrap()),
-        [a.clone()]
+        std::slice::from_ref(&a)
     );
     assert!(s.jobs(Some(State::Running), None, 10).unwrap().is_empty());
     // The most recently changed first, and a limit.
