@@ -475,6 +475,7 @@ fn the_tree_list_and_plan_commands_run() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     assert!(crate::modules_list(&o).is_ok());
     assert!(modules_tree(&o, Some("timesheets")).is_ok());
@@ -484,9 +485,9 @@ fn the_tree_list_and_plan_commands_run() {
     assert!(modules_plan(&o, "nope").is_err());
     let app = App::new();
     let t = app.installer.tree(Some("timesheets")).unwrap();
-    assert!(t.contains("timesheets 0.4.2"), "{t}");
+    assert!(t.contains("timesheets 0.4.3"), "{t}");
     assert!(
-        t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.1]"),
+        t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.2]"),
         "{t}"
     );
     let t = app.installer.tree(Some("field_service")).unwrap();

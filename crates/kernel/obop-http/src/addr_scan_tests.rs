@@ -315,7 +315,7 @@ fn a_reader_put_into_the_real_files_is_found_whatever_comes_before_it() {
             "kernel/obop-storage/src/pg.rs",
             "pub(crate) fn lock_batch(c: &mut Client, keys: &[i32]) -> PR<()> {",
         ),
-        ("obop/src/main.rs", "fn take_opt<'a>("),
+        ("obop/src/lib.rs", "fn take_opt<'a>("),
     ] {
         let src = &files[file];
         assert_eq!(
@@ -359,8 +359,10 @@ fn every_file_balances_and_the_things_taken_out_by_cfg_test_are_the_few_known() 
     // A `#[cfg(test)]` on something that is not an item takes out that thing only, but it is
     // the place where the stripping is least sure, so each one is listed: a new one is a decision
     // to read (the test prints where it is and how many lines were taken out).
-    const KNOWN: [(&str, usize); 2] = [
+    const KNOWN: [(&str, usize); 3] = [
         ("kernel/obop-commands/src/engine/unit.rs", 4),
+        // The test seam of K25 (b): a field, its value and the swap in `ask`.
+        ("kernel/obop-http/src/shell.rs", 3),
         ("kernel/obop-storage/src/pg.rs", 2),
     ];
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
