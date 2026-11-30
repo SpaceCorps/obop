@@ -20,6 +20,8 @@ pub struct App {
     pub payments: Arc<obop_payments::Payments>,
     /// Outbound mail (docs/spec/mail.md): servers, templates, the queue and its worker.
     pub mail: Arc<obop_mail::Mail>,
+    /// The module route trees a build declared (D102 R1), served by `obop serve` once checked.
+    route_trees: std::sync::Mutex<Vec<obop_http::routes::RouteTree>>,
 }
 
 /// The bundled catalog, plus a remote one when `OBOP_MARKETPLACE_URL` is set.
@@ -128,7 +130,36 @@ impl App {
             connectors,
             payments,
             mail,
+            route_trees: std::sync::Mutex::default(),
         }
+    }
+
+    /// Declare the routes a module serves under a prefix it owns (D102 R1, Decision 12). The
+    /// prefix is kept from every model at once, so no package installed later can take it; the
+    /// tree is checked in full, against the commands and groups of this app, when the server
+    /// starts (`HttpState::set_route_trees`), and a mistake there stops the start.
+    pub fn declare_route_tree(&self, tree: obop_http::routes::RouteTree) -> Result<(), String> {
+        if self.dispatcher.has_model(&tree.prefix) {
+            return Err(format!(
+                "route tree {:?}: a model has this name, so the model route would never be reached for it",
+                tree.prefix
+            ));
+        }
+        self.dispatcher
+            .reserve_model_names(std::slice::from_ref(&tree.prefix));
+        self.route_trees
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(tree);
+        Ok(())
+    }
+
+    /// The route trees declared so far.
+    pub fn route_trees(&self) -> Vec<obop_http::routes::RouteTree> {
+        self.route_trees
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Fake demo records so every surface has something to show. Does nothing if the database

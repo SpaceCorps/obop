@@ -30,6 +30,7 @@ pub mod ops;
 pub(crate) mod passkeys;
 pub mod payments;
 pub mod public;
+pub mod routes;
 pub(crate) mod shared;
 pub mod shell;
 mod sign;
@@ -90,6 +91,8 @@ pub struct HttpState {
     sso_return: std::sync::OnceLock<String>,
     /// The log line about a post to the signer door that was refused for its origin (D92).
     sign_origin_log: sign::OriginLog,
+    /// The module route trees (D102 R1), set once by the composition root.
+    routes: std::sync::OnceLock<routes::Mounted>,
 }
 
 impl HttpState {
@@ -156,6 +159,7 @@ impl HttpState {
             sso: sso::Cache::default(),
             sso_return: std::sync::OnceLock::new(),
             sign_origin_log: sign::OriginLog::default(),
+            routes: std::sync::OnceLock::new(),
         })
     }
 
@@ -432,7 +436,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 /// The REST routes under `/api`, without any static or public fallback. `not_found` is what the
 /// layout answers a path of the API that is no route; the logo route sends it when no brand is set.
 pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> Router {
-    Router::new()
+    let app = Router::new()
         .route("/healthz", get(ops::healthz))
         .route("/readyz", get(ops::readyz))
         .route("/metrics", get(ops::metrics))
@@ -554,7 +558,10 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
         .merge(passkeys::routes())
         .merge(accounts::routes())
         .with_state(state.clone())
-        .merge(mfa::routes("/api/auth", state.auth.clone()))
+        // The module route trees (D102 R1) are nested at `/api/<prefix>`, in front of the model
+        // route above: the router takes a static segment before a parameter.
+        ;
+    routes::mount(&state, app).merge(mfa::routes("/api/auth", state.auth.clone()))
 }
 
 fn body_limit() -> axum::extract::DefaultBodyLimit {
