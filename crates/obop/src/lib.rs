@@ -154,6 +154,8 @@ mod update_tests;
 mod upload_cmd;
 #[cfg(test)]
 mod upload_cmd_tests;
+#[cfg(test)]
+mod venue_bookings_tests;
 
 use app::{App, DevAuth};
 use obop_auth::Auth;
