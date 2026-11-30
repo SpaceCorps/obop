@@ -1602,7 +1602,7 @@ mod tests {
         };
         // Nothing switches it on yet: no model has it, whatever its settings say.
         assert!(!m.models[0].history_on());
-        assert_eq!(names(&m).len(), 7);
+        assert_eq!(names(&m).len(), 9);
         assert!(!names(&m).contains(&"history"));
         m.models[0].ext.history.retention_days = Some(30);
         assert!(!names(&m).contains(&"history"));
