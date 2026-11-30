@@ -367,6 +367,7 @@ fn cli_upsert_and_bulk_delete() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     let count = || {
         obop_storage::open(&db)
