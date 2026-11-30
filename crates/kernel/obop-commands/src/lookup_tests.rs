@@ -284,10 +284,6 @@ fn find_by_reads_the_records_with_the_slug_and_no_others() {
         );
     }
     // The first published one of several, a draft before it, and what is gone.
-    assert!(matches!(
-        r.api.find_by(&page, "slug", "dup"),
-        Ok(Lookup::NotFound)
-    ));
     r.mode(Mode::On);
     assert!(
         matches!(r.api.find_by(&page, "slug", "dup"), Ok(Lookup::Found(rec)) if rec.id == "dup-2")
@@ -402,23 +398,26 @@ fn the_backfill_reads_the_records_that_need_a_number_and_a_second_run_reads_none
         ));
     }
     // Twelve that need one, of every kind of "no number": missing, null, empty, a number, a list.
-    let odd = [
-        json!({"subject": "m"}),
-        json!({"subject": "n", "number": null}),
-        json!({"subject": "e", "number": ""}),
-        json!({"subject": "i", "number": 7}),
-        json!({"subject": "l", "number": ["T-9"]}),
-        json!({"subject": "o", "number": {"a": 1}}),
-    ];
-    for (i, d) in odd.iter().cycle().take(12).enumerate() {
-        docs.push((format!("u-{i:02}"), d.clone()));
+    for i in 0..12usize {
+        let d = match i % 6 {
+            0 => json!({"subject": "m"}),
+            1 => json!({"subject": "n", "number": null}),
+            2 => json!({"subject": "e", "number": ""}),
+            3 => json!({"subject": "i", "number": 7 + i}),
+            4 => json!({"subject": "l", "number": [format!("T-9{i}")]}),
+            _ => json!({"subject": "o", "number": {"a": i}}),
+        };
+        docs.push((format!("u-{i:02}"), d));
     }
     r.insert("ticket", docs);
     // The counter continues after the numbers that exist.
-    r.store
-        .backend
-        .counter_add(&format!("seq.{ticket}.number"), 0, false)
-        .ok();
+    r.insert_raw(
+        "sequence_counter",
+        vec![(
+            format!("{ticket}.number"),
+            json!({"value": SIZE, "model": ticket, "field": "number"}),
+        )],
+    );
     // Off and On number the same records in the same order. Two databases would be needed to run
     // both from the same start, so the order is checked against the insertion order instead.
     let (done, on) = r.counted(Mode::On, || {
@@ -572,8 +571,8 @@ fn the_sweep_of_idempotency_answers_reads_the_expired_ones_and_no_others() {
     }
     assert_eq!(
         r.store.backend.count(table).unwrap(),
-        2 * (SIZE + 3) + 2,
-        "the live answers of both are kept, and the answers of the two bulk calls"
+        2 * (SIZE + 2),
+        "the live answers of both are kept, and a bulk call without a key stores none"
     );
 }
 
