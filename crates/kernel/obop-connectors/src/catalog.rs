@@ -309,7 +309,7 @@ pub fn validate_contributed(p: &Provider, core: &[&str]) -> Result<(), Contribut
             .and_then(|u| u.host_str().map(String::from));
         if !host
             .as_deref()
-            .is_some_and(|h| exact_host(h) && p.allowed_hosts.iter().any(|x| *x == h))
+            .is_some_and(|h| exact_host(h) && p.allowed_hosts.contains(&h))
         {
             return bad(
                 "the sign-in service is an https address with no path, on one of the provider's exact hosts",
