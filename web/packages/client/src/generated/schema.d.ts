@@ -527,7 +527,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search connection records with filter, order, limit and offset */
+        /** Search connection records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["connection.search"];
         delete?: never;
         options?: never;
@@ -632,7 +632,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search connector_provider records with filter, order, limit and offset */
+        /** Search connector_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["connector_provider.search"];
         delete?: never;
         options?: never;
@@ -734,7 +734,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search consent records with filter, order, limit and offset */
+        /** Search consent records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["consent.search"];
         delete?: never;
         options?: never;
@@ -822,7 +822,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search data_flow_log records with filter, order, limit and offset */
+        /** Search data_flow_log records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["data_flow_log.search"];
         delete?: never;
         options?: never;
@@ -893,7 +893,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search device records with filter, order, limit and offset */
+        /** Search device records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["device.search"];
         delete?: never;
         options?: never;
@@ -998,7 +998,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search egress_policy records with filter, order, limit and offset */
+        /** Search egress_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["egress_policy.search"];
         delete?: never;
         options?: never;
@@ -1347,7 +1347,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search invoice records with filter, order, limit and offset */
+        /** Search invoice records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["invoice.search"];
         delete?: never;
         options?: never;
@@ -1483,7 +1483,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search invoice_line records with filter, order, limit and offset */
+        /** Search invoice_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["invoice_line.search"];
         delete?: never;
         options?: never;
@@ -1738,7 +1738,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search lead records with filter, order, limit and offset */
+        /** Search lead records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["lead.search"];
         delete?: never;
         options?: never;
@@ -1857,7 +1857,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mail_server records with filter, order, limit and offset */
+        /** Search mail_server records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mail_server.search"];
         delete?: never;
         options?: never;
@@ -1996,7 +1996,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mail_template records with filter, order, limit and offset */
+        /** Search mail_template records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mail_template.search"];
         delete?: never;
         options?: never;
@@ -2084,7 +2084,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search marketplace_listing records with filter, order, limit and offset */
+        /** Search marketplace_listing records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["marketplace_listing.search"];
         delete?: never;
         options?: never;
@@ -2186,7 +2186,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mileage_point records with filter, order, limit and offset */
+        /** Search mileage_point records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mileage_point.search"];
         delete?: never;
         options?: never;
@@ -2385,7 +2385,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mileage_trip records with filter, order, limit and offset */
+        /** Search mileage_trip records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mileage_trip.search"];
         delete?: never;
         options?: never;
@@ -2510,7 +2510,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search module records with filter, order, limit and offset */
+        /** Search module records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["module.search"];
         delete?: never;
         options?: never;
@@ -2726,7 +2726,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search outbound_mail records with filter, order, limit and offset */
+        /** Search outbound_mail records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["outbound_mail.search"];
         delete?: never;
         options?: never;
@@ -2868,7 +2868,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search party records with filter, order, limit and offset */
+        /** Search party records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["party.search"];
         delete?: never;
         options?: never;
@@ -2970,7 +2970,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search privacy_preview records with filter, order, limit and offset */
+        /** Search privacy_preview records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["privacy_preview.search"];
         delete?: never;
         options?: never;
@@ -3038,7 +3038,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search processing_register records with filter, order, limit and offset */
+        /** Search processing_register records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["processing_register.search"];
         delete?: never;
         options?: never;
@@ -3140,7 +3140,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search product records with filter, order, limit and offset */
+        /** Search product records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["product.search"];
         delete?: never;
         options?: never;
@@ -3259,7 +3259,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search provider_policy records with filter, order, limit and offset */
+        /** Search provider_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["provider_policy.search"];
         delete?: never;
         options?: never;
@@ -3429,7 +3429,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sale_order records with filter, order, limit and offset */
+        /** Search sale_order records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sale_order.search"];
         delete?: never;
         options?: never;
@@ -3548,7 +3548,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sale_order_line records with filter, order, limit and offset */
+        /** Search sale_order_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sale_order_line.search"];
         delete?: never;
         options?: never;
@@ -3616,7 +3616,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search security_event records with filter, order, limit and offset */
+        /** Search security_event records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["security_event.search"];
         delete?: never;
         options?: never;
@@ -3769,7 +3769,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sso_provider records with filter, order, limit and offset */
+        /** Search sso_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sso_provider.search"];
         delete?: never;
         options?: never;
@@ -3837,7 +3837,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sync_run records with filter, order, limit and offset */
+        /** Search sync_run records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sync_run.search"];
         delete?: never;
         options?: never;
@@ -4022,7 +4022,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search user_account records with filter, order, limit and offset */
+        /** Search user_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["user_account.search"];
         delete?: never;
         options?: never;
@@ -7223,6 +7223,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -7794,6 +7795,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -8412,6 +8414,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -8897,6 +8900,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -9267,6 +9271,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -9795,6 +9800,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -10189,6 +10195,7 @@ export interface operations {
                         denied?: string[];
                         value?: unknown;
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -11471,6 +11478,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -12214,6 +12222,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -13506,6 +13515,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -14260,6 +14270,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -15037,6 +15048,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -15496,6 +15508,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -16069,6 +16082,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -17148,6 +17162,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -17823,6 +17838,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -18812,6 +18828,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -19530,6 +19547,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -20064,6 +20082,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -20434,6 +20453,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -20996,6 +21016,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -21696,6 +21717,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -22608,6 +22630,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -23261,6 +23284,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -23641,6 +23665,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -24393,6 +24418,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -24761,6 +24787,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -25595,6 +25622,7 @@ export interface operations {
                             total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */

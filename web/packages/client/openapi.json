@@ -5513,6 +5513,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -5592,7 +5598,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search connection records with filter, order, limit and offset",
+        "summary": "Search connection records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -6567,6 +6573,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -6646,7 +6658,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search connector_provider records with filter, order, limit and offset",
+        "summary": "Search connector_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -7729,6 +7741,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -7808,7 +7826,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search consent records with filter, order, limit and offset",
+        "summary": "Search consent records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -8625,6 +8643,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -8704,7 +8728,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search data_flow_log records with filter, order, limit and offset",
+        "summary": "Search data_flow_log records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -9315,6 +9339,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -9394,7 +9424,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search device records with filter, order, limit and offset",
+        "summary": "Search device records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -10259,6 +10289,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -10338,7 +10374,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search egress_policy records with filter, order, limit and offset",
+        "summary": "Search egress_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -10867,6 +10903,12 @@
                     },
                     "value": {}
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -12997,6 +13039,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -13076,7 +13124,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search invoice records with filter, order, limit and offset",
+        "summary": "Search invoice records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Invoicing"
         ]
@@ -14318,6 +14366,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -14397,7 +14451,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search invoice_line records with filter, order, limit and offset",
+        "summary": "Search invoice_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Invoicing"
         ]
@@ -16499,6 +16553,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -16578,7 +16638,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search lead records with filter, order, limit and offset",
+        "summary": "Search lead records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "CRM"
         ]
@@ -17886,6 +17946,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -17965,7 +18031,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mail_server records with filter, order, limit and offset",
+        "summary": "Search mail_server records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mail"
         ]
@@ -19302,6 +19368,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -19381,7 +19453,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mail_template records with filter, order, limit and offset",
+        "summary": "Search mail_template records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mail"
         ]
@@ -20144,6 +20216,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -20223,7 +20301,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search marketplace_listing records with filter, order, limit and offset",
+        "summary": "Search marketplace_listing records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -21174,6 +21252,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -21253,7 +21337,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mileage_point records with filter, order, limit and offset",
+        "summary": "Search mileage_point records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mileage"
         ]
@@ -23031,6 +23115,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -23110,7 +23200,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mileage_trip records with filter, order, limit and offset",
+        "summary": "Search mileage_trip records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mileage"
         ]
@@ -24206,6 +24296,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -24285,7 +24381,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search module records with filter, order, limit and offset",
+        "summary": "Search module records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -25871,6 +25967,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -25950,7 +26052,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search outbound_mail records with filter, order, limit and offset",
+        "summary": "Search outbound_mail records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mail"
         ]
@@ -27160,6 +27262,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -27239,7 +27347,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search party records with filter, order, limit and offset",
+        "summary": "Search party records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Contacts"
         ]
@@ -28113,6 +28221,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -28192,7 +28306,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search privacy_preview records with filter, order, limit and offset",
+        "summary": "Search privacy_preview records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -28802,6 +28916,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -28881,7 +29001,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search processing_register records with filter, order, limit and offset",
+        "summary": "Search processing_register records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -29837,6 +29957,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -29916,7 +30042,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search product records with filter, order, limit and offset",
+        "summary": "Search product records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Products"
         ]
@@ -31162,6 +31288,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -31241,7 +31373,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search provider_policy records with filter, order, limit and offset",
+        "summary": "Search provider_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -32782,6 +32914,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -32861,7 +32999,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sale_order records with filter, order, limit and offset",
+        "summary": "Search sale_order records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Sales"
         ]
@@ -33968,6 +34106,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -34047,7 +34191,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sale_order_line records with filter, order, limit and offset",
+        "summary": "Search sale_order_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Sales"
         ]
@@ -34678,6 +34822,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -34757,7 +34907,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search security_event records with filter, order, limit and offset",
+        "summary": "Search security_event records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -35951,6 +36101,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -36030,7 +36186,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sso_provider records with filter, order, limit and offset",
+        "summary": "Search sso_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -36631,6 +36787,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -36710,7 +36872,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sync_run records with filter, order, limit and offset",
+        "summary": "Search sync_run records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -38051,6 +38213,12 @@
                   },
                   "type": "object"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
               }
             },
             "description": "A page of records and the total."
@@ -38130,7 +38298,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search user_account records with filter, order, limit and offset",
+        "summary": "Search user_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
