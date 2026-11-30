@@ -330,7 +330,12 @@ fn word(r: &mut Rng) -> String {
 
 /// An id in the form of a uuid, for the typed rig: every model has a `uuid` key there.
 fn uuid_id_of(r: &mut Rng, i: usize) -> String {
-    format!("{:08x}-{:04x}-4000-8000-{:012x}", r.next() as u32, r.next() as u16, i)
+    format!(
+        "{:08x}-{:04x}-4000-8000-{:012x}",
+        r.next() as u32,
+        r.next() as u16,
+        i
+    )
 }
 
 fn id_of(r: &mut Rng, i: usize) -> String {
@@ -523,7 +528,12 @@ fn typed_module(p: &str) -> Module {
                     (FieldKind::Date, _) => PgType::Date,
                     (FieldKind::Datetime, _) => PgType::Timestamptz,
                     (FieldKind::Bool, _) => PgType::Boolean,
-                    (FieldKind::Decimal { precision, scale, .. }, _) => PgType::NumericPs {
+                    (
+                        FieldKind::Decimal {
+                            precision, scale, ..
+                        },
+                        _,
+                    ) => PgType::NumericPs {
                         precision: *precision,
                         scale: *scale,
                     },
@@ -982,7 +992,8 @@ fn typed_pushdown_differential() {
     let store = Store::open(db.url()).unwrap();
     let rig = new_rig_with(store, Some(db), seed, (60, 420, 50), true);
     // The records are in tables of their own, not in the document table.
-    let mut c = postgres::Client::connect(rig._db.as_ref().unwrap().url(), postgres::NoTls).unwrap();
+    let mut c =
+        postgres::Client::connect(rig._db.as_ref().unwrap().url(), postgres::NoTls).unwrap();
     let docs: i64 = c
         .query_one(
             "SELECT count(*) FROM obop_record WHERE model LIKE $1",
@@ -995,7 +1006,13 @@ fn typed_pushdown_differential() {
     let t = differential(&rig, seed, per, 5);
     eprintln!(
         "typed_pushdown_differential: seed {seed}, {} queries: push {}, finish {}, oracle {}; {} errors, {} rows compared; {} differences",
-        t.queries, t.push, t.finish, t.oracle, t.errors, t.rows, t.failures.len()
+        t.queries,
+        t.push,
+        t.finish,
+        t.oracle,
+        t.errors,
+        t.rows,
+        t.failures.len()
     );
     assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
     assert!(t.rows > 0 && t.push > t.queries / 2, "{t:?}");

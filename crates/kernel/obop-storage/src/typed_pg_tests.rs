@@ -51,7 +51,13 @@ fn everything() -> TypedSpec {
     who.default = Some(DefaultForm::RandomUuid);
     let mut qty = field("qty", PgType::Integer);
     qty.default = Some(DefaultForm::Literal(json!(1)));
-    let mut total = field("total", PgType::NumericPs { precision: 14, scale: 2 });
+    let mut total = field(
+        "total",
+        PgType::NumericPs {
+            precision: 14,
+            scale: 2,
+        },
+    );
     total.generated = Gen::parse("amount * 2");
     let mut label = field("label", PgType::Text);
     label.generated = Gen::parse("upper(code) || '-' || qty::text");
@@ -64,7 +70,13 @@ fn everything() -> TypedSpec {
             field("n_small", PgType::SmallInt),
             qty,
             field("n_big", PgType::BigInt),
-            field("amount", PgType::NumericPs { precision: 12, scale: 2 }),
+            field(
+                "amount",
+                PgType::NumericPs {
+                    precision: 12,
+                    scale: 2,
+                },
+            ),
             field("anyn", PgType::Numeric),
             field("day", PgType::Date),
             field("at", PgType::Timestamptz),
@@ -140,7 +152,10 @@ fn every_column_type_lands_exactly() {
     assert_eq!(rec["code"], "ab");
     assert_eq!(rec["n_small"], -32768);
     assert_eq!(rec["n_big"], 9223372036854775807i64);
-    assert_eq!(rec["amount"], "1234567.90", "rounded half away from zero to numeric(12,2)");
+    assert_eq!(
+        rec["amount"], "1234567.90",
+        "rounded half away from zero to numeric(12,2)"
+    );
     assert_eq!(rec["anyn"], "15.0", "numeric keeps its own scale");
     assert_eq!(rec["day"], "2026-02-28");
     assert_eq!(rec["at"], "2026-03-29T01:30:00.123456Z");
@@ -148,7 +163,10 @@ fn every_column_type_lands_exactly() {
     assert_eq!(rec["meta"], json!({"b": [1, 2, {"c": null}], "a": "x"}));
     assert_eq!(rec["tags"], json!(["x", "y z", ""]));
     assert_eq!(rec["state"], "Zeta");
-    assert_eq!(rec["ref_id"], REF, "a uuid is printed as PostgreSQL prints it");
+    assert_eq!(
+        rec["ref_id"], REF,
+        "a uuid is printed as PostgreSQL prints it"
+    );
     // Computed by the database: the generated columns, the defaults and the identity.
     assert_eq!(rec["total"], "2469135.80");
     assert_eq!(rec["label"], "AB-1");
@@ -174,7 +192,12 @@ fn every_column_type_lands_exactly() {
         .iter()
         .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
         .collect();
-    let ty = |n: &str| cols.iter().find(|c| c.0 == n).unwrap_or_else(|| panic!("{n}")).clone();
+    let ty = |n: &str| {
+        cols.iter()
+            .find(|c| c.0 == n)
+            .unwrap_or_else(|| panic!("{n}"))
+            .clone()
+    };
     assert_eq!(ty("id").1, "bigint");
     assert_eq!(ty("n_small").1, "smallint");
     assert_eq!(ty("qty").1, "integer");
@@ -227,7 +250,10 @@ fn every_column_type_lands_exactly() {
     assert_eq!(b.count("t_all").unwrap(), 3);
     // The record is not in the document table.
     let docs: i64 = c
-        .query_one("SELECT count(*) FROM obop_record WHERE model = 't_all'", &[])
+        .query_one(
+            "SELECT count(*) FROM obop_record WHERE model = 't_all'",
+            &[],
+        )
         .unwrap()
         .get(0);
     assert_eq!(docs, 0);
@@ -249,18 +275,45 @@ fn a_write_the_contract_refuses_changes_nothing() {
     b.layout_set(&everything(), "test").unwrap();
     insert(&*b, "t_all", "1", sample()).unwrap();
     for (what, v) in [
-        ("a key outside the closed set", json!({"code": "x", "nope": 1})),
+        (
+            "a key outside the closed set",
+            json!({"code": "x", "nope": 1}),
+        ),
         ("a number in a text field", json!({"code": 5})),
-        ("a float in a smallint", json!({"code": "x", "n_small": 1.5})),
-        ("a smallint out of range", json!({"code": "x", "n_small": 40000})),
-        ("an integer out of range", json!({"code": "x", "qty": 3_000_000_000i64})),
-        ("a decimal that overflows", json!({"code": "x", "amount": "10000000000.00"})),
+        (
+            "a float in a smallint",
+            json!({"code": "x", "n_small": 1.5}),
+        ),
+        (
+            "a smallint out of range",
+            json!({"code": "x", "n_small": 40000}),
+        ),
+        (
+            "an integer out of range",
+            json!({"code": "x", "qty": 3_000_000_000i64}),
+        ),
+        (
+            "a decimal that overflows",
+            json!({"code": "x", "amount": "10000000000.00"}),
+        ),
         ("a bad date", json!({"code": "x", "day": "2026-02-30"})),
-        ("a date in another form", json!({"code": "x", "day": "2026-2-3"})),
-        ("an instant in another form", json!({"code": "x", "at": "2026-03-29T01:30:00Z"})),
-        ("a label that is not one", json!({"code": "x", "state": "nope"})),
+        (
+            "a date in another form",
+            json!({"code": "x", "day": "2026-2-3"}),
+        ),
+        (
+            "an instant in another form",
+            json!({"code": "x", "at": "2026-03-29T01:30:00Z"}),
+        ),
+        (
+            "a label that is not one",
+            json!({"code": "x", "state": "nope"}),
+        ),
         ("a bad uuid", json!({"code": "x", "ref_id": "nope"})),
-        ("a list with a number", json!({"code": "x", "tags": ["a", 1]})),
+        (
+            "a list with a number",
+            json!({"code": "x", "tags": ["a", 1]}),
+        ),
         ("a generated field", json!({"code": "x", "label": "y"})),
         ("a NOT NULL field left out", json!({"n_small": 1})),
         ("a NUL in a text", json!({"code": "a\u{0}b"})),
@@ -284,9 +337,18 @@ fn a_write_the_contract_refuses_changes_nothing() {
         },
     ]);
     assert!(r.is_err());
-    assert!(b.get("t_all", "7").unwrap().is_none(), "the first step was undone");
+    assert!(
+        b.get("t_all", "7").unwrap().is_none(),
+        "the first step was undone"
+    );
     // The message names the model, the record and the field and never the value.
-    let e = insert(&*b, "t_all", "9", json!({"code": "x", "amount": "99999999999.99"})).unwrap_err();
+    let e = insert(
+        &*b,
+        "t_all",
+        "9",
+        json!({"code": "x", "amount": "99999999999.99"}),
+    )
+    .unwrap_err();
     assert!(!e.to_string().contains("99999999999"), "{e}");
 }
 
@@ -298,12 +360,78 @@ fn the_forms_of_numeric_are_the_databases() {
     };
     let mut c = client(&db);
     let corpus = [
-        "0", "-0", "-0.0", "1", "1.50", "1.5", " 007.10 ", "\t1\n", "+5", "-5", ".5", "5.", "-.5e1", "1e2", "1E2",
-        "1.50e1", "1.5e-3", "12.5e-1", "1e-5", "0.000", "00.00100", "1_000", "1_000.000_1", "1__0", "_1", "1_", "1_e2",
-        "0x1F", "0X1f", "-0x1F", "0x_1F", "0x1_F", "0x", "0o17", "0b101", "0b102", "0b1_01", "NaN", "nan", "-NaN",
-        "Infinity", "-infinity", "+Inf", "inf", "-inf", "infinit", "", " ", ".", "e5", "1e", "1e+", "1e+5", "1e-", "1.2.3",
-        "1,5", "1 5", "١٢", "1e1000", "1e-1000", "0e5", "0.0e-5", "123456789012345678901234567890.123456789e2",
-        "99999999999999999999999999999999999999999", "0.1e1_0", "1e1_0", "- 1", "--1", "+-1", "1+", "0x1.5", "1.5e",
+        "0",
+        "-0",
+        "-0.0",
+        "1",
+        "1.50",
+        "1.5",
+        " 007.10 ",
+        "\t1\n",
+        "+5",
+        "-5",
+        ".5",
+        "5.",
+        "-.5e1",
+        "1e2",
+        "1E2",
+        "1.50e1",
+        "1.5e-3",
+        "12.5e-1",
+        "1e-5",
+        "0.000",
+        "00.00100",
+        "1_000",
+        "1_000.000_1",
+        "1__0",
+        "_1",
+        "1_",
+        "1_e2",
+        "0x1F",
+        "0X1f",
+        "-0x1F",
+        "0x_1F",
+        "0x1_F",
+        "0x",
+        "0o17",
+        "0b101",
+        "0b102",
+        "0b1_01",
+        "NaN",
+        "nan",
+        "-NaN",
+        "Infinity",
+        "-infinity",
+        "+Inf",
+        "inf",
+        "-inf",
+        "infinit",
+        "",
+        " ",
+        ".",
+        "e5",
+        "1e",
+        "1e+",
+        "1e+5",
+        "1e-",
+        "1.2.3",
+        "1,5",
+        "1 5",
+        "١٢",
+        "1e1000",
+        "1e-1000",
+        "0e5",
+        "0.0e-5",
+        "123456789012345678901234567890.123456789e2",
+        "99999999999999999999999999999999999999999",
+        "0.1e1_0",
+        "1e1_0",
+        "- 1",
+        "--1",
+        "+-1",
+        "1+",
+        "0x1.5",
+        "1.5e",
     ];
     for s in corpus {
         let db_says: Option<String> = match c.query_opt("SELECT ($1::text)::numeric::text", &[&s]) {
@@ -315,15 +443,29 @@ fn the_forms_of_numeric_are_the_databases() {
     }
     // The rounding to numeric(p, s), the ties and the overflows.
     for s in [
-        "1.005", "-1.005", "0.995", "0.994999", "999.995", "99999.995", "0.5", "-0.5", "2.5", "1e-3", "123456.789",
-        "0.001", "-0.001", "99999999.995", "NaN", "Infinity", "0", "7",
+        "1.005",
+        "-1.005",
+        "0.995",
+        "0.994999",
+        "999.995",
+        "99999.995",
+        "0.5",
+        "-0.5",
+        "2.5",
+        "1e-3",
+        "123456.789",
+        "0.001",
+        "-0.001",
+        "99999999.995",
+        "NaN",
+        "Infinity",
+        "0",
+        "7",
     ] {
         for (p, sc) in [(8usize, 2usize), (5, 2), (3, 3), (10, 0), (4, 4)] {
             let q = format!("SELECT ($1::text)::numeric({p},{sc})::text");
             let db_says: Option<String> = c.query_opt(&q, &[&s]).ok().flatten().map(|r| r.get(0));
-            let ours = Num::parse(s)
-                .and_then(|n| n.fit(p, sc))
-                .map(|n| n.print());
+            let ours = Num::parse(s).and_then(|n| n.fit(p, sc)).map(|n| n.print());
             // NaN and infinity are numeric(p, s) values in PostgreSQL; obop refuses them for a
             // decimal field and the test says so.
             if matches!(s, "NaN" | "Infinity") {
@@ -334,7 +476,19 @@ fn the_forms_of_numeric_are_the_databases() {
         }
     }
     // The order and the equality.
-    let ords = ["NaN", "Infinity", "-Infinity", "1.50", "1.5", "-0.0", "0", "10", "9.99", "-2", "1e1"];
+    let ords = [
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "1.50",
+        "1.5",
+        "-0.0",
+        "0",
+        "10",
+        "9.99",
+        "-2",
+        "1e1",
+    ];
     for a in ords {
         for b in ords {
             let q = "SELECT CASE WHEN ($1::text)::numeric < ($2::text)::numeric THEN -1 \
@@ -345,7 +499,13 @@ fn the_forms_of_numeric_are_the_databases() {
         }
     }
     // Arithmetic: sums and products with PostgreSQL's scales.
-    for (a, b) in [("1.5", "2.25"), ("1.50", "-2.5"), ("0", "0.00"), ("99.9", "0.1"), ("-1.5", "1.5")] {
+    for (a, b) in [
+        ("1.5", "2.25"),
+        ("1.50", "-2.5"),
+        ("0", "0.00"),
+        ("99.9", "0.1"),
+        ("-1.5", "1.5"),
+    ] {
         for (op, f) in [("+", 0), ("-", 1), ("*", 2)] {
             let q = format!("SELECT (($1::text)::numeric {op} ($2::text)::numeric)::text");
             let want: String = c.query_one(&q, &[&a, &b]).unwrap().get(0);
@@ -361,12 +521,28 @@ fn the_forms_of_numeric_are_the_databases() {
         }
     }
     // round(x, n).
-    for (a, n) in [("2.345", 2), ("-2.345", 2), ("1250", -2), ("1249.99", -2), ("0.5", 0), ("-0.5", 0), ("99.5", 0), ("5", -1)] {
+    for (a, n) in [
+        ("2.345", 2),
+        ("-2.345", 2),
+        ("1250", -2),
+        ("1249.99", -2),
+        ("0.5", 0),
+        ("-0.5", 0),
+        ("99.5", 0),
+        ("5", -1),
+    ] {
         let want: String = c
-            .query_one("SELECT round(($1::text)::numeric, $2::int)::text", &[&a, &n])
+            .query_one(
+                "SELECT round(($1::text)::numeric, $2::int)::text",
+                &[&a, &n],
+            )
             .unwrap()
             .get(0);
-        assert_eq!(Num::parse(a).unwrap().round(n).unwrap().print(), want, "round({a}, {n})");
+        assert_eq!(
+            Num::parse(a).unwrap().round(n).unwrap().print(),
+            want,
+            "round({a}, {n})"
+        );
     }
 }
 
@@ -432,17 +608,36 @@ fn every_backend_keeps_the_same_contract() {
             f.not_null = false;
         }
     }
-    let spec = TypedSpec::new(&spec.model, spec.id_type, spec.id_default, spec.fields, spec.enums).unwrap();
+    let spec = TypedSpec::new(
+        &spec.model,
+        spec.id_type,
+        spec.id_default,
+        spec.fields,
+        spec.enums,
+    )
+    .unwrap();
     for b in [&mem, &lite, &pg] {
         b.layout_set(&spec, "test").unwrap();
     }
     let script: Vec<(&str, &str, J)> = vec![
         ("insert", "1", sample()),
-        ("insert", "2", json!({"code": "b", "amount": "-0.005", "anyn": "-0.0", "state": "open"})),
-        ("insert", "3", json!({"code": "c", "n_small": 7, "tags": [], "meta": [1, "x"]})),
+        (
+            "insert",
+            "2",
+            json!({"code": "b", "amount": "-0.005", "anyn": "-0.0", "state": "open"}),
+        ),
+        (
+            "insert",
+            "3",
+            json!({"code": "c", "n_small": 7, "tags": [], "meta": [1, "x"]}),
+        ),
         ("merge", "1", json!({"amount": "9.994", "flag": null})),
         ("merge", "2", json!({"code": "bb"})),
-        ("insert", "4", json!({"code": "d", "ref_id": "{a0eebc99-9c0b4ef8-bb6d6bb9-bd380a11}"})),
+        (
+            "insert",
+            "4",
+            json!({"code": "d", "ref_id": "{a0eebc99-9c0b4ef8-bb6d6bb9-bd380a11}"}),
+        ),
         // Refused on every backend, and changes nothing.
         ("insert", "5", json!({"code": 1})),
         ("merge", "1", json!({"label": "x"})),
@@ -460,8 +655,14 @@ fn every_backend_keeps_the_same_contract() {
             outcomes[i].push(r.is_ok());
         }
     }
-    assert_eq!(outcomes[0], outcomes[1], "memory and SQLite agree on what is refused");
-    assert_eq!(outcomes[0], outcomes[2], "memory and PostgreSQL agree on what is refused");
+    assert_eq!(
+        outcomes[0], outcomes[1],
+        "memory and SQLite agree on what is refused"
+    );
+    assert_eq!(
+        outcomes[0], outcomes[2],
+        "memory and PostgreSQL agree on what is refused"
+    );
     assert_eq!(outcomes[0].iter().filter(|ok| !**ok).count(), 4);
     let key = |b: &Arc<dyn Backend>| -> Vec<(String, Fields)> {
         let mut rows = b.list("t_all").unwrap();
@@ -509,7 +710,14 @@ fn a_uuid_key_and_the_ids_of_every_type() {
         vec![],
     )
     .unwrap();
-    let plain = TypedSpec::new("t_text", IdType::Text, IdDefault::None, vec![field("name", PgType::Text)], vec![]).unwrap();
+    let plain = TypedSpec::new(
+        "t_text",
+        IdType::Text,
+        IdDefault::None,
+        vec![field("name", PgType::Text)],
+        vec![],
+    )
+    .unwrap();
     for s in [&uuid_model, &ident_model, &small, &plain] {
         b.layout_set(s, "test").unwrap();
     }
@@ -527,7 +735,10 @@ fn a_uuid_key_and_the_ids_of_every_type() {
         assert_eq!(id, want);
         insert(&*b, "t_ident", &id, json!({"name": "n"})).unwrap();
     }
-    assert!(b.get("t_ident", " +2 ").unwrap().is_some(), "an integer id in PostgreSQL's input forms");
+    assert!(
+        b.get("t_ident", " +2 ").unwrap().is_some(),
+        "an integer id in PostgreSQL's input forms"
+    );
     assert!(insert(&*b, "t_small", "40000", json!({})).is_err());
     insert(&*b, "t_small", "100", json!({})).unwrap();
     // The sequence of a restored table goes past its largest key: export, wipe, import.
@@ -542,7 +753,11 @@ fn a_uuid_key_and_the_ids_of_every_type() {
     let n = b.import(true, &mut || Ok(once.take())).unwrap();
     assert_eq!(n, rows.len());
     assert_eq!(b.count("t_ident").unwrap(), 3);
-    assert_eq!(b.next_key("t_ident").unwrap().unwrap(), "4", "past the largest key");
+    assert_eq!(
+        b.next_key("t_ident").unwrap().unwrap(),
+        "4",
+        "past the largest key"
+    );
     // The export lists the records in the order they were made, whatever table they are in.
     let mut again: Vec<crate::Row> = Vec::new();
     b.export(2, &mut |batch| {
@@ -554,7 +769,10 @@ fn a_uuid_key_and_the_ids_of_every_type() {
     // And the typed rows are not documents.
     let mut c = client(&db);
     let docs: i64 = c
-        .query_one("SELECT count(*) FROM obop_record WHERE model LIKE 't\\_%'", &[])
+        .query_one(
+            "SELECT count(*) FROM obop_record WHERE model LIKE 't\\_%'",
+            &[],
+        )
         .unwrap()
         .get(0);
     assert_eq!(docs, 0);
@@ -562,9 +780,21 @@ fn a_uuid_key_and_the_ids_of_every_type() {
     // The catalogue lists the model once, and a second start of the same declaration is a no-op,
     // while a model with another declaration is refused as drift.
     b.layout_set(&plain, "test").unwrap();
-    let other = TypedSpec::new("t_text", IdType::Text, IdDefault::None, vec![field("other", PgType::Text)], vec![]).unwrap();
+    let other = TypedSpec::new(
+        "t_text",
+        IdType::Text,
+        IdDefault::None,
+        vec![field("other", PgType::Text)],
+        vec![],
+    )
+    .unwrap();
     let again = crate::open(db.url()).unwrap();
-    assert!(again.layout_set(&other, "test").unwrap_err().contains("layout_drift"));
+    assert!(
+        again
+            .layout_set(&other, "test")
+            .unwrap_err()
+            .contains("layout_drift")
+    );
     again.layout_set(&plain, "test").unwrap();
 }
 
@@ -574,8 +804,16 @@ fn a_model_with_document_rows_is_not_converted_here() {
         eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
         return;
     };
-    b.insert("t_old", "a", &fields(json!({"name": "x"}))).unwrap();
-    let spec = TypedSpec::new("t_old", IdType::Text, IdDefault::None, vec![field("name", PgType::Text)], vec![]).unwrap();
+    b.insert("t_old", "a", &fields(json!({"name": "x"})))
+        .unwrap();
+    let spec = TypedSpec::new(
+        "t_old",
+        IdType::Text,
+        IdDefault::None,
+        vec![field("name", PgType::Text)],
+        vec![],
+    )
+    .unwrap();
     let e = b.layout_set(&spec, "test").unwrap_err();
     assert!(e.contains("not built"), "{e}");
     // The records are where they were.

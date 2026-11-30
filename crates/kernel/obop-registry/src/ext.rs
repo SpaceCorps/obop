@@ -174,15 +174,25 @@ pub(crate) fn check_typed(m: &crate::Module) -> Vec<crate::Violation> {
         };
         let lp = format!("{mp}.layout");
         if spec.model != model.name {
-            bad(lp.clone(), format!("the typed declaration is for {}, not this model", spec.model));
+            bad(
+                lp.clone(),
+                format!(
+                    "the typed declaration is for {}, not this model",
+                    spec.model
+                ),
+            );
             continue;
         }
-        if model.name.len() > 63 || model.name.starts_with("obop_") || model.name.starts_with("pg_") {
+        if model.name.len() > 63 || model.name.starts_with("obop_") || model.name.starts_with("pg_")
+        {
             bad(lp.clone(), "a typed model's name is at most 63 characters and does not begin with obop_ or pg_".into());
         }
         if model.history_on() || model.ext.guard.is_some() {
             // Tracking and guards on a typed table are packages of their own (D104 Decision 11).
-            bad(lp.clone(), "a typed model cannot keep history or declare a guard yet".into());
+            bad(
+                lp.clone(),
+                "a typed model cannot keep history or declare a guard yet".into(),
+            );
         }
         let stored: Vec<&crate::FieldDef> = model
             .fields
@@ -192,16 +202,26 @@ pub(crate) fn check_typed(m: &crate::Module) -> Vec<crate::Violation> {
         for tf in &spec.fields {
             let fp = format!("{mp}.{}", tf.name);
             let Some(f) = stored.iter().find(|f| f.name == tf.name) else {
-                bad(fp, "the typed declaration names a field that is not a stored field of this model".into());
+                bad(
+                    fp,
+                    "the typed declaration names a field that is not a stored field of this model"
+                        .into(),
+                );
                 continue;
             };
             if let Some(why) = kind_problem(f, tf, spec) {
                 bad(fp, why);
             }
-            if tf.not_null && !(f.required || tf.default.is_some() || tf.identity.is_some() || tf.generated.is_some()) {
+            if tf.not_null
+                && !(f.required
+                    || tf.default.is_some()
+                    || tf.identity.is_some()
+                    || tf.generated.is_some())
+            {
                 bad(
                     format!("{mp}.{}", tf.name),
-                    "not_null needs required, a pg_default, an identity or a generated expression".into(),
+                    "not_null needs required, a pg_default, an identity or a generated expression"
+                        .into(),
                 );
             }
         }
@@ -222,21 +242,39 @@ pub(crate) fn check_typed(m: &crate::Module) -> Vec<crate::Violation> {
 }
 
 /// Why the field's kind cannot be the column `tf` (the table of D104 Decision 3), if it cannot.
-fn kind_problem(f: &crate::FieldDef, tf: &TypedField, spec: &obop_storage::typed::TypedSpec) -> Option<String> {
+fn kind_problem(
+    f: &crate::FieldDef,
+    tf: &TypedField,
+    spec: &obop_storage::typed::TypedSpec,
+) -> Option<String> {
     use crate::FieldKind as K;
     let ok = match (&f.kind, &tf.ty) {
         (K::Text | K::LongText | K::Ref(_), PgType::Text | PgType::Uuid | PgType::Numeric) => true,
         (K::Image(_) | K::File(_), PgType::Text) => true,
         (K::Number | K::Money, PgType::SmallInt | PgType::Integer | PgType::BigInt) => true,
-        (K::Date, PgType::Date) | (K::Datetime, PgType::Timestamptz) | (K::Bool, PgType::Boolean) => true,
+        (K::Date, PgType::Date)
+        | (K::Datetime, PgType::Timestamptz)
+        | (K::Bool, PgType::Boolean) => true,
         (K::Select(_), PgType::Text) => true,
         (K::Select(options), PgType::Enum(name)) => {
-            let labels = spec.enums.iter().find(|e| &e.name == name).map(|e| e.labels.clone());
-            labels.is_some_and(|l| l.len() == options.len() && l.iter().zip(options.iter()).all(|(a, b)| a == b))
+            let labels = spec
+                .enums
+                .iter()
+                .find(|e| &e.name == name)
+                .map(|e| e.labels.clone());
+            labels.is_some_and(|l| {
+                l.len() == options.len() && l.iter().zip(options.iter()).all(|(a, b)| a == b)
+            })
         }
-        (K::Decimal { precision, scale, .. }, PgType::NumericPs { precision: p, scale: s }) => {
-            p == precision && s == scale
-        }
+        (
+            K::Decimal {
+                precision, scale, ..
+            },
+            PgType::NumericPs {
+                precision: p,
+                scale: s,
+            },
+        ) => p == precision && s == scale,
         _ => false,
     };
     (!ok).then(|| {

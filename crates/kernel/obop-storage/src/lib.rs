@@ -943,10 +943,10 @@ mod pg_hist_tests;
 #[cfg(test)]
 mod pg_pool_tests;
 mod pg_query;
-mod pg_typed;
 #[cfg(test)]
 mod pg_query_tests;
 pub mod pg_sql;
+mod pg_typed;
 mod pgpool;
 pub mod pool;
 #[cfg(test)]

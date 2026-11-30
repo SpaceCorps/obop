@@ -29,7 +29,10 @@ pub enum PgType {
     /// Unconstrained `numeric`: each value keeps its own scale.
     Numeric,
     /// `numeric(p, s)`.
-    NumericPs { precision: u8, scale: u8 },
+    NumericPs {
+        precision: u8,
+        scale: u8,
+    },
     Date,
     Timestamptz,
     Boolean,
@@ -121,9 +124,7 @@ impl PgType {
                 _ => Err("must be text"),
             },
             PgType::Uuid => match v {
-                J::String(s) => uuid_canonical(s)
-                    .map(J::String)
-                    .ok_or("must be a uuid"),
+                J::String(s) => uuid_canonical(s).map(J::String).ok_or("must be a uuid"),
                 _ => Err("must be a uuid"),
             },
             PgType::SmallInt | PgType::Integer | PgType::BigInt => {
@@ -162,7 +163,9 @@ impl PgType {
                 _ => Err("must be a calendar date, YYYY-MM-DD"),
             },
             PgType::Timestamptz => match v {
-                J::String(s) if obop_values::datetime::canonical(s).is_ok_and(|c| c == *s) => Ok(v.clone()),
+                J::String(s) if obop_values::datetime::canonical(s).is_ok_and(|c| c == *s) => {
+                    Ok(v.clone())
+                }
                 _ => Err("must be an instant in the form YYYY-MM-DDTHH:MM:SS.ffffffZ"),
             },
             PgType::Boolean => match v {
@@ -381,10 +384,18 @@ impl TypedSpec {
         }
         let mut seen = std::collections::BTreeSet::new();
         for e in &enums {
-            if ident(&e.name).is_err() || e.name.len() > 63 || e.name.starts_with("obop_") || e.name.starts_with("pg_") {
+            if ident(&e.name).is_err()
+                || e.name.len() > 63
+                || e.name.starts_with("obop_")
+                || e.name.starts_with("pg_")
+            {
                 return bad(format!("enum name {:?} is not allowed", e.name));
             }
-            if e.labels.is_empty() || e.labels.iter().any(|l| l.is_empty() || l.len() > 63 || l.contains('\0')) {
+            if e.labels.is_empty()
+                || e.labels
+                    .iter()
+                    .any(|l| l.is_empty() || l.len() > 63 || l.contains('\0'))
+            {
                 return bad(format!("the labels of enum {} are not allowed", e.name));
             }
         }
@@ -399,24 +410,37 @@ impl TypedSpec {
             if let PgType::Enum(n) = &f.ty
                 && !enums.iter().any(|e| &e.name == n)
             {
-                return bad(format!("field {} names an enum that is not declared", f.name));
+                return bad(format!(
+                    "field {} names an enum that is not declared",
+                    f.name
+                ));
             }
             if let Some(c) = &f.collation {
                 let ok = !c.is_empty()
                     && c.len() <= 63
-                    && c.chars().all(|c| c.is_ascii_alphanumeric() || "_.@-".contains(c));
+                    && c.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "_.@-".contains(c));
                 if !ok || !f.ty.is_text() {
-                    return bad(format!("field {} has a collation that is not allowed", f.name));
+                    return bad(format!(
+                        "field {} has a collation that is not allowed",
+                        f.name
+                    ));
                 }
             }
             if f.identity.is_some() && !f.ty.is_integer() {
-                return bad(format!("field {} is an identity but not an integer", f.name));
+                return bad(format!(
+                    "field {} is an identity but not an integer",
+                    f.name
+                ));
             }
             let extras = usize::from(f.default.is_some())
                 + usize::from(f.identity.is_some())
                 + usize::from(f.generated.is_some());
             if extras > 1 {
-                return bad(format!("field {} has more than one of default, identity and generated", f.name));
+                return bad(format!(
+                    "field {} has more than one of default, identity and generated",
+                    f.name
+                ));
             }
         }
         // A generated column reads the stored columns of its own table and not itself.
@@ -427,7 +451,10 @@ impl TypedSpec {
                         .iter()
                         .any(|o| o.name == r && o.name != f.name && o.generated.is_none());
                     if !ok {
-                        return bad(format!("generated field {} reads {r}, which is not a stored field", f.name));
+                        return bad(format!(
+                            "generated field {} reads {r}, which is not a stored field",
+                            f.name
+                        ));
                     }
                 }
             }
@@ -503,7 +530,10 @@ impl TypedSpec {
             IdDefault::None => None,
             IdDefault::Uuid => Some(random_uuid()),
             _ => {
-                let max = existing.filter_map(|i| i.parse::<i64>().ok()).max().unwrap_or(0);
+                let max = existing
+                    .filter_map(|i| i.parse::<i64>().ok())
+                    .max()
+                    .unwrap_or(0);
                 Some(max.saturating_add(1).to_string())
             }
         }
@@ -518,9 +548,10 @@ impl TypedSpec {
     /// generated expression needs PostgreSQL. `None` when every one can be computed.
     pub fn needs_postgres(&self) -> Option<String> {
         self.fields.iter().find_map(|f| {
-            f.generated
-                .as_ref()
-                .and_then(|g| g.obop_cannot().map(|why| format!("{}.{}: {why}", self.model, f.name)))
+            f.generated.as_ref().and_then(|g| {
+                g.obop_cannot()
+                    .map(|why| format!("{}.{}: {why}", self.model, f.name))
+            })
         })
     }
 
@@ -640,7 +671,10 @@ impl TypedSpec {
         let mut generated = Fields::new();
         for (k, v) in doc {
             let Some(f) = self.field(k) else {
-                return Err(format!("{} {id}: {k} is not a field of this typed model", self.model));
+                return Err(format!(
+                    "{} {id}: {k} is not a field of this typed model",
+                    self.model
+                ));
             };
             if v.is_null() {
                 continue;
@@ -728,7 +762,10 @@ impl Registry {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.map.read().unwrap_or_else(|e| e.into_inner()).is_empty()
+        self.map
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
     }
 
     pub fn all(&self) -> Vec<std::sync::Arc<TypedSpec>> {
@@ -864,7 +901,9 @@ impl Parser<'_> {
     fn word(&mut self) -> Option<String> {
         self.ws();
         let start = self.i;
-        while self.i < self.s.len() && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_') {
+        while self.i < self.s.len()
+            && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_')
+        {
             self.i += 1;
         }
         (self.i > start).then(|| String::from_utf8_lossy(&self.s[start..self.i]).to_string())
@@ -925,7 +964,9 @@ impl Parser<'_> {
                     self.i += 1;
                 }
                 self.i += 1;
-                t.push_str(&String::from_utf8_lossy(&self.s[start..self.i.min(self.s.len())]));
+                t.push_str(&String::from_utf8_lossy(
+                    &self.s[start..self.i.min(self.s.len())],
+                ));
             }
             let ty = PgType::parse(&t.replace(' ', ""))?;
             if matches!(ty, PgType::Enum(_) | PgType::Jsonb | PgType::TextArray) {
@@ -965,7 +1006,9 @@ impl Parser<'_> {
             }
             c if c.is_ascii_digit() => {
                 let start = self.i;
-                while self.i < self.s.len() && (self.s[self.i].is_ascii_digit() || self.s[self.i] == b'.') {
+                while self.i < self.s.len()
+                    && (self.s[self.i].is_ascii_digit() || self.s[self.i] == b'.')
+                {
                     self.i += 1;
                 }
                 let t = String::from_utf8_lossy(&self.s[start..self.i]).to_string();
@@ -988,7 +1031,11 @@ impl Parser<'_> {
                     let e = self.concat()?;
                     return self.eat(")").then(|| Expr::Extract(field, Box::new(e)));
                 }
-                let name = FUNCS.iter().find(|f| **f == w).copied().or((w == "md5").then_some("md5"))?;
+                let name = FUNCS
+                    .iter()
+                    .find(|f| **f == w)
+                    .copied()
+                    .or((w == "md5").then_some("md5"))?;
                 let mut args = Vec::new();
                 if !self.eat(")") {
                     loop {
@@ -1128,7 +1175,9 @@ fn eval(e: &Expr, rec: &Fields, spec: &TypedSpec) -> std::result::Result<V, Stri
             match rec.get(f) {
                 None | Some(J::Null) => V::Null,
                 Some(v) => match (&tf.ty, v) {
-                    (PgType::Text | PgType::Uuid | PgType::Enum(_), J::String(s)) => V::Text(s.clone()),
+                    (PgType::Text | PgType::Uuid | PgType::Enum(_), J::String(s)) => {
+                        V::Text(s.clone())
+                    }
                     (PgType::SmallInt | PgType::Integer | PgType::BigInt, J::Number(n)) => {
                         V::Int(i128::from(n.as_i64().ok_or_else(unsupported)?))
                     }
@@ -1150,7 +1199,11 @@ fn eval(e: &Expr, rec: &Fields, spec: &TypedSpec) -> std::result::Result<V, Stri
         Expr::Neg(x) => match eval(x, rec, spec)? {
             V::Null => V::Null,
             V::Int(n) => V::Int(-n),
-            V::Num(n) => V::Num(Num::parse("0").and_then(|z| z.add(&n, true)).ok_or_else(unsupported)?),
+            V::Num(n) => V::Num(
+                Num::parse("0")
+                    .and_then(|z| z.add(&n, true))
+                    .ok_or_else(unsupported)?,
+            ),
             V::Text(_) => return Err(unsupported()),
         },
         Expr::Cast(x, t) => match (eval(x, rec, spec)?, t) {
@@ -1158,7 +1211,9 @@ fn eval(e: &Expr, rec: &Fields, spec: &TypedSpec) -> std::result::Result<V, Stri
             (V::Text(s), PgType::Text) => V::Text(s),
             (V::Int(n), PgType::Text) => V::Text(n.to_string()),
             (V::Num(n), PgType::Text) => V::Text(n.print()),
-            (V::Int(n), PgType::Numeric) => V::Num(Num::parse(&n.to_string()).ok_or_else(unsupported)?),
+            (V::Int(n), PgType::Numeric) => {
+                V::Num(Num::parse(&n.to_string()).ok_or_else(unsupported)?)
+            }
             (V::Num(n), PgType::Numeric) => V::Num(n),
             (V::Int(n), PgType::BigInt | PgType::Integer | PgType::SmallInt) => V::Int(n),
             (V::Num(n), PgType::BigInt | PgType::Integer | PgType::SmallInt) => {
@@ -1183,14 +1238,19 @@ fn eval(e: &Expr, rec: &Fields, spec: &TypedSpec) -> std::result::Result<V, Stri
                     V::Text(format!("{}{}", t(&x), t(&y)))
                 }
                 "+" | "-" | "*" => match (&x, &y) {
-                    (V::Int(p), V::Int(q)) => V::Int(match *op {
-                        "+" => p.checked_add(*q),
-                        "-" => p.checked_sub(*q),
-                        _ => p.checked_mul(*q),
-                    }
-                    .ok_or_else(|| "overflows".to_string())?),
+                    (V::Int(p), V::Int(q)) => V::Int(
+                        match *op {
+                            "+" => p.checked_add(*q),
+                            "-" => p.checked_sub(*q),
+                            _ => p.checked_mul(*q),
+                        }
+                        .ok_or_else(|| "overflows".to_string())?,
+                    ),
                     _ => {
-                        let (p, q) = (as_num(&x).ok_or_else(unsupported)?, as_num(&y).ok_or_else(unsupported)?);
+                        let (p, q) = (
+                            as_num(&x).ok_or_else(unsupported)?,
+                            as_num(&y).ok_or_else(unsupported)?,
+                        );
                         V::Num(
                             match *op {
                                 "+" => p.add(&q, false),
@@ -1212,10 +1272,17 @@ fn eval(e: &Expr, rec: &Fields, spec: &TypedSpec) -> std::result::Result<V, Stri
             match *name {
                 "lower" | "upper" => match &vals[0] {
                     V::Null => V::Null,
-                    V::Text(s) => V::Text(if *name == "lower" { s.to_lowercase() } else { s.to_uppercase() }),
+                    V::Text(s) => V::Text(if *name == "lower" {
+                        s.to_lowercase()
+                    } else {
+                        s.to_uppercase()
+                    }),
                     _ => return Err(unsupported()),
                 },
-                "coalesce" => vals.into_iter().find(|v| !matches!(v, V::Null)).unwrap_or(V::Null),
+                "coalesce" => vals
+                    .into_iter()
+                    .find(|v| !matches!(v, V::Null))
+                    .unwrap_or(V::Null),
                 "nullif" => {
                     let eq = match (&vals[0], &vals[1]) {
                         (V::Text(a), V::Text(b)) => a == b,
@@ -1225,7 +1292,11 @@ fn eval(e: &Expr, rec: &Fields, spec: &TypedSpec) -> std::result::Result<V, Stri
                             _ => false,
                         },
                     };
-                    if eq || matches!(vals[0], V::Null) { V::Null } else { vals[0].clone() }
+                    if eq || matches!(vals[0], V::Null) {
+                        V::Null
+                    } else {
+                        vals[0].clone()
+                    }
                 }
                 "abs" => match &vals[0] {
                     V::Null => V::Null,
@@ -1270,7 +1341,13 @@ mod tests {
     #[test]
     fn the_values_a_column_holds() {
         let s = spec(vec![
-            TypedField::new("price", PgType::NumericPs { precision: 8, scale: 2 }),
+            TypedField::new(
+                "price",
+                PgType::NumericPs {
+                    precision: 8,
+                    scale: 2,
+                },
+            ),
             TypedField::new("small", PgType::SmallInt),
             TypedField::new("anyn", PgType::Numeric),
             TypedField::new("note", PgType::Text),
@@ -1295,12 +1372,19 @@ mod tests {
             json!({"nope": 1}),
             json!({"anyn": "x"}),
         ] {
-            let e = s.write("a", None, rec(bad.clone()), Side::Obop).unwrap_err();
+            let e = s
+                .write("a", None, rec(bad.clone()), Side::Obop)
+                .unwrap_err();
             assert!(e.starts_with("t_thing a: "), "{e}");
-            assert!(!e.contains("1000000"), "a value must not enter the message: {e}");
+            assert!(
+                !e.contains("1000000"),
+                "a value must not enter the message: {e}"
+            );
         }
         // A JSON null is an absent key.
-        let n = s.write("a", None, rec(json!({"note": null})), Side::Obop).unwrap();
+        let n = s
+            .write("a", None, rec(json!({"note": null})), Side::Obop)
+            .unwrap();
         assert!(n.is_empty());
     }
 
@@ -1313,15 +1397,29 @@ mod tests {
         label.generated = Some(Gen::parse("upper(code) || '-' || qty::text").unwrap());
         let code = TypedField::new("code", PgType::Text);
         let s = spec(vec![code, qty, label]);
-        let r = s.write("a", None, rec(json!({"code": "ab"})), Side::Obop).unwrap();
+        let r = s
+            .write("a", None, rec(json!({"code": "ab"})), Side::Obop)
+            .unwrap();
         assert_eq!(r["qty"], 1);
         assert_eq!(r["label"], "AB-1");
         // The database computes it on PostgreSQL: it is left out.
-        let r = s.write("a", None, rec(json!({"code": "ab"})), Side::Database).unwrap();
+        let r = s
+            .write("a", None, rec(json!({"code": "ab"})), Side::Database)
+            .unwrap();
         assert!(r.get("label").is_none());
         // A generated field cannot be written, and an update recomputes it.
-        assert!(s.write("a", None, rec(json!({"code": "ab", "label": "x"})), Side::Obop).is_err());
-        let old = s.write("a", None, rec(json!({"code": "ab"})), Side::Obop).unwrap();
+        assert!(
+            s.write(
+                "a",
+                None,
+                rec(json!({"code": "ab", "label": "x"})),
+                Side::Obop
+            )
+            .is_err()
+        );
+        let old = s
+            .write("a", None, rec(json!({"code": "ab"})), Side::Obop)
+            .unwrap();
         let mut next = old.clone();
         next.insert("code".into(), json!("cd"));
         let u = s.write("a", Some(&old), next, Side::Obop).unwrap();
@@ -1358,10 +1456,7 @@ mod tests {
         ] {
             assert!(Gen::parse(bad).is_none(), "{bad}");
         }
-        assert_eq!(
-            Gen::parse("a+b*2").unwrap().sql(),
-            "(\"a\" + (\"b\" * 2))"
-        );
+        assert_eq!(Gen::parse("a+b*2").unwrap().sql(), "(\"a\" + (\"b\" * 2))");
     }
 
     #[test]
@@ -1369,15 +1464,42 @@ mod tests {
         let f = |n: &str| TypedField::new(n, PgType::Text);
         assert!(TypedSpec::new("obop_x", IdType::Text, IdDefault::None, vec![], vec![]).is_err());
         assert!(TypedSpec::new("m", IdType::Text, IdDefault::Sequence, vec![], vec![]).is_err());
-        assert!(TypedSpec::new("m", IdType::Text, IdDefault::None, vec![f("a"), f("a")], vec![]).is_err());
-        assert!(TypedSpec::new("m", IdType::Text, IdDefault::None, vec![f("obop_seq")], vec![]).is_err());
+        assert!(
+            TypedSpec::new(
+                "m",
+                IdType::Text,
+                IdDefault::None,
+                vec![f("a"), f("a")],
+                vec![]
+            )
+            .is_err()
+        );
+        assert!(
+            TypedSpec::new(
+                "m",
+                IdType::Text,
+                IdDefault::None,
+                vec![f("obop_seq")],
+                vec![]
+            )
+            .is_err()
+        );
         assert!(TypedSpec::new("m", IdType::Text, IdDefault::None, vec![f("id")], vec![]).is_err());
         let mut g = f("g");
         g.generated = Gen::parse("g || 'x'");
         assert!(TypedSpec::new("m", IdType::Text, IdDefault::None, vec![g], vec![]).is_err());
         let e = TypedField::new("e", PgType::Enum("nope".into()));
         assert!(TypedSpec::new("m", IdType::Text, IdDefault::None, vec![e], vec![]).is_err());
-        assert!(TypedSpec::new("order", IdType::Text, IdDefault::None, vec![f("user")], vec![]).is_ok());
+        assert!(
+            TypedSpec::new(
+                "order",
+                IdType::Text,
+                IdDefault::None,
+                vec![f("user")],
+                vec![]
+            )
+            .is_ok()
+        );
     }
 
     #[test]

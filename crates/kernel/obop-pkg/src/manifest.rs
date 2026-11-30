@@ -2608,7 +2608,9 @@ impl Manifest {
         let id_type = match m.id_type.as_deref() {
             None => IdType::Text,
             Some(t) => IdType::parse(t).ok_or_else(|| {
-                format!("{name}: id_type must be text, uuid, bigint, integer or smallint, not {t:?}")
+                format!(
+                    "{name}: id_type must be text, uuid, bigint, integer or smallint, not {t:?}"
+                )
             })?,
         };
         let id_default = match m.id_default.as_deref() {
@@ -2652,7 +2654,9 @@ impl Manifest {
                 Some("always") => Some(Identity::Always),
                 Some("by_default") => Some(Identity::ByDefault),
                 Some(o) => {
-                    return Err(format!("{at}: identity must be always or by_default, not {o:?}"));
+                    return Err(format!(
+                        "{at}: identity must be always or by_default, not {o:?}"
+                    ));
                 }
             };
             if let Some(g) = &f.generated {
@@ -2689,7 +2693,9 @@ impl Manifest {
                             .collect(),
                     )),
                     _ => {
-                        return Err(format!("{at}: pg_default must be a string, a whole number, true or false, or a list of texts"));
+                        return Err(format!(
+                            "{at}: pg_default must be a string, a whole number, true or false, or a list of texts"
+                        ));
                     }
                 });
             }
@@ -4024,15 +4030,32 @@ id_default = "sequence"
     fn a_typed_model_declares_its_table_and_nothing_else_changes() {
         use obop_storage::typed::{DefaultForm, IdDefault, IdType, PgType};
         let module = Manifest::parse(TYPED).unwrap().to_module().unwrap();
-        let spec = &module.models[0].ext.typed.as_ref().expect("a typed model").0;
-        assert_eq!((spec.id_type, spec.id_default), (IdType::BigInt, IdDefault::Sequence));
+        let spec = &module.models[0]
+            .ext
+            .typed
+            .as_ref()
+            .expect("a typed model")
+            .0;
+        assert_eq!(
+            (spec.id_type, spec.id_default),
+            (IdType::BigInt, IdDefault::Sequence)
+        );
         let ty = |f: &str| spec.field(f).unwrap().ty.clone();
         assert_eq!(ty("code"), PgType::Text);
         assert_eq!(ty("state"), PgType::Enum("ledger_status".into()));
-        assert_eq!(ty("amount"), PgType::NumericPs { precision: 12, scale: 2 });
+        assert_eq!(
+            ty("amount"),
+            PgType::NumericPs {
+                precision: 12,
+                scale: 2
+            }
+        );
         assert_eq!(ty("n"), PgType::SmallInt);
         assert_eq!(ty("made_at"), PgType::Timestamptz);
-        assert_eq!(spec.field("made_at").unwrap().default, Some(DefaultForm::Now));
+        assert_eq!(
+            spec.field("made_at").unwrap().default,
+            Some(DefaultForm::Now)
+        );
         assert!(spec.field("code").unwrap().not_null);
         assert_eq!(spec.field("code").unwrap().collation.as_deref(), Some("C"));
         assert!(spec.field("label").unwrap().generated.is_some());
@@ -4048,19 +4071,67 @@ id_default = "sequence"
     fn the_typed_keys_are_checked() {
         let with = |from: &str, to: &str| TYPED.replace(from, to);
         for (text, needle) in [
-            (with("layout = \"typed\"", "layout = \"tabular\""), "layout must be"),
-            (with("layout = \"typed\"
-", ""), "need layout = \"typed\""),
-            (with("id_type = \"bigint\"", "id_type = \"serial\""), "id_type must be"),
-            (with("id_default = \"sequence\"", "id_default = \"magic\""), "id_default must be"),
-            (with("pg_type = \"smallint\"", "pg_type = \"real\""), "pg_type \"real\" is not one of"),
-            (with("pg_type = \"smallint\"", "pg_type = \"text\""), "cannot be the column type"),
-            (with("generated = \"upper(code) || '-' || n::text\"", "generated = \"pg_sleep(1)\""), "closed grammar"),
-            (with("pg_default = \"now()\"", "pg_default = 1.5"), "pg_default must be"),
-            (with("labels = [\"open\", \"paid\", \"closed\"]", "labels = [\"open\", \"closed\", \"paid\"]"), "cannot be the column type"),
-            (with("pg_type = \"enum:ledger_status\"", "pg_type = \"enum:nope\""), "enum that is not declared"),
-            (with("not_null = true", "not_null = false
-  identity = \"sometimes\""), "identity must be"),
+            (
+                with("layout = \"typed\"", "layout = \"tabular\""),
+                "layout must be",
+            ),
+            (
+                with(
+                    "layout = \"typed\"
+",
+                    "",
+                ),
+                "need layout = \"typed\"",
+            ),
+            (
+                with("id_type = \"bigint\"", "id_type = \"serial\""),
+                "id_type must be",
+            ),
+            (
+                with("id_default = \"sequence\"", "id_default = \"magic\""),
+                "id_default must be",
+            ),
+            (
+                with("pg_type = \"smallint\"", "pg_type = \"real\""),
+                "pg_type \"real\" is not one of",
+            ),
+            (
+                with("pg_type = \"smallint\"", "pg_type = \"text\""),
+                "cannot be the column type",
+            ),
+            (
+                with(
+                    "generated = \"upper(code) || '-' || n::text\"",
+                    "generated = \"pg_sleep(1)\"",
+                ),
+                "closed grammar",
+            ),
+            (
+                with("pg_default = \"now()\"", "pg_default = 1.5"),
+                "pg_default must be",
+            ),
+            (
+                with(
+                    "labels = [\"open\", \"paid\", \"closed\"]",
+                    "labels = [\"open\", \"closed\", \"paid\"]",
+                ),
+                "cannot be the column type",
+            ),
+            (
+                with(
+                    "pg_type = \"enum:ledger_status\"",
+                    "pg_type = \"enum:nope\"",
+                ),
+                "enum that is not declared",
+            ),
+            (
+                with(
+                    "not_null = true",
+                    "not_null = false
+  identity = \"sometimes\"",
+                ),
+                "identity must be",
+            ),
         ] {
             let e = err(&text);
             assert!(e.contains(needle), "{needle}: {e}");

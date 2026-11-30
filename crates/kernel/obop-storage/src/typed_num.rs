@@ -189,7 +189,10 @@ impl Num {
             }
             (format!("{all}{}", "0".repeat(zeros)), String::new())
         } else {
-            (all[..point as usize].to_string(), all[point as usize..].to_string())
+            (
+                all[..point as usize].to_string(),
+                all[point as usize..].to_string(),
+            )
         };
         // The display scale: the fraction digits of the mantissa less the exponent, at least 0.
         let dscale = (frac_digits.len() as i64 - exp).max(0) as usize;
@@ -371,7 +374,11 @@ impl Num {
             .rev()
             .map(|d| char::from_digit(*d, 10).unwrap_or('0'))
             .collect();
-        Num::from_scaled(self.neg != o.neg, &strip_zeros(&digits), self.frac.len() + o.frac.len())
+        Num::from_scaled(
+            self.neg != o.neg,
+            &strip_zeros(&digits),
+            self.frac.len() + o.frac.len(),
+        )
     }
 
     /// The digits of the value without the point, at `scale` fractional digits (no sign).
@@ -409,13 +416,29 @@ impl Num {
         let int = &self.int;
         if int.len() <= shift {
             let up = int.len() == shift && int.as_bytes()[0] >= b'5';
-            return Num::finite(self.neg, if up { format!("1{}", "0".repeat(shift)) } else { "0".into() }, String::new());
+            return Num::finite(
+                self.neg,
+                if up {
+                    format!("1{}", "0".repeat(shift))
+                } else {
+                    "0".into()
+                },
+                String::new(),
+            );
         }
         let cut = int.len() - shift;
         let up = int.as_bytes()[cut] >= b'5';
         let head = Num::parse(&int[..cut])?;
-        let head = if up { head.add(&Num::parse("1")?, false)? } else { head };
-        Num::finite(self.neg, format!("{}{}", head.int, "0".repeat(shift)), String::new())
+        let head = if up {
+            head.add(&Num::parse("1")?, false)?
+        } else {
+            head
+        };
+        Num::finite(
+            self.neg,
+            format!("{}{}", head.int, "0".repeat(shift)),
+            String::new(),
+        )
     }
 }
 
@@ -429,8 +452,16 @@ fn add_mag(a: &str, b: &str) -> String {
     let mut out = Vec::with_capacity(n + 1);
     let mut carry = 0;
     for i in 0..n {
-        let x = if i < a.len() { a[a.len() - 1 - i] - b'0' } else { 0 };
-        let y = if i < b.len() { b[b.len() - 1 - i] - b'0' } else { 0 };
+        let x = if i < a.len() {
+            a[a.len() - 1 - i] - b'0'
+        } else {
+            0
+        };
+        let y = if i < b.len() {
+            b[b.len() - 1 - i] - b'0'
+        } else {
+            0
+        };
         let v = x + y + carry;
         out.push(b'0' + v % 10);
         carry = v / 10;
@@ -449,7 +480,11 @@ fn sub_mag(a: &str, b: &str) -> String {
     let mut borrow = 0i16;
     for i in 0..a.len() {
         let x = i16::from(a[a.len() - 1 - i] - b'0');
-        let y = if i < b.len() { i16::from(b[b.len() - 1 - i] - b'0') } else { 0 };
+        let y = if i < b.len() {
+            i16::from(b[b.len() - 1 - i] - b'0')
+        } else {
+            0
+        };
         let mut v = x - y - borrow;
         if v < 0 {
             v += 10;
@@ -480,7 +515,8 @@ pub fn uuid_canonical(text: &str) -> Option<String> {
         if c == '-' {
             // A hyphen only after a group of four digits (never two in a row), and not at the
             // start or the end.
-            if after_hyphen || count == 0 || count % 4 != 0 || count == 32 || chars.peek().is_none() {
+            if after_hyphen || count == 0 || count % 4 != 0 || count == 32 || chars.peek().is_none()
+            {
                 return None;
             }
             after_hyphen = true;
@@ -589,10 +625,22 @@ mod tests {
     #[test]
     fn uuid_forms() {
         for (i, o) in [
-            ("A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11", Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11")),
-            ("a0eebc999c0b4ef8bb6d6bb9bd380a11", Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11")),
-            ("{a0eebc99-9c0b4ef8-bb6d6bb9-bd380a11}", Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11")),
-            ("a0ee-bc99-9c0b-4ef8-bb6d-6bb9-bd38-0a11", Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11")),
+            (
+                "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11",
+                Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+            ),
+            (
+                "a0eebc999c0b4ef8bb6d6bb9bd380a11",
+                Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+            ),
+            (
+                "{a0eebc99-9c0b4ef8-bb6d6bb9-bd380a11}",
+                Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+            ),
+            (
+                "a0ee-bc99-9c0b-4ef8-bb6d-6bb9-bd38-0a11",
+                Some("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+            ),
             ("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1", None),
             ("-a0eebc999c0b4ef8bb6d6bb9bd380a11", None),
             ("a0eebc999c0b4ef8bb6d6bb9bd380a11-", None),

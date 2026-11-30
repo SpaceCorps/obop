@@ -6,8 +6,8 @@ use crate::sysfields::{ChangeRow, Stage};
 use crate::tracked::Tracking;
 use crate::typed::{Side, TypedSpec};
 use crate::{Fields, Op, Result, WriteCtx};
-use std::sync::Arc;
 use serde_json::Value as J;
+use std::sync::Arc;
 
 /// Why an atomic batch was not applied. Nothing was changed in either case.
 #[derive(Debug, Clone, PartialEq, Eq)]
