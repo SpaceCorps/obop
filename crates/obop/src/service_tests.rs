@@ -7,7 +7,7 @@ use crate::mfa_tests::{post, send, token};
 use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
-use obop_commands::{ADMIN_GROUP, Authenticator, Principal, ServiceError, ServiceUse, Surface};
+use obop_commands::{ADMIN_GROUP, Principal, ServiceError, ServiceUse, Surface};
 use serde_json::{Value as J, json};
 use tower::ServiceExt;
 

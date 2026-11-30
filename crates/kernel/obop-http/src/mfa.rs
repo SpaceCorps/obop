@@ -195,9 +195,14 @@ pub(crate) fn human<'a>(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .ok_or_else(|| StatusCode::UNAUTHORIZED.into_response())?;
-    let p = auth
-        .resolve(token)
-        .ok_or_else(|| StatusCode::UNAUTHORIZED.into_response())?;
+    let Some(p) = auth.resolve(token) else {
+        // A service key is a real key at a door that is not for it (D102): 403, not 401.
+        return Err(if auth.is_service_key(token) {
+            super::AuthRejection::ServiceNotHere.into_response()
+        } else {
+            StatusCode::UNAUTHORIZED.into_response()
+        });
+    };
     // Agents and authenticators without two-factor see no such route.
     let api = auth
         .mfa()

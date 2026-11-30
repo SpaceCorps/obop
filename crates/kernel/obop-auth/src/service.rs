@@ -171,9 +171,10 @@ fn parse_hash(text: &str) -> Result<(String, bool), String> {
     if is_hash(&lower) {
         return Ok((lower, false));
     }
-    Err(format!(
+    Err(
         "not a hash: give the line `obop service-key hash` prints, or 64 hexadecimal digits"
-    ))
+            .to_string(),
+    )
 }
 
 fn text_of<'a>(f: &'a Fields, k: &str) -> &'a str {
@@ -728,20 +729,21 @@ impl ServiceApi for Auth {
         let mut p = Fields::new();
         p.insert("disabled".into(), J::Bool(disabled));
         self.backend.update(TABLE, &name, &p)?;
-        self.svc_event(
-            &name,
-            if disabled {
-                "service_account_disabled"
-            } else {
-                "service_account_enabled"
-            },
-            &admin.id,
-            if disabled {
-                "its keys stop working until it is enabled"
-            } else {
-                "its keys that have not ended work again"
-            },
-        );
+        if disabled {
+            self.svc_event(
+                &name,
+                "service_account_disabled",
+                &admin.id,
+                "its keys stop working until it is enabled",
+            );
+        } else {
+            self.svc_event(
+                &name,
+                "service_account_enabled",
+                &admin.id,
+                "its keys that have not ended work again",
+            );
+        }
         self.account_row(&name, &self.svc_open(&name)?)
     }
 
