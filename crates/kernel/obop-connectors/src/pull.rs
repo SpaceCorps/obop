@@ -36,7 +36,9 @@
 //! that carried a token (a delta link or a resume link) means the token is no longer good. Under
 //! [`Resync::Automatic`] the pull tells the sink ([`PageSink::reset`]), clears the state and reads
 //! everything again, up to `max` times in one call; under [`Resync::Report`] it clears the state
-//! and ends in [`PullEnd::ResyncRequired`], and the module decides. Either way the next read is a
+//! and ends in [`PullEnd::ResyncRequired`], and the module decides (the end is the module's
+//! word, so [`PageSink::reset`] is not called). When `max` is used up the state is cleared with
+//! the sink told as well, because the module hears nothing else of it. Either way the next read is a
 //! full one, and [`PullEnd::Done`] says so (`full`), so that a module can drop what the full read
 //! did not return.
 //!
@@ -721,9 +723,10 @@ impl Session {
                     }
                     Resync::Automatic { .. } => {
                         // Cleared, so that the next call reads everything; the job tries later.
-                        state = PullState::default();
-                        if let Err(e) = cursors.save(&spec.key, &state) {
-                            return cursor_end(e);
+                        // The sink is told now, as for any clear: what it holds was built from
+                        // a token that is gone.
+                        if let Some(end) = Self::clear_state(spec, cursors, sink, &mut state) {
+                            return end;
                         }
                         return PullEnd::Retry {
                             after: None,
@@ -736,6 +739,7 @@ impl Session {
                         };
                     }
                     Resync::Report => {
+                        // The module is told by the end itself, and it decides what to drop.
                         state = PullState::default();
                         return match cursors.save(&spec.key, &state) {
                             Ok(()) => PullEnd::ResyncRequired,
@@ -908,7 +912,8 @@ impl Session {
 
     /// End the session by what a pull returned: a pull that is done is a run that succeeded, one
     /// that is under way is partial, one that will be tried again is `retrying`, one that will not
-    /// pass is `failed`. The count is the items this call took.
+    /// pass is `failed`. The count is the items this call took, for every end: pages taken before a
+    /// failure count against the volume cap of the connection like any others.
     pub fn finish_pull(self, result: &PullResult) {
         let items = usize::try_from(result.progress.items).unwrap_or(usize::MAX);
         match &result.end {
@@ -926,7 +931,7 @@ impl Session {
             PullEnd::Fenced => self.finish_partial(items, "the job lost its lease"),
             PullEnd::Retry { error, .. }
             | PullEnd::Blocked { error }
-            | PullEnd::Failed { error } => self.fail(error),
+            | PullEnd::Failed { error } => self.fail_after(error, items),
         }
     }
 }

@@ -943,7 +943,7 @@ fn an_error_body_that_says_the_sync_state_is_gone_is_taken_like_a_410() {
 fn a_token_that_expires_in_the_middle_of_a_full_read_is_tried_again_only_max_times() {
     // The 410 comes on request 3 (page 3 of the first read) and again on request 6 (page 3 of
     // the second read).
-    for (max, want_done, want_resets) in [(1u32, false, 1u32), (2, true, 2)] {
+    for (max, want_done, want_resets) in [(0u32, false, 1u32), (1, false, 2), (2, true, 2)] {
         let dir = Dir::new(8, 2);
         let gone = || answer("410 Gone", "", r#"{"error":{"code":"syncStateNotFound"}}"#);
         dir.at(3, gone());
@@ -1325,7 +1325,13 @@ fn the_end_of_a_pull_is_the_end_of_the_run() {
         .map(|x| str_of(x, "status").to_string())
         .collect();
     assert_eq!(status, vec!["retrying", "succeeded", "failed"]);
-    assert_eq!(r.runs()[0]["records"], 0);
+    // The first run took page 1 (two items) before the 429: those items count, for the volume cap.
+    assert_eq!(r.runs()[0]["records"], 2);
+    assert_eq!(
+        r.runs()[2]["records"],
+        0,
+        "a failure on the first page took nothing"
+    );
 }
 
 #[test]

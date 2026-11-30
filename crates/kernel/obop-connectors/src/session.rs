@@ -1116,7 +1116,14 @@ impl Session {
     /// every other flow. A gate that closed during the session (a withdrawn consent, a
     /// revocation) is not a failure of the connection and is recorded as `retrying` too, with
     /// the reason: the work waits for the gate, and it does not count towards the five.
-    pub fn fail(mut self, err: &SessionError) {
+    pub fn fail(self, err: &SessionError) {
+        self.fail_after(err, 0);
+    }
+
+    /// As [`Session::fail`], for a session that took `records` in before it failed (a pull that
+    /// read pages and then met a 429): the run says how many, because the volume cap of the
+    /// connection sums what runs took in, whatever way they ended.
+    pub fn fail_after(mut self, err: &SessionError, records: usize) {
         self.ended = true;
         let secrets = self.secrets();
         let status = if err.is_blocked() || err.class() == RetryClass::Retriable {
@@ -1124,8 +1131,14 @@ impl Session {
         } else {
             "failed"
         };
-        self.rt
-            .finish_run(&self.run, status, 0, 0, 0, &clean(&err.reason(), &secrets));
+        self.rt.finish_run(
+            &self.run,
+            status,
+            records,
+            0,
+            0,
+            &clean(&err.reason(), &secrets),
+        );
     }
 }
 
