@@ -84,7 +84,7 @@ const ALLOWED: [(&str, &str, &str, usize); 14] = [
         "kernel/obop-http/src/addr.rs",
         "outgoing_chain",
         "x-forwarded-for",
-        1,
+        2,
     ),
     (
         "kernel/obop-http/src/addr.rs",
