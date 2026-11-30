@@ -395,6 +395,7 @@ fn cli_import_and_call_round_trip_decimals_and_instants() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     let rows = || {
         obop_storage::open(&db)
