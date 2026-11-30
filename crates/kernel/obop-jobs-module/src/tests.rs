@@ -148,9 +148,15 @@ fn create_list_get_search_in_the_instance_zone() {
     assert_eq!(got["queue"], "health");
     let list = r.ok("schedule.list", json!({}));
     assert_eq!(list.as_array().unwrap().len(), 1);
-    let found = r.ok("schedule.search", json!({"filter": [{"field": "queue", "op": "eq", "value": "health"}]}));
+    let found = r.ok(
+        "schedule.search",
+        json!({"filter": [{"field": "queue", "op": "eq", "value": "health"}]}),
+    );
     assert_eq!(found["total"], 1);
-    let none = r.ok("schedule.search", json!({"filter": [{"field": "queue", "op": "eq", "value": "other"}]}));
+    let none = r.ok(
+        "schedule.search",
+        json!({"filter": [{"field": "queue", "op": "eq", "value": "other"}]}),
+    );
     assert_eq!(none["total"], 0);
     // An explicit zone wins.
     let utc = r.ok(
