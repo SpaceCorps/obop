@@ -160,17 +160,98 @@ fn run(
 /// The settings of a pushed-down statement, in its own transaction only.
 const LOCAL_SETTINGS: &str = "SET LOCAL plan_cache_mode = force_custom_plan";
 
+/// The rows a statement answers, or the reason the call is not answered here.
+fn rows_run(
+    tx: &mut Transaction<'_>,
+    st: &Statement,
+    strict: bool,
+) -> std::result::Result<Option<Vec<(String, Fields)>>, PErr> {
+    match run(tx, st) {
+        Ok(r) => Ok(Some(rows_of(r)?)),
+        Err(Failure::DataException(code)) if strict => Err(strict_error(&code)),
+        Err(Failure::DataException(_)) => Ok(None),
+        Err(Failure::Error(e)) => Err(e),
+    }
+}
+
+/// The planner's estimate of the rows a statement of [`pg_sql::Emitted::estimate`] would
+/// return (`Plan Rows` of the top node).
+fn estimate_of(
+    tx: &mut Transaction<'_>,
+    st: &Statement,
+    strict: bool,
+) -> std::result::Result<Option<u64>, PErr> {
+    match run(tx, st) {
+        Ok(r) => {
+            let plan: J = r.first().map(|row| row.get::<_, J>(0)).unwrap_or(J::Null);
+            let n = plan
+                .pointer("/0/Plan/Plan Rows")
+                .and_then(J::as_f64)
+                .unwrap_or(0.0);
+            Ok(Some(if n.is_finite() && n > 0.0 {
+                n as u64
+            } else {
+                0
+            }))
+        }
+        Err(Failure::DataException(code)) if strict => Err(strict_error(&code)),
+        Err(Failure::DataException(_)) => Ok(None),
+        Err(Failure::Error(e)) => Err(e),
+    }
+}
+
+/// The total a spec asks for, from the statements of its emission: `None` when the database
+/// raised a data exception (the call is not answered here). `derived` is a count the page
+/// itself gave.
+fn total_of(
+    tx: &mut Transaction<'_>,
+    spec: &QuerySpec,
+    emitted: &pg_sql::Emitted,
+    derived: Option<u64>,
+) -> std::result::Result<Option<(Option<u64>, bool)>, PErr> {
+    let strict = spec.strict;
+    let count =
+        |tx: &mut Transaction<'_>, st: &Statement| -> std::result::Result<Option<u64>, PErr> {
+            match run(tx, st) {
+                Ok(r) => Ok(Some(
+                    r.first()
+                        .map(|row| row.get::<_, i64>(0))
+                        .unwrap_or(0)
+                        .max(0) as u64,
+                )),
+                Err(Failure::DataException(code)) if strict => Err(strict_error(&code)),
+                Err(Failure::DataException(_)) => Ok(None),
+                Err(Failure::Error(e)) => Err(e),
+            }
+        };
+    Ok(match (&spec.total, &emitted.count, &emitted.estimate) {
+        (Total::Skip, ..) => Some((None, false)),
+        (Total::Estimate, _, Some(est)) => estimate_of(tx, est, strict)?.map(|n| (Some(n), true)),
+        (Total::Capped(n), Some(c), Some(est)) => match count(tx, c)? {
+            None => None,
+            Some(got) if got <= *n => Some((Some(got), false)),
+            // More than the bound matched: the count stopped at `bound + 1`, the planner says
+            // how many there are, and the answer is never below what was counted.
+            Some(got) => estimate_of(tx, est, strict)?.map(|e| (Some(e.max(got)), true)),
+        },
+        (_, Some(_), _) if derived.is_some() => Some((derived, false)),
+        (_, Some(c), _) => count(tx, c)?.map(|n| (Some(n), false)),
+        (_, None, _) => Some((None, false)),
+    })
+}
+
 /// `Backend::query` on PostgreSQL.
 pub(crate) fn query(pg: &Pg, spec: &QuerySpec) -> Result<Option<Page>> {
-    let emitted = pg_sql::emit(spec, &crate::pg_typed::PgLayouts::new(pg.typed.all()))?;
+    let layouts = crate::pg_typed::PgLayouts::new(pg.typed.all());
+    if let Some(bound) = &spec.after {
+        return query_after(pg, spec, bound, &layouts);
+    }
+    let emitted = pg_sql::emit(spec, &layouts)?;
     let strict = spec.strict;
     pg.main.read_tx(Class::List, |tx| {
         tx.batch_execute(LOCAL_SETTINGS)?;
-        let mut rows = match run(tx, &emitted.rows) {
-            Ok(r) => rows_of(r)?,
-            Err(Failure::DataException(code)) if strict => return Err(strict_error(&code)),
-            Err(Failure::DataException(_)) => return Ok(None),
-            Err(Failure::Error(e)) => return Err(e),
+        let Some(mut rows) = rows_run(tx, &emitted.rows, strict)? else {
+            return Ok(None);
         };
         let mut overflow = false;
         if let Some(cap) = spec.cap
@@ -184,27 +265,69 @@ pub(crate) fn query(pg: &Pg, spec: &QuerySpec) -> Result<Option<Page>> {
         let short = emitted.fetch.is_none_or(|f| n < f);
         let derived =
             matches!(spec.total, Total::Exact) && !overflow && short && (n > 0 || spec.offset == 0);
-        let total = match &emitted.count {
-            None => None,
-            Some(_) if derived => Some(spec.offset + n),
-            Some(count) => match run(tx, count) {
-                Ok(r) => Some(
-                    r.first()
-                        .map(|row| row.get::<_, i64>(0))
-                        .unwrap_or(0)
-                        .max(0) as u64,
-                ),
-                Err(Failure::DataException(code)) if strict => return Err(strict_error(&code)),
-                Err(Failure::DataException(_)) => return Ok(None),
-                Err(Failure::Error(e)) => return Err(e),
-            },
+        let Some((total, estimate)) =
+            total_of(tx, spec, &emitted, derived.then_some(spec.offset + n))?
+        else {
+            return Ok(None);
         };
         Ok(Some(Page {
             last: rows.last().map(|(id, _)| id.clone()),
             rows,
             total,
+            total_is_estimate: estimate,
             overflow,
-            ..Page::default()
+        }))
+    })
+}
+
+/// A spec with a keyset bound (D78 Decision 6): one statement per arm, each with the full
+/// `ORDER BY` and a `LIMIT` of what remains, until the page holds what the spec asks for; all in
+/// one snapshot, with the total the spec asks for.
+fn query_after(
+    pg: &Pg,
+    spec: &QuerySpec,
+    bound: &crate::keyset::Bound,
+    layouts: &dyn crate::pg_sql::Layouts,
+) -> Result<Option<Page>> {
+    let want = spec.limit.ok_or("a keyset page needs a limit")?;
+    if spec.offset != 0 {
+        return Err("a keyset page has no offset".into());
+    }
+    let mut plain = spec.clone();
+    plain.after = None;
+    let counted = pg_sql::emit(&plain, layouts)?;
+    let mut statements = Vec::new();
+    for arm in crate::keyset::arms(&spec.order, bound)? {
+        let mut sub = plain.clone();
+        sub.filter = Pred::and(vec![spec.filter.clone(), arm.pred(&spec.order, bound)?]);
+        sub.total = Total::Skip;
+        sub.cap = None;
+        statements.push(pg_sql::emit(&sub, layouts)?);
+    }
+    let strict = spec.strict;
+    pg.main.read_tx(Class::List, |tx| {
+        tx.batch_execute(LOCAL_SETTINGS)?;
+        let mut rows: Vec<(String, Fields)> = Vec::new();
+        for e in &statements {
+            let remaining = want.saturating_sub(rows.len() as u64);
+            if remaining == 0 {
+                break;
+            }
+            let st = e.rows_limited(remaining).map_err(PErr::Msg)?;
+            let Some(more) = rows_run(tx, &st, strict)? else {
+                return Ok(None);
+            };
+            rows.extend(more);
+        }
+        let Some((total, estimate)) = total_of(tx, spec, &counted, None)? else {
+            return Ok(None);
+        };
+        Ok(Some(Page {
+            last: rows.last().map(|(id, _)| id.clone()),
+            rows,
+            total,
+            total_is_estimate: estimate,
+            overflow: false,
         }))
     })
 }

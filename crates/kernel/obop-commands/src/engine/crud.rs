@@ -13,8 +13,9 @@ use crate::Value;
 use crate::collate::DbRules;
 use crate::guards;
 use crate::kinds::{self, Path};
+use crate::paging::Found;
 use crate::pushdown::{self, Mode};
-use crate::query::Query;
+use crate::query::{Query, TotalMode};
 use crate::store::{declared_fields, id_of};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
@@ -307,24 +308,36 @@ pub(crate) fn get(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> 
     Ok(to_row(&id, &f))
 }
 
-/// `list` and `search`: the rows of the page and the number of matches before paging, over the
-/// records the caller may see.
+/// `list`: the rows of the page and the number of matches before paging, over the records the
+/// caller may see. (`search` has its own answer, [`search`].)
 pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<Value>, usize)> {
     let actor = Actor::from_input(input);
     // The dispatcher's guard has already refused fields the caller cannot read; the handler
     // only needs the structure.
-    let q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
+    let mut q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
     q.no_aggregate()?;
+    if eng.pushdown.paging() {
+        // `list` answers a bare array: nobody asks for the count.
+        q.total = TotalMode::None;
+    }
+    crate::paging::prepare(eng, def, &mut q, input, &actor, false)?;
+    Ok(find(eng, def, &q, &actor)?.values())
+}
+
+/// The rows of a call and its total, by the strategy the switch of the pushdown says.
+pub(crate) fn find(eng: &Engine, def: &Arc<ModelDef>, q: &Query, actor: &Actor) -> R<Found> {
     match eng.pushdown.mode() {
-        Mode::Off => oracle_query(eng, def, &q, &actor, None),
-        Mode::On => match pushdown::pushed_list(eng, def, &q, &actor)? {
+        Mode::Off => oracle_query(eng, def, q, actor, None),
+        Mode::On => match pushdown::pushed_list(eng, def, q, actor)? {
             Some(r) => Ok(r),
             // In memory, but with the database's text rules where the store has them.
-            None => oracle_query(eng, def, &q, &actor, pushdown::oracle_rules(eng).as_ref()),
+            None => oracle_query(eng, def, q, actor, pushdown::oracle_rules(eng).as_ref()),
         },
         Mode::Shadow => {
-            let r = oracle_query(eng, def, &q, &actor, None)?;
-            pushdown::shadow(eng, def, &r, || pushdown::pushed_list(eng, def, &q, &actor));
+            let r = oracle_query(eng, def, q, actor, None)?;
+            pushdown::shadow(eng, def, &r.values(), || {
+                Ok(pushdown::pushed_list(eng, def, q, actor)?.map(|f| f.values()))
+            });
             Ok(r)
         }
     }
@@ -339,7 +352,7 @@ pub(crate) fn oracle_query(
     q: &Query,
     actor: &Actor,
     db: Option<&DbRules<'_>>,
-) -> R<(Vec<Value>, usize)> {
+) -> R<Found> {
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
     let mut rows = reads.all(def.name)?;
@@ -357,21 +370,23 @@ pub(crate) fn oracle_query(
         }
         (page, total)
     };
-    Ok((page.iter().map(|(id, f)| to_row(id, f)).collect(), total))
+    Ok(Found {
+        rows: page,
+        total: Some(total as u64),
+        estimate: false,
+    })
 }
 
-/// `search`: a page of visible records and the total, or, with `aggregate`, the groups over the
-/// records the caller may see.
+/// `search`: a page of visible records and the total, with `next` when the call pages by cursor
+/// (D78), or, with `aggregate`, the groups over the records the caller may see.
 pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
-    let q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
-    if q.aggregate_fields().is_empty() && !q.has_aggregate() {
-        let (rows, total) = query(eng, def, input)?;
-        return Ok(Value::map([
-            ("rows", Value::List(rows)),
-            ("total", Value::Int(total as i64)),
-        ]));
-    }
+    let mut q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
     let actor = Actor::from_input(input);
+    if q.aggregate_fields().is_empty() && !q.has_aggregate() {
+        let prepared = crate::paging::prepare(eng, def, &mut q, input, &actor, true)?;
+        let found = find(eng, def, &q, &actor)?;
+        return crate::paging::answer(eng, def, &q, input, &actor, &prepared, found);
+    }
     let (groups, total) = match eng.pushdown.mode() {
         Mode::Off => oracle_aggregate(eng, def, &q, &actor, None)?,
         Mode::On => match pushdown::aggregate(eng, def, &q, &actor)? {

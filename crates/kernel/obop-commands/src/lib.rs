@@ -572,6 +572,7 @@ impl Dispatcher {
     /// same database (B1): the lock becomes the backend's cross-process lock and plans become
     /// sealed, expiring records. Call once, before serving.
     pub fn set_shared(&self, backend: Arc<dyn obop_storage::Backend>, ring: obop_keys::KeyRing) {
+        self.pushdown.set_ring(ring.clone());
         let _ = self.shared.set(Shared::new(backend, ring));
     }
 
@@ -2590,6 +2591,7 @@ pub mod inline_pdf;
 pub mod json;
 mod kinds;
 mod observe;
+mod paging;
 pub mod pay;
 pub mod public;
 pub mod pushdown;
@@ -2670,6 +2672,8 @@ mod masked_guess_tests;
 mod observe_tests;
 #[cfg(test)]
 mod one_way_tests;
+#[cfg(test)]
+mod paging_tests;
 #[cfg(test)]
 mod pattern_fixture_tests;
 #[cfg(test)]

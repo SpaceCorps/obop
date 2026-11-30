@@ -57,6 +57,24 @@ pub(crate) struct Emitted {
     pub count: Option<Statement>,
     /// The number of rows the rows statement asks for at most (`limit`, or `cap + 1`).
     pub fetch: Option<u64>,
+    /// The planner's estimate of the number of matching rows (`EXPLAIN (FORMAT JSON)`), for the
+    /// totals `Capped` and `Estimate` (D78 Decision 7).
+    pub estimate: Option<Statement>,
+}
+
+impl Emitted {
+    /// The rows statement asking for at most `n` rows: the limit is the parameter before the
+    /// offset, the last two of the statement.
+    pub(crate) fn rows_limited(&self, n: u64) -> Result<Statement> {
+        let mut st = self.rows.clone();
+        let at = st
+            .params
+            .len()
+            .checked_sub(2)
+            .ok_or("a rows statement has a limit")?;
+        st.params[at] = Param::OptInt(Some(as_i64(n)?));
+        Ok(st)
+    }
 }
 
 struct Params(Vec<Param>);
@@ -187,6 +205,8 @@ pub enum Mutant {
     CollationIgnored,
     /// The database's text rules: `contains` as `LIKE`, which keeps case.
     ILikeKeepsCase,
+    /// The tie arm of a keyset page is inclusive: the last row of a page comes again.
+    KeysetInclusive,
 }
 
 impl Mutant {
@@ -194,7 +214,7 @@ impl Mutant {
     /// own rules).
     pub const DATABASE_RULES: [Mutant; 2] = [Mutant::CollationIgnored, Mutant::ILikeKeepsCase];
 
-    pub const ALL: [Mutant; 12] = [
+    pub const ALL: [Mutant; 13] = [
         Mutant::NullsFlipped,
         Mutant::NeDropsEmpty,
         Mutant::GtIsGte,
@@ -207,6 +227,7 @@ impl Mutant {
         Mutant::ParentAnyRecord,
         Mutant::CollationIgnored,
         Mutant::ILikeKeepsCase,
+        Mutant::KeysetInclusive,
     ];
 }
 
@@ -231,7 +252,7 @@ pub mod mutants {
 }
 
 /// Is the mutant `m` switched on (never, outside the tests)?
-fn mutant(m: Mutant) -> bool {
+pub(crate) fn mutant(m: Mutant) -> bool {
     #[cfg(any(test, feature = "test-support"))]
     {
         mutants::is(m)
@@ -540,10 +561,19 @@ impl Emitter<'_> {
         })
     }
 
-    fn order(&self, order: &[OrderKey], model: &Ident, p: &mut Params) -> Result<String> {
+    fn order(
+        &self,
+        order: &[OrderKey],
+        model: &Ident,
+        id_order: bool,
+        p: &mut Params,
+    ) -> Result<String> {
         let alias = alias_at(0);
         let layout = self.layouts.of(model);
         if order.is_empty() {
+            if id_order {
+                return Ok(format!("ORDER BY {} ASC", layout.id(&alias)?));
+            }
             return Ok(format!("ORDER BY {}", layout.insertion(&alias)?));
         }
         let mut keys = Vec::new();
@@ -600,13 +630,15 @@ fn as_i64(n: u64) -> Result<i64> {
 pub(crate) fn emit(spec: &QuerySpec, layouts: &dyn Layouts) -> Result<Emitted> {
     let layout = layouts.of(&spec.model);
     if spec.after.is_some() {
-        return Err("keyset paging (D78) is not built: a spec with `after` is not answered".into());
+        return Err(
+            "a spec with `after` is answered as its arms (keyset::arms), one statement each".into(),
+        );
     }
     let mut p = Params(Vec::new());
     let from_where = filter(layouts, spec, &mut p)?;
     let filter_params = p.0.len();
     let em = Emitter { layouts };
-    let order = em.order(&spec.order, &spec.model, &mut p)?;
+    let order = em.order(&spec.order, &spec.model, spec.id_order, &mut p)?;
     let fetch = match (spec.limit, spec.cap) {
         (Some(l), Some(c)) => Some(l.min(c.saturating_add(1))),
         (Some(l), None) => Some(l),
@@ -647,11 +679,21 @@ pub(crate) fn emit(spec: &QuerySpec, layouts: &dyn Layouts) -> Result<Emitted> {
                 params,
             })
         }
-        Total::Estimate => {
-            return Err("the estimated total (D78) is not built".into());
-        }
+        Total::Estimate => None,
     };
-    Ok(Emitted { rows, count, fetch })
+    let estimate = match spec.total {
+        Total::Capped(_) | Total::Estimate => Some(Statement {
+            sql: format!("EXPLAIN (FORMAT JSON) SELECT 1 {from_where}"),
+            params: p.0[..filter_params].to_vec(),
+        }),
+        _ => None,
+    };
+    Ok(Emitted {
+        rows,
+        count,
+        fetch,
+        estimate,
+    })
 }
 
 /// The statement of a streaming read of every record that meets the filter of `spec`, in
@@ -1036,14 +1078,26 @@ mod tests {
         assert!(c.sql.ends_with("::int8) c"), "{}", c.sql);
         assert_eq!(c.params.last(), Some(&Param::Int(50_001)));
         assert!(!c.sql.contains("50001"));
+        assert!(emit(&s, &DocLayout).unwrap().estimate.is_some());
         s.total = Total::Estimate;
-        assert!(emit(&s, &DocLayout).is_err());
+        let e = emit(&s, &DocLayout).unwrap();
+        assert!(e.count.is_none());
+        assert!(
+            e.estimate
+                .unwrap()
+                .sql
+                .starts_with("EXPLAIN (FORMAT JSON) SELECT 1 FROM")
+        );
         s.total = Total::Exact;
+        assert!(emit(&s, &DocLayout).unwrap().estimate.is_none());
         s.after = Some(keyset::Bound {
             keys: vec![],
             id: "x".into(),
         });
-        assert!(emit(&s, &DocLayout).is_err(), "keyset paging is D78's");
+        assert!(
+            emit(&s, &DocLayout).is_err(),
+            "the arms are made before emitting"
+        );
     }
 
     #[test]

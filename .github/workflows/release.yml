@@ -1,0 +1,107 @@
+# Builds the `obop` binary for every supported platform and publishes a GitHub Release.
+# Run it by pushing a tag `vX.Y.Z` (it must equal the version in Cargo.toml), or by hand
+# (workflow_dispatch) with a tag to build and attach. Actions are pinned by commit SHA
+# (docs/ENGINEERING.md 2.3); the release itself is made with the `gh` CLI, so no third-party
+# release action is trusted.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and attach to (for example v0.2.2). Created from the selected ref if missing."
+        required: true
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: The tag matches the workspace version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          if [ "$TAG" != "v$version" ]; then
+            echo "tag $TAG does not match Cargo.toml version $version"; exit 1
+          fi
+      - name: Create the release if it does not exist (draft until every binary is attached)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --draft --title "obop $TAG" --generate-notes \
+              --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+
+  build:
+    needs: create-release
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest, archive: tar.gz }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, archive: tar.gz }
+          - { target: x86_64-apple-darwin, os: macos-15-intel, archive: tar.gz }
+          - { target: aarch64-apple-darwin, os: macos-latest, archive: tar.gz }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm, archive: zip }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: clang for the `ring` crate on Windows on ARM
+        if: matrix.target == 'aarch64-pc-windows-msvc'
+        run: command -v clang >/dev/null || choco install llvm -y --no-progress
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: release-${{ matrix.target }}
+      - name: Build
+        env:
+          OBOP_BUILD_COMMIT: ${{ github.sha }}
+        run: cargo build --release --locked -p obop --target ${{ matrix.target }}
+      - name: Package and checksum
+        run: |
+          name="obop-${TAG}-${{ matrix.target }}"
+          exe=obop; [ "${{ matrix.archive }}" = zip ] && exe=obop.exe
+          mkdir "$name"
+          cp "target/${{ matrix.target }}/release/$exe" LICENSE NOTICE README.md "$name/"
+          if [ "${{ matrix.archive }}" = zip ]; then
+            7z a "$name.zip" "$name" >/dev/null
+            file="$name.zip"
+          else
+            tar -czf "$name.tar.gz" "$name"
+            file="$name.tar.gz"
+          fi
+          if command -v sha256sum >/dev/null; then sha256sum "$file" > "$file.sha256"; else shasum -a 256 "$file" > "$file.sha256"; fi
+          echo "ASSET=$file" >> "$GITHUB_ENV"
+      - name: Smoke test the packaged binary (every runner is native to its target)
+        run: |
+          exe=obop; [ "${{ matrix.archive }}" = zip ] && exe=obop.exe
+          "obop-${TAG}-${{ matrix.target }}/$exe" --version
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release (all binaries are attached)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
