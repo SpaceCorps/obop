@@ -1,0 +1,756 @@
+//! The conversion of a model between the document layout and the typed layout (D104 Decision 9,
+//! package Q6b) against a real PostgreSQL server: the plan lists what stops it without a value, the
+//! swap is one transaction that a failure or a kill leaves as it was, the export after the swap and
+//! after the way back is byte for byte the export before, the sequence and the insertion order are
+//! kept, the writes of the model wait for the swap and the other models' do not, and a process that
+//! was not the one that converted finds the new place before it writes. Each test has a database
+//! of its own and returns early, saying so, when `OBOP_TEST_POSTGRES_URL` is not set.
+
+use crate::testing::TestDb;
+use crate::typed::{EnumDef, Gen, IdDefault, IdType, PgType, TypedField, TypedSpec};
+use crate::{Backend, Fields, LayoutDirection, Op, OpenOptions, SwapOptions};
+use serde_json::{Value as J, json};
+use std::sync::Arc;
+
+fn fields(v: J) -> Fields {
+    match v {
+        J::Object(m) => m,
+        _ => panic!("an object"),
+    }
+}
+
+fn store() -> Option<(TestDb, Arc<dyn Backend>)> {
+    let db = TestDb::new()?;
+    let b = crate::open(db.url()).expect("a PostgreSQL store");
+    Some((db, b))
+}
+
+fn another(db: &TestDb) -> Arc<dyn Backend> {
+    crate::open(db.url()).expect("a second process")
+}
+
+fn client(db: &TestDb) -> postgres::Client {
+    postgres::Client::connect(db.url(), postgres::NoTls).expect("a connection")
+}
+
+macro_rules! need_db {
+    () => {
+        match store() {
+            Some(s) => s,
+            None => {
+                eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+                return;
+            }
+        }
+    };
+}
+
+fn field(name: &str, ty: PgType) -> TypedField {
+    TypedField::new(name, ty)
+}
+
+/// A model with the column types that matter to a copy: text, integer, `numeric(12,2)`, an
+/// unconstrained numeric, a date, an instant, a boolean, `jsonb`, a text array, an enum, a uuid and
+/// a generated column, behind a `bigint` key that draws from a sequence.
+fn spec(model: &str) -> TypedSpec {
+    let mut code = field("code", PgType::Text);
+    code.not_null = true;
+    let mut doubled = field(
+        "doubled",
+        PgType::NumericPs {
+            precision: 14,
+            scale: 2,
+        },
+    );
+    doubled.generated = Gen::parse("amount * 2");
+    TypedSpec::new(
+        model,
+        IdType::BigInt,
+        IdDefault::Sequence,
+        vec![
+            code,
+            field("qty", PgType::Integer),
+            field(
+                "amount",
+                PgType::NumericPs {
+                    precision: 12,
+                    scale: 2,
+                },
+            ),
+            field("anyn", PgType::Numeric),
+            field("day", PgType::Date),
+            field("at", PgType::Timestamptz),
+            field("flag", PgType::Boolean),
+            field("meta", PgType::Jsonb),
+            field("tags", PgType::TextArray),
+            field("state", PgType::Enum("swap_status".into())),
+            field("ref_id", PgType::Uuid),
+            doubled,
+        ],
+        vec![EnumDef {
+            name: "swap_status".into(),
+            labels: vec!["open".into(), "paid".into(), "closed".into()],
+        }],
+    )
+    .expect("a valid spec")
+}
+
+const REF: &str = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+
+/// The document of the record `i`, as the typed layout writes it.
+fn doc(i: usize) -> J {
+    json!({
+        "code": format!("c{i}"),
+        "qty": i,
+        "amount": "12.50",
+        "anyn": "1.50",
+        "day": "2026-01-15",
+        "at": "2026-03-29T01:30:00.123456Z",
+        "flag": i % 2 == 0,
+        "meta": {"a": [1, 2], "b": {"c": null}},
+        "tags": ["x", "y z"],
+        "state": "open",
+        "ref_id": REF,
+        "doubled": "25.00",
+    })
+}
+
+/// `n` document records of `model` (the model is not declared yet), and one of another model.
+fn seed(b: &dyn Backend, model: &str, n: usize) {
+    for i in 1..=n {
+        b.insert(model, &i.to_string(), &fields(doc(i))).unwrap();
+    }
+    b.insert("swap_other", "o1", &fields(json!({"note": "stays"})))
+        .unwrap();
+}
+
+fn export_all(b: &dyn Backend) -> Vec<(String, String, Fields)> {
+    let mut v = Vec::new();
+    b.export(7, &mut |rows| {
+        v.extend(rows.iter().cloned());
+        Ok(())
+    })
+    .unwrap();
+    v
+}
+
+fn table_exists(db: &TestDb, name: &str) -> bool {
+    client(db)
+        .query_one("SELECT to_regclass($1::text) IS NOT NULL", &[&name])
+        .unwrap()
+        .get(0)
+}
+
+fn doc_rows(db: &TestDb, model: &str) -> i64 {
+    client(db)
+        .query_one(
+            "SELECT count(*) FROM obop_record WHERE model = $1",
+            &[&model],
+        )
+        .unwrap()
+        .get(0)
+}
+
+fn catalogue_rows(db: &TestDb) -> i64 {
+    let mut c = client(db);
+    let there: bool = c
+        .query_one("SELECT to_regclass('obop_layout') IS NOT NULL", &[])
+        .unwrap()
+        .get(0);
+    if !there {
+        return 0;
+    }
+    c.query_one("SELECT count(*) FROM obop_layout", &[])
+        .unwrap()
+        .get(0)
+}
+
+fn enum_exists(db: &TestDb, name: &str) -> bool {
+    client(db)
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = $1::text AND typtype = 'e')",
+            &[&name],
+        )
+        .unwrap()
+        .get(0)
+}
+
+/// Every id and seq of the model's document rows, in seq order.
+fn seqs(db: &TestDb, model: &str) -> Vec<(String, i64)> {
+    client(db)
+        .query(
+            "SELECT id, seq FROM obop_record WHERE model = $1 ORDER BY seq",
+            &[&model],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect()
+}
+
+fn pause_of(done: &crate::SwapDone) -> String {
+    format!("held {} ms of {} ms", done.held_ms, done.total_ms)
+}
+
+#[test]
+fn layout_plan_lists_values_keys_forms_and_nulls_without_values() {
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 3);
+    // A value its kind cannot hold, a key the model does not declare, a decimal that arrives as a
+    // number (another form), an id the key cannot be, and a JSON null.
+    let mut bad = doc(4);
+    bad["amount"] = json!("SECRET-NOT-A-NUMBER");
+    b.insert("swap_a", "4", &fields(bad)).unwrap();
+    let mut extra = doc(5);
+    extra["zzz"] = json!("SECRET-EXTRA");
+    b.insert("swap_a", "5", &fields(extra)).unwrap();
+    let mut form = doc(6);
+    form["amount"] = json!(12.5);
+    b.insert("swap_a", "6", &fields(form)).unwrap();
+    b.insert("swap_a", "x7", &fields(doc(7))).unwrap();
+    let mut nul = doc(8);
+    nul["flag"] = J::Null;
+    nul["qty"] = J::Null;
+    b.insert("swap_a", "8", &fields(nul)).unwrap();
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert_eq!(plan.records, 8);
+    assert!(!plan.clean());
+    let has = |list: &[crate::LayoutFinding], id: &str, field: &str| {
+        list.iter().any(|f| f.id == id && f.field == field)
+    };
+    assert!(has(&plan.refused, "4", "amount"), "{:?}", plan.refused);
+    assert!(has(&plan.refused, "5", "zzz"), "{:?}", plan.refused);
+    assert!(has(&plan.refused, "x7", "id"), "{:?}", plan.refused);
+    assert!(
+        has(&plan.other_form, "6", "amount"),
+        "{:?}",
+        plan.other_form
+    );
+    assert_eq!(plan.null_keys, 2);
+    // Not a value anywhere in what the plan says.
+    let text = format!("{plan:?}");
+    assert!(
+        !text.contains("SECRET-NOT-A-NUMBER") && !text.contains("SECRET-EXTRA"),
+        "{text}"
+    );
+    // A real run refuses, and changes nothing.
+    let e = b
+        .layout_apply("swap_a", &SwapOptions::default())
+        .unwrap_err();
+    assert!(
+        e.contains("refused") && e.contains("nothing was changed"),
+        "{e}"
+    );
+    assert!(!e.contains("SECRET"), "{e}");
+    assert_eq!(doc_rows(&db, "swap_a"), 8);
+    assert!(!table_exists(&db, "swap_a"));
+    assert_eq!(catalogue_rows(&db), 0);
+    assert!(!enum_exists(&db, "swap_status"));
+    // The way back of a model that is not in its table is not a plan.
+    assert!(b.layout_plan("swap_a", LayoutDirection::Revert).is_err());
+}
+
+#[test]
+fn layout_round_trip_export_is_identical() {
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 25);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let before = export_all(&*b);
+    let docs_before = b.list("swap_a").unwrap();
+    assert_eq!(docs_before.len(), 25);
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    assert_eq!(plan.records, 25);
+    let done = b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    eprintln!("swap of 25 records: {}", pause_of(&done));
+    assert_eq!(done.records, 25);
+    assert!(table_exists(&db, "swap_a"));
+    assert_eq!(doc_rows(&db, "swap_a"), 0);
+    assert_eq!(doc_rows(&db, "swap_other"), 1);
+    assert_eq!(catalogue_rows(&db), 1);
+    // The same records, in the same order, as documents.
+    assert_eq!(b.list("swap_a").unwrap(), docs_before);
+    // The export after the swap is the export before, byte for byte.
+    let after = export_all(&*b);
+    assert_eq!(after, before);
+    assert_eq!(
+        serde_json::to_string(&after).unwrap(),
+        serde_json::to_string(&before).unwrap()
+    );
+    // The table is what it is declared to be, and takes the next key past the largest one.
+    assert_eq!(b.next_key("swap_a").unwrap().as_deref(), Some("26"));
+    b.apply_checked(&[Op::Insert {
+        model: "swap_a".into(),
+        id: "26".into(),
+        fields: fields(json!({"code": "new", "amount": "1.005", "state": "paid"})),
+    }])
+    .unwrap();
+    let rec = b.get("swap_a", "26").unwrap().unwrap();
+    assert_eq!(
+        rec["amount"], "1.01",
+        "the column rounds half away from zero"
+    );
+    assert_eq!(
+        rec["doubled"], "2.02",
+        "the database computes the generated column"
+    );
+    assert_eq!(doc_rows(&db, "swap_a"), 0, "a write goes to the table");
+    b.apply_checked(&[Op::Delete {
+        model: "swap_a".into(),
+        id: "26".into(),
+    }])
+    .unwrap();
+    // And back: documents again, the export again the same.
+    let back = b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    eprintln!("way back of 25 records: {}", pause_of(&back));
+    assert_eq!(back.records, 25);
+    assert!(!table_exists(&db, "swap_a"));
+    assert_eq!(catalogue_rows(&db), 0);
+    assert_eq!(doc_rows(&db, "swap_a"), 25);
+    assert_eq!(export_all(&*b), before);
+    assert_eq!(b.list("swap_a").unwrap(), docs_before);
+}
+
+#[test]
+fn layout_apply_keeps_seq_and_insertion_order() {
+    let (db, b) = need_db!();
+    // Ids that do not sort as they were inserted, with another model's rows between them.
+    for (i, id) in ["10", "2", "33", "4"].iter().enumerate() {
+        b.insert("swap_a", id, &fields(doc(i + 1))).unwrap();
+        b.insert("swap_other", &format!("o{i}"), &fields(json!({"n": i})))
+            .unwrap();
+    }
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let seqs_before = seqs(&db, "swap_a");
+    let ids_before: Vec<String> = b.list("swap_a").unwrap().into_iter().map(|r| r.0).collect();
+    assert_eq!(ids_before, ["10", "2", "33", "4"]);
+    b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    let after: Vec<(String, i64)> = client(&db)
+        .query(
+            "SELECT id::text, obop_seq FROM swap_a ORDER BY obop_seq",
+            &[],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    assert_eq!(after, seqs_before, "every record keeps its seq as obop_seq");
+    let ids_after: Vec<String> = b.list("swap_a").unwrap().into_iter().map(|r| r.0).collect();
+    assert_eq!(ids_after, ids_before);
+    // A record made after the swap sorts after every converted one.
+    b.apply_checked(&[Op::Insert {
+        model: "swap_a".into(),
+        id: "50".into(),
+        fields: fields(json!({"code": "late"})),
+    }])
+    .unwrap();
+    let last: Vec<String> = b.list("swap_a").unwrap().into_iter().map(|r| r.0).collect();
+    assert_eq!(last.last().map(String::as_str), Some("50"));
+    // The way back keeps the seq as well.
+    b.apply_checked(&[Op::Delete {
+        model: "swap_a".into(),
+        id: "50".into(),
+    }])
+    .unwrap();
+    b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(seqs(&db, "swap_a"), seqs_before);
+}
+
+#[test]
+fn layout_apply_makes_enum_types_and_drops_them_on_revert() {
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 3);
+    seed(&*b, "swap_b", 2);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    b.layout_set(&spec("swap_b"), "test").unwrap();
+    assert!(!enum_exists(&db, "swap_status"));
+    b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    assert!(enum_exists(&db, "swap_status"));
+    // A second model uses the type that is there.
+    b.layout_apply("swap_b", &SwapOptions::default()).unwrap();
+    b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert!(
+        enum_exists(&db, "swap_status"),
+        "another table still uses the type"
+    );
+    b.layout_revert("swap_b", &SwapOptions::default()).unwrap();
+    assert!(!enum_exists(&db, "swap_status"), "nothing uses it any more");
+    assert_eq!(catalogue_rows(&db), 0);
+}
+
+#[test]
+fn layout_apply_is_one_transaction_and_a_failure_leaves_documents() {
+    let (db, b) = need_db!();
+    // 2,500 records: the third batch of the copy is the one that fails.
+    let n = 2500;
+    for i in 1..=n {
+        let mut d = doc(i);
+        if i == 2300 {
+            d["qty"] = json!("SECRET-QTY");
+        }
+        b.insert("swap_a", &i.to_string(), &fields(d)).unwrap();
+    }
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let before = export_all(&*b);
+    let e = b
+        .layout_apply("swap_a", &SwapOptions::default())
+        .unwrap_err();
+    assert!(e.contains("refused") && !e.contains("SECRET"), "{e}");
+    assert_eq!(doc_rows(&db, "swap_a"), n as i64);
+    assert!(!table_exists(&db, "swap_a"));
+    assert!(
+        !table_exists(&db, "swap_a_id_seq"),
+        "the sequence is not left behind"
+    );
+    assert!(!enum_exists(&db, "swap_status"));
+    assert_eq!(catalogue_rows(&db), 0);
+    assert_eq!(export_all(&*b), before);
+}
+
+#[test]
+fn a_failure_at_the_end_undoes_all_of_the_swap() {
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 300);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    // The ledger row of the swap exists already: the last statement fails, after the table was
+    // made, the records copied and the document rows removed.
+    client(&db)
+        .execute(
+            "INSERT INTO obop_record (model, id, data) VALUES ('obop_migration', 'layout/x', '{}')",
+            &[],
+        )
+        .unwrap();
+    let before = export_all(&*b);
+    let e = b
+        .layout_apply(
+            "swap_a",
+            &SwapOptions {
+                ledger: Some(("obop_migration".into(), "layout/x".into(), Fields::new())),
+                ..SwapOptions::default()
+            },
+        )
+        .unwrap_err();
+    assert!(!e.is_empty());
+    assert!(!table_exists(&db, "swap_a"));
+    assert!(!enum_exists(&db, "swap_status"));
+    assert_eq!(doc_rows(&db, "swap_a"), 300);
+    assert_eq!(catalogue_rows(&db), 0);
+    assert_eq!(export_all(&*b), before);
+    // The same swap with a free ledger id works, and writes its row in the same transaction.
+    let done = b
+        .layout_apply(
+            "swap_a",
+            &SwapOptions {
+                ledger: Some((
+                    "obop_migration".into(),
+                    "layout/y".into(),
+                    fields(json!({"note": "swap"})),
+                )),
+                ..SwapOptions::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(done.records, 300);
+    assert_eq!(doc_rows(&db, "obop_migration"), 2);
+}
+
+#[test]
+fn a_kill_during_the_swap_leaves_documents() {
+    let (db, b) = need_db!();
+    let n = 40_000;
+    {
+        let mut c = client(&db);
+        c.execute(
+            "INSERT INTO obop_record (model, id, data) \
+             SELECT 'swap_a', i::text, $1::jsonb FROM generate_series(1, $2::int) i",
+            &[&doc(1), &(n as i32)],
+        )
+        .unwrap();
+    }
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let before = export_all(&*b);
+    let url = db.url().to_string();
+    // Kill the session of the swap once it has made its table and is copying.
+    let killer = std::thread::spawn(move || {
+        let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
+        for _ in 0..4000 {
+            let rows = c
+                .query(
+                    "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid() \
+                     AND xact_start IS NOT NULL AND query LIKE 'INSERT INTO \"swap_a\"%'",
+                    &[],
+                )
+                .unwrap();
+            if let Some(r) = rows.first() {
+                let pid: i32 = r.get(0);
+                let _ = c.query("SELECT pg_terminate_backend($1)", &[&pid]);
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        false
+    });
+    let result = b.layout_apply("swap_a", &SwapOptions::default());
+    let killed = killer.join().unwrap();
+    if !killed || result.is_ok() {
+        // The copy finished before the killer saw it: nothing to prove here; the swap itself is
+        // proven by the other tests. Say so rather than pass silently.
+        eprintln!("the kill did not land in time (killed: {killed}); the swap completed");
+        return;
+    }
+    // The other session sees the documents exactly as they were, and no table.
+    let again = another(&db);
+    assert!(!table_exists(&db, "swap_a"));
+    assert_eq!(doc_rows(&db, "swap_a"), n as i64);
+    assert_eq!(catalogue_rows(&db), 0);
+    assert!(!enum_exists(&db, "swap_status"));
+    assert_eq!(export_all(&*again).len(), before.len());
+    assert_eq!(export_all(&*again), before);
+}
+
+#[test]
+fn a_model_with_document_rows_is_pending_and_a_new_one_under_ddl_never_is_too() {
+    let (db, b) = need_db!();
+    b.insert("swap_old", "1", &fields(doc(1))).unwrap();
+    b.layout_set(&spec("swap_old"), "test").unwrap();
+    // An empty model gets its table where the process may make one.
+    b.layout_set(&spec("swap_new"), "test").unwrap();
+    assert!(table_exists(&db, "swap_new"));
+    assert!(!table_exists(&db, "swap_old"));
+    // The records are where they were, and the model is listed as pending.
+    assert!(b.get("swap_old", "1").unwrap().is_some());
+    let rows = b.layout_status().unwrap();
+    let state = |m: &str| rows.iter().find(|r| r.model == m).map(|r| r.typed);
+    assert_eq!(state("swap_old"), Some(false));
+    assert_eq!(state("swap_new"), Some(true));
+    // A process that may not run DDL finds the table that is there, and holds the empty model it
+    // would have made as pending (the owner runs the conversion).
+    let never = crate::open_options(
+        db.url(),
+        &OpenOptions {
+            pool: None,
+            ddl: crate::Ddl::Never,
+        },
+    )
+    .unwrap();
+    never.layout_set(&spec("swap_new"), "test").unwrap();
+    never.layout_set(&spec("swap_empty"), "test").unwrap();
+    assert!(
+        !table_exists(&db, "swap_empty"),
+        "this process makes no table"
+    );
+    let rows = never.layout_status().unwrap();
+    let state = |m: &str| rows.iter().find(|r| r.model == m).map(|r| r.typed);
+    assert_eq!(state("swap_new"), Some(true));
+    assert_eq!(state("swap_empty"), Some(false));
+    // An empty model converts with nothing to copy, and then is in its table for every process.
+    let done = never
+        .layout_apply("swap_empty", &SwapOptions::default())
+        .unwrap();
+    assert_eq!(done.records, 0);
+    assert!(table_exists(&db, "swap_empty"));
+    // A declaration that changed since is a drift, as before.
+    let mut other = spec("swap_new");
+    other.fields.pop();
+    let e = never.layout_set(&other, "test").unwrap_err();
+    assert!(e.contains("layout_drift"), "{e}");
+}
+
+#[test]
+fn a_stale_process_reads_and_writes_the_new_place() {
+    let (db, a) = need_db!();
+    seed(&*a, "swap_a", 5);
+    a.layout_set(&spec("swap_a"), "test").unwrap();
+    // The second process loaded the same declaration, when the model was documents.
+    let b = another(&db);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    assert_eq!(b.list("swap_a").unwrap().len(), 5);
+    a.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    // Its next write goes to the table, not to the document rows of the old place.
+    b.apply_checked(&[Op::Insert {
+        model: "swap_a".into(),
+        id: "6".into(),
+        fields: fields(json!({"code": "from the stale process"})),
+    }])
+    .unwrap();
+    assert_eq!(doc_rows(&db, "swap_a"), 0, "no document row was written");
+    assert_eq!(a.list("swap_a").unwrap().len(), 6);
+    let rows = b.layout_status().unwrap();
+    assert!(rows.iter().any(|r| r.model == "swap_a" && r.typed));
+    // And back: the stale one writes the documents again, and reads what is there within a second.
+    a.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    b.apply_checked(&[Op::Put {
+        model: "swap_a".into(),
+        id: "6".into(),
+        fields: fields(json!({"code": "again"})),
+    }])
+    .unwrap();
+    assert_eq!(doc_rows(&db, "swap_a"), 6);
+    assert!(!table_exists(&db, "swap_a"));
+    // A read of a stale process: it sees the new place within a second.
+    a.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    assert_eq!(b.list("swap_a").unwrap().len(), 6);
+    assert_eq!(
+        b.get("swap_a", "6").unwrap().unwrap()["code"],
+        "again",
+        "the value written in between was converted"
+    );
+}
+
+#[test]
+fn writes_wait_for_the_swap_and_other_models_do_not() {
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 3);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    // Stand in for the swap: hold the model's lock exclusively in another session.
+    let mut c = client(&db);
+    c.batch_execute("BEGIN").unwrap();
+    c.execute(
+        "SELECT pg_advisory_xact_lock($1, $2)",
+        &[&0x6c79_i32, &crate::pg_swap::model_key("swap_a")],
+    )
+    .unwrap();
+    let w = b.clone();
+    let blocked = std::thread::spawn(move || {
+        let t = std::time::Instant::now();
+        w.apply_checked(&[Op::Put {
+            model: "swap_a".into(),
+            id: "1".into(),
+            fields: fields(doc(1)),
+        }])
+        .unwrap();
+        t.elapsed()
+    });
+    // A write of another model goes through at once.
+    let t = std::time::Instant::now();
+    b.apply_checked(&[Op::Put {
+        model: "swap_other".into(),
+        id: "o1".into(),
+        fields: fields(json!({"note": "free"})),
+    }])
+    .unwrap();
+    assert!(t.elapsed() < std::time::Duration::from_secs(2));
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert!(
+        !blocked.is_finished(),
+        "the write of the model waits for the swap"
+    );
+    c.batch_execute("COMMIT").unwrap();
+    let waited = blocked.join().unwrap();
+    assert!(
+        waited >= std::time::Duration::from_millis(500),
+        "{waited:?}"
+    );
+}
+
+#[test]
+fn generated_values_that_differ_are_listed_and_refused() {
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 2);
+    let mut wrong = doc(3);
+    wrong["doubled"] = json!("99.00");
+    b.insert("swap_a", "3", &fields(wrong)).unwrap();
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert_eq!(plan.generated_differs.len(), 1, "{plan:?}");
+    assert_eq!(plan.generated_differs[0].id, "3");
+    assert_eq!(plan.generated_differs[0].field, "doubled");
+    // The plan made nothing: the copy it ran was rolled back.
+    assert!(!table_exists(&db, "swap_a"));
+    assert!(!enum_exists(&db, "swap_status"));
+    let e = b
+        .layout_apply("swap_a", &SwapOptions::default())
+        .unwrap_err();
+    assert!(e.contains("doubled") && e.contains("computes"), "{e}");
+    assert_eq!(doc_rows(&db, "swap_a"), 3);
+    // Without the wrong claim it converts, and the database's value is the one the document holds.
+    b.apply_checked(&[Op::Put {
+        model: "swap_a".into(),
+        id: "3".into(),
+        fields: fields(doc(3)),
+    }])
+    .unwrap();
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(b.get("swap_a", "3").unwrap().unwrap()["doubled"], "25.00");
+}
+
+#[test]
+fn a_changed_declaration_or_a_taken_name_is_in_the_plan_not_in_the_swap() {
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 2);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    client(&db)
+        .batch_execute("CREATE TABLE swap_a (x int)")
+        .unwrap();
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(
+        plan.environment
+            .iter()
+            .any(|m| m.contains("a relation of that name already exists")),
+        "{plan:?}"
+    );
+    assert!(!plan.clean());
+    // The swap itself refuses too (the table is there), and nothing changes.
+    let e = b
+        .layout_apply("swap_a", &SwapOptions::default())
+        .unwrap_err();
+    assert!(e.contains("exists"), "{e}");
+    assert_eq!(doc_rows(&db, "swap_a"), 2);
+}
+
+/// The write pause per 100,000 records (D104 Decision 9, Q91): `cargo test -p obop-storage
+/// bench_layout_swap -- --ignored --nocapture` with `OBOP_TEST_POSTGRES_URL` set. Sizes come from
+/// `OBOP_BENCH_SWAP_RECORDS` (default 100000); the numbers are printed, not asserted.
+#[test]
+#[ignore = "a bench: run it by name"]
+fn bench_layout_swap() {
+    let (db, b) = need_db!();
+    let n: i64 = std::env::var("OBOP_BENCH_SWAP_RECORDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(100_000);
+    {
+        let mut c = client(&db);
+        c.execute(
+            "INSERT INTO obop_record (model, id, data) \
+             SELECT 'swap_a', i::text, jsonb_set($1::jsonb, '{code}', to_jsonb('c' || i)) \
+             FROM generate_series(1, $2::bigint) i",
+            &[&doc(1), &n],
+        )
+        .unwrap();
+        c.batch_execute("ANALYZE obop_record").unwrap();
+    }
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let t = std::time::Instant::now();
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    let plan_ms = t.elapsed().as_millis();
+    assert!(plan.clean(), "{:?}", plan.refused.first());
+    let before = {
+        let t = std::time::Instant::now();
+        let v = export_all(&*b);
+        eprintln!("export of {n} records: {} ms", t.elapsed().as_millis());
+        v
+    };
+    let done = b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    let after = export_all(&*b);
+    assert_eq!(
+        after, before,
+        "the export after the swap is the export before"
+    );
+    let back = b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(export_all(&*b), before, "and after the way back");
+    let per = |ms: u64| ms as f64 * 100_000.0 / n as f64;
+    eprintln!(
+        "BENCH layout swap: {n} records, plan {plan_ms} ms (read only); apply: writes paused {} ms ({:.0} ms per 100,000), {} ms in all; revert: paused {} ms ({:.0} ms per 100,000), {} ms in all",
+        done.held_ms,
+        per(done.held_ms),
+        done.total_ms,
+        back.held_ms,
+        per(back.held_ms),
+        back.total_ms
+    );
+}

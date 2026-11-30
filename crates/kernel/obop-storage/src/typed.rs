@@ -500,6 +500,16 @@ impl TypedSpec {
         self.canon_field(self.field(name)?, v).ok()
     }
 
+    /// As [`TypedSpec::canon_value`], with the reason when the column cannot hold the value. The
+    /// reason never contains the value. A field that is not a column is `Err("is not a field of
+    /// this typed model")`.
+    pub fn canon_reason(&self, name: &str, v: &J) -> std::result::Result<J, &'static str> {
+        let f = self
+            .field(name)
+            .ok_or("is not a field of this typed model")?;
+        self.canon_field(f, v)
+    }
+
     fn canon_field(&self, f: &TypedField, v: &J) -> std::result::Result<J, &'static str> {
         f.ty.canon(v, self.labels(&f.ty))
     }
@@ -739,17 +749,104 @@ impl TypedSpec {
 #[derive(Default)]
 pub struct Registry {
     map: std::sync::RwLock<std::collections::BTreeMap<String, std::sync::Arc<TypedSpec>>>,
+    /// Models that declare the typed layout and are stored as documents until the conversion of
+    /// D104 Decision 9 runs, with the package that owns each (D104 package Q6b).
+    pending: std::sync::RwLock<std::collections::BTreeMap<String, Pending>>,
+    /// The package that owns each model that declares the typed layout.
+    modules: std::sync::RwLock<std::collections::BTreeMap<String, String>>,
     /// The last integer id each model drew, so two draws never give the same id, as a sequence
     /// does not: a draw of a unit that is then rolled back is not given again.
     drawn: std::sync::Mutex<std::collections::BTreeMap<String, i64>>,
 }
 
+/// A model that declares the typed layout and still holds documents.
+#[derive(Clone, Debug)]
+pub struct Pending {
+    pub spec: std::sync::Arc<TypedSpec>,
+    pub module: String,
+}
+
 impl Registry {
+    /// `spec` is stored in its own table from now on.
     pub fn set(&self, spec: TypedSpec) {
+        self.pending
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&spec.model);
         self.map
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .insert(spec.model.clone(), std::sync::Arc::new(spec));
+    }
+
+    /// `spec` is declared, and the model is stored as documents until the conversion runs.
+    pub fn set_pending(&self, spec: std::sync::Arc<TypedSpec>, module: &str) {
+        self.map
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&spec.model);
+        self.pending
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                spec.model.clone(),
+                Pending {
+                    spec,
+                    module: module.to_string(),
+                },
+            );
+    }
+
+    /// Remember the package that owns `model`.
+    pub fn note_module(&self, model: &str, module: &str) {
+        self.modules
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(model.to_string(), module.to_string());
+    }
+
+    /// The package that owns `model`, as `note_module` recorded it.
+    pub fn module_of(&self, model: &str) -> Option<String> {
+        self.modules
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(model)
+            .cloned()
+    }
+
+    /// The model is stored as documents although it declares the typed layout.
+    pub fn pending(&self, model: &str) -> Option<Pending> {
+        self.pending
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(model)
+            .cloned()
+    }
+
+    pub fn pending_all(&self) -> Vec<Pending> {
+        self.pending
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    /// Every model that declares the typed layout, in its table or not, with the spec it declares.
+    pub fn declared(&self) -> Vec<std::sync::Arc<TypedSpec>> {
+        let mut v = self.all();
+        v.extend(self.pending_all().into_iter().map(|p| p.spec));
+        v
+    }
+
+    /// Whether any model declares the typed layout.
+    pub fn any_declared(&self) -> bool {
+        !self.is_empty()
+            || !self
+                .pending
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
     }
 
     pub fn get(&self, model: &str) -> Option<std::sync::Arc<TypedSpec>> {
