@@ -48,7 +48,6 @@ write_group = "{PUBLISH}"
 struct Rig {
     app: App,
     r: axum::Router,
-    auth: Arc<Auth>,
 }
 
 fn rig() -> Rig {
@@ -76,7 +75,7 @@ fn rig() -> Rig {
         obop_http::HttpState::new(app.dispatcher.clone(), auth.clone()),
         None,
     );
-    Rig { app, r, auth }
+    Rig { app, r }
 }
 
 fn url(c: &str) -> String {
