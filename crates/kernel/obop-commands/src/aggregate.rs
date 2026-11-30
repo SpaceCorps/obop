@@ -515,7 +515,11 @@ impl Aggregate {
                 return Ok(true);
             }
             total += 1;
-            let key: GKey = self.group_by.iter().map(|g| group_key(g, f)).collect();
+            let key: GKey = self
+                .group_by
+                .iter()
+                .map(|g| group_key(g, f, false))
+                .collect();
             if !groups.contains_key(&key) && groups.len() >= MAX_GROUPS {
                 return Err(format!(
                     "aggregate would produce more than {MAX_GROUPS} groups; narrow the filter or group by a coarser field"
@@ -640,14 +644,22 @@ fn measured_units(m: &Measure, v: Option<&J>) -> Result<Option<i128>, String> {
     })
 }
 
-fn group_key(g: &GroupBy, f: &Fields) -> Option<Key> {
+/// The key of a record. `pg`: the PostgreSQL mode, whose date of an instant in a zone is not held
+/// inside years 1 to 9999 (`Zone::bucket_pg`).
+fn group_key(g: &GroupBy, f: &Fields, pg: bool) -> Option<Key> {
     let v = f.get(&g.field)?;
     match (&g.kind, v) {
         (FieldKind::Date, J::String(s)) => bucket_of(s, g.bucket?).map(Key::Str),
         (FieldKind::Datetime, J::String(s)) => {
             // A stored instant in any form but the canonical one is empty, as in a filter.
             let at = stored_instant(s)?;
-            Some(Key::Str(g.zone.as_ref()?.bucket(at, g.bucket?)))
+            let zone = g.zone.as_ref()?;
+            let label = if pg {
+                zone.bucket_pg(at, g.bucket?)
+            } else {
+                zone.bucket(at, g.bucket?)
+            };
+            Some(Key::Str(label))
         }
         (FieldKind::Decimal { .. }, J::String(s)) => Decimal::parse(s).ok().map(Key::Dec),
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => n.as_i64().map(Key::Int),

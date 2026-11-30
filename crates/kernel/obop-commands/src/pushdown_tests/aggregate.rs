@@ -21,7 +21,7 @@ const ZONES: [&str; 8] = [
 ];
 
 fn bucket_of(r: &mut Rng) -> &'static str {
-    *r.pick(&["day", "week", "iso_week", "month", "quarter", "year"])
+    r.pick(&["day", "week", "iso_week", "month", "quarter", "year"])
 }
 
 /// A generated aggregate over `item`: the keys and measures of D105 on every kind that takes them,
@@ -341,6 +341,7 @@ fn small_rig() -> Option<Small> {
             U,
             vec![
                 f("name"),
+                f("owner"),
                 f("n").kind(FieldKind::Number),
                 f("amt").kind(FieldKind::Money),
                 f("dec").kind(FieldKind::Decimal {
@@ -352,7 +353,10 @@ fn small_rig() -> Option<Small> {
                 f("day").kind(FieldKind::Date),
                 f("st").select(&OPTS),
             ],
-            Access::default(),
+            Access {
+                own: Some("owner"),
+                ..Access::default()
+            },
         )],
         ..Module::default()
     };
@@ -627,26 +631,50 @@ fn sum_of_empty_values_is_null_under_database_rules() {
         serde_json::json!({"name": "a"}),
         serde_json::json!({"name": "a", "n": "not a number"}),
     ]);
-    let all = vec![
-        measure("sum", "n"),
-        measure("min", "n"),
-        measure("max", "dec"),
-        measure("count", "n"),
-        avg("n", None, None),
-        measure("min", "name"),
-        measure("max", "day"),
-        measure("min", "at"),
-        measure("max", "st"),
-        measure("sum", "dec"),
+    // At most 8 measures a call: the ones that are `null` over no value, in two calls.
+    let nulls = [
+        vec![
+            measure("sum", "n"),
+            measure("min", "n"),
+            measure("max", "dec"),
+            avg("n", None, None),
+        ],
+        vec![
+            measure("max", "day"),
+            measure("min", "at"),
+            measure("max", "st"),
+            measure("sum", "dec"),
+        ],
     ];
-    let g = s.groups(agg(vec![t("name")], all));
-    assert_eq!(g.len(), 1);
-    assert_eq!(count_of(&g[0]), 2);
-    for name in [
-        "sum:n", "min:n", "max:dec", "avg:n", "max:day", "min:at", "max:st", "sum:dec",
-    ] {
-        assert_eq!(measure_of(&g[0], name), Value::Null, "{name}");
+    for measures in nulls {
+        let names: Vec<String> = measures
+            .iter()
+            .map(|m| match m {
+                Value::Map(m) => format!(
+                    "{}:{}",
+                    m.get("op").map_or("", |v| match v {
+                        Value::Text(t) => t,
+                        _ => "",
+                    }),
+                    m.get("field").map_or("", |v| match v {
+                        Value::Text(t) => t,
+                        _ => "",
+                    })
+                ),
+                _ => String::new(),
+            })
+            .collect();
+        let g = s.groups(agg(vec![t("name")], measures));
+        assert_eq!(g.len(), 1);
+        assert_eq!(count_of(&g[0]), 2);
+        for name in names {
+            assert_eq!(measure_of(&g[0], &name), Value::Null, "{name}");
+        }
     }
+    let g = s.groups(agg(
+        vec![t("name")],
+        vec![measure("count", "n"), measure("min", "name")],
+    ));
     assert_eq!(measure_of(&g[0], "count:n"), Value::Int(0));
     assert_eq!(measure_of(&g[0], "min:name"), t("a"));
     // Under obop's own rules, a sum of nothing is 0 and the new forms are refused with the error
@@ -726,7 +754,7 @@ fn quarter_and_iso_week_labels() {
     // already 2026 in both.
     assert_eq!(
         keys("quarter", "at", Some("Europe/Stockholm")),
-        ["2026-Q1", "2026-Q2", "2026-Q4", "2027-Q1"]
+        ["2026-Q1", "2026-Q2", "2027-Q1"]
     );
     assert_eq!(keys("year", "at", Some("Asia/Tokyo")), ["2026", "2027"]);
     assert_eq!(keys("year", "at", Some("UTC")), ["2025", "2026", "2027"]);

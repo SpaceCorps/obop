@@ -213,7 +213,11 @@ impl Aggregate {
                 return Ok(true);
             }
             total += 1;
-            let key: GKey = self.group_by.iter().map(|g| group_key(g, f)).collect();
+            let key: GKey = self
+                .group_by
+                .iter()
+                .map(|g| group_key(g, f, true))
+                .collect();
             if !groups.contains_key(&key) && groups.len() >= MAX_GROUPS {
                 return Err(format!(
                     "aggregate would produce more than {MAX_GROUPS} groups; narrow the filter or group by a coarser field"
