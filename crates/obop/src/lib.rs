@@ -4078,6 +4078,7 @@ mod bundled_packages {
         ("purchase_order", "received"),
         ("subscriptions_subscription", "cancelled"),
         ("timesheets_entry", "approved"),
+        ("venue_bookings_booking", "played"),
     ];
 
     fn call(
@@ -4279,7 +4280,7 @@ mod bundled_packages {
             id
         }
 
-        fn create(&self, model: &str, input: Value) -> String {
+        fn create(&self, model: &str, mut input: Value) -> String {
             // A signing link is made by `sign_link.create`, which mints the secret and takes only
             // the request: the sample (every field filled in) is written to the store instead.
             if model == "sign_link" {
@@ -4300,6 +4301,12 @@ mod bundled_packages {
             }
             // The evidence fields of a signature request belong to the signer door; only an
             // administrator writes them by hand.
+            // venue_bookings: end_minute must be greater than start_minute (end > start).
+            if model == "venue_bookings_booking" {
+                if let Value::Map(m) = &mut input {
+                    m.insert("end_minute".to_string(), Value::Int(2));
+                }
+            }
             let p = if self.pkg_models.contains(model) && model != "sign_request" {
                 &self.pkg_user
             } else {
@@ -4323,6 +4330,10 @@ mod bundled_packages {
             if model == "sign_request" {
                 fields.remove("document_id");
                 fields.remove("document_file");
+            }
+            // venue_bookings: end_minute must be greater than start_minute (end > start).
+            if model == "venue_bookings_booking" {
+                fields.insert("end_minute".to_string(), Value::Int(2));
             }
             let id = self.app.store.insert(model, fields).unwrap();
             // An entry is posted only with an amount (accounting 0.3.1): one balanced line.
@@ -5175,7 +5186,7 @@ mod bundled_packages {
                 }
             }
         }
-        assert_eq!(files.len(), 6 * 35);
+        assert_eq!(files.len(), 6 * 36);
         let refs: Vec<&str> = files.iter().map(String::as_str).collect();
         assert!(modules_check_files(&refs, true).is_ok());
     }

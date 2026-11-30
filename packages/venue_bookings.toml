@@ -86,8 +86,8 @@ write_group = "venue_bookings.booker"
 
   [[model.rule]]
   key = "ends_after_start"
-  expr = "end_minute >= start_minute"
-  message = "The booking ends before it starts: set an end time on or after the start"
+  expr = "end_minute > start_minute"
+  message = "The booking ends before it starts: set an end time after the start"
 
   [model.no_overlap]
   rule = "no_double_booking"
@@ -184,7 +184,7 @@ write_group = "venue_bookings.booker"
   field = "state"
   from = "requested"
   to = "confirmed"
-  assert = [{ expr = "end_minute >= start_minute", message = "The booking ends before it starts: set an end time on or after the start", key = "ends_after_start" }]
+  assert = [{ expr = "end_minute > start_minute", message = "The booking ends before it starts: set an end time after the start", key = "ends_after_start" }]
     [model.action.ui]
     primary = true
     done = "Confirmed"
@@ -202,7 +202,7 @@ write_group = "venue_bookings.booker"
 
   [[model.action]]
   name = "cancel_requested"
-  description = "Cancel a requested booking"
+  description = "Cancel a booking that is still requested (not yet confirmed)"
   field = "state"
   from = "requested"
   to = "cancelled"
@@ -213,7 +213,7 @@ write_group = "venue_bookings.booker"
 
   [[model.action]]
   name = "cancel_confirmed"
-  description = "Cancel a confirmed booking"
+  description = "Cancel a booking that was already confirmed"
   field = "state"
   from = "confirmed"
   to = "cancelled"
