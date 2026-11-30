@@ -506,6 +506,40 @@ async fn a_native_module_shows_in_api_meta() {
     );
 }
 
+/// D98 Decision 5: the installer's record of a customer module names the customer as its author
+/// and its own licence, never SpaceCorps and Apache-2.0, and it cannot be uninstalled (it is
+/// compiled in). The record keeps `source` `builtin`, which says "linked into this binary" and
+/// is what the back office and the installer key on; an explicit `origin` key is not in the
+/// record (D98 Built today).
+#[test]
+fn the_installers_record_of_a_customer_module_names_its_author_and_licence() {
+    let app = make(&Build::stock().module(Probe::new())).unwrap();
+    let rows = match call(&app, "module.list", Value::Map(Default::default())).unwrap() {
+        Value::List(l) => l,
+        other => panic!("module.list returned {other:?}"),
+    };
+    let text = |m: &std::collections::BTreeMap<String, Value>, k: &str| match m.get(k) {
+        Some(Value::Text(t)) => t.clone(),
+        other => panic!("{k}: {other:?}"),
+    };
+    let row_of = |id: &str| match rows
+        .iter()
+        .find(|r| matches!(r, Value::Map(m) if m["id"] == Value::text(id)))
+    {
+        Some(Value::Map(m)) => m.clone(),
+        _ => panic!("no row for {id}"),
+    };
+    let probe = row_of("probe");
+    assert_eq!(text(&probe, "author"), "Example Customer AB");
+    assert_eq!(text(&probe, "license"), "LicenseRef-Example-Customer");
+    assert_eq!(text(&probe, "source"), "builtin");
+    assert_eq!(probe["uninstallable"], Value::Bool(false));
+    // A first-party module of the same build says what it always said.
+    let base = row_of("base");
+    assert_eq!(text(&base, "author"), "SpaceCorps");
+    assert_eq!(text(&base, "license"), "Apache-2.0");
+}
+
 // ---- a customer's binary, as a process -------------------------------------------------------
 
 struct Ran {
