@@ -11,9 +11,10 @@ use obop_commands::{ADMIN_GROUP, Principal, ServiceError, ServiceUse, Surface};
 use serde_json::{Value as J, json};
 use tower::ServiceExt;
 
-const COMMANDS: [&str; 12] = [
+const COMMANDS: [&str; 15] = [
     "service_account.list",
     "service_account.get",
+    "service_account.search",
     "service_account.add",
     "service_account.set_groups",
     "service_account.set_limits",
@@ -21,6 +22,8 @@ const COMMANDS: [&str; 12] = [
     "service_account.enable",
     "service_account.retire",
     "service_key.list",
+    "service_key.get",
+    "service_key.search",
     "service_key.issue",
     "service_key.import",
     "service_key.revoke",
@@ -66,7 +69,9 @@ fn the_service_commands_are_on_rest_mcp_and_cli() {
     // The ones that change anything need approval when an agent asks; the reads do not.
     let rest = a.app.dispatcher.catalog(Surface::Rest, &admin);
     for c in rest.iter().filter(|c| COMMANDS.contains(&c.id.as_str())) {
-        let read = c.id.ends_with(".list") || c.id.ends_with(".get");
+        let read = [".list", ".get", ".search"]
+            .iter()
+            .any(|e| c.id.ends_with(e));
         assert_eq!(c.needs_approval, !read, "{}", c.id);
     }
     // A person without the administrator group sees none of them.
@@ -148,6 +153,150 @@ async fn a_service_key_calls_commands_and_has_no_door_to_the_account_routes() {
     assert_eq!(
         post(r, Some(&key), "/api/party/list", json!({})).await.0,
         401
+    );
+}
+
+/// The lines of the security log of one kind, read as the administrator.
+async fn log_of(r: &axum::Router, root: &str, kind: &str) -> Vec<J> {
+    let (s, b) = post(
+        r,
+        Some(root),
+        "/api/security_event/list",
+        json!({"limit": 200}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    b["value"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == kind)
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn a_service_key_is_403_on_every_auth_route() {
+    let a = rig();
+    let r = &a.rig.r;
+    let root = token(r, "root").await;
+    let key = account_with_key(r, &root, "report", "base.user").await;
+    // Every route under /api/auth that asks for a bearer token of a person, with the ids a path
+    // takes filled in. A route that is not mounted in this rig would answer 404 and fail here.
+    let routes = [
+        ("GET", "/api/auth/groups"),
+        ("POST", "/api/auth/users"),
+        ("POST", "/api/auth/users/x/groups"),
+        ("POST", "/api/auth/users/x/offboard"),
+        ("POST", "/api/auth/password"),
+        ("POST", "/api/auth/agent-token"),
+        ("GET", "/api/auth/agent-tokens"),
+        ("POST", "/api/auth/agent-tokens/x/revoke"),
+        ("GET", "/api/auth/oauth/grants"),
+        ("POST", "/api/auth/oauth/grants/x/revoke"),
+        ("GET", "/api/auth/mfa"),
+        ("POST", "/api/auth/mfa/begin"),
+        ("POST", "/api/auth/mfa/confirm"),
+        ("POST", "/api/auth/mfa/disable"),
+        ("POST", "/api/auth/mfa/recovery"),
+        ("POST", "/api/auth/mfa/reset"),
+        ("GET", "/api/auth/passkeys"),
+        ("POST", "/api/auth/passkeys/register/options"),
+        ("POST", "/api/auth/passkeys/register/finish"),
+        ("POST", "/api/auth/passkeys/passwordless"),
+        ("POST", "/api/auth/passkeys/x/rename"),
+        ("POST", "/api/auth/passkeys/x/remove"),
+    ];
+    for (method, path) in routes {
+        let (s, b) = send(r, method, Some(&key), path, json!({})).await;
+        assert_eq!(s, 403, "{method} {path}: {b}");
+        assert_eq!(b["code"], "service_account", "{method} {path}");
+    }
+}
+
+#[tokio::test]
+async fn a_key_at_a_door_that_is_not_for_it_is_logged_and_counted() {
+    let a = rig();
+    let r = &a.rig.r;
+    let root = token(r, "root").await;
+    let key = account_with_key(r, &root, "report", "base.user").await;
+    let (s, b) = post(
+        r,
+        Some(&root),
+        "/api/service_account/set_limits",
+        json!({"id": "report", "per_minute": 3}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    // A live key at the account routes (a plain route and a two-factor route) is refused and
+    // logged, once for the key and the reason, and each call counts against the account.
+    assert_eq!(
+        send(r, "GET", Some(&key), "/api/auth/users", json!({}))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        send(r, "GET", Some(&key), "/api/auth/mfa", json!({}))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        send(r, "GET", Some(&key), "/api/blobs/x", json!({}))
+            .await
+            .0,
+        403
+    );
+    let refused = log_of(r, &root, "service_key_refused").await;
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("wrong door")
+    );
+    assert!(!refused[0].to_string().contains(&key["obop_svc_".len()..]));
+    // The account spent its three calls a minute on those: the fourth call is limited, at any door.
+    assert_eq!(
+        send(r, "GET", Some(&key), "/api/auth/users", json!({}))
+            .await
+            .0,
+        429
+    );
+    assert_eq!(
+        post(r, Some(&key), "/api/party/list", json!({})).await.0,
+        429
+    );
+    // A revoked key at the same routes is 401, and the log says it was revoked.
+    let (_, keys) = post(r, Some(&root), "/api/service_key/list", json!({})).await;
+    let id = keys["value"][0]["id"].as_str().unwrap().to_string();
+    let (s, b) = post(
+        r,
+        Some(&root),
+        "/api/service_key/revoke",
+        json!({"account": "report", "id": id}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        send(r, "GET", Some(&key), "/api/auth/users", json!({}))
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        send(r, "GET", Some(&key), "/api/auth/mfa", json!({}))
+            .await
+            .0,
+        401
+    );
+    let refused = log_of(r, &root, "service_key_refused").await;
+    assert!(
+        refused
+            .iter()
+            .any(|e| e["detail"].as_str().unwrap().contains("revoked")),
+        "{refused:?}"
     );
 }
 
@@ -384,5 +533,44 @@ async fn the_service_tables_are_internal_and_in_a_backup() {
     assert_eq!(
         restored.resolve_service("obop_svc_nothing", ServiceUse::CORE),
         Err(ServiceError::Unknown)
+    );
+}
+
+#[test]
+fn the_hash_tool_reads_a_pipe_and_refuses_a_terminal() {
+    let key = format!("obop_svc_{}", "0123456789abcdef".repeat(4));
+    let line = crate::service_key_line(
+        &mut std::io::Cursor::new(format!(
+            "{key}
+"
+        )),
+        false,
+    )
+    .unwrap();
+    assert!(line.starts_with("obop-key-hash-v1:"), "{line}");
+    assert!(!line.contains(&key));
+    // A terminal is refused before anything is read, and the answer does not hold the key.
+    let mut input = std::io::Cursor::new(format!(
+        "{key}
+"
+    ));
+    let e = crate::service_key_line(&mut input, true).unwrap_err();
+    assert!(e.contains("pipe it in") && !e.contains(&key), "{e}");
+    assert_eq!(input.position(), 0, "nothing was read");
+    // A short key is refused and the refusal does not repeat it.
+    let e = crate::service_key_line(
+        &mut std::io::Cursor::new(
+            "short
+",
+        ),
+        false,
+    )
+    .unwrap_err();
+    assert!(
+        !e.contains(
+            "short
+"
+        ),
+        "{e}"
     );
 }

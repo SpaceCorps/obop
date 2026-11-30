@@ -19,6 +19,17 @@ pub struct ServiceUse<'a> {
 }
 
 impl<'a> ServiceUse<'a> {
+    /// A door no service key is made for (the account, approval, file and drive routes). The key
+    /// is looked up as at any door: an unknown, ended or revoked key is answered as unknown and
+    /// logged, a live one counts against the account's calls a minute and is refused as at a
+    /// wrong door. `via` labels the route family for the security log.
+    pub const fn nowhere(via: &'a str) -> Self {
+        Self {
+            contract: Some(""),
+            via,
+        }
+    }
+
     /// The core REST routes.
     pub const CORE: ServiceUse<'static> = ServiceUse {
         contract: None,

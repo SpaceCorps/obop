@@ -394,6 +394,29 @@ impl Auth {
         );
     }
 
+    /// The log line of a retirement that the store stopped half way: the account is retired, some
+    /// keys may still be unrevoked (they cannot be used, the account is refused), and the call
+    /// fails so that an administrator repeats it.
+    fn retire_incomplete(
+        &self,
+        name: &str,
+        actor: &str,
+        revoked: u64,
+        note_part: &str,
+        e: String,
+    ) -> String {
+        obop_storage::fault::mark_partial();
+        self.svc_event(
+            name,
+            "service_account_retired",
+            actor,
+            &format!(
+                "{revoked} live key(s) revoked so far{note_part}; INCOMPLETE: ending the keys was refused by the store ({e}); repeat the request"
+            ),
+        );
+        e
+    }
+
     fn make_key(
         &self,
         admin: &Principal,
@@ -538,14 +561,8 @@ impl Auth {
         let Some(principal) = self.svc_principal(name, &account) else {
             return refuse("account disabled or retired", ServiceError::Unknown);
         };
-        let contracts = str_list(&t.get("contracts").cloned().unwrap_or(J::Null));
-        let fits = match door.contract {
-            None => contracts.is_empty(),
-            Some(c) => contracts.iter().any(|x| x == c),
-        };
-        if !fits {
-            return refuse("wrong door", ServiceError::WrongSurface);
-        }
+        // Every call of a live key counts, at the door it is for and at one it is not, so a key
+        // that is tried against the wrong routes is limited like any other use.
         let limit = principal.service.map_or(600, |l| u64::from(l.per_minute));
         if let Err(wait) = obop_storage::limit::hit(
             &*self.backend,
@@ -554,6 +571,15 @@ impl Auth {
             60_000,
         ) {
             return Err(ServiceError::RateLimited { retry_after: wait });
+        }
+        let contracts = str_list(&t.get("contracts").cloned().unwrap_or(J::Null));
+        let fits = match door.contract {
+            None => contracts.is_empty(),
+            Some("") => false,
+            Some(c) => contracts.iter().any(|x| x == c),
+        };
+        if !fits {
+            return refuse("wrong door", ServiceError::WrongSurface);
         }
         // The use is visible: the first one, and then once an hour.
         self.svc_event_throttled(
@@ -762,29 +788,39 @@ impl ServiceApi for Auth {
         p.insert("disabled".into(), J::Bool(true));
         p.insert("retired".into(), J::Bool(true));
         self.backend.update(TABLE, &name, &p)?;
+        let note_part = if note.is_empty() {
+            String::new()
+        } else {
+            format!("; {note}")
+        };
+        // The account is already retired and cannot sign in. If ending a key is refused by the
+        // store, the retirement is still logged, with what is missing, and the call fails so that
+        // it is repeated (a repeat ends the keys that are left).
         let mut revoked = 0u64;
-        for (hash, t) in self.svc_keys_of(&name)? {
+        let keys = match self.svc_keys_of(&name) {
+            Ok(k) => k,
+            Err(e) => return Err(self.retire_incomplete(&name, &admin.id, revoked, &note_part, e)),
+        };
+        for (hash, t) in keys {
             if t.get("revoked").and_then(J::as_bool) == Some(true) {
                 continue;
             }
+            let was_live = self.live(&t);
             let mut r = Fields::new();
             r.insert("revoked".into(), J::Bool(true));
-            if self.backend.update("auth_token", &hash, &r)? {
-                revoked += 1;
+            match self.backend.update("auth_token", &hash, &r) {
+                Ok(true) => revoked += u64::from(was_live),
+                Ok(false) => {}
+                Err(e) => {
+                    return Err(self.retire_incomplete(&name, &admin.id, revoked, &note_part, e));
+                }
             }
         }
         self.svc_event(
             &name,
             "service_account_retired",
             &admin.id,
-            &format!(
-                "{revoked} key(s) revoked for good{}",
-                if note.is_empty() {
-                    String::new()
-                } else {
-                    format!("; {note}")
-                }
-            ),
+            &format!("{revoked} live key(s) revoked for good{note_part}"),
         );
         let row = self.account_row(&name, &self.svc_get(&name)?.unwrap_or_default())?;
         Ok(json!({"account": row, "revoked_keys": revoked}))

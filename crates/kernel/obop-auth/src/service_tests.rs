@@ -478,7 +478,7 @@ fn retire_keeps_the_record_and_revokes_for_good() {
     let log = events(&r, "service_account_retired");
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].0, "service:report");
-    assert!(log[0].2.contains("1 key(s) revoked for good"));
+    assert!(log[0].2.contains("1 live key(s) revoked for good"));
     // The name cannot be made again.
     assert!(
         r.a.create(

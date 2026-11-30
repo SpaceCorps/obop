@@ -307,7 +307,11 @@ impl HttpState {
             return Err(AuthRejection::Unauthorized);
         }
         if !core_door {
-            return Err(AuthRejection::ServiceNotHere);
+            return Err(service_elsewhere(
+                &*self.auth,
+                token,
+                "account, file or drive route",
+            ));
         }
         match self.auth.resolve_service(token, ServiceUse::CORE) {
             Ok(p) => Ok((p, self.shared.vault(token, false))),
@@ -318,6 +322,23 @@ impl HttpState {
             }
             Err(ServiceError::Unavailable(why)) => Err(AuthRejection::Unavailable(why)),
         }
+    }
+}
+
+/// A service key at a door no service key is made for: the key goes through the same checks as
+/// at a door it is for (it is logged, limited and counted), and a live one is answered 403. An
+/// ended or revoked key is answered 401, as on the core routes.
+pub(crate) fn service_elsewhere(
+    auth: &dyn obop_commands::Authenticator,
+    token: &str,
+    via: &str,
+) -> AuthRejection {
+    use obop_commands::{ServiceError, ServiceUse};
+    match auth.resolve_service(token, ServiceUse::nowhere(via)) {
+        Ok(_) | Err(ServiceError::WrongSurface) => AuthRejection::ServiceNotHere,
+        Err(ServiceError::Unknown) => AuthRejection::Unauthorized,
+        Err(ServiceError::RateLimited { retry_after }) => AuthRejection::RateLimited(retry_after),
+        Err(ServiceError::Unavailable(why)) => AuthRejection::Unavailable(why),
     }
 }
 

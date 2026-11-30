@@ -198,7 +198,7 @@ pub(crate) fn human<'a>(
     let Some(p) = auth.resolve(token) else {
         // A service key is a real key at a door that is not for it (D102): 403, not 401.
         return Err(if auth.is_service_key(token) {
-            super::AuthRejection::ServiceNotHere.into_response()
+            super::service_elsewhere(auth, token, "auth route").into_response()
         } else {
             StatusCode::UNAUTHORIZED.into_response()
         });
