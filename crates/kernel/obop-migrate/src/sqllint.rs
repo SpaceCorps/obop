@@ -450,7 +450,7 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
         // A name qualified with a schema: `q . x`.
         if sym(t, i + 1, '.')
             && let Some(q) = name_of(tok)
-            && !matches!(t.get(i + 2).map(|x| &x.t), None)
+            && t.get(i + 2).is_some()
             && !sym(t, i.wrapping_sub(1), '.')
         {
             let prev = i.checked_sub(1).map(|k| &t[k].t);

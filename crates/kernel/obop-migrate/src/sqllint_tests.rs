@@ -3,17 +3,17 @@
 
 use crate::sqllint::{Problem, SqlKind, lint};
 
-fn rules(sql: &str, kind: SqlKind) -> Vec<&'static str> {
+fn rules(sql: &str, kind: SqlKind) -> Vec<String> {
     match lint(sql, kind) {
         Ok(_) => Vec::new(),
-        Err(p) => p.iter().map(|p| p.rule).collect(),
+        Err(p) => p.iter().map(|p| p.rule.to_string()).collect(),
     }
 }
 
 fn refused(sql: &str, rule: &str) {
     let r = rules(sql, SqlKind::Sql);
     assert!(
-        r.iter().any(|x| *x == rule),
+        r.contains(&rule.to_string()),
         "expected rule {rule} for:\n{sql}\ngot {r:?}"
     );
 }
