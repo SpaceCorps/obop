@@ -381,6 +381,9 @@ pub struct Dispatcher {
     /// Names no model may take because a route tree is served at `/api/<name>/` (D102 R1): the
     /// installer refuses a package that declares one (`reserve_model_names`).
     reserved_names: std::sync::RwLock<std::collections::BTreeSet<String>>,
+    /// The routes and tree fallbacks that can be answered by an upstream service, with the owner
+    /// each starts with (D102 R3): what `route_owner.set` checks an id against.
+    route_targets: Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>>,
 }
 
 /// What the route trees (D102 R1) need to know about a command before they bind a route to it.
@@ -1584,6 +1587,27 @@ impl Dispatcher {
         self.reserved_names.read().unwrap().contains(name)
     }
 
+    /// Add routes that an upstream service can answer (D102 R3). Declared by the build, in every
+    /// process that has the build (the server and the command line alike).
+    pub fn add_route_targets(&self, targets: Vec<route_owner::RouteTarget>) {
+        let mut all = self.route_targets.write().unwrap();
+        for t in targets {
+            all.retain(|x| x.id != t.id);
+            all.push(t);
+        }
+    }
+
+    /// The list of [`Dispatcher::route_targets`], shared with a handler that reads it later than
+    /// it is bound (the handlers of `route_owner` are bound before a build declares its trees).
+    pub fn route_target_cell(&self) -> Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>> {
+        self.route_targets.clone()
+    }
+
+    /// The routes that an upstream service can answer, in the order they were declared.
+    pub fn route_targets(&self) -> Vec<route_owner::RouteTarget> {
+        self.route_targets.read().unwrap().clone()
+    }
+
     /// What a route needs to know about the command `id`; `None` when no such command is
     /// registered.
     pub fn command_facts(&self, id: &str) -> Option<CommandFacts> {
@@ -2723,6 +2747,7 @@ mod observe;
 pub mod pay;
 pub mod public;
 pub mod query;
+pub mod route_owner;
 pub mod service;
 pub mod sign;
 pub mod sso;

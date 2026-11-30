@@ -2712,6 +2712,7 @@ pub fn admin_module() -> Module {
             crate::accounts::user_account_model(),
             crate::service_accounts::service_account_model(),
             crate::service_accounts::service_key_model(),
+            crate::route_owner::route_owner_model(),
             crate::sso::sso_provider_model(),
             // The instance branding (docs/spec/branding.md): `get`, `configure` and `clear`, bound
             // by `crate::brand::register`; no list, so it is not in `/api/meta`.
@@ -2899,6 +2900,7 @@ pub fn register_admin(d: &Dispatcher, inst: &Arc<Installer>) {
     d.install_brand(inst.backend.clone());
     let m = admin_module();
     crate::brand::register(d, &inst.backend, &m);
+    crate::route_owner::register(d, &inst.backend, &m);
     let i = inst.clone();
     d.register(&m, "module", "list", Box::new(move |_| Ok(i.module_rows())));
     let i = inst.clone();

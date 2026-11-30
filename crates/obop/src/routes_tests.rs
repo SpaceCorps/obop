@@ -78,27 +78,27 @@ fn build_plain(origins: &[&str]) -> Rig {
     Rig { r, state, app }
 }
 
-struct Got {
-    status: u16,
-    h: HeaderMap,
-    text: String,
+pub(crate) struct Got {
+    pub(crate) status: u16,
+    pub(crate) h: HeaderMap,
+    pub(crate) text: String,
 }
 
 impl Got {
-    fn json(&self) -> J {
+    pub(crate) fn json(&self) -> J {
         serde_json::from_str(&self.text).unwrap_or(J::Null)
     }
-    fn header(&self, name: &str) -> String {
+    pub(crate) fn header(&self, name: &str) -> String {
         self.h
             .get(name)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_string()
     }
-    fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         self.h.contains_key(name)
     }
-    fn all(&self, name: &str) -> String {
+    pub(crate) fn all(&self, name: &str) -> String {
         self.h
             .get_all(name)
             .iter()
@@ -108,7 +108,7 @@ impl Got {
     }
 }
 
-async fn call(
+pub(crate) async fn call(
     r: &axum::Router,
     method: &str,
     path: &str,
@@ -145,7 +145,7 @@ fn user_fields(v: J) -> J {
     }
 }
 
-fn bearer(key: &str) -> String {
+pub(crate) fn bearer(key: &str) -> String {
     format!("Bearer {key}")
 }
 

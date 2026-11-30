@@ -1,0 +1,381 @@
+//! D102 R3: the parts of the pass-through that need the log of the server, the breaker's clock and
+//! the limits, tested by calling [`passthrough::serve`] against a stand-in upstream service on a
+//! loopback port. The tests through the whole program (the router, the owner switch, the commands)
+//! are in `crates/obop/src/passthrough_tests.rs`.
+
+use crate::HttpState;
+use crate::passkeys::tests::Nobody;
+use crate::passthrough::{self, BreakerConfig, Rt, Target, Upstream};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use obop_commands::route_owner;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+struct Up {
+    origin: String,
+    hits: Arc<AtomicUsize>,
+    methods: Arc<Mutex<Vec<String>>>,
+    status: Arc<AtomicUsize>,
+    delay_ms: Arc<AtomicUsize>,
+    body_len: Arc<AtomicUsize>,
+}
+
+fn upstream() -> Up {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let up = Up {
+        origin: format!("http://127.0.0.1:{port}"),
+        hits: Arc::default(),
+        methods: Arc::default(),
+        status: Arc::new(AtomicUsize::new(200)),
+        delay_ms: Arc::default(),
+        body_len: Arc::new(AtomicUsize::new(2)),
+    };
+    let (hits, methods, status, delay, len) = (
+        up.hits.clone(),
+        up.methods.clone(),
+        up.status.clone(),
+        up.delay_ms.clone(),
+        up.body_len.clone(),
+    );
+    std::thread::spawn(move || {
+        for c in l.incoming() {
+            let Ok(mut c) = c else { break };
+            let (hits, methods, status, delay, len) = (
+                hits.clone(),
+                methods.clone(),
+                status.clone(),
+                delay.clone(),
+                len.clone(),
+            );
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let end = loop {
+                    let n = c.read(&mut chunk).unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break i + 4;
+                    }
+                };
+                let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                let want: usize = head
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(str::to_string)
+                    })
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0);
+                while buf.len() < end + want {
+                    let n = c.read(&mut chunk).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                hits.fetch_add(1, Ordering::SeqCst);
+                methods
+                    .lock()
+                    .unwrap()
+                    .push(head.split(' ').next().unwrap_or("").to_string());
+                std::thread::sleep(Duration::from_millis(delay.load(Ordering::SeqCst) as u64));
+                let body = "x".repeat(len.load(Ordering::SeqCst));
+                let _ = write!(
+                    c,
+                    "HTTP/1.1 {} S\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    status.load(Ordering::SeqCst),
+                    body.len()
+                );
+            });
+        }
+    });
+    up
+}
+
+fn state() -> Arc<HttpState> {
+    HttpState::with_mcp(
+        Arc::new(obop_commands::Dispatcher::new()),
+        Arc::new(Nobody),
+        crate::mcp::McpConfig::default(),
+    )
+}
+
+fn quick(origin: &str) -> Upstream {
+    Upstream::new(origin)
+        .allow_loopback()
+        .timeout(Duration::from_millis(400))
+        .breaker(BreakerConfig {
+            window: 4,
+            min_calls: 2,
+            failure_percent: 50,
+            cool_off: Duration::from_millis(250),
+        })
+}
+
+fn target(relay: bool) -> Target {
+    Target {
+        id: "r1".into(),
+        allowed: ["accept", "content-type", "authorization"]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+        relay_writes: relay,
+    }
+}
+
+async fn go(
+    s: &Arc<HttpState>,
+    rt: &Arc<Rt>,
+    method: &str,
+    uri: &str,
+    body: &str,
+    relay: bool,
+) -> axum::response::Response {
+    let (parts, _) = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", "Bearer SECRETKEY")
+        .header("content-length", body.len().to_string())
+        .body(())
+        .unwrap()
+        .into_parts();
+    passthrough::serve(
+        s.clone(),
+        rt.clone(),
+        target(relay),
+        parts,
+        Body::from(body.to_string()),
+    )
+    .await
+}
+
+fn code(r: &axum::response::Response) -> String {
+    r.headers()
+        .get("x-obop-served-by")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string()
+}
+
+async fn text(r: axum::response::Response) -> String {
+    let b = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+    String::from_utf8_lossy(&b).to_string()
+}
+
+fn breaker_state(s: &HttpState, prefix: &str) -> String {
+    let v = s
+        .shared
+        .backend
+        .kv_get(&route_owner::breaker_key(prefix))
+        .unwrap()
+        .unwrap_or_default();
+    serde_json::from_str::<serde_json::Value>(&v)
+        .map(|j| j["state"].as_str().unwrap_or("").to_string())
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_post_is_sent_once_and_never_retried_after_a_timeout() {
+    let up = upstream();
+    up.delay_ms.store(1200, Ordering::SeqCst);
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let r = go(&s, &rt, "POST", "/api/ext/budget", r#"{"v":1}"#, true).await;
+    assert_eq!(r.status(), StatusCode::GATEWAY_TIMEOUT);
+    // Wait for the stand-in to finish its slow answer, and for any retry to show.
+    tokio::time::sleep(Duration::from_millis(1600)).await;
+    assert_eq!(up.hits.load(Ordering::SeqCst), 1, "sent once, not retried");
+    // A GET is not retried either: nothing in the pass-through repeats a call.
+    let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+    assert_eq!(r.status(), StatusCode::GATEWAY_TIMEOUT);
+    tokio::time::sleep(Duration::from_millis(1600)).await;
+    assert_eq!(up.hits.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn the_breaker_opens_answers_503_stops_the_calls_and_closes_after_a_probe() {
+    let up = upstream();
+    up.status.store(500, Ordering::SeqCst);
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    for _ in 0..2 {
+        let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+        assert_eq!(
+            r.status(),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "the answer as it is"
+        );
+        assert_eq!(code(&r), "upstream");
+    }
+    assert_eq!(
+        breaker_state(&s, "ext"),
+        "open",
+        "reported to the shared store"
+    );
+    // Refused at once: no call is sent, and the answer says when to try again and who answered.
+    let before = up.hits.load(Ordering::SeqCst);
+    let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+    assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code(&r), "breaker");
+    assert!(r.headers().contains_key("retry-after"));
+    assert_eq!(up.hits.load(Ordering::SeqCst), before);
+    // A write is refused the same way, and nothing is queued to be sent when it closes.
+    let r = go(&s, &rt, "POST", "/api/ext/budget", r#"{"v":1}"#, true).await;
+    assert_eq!(code(&r), "breaker");
+    assert_eq!(up.hits.load(Ordering::SeqCst), before);
+    // After the cool-off one probe goes; it succeeds and the breaker closes.
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    up.status.store(200, Ordering::SeqCst);
+    let r = go(&s, &rt, "GET", "/api/ext/kpi", "", false).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(code(&r), "upstream");
+    assert_eq!(breaker_state(&s, "ext"), "closed");
+    assert_eq!(
+        up.methods.lock().unwrap().as_slice(),
+        ["GET", "GET", "GET"],
+        "the refused POST was never replayed"
+    );
+    assert_eq!(rt.view().state, "closed");
+}
+
+#[tokio::test]
+async fn a_caller_s_own_bad_request_does_not_count_against_the_upstream() {
+    let up = upstream();
+    up.status.store(404, Ordering::SeqCst);
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    for _ in 0..6 {
+        let r = go(&s, &rt, "GET", "/api/ext/nothing", "", false).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    }
+    assert_eq!(rt.view().state, "closed");
+    // Nor do the refusals that never reach it.
+    for _ in 0..6 {
+        let r = go(&s, &rt, "GET", "/api/ext/../x", "", false).await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        let r = go(&s, &rt, "POST", "/api/ext/x", "{}", false).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    }
+    assert_eq!(rt.view().state, "closed");
+    assert_eq!(up.hits.load(Ordering::SeqCst), 6);
+}
+
+#[tokio::test]
+async fn the_limits_hold_a_big_request_is_413_and_a_big_answer_is_502() {
+    let up = upstream();
+    up.body_len.store(100, Ordering::SeqCst);
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin).limits(16, 50)).unwrap();
+    let r = go(&s, &rt, "PUT", "/api/ext/x", &"a".repeat(100), true).await;
+    assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0, "nothing was sent");
+    let r = go(&s, &rt, "GET", "/api/ext/x", "", false).await;
+    assert_eq!(r.status(), StatusCode::BAD_GATEWAY);
+    assert!(text(r).await.contains("upstream_too_large"));
+    // An answer that is too large says nothing about whether the service is up.
+    assert_eq!(rt.view().state, "closed");
+}
+
+#[tokio::test]
+async fn calls_on_their_way_are_capped_and_the_rest_are_told_to_wait() {
+    let up = upstream();
+    up.delay_ms.store(600, Ordering::SeqCst);
+    let s = state();
+    let rt = Rt::new(
+        "ext",
+        &quick(&up.origin)
+            .max_in_flight(1)
+            .timeout(Duration::from_secs(3)),
+    )
+    .unwrap();
+    let (a, b) = tokio::join!(go(&s, &rt, "GET", "/api/ext/a", "", false), async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        go(&s, &rt, "GET", "/api/ext/b", "", false).await
+    });
+    assert_eq!(a.status(), StatusCode::OK);
+    assert_eq!(b.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(b.headers().get("retry-after").unwrap(), "1");
+    assert!(text(b).await.contains("upstream_busy"));
+    assert_eq!(up.hits.load(Ordering::SeqCst), 1);
+}
+
+/// The key, the body and the address of the upstream service are in no line of the log, through a
+/// success, a timeout, the answers that open the breaker and the refusals after it.
+#[test]
+fn keys_and_bodies_are_never_logged() {
+    let rt_ = tokio::runtime::Runtime::new().unwrap();
+    let (_, lines) = crate::log_capture::captured_everywhere(|| {
+        rt_.block_on(async {
+            let up = upstream();
+            let s = state();
+            let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+            let secret_path = "/api/ext/SECRETPATH?token=SECRETQUERY";
+            let r = go(&s, &rt, "POST", secret_path, r#"{"p":"SECRETBODY"}"#, true).await;
+            assert_eq!(r.status(), StatusCode::OK);
+            up.delay_ms.store(900, Ordering::SeqCst);
+            let r = go(&s, &rt, "POST", secret_path, r#"{"p":"SECRETBODY"}"#, true).await;
+            assert_eq!(r.status(), StatusCode::GATEWAY_TIMEOUT);
+            // One success and one failure are half of two calls: the breaker opens, and this is
+            // refused.
+            let r = go(&s, &rt, "POST", secret_path, r#"{"p":"SECRETBODY"}"#, true).await;
+            assert_eq!(code(&r), "breaker");
+            // The origin, with its port, is what an error of the client could carry.
+            let port = up.origin.rsplit(':').next().unwrap().to_string();
+            (port, rt.view().state)
+        })
+    });
+    // The capture is global while this runs, so lines of other tests may be in it; none may hold
+    // what these calls carried.
+    let all = lines.join("\n");
+    assert!(
+        all.contains("the breaker of its upstream service is now open"),
+        "the capture sees this server's lines: {all}"
+    );
+    for secret in [
+        "SECRETKEY",
+        "SECRETBODY",
+        "SECRETPATH",
+        "SECRETQUERY",
+        "127.0.0.1:",
+    ] {
+        assert!(!all.contains(secret), "{secret} reached the log: {all}");
+    }
+}
+
+/// The text of `passthrough.rs` before its tests: what runs on a request. The pass-through writes
+/// one kind of line, about the breaker's state and the tree's prefix, and prints nothing else.
+#[test]
+fn the_pass_through_writes_one_kind_of_line_and_never_formats_a_request() {
+    let src = include_str!("passthrough.rs");
+    let code = &src[..src.find("#[cfg(test)]").unwrap()];
+    for banned in ["eprintln!", "println!", "dbg!", "print!(", "tracing::"] {
+        assert!(!code.contains(banned), "{banned} in the pass-through");
+    }
+    assert_eq!(
+        code.matches("log_line(").count(),
+        1,
+        "one place writes a line"
+    );
+    assert!(code.contains("\"route tree {}: the breaker of its upstream service is now {}\","));
+    // No error of the client is formatted into text: `{e}`, `{err}` and `{:?}` of one are what
+    // could carry an address.
+    for fmt in [
+        "{e}",
+        "{e:?}",
+        "{err}",
+        "{err:?}",
+        "{:?}\", e",
+        "{:?}\", err",
+    ] {
+        assert!(!code.contains(fmt), "{fmt} formats an error");
+    }
+}

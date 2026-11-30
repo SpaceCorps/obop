@@ -11,7 +11,8 @@
 //! masking and audit are those of every other call.
 //!
 //! Trees are data of the build, validated once at start by [`HttpState::set_route_trees`]
-//! ([`RouteError`] stops the start). Not here: the pass-through and its owner switch (R3), binary
+//! ([`RouteError`] stops the start). A route, or the fallback of a tree, may also be answered by an
+//! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. Not here: binary
 //! routes and the limit for open routes (R4), the contract documents, `obop routes status` and the
 //! sealed-pepper counters (R5).
 
@@ -19,6 +20,7 @@ use super::{
     AuthRejection, HttpState, api_error, api_not_found_response, blocking, request_language,
     respond, unavailable,
 };
+use crate::passthrough::{self, Fallback, Owner, Pass, Rt, SERVED_BY, Upstream};
 use axum::{
     Router,
     body::Body,
@@ -27,6 +29,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::MethodRouter,
 };
+use obop_commands::route_owner::{self, RouteTarget};
 use obop_commands::{
     CallError, Dispatcher, Principal, PrincipalKind, ServiceError, ServiceUse, Surface, Value,
 };
@@ -427,6 +430,9 @@ pub struct Route {
     pub rate_per_minute: Option<u32>,
     /// The status of a success; 200, or 204 with `Render::Empty`.
     pub ok_status: Option<u16>,
+    /// Set when an upstream service can answer the route (D102 R3). The tree then needs an
+    /// upstream service.
+    pub pass: Option<Pass>,
 }
 
 impl Route {
@@ -453,7 +459,31 @@ impl Route {
             body_limit: BODY_LIMIT_DEFAULT,
             rate_per_minute: None,
             ok_status: None,
+            pass: None,
         }
+    }
+
+    /// Let the tree's upstream service answer this route when its owner is `upstream` (D102 R3).
+    /// `start` is who answers until an operator flips it. Until then the route is the command, as
+    /// before. The key of a forwarded call is not checked here: the upstream service judges it.
+    pub fn pass_through(mut self, start: Owner) -> Self {
+        let relay = self.pass.is_some_and(|p| p.relay_writes);
+        self.pass = Some(Pass {
+            start,
+            relay_writes: relay,
+        });
+        self
+    }
+
+    /// Forward a method other than GET and HEAD to the upstream service for this route. Off unless
+    /// said, because a forwarded write is never undone and never retried (Q147).
+    pub fn relay_writes(mut self) -> Self {
+        let p = self.pass.get_or_insert(Pass {
+            start: Owner::Local,
+            relay_writes: false,
+        });
+        p.relay_writes = true;
+        self
     }
 
     pub fn also(mut self, verb: Verb) -> Self {
@@ -524,6 +554,8 @@ pub struct RouteTree {
     /// The mode of a route that does not say its own.
     pub cors: CorsMode,
     pub routes: Vec<Route>,
+    /// The one upstream service that routes (and the fallback) of this tree can be handed to.
+    pub upstream: Option<Upstream>,
 }
 
 impl RouteTree {
@@ -535,7 +567,14 @@ impl RouteTree {
             key_in_url: false,
             cors: CorsMode::None,
             routes: Vec::new(),
+            upstream: None,
         }
+    }
+
+    /// The upstream service the pass-through forwards to (D102 R3).
+    pub fn upstream(mut self, up: Upstream) -> Self {
+        self.upstream = Some(up);
+        self
     }
 
     /// The module that owns the tree.
@@ -574,7 +613,7 @@ impl RouteTree {
     }
 
     /// The request headers a browser may send to `r`, lower case.
-    fn allowed_headers(&self, r: &Route) -> Vec<String> {
+    pub(crate) fn allowed_headers(&self, r: &Route) -> Vec<String> {
         let mut v: Vec<String> = ["content-type", "accept", "accept-language"]
             .into_iter()
             .map(String::from)
@@ -609,7 +648,7 @@ fn id_ok(p: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }
 
-fn contract_ok(c: &str) -> bool {
+pub(crate) fn contract_ok(c: &str) -> bool {
     let Some((name, major)) = c.split_once('@') else {
         return false;
     };
@@ -688,7 +727,7 @@ const HOP_BY_HOP: [&str; 14] = [
     "set-cookie",
 ];
 
-fn header_ok(n: &str) -> Result<(), String> {
+pub(crate) fn header_ok(n: &str) -> Result<(), String> {
     if HeaderName::from_bytes(n.as_bytes()).is_err() || n != n.to_ascii_lowercase() {
         return Err(format!("{n:?} is not a header name (lower case)"));
     }
@@ -742,6 +781,15 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
         if t.routes.is_empty() {
             return bad(at("it has no route"));
         }
+        if let Some(u) = &t.upstream {
+            u.check()
+                .map_err(|e| RouteError(at(&format!("the upstream service: {e}"))))?;
+            if u.fallback.is_none() && t.routes.iter().all(|r| r.pass.is_none()) {
+                return bad(at(
+                    "it has an upstream service and nothing is handed to it: mark a route pass_through or give the upstream service a fallback",
+                ));
+            }
+        }
         let mut shapes: BTreeMap<String, (Vec<Verb>, String, Vec<String>)> = BTreeMap::new();
         for r in &t.routes {
             let at = |what: &str| format!("route {:?} of tree {:?}: {what}", r.id, t.prefix);
@@ -761,6 +809,24 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             }
             if r.verbs.is_empty() {
                 return bad(at("it has no method"));
+            }
+            if let Some(p) = &r.pass {
+                let writes = r.verbs.iter().any(|v| *v != Verb::Get);
+                if t.upstream.is_none() {
+                    return bad(at(
+                        "it can be handed to an upstream service and the tree has none",
+                    ));
+                }
+                if p.relay_writes && !writes {
+                    return bad(at(
+                        "relay_writes is set and no method of the route changes records",
+                    ));
+                }
+                if writes && p.start == Owner::Upstream && !p.relay_writes {
+                    return bad(at(
+                        "it starts with the upstream service and has a method that changes records, which needs relay_writes: a write is forwarded only when the build says so",
+                    ));
+                }
             }
             let mut vs = r.verbs.clone();
             vs.sort();
@@ -1013,11 +1079,45 @@ fn check_render(r: &Route, facts: &obop_commands::CommandFacts) -> Result<(), St
     Ok(())
 }
 
+/// The routes of a tree that an upstream service can answer, and its fallback, as the owner switch
+/// knows them (D102 R3). A build declares them in every process through `App::declare_route_tree`,
+/// so the command line can flip an owner as the server reads it.
+pub fn targets_of(tree: &RouteTree) -> Vec<RouteTarget> {
+    let mut out: Vec<RouteTarget> = tree
+        .routes
+        .iter()
+        .filter_map(|r| {
+            r.pass.map(|p| RouteTarget {
+                id: r.id.clone(),
+                tree: tree.prefix.clone(),
+                fallback: false,
+                start: p.start.as_str().to_string(),
+                relay_writes: p.relay_writes,
+                writes: r.verbs.iter().any(|v| *v != Verb::Get),
+            })
+        })
+        .collect();
+    if let Some(f) = tree.upstream.as_ref().and_then(|u| u.fallback.as_ref()) {
+        out.push(RouteTarget {
+            id: route_owner::fallback_id(&tree.prefix),
+            tree: tree.prefix.clone(),
+            fallback: true,
+            start: f.start.as_str().to_string(),
+            relay_writes: f.relay_writes,
+            // Its writes are decided by relay_writes at each request; flipping it is not a write.
+            writes: false,
+        });
+    }
+    out
+}
+
 // ---- the mounted set ------------------------------------------------------------------------
 
 /// The trees the instance serves, after [`validate`].
 pub(crate) struct Mounted {
     pub trees: Vec<Arc<RouteTree>>,
+    /// The upstream service of each tree that has one, by prefix (D102 R3).
+    pub upstreams: BTreeMap<String, Arc<Rt>>,
     /// `/api/<prefix>/` of each tree.
     pub paths: Vec<String>,
 }
@@ -1052,7 +1152,20 @@ impl HttpState {
                 })?;
         }
         let names: Vec<String> = trees.iter().map(|t| t.prefix.clone()).collect();
+        let mut upstreams = BTreeMap::new();
+        for t in &trees {
+            if let Some(u) = &t.upstream {
+                let rt = Rt::new(&t.prefix, u).map_err(|e| {
+                    RouteError(format!(
+                        "route tree {:?}: the upstream service: {e}",
+                        t.prefix
+                    ))
+                })?;
+                upstreams.insert(t.prefix.clone(), rt);
+            }
+        }
         let mounted = Mounted {
+            upstreams,
             paths: trees
                 .iter()
                 .map(|t| format!("/api/{}/", t.prefix))
@@ -1063,6 +1176,11 @@ impl HttpState {
             return bad("route trees were set already".into());
         }
         self.dispatcher.reserve_model_names(&names);
+        if let Some(m) = self.routes.get() {
+            for t in &m.trees {
+                self.dispatcher.add_route_targets(targets_of(t));
+            }
+        }
         Ok(())
     }
 
@@ -1117,7 +1235,7 @@ fn now_secs() -> u64 {
 /// Count one call of `route` today for `who` (Decision 17), and in the total of the route. A day's
 /// count lives until 28 days after the day ends. A store that refuses the count is let go: a count
 /// must not close a route.
-fn count(state: &HttpState, route: &str, owner: &str, who: &str) {
+pub(crate) fn count(state: &HttpState, route: &str, owner: &str, who: &str) {
     let now = now_secs();
     let ttl_ms = (COUNTER_DAYS * 86_400 + (86_400 - now % 86_400)) * 1000;
     let day = day_of(now);
@@ -1172,7 +1290,10 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
         let (s, t, here) = (state.clone(), tree.clone(), at.clone());
         mr = mr.options(move |req: Request| {
             let (s, t, here) = (s.clone(), t.clone(), here.clone());
-            async move { preflight(&s, &t, &here, req) }
+            async move {
+                let rs: Vec<&Route> = here.iter().map(|&i| &t.routes[i]).collect();
+                preflight(&s, &t, &rs, req)
+            }
         });
         let allow_text = allow_header(&allow);
         mr = mr.fallback(move || {
@@ -1181,7 +1302,80 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
         });
         router = router.route(path, mr);
     }
-    router.fallback(|| async { api_not_found_response() })
+    let (s, t) = (state.clone(), tree.clone());
+    router.fallback(move |req: Request| {
+        let (s, t) = (s.clone(), t.clone());
+        async move { serve_fallback(s, t, req).await }
+    })
+}
+
+/// The route that stands for the fallback of a tree: it has no command, only the contract, the
+/// cross-origin mode and the identity headers the fallback declares.
+fn fallback_route(tree: &RouteTree, f: &Fallback) -> Route {
+    let mut r = Route::new(
+        &route_owner::fallback_id(&tree.prefix),
+        &f.contract,
+        Verb::Get,
+        "/",
+        "none.none",
+        "*",
+    );
+    if f.relay_writes {
+        r.verbs = vec![Verb::Get, Verb::Post, Verb::Put, Verb::Patch, Verb::Delete];
+    }
+    r.cors = f.cors;
+    r.request_headers = f.request_headers.clone();
+    r
+}
+
+/// The upstream service of a tree.
+fn upstream_of(state: &HttpState, tree: &RouteTree) -> Option<Arc<Rt>> {
+    state.routes.get()?.upstreams.get(&tree.prefix).cloned()
+}
+
+/// Who answers the route `id` now: read from the store at every request, so a flip takes effect on
+/// the next one. A store that refuses is a 503 and never a guess (a guess could send a write to
+/// the service the operator just left).
+async fn owner_now(state: &Arc<HttpState>, id: &str, start: Owner) -> Result<Owner, String> {
+    let (s, id) = (state.clone(), id.to_string());
+    let read = blocking(move || {
+        route_owner::owner_of(&*s.shared.backend, &id, start.as_str()).map(|(o, _)| o)
+    })
+    .await?;
+    Ok(if read == route_owner::UPSTREAM {
+        Owner::Upstream
+    } else {
+        Owner::Local
+    })
+}
+
+/// A request to a path under the tree that no route has: the upstream service answers when the
+/// tree has a fallback and its owner is `upstream`; otherwise it is a 404 in the API's JSON shape,
+/// and never reaches `/api/{model}/{command}`.
+async fn serve_fallback(state: Arc<HttpState>, tree: Arc<RouteTree>, req: Request) -> Response {
+    let Some(f) = tree.upstream.as_ref().and_then(|u| u.fallback.as_ref()) else {
+        return api_not_found_response();
+    };
+    let Some(rt) = upstream_of(&state, &tree) else {
+        return api_not_found_response();
+    };
+    let route = fallback_route(&tree, f);
+    let (parts, body) = req.into_parts();
+    let origin = origin_of(&parts.headers);
+    if parts.method == axum::http::Method::OPTIONS {
+        // A preflight of the fallback is answered by the tree, from the fallback's own mode.
+        let req = Request::from_parts(parts, body);
+        return preflight(&state, &tree, &[&route], req);
+    }
+    match owner_now(&state, &route.id, f.start).await {
+        Err(e) => unavailable(&e),
+        Ok(Owner::Local) => api_not_found_response(),
+        Ok(Owner::Upstream) => {
+            let target = passthrough::target_of_route(&tree, &route, f.relay_writes);
+            let resp = passthrough::serve(state.clone(), rt, target, parts, body).await;
+            finish(resp, &state, &tree, &route, origin.as_deref())
+        }
+    }
 }
 
 fn allow_header(verbs: &[Verb]) -> String {
@@ -1227,12 +1421,9 @@ fn refused_preflight(vary: bool) -> Response {
 /// The answer to `OPTIONS` at one path: a preflight is answered from the routes there, by the
 /// tree and not by the instance's layer (Decision 12); a plain `OPTIONS` says which methods the
 /// path has.
-fn preflight(state: &HttpState, tree: &RouteTree, at: &[usize], req: Request) -> Response {
+fn preflight(state: &HttpState, tree: &RouteTree, at: &[&Route], req: Request) -> Response {
     let h = req.headers();
-    let verbs: Vec<Verb> = at
-        .iter()
-        .flat_map(|&i| tree.routes[i].verbs.clone())
-        .collect();
+    let verbs: Vec<Verb> = at.iter().flat_map(|r| r.verbs.clone()).collect();
     let Some(want) = h
         .get(header::ACCESS_CONTROL_REQUEST_METHOD)
         .and_then(|v| v.to_str().ok())
@@ -1246,7 +1437,7 @@ fn preflight(state: &HttpState, tree: &RouteTree, at: &[usize], req: Request) ->
         }
         return r;
     };
-    let Some(route) = at.iter().map(|&i| &tree.routes[i]).find(|r| {
+    let Some(route) = at.iter().copied().find(|r| {
         r.verbs
             .iter()
             .any(|v| v.as_str() == want || (*v == Verb::Get && want == "HEAD"))
@@ -1421,6 +1612,31 @@ async fn serve_route(
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
     let done = |resp: Response| finish(resp, &state, &tree, route, origin.as_deref());
+
+    // A route an upstream service can answer: who answers is read now, and the upstream service
+    // judges the caller's key, so a forwarded call is not checked here (D102 Decision 15).
+    if let Some(pass) = route.pass
+        && let Some(rt) = upstream_of(&state, &tree)
+    {
+        match owner_now(&state, &route.id, pass.start).await {
+            Err(e) => return done(unavailable(&e)),
+            Ok(Owner::Upstream) => {
+                let target = passthrough::target_of_route(&tree, route, pass.relay_writes);
+                let resp = passthrough::serve(state.clone(), rt, target, parts, body).await;
+                return done(resp);
+            }
+            Ok(Owner::Local) => {}
+        }
+    }
+    // The answer of the command says so, where either could have answered.
+    let done = |resp: Response| {
+        let mut r = finish(resp, &state, &tree, route, origin.as_deref());
+        if route.pass.is_some() {
+            r.headers_mut()
+                .insert(SERVED_BY, HeaderValue::from_static("local"));
+        }
+        r
+    };
 
     // The key first, so that nobody who has none makes the server read a body.
     let (s, t, h, u) = (
