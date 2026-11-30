@@ -283,3 +283,45 @@ fn the_inventory_names_every_place_the_server_seals_something() {
         "provider-oauth-client"
     );
 }
+
+#[test]
+fn rotating_the_key_reseals_the_client_secret_and_the_token_of_an_app_only_connection() {
+    use obop_connectors::runtime::{PURPOSE_CREDENTIALS, PURPOSE_OAUTH};
+    // An application that signs in as itself (D101, N2): the client secret is in the sealed
+    // credentials, and the token it was given, with what it is bound to, is in the token field.
+    let b = obop_storage::open("memory:").unwrap();
+    let old = old_ring();
+    let creds = json!({"client_secret": "cs~Rotation-Client-Secret-1"}).to_string();
+    let token = json!({
+        "access_token": "token-value-not-a-real-one", "refresh_token": null,
+        "expires_at": 4_000_000_000u64, "scope": "x", "binding": "bound-to-these-settings",
+    })
+    .to_string();
+    b.insert(
+        "connection",
+        "app1",
+        &fields(json!({
+            "credentials": old.seal(PURPOSE_CREDENTIALS, creds.as_bytes()).unwrap(),
+            "oauth_tokens": old.seal(PURPOSE_OAUTH, token.as_bytes()).unwrap(),
+        })),
+    )
+    .unwrap();
+    let r = rotate(&b, &rotated_ring(), Options::default(), &mut |_| {}).unwrap();
+    assert!(r.complete(), "{r:?}");
+    // Both values are readable by the new key alone, under the purposes the connectors use.
+    let only_new =
+        SecretBox::from_ring_with_store(KeyRing::from_secrets(NEW, &[]).unwrap(), b.clone())
+            .unwrap();
+    let rec = b.get("connection", "app1").unwrap().unwrap();
+    let opened = only_new
+        .open(PURPOSE_CREDENTIALS, rec["credentials"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(opened, creds);
+    let opened = only_new
+        .open(PURPOSE_OAUTH, rec["oauth_tokens"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(opened, token);
+    // Nothing is left under the old key, and the report names no value.
+    let report = format!("{r:?}");
+    assert!(!report.contains("cs~Rotation") && !report.contains("token-value"));
+}

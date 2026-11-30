@@ -98,6 +98,18 @@ pub struct OAuthDef {
     pub extra: &'static [(&'static str, &'static str)],
 }
 
+/// How a provider with `auth_kind` `oauth2_app` signs the application in (D101, N2): the client
+/// credentials grant against one tenant. The token address is `{authority}/{tenant}/oauth2/v2.0/token`,
+/// where the tenant is the GUID of the connection's `tenant_id` setting and nothing else.
+#[derive(Debug, Clone)]
+pub struct AppOnlyDef {
+    /// The sign-in service, `https://host` with no path. Its host must be one of the provider's
+    /// `allowed_hosts`, and it is the only host a token request may reach.
+    pub authority: &'static str,
+    /// The scope asked for (Microsoft Graph: `https://graph.microsoft.com/.default`).
+    pub scope: &'static str,
+}
+
 #[derive(Debug, Clone)]
 pub struct Provider {
     pub id: &'static str,
@@ -138,6 +150,8 @@ pub struct Provider {
     pub pinned_host: Option<HostPin>,
     /// The provider's own reading of an answer (D101), asked before the standard one.
     pub classifier: Option<Classifier>,
+    /// How the application signs in, for a provider whose `auth_kind` is `oauth2_app` (D101, N2).
+    pub app_only: Option<AppOnlyDef>,
 }
 
 impl Provider {
@@ -285,6 +299,35 @@ pub fn validate_contributed(p: &Provider, core: &[&str]) -> Result<(), Contribut
         }
         _ => {}
     }
+    if p.auth_kind == "oauth2_app" {
+        let Some(def) = &p.app_only else {
+            return bad("`oauth2_app` needs the sign-in service of the application (`app_only`)");
+        };
+        let host = url::Url::parse(def.authority)
+            .ok()
+            .filter(|u| u.scheme() == "https" && u.path() == "/" && !def.authority.ends_with("//"))
+            .and_then(|u| u.host_str().map(String::from));
+        if !host
+            .as_deref()
+            .is_some_and(|h| exact_host(h) && p.allowed_hosts.iter().any(|x| *x == h))
+        {
+            return bad(
+                "the sign-in service is an https address with no path, on one of the provider's exact hosts",
+            );
+        }
+        if def.scope.trim().is_empty() || def.scope.contains(char::is_control) {
+            return bad("the sign-in scope is empty or not text");
+        }
+        let has =
+            |key: &str, secret: bool| p.config.iter().any(|f| f.key == key && f.secret == secret);
+        if !(has("tenant_id", false) && has("client_id", false) && has("client_secret", true)) {
+            return bad(
+                "an app-only provider has the settings tenant_id and client_id and the secret client_secret",
+            );
+        }
+    } else if p.app_only.is_some() {
+        return bad("a sign-in service of the application needs the auth kind `oauth2_app`");
+    }
     if p.max_classes.contains(&DataClass::Secret) {
         return bad("`secret` is never a class a provider may receive");
     }
@@ -421,6 +464,7 @@ fn base() -> Provider {
         sessions: vec![],
         pinned_host: None,
         classifier: None,
+        app_only: None,
     }
 }
 
@@ -1061,6 +1105,66 @@ pub fn providers() -> Vec<Provider> {
             ..base()
         },
         Provider {
+            id: crate::app_only::GRAPH_APP,
+            name: "Microsoft 365 (read through Graph as the application)",
+            category: "calendar_contacts",
+            maturity: Maturity::GenericAdapter,
+            engine: Engine::Native,
+            auth_kind: "oauth2_app",
+            direction: "inbound",
+            max_classes: vec![NoClass, PublicDirectory, Internal],
+            purpose: "Read data of one Microsoft 365 tenant through Microsoft Graph with the permissions of the application itself, with no person signed in. For the native module of a build.",
+            description: "A native module of the build signs the application in with the client credentials grant against one tenant and reads Graph through a session. The tenant is one GUID that you enter (common, organizations, consumers and domain names are refused), the token is kept sealed and renewed 60 seconds before it ends, and only the sign-in host and the Graph host can be reached. No module of obop itself uses it. Needs your own app registration in Microsoft Entra with application permissions that an administrator of the tenant has granted; obop ships none. Tested against a local stand-in, not against Microsoft.",
+            legal_name: "Microsoft (confirm the contracting entity of your tenant)",
+            country: NOT_VERIFIED,
+            dpa_url: "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+            eu_adequate: "verify",
+            allowed_hosts: vec!["login.microsoftonline.com", "graph.microsoft.com"],
+            app_only: Some(AppOnlyDef {
+                authority: "https://login.microsoftonline.com",
+                scope: "https://graph.microsoft.com/.default",
+            }),
+            config: vec![
+                f(
+                    "tenant_id",
+                    "Tenant ID",
+                    false,
+                    true,
+                    "The directory (tenant) ID of the Microsoft 365 tenant, a GUID such as 11111111-2222-3333-4444-555555555555. The words common, organizations and consumers, and domain names, are refused.",
+                ),
+                f(
+                    "client_id",
+                    "Application (client) ID",
+                    false,
+                    true,
+                    "The application ID of your app registration in Microsoft Entra.",
+                ),
+                f(
+                    "client_secret",
+                    "Client secret",
+                    true,
+                    true,
+                    "A client secret of that app registration. It is sealed and only read when a token is needed.",
+                ),
+            ],
+            sessions: vec![
+                SessionPurpose::inbound(
+                    "graph.check",
+                    "Check that the application can sign in to its tenant and reach Graph",
+                    &[NoClass],
+                    false,
+                ),
+                SessionPurpose::inbound(
+                    "graph.read",
+                    "Read directory, file or site data of the tenant through Graph as the application",
+                    &[PublicDirectory, Internal],
+                    true,
+                ),
+            ],
+            setup: "1. In Microsoft Entra register an app, add the application permissions the build needs and let an administrator of the tenant grant them. 2. Create a client secret. 3. Create a connection here with the tenant ID, the application ID and the client secret, record the legal basis and connect. The native module of the build signs in and calls Graph; this check sends nothing.",
+            ..base()
+        },
+        Provider {
             id: "gmail_send",
             name: "Gmail or Google Workspace (send mail through the Gmail API)",
             category: "messaging",
@@ -1255,6 +1359,7 @@ mod tests {
                     | "bearer_token"
                     | "basic"
                     | "oauth2"
+                    | "oauth2_app"
                     | "webhook_in"
                     | "webhook_out"
                     | "none"

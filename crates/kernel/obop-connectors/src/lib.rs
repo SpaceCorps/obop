@@ -8,7 +8,8 @@
 //! - [`policy`]: the per-field decision table.
 //! - [`net`]: the one hardened outbound HTTP client (SSRF guard, pinned DNS, no redirects).
 //! - [`webhook`]: signatures, replay protection.
-//! - [`oauth`]: the authorization code flow with PKCE.
+//! - [`oauth`]: the authorization code flow with PKCE, and the client credentials grant.
+//! - [`app_only`]: an application that signs in as itself to one pinned tenant (D101, N2).
 //! - [`secretbox`]: sealing secrets at rest.
 //! - [`catalog`]: the provider catalogue, with honest maturity.
 //! - [`runtime`]: the pieces wired together over the dispatcher and the store.
@@ -17,6 +18,7 @@
 //! not a certification: the controller still decides purposes and legal bases, concludes the
 //! agreements with recipients and carries the accountability (see docs/CONNECTORS.md).
 
+pub mod app_only;
 pub mod catalog;
 pub mod checklist;
 pub mod drive;
