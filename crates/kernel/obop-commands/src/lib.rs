@@ -2656,6 +2656,7 @@ mod paging_tests;
 mod pattern_fixture_tests;
 #[cfg(test)]
 mod plans_tests;
+#[cfg(test)]
 mod pushdown_tests;
 #[cfg(test)]
 mod shows_option_tests;
