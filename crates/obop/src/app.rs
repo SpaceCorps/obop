@@ -22,7 +22,7 @@ pub struct App {
     pub payments: Arc<obop_payments::Payments>,
     /// Outbound mail (docs/spec/mail.md): servers, templates, the queue and its worker.
     pub mail: Arc<obop_mail::Mail>,
-    /// The native modules of the build, for their demo data.
+    /// The native modules of the build that are on, for their demo data.
     native: Vec<Arc<dyn NativeModule>>,
 }
 
@@ -112,9 +112,22 @@ impl App {
         // The native modules of a customer build: after the built-in ones and before the
         // installer, so that its clash and dependency checks cover them (D98 Decision 4).
         let ctx = Ctx::new(d.clone(), store.clone(), connectors.clone());
-        build.register_native(&ctx, &mut modules)?;
+        let registered = build.register_native(&ctx, &mut modules)?;
+        // A module that is off keeps its data, its unique indexes and its names: the prune command
+        // does not offer the indexes, and no package may take the id or a model name.
+        for m in &registered.off {
+            for model in &m.models {
+                d.keep_indexes_of(model);
+            }
+        }
         let market = marketplace();
-        let installer = Installer::new(store.clone(), &d, modules.clone(), market.clone());
+        let installer = Installer::new_reserving(
+            store.clone(),
+            &d,
+            modules.clone(),
+            market.clone(),
+            &registered.off,
+        );
         obop_pkg::register_admin(&d, &installer);
         for (id, why) in installer.load_installed() {
             eprintln!("could not load installed module {id}: {why}");
@@ -142,7 +155,7 @@ impl App {
             connectors,
             payments,
             mail,
-            native: build.native().to_vec(),
+            native: registered.on,
         })
     }
 

@@ -299,6 +299,20 @@ impl Installer {
         builtin: Vec<Module>,
         market: Arc<dyn Marketplace>,
     ) -> Arc<Self> {
+        Self::new_reserving(store, dispatcher, builtin, market, &[])
+    }
+
+    /// As [`Installer::new`], and no package may take the id or a model name of a module in
+    /// `kept` either: modules that are compiled in and switched off (D98 C3). They are not built
+    /// in, so a package cannot depend on them and the listings do not show them, but their data
+    /// stays in the store and a package must not write under their names while they are off.
+    pub fn new_reserving(
+        store: Store,
+        dispatcher: &Arc<Dispatcher>,
+        builtin: Vec<Module>,
+        market: Arc<dyn Marketplace>,
+        kept: &[Module],
+    ) -> Arc<Self> {
         // Taken now, before the installer registers anything: what the dispatcher holds at this
         // moment was put there by the program, never by a package. (The models of the built-in
         // modules that are bound later, such as the accounts and the devices, are in `builtin`.)
@@ -308,11 +322,16 @@ impl Installer {
             .iter()
             .flat_map(|m| m.models.iter().map(|x| x.name.to_string()))
             .chain(dispatcher.model_names())
+            .chain(
+                kept.iter()
+                    .flat_map(|m| m.models.iter().map(|x| x.name.to_string())),
+            )
             .chain(obop_registry::RESERVED_MODELS.map(String::from))
             .chain(obop_registry::INTERNAL_TABLES.map(String::from))
             .collect();
         let reserved_ids = builtin
             .iter()
+            .chain(kept)
             .map(|m| m.id.clone())
             .chain(dispatcher.module_ids())
             .collect();

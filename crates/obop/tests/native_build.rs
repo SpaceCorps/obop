@@ -434,13 +434,12 @@ fn a_dropped_app_with_a_native_module_releases_its_dispatcher() {
 
 // ---- /api/meta ------------------------------------------------------------------------------
 
-#[tokio::test]
-async fn a_native_module_shows_in_api_meta() {
+/// `/api/meta` of `app` through the router, as a user who holds every group of the app.
+async fn api_meta(app: &App) -> serde_json::Value {
     use axum::{body::Body, http::Request};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
-    let app = make(&Build::stock().module(Probe::new())).unwrap();
     let auth = Arc::new(obop_auth::Auth::with_test_params(app.store.backend()));
     auth.create_user("ada", "correct horse battery", &app.all_groups())
         .unwrap();
@@ -477,8 +476,13 @@ async fn a_native_module_shows_in_api_meta() {
         .await
         .unwrap();
     assert_eq!(resp.status().as_u16(), 200);
-    let meta: serde_json::Value =
-        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap()
+}
+
+#[tokio::test]
+async fn a_native_module_shows_in_api_meta() {
+    let app = make(&Build::stock().module(Probe::new())).unwrap();
+    let meta = api_meta(&app).await;
     let modules = meta["modules"].as_array().unwrap();
     let probe = modules
         .iter()
@@ -548,6 +552,7 @@ fn run_bin(
         .current_dir(dir)
         .env_remove("OBOP_DATABASE_URL")
         .env_remove("OBOP_TOKEN")
+        .env_remove("OBOP_OPTIONAL_MODULES")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -908,5 +913,757 @@ fn dev_auth_does_not_grant_a_group_of_another_namespace() {
         "",
     );
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// ---- optional modules (D98 C3) ---------------------------------------------------------------
+
+/// The stock build and `probe` as an optional module; `list` is what `OBOP_OPTIONAL_MODULES`
+/// would hold (the tests of this crate do not set the process environment).
+fn optional(list: &str) -> Build {
+    Build::stock()
+        .optional(Probe::new())
+        .with_optional_modules(list)
+}
+
+/// A second optional module that needs `probe`.
+fn second() -> Probe {
+    Probe {
+        id: "second",
+        noun: "second_note",
+        reader: "second.reader",
+        writer: "second.writer",
+        meta: ModuleMeta::customer(
+            "Example Customer AB",
+            "LicenseRef-Example-Customer",
+            "A second probe module that needs the first",
+        )
+        .with_version("0.1.0")
+        .with_dependency("probe", "^0.3"),
+        ..Probe::new()
+    }
+}
+
+fn plain(id: &'static str, noun: &'static str) -> Probe {
+    Probe {
+        id,
+        noun,
+        reader: "plain.reader",
+        writer: "plain.writer",
+        ..Probe::new()
+    }
+}
+
+fn create_note(app: &App, code: &str) -> Result<Value, String> {
+    call(
+        app,
+        "probe_note.create",
+        Value::map([("title", Value::text("kept")), ("code", Value::text(code))]),
+    )
+}
+
+fn list_notes(app: &App) -> Result<Value, String> {
+    call(app, "probe_note.list", Value::map::<&str, Value>([]))
+}
+
+#[test]
+fn an_optional_module_is_off_unless_the_instance_names_it() {
+    assert_eq!(ids(&make(&optional("")).unwrap()), STOCK_IDS);
+    for list in [
+        "probe",
+        " probe ",
+        "probe,",
+        ",probe",
+        "probe,probe",
+        "probe , ",
+    ] {
+        let app = make(&optional(list)).unwrap();
+        assert_eq!(ids(&app).len(), 10, "{list:?}");
+        assert_eq!(
+            ids(&app).last().map(String::as_str),
+            Some("probe"),
+            "{list:?}"
+        );
+        // Switched on, it is a customer module like any other.
+        let m = app.modules.last().unwrap();
+        assert_eq!(m.meta.origin, Origin::Customer);
+        assert!(app.all_groups().contains(&"probe.reader".to_string()));
+    }
+    // A module added with `module` is on whatever the list says, and the order is the build's.
+    let build = Build::stock()
+        .module(plain("first_on", "first_on_note"))
+        .optional(Probe::new())
+        .module(plain("last_on", "last_on_note"))
+        .with_optional_modules("probe");
+    let got = ids(&make(&build).unwrap());
+    assert_eq!(got[9..], ["first_on", "probe", "last_on"]);
+    let got = ids(&make(&build.clone().with_optional_modules("")).unwrap());
+    assert_eq!(got[9..], ["first_on", "last_on"]);
+}
+
+#[test]
+fn an_optional_module_that_is_off_still_gets_the_checks_that_need_no_other_module() {
+    // A clash is found whether or not the module is switched on, so that switching it on later
+    // holds no surprise.
+    let clash = |p: Probe| Build::stock().optional(p).with_optional_modules("");
+    let why = refused(&clash(Probe {
+        id: "crm",
+        ..Probe::new()
+    }));
+    assert!(
+        why.contains("module crm: another module already has this id"),
+        "{why}"
+    );
+    let why = refused(&clash(Probe {
+        noun: "party",
+        ..Probe::new()
+    }));
+    assert!(why.contains("the model party is already taken"), "{why}");
+    let why = refused(&clash(Probe {
+        meta: ModuleMeta::customer("SpaceCorps", "LicenseRef-X", "A probe"),
+        ..Probe::new()
+    }));
+    assert!(why.contains("module probe:"), "{why}");
+    let why = refused(&clash(Probe {
+        api: NATIVE_API_VERSION + 1,
+        ..Probe::new()
+    }));
+    assert!(why.contains("native API"), "{why}");
+    // Two optional modules of one build that take the same id or model name.
+    let other = || Probe {
+        id: "other",
+        reader: "other.reader",
+        writer: "other.writer",
+        ..Probe::new()
+    };
+    let both = |a: Probe, b: Probe| {
+        Build::stock()
+            .optional(a)
+            .optional(b)
+            .with_optional_modules("")
+    };
+    let why = refused(&both(Probe::new(), Probe::new()));
+    assert!(why.contains("another module already has this id"), "{why}");
+    let why = refused(&both(Probe::new(), other()));
+    assert!(
+        why.contains("the model probe_note is already taken"),
+        "{why}"
+    );
+    // A module that is on cannot take the model name of one that is off either.
+    let why = refused(
+        &Build::stock()
+            .optional(Probe::new())
+            .module(other())
+            .with_optional_modules(""),
+    );
+    assert!(
+        why.contains("the model probe_note is already taken"),
+        "{why}"
+    );
+}
+
+#[tokio::test]
+async fn an_unlisted_module_is_absent_from_the_app_and_from_api_meta() {
+    let app = make(&optional("")).unwrap();
+    assert_eq!(ids(&app), STOCK_IDS);
+    assert!(!app.all_groups().iter().any(|g| g.starts_with("probe")));
+    assert!(app.dispatcher.model_owner("probe_note").is_none());
+    assert!(!app.dispatcher.module_ids().iter().any(|m| m == "probe"));
+    assert!(
+        call(
+            &app,
+            "probe_note.shout",
+            Value::map([("text", Value::text("x"))])
+        )
+        .is_err()
+    );
+    assert!(list_notes(&app).is_err());
+    let admin = Principal::user("root", &[ADMIN_GROUP]);
+    assert!(
+        !app.dispatcher
+            .catalog(Surface::Rest, &admin)
+            .iter()
+            .any(|c| c.id.starts_with("probe_note")),
+        "the command catalogue names an unlisted module"
+    );
+    let meta = api_meta(&app).await;
+    assert!(
+        !meta.to_string().contains("probe"),
+        "/api/meta names an unlisted module"
+    );
+    // The demo data of an unlisted module is not seeded either.
+    app.seed_demo();
+    assert_eq!(app.store.count("probe_note"), 0);
+    // Listed, the same build shows it.
+    let on = make(&optional("probe")).unwrap();
+    let meta = api_meta(&on).await;
+    assert!(
+        meta["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["id"] == "probe")
+    );
+    assert!(
+        on.dispatcher
+            .catalog(Surface::Rest, &admin)
+            .iter()
+            .any(|c| c.id == "probe_note.shout")
+    );
+    on.seed_demo();
+    assert_eq!(on.store.count("probe_note"), 1);
+}
+
+#[test]
+fn switching_a_module_on_needs_a_restart() {
+    // An app never changes what it holds: the list is read when it is made. The apps below share
+    // one store, as two starts of one instance do.
+    let store = Store::new();
+    let before = App::with_build(store.clone(), &optional("")).unwrap();
+    let after = App::with_build(store.clone(), &optional("probe")).unwrap();
+    assert_eq!(ids(&before), STOCK_IDS);
+    assert_eq!(ids(&after).len(), 10);
+    assert_eq!(ids(&before), STOCK_IDS, "an app made earlier is unchanged");
+    // No command of the app switches a module: the list has no other way in.
+    let admin = Principal::user("root", &[ADMIN_GROUP]);
+    for app in [&before, &after] {
+        let commands = app.dispatcher.catalog(Surface::Rest, &admin);
+        assert!(
+            !commands
+                .iter()
+                .any(|c| c.id.to_lowercase().contains("optional")),
+            "a command switches modules"
+        );
+    }
+}
+
+#[test]
+fn switching_a_module_off_keeps_its_data_and_on_again_finds_it() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    create_note(&on, "K1").unwrap();
+    drop(on);
+
+    let off = App::with_build(store.clone(), &optional("")).unwrap();
+    assert_eq!(
+        store.count("probe_note"),
+        1,
+        "the record is still in the store"
+    );
+    assert!(list_notes(&off).is_err());
+    drop(off);
+
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    let list = list_notes(&on).unwrap();
+    assert!(format!("{list:?}").contains("kept"), "{list:?}");
+    // The unique rule of the model still holds over the record that was kept.
+    assert!(create_note(&on, "K1").is_err());
+    assert!(create_note(&on, "K2").is_ok());
+}
+
+#[test]
+fn the_unique_indexes_of_a_module_that_is_off_are_not_orphans() {
+    let path = obop_storage::testing::TempPath::new("obop-optional-index");
+    let url = path.url();
+    let index = |b: &dyn obop_storage::Backend| {
+        b.unique_indexes()
+            .unwrap()
+            .into_iter()
+            .filter(|n| n.contains("probe_note"))
+            .count()
+    };
+    let on = App::with_build(Store::open(&url).unwrap(), &optional("probe")).unwrap();
+    create_note(&on, "K1").unwrap();
+    let backend = on.store.backend();
+    assert_eq!(index(&*backend), 1, "the model owns one unique index");
+    assert!(
+        on.dispatcher
+            .orphaned_unique_indexes(&*backend)
+            .unwrap()
+            .is_empty()
+    );
+    drop(backend);
+    drop(on);
+
+    // Off: the index is there and is not offered for dropping. The same store under the stock
+    // build, which does not know the module at all, offers it (the control).
+    let off = App::with_build(Store::open(&url).unwrap(), &optional("")).unwrap();
+    let backend = off.store.backend();
+    assert_eq!(index(&*backend), 1);
+    assert!(
+        off.dispatcher
+            .orphaned_unique_indexes(&*backend)
+            .unwrap()
+            .is_empty()
+    );
+    drop(backend);
+    drop(off);
+    let stock = App::with_build(Store::open(&url).unwrap(), &Build::stock()).unwrap();
+    let orphans = stock
+        .dispatcher
+        .orphaned_unique_indexes(&*stock.store.backend())
+        .unwrap();
+    assert_eq!(orphans.len(), 1, "{orphans:?}");
+}
+
+#[test]
+fn a_name_that_is_not_an_optional_module_is_refused_at_start() {
+    let why = refused(&optional("nosuch"));
+    assert_eq!(
+        why,
+        "the list of optional modules of this build names \"nosuch\": no module of this build has that id; \
+         the optional modules of this build are probe"
+    );
+    // One bad name among good ones refuses the lot: nothing starts half switched.
+    assert!(refused(&optional("probe,nosuch")).contains("\"nosuch\""));
+    // A module that is always on, built in or added with `module`, is not optional.
+    let why = refused(&optional("crm"));
+    assert!(
+        why.contains("\"crm\": that module is not optional and is always on"),
+        "{why}"
+    );
+    let why = refused(
+        &Build::stock()
+            .module(plain("always", "always_note"))
+            .optional(Probe::new())
+            .with_optional_modules("always"),
+    );
+    assert!(why.contains("not optional and is always on"), "{why}");
+    // Ids are exact: no case folding, no prefix.
+    assert!(refused(&optional("Probe")).contains("\"Probe\""));
+    assert!(refused(&optional("prob")).contains("\"prob\""));
+    // A stock build has no optional module at all.
+    let why = refused(&Build::stock().with_optional_modules("probe"));
+    assert!(why.contains("this build has no optional module"), "{why}");
+    // The name in the line is one line of plain text, whatever the list holds.
+    let why = refused(&optional(&format!("a\nb\u{7}{}", "x".repeat(200))));
+    assert!(!why.contains('\n') && !why.contains('\u{7}'), "{why:?}");
+    assert!(why.len() < 400, "{} bytes", why.len());
+}
+
+#[test]
+fn a_dependency_on_an_unlisted_module_is_refused_at_start() {
+    let build = |list: &str| {
+        Build::stock()
+            .optional(Probe::new())
+            .optional(second())
+            .with_optional_modules(list)
+    };
+    // Both off, both on, and the one that needs nothing on alone are all fine.
+    for (list, count) in [("", 9), ("probe,second", 11), ("probe", 10)] {
+        assert_eq!(ids(&make(&build(list)).unwrap()).len(), count, "{list:?}");
+    }
+    // The one that needs `probe` without it is refused, and the line says what to do.
+    let why = refused(&build("second"));
+    assert!(
+        why.contains("module second: needs the module probe, which is optional and switched off")
+            && why.contains("OBOP_OPTIONAL_MODULES"),
+        "{why}"
+    );
+    // So is a module that is always on and needs an optional one that is off.
+    let why = refused(
+        &Build::stock()
+            .optional(Probe::new())
+            .module(second())
+            .with_optional_modules(""),
+    );
+    assert!(
+        why.contains("needs the module probe, which is optional and switched off"),
+        "{why}"
+    );
+    // A group in the namespace of a module that is off is not an invention to get past.
+    let why = refused(
+        &Build::stock()
+            .optional(Probe::new())
+            .module(Probe {
+                id: "other",
+                noun: "other_note",
+                reader: "probe.reader",
+                writer: "probe.reader",
+                ..Probe::new()
+            })
+            .with_optional_modules(""),
+    );
+    assert!(
+        why.contains("the optional module probe, which is switched off"),
+        "{why}"
+    );
+}
+
+/// A package, optionally one that needs the module `probe`.
+fn package(id: &str, model: &str, needs_probe: bool) -> String {
+    format!(
+        r#"[module]
+id = "{id}"
+version = "0.1.0"
+name = "A package"
+description = "A package of the optional module tests"
+author = "Example"
+summary = "A package of the optional module tests"
+license = "MIT"
+requires_core = "^0.2.2"
+{deps}
+[[model]]
+name = "{model}"
+description = "A model of the package"
+read_group = "{id}.user"
+write_group = "{id}.user"
+
+  [[model.field]]
+  name = "title"
+  description = "A title"
+  class = "none"
+"#,
+        deps = if needs_probe {
+            "\n[module.dependencies]\nprobe = \"^0.3\"\n"
+        } else {
+            ""
+        }
+    )
+}
+
+#[test]
+fn a_package_cannot_take_the_id_or_a_model_of_a_module_that_is_off() {
+    let off = make(&optional("")).unwrap();
+    let install = |app: &App, id: &str, model: &str, needs: bool| {
+        app.installer
+            .install(&package(id, model, needs), "test", "tester")
+    };
+    let id = install(&off, "probe", "pkg_extra", false).unwrap_err();
+    assert!(id.contains("probe"), "{id}");
+    let model = install(&off, "pkg_one", "probe_note", false).unwrap_err();
+    assert!(model.contains("probe_note"), "{model}");
+    // A package that takes neither installs (so the refusals above are the reservation), and a
+    // package that needs the module cannot, while it is off.
+    install(&off, "pkg_two", "pkg_two_note", false).unwrap();
+    let needs = install(&off, "pkg_three", "pkg_three_note", true).unwrap_err();
+    assert!(needs.contains("probe"), "{needs}");
+    // The module that is on is a module like any other: a package may need it.
+    let on = make(&optional("probe")).unwrap();
+    install(&on, "pkg_three", "pkg_three_note", true).unwrap();
+}
+
+// ---- optional modules in a customer's binary, as a process ---------------------------------
+
+/// The example binary with `probe` and `second` as optional modules.
+const OPT: [(&str, &str); 2] = [("PROBE_OPTIONAL", "1"), ("PROBE_SECOND", "1")];
+
+fn env_with(list: &str) -> Vec<(&str, &str)> {
+    let mut e = OPT.to_vec();
+    e.push(("OBOP_OPTIONAL_MODULES", list));
+    e
+}
+
+/// `modules check`, `modules list`, `commands`, `call`, `openapi`, `modules labels` and MCP over
+/// standard input show an optional module only when the environment names it.
+#[test]
+fn an_unlisted_module_is_absent_on_every_surface() {
+    let dir = scratch("optional-surfaces");
+    let db = "sqlite://optional.db";
+    let mcp = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+    ]
+    .join("\n")
+        + "\n";
+
+    for (list, on) in [("", false), ("probe", true)] {
+        let env = env_with(list);
+
+        let r = run_in(&dir, &["modules", "check"], &env, "");
+        assert_eq!(r.code, 0, "{list:?}: {}{}", r.out, r.err);
+        assert_eq!(
+            r.out.lines().any(|l| l == "ok    probe"),
+            on,
+            "{list:?}: {}",
+            r.out
+        );
+        assert!(!r.out.contains("second"), "{list:?}: {}", r.out);
+
+        let r = run_in(&dir, &["modules", "list", "--db", db], &env, "");
+        assert_eq!(r.code, 0, "{list:?}: {}{}", r.out, r.err);
+        assert_eq!(
+            r.out.lines().any(|l| l.starts_with("probe ")),
+            on,
+            "{}",
+            r.out
+        );
+        assert!(r.out.lines().any(|l| l.starts_with("base ")), "{}", r.out);
+
+        let r = run_in(&dir, &["commands", "--dev-auth", "--db", db], &env, "");
+        assert_eq!(r.code, 0, "{list:?}: {}{}", r.out, r.err);
+        assert_eq!(
+            r.out.contains("probe_note.shout"),
+            on,
+            "{list:?}: {}",
+            r.out
+        );
+        assert!(!r.out.contains("second_note"), "{}", r.out);
+
+        let r = run_in(&dir, &["openapi"], &env, "");
+        assert_eq!(r.code, 0, "{list:?}: {}", r.err);
+        assert_eq!(
+            r.out.contains("probe_note"),
+            on,
+            "{list:?}: the OpenAPI document"
+        );
+        assert!(!r.out.contains("second_note"));
+
+        let r = run_in(
+            &dir,
+            &[
+                "call",
+                "probe_note",
+                "shout",
+                "text=quiet",
+                "--dev-auth",
+                "--db",
+                db,
+            ],
+            &env,
+            "",
+        );
+        assert_eq!(
+            r.code == 0 && r.out.contains("QUIET"),
+            on,
+            "{list:?}: {}{}",
+            r.out,
+            r.err
+        );
+
+        let r = run_in(&dir, &["mcp", "--dev-auth", "--db", db], &env, &mcp);
+        assert_eq!(r.code, 0, "{list:?}: {}{}", r.out, r.err);
+        assert_eq!(
+            r.out.contains("probe_note__shout"),
+            on,
+            "{list:?}: {}",
+            r.out
+        );
+        assert!(r.out.contains("\"tools\""), "MCP lists nothing: {}", r.out);
+
+        let r = run_in(&dir, &["modules", "labels", "probe", "sv"], &env, "");
+        assert_eq!(r.code == 0, on, "{list:?}: {}{}", r.out, r.err);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_list_is_read_from_the_environment_only() {
+    // The environment drives it, in the forms the in-process test checks.
+    let dir = scratch("optional-env");
+    for (list, on) in [("probe", true), (" probe , ", true), ("", false)] {
+        let r = run_in(&dir, &["modules", "check"], &env_with(list), "");
+        assert_eq!(r.code, 0, "{list:?}: {}{}", r.out, r.err);
+        assert_eq!(r.out.lines().any(|l| l == "ok    probe"), on, "{list:?}");
+    }
+    // Unset is the same as empty.
+    let r = run_in(&dir, &["modules", "check"], &OPT, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(!r.out.lines().any(|l| l == "ok    probe"), "{}", r.out);
+    let _ = std::fs::remove_dir_all(dir);
+
+    // No other source: the variable is named in one file of the code that ships (the build), so
+    // no command, setting, record or header switches a module and nothing else reads it.
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut readers = Vec::new();
+    let mut stack = vec![root.join("crates")];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if name != "tests" && name != "target" && name != "examples" {
+                    stack.push(p);
+                }
+            } else if name.ends_with(".rs") && !name.ends_with("_tests.rs") && name != "tests.rs" {
+                let text = std::fs::read_to_string(&p).unwrap();
+                if text.contains("OPTIONAL_MODULES") {
+                    readers.push(
+                        p.strip_prefix(&root)
+                            .unwrap_or(&p)
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        readers
+            .iter()
+            .map(|r| r.trim_start_matches("../"))
+            .collect::<Vec<_>>(),
+        ["crates/obop/src/build.rs"],
+        "{readers:?}"
+    );
+}
+
+#[test]
+fn a_bad_list_ends_a_customer_binary_with_status_two_and_says_why() {
+    let dir = scratch("optional-bad");
+    for args in [
+        &["modules", "check"][..],
+        &["openapi"],
+        &["modules", "list", "--db", "sqlite://bad.db"],
+    ] {
+        let r = run_in(&dir, args, &env_with("probe,nosuch"), "");
+        assert_eq!(r.code, 2, "{args:?}: {}{}", r.out, r.err);
+        assert!(
+            r.err
+                .contains("error: OBOP_OPTIONAL_MODULES names \"nosuch\"")
+                && r.err
+                    .contains("the optional modules of this build are probe, second"),
+            "{args:?}: {}",
+            r.err
+        );
+    }
+    let r = run_in(&dir, &["modules", "check"], &env_with("crm"), "");
+    assert_eq!(r.code, 2, "{}", r.err);
+    assert!(r.err.contains("not optional and is always on"), "{}", r.err);
+    // A dependency on a module that is off.
+    let r = run_in(&dir, &["modules", "check"], &env_with("second"), "");
+    assert_eq!(r.code, 2, "{}", r.err);
+    assert!(
+        r.err.contains(
+            "error: module second: needs the module probe, which is optional and switched off"
+        ),
+        "{}",
+        r.err
+    );
+    // The stock binary has no optional module, so a name is refused there too.
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+    let r = run_bin(
+        &stock,
+        &dir,
+        &["modules", "check"],
+        &[("OBOP_OPTIONAL_MODULES", "probe")],
+        "",
+    );
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("this build has no optional module"),
+        "{}",
+        r.err
+    );
+    // `--version` still answers and says the state is not known.
+    let r = run_in(&dir, &["--version"], &env_with("nosuch"), "");
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(r.out.contains("optional, state unknown"), "{}", r.out);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn version_says_which_optional_modules_are_on() {
+    let dir = scratch("optional-version");
+    let line = |list: &str, id: &str| {
+        let r = run_in(&dir, &["--version"], &env_with(list), "");
+        assert_eq!(r.code, 0, "{}", r.err);
+        r.out
+            .lines()
+            .find(|l| l.starts_with(&format!("module: {id} ")))
+            .unwrap_or_else(|| panic!("{}", r.out))
+            .to_string()
+    };
+    assert!(line("", "probe").ends_with("; optional, off)"));
+    assert!(line("probe", "probe").ends_with("; optional, on)"));
+    assert!(line("probe", "second").ends_with("; optional, off)"));
+    // A module added without `optional` says nothing of the kind.
+    let r = run_in(&dir, &["--version"], &[], "");
+    assert!(!r.out.contains("optional"), "{}", r.out);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The whole cycle on one database file, as an operator would: on, with data; off, with the data
+/// and its unique index kept and the module's commands gone; on again, finding the data.
+#[test]
+fn a_module_switched_off_and_on_again_finds_its_data_through_the_command_line() {
+    let dir = scratch("optional-cycle");
+    let db = "sqlite://cycle.db";
+    let on = env_with("probe");
+    let off = env_with("");
+    let call_args = |verb: &'static str, extra: &[&'static str]| -> Vec<String> {
+        let mut a: Vec<String> = ["call", "probe_note", verb]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        a.extend(extra.iter().map(|s| s.to_string()));
+        a.extend(["--dev-auth", "--db", db].iter().map(|s| s.to_string()));
+        a
+    };
+    let run = |args: Vec<String>, env: &[(&str, &str)]| {
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_in(&dir, &refs, env, "")
+    };
+    let r = run(call_args("create", &["title=kept", "code=K1"]), &on);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+
+    // Off: the commands are gone, and prune-indexes has nothing to drop, even with --yes.
+    let r = run(call_args("list", &[]), &off);
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["storage", "prune-indexes", "--db", db], &off, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("no orphaned unique index"),
+        "{}{}",
+        r.out,
+        r.err
+    );
+    let r = run_in(
+        &dir,
+        &["storage", "prune-indexes", "--yes", "--db", db],
+        &off,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(!r.out.contains("dropped"), "{}{}", r.out, r.err);
+
+    // On again: the record is there and the unique rule still holds.
+    let r = run(call_args("list", &[]), &on);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("kept"), "{}", r.out);
+    let r = run(call_args("create", &["title=again", "code=K1"]), &on);
+    assert_ne!(
+        r.code, 0,
+        "the unique code was accepted twice: {}{}",
+        r.out, r.err
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// An installed package that needs a module that is now off is not loaded, and the start says so;
+/// it loads again when the module is switched on.
+#[test]
+fn an_installed_package_that_needs_a_module_that_is_off_is_not_loaded() {
+    let dir = scratch("optional-package");
+    let db = "sqlite://package.db";
+    let file = dir.join("needs_probe.toml");
+    std::fs::write(&file, package("pkg_needs", "pkg_needs_note", true)).unwrap();
+    let on = env_with("probe");
+    let off = env_with("");
+    let r = run_in(
+        &dir,
+        &["modules", "install", "needs_probe.toml", "--db", db],
+        &on,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["modules", "list", "--db", db], &on, "");
+    assert!(
+        r.out.lines().any(|l| l.starts_with("pkg_needs ")),
+        "{}",
+        r.out
+    );
+    assert!(!r.err.contains("could not load"), "{}", r.err);
+
+    let r = run_in(&dir, &["modules", "list", "--db", db], &off, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("could not load installed module pkg_needs") && r.err.contains("probe"),
+        "{}",
+        r.err
+    );
+    let r = run_in(&dir, &["modules", "list", "--db", db], &on, "");
+    assert!(!r.err.contains("could not load"), "{}", r.err);
     let _ = std::fs::remove_dir_all(dir);
 }

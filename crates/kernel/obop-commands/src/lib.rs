@@ -337,6 +337,9 @@ pub struct Dispatcher {
     /// The ids of the modules that the package installer registered (`as_package`): nothing else
     /// may register under them (K57), since the package's uninstall removes all that the id holds.
     packages: std::sync::RwLock<HashSet<String>>,
+    /// The unique indexes of models whose module is compiled in and switched off (D98 C3): the
+    /// data stays, and so do these, so that `orphaned_unique_indexes` does not offer them.
+    kept_indexes: std::sync::RwLock<HashSet<String>>,
 }
 
 thread_local! {
@@ -1431,10 +1434,21 @@ impl Dispatcher {
             .is_some_and(|m| m.generated_writes)
     }
 
+    /// Say that `def` belongs to a module that is compiled in and switched off (D98 C3): its data
+    /// stays where it is, and the unique indexes of the model are not orphans, so `obop storage
+    /// prune-indexes` does not offer them. Nothing else about the model is registered.
+    pub fn keep_indexes_of(&self, def: &obop_registry::ModelDef) {
+        self.kept_indexes
+            .write()
+            .unwrap()
+            .extend(engine::seq::index_names(def));
+    }
+
     /// The unique indexes of `backend` (`obop_uq_...`) that no registered model declares: left
     /// by an uninstalled module or a removed rule (docs/ISSUES.md K41, D78). They keep enforcing
     /// and their violations come out as raw storage text. Only read here; `obop storage
-    /// prune-indexes` lists them and drops them when an operator asks.
+    /// prune-indexes` lists them and drops them when an operator asks. The indexes of a module
+    /// that is switched off ([`Dispatcher::keep_indexes_of`]) are not listed.
     pub fn orphaned_unique_indexes(
         &self,
         backend: &dyn obop_storage::Backend,
@@ -1446,10 +1460,11 @@ impl Dispatcher {
             .values()
             .flat_map(|m| engine::seq::index_names(&m.def))
             .collect();
+        let kept = self.kept_indexes.read().unwrap();
         Ok(backend
             .unique_indexes()?
             .into_iter()
-            .filter(|n| !want.contains(n))
+            .filter(|n| !want.contains(n) && !kept.contains(n))
             .collect())
     }
 
