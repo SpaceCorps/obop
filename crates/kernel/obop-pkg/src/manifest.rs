@@ -2700,7 +2700,7 @@ write_group = "fleet.manager"
     fn valid_manifest_becomes_a_module_that_passes_the_gate() {
         let m = Manifest::parse(FLEET).unwrap();
         let module = m.to_module().unwrap();
-        assert_eq!(module.models[0].all_commands().len(), 8);
+        assert_eq!(module.models[0].all_commands().len(), 10);
         assert_eq!(m.groups(), ["fleet.manager", "fleet.user"]);
     }
 
@@ -3076,7 +3076,7 @@ history_retention_days = 90",
         assert_eq!((h.off_reason, h.retention_days), (None, Some(90)));
         // Nothing enables a model's history from a manifest: the model has no `history` command.
         assert!(!h.enabled && !full.models[0].history_on());
-        assert_eq!(full.models[0].all_commands().len(), 8);
+        assert_eq!(full.models[0].all_commands().len(), 10);
         // `none` with a reason, on a model that has no sensitive field and no state field moved by
         // an action (FLEET has both an action and a state, so take the action away).
         let simple = Manifest::parse(&with_history(
