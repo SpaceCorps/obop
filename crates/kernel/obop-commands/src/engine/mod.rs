@@ -146,6 +146,9 @@ pub struct Actor {
     pub admin: bool,
     /// Groups held and usable (scopes applied).
     pub groups: BTreeSet<String>,
+    /// The groups held by name and usable, which the instance administrator group does not
+    /// widen (`Principal::holds_directly`): what a read-only model asks for (D103, P2).
+    pub direct: BTreeSet<String>,
     /// The principal as the audit trail names it (`alice`, `alice/agent`).
     pub caller: String,
     pub agent: bool,
@@ -154,6 +157,7 @@ pub struct Actor {
 pub(crate) const A_ID: &str = "_actor";
 pub(crate) const A_ADMIN: &str = "_actor_admin";
 pub(crate) const A_GROUPS: &str = "_actor_groups";
+pub(crate) const A_DIRECT: &str = "_actor_direct";
 pub(crate) const A_CALLER: &str = "_actor_caller";
 pub(crate) const A_AGENT: &str = "_actor_agent";
 
@@ -173,6 +177,12 @@ impl Actor {
                 .filter(|g| p.allows(g))
                 .cloned()
                 .collect(),
+            direct: p
+                .groups
+                .iter()
+                .filter(|g| p.holds_directly(g))
+                .cloned()
+                .collect(),
             caller: p.id.clone(),
             agent: p.kind == crate::PrincipalKind::Agent,
         }
@@ -183,12 +193,27 @@ impl Actor {
         group == ANY_GROUP || self.admin || self.groups.contains(group)
     }
 
+    /// Whether the actor may write the records of `def` with the commands of the model's write
+    /// group: for an ordinary model, it holds the group; for a read-only one (D103, P2), it holds
+    /// the group by name. Every writer of the engine asks this, not `holds(def.write_group)`.
+    pub fn may_write(&self, def: &obop_registry::ModelDef) -> bool {
+        if def.ext.read_only {
+            self.direct.contains(def.write_group)
+        } else {
+            self.holds(def.write_group)
+        }
+    }
+
     pub(crate) fn stamp(&self, m: &mut BTreeMap<String, Value>) {
         m.insert(A_ID.into(), Value::text(&self.id));
         m.insert(A_ADMIN.into(), Value::Bool(self.admin));
         m.insert(
             A_GROUPS.into(),
             Value::List(self.groups.iter().map(|g| Value::text(g)).collect()),
+        );
+        m.insert(
+            A_DIRECT.into(),
+            Value::List(self.direct.iter().map(|g| Value::text(g)).collect()),
         );
         m.insert(A_CALLER.into(), Value::text(&self.caller));
         m.insert(A_AGENT.into(), Value::Bool(self.agent));
@@ -208,6 +233,16 @@ impl Actor {
             id: text(A_ID),
             admin: m.get(A_ADMIN) == Some(&Value::Bool(true)),
             groups: match m.get(A_GROUPS) {
+                Some(Value::List(l)) => l
+                    .iter()
+                    .filter_map(|x| match x {
+                        Value::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => BTreeSet::new(),
+            },
+            direct: match m.get(A_DIRECT) {
                 Some(Value::List(l)) => l
                     .iter()
                     .filter_map(|x| match x {

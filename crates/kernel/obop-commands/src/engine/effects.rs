@@ -611,6 +611,17 @@ impl Runner<'_> {
 
     /// An effect writes only a model that has the generated `create` and `update`.
     fn writable(&self, def: &ModelDef) -> R<()> {
+        // A read-only model is written by its publisher only (D103, P2): an action of another
+        // model reaches it for a caller who holds its write group by name, and for nobody else.
+        if def.ext.read_only && !self.actor.may_write(def) {
+            return Err(errors::coded(
+                errors::code::DENIED,
+                &format!(
+                    "{} is read-only: its records are written by the module that owns them, so an action cannot write it for you",
+                    def.name
+                ),
+            ));
+        }
         if !crate::sign::effect_may_write_from(def.name, &self.origin) {
             return Err(format!(
                 "{} is changed by the actions of its own module only, so an action of {} cannot write it",

@@ -652,6 +652,7 @@ mod tests {
                 descriptions: Default::default(),
                 ui: None,
             }],
+            read_only: false,
             can_create: true,
             can_bulk_create: true,
             can_bulk_upsert: true,
