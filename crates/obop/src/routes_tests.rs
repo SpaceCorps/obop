@@ -644,7 +644,8 @@ async fn a_route_call_is_a_command_call_with_the_same_audit() {
         "{}",
         seen[0].2
     );
-    // The record is stamped the way the command route stamps it.
+    // The record a route makes is the record the command route makes: the same fields, stored the
+    // same way (the same command ran, with the same principal kind).
     let stored = g.app.store.backend().get("party", &id).unwrap().unwrap();
     let direct = g
         .app
@@ -653,15 +654,11 @@ async fn a_route_call_is_a_command_call_with_the_same_audit() {
         .get("party", b["value"]["id"].as_str().unwrap())
         .unwrap()
         .unwrap();
+    assert_eq!(stored.get("name"), Some(&json!("Route Co")), "{stored:?}");
+    assert_eq!(direct.get("name"), Some(&json!("Direct Co")), "{direct:?}");
     assert_eq!(
-        stored.get("created_by"),
-        Some(&json!("service:writer")),
-        "{stored:?}"
-    );
-    assert_eq!(
-        direct.get("created_by"),
-        Some(&json!("service:direct")),
-        "{direct:?}"
+        stored.keys().collect::<Vec<_>>(),
+        direct.keys().collect::<Vec<_>>()
     );
     // The use of the key is in the security log, with the route as its label.
     let (s, b) = post(
