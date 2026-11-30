@@ -1,9 +1,12 @@
-//! The `obop` command as a library (D98, C1): the start-up, the command line and the linked
-//! modules of the `obop` binary, so that another Rust crate can build a server from them. The
-//! binary (`src/main.rs`) is one call, `run`. `app` is the composition root.
+//! The `obop` command as a library (D98): the start-up, the command line and the linked modules
+//! of the `obop` binary, so that another Rust crate can build a server from them. The binary
+//! (`src/main.rs`) is one call, `run(Build::stock())`. `app` is the composition root.
 //!
-//! This is the first step of D98 and the API is not versioned yet: a `NativeModule` trait and a
-//! `Build` come with C2, and the native API version number with them.
+//! A customer's binary does the same with its own modules:
+//! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
+//! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError` and
+//! `app::App`; the native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the
+//! crate `obop-native`, and the version number counts the breaking changes of both.
 
 #[cfg(test)]
 mod account_tests;
@@ -38,6 +41,7 @@ mod brand_enrol_tests;
 mod brand_http_tests;
 #[cfg(test)]
 mod brand_row_tests;
+mod build;
 mod build_commit;
 #[cfg(test)]
 mod build_commit_tests;
@@ -159,6 +163,7 @@ mod upload_cmd;
 mod upload_cmd_tests;
 
 use app::{App, DevAuth};
+pub use build::{Build, BuildError};
 use obop_auth::Auth;
 use obop_commands::{Authenticator, Principal, Surface, Value, Vault, errors, names};
 use std::io::BufRead;
@@ -464,11 +469,11 @@ fn refused_answer(seen: &errors::Outcome) -> Option<ExitCode> {
 /// The whole `obop` command line: reads the arguments and the environment of this process, does
 /// what `obop <command>` does and returns its exit status. Nothing about the command line, its
 /// exit statuses or its environment variables is decided anywhere else: the `obop` binary only
-/// calls this.
-pub fn run() -> ExitCode {
+/// calls this, with `Build::stock()`; a customer's binary calls it with the modules it compiles in.
+pub fn run(build: Build) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Operator commands that work on a whole database: migrate, backup, restore, secrets.
-    if let Some(code) = ops::dispatch(&args) {
+    if let Some(code) = ops::dispatch(&args, &build) {
         return code;
     }
     let args = ops::take_migrate_flags(args);
@@ -562,6 +567,7 @@ pub fn run() -> ExitCode {
             .map(String::from)
             .or_else(|| std::env::var("OBOP_ADMIN_PREFIX").ok())
             .unwrap_or_else(|| "/admin".into()),
+        build,
     };
     let result = match args.as_slice() {
         [] | ["--version"] => {
@@ -574,11 +580,15 @@ pub fn run() -> ExitCode {
                     env!("OBOP_BUILD_COMMIT")
                 )
             );
+            // A stock build has no more lines. A customer build names itself and its modules.
+            for line in opts.build.version_lines() {
+                println!("{line}");
+            }
             Ok(())
         }
-        ["modules", "check"] => modules_check(),
+        ["modules", "check"] => modules_check(&opts.build),
         ["modules", "check", files @ ..] => {
-            modules_check_files_with(files, has("--complete"), has("--catalog"))
+            modules_check_files_for(&opts.build, files, has("--complete"), has("--catalog"))
         }
         ["modules", "describe", files @ ..] => {
             match modules_describe::render(files, has("--json")) {
@@ -592,11 +602,11 @@ pub fn run() -> ExitCode {
                 }
             }
         }
-        ["modules", "labels", target, lang] => {
-            obop_pkg::files::template_for(target, lang, &App::new().modules)
+        ["modules", "labels", target, lang] => memory_app(&opts.build).and_then(|app| {
+            obop_pkg::files::template_for(target, lang, &app.modules)
                 .map(|t| print!("{t}"))
                 .map_err(|e| fail(&e))
-        }
+        }),
         ["modules", "list"] => modules_list(&opts),
         ["modules", "tree"] => modules_tree(&opts, None),
         ["modules", "tree", id] => modules_tree(&opts, Some(id)),
@@ -792,7 +802,7 @@ pub fn run() -> ExitCode {
         ),
         ["mcp"] => mcp(&opts),
         ["commands"] => commands(&opts),
-        ["openapi"] => openapi_cmd::run(out_file),
+        ["openapi"] => openapi_cmd::run(&opts.build, out_file),
         ["call", model, command, kv @ ..] => call(&opts, model, command, kv),
         ["upload", file] => {
             let url = up_url.map(String::from).or_else(|| {
@@ -832,6 +842,8 @@ struct Opts {
     public_site: bool,
     trust_proxy: bool,
     admin_prefix: String,
+    /// The modules this binary is built with (D98): every command that opens an app uses it.
+    build: Build,
 }
 
 fn env_flag(name: &str) -> bool {
@@ -881,7 +893,10 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     ops::guard_database(&store.backend(), &url)?;
     eprintln!("database: {}", store.backend_kind());
     let seed = seed_allowed && (o.demo || store.backend_kind() == "sqlite");
-    let app = App::with_store(store);
+    let app = App::with_build(store, &o.build).map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(2)
+    })?;
     app.set_zones_from_env()
         .map_err(|e| fail(&format!("error: {e}")))?;
     app.updater.set_backup(backup_cli::backup_fn(url.clone()));
@@ -901,7 +916,11 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
 
 fn authenticator(app: &App, o: &Opts) -> Arc<dyn Authenticator> {
     if o.dev_auth {
-        Arc::new(DevAuth)
+        // A customer's build: the dev principals also hold the groups of its modules.
+        match app.customer_groups() {
+            groups if groups.is_empty() => Arc::new(DevAuth),
+            groups => Arc::new(app::DevAuthPlus(groups)),
+        }
     } else {
         let auth: Arc<dyn Authenticator> = Arc::new(Auth::new(app.store.backend()));
         // The account administration commands (D69) run as the identity provider the instance
@@ -939,10 +958,24 @@ fn principal(app: &App, o: &Opts) -> Result<Principal, ExitCode> {
     }
 }
 
-/// The D41 install gate over every linked first-party module.
-fn modules_check() -> Exit {
+/// An app of `build` over an in-memory store, for the commands that need the modules and no
+/// database. A build that is refused ends the command as the open of a database does: the line
+/// `error: ...` and status 2.
+fn memory_app(build: &Build) -> Result<App, ExitCode> {
+    App::with_build(obop_commands::Store::new(), build).map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(2)
+    })
+}
+
+/// The D41 install gate over every linked module: obop's own and the customer's of the build. A
+/// customer module may also earn a warning (`warn`), which does not fail the command.
+fn modules_check(build: &Build) -> Exit {
     let mut failed = false;
-    for m in &App::new().modules {
+    for m in &memory_app(build)?.modules {
+        for w in obop_registry::customer::warnings(m) {
+            println!("warn  {}: {w}", m.id);
+        }
         let violations = obop_registry::check_module(m);
         if violations.is_empty() {
             println!("ok    {}", m.id);
@@ -967,8 +1000,15 @@ fn modules_check_files(files: &[&str], complete: bool) -> Exit {
     modules_check_files_with(files, complete, false)
 }
 
+#[cfg(test)]
 fn modules_check_files_with(files: &[&str], complete: bool, catalog: bool) -> Exit {
-    let builtin = App::new().modules;
+    modules_check_files_for(&Build::stock(), files, complete, catalog)
+}
+
+/// The same, for the modules of `build`: a package may depend on a customer's module, and may not
+/// take its id or its model names.
+fn modules_check_files_for(build: &Build, files: &[&str], complete: bool, catalog: bool) -> Exit {
+    let builtin = memory_app(build)?.modules;
     let mut failed = false;
     for f in files {
         let errors = match obop_pkg::files::read_source(std::path::Path::new(f)) {
@@ -1040,7 +1080,13 @@ fn modules_list(o: &Opts) -> Exit {
                 &p.meta.license
             },
             req,
-            p.source,
+            // A module of a customer's own crate is compiled in like a built-in one, and says so
+            // (D98 Decision 5); every other module shows its source as before.
+            if p.meta.origin == obop_registry::Origin::Customer {
+                "customer"
+            } else {
+                &p.source
+            },
             p.name,
             if ok { "" } else { "  (needs another core)" }
         );
@@ -1275,6 +1321,7 @@ fn clone_opts(o: &Opts) -> Opts {
         public_site: o.public_site,
         trust_proxy: o.trust_proxy,
         admin_prefix: o.admin_prefix.clone(),
+        build: o.build.clone(),
     }
 }
 

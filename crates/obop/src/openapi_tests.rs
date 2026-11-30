@@ -231,11 +231,11 @@ fn out_writes_the_document_to_a_file_and_refuses_a_path_it_cannot_write() {
     let _guard = obop_storage::testing::TempPath::dir("obop-openapi-cmd");
     let dir = _guard.path().to_path_buf();
     let file = dir.join("openapi.json");
-    assert!(run(Some(file.to_str().unwrap())).is_ok());
+    assert!(run(&crate::Build::stock(), Some(file.to_str().unwrap())).is_ok());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), document());
     // A directory that does not exist is a failure with a message, not a panic.
     let nowhere = dir.join("missing").join("openapi.json");
-    assert!(run(Some(nowhere.to_str().unwrap())).is_err());
+    assert!(run(&crate::Build::stock(), Some(nowhere.to_str().unwrap())).is_err());
 }
 
 /// The drift gate of the TypeScript client: `web/packages/client/openapi.json` is the input of

@@ -1872,6 +1872,7 @@ impl Manifest {
                 home: m.home.clone(),
                 launcher: m.launcher,
             },
+            origin: Default::default(),
         }
     }
 
