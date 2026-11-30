@@ -218,6 +218,9 @@ pub fn input_schema(model: &ModelInfo, cmd: &str) -> J {
             let mut props = query_properties();
             props["lang"] = json!({"type": "string", "description": "BCP-47 tag (sv, de-AT) choosing how text is ordered; default is the language-neutral order."});
             props["aggregate"] = aggregate_schema();
+            props["after"] = json!({"type": "string", "description": "The next of the previous page, unchanged, with the same filter, order and lang (and a limit): the page that follows it. A cursor works for 24 hours, for the caller that got it."});
+            props["total"] = json!({"type": "string", "enum": ["exact", "estimate", "none"], "description": "How the total is counted: exact (the default), estimate (the planner's estimate where the database has one) or none. With total_is_estimate true in the answer the number is an estimate."});
+            props["updated_since"] = json!({"type": "string", "description": "A model that tracks changes only: the records changed at or after this instant (2026-10-25T15:40:00.000000Z), ordered by updated_at and id. When next is null the answer carries next_since: pass it as updated_since to continue."});
             object(props, &[])
         }
         "create" => {
@@ -550,6 +553,7 @@ mod tests {
                     to: "posted",
                 }),
                 one_way: None,
+                whole_model: false,
                 labels: Default::default(),
                 descriptions: Default::default(),
                 ui: None,

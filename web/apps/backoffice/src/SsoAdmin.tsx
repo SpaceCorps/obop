@@ -453,7 +453,11 @@ export function MicrosoftSignInSection({
               className="danger-text"
               onClick={() => {
                 setRemoveError(null);
-                setRemoving(true);
+                // People may have changed since this section was read: ask again before the question.
+                void countSsoOnly(token).then((only) => {
+                  setOnlyCount(only);
+                  setRemoving(true);
+                });
               }}
             >
               {t("Remove")}

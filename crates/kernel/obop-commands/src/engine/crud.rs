@@ -10,9 +10,12 @@ use super::seq;
 use super::unit::{Plain, R, Reads, Unit};
 use super::{Actor, Engine};
 use crate::Value;
+use crate::collate::DbRules;
 use crate::guards;
 use crate::kinds::{self, Path};
-use crate::query::Query;
+use crate::paging::Found;
+use crate::pushdown::{self, Mode};
+use crate::query::{Query, TotalMode};
 use crate::store::{declared_fields, id_of};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
@@ -294,52 +297,120 @@ pub(crate) fn get(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> 
     Ok(to_row(&id, &f))
 }
 
-/// `list` and `search`: the rows of the page and the number of matches before paging, over the
-/// records the caller may see.
+/// `list`: the rows of the page and the number of matches before paging, over the records the
+/// caller may see. (`search` has its own answer, [`search`].)
 pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<Value>, usize)> {
     let actor = Actor::from_input(input);
     // The dispatcher's guard has already refused fields the caller cannot read; the handler
     // only needs the structure.
-    let q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
+    let mut q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
     q.no_aggregate()?;
+    if eng.pushdown.paging() {
+        // `list` answers a bare array: nobody asks for the count.
+        q.total = TotalMode::None;
+    }
+    crate::paging::prepare(eng, def, &mut q, input, &actor, false)?;
+    Ok(find(eng, def, &q, &actor)?.values())
+}
+
+/// The rows of a call and its total, by the strategy the switch of the pushdown says.
+pub(crate) fn find(eng: &Engine, def: &Arc<ModelDef>, q: &Query, actor: &Actor) -> R<Found> {
+    match eng.pushdown.mode() {
+        Mode::Off => oracle_query(eng, def, q, actor, None),
+        Mode::On => match pushdown::pushed_list(eng, def, q, actor)? {
+            Some(r) => Ok(r),
+            // In memory, but with the database's text rules where the store has them.
+            None => oracle_query(eng, def, q, actor, pushdown::oracle_rules(eng).as_ref()),
+        },
+        Mode::Shadow => {
+            let r = oracle_query(eng, def, q, actor, None)?;
+            pushdown::shadow(eng, def, &r.values(), || {
+                Ok(pushdown::pushed_list(eng, def, q, actor)?.map(|f| f.values()))
+            });
+            Ok(r)
+        }
+    }
+}
+
+/// The in-memory evaluator (D49), the definition of what `list` and `search` answer: every record
+/// of the model is read, the row rule applied by the gate, and `Query::apply` filters, orders and
+/// pages. With `db`, text follows the database's text rules (D76 Decision 5).
+pub(crate) fn oracle_query(
+    eng: &Engine,
+    def: &Arc<ModelDef>,
+    q: &Query,
+    actor: &Actor,
+    db: Option<&DbRules<'_>>,
+) -> R<Found> {
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
     let mut rows = reads.all(def.name)?;
-    Gate::new(&reads, &look, &actor).retain(def, &mut rows);
+    Gate::new(&reads, &look, actor).retain(def, &mut rows);
     let has_computed = def.computed_fields().next().is_some();
     let needs_early = has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
     let (page, total) = if needs_early {
         let c = Computer::new(&reads, &look, rows.len() > 16);
         c.fill_all(def, &mut rows);
-        q.apply(rows)
+        q.apply_rules(rows, db)?
     } else {
-        let (mut page, total) = q.apply(rows);
+        let (mut page, total) = q.apply_rules(rows, db)?;
         if has_computed {
             Computer::new(&reads, &look, page.len() > 16).fill_all(def, &mut page);
         }
         (page, total)
     };
-    Ok((page.iter().map(|(id, f)| to_row(id, f)).collect(), total))
+    Ok(Found {
+        rows: page,
+        total: Some(total as u64),
+        estimate: false,
+    })
 }
 
-/// `search`: a page of visible records and the total, or, with `aggregate`, the groups over the
-/// records the caller may see. An aggregate over a computed field loads and evaluates the
-/// visible records first (memory grows with the model), and so does one over a model whose row
-/// rule reads the store (`via`, a computed `public_field`); otherwise it streams.
+/// `search`: a page of visible records and the total, with `next` when the call pages by cursor
+/// (D78), or, with `aggregate`, the groups over the records the caller may see.
 pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
-    let q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
-    if q.aggregate_fields().is_empty() && !q.has_aggregate() {
-        let (rows, total) = query(eng, def, input)?;
-        return Ok(Value::map([
-            ("rows", Value::List(rows)),
-            ("total", Value::Int(total as i64)),
-        ]));
-    }
-    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
+    let mut q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
     let actor = Actor::from_input(input);
+    if q.aggregate_fields().is_empty() && !q.has_aggregate() {
+        let prepared = crate::paging::prepare(eng, def, &mut q, input, &actor, true)?;
+        let found = find(eng, def, &q, &actor)?;
+        return crate::paging::answer(eng, def, &q, input, &actor, &prepared, found);
+    }
+    let (groups, total) = match eng.pushdown.mode() {
+        Mode::Off => oracle_aggregate(eng, def, &q, &actor, None)?,
+        Mode::On => match pushdown::aggregate(eng, def, &q, &actor)? {
+            Some(r) => r,
+            None => oracle_aggregate(eng, def, &q, &actor, pushdown::oracle_rules(eng).as_ref())?,
+        },
+        Mode::Shadow => {
+            let r = oracle_aggregate(eng, def, &q, &actor, None)?;
+            pushdown::shadow(eng, def, &r, || pushdown::aggregate(eng, def, &q, &actor));
+            r
+        }
+    };
+    Ok(Value::map([
+        ("rows", Value::List(Vec::new())),
+        ("total", Value::Int(total as i64)),
+        ("groups", Value::List(groups)),
+    ]))
+}
+
+/// The groups of an aggregate and the number of records counted, in memory. An aggregate over a
+/// computed field loads and evaluates the visible records first (memory grows with the model),
+/// and so does one over a model whose row rule reads the store (`via`, a computed
+/// `public_field`); otherwise it streams. With `db`, text follows the database's text rules
+/// (D76 Decision 5).
+pub(crate) fn oracle_aggregate(
+    eng: &Engine,
+    def: &Arc<ModelDef>,
+    q: &Query,
+    actor: &Actor,
+    db: Option<&DbRules<'_>>,
+) -> R<(Vec<Value>, usize)> {
+    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
-    let gate = Gate::new(&reads, &look, &actor);
+    let gate = Gate::new(&reads, &look, actor);
     let visible = |f: &Fields| gate.visible(def, f);
     let result = if q.aggregate_fields().iter().any(|n| is_computed(n))
         || q.touches(&|n| is_computed(n))
@@ -352,19 +423,12 @@ pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
         let mut rows = reads.all(def.name)?;
         gate.retain(def, &mut rows);
         Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
-        q.run_aggregate_rows(&rows, &|_| true)
+        q.run_aggregate_rows(&rows, &|_| true, db)
     } else {
-        q.run_aggregate(eng.backend(), def.name, &visible)
+        q.run_aggregate_with(&mut |v| eng.backend().scan(def.name, v), &visible, db)
     };
     match result {
-        Some(r) => {
-            let (groups, total) = r?;
-            Ok(Value::map([
-                ("rows", Value::List(Vec::new())),
-                ("total", Value::Int(total as i64)),
-                ("groups", Value::List(groups)),
-            ]))
-        }
+        Some(r) => r,
         None => Err("aggregate input could not be read".into()),
     }
 }
@@ -602,6 +666,9 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
         if !edited {
             return row(eng, def, &id);
         }
+        for op in take_also(def.name, &id) {
+            unit.push_op(op);
+        }
         commit(eng, unit)?;
     } else {
         let answers = if steps.iter().all(|s| s.joins) {
@@ -635,6 +702,40 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
         crate::blobs::hold_updated(&eng.store, def, &id, &cur, &after, &actor.caller);
     }
     row_after_commit(eng, def, &id, &after)
+}
+
+thread_local! {
+    /// Writes that a wrapper of `update` asks to be stored with the update of one record
+    /// ([`update_with`]): the model, the id and the operations.
+    static ALSO: std::cell::RefCell<Option<(String, String, Vec<obop_storage::Op>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The operations [`update_with`] left for the update of `model` `id`, taken once.
+fn take_also(model: &str, id: &str) -> Vec<obop_storage::Op> {
+    ALSO.with(|a| {
+        let mut a = a.borrow_mut();
+        match a.as_ref() {
+            Some((m, i, _)) if m == model && i == id => a.take().map(|t| t.2).unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    })
+}
+
+/// Run `call` (a call of the generated `update` of `model` record `id`, on this thread) so that
+/// `ops` are stored in the same batch as the update's own writes, or not at all: a log line that
+/// must exist exactly when the change does (docs/ISSUES.md UB14). An update that changes nothing,
+/// or one that runs an implied action, writes none of them.
+pub(crate) fn update_with<T>(
+    model: &str,
+    id: &str,
+    ops: Vec<obop_storage::Op>,
+    call: impl FnOnce() -> T,
+) -> T {
+    ALSO.with(|a| *a.borrow_mut() = Some((model.to_string(), id.to_string(), ops)));
+    let out = call();
+    ALSO.with(|a| *a.borrow_mut() = None);
+    out
 }
 
 pub(crate) fn gapless_message(def: &ModelDef, id: &str, field: &str) -> String {
@@ -712,6 +813,21 @@ pub(crate) fn transition(
     Ok(Value::Map(out))
 }
 
+/// The input key under which a server-side wrapper of an action hands it fields to write with
+/// the move (U20: the drawer a POS refund is paid out of). It starts with the actor prefix, which
+/// the dispatcher strips from what a client sends.
+pub const STAMP: &str = "_actor_stamp";
+
+fn stamp_of(input: &Value) -> Fields {
+    match input {
+        Value::Map(m) => match m.get(STAMP) {
+            Some(Value::Map(f)) => f.iter().map(|(k, v)| (k.clone(), v.to_json())).collect(),
+            _ => Fields::new(),
+        },
+        _ => Fields::new(),
+    }
+}
+
 /// What an action does in its unit: the fields it needs, its assertions, the new state, the
 /// numbers and the effects, and the uniqueness of everything the unit has written. Returns what
 /// the action changed on its record.
@@ -754,13 +870,34 @@ fn act(
             unit.merge(def.name, id, changed)?;
         }
     }
+    // Fields a wrapper on the server sets with the action (`STAMP`, U20): written in the same
+    // unit, so they are stored together with the move or not at all. A client cannot send them
+    // (the dispatcher drops every `_actor` key of a call); the immutability guard still holds, so
+    // a frozen record takes them only as `may_change` of the action's `exit_to` edge.
+    let mut stamp = stamp_of(input);
+    let mut stamped = Fields::new();
+    if !stamp.is_empty() {
+        let cur = Gate::new(&*unit, &look, actor).load(def, id)?;
+        kinds::canonicalise(def, &mut stamp, Path::Write)?;
+        stamped = stamp
+            .into_iter()
+            .filter(|(k, v)| cur.get(k) != Some(v))
+            .collect();
+        if !stamped.is_empty() {
+            unit.merge(def.name, id, stamped.clone())?;
+        }
+    }
     {
         let rec = Gate::new(&*unit, &look, actor).load(def, id)?;
         if let Some(n) = hints::need_missing(cmd, &rec) {
             return Err(hints::need_message(def, cmd, n));
         }
     }
-    let patch = run_action(eng, actor, unit, def, cmd, id, 0)?;
+    let mut patch = run_action(eng, actor, unit, def, cmd, id, 0)?;
     seq::check_unique(unit, &look)?;
+    // The answer names what the move changed, the stamped fields included.
+    for (k, v) in stamped {
+        patch.entry(k).or_insert(v);
+    }
     Ok(patch)
 }

@@ -6,6 +6,7 @@ use obop_values::{MAX_PRECISION, MAX_SCALE};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub mod customer;
 pub mod expr;
 pub mod ext;
 pub mod guard;
@@ -294,6 +295,9 @@ pub struct CommandDef {
     /// `[model.action.ui]` (D95): how the interface offers the action, the fields its input may
     /// carry (`needs`) and who may not run it (`not_by`); `None`: none declared.
     pub ui: Option<Arc<ActionUi>>,
+    /// The command is about the model as a whole and takes no record id (docs/ISSUES.md U66):
+    /// the record panel leaves it out and a list offers it instead (`whole_model` in `/api/meta`).
+    pub whole_model: bool,
 }
 
 /// A declared state transition: set `field` to `to`, only when it currently equals `from` (if
@@ -328,6 +332,7 @@ impl CommandDef {
             effects: Vec::new(),
             asserts: Vec::new(),
             ui: None,
+            whole_model: false,
         }
     }
 
@@ -339,6 +344,12 @@ impl CommandDef {
             from: from.map(intern),
             to: intern(to),
         });
+        self
+    }
+
+    /// A command of the model as a whole, which takes no record id (see `whole_model`).
+    pub fn of_model(mut self) -> Self {
+        self.whole_model = true;
         self
     }
 
@@ -808,6 +819,32 @@ pub struct ModuleMeta {
     pub dependencies: Vec<(String, String)>,
     /// `[module] home` and `launcher` (D95).
     pub ui: ModuleUi,
+    /// Who wrote a module that is compiled into the binary (D98); not declared for a package.
+    pub origin: Origin,
+}
+
+/// Who wrote a module that is compiled into the binary (D98 Decision 5).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Origin {
+    /// Not said: a package, or a `ModuleMeta` built by hand.
+    #[default]
+    Undeclared,
+    /// A module of obop's own crates: author SpaceCorps, licence Apache-2.0 (`first_party`).
+    FirstParty,
+    /// A module of a customer's own crate, compiled into the customer's build
+    /// (`ModuleMeta::customer`, `obop-native`). It names its own author and licence.
+    Customer,
+}
+
+impl Origin {
+    /// The word `modules list` and the `--version` of a customer build print.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Undeclared => "undeclared",
+            Self::FirstParty => "first-party",
+            Self::Customer => "customer",
+        }
+    }
 }
 
 impl ModuleMeta {
@@ -844,6 +881,7 @@ impl ModuleMeta {
                 .map(|d| (d.to_string(), format!("^{major}.{minor}")))
                 .collect(),
             ui: ModuleUi::default(),
+            origin: Origin::FirstParty,
         }
     }
 }
@@ -878,6 +916,8 @@ pub struct Violation {
 /// group and a data class; personal data cannot be classed `none`; surfaces are all or none.
 pub fn check_module(m: &Module) -> Vec<Violation> {
     let mut v = check_basics(m, true);
+    // What a customer module may say about its author and licence (D98 Decision 5).
+    v.extend(customer::check_meta(m));
     // Rules (D56 to D58). Effects on models outside the module cannot be resolved here; the
     // install checks them against the dependencies (`check_module_in`).
     v.extend(rules::check_rules(m, &|_| None, false));
@@ -1215,6 +1255,7 @@ mod tests {
             effects: vec![],
             asserts: vec![],
             ui: None,
+            whole_model: false,
         });
         assert_eq!(check_module(&m).len(), 1);
     }

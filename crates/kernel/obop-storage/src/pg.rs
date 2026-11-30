@@ -32,6 +32,8 @@ pub(crate) struct Pg {
     /// What this process knows of the change history (D75): whether it is installed, the months
     /// it has made partitions for, the clock tests set.
     pub(crate) hist: pg_hist::State,
+    /// What this process knows of the query pushdown of its database (D76).
+    pub(crate) query: crate::pg_query::State,
 }
 
 /// A batch that locks more stripes than this is a bulk write.
@@ -43,7 +45,7 @@ const NOW: &str = "(extract(epoch from clock_timestamp()) * 1000)::bigint";
 /// Rows fetched from the server at a time by a streaming scan.
 const SCAN_CHUNK: i32 = 500;
 
-fn e(err: postgres::Error) -> String {
+pub(crate) fn e(err: postgres::Error) -> String {
     describe(&err)
 }
 
@@ -164,6 +166,7 @@ impl Pg {
             locks: Arc::default(),
             batches: std::sync::RwLock::new(()),
             hist: pg_hist::State::new(ddl, history_ready),
+            query: crate::pg_query::State::new(ddl),
         })
     }
 
@@ -368,6 +371,35 @@ pub(crate) fn unique_lookup_sql(model: &str, fields: &[&str]) -> Result<String> 
         "SELECT id, data FROM obop_record WHERE model = '{model}' AND {} ORDER BY seq",
         tests.join(" AND ")
     ))
+}
+
+/// The statement of [`Backend::find_unique_many`] (K36): each column of the rule's index compared
+/// with `= ANY` of a bound array of texts, so the index answers all the keys in one statement. The
+/// answer holds every record of the cross product of the arrays; the caller keeps the records that
+/// match one of its keys.
+pub(crate) fn unique_lookup_many_sql(model: &str, fields: &[&str]) -> Result<String> {
+    let model = ident(model)?;
+    let tests: Vec<String> = unique_columns(fields)?
+        .iter()
+        .enumerate()
+        .map(|(i, column)| format!("{column} = ANY(${}::text[])", i + 1))
+        .collect();
+    Ok(format!(
+        "SELECT id, data FROM obop_record WHERE model = '{model}' AND {} ORDER BY seq",
+        tests.join(" AND ")
+    ))
+}
+
+/// The key of a record under `fields` as [`unique_matches`] reads it (a missing or null later field
+/// is the empty text), written as one text; `None` without a first value.
+fn unique_key_of(rec: &Fields, fields: &[&str]) -> Option<String> {
+    let (first, rest) = fields.split_first()?;
+    let mut values = vec![rec.get(*first).filter(|v| !v.is_null())?.clone()];
+    values.extend(rest.iter().map(|f| match rec.get(*f) {
+        None | Some(J::Null) => J::from(""),
+        Some(v) => v.clone(),
+    }));
+    Some(J::Array(values).to_string())
 }
 
 /// The text the index column holds for each value, as the bound texts of the lookup; `None` when a
@@ -650,6 +682,9 @@ impl Backend for Pg {
     fn history_stats(&self) -> Result<HistoryStats> {
         pg_hist::stats(self)
     }
+    fn history_lag_ms(&self) -> Result<Option<i64>> {
+        pg_hist::lag_ms(self)
+    }
     fn history_ensure_partition(&self, month: &str) -> Result<PartitionEnsured> {
         pg_hist::ensure_partition(self, month)
     }
@@ -672,6 +707,37 @@ impl Backend for Pg {
             )?;
             rows_with_id(rows)
         })
+    }
+    fn query_caps(&self) -> QueryCaps {
+        self.query.caps()
+    }
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        crate::pg_query::ensure(self, probe)
+    }
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        crate::pg_query::query(self, spec)
+    }
+    fn text_answers(&self, ask: &crate::TextAsk) -> Result<Option<crate::TextAnswer>> {
+        crate::pg_query::text_answers(self, ask)
+    }
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        crate::pg_query::scan_query(self, spec, visit)
+    }
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        match crate::pg_query::find_in(self, model, field, values, limit)? {
+            Some(rows) => Ok(rows),
+            None => crate::find_in_by_list(self, model, field, values, limit),
+        }
     }
     fn find_unique(
         &self,
@@ -708,6 +774,56 @@ impl Backend for Pg {
             .into_iter()
             .filter(|(_, rec)| unique_matches(rec, fields, values))
             .collect())
+    }
+    fn find_unique_many(
+        &self,
+        model: &str,
+        fields: &[&str],
+        keys: &[Vec<J>],
+    ) -> Result<Vec<(String, Fields)>> {
+        let sql = unique_lookup_many_sql(model, fields).ok();
+        // The keys the statement can carry, as their texts per column and their own key text;
+        // the others are asked one by one, as `find_unique` asks them.
+        let mut columns: Vec<Vec<String>> = vec![Vec::new(); fields.len()];
+        let mut wanted = std::collections::HashSet::new();
+        let mut alone: Vec<&Vec<J>> = Vec::new();
+        for values in keys {
+            unique_head(fields, values)?;
+            match (&sql, unique_texts(values)) {
+                (Some(_), Some(texts)) => {
+                    for (col, t) in columns.iter_mut().zip(texts) {
+                        col.push(t);
+                    }
+                    wanted.insert(J::Array(values.clone()).to_string());
+                }
+                _ => alone.push(values),
+            }
+        }
+        for col in &mut columns {
+            col.sort_unstable();
+            col.dedup();
+        }
+        let mut out: Vec<(String, Fields)> = Vec::new();
+        if let (Some(sql), false) = (&sql, wanted.is_empty()) {
+            let rows = self.main.read(Class::List, |c| {
+                let params: Vec<&(dyn postgres::types::ToSql + Sync)> =
+                    columns.iter().map(|t| t as _).collect();
+                rows_with_id(c.query(sql, &params)?)
+            })?;
+            #[cfg(any(test, feature = "test-support"))]
+            crate::testing::note_keyed(sql, 0);
+            out.extend(rows.into_iter().filter(|(_, rec)| {
+                unique_key_of(rec, fields).is_some_and(|k| wanted.contains(&k))
+            }));
+        }
+        for values in alone {
+            for (id, rec) in self.find_unique(model, fields, values)? {
+                if !out.iter().any(|(i, _)| *i == id) {
+                    out.push((id, rec));
+                }
+            }
+        }
+        Ok(out)
     }
     fn ensure_unique(&self, name: &str, model: &str, fields: &[&str]) -> Result<()> {
         let sql = unique_index_sql(ident(name)?, model, fields)?;

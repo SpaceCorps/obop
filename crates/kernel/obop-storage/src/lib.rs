@@ -304,6 +304,13 @@ pub trait Backend: Send + Sync {
     fn history_stats(&self) -> Result<HistoryStats> {
         Ok(HistoryStats::default())
     }
+    /// How long, in milliseconds, the change feed is held back now (the `horizon_lag_ms` of
+    /// [`HistoryStats`] alone, U43): one indexed query, light enough for every scrape of
+    /// `/metrics`. `None` when the store has no history to hold back (no table yet, or a store
+    /// whose feed is never held back).
+    fn history_lag_ms(&self) -> Result<Option<i64>> {
+        Ok(None)
+    }
     /// Make the partition of the month `YYYY-MM` (UTC) of the history, and move into it the
     /// entries of that month that landed in the default partition. Idempotent. A store without
     /// partitions does nothing. PostgreSQL refuses a month before 2000 or more than a year ahead.
@@ -369,6 +376,87 @@ pub trait Backend: Send + Sync {
             .into_iter()
             .filter(|(_, rec)| unique_matches(rec, fields, values))
             .collect())
+    }
+    /// [`Backend::find_unique`] for many keys of one rule at once (K36): every record that
+    /// `find_unique` returns for one of `keys` (each as long as `fields`), once each, in no order.
+    /// The default asks `find_unique` for each key. PostgreSQL asks one statement for all of them
+    /// (`= ANY` over the keys, through the rule's index), so a bulk create of 1,000 rows pays one
+    /// round trip per rule instead of one per row; a key without exact text is asked on its own.
+    fn find_unique_many(
+        &self,
+        model: &str,
+        fields: &[&str],
+        keys: &[Vec<J>],
+    ) -> Result<Vec<(String, Fields)>> {
+        let mut out: Vec<(String, Fields)> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for values in keys {
+            for (id, rec) in self.find_unique(model, fields, values)? {
+                if seen.insert(id.clone()) {
+                    out.push((id, rec));
+                }
+            }
+        }
+        Ok(out)
+    }
+    // ---- query pushdown (D76) ------------------------------------------------------------------
+    //
+    // Defaulted to "not answered": memory and SQLite keep them, so the in-memory evaluator of the
+    // command layer stays their implementation and the oracle that PostgreSQL is tested against.
+
+    /// What this store answers in the database, as [`Backend::ensure_query_support`] found it
+    /// last. The default is nothing.
+    fn query_caps(&self) -> QueryCaps {
+        QueryCaps::default()
+    }
+    /// Make sure of what the pushdown needs and say what the store can answer: on PostgreSQL the
+    /// ICU collations of text order (created when the store may create its schema, else only
+    /// looked for), ordered against `probe` (a collation that orders the probe otherwise than
+    /// the caller is not used), ICU's lower-casing for `contains`, and whether the collation of
+    /// the database's text rules that `probe` names exists and is deterministic. A missing piece
+    /// is a flag of the answer, not an error. The default answers nothing.
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        let _ = probe;
+        Ok(QueryCaps::default())
+    }
+    /// Answer `spec` in the database: the page of the records of the model that meet its filter,
+    /// in its order, with the total it asks for, all from one snapshot. `Ok(None)` when the store
+    /// does not answer it (the default, a data exception of the database when the spec is not
+    /// strict); the caller then evaluates the query itself.
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        let _ = spec;
+        Ok(None)
+    }
+    /// The database's answers to `ask`, for an evaluation in memory that follows the database's
+    /// text rules (D76 Decision 5): the rank of each string in the order of the collation and,
+    /// per needle, which strings contain it by the database's `ILIKE`, all from one read.
+    /// `Ok(None)` when the store has no such rules (the default: memory and SQLite).
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        let _ = ask;
+        Ok(None)
+    }
+    /// Visit every record of the model that meets the filter of `spec`, in insertion order, from
+    /// one snapshot, as [`Backend::scan`] does (the same rules for `visit`). `Ok(false)` when the
+    /// store does not answer it, and then nothing was visited (the default).
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        let _ = (spec, visit);
+        Ok(false)
+    }
+    /// The records of `model` whose `field` holds one of `values` as a JSON string, in insertion
+    /// order, at most `limit` of them (D76, D89). The default reads the model; PostgreSQL asks
+    /// the database.
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        find_in_by_list(self, model, field, values, limit)
     }
     /// Make the database refuse two records of `model` that have the same non-empty `fields[0]`
     /// and the same values in the other `fields` (D57). `name` identifies the constraint in
@@ -447,6 +535,23 @@ pub trait Backend: Send + Sync {
         wipe: bool,
         next: &mut dyn FnMut() -> Result<Option<Vec<Row>>>,
     ) -> Result<usize>;
+}
+
+/// What [`Backend::find_in`] answers, read from [`Backend::list`]: the default, and what
+/// PostgreSQL falls back to for a name that is not an identifier.
+pub(crate) fn find_in_by_list<B: Backend + ?Sized>(
+    b: &B,
+    model: &str,
+    field: &str,
+    values: &[String],
+    limit: usize,
+) -> Result<Vec<(String, Fields)>> {
+    let wanted: std::collections::HashSet<&str> = values.iter().map(String::as_str).collect();
+    Ok(b.list(model)?
+        .into_iter()
+        .filter(|(_, f)| matches!(f.get(field), Some(J::String(s)) if wanted.contains(s.as_str())))
+        .take(limit)
+        .collect())
 }
 
 /// The first field and value of a keyed lookup, after checking that every field has a value.
@@ -809,6 +914,7 @@ mod golden_tests;
 mod guard;
 pub mod history;
 pub mod keyexpr;
+pub mod keyset;
 pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
@@ -819,6 +925,10 @@ mod pg_hist;
 mod pg_hist_tests;
 #[cfg(test)]
 mod pg_pool_tests;
+mod pg_query;
+#[cfg(test)]
+mod pg_query_tests;
+pub mod pg_sql;
 mod pgpool;
 pub mod pool;
 #[cfg(test)]
@@ -829,6 +939,7 @@ pub mod schema;
 mod seams_tests;
 #[cfg(test)]
 mod shared_tests;
+pub mod spec;
 mod sqlite;
 #[cfg(test)]
 mod start_tests;
@@ -849,7 +960,11 @@ pub use guard::guarded;
 pub use history::{
     Backfilled, ChangeCursor, ChangePage, ChangeQuery, HistoryQuery, HistoryStats, PartitionEnsured,
 };
+pub use pg_query::{
+    data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
+};
 pub use pgpool::{PgPoolConfig, Pooler, statement_timeouts};
+pub use spec::{CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
 pub use sysfields::ChangeRow;
 pub use tracked::{Sealer, Track, Tracked, Tracking, Treat};
 

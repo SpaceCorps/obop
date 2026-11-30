@@ -88,6 +88,8 @@ struct Gauges {
     queue: Option<(u64, u64, u64)>,
     backups: Option<BackupGauges>,
     wal: Option<WalGauges>,
+    /// Milliseconds the change feed is held back (U43), when the store keeps a feed that can be.
+    history_lag_ms: Option<i64>,
 }
 
 /// What the catalogue says about backups and drills (D73), read with the other gauges.
@@ -512,6 +514,7 @@ fn gauges(s: &HttpState) -> Gauges {
                 lag: a.last_archived_age,
                 failed: a.failed_count,
             }),
+        history_lag_ms: s.shared.backend.history_lag_ms().ok().flatten(),
         backups: obop_ops::schedule::stats(&*s.shared.backend, now)
             .ok()
             .map(|st| BackupGauges {
@@ -525,6 +528,12 @@ fn gauges(s: &HttpState) -> Gauges {
     };
     *s.ops.gauges.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), v));
     v
+}
+
+/// Milliseconds as seconds with three decimals, never negative.
+fn history_lag_seconds(ms: i64) -> String {
+    let ms = ms.max(0);
+    format!("{}.{:03}", ms / 1000, ms % 1000)
 }
 
 type PoolReading = fn(&obop_storage::pool::PoolStats) -> f64;
@@ -659,6 +668,47 @@ fn render_pools(t: &mut String) {
                 FAULT_ANSWERS[i][j].load(Relaxed)
             );
         }
+    }
+    render_query_pushdown(t);
+}
+
+/// The counters of the query pushdown (D76) since the process started.
+fn render_query_pushdown(t: &mut String) {
+    use std::fmt::Write;
+    let m = obop_commands::pushdown::metrics();
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_strategy_total list and search calls by how they were answered while OBOP_QUERY_PUSHDOWN was on or shadow: push (in the database), finish (the database filtered, memory finished) or oracle (in memory)."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_strategy_total counter");
+    for (name, n) in [("push", m.push), ("finish", m.finish), ("oracle", m.oracle)] {
+        let _ = writeln!(t, "obop_query_strategy_total{{strategy=\"{name}\"}} {n}");
+    }
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_fallback_total Calls that were answered in memory although the pushdown was on, by reason; gate_refused (the compiled row rule let through a record the gate refuses) and collation_missing (the collation of OBOP_QUERY_COLLATION is missing or not deterministic, so text followed obop's own rules) should stay 0."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_fallback_total counter");
+    for (name, n) in [
+        ("rule_not_compiled", m.rule_not_compiled),
+        ("not_answered", m.not_answered),
+        ("gate_refused", m.gate_refused),
+        ("data_exception", m.data_exceptions),
+        ("collation_missing", m.collation_missing),
+    ] {
+        let _ = writeln!(t, "obop_query_fallback_total{{reason=\"{name}\"}} {n}");
+    }
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_shadow_total Shadow comparisons of the pushed answer with the in-memory one: same, different (logged by model and id, never by value) or failed."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_shadow_total counter");
+    for (name, n) in [
+        ("same", m.shadow_same),
+        ("different", m.shadow_different),
+        ("failed", m.shadow_failed),
+    ] {
+        let _ = writeln!(t, "obop_query_shadow_total{{result=\"{name}\"}} {n}");
     }
 }
 
@@ -815,6 +865,18 @@ fn render_rest(s: &HttpState, mut t: String) -> String {
             "obop_backup_last_run_failed",
             "1 when the last scheduled backup run reported a failure (a backup or its copy).",
             Some(u64::from(b.last_run_failed)),
+        );
+    }
+    if let Some(ms) = g.history_lag_ms {
+        let _ = writeln!(
+            t,
+            "# HELP obop_history_feed_lag_seconds Seconds the change feed is held back by the oldest open transaction of the PostgreSQL server (alert above 60)."
+        );
+        let _ = writeln!(t, "# TYPE obop_history_feed_lag_seconds gauge");
+        let _ = writeln!(
+            t,
+            "obop_history_feed_lag_seconds {}",
+            history_lag_seconds(ms)
         );
     }
     if let Some(w) = g.wal {

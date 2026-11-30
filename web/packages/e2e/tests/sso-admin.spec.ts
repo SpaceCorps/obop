@@ -42,6 +42,18 @@ const row = (page: Page, name: string) =>
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name, exact: true }) });
 
+/** How wide the People table is against the box it sits in (it fits when scrollWidth <= clientWidth). */
+async function peopleFit(page: Page, name: string) {
+  return page.getByRole("table", { name }).evaluate((table) => {
+    const box = table.closest<HTMLElement>(".table-wrap") ?? table.parentElement!;
+    return {
+      table: table.getBoundingClientRect().width,
+      scrollWidth: box.scrollWidth,
+      clientWidth: box.clientWidth,
+    };
+  });
+}
+
 /** Whether a stranger's sign-in page offers the button. */
 async function offersButton(browser: import("@playwright/test").Browser) {
   const ctx = await browser.newContext();
@@ -83,6 +95,9 @@ test.describe("administering Sign in with Microsoft", () => {
     browser,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
+    // What the server says back to the page, from here on: the secret is never in it.
+    const answers: Promise<string>[] = [];
+    page.on("response", (r) => answers.push(r.text().catch(() => "")));
     await adminPage(page, request);
     const setUp = section(page).getByRole("button", { name: "Set up Microsoft sign-in" });
     await setUp.click();
@@ -139,14 +154,7 @@ test.describe("administering Sign in with Microsoft", () => {
     await expect(page.getByRole("columnheader", { name: "Microsoft" })).toBeVisible();
     await expect(microsoft(page, "bea")).toHaveText("Not bound");
     // On a laptop the People table fits its box (the cell is the control: no second button).
-    const widths = await page.getByRole("table", { name: "People" }).evaluate((table) => {
-      const box = table.closest<HTMLElement>(".table-wrap") ?? table.parentElement!;
-      return {
-        table: table.getBoundingClientRect().width,
-        scrollWidth: box.scrollWidth,
-        clientWidth: box.clientWidth,
-      };
-    });
+    const widths = await peopleFit(page, "People");
     console.log(
       `People table at 1280 px: table ${widths.table}, box scrollWidth ${widths.scrollWidth}, clientWidth ${widths.clientWidth}`,
     );
@@ -162,10 +170,23 @@ test.describe("administering Sign in with Microsoft", () => {
     const removeBox = await s.getByRole("button", { name: "Remove", exact: true }).boundingBox();
     expect(removeBox!.x - (change!.x + change!.width)).toBeLessThan(40);
     expect(removeBox!.x).toBeGreaterThan(change!.x);
-    // The secret is nowhere on the page, also not after a reload.
+    // The secret is nowhere on the page, not in the browser's storage, and in no answer of the
+    // server (the list and the save both), also not after a reload.
     await page.reload();
     await expect(s.getByText(sso.tenant)).toBeVisible();
     expect(await page.content()).not.toContain(sso.clientSecret);
+    const stored = await page.evaluate(() =>
+      JSON.stringify([
+        Object.entries(sessionStorage),
+        Object.entries(localStorage),
+        document.cookie,
+      ]),
+    );
+    expect(stored).not.toContain(sso.clientSecret);
+    const bodies = await Promise.all(answers);
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.some((b) => b.includes(sso.tenant))).toBe(true);
+    for (const b of bodies) expect(b).not.toContain(sso.clientSecret);
     expect(await offersButton(browser)).toBe(true);
 
     // The same screen in German reads from the German catalogue, the section and People's button.
@@ -176,6 +197,12 @@ test.describe("administering Sign in with Microsoft", () => {
       de.getByRole("button", { name: tr("de", "Change settings"), exact: true }),
     ).toBeVisible();
     await expect(de.getByText(tr("de", "Stored"))).toBeVisible();
+    // The longer German words fit the People table too: nothing leaves its box at 1280 px.
+    const deWidths = await peopleFit(page, tr("de", "People"));
+    console.log(
+      `People table in German at 1280 px: table ${deWidths.table}, box scrollWidth ${deWidths.scrollWidth}, clientWidth ${deWidths.clientWidth}`,
+    );
+    expect(deWidths.scrollWidth).toBeLessThanOrEqual(deWidths.clientWidth);
     await expect(
       de.getByRole("switch", { name: tr("de", "Show the button on the sign-in page") }),
     ).toBeVisible();

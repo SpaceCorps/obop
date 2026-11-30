@@ -13,12 +13,97 @@
 //!
 //! Cost: comparing two strings is linear in their length; a sort is `O(n log n)` comparisons over
 //! the matching records, and the collator is built once per query.
+//!
+//! These are obop's own text rules, the definition on memory and SQLite. On PostgreSQL with the
+//! query pushdown on, text follows the database's text rules instead (D76 Decision 5): the order,
+//! the ranges and `contains` of a collation of the database, which the instance names
+//! (`OBOP_QUERY_COLLATION`). A pushed query has them in its SQL; an evaluation in memory on that
+//! store ([`DbRules`]) asks the database for them ([`DbText`]), so every path gives the
+//! database's answer.
 
 use icu_collator::options::{CollatorOptions, Strength};
 use icu_collator::preferences::CollationNumericOrdering;
 use icu_collator::{Collator, CollatorBorrowed, CollatorPreferences};
 use icu_locale::Locale;
+use obop_storage::spec::CollName;
+use obop_storage::{Backend, TextAnswer, TextAsk};
 use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
+/// An evaluation in memory that follows the database's text rules: the store that answers the
+/// text questions, the collation, and the conditions the database has already checked (they are
+/// exact there and are not evaluated again).
+pub(crate) struct DbRules<'a> {
+    pub(crate) backend: &'a dyn Backend,
+    pub(crate) coll: CollName,
+    /// By condition index: checked by the database.
+    pub(crate) skip: Vec<bool>,
+}
+
+impl DbRules<'_> {
+    /// The database's answers to `ask` (nothing is asked when it is empty).
+    pub(crate) fn ask(&self, mut ask: TextAsk) -> Result<TextAnswer, String> {
+        if ask.rank.is_empty() && ask.contains.is_empty() {
+            return Ok(TextAnswer::default());
+        }
+        ask.coll = Some(self.coll.clone());
+        self.backend
+            .text_answers(&ask)?
+            .ok_or_else(|| "the store does not answer the questions of its text rules".to_string())
+    }
+
+    pub(crate) fn skips(&self, cond: usize) -> bool {
+        self.skip.get(cond).copied().unwrap_or(false)
+    }
+}
+
+/// What the database answered for the text of one evaluation: the rank of each string in the
+/// order of its collation, and per condition the strings that contain its needle.
+#[derive(Debug, Default)]
+pub(crate) struct DbText {
+    rank: HashMap<String, u64>,
+    contains: HashMap<usize, HashSet<String>>,
+}
+
+impl DbText {
+    /// From the questions (`conds` names the condition of each `contains` question) and the
+    /// answers.
+    pub(crate) fn new(ask: TextAsk, conds: &[usize], answer: TextAnswer) -> Result<DbText, String> {
+        if answer.rank.len() != ask.rank.len() || answer.contains.len() != ask.contains.len() {
+            return Err("the database answered another number of text questions".into());
+        }
+        let rank = ask.rank.into_iter().zip(answer.rank).collect();
+        let mut contains = HashMap::new();
+        for ((i, (_, hay)), hits) in conds.iter().zip(ask.contains).zip(answer.contains) {
+            if hits.len() != hay.len() {
+                return Err("the database answered another number of text questions".into());
+            }
+            let set: HashSet<String> = hay
+                .into_iter()
+                .zip(hits)
+                .filter_map(|(s, hit)| hit.then_some(s))
+                .collect();
+            contains.insert(*i, set);
+        }
+        Ok(DbText { rank, contains })
+    }
+
+    /// The order of two texts in the collation. Every string of the evaluation was ranked; a
+    /// string that was not (a bug) sorts by its bytes after the ranked ones.
+    pub(crate) fn compare(&self, a: &str, b: &str) -> Ordering {
+        match (self.rank.get(a), self.rank.get(b)) {
+            (Some(x), Some(y)) => x.cmp(y),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => a.cmp(b),
+        }
+    }
+
+    /// Does `hay` contain the needle of condition `cond`, as the database's `ILIKE` says?
+    pub(crate) fn contains(&self, cond: usize, hay: &str) -> bool {
+        self.contains.get(&cond).is_some_and(|s| s.contains(hay))
+    }
+}
 
 /// Longest accepted `lang` hint.
 const MAX_LANG: usize = 35;
