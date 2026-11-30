@@ -373,3 +373,79 @@ fn cannot_mark_a_cancelled_booking_as_played() {
     );
     assert_eq!(get(&app, &b)["state"], "cancelled");
 }
+
+// ── S6 criterion 1: cancel a requested booking ─────────────────────
+
+#[test]
+fn cancel_a_requested_booking() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.cancel_requested",
+        json!({"id": b}),
+    );
+    assert_eq!(get(&app, &b)["state"], "cancelled");
+}
+
+// ── S6 criterion 2: cancel a confirmed booking ─────────────────────
+
+#[test]
+fn cancel_a_confirmed_booking() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b}),
+    );
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.cancel_confirmed",
+        json!({"id": b}),
+    );
+    assert_eq!(get(&app, &b)["state"], "cancelled");
+}
+
+// ── S6 criterion 3: a cancelled booking frees the slot ──────────────
+
+#[test]
+fn a_cancelled_booking_frees_the_slot() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    // Cancel it.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.cancel_requested",
+        json!({"id": b}),
+    );
+
+    // Book the same stage, day and time — should succeed.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s,
+            "performer_name": "DJ Remix",
+            "day": "2027-03-12",
+            "start_minute": 1260,
+            "end_minute": 1380,
+        }),
+    );
+}
