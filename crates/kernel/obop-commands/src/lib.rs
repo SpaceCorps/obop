@@ -327,6 +327,9 @@ pub struct Dispatcher {
     /// The instance currency (D95 `$instance.currency`, `currency` in `/api/meta`); empty until
     /// set, which reads as [`DEFAULT_CURRENCY`].
     currency: Arc<std::sync::RwLock<String>>,
+    /// The query pushdown of D76: the switch `OBOP_QUERY_PUSHDOWN` and what it learnt about the
+    /// stores, read from the environment when the dispatcher is made.
+    pushdown: Arc<pushdown::Settings>,
     /// Commands a module refuses for everyone (`refuse_always`): the metadata says the caller
     /// cannot do them (`can_delete: false`), so the interface agrees with the server.
     never: std::sync::RwLock<HashMap<String, String>>,
@@ -569,6 +572,7 @@ impl Dispatcher {
     /// same database (B1): the lock becomes the backend's cross-process lock and plans become
     /// sealed, expiring records. Call once, before serving.
     pub fn set_shared(&self, backend: Arc<dyn obop_storage::Backend>, ring: obop_keys::KeyRing) {
+        self.pushdown.set_ring(ring.clone());
         let _ = self.shared.set(Shared::new(backend, ring));
     }
 
@@ -592,6 +596,11 @@ impl Dispatcher {
     /// when an authenticated call arrived.
     pub fn sync_installed_modules(&self) {
         self.sync();
+    }
+
+    /// The settings of the query pushdown (D76), for the server's start and the tests.
+    pub fn query_pushdown(&self) -> &pushdown::Settings {
+        &self.pushdown
     }
 
     pub fn shared_backend(&self) -> Option<Arc<dyn obop_storage::Backend>> {
@@ -1453,6 +1462,13 @@ impl Dispatcher {
             .collect())
     }
 
+    /// The indexes the registered models want (D78): the automatic and the declared ones, and
+    /// the system index of the whole table. Pure; what builds them is `obop-ops` and the CLI.
+    pub fn desired_indexes(&self) -> Vec<obop_storage::DesiredIndex> {
+        let g = self.models.read().unwrap();
+        indexes::desired(g.values().map(|m| &*m.def))
+    }
+
     /// The names of the models that have a command registered right now, sorted. The installer
     /// takes them when it starts: every model that exists before any package is registered is a
     /// built-in one, and no package may declare its name.
@@ -2176,6 +2192,11 @@ pub trait Authenticator: Send + Sync {
     fn sso(&self) -> Option<&dyn SsoApi> {
         None
     }
+    /// The first administrator of a new instance, made in the browser with a set-up code (D96,
+    /// PROPOSED), for authenticators that support it. `None`: the set-up routes do not exist.
+    fn setup(&self) -> Option<&dyn SetupApi> {
+        None
+    }
     /// Resolve a bearer token and say which audience (resource) it was issued for. Tokens from
     /// the OAuth flow (D64) carry one and work only there; every other token has none.
     fn resolve_with_audience(&self, token: &str) -> Option<(Principal, Option<String>)> {
@@ -2578,13 +2599,17 @@ mod engine;
 pub mod errors;
 mod guards;
 pub mod import_map;
+pub mod indexes;
 pub mod inline_pdf;
 pub mod json;
 mod kinds;
 mod observe;
+mod paging;
 pub mod pay;
 pub mod public;
+pub mod pushdown;
 pub mod query;
+pub mod setup;
 pub mod sign;
 pub mod sso;
 pub mod store;
@@ -2601,6 +2626,7 @@ pub use public::{
     Adjust, Lookup, PublicApi, PublicFilter, PublicRead, PublicReceipt, PublicRecord, PublicSpec,
     PublicSubmit, Receipt, Submission, SubmitError,
 };
+pub use setup::{SetupApi, SetupError, SetupRequest, SetupStatus};
 pub use sign::{Client as SignClient, DoorError, SignForm, SignService};
 pub use sso::{
     AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoIdentity, SsoLeg,
@@ -2636,6 +2662,8 @@ mod action_rules_tests;
 #[cfg(test)]
 mod assert_lang_tests;
 #[cfg(test)]
+mod collation_tests;
+#[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
 mod guard_tests;
@@ -2645,6 +2673,8 @@ mod hints_tests;
 mod implied_tests;
 #[cfg(test)]
 mod import_map_tests;
+#[cfg(test)]
+mod indexes_tests;
 #[cfg(test)]
 mod keyexpr_parity;
 #[cfg(test)]
@@ -2660,7 +2690,11 @@ mod observe_tests;
 #[cfg(test)]
 mod one_way_tests;
 #[cfg(test)]
+mod paging_tests;
+#[cfg(test)]
 mod pattern_fixture_tests;
+#[cfg(test)]
+mod pushdown_tests;
 #[cfg(test)]
 mod shows_option_tests;
 #[cfg(test)]

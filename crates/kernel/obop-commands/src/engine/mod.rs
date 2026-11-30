@@ -58,6 +58,8 @@ pub(crate) struct Engine {
     pub clock_replaced: Arc<AtomicBool>,
     /// The instance currency, for the default `$instance.currency` (D95).
     pub currency: Arc<RwLock<String>>,
+    /// The query pushdown of D76.
+    pub pushdown: Arc<crate::pushdown::Settings>,
 }
 
 impl Engine {

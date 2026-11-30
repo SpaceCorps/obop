@@ -30,12 +30,14 @@ pub mod ops;
 pub(crate) mod passkeys;
 pub mod payments;
 pub mod public;
+mod setup;
 pub(crate) mod shared;
 pub mod shell;
 mod sign;
 mod sign_page;
 pub mod sign_text;
 pub(crate) mod sso;
+mod stream;
 pub mod website;
 
 #[cfg(test)]
@@ -54,6 +56,8 @@ mod platform_health_tests;
 mod serve_tests;
 #[cfg(test)]
 mod src_scan;
+#[cfg(test)]
+mod stream_tests;
 
 pub struct HttpState {
     dispatcher: Arc<Dispatcher>,
@@ -361,6 +365,12 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
         .route("/metrics", get(ops::metrics))
         .route("/api/auth/login", post(login))
         .route("/api/auth/sso", get(sso::status))
+        .route(
+            "/api/auth/setup",
+            get(setup::status)
+                .post(setup::complete)
+                .layer(axum::extract::DefaultBodyLimit::max(setup::MAX_BODY)),
+        )
         .route("/api/auth/oidc/start", get(sso::start))
         .route("/api/auth/oidc/callback", get(sso::callback))
         .route(
@@ -759,6 +769,9 @@ async fn call(
     body: Option<Json<J>>,
 ) -> Response {
     let lang = request_language(&uri, &h);
+    if command == "search" && stream::wanted(&h) {
+        return stream::search(s, h, lang, model, body).await;
+    }
     blocking(move || call_blocking(s, h, lang, model, command, body)).await
 }
 
