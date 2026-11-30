@@ -89,6 +89,7 @@ fn the_library_exports_only_run_build_and_app() {
         exported,
         [
             "pub mod app;",
+            "pub mod testkit;",
             "pub use build::{Build, BuildError};",
             "pub fn run(build: Build) -> ExitCode {"
         ]

@@ -1397,6 +1397,14 @@ impl Dispatcher {
             .insert(id.to_string(), module.to_string());
     }
 
+    /// The ids of the commands that a module refuses for every caller (`refuse_always`). They are
+    /// on the command line, in REST and in MCP, where the refusal is the answer, and the metadata
+    /// and the OpenAPI document leave them out (D95). The test kit of a customer build reads it to
+    /// tell that omission from a command that is missing.
+    pub fn refused_for_everyone(&self) -> std::collections::BTreeSet<String> {
+        self.never.read().unwrap().keys().cloned().collect()
+    }
+
     /// Say that the transition `id` of `module`, which declares no `from`, can start only in
     /// `states`, because a guard of its own refuses it elsewhere (a driver discards a trip that is
     /// recording, ended or rejected, never a confirmed one). The guard still decides; this only

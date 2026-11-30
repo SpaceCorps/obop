@@ -5,8 +5,10 @@
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
 //! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError` and
-//! `app::App`; the native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the
-//! crate `obop-native`, and the version number counts the breaking changes of both.
+//! `app::App`, and with the `testkit` feature (off in every release build) `testkit`, the test kit
+//! of a customer build (D98 C4). The native module API itself (the trait, `Ctx` and
+//! `NATIVE_API_VERSION`) is in the crate `obop-native`, and the version number counts the breaking
+//! changes of both. `docs/CUSTOMER-BUILDS.md` is the guide for the author of a customer crate.
 
 #[cfg(test)]
 mod account_tests;
@@ -150,6 +152,8 @@ mod stock_count;
 #[cfg(test)]
 mod stock_count_tests;
 mod storage_cli;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 mod update_cmd;
 #[cfg(test)]
 mod update_move_tests;

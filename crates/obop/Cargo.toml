@@ -52,10 +52,17 @@ base64 = "0.22"
 ureq = "3"
 
 
+[features]
+# The test kit for customer builds (D98 C4): `obop::testkit` and `App::in_memory`. Off in every
+# release build and in the stock image; a customer's crate turns it on in its dev-dependencies.
+testkit = []
+
 [lints]
 workspace = true
 
 [dev-dependencies]
+# This crate's own tests use the test kit, so that `cargo test` runs them without a flag.
+obop = { path = ".", features = ["testkit"] }
 obop-storage = { workspace = true, features = ["test-support"] }
 obop-auth = { workspace = true, features = ["test-support"] }
 obop-commands = { workspace = true, features = ["test-support"] }
