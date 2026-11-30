@@ -12,8 +12,8 @@ use obop_commands::Authenticator;
 use obop_http::HttpState;
 use obop_http::mcp::McpConfig;
 use obop_http::routes::{
-    Bind, CorsMode, KeyReader, OBOP_FIRST_SEGMENTS, Out, Render, Route, RouteError, RouteTree,
-    Verb, validate,
+    Bind, CorsMode, Credential, KeyReader, OBOP_FIRST_SEGMENTS, Out, Render, Route, RouteError,
+    RouteTree, Verb, validate,
 };
 use serde_json::{Value as J, json};
 use std::sync::Arc;
@@ -466,6 +466,11 @@ fn a_route_is_refused_at_start_for_a_missing_command_group_or_field() {
     // A group no module declares, and the any-group.
     assert!(with(&|r| r.group = "nobody.here".into()).contains("declared by no module"));
     assert!(with(&|r| r.group = "*".into()).contains("declared by no module"));
+    // A GET (which also answers HEAD) cannot be bound to a command that changes records.
+    let e = with(&|r| r.command = "party.create".into());
+    assert!(e.contains("changes records") && e.contains("GET"), "{e}");
+    let e = with(&|r| r.command = "party.delete".into());
+    assert!(e.contains("changes records"), "{e}");
     // A field the model does not have, and a model with no field list.
     let e = with(&|r| r.render = Render::Record(vec![Out::new("x", "no_such_field")]));
     assert!(e.contains("has no field \"no_such_field\""), "{e}");
@@ -1627,4 +1632,130 @@ fn the_app_keeps_the_trees_a_build_declares() {
     let state = HttpState::new(app2.dispatcher.clone(), auth);
     state.set_route_trees(app.route_trees()).unwrap();
     assert_eq!(state.route_tree_paths(), ["/api/par/", "/api/web/"]);
+}
+
+// ---- what a cache and a rate must not do ----------------------------------------------------
+
+/// A route's cache rule is for its own answers. A refusal says `no-store`, and every answer tells a
+/// cache that it depends on the header the key is read from.
+#[tokio::test]
+async fn a_cache_rule_is_only_for_a_success_and_every_answer_varies_on_the_key() {
+    let mut t = parties();
+    t.routes[0].cache = Some("public, max-age=3600".into());
+    let g = build(vec![t], &[]).unwrap();
+    let root = token(&g.r, "root").await;
+    let key = key_for(&g, &root, "cacher", "base.user", "parties@1").await;
+    let auth = bearer(&key);
+    let ok = call(
+        &g.r,
+        "GET",
+        "/api/par/parties",
+        &[("authorization", auth.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(ok.status, 200, "{}", ok.text);
+    assert_eq!(ok.header("cache-control"), "public, max-age=3600");
+    assert!(
+        ok.all("vary")
+            .to_ascii_lowercase()
+            .contains("authorization"),
+        "{}",
+        ok.all("vary")
+    );
+    let bad_key = bearer("not-a-key");
+    for (what, headers) in [
+        ("no key", vec![]),
+        ("a wrong key", vec![("authorization", bad_key.as_str())]),
+    ] {
+        let r = call(&g.r, "GET", "/api/par/parties", &headers, None).await;
+        assert_eq!(r.status, 401, "{what}: {}", r.text);
+        assert_eq!(r.header("cache-control"), "no-store", "{what}");
+        assert!(
+            r.all("vary").to_ascii_lowercase().contains("authorization"),
+            "{what}"
+        );
+    }
+    let r = call(
+        &g.r,
+        "GET",
+        "/api/par/parties?limit=x",
+        &[("authorization", auth.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 400, "{}", r.text);
+    assert_eq!(r.header("cache-control"), "no-store");
+}
+
+/// The route's own rate and its group are checked before the body is read: a caller at the limit
+/// who sends a body over the route's limit is told 429, and the refused call still counts.
+#[tokio::test]
+async fn the_rate_of_a_route_is_checked_before_its_body_is_read() {
+    let t = RouteTree::new("parties", "par").route(
+        Route::new(
+            "par.rated",
+            "parties@1",
+            Verb::Post,
+            "/rated",
+            "party.create",
+            "base.user",
+        )
+        .bind(Bind::body("name", "title").required())
+        .render(Render::Record(people()))
+        .body_limit(64)
+        .rate_per_minute(1),
+    );
+    let g = build(vec![t], &[]).unwrap();
+    let root = token(&g.r, "root").await;
+    let key = key_for(&g, &root, "rater", "base.user", "parties@1").await;
+    let auth = bearer(&key);
+    let h = [
+        ("authorization", auth.as_str()),
+        ("content-type", "application/json"),
+    ];
+    let first = call(&g.r, "POST", "/api/par/rated", &h, Some(r#"{"name":"a"}"#)).await;
+    assert_eq!(first.status, 200, "{}", first.text);
+    let big = format!(r#"{{"name":"{}"}}"#, "x".repeat(1000));
+    let second = call(&g.r, "POST", "/api/par/rated", &h, Some(&big)).await;
+    assert_eq!(second.status, 429, "{}", second.text);
+    assert!(second.header("retry-after").parse::<u64>().unwrap() >= 1);
+}
+
+/// `KeyReader::custom` is where a build plugs in its own spelling of a key.
+#[tokio::test]
+async fn a_custom_key_reader_is_the_plug_in_for_a_build_spelling() {
+    let reader = KeyReader::custom("x-token: key <value>", &["x-token"], false, |h, _| {
+        let mut all = h.get_all("x-token").iter();
+        match (all.next().and_then(|v| v.to_str().ok()), all.next()) {
+            (Some(v), None) => v
+                .strip_prefix("key ")
+                .map(|k| Credential::Key(k.to_string()))
+                .unwrap_or(Credential::Absent),
+            _ => Credential::Absent,
+        }
+    });
+    let g = build(vec![parties().reader(reader)], &[]).unwrap();
+    let root = token(&g.r, "root").await;
+    let key = key_for(&g, &root, "plugged", "base.user", "parties@1").await;
+    let spelled = format!("key {key}");
+    let ok = call(
+        &g.r,
+        "GET",
+        "/api/par/parties",
+        &[("x-token", spelled.as_str())],
+        None,
+    )
+    .await;
+    assert_eq!(ok.status, 200, "{}", ok.text);
+    assert!(ok.all("vary").to_ascii_lowercase().contains("x-token"));
+    // The spelling of another reader finds nothing, and so does a bare key in the custom header.
+    let auth = bearer(&key);
+    for headers in [
+        vec![("authorization", auth.as_str())],
+        vec![("x-token", key.as_str())],
+    ] {
+        let r = call(&g.r, "GET", "/api/par/parties", &headers, None).await;
+        assert_eq!(r.status, 401, "{}", r.text);
+    }
 }

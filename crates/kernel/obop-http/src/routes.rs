@@ -827,6 +827,12 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                     r.command
                 )));
             }
+            if facts.writes && r.verbs.contains(&Verb::Get) {
+                return bad(at(&format!(
+                    "the command {:?} changes records, and GET (which also answers HEAD) must not: a link, a prefetch or a key in a URL would write. Use POST, PUT, PATCH or DELETE",
+                    r.command
+                )));
+            }
             if !groups.contains(&r.group) {
                 return bad(at(&format!(
                     "the group {:?} is declared by no module (a route names a group of the instance, not * and not a made-up one)",
@@ -1310,12 +1316,26 @@ fn finish(
     route: &Route,
     origin: Option<&str>,
 ) -> Response {
+    let success = resp.status().is_success();
     let hs = resp.headers_mut();
     if let Ok(v) = HeaderValue::from_str(&route.contract) {
         hs.insert("x-obop-contract", v);
     }
+    // The answer depends on the key, so a cache must tell callers apart by the headers the reader
+    // looks at. (A key in the URL is part of the cache key already.)
+    for h in &tree.reader.headers {
+        if let Ok(v) = HeaderValue::from_str(h) {
+            hs.append(header::VARY, v);
+        }
+    }
+    // The route's cache rule is for its own answers. A refusal or an error is never stored, so one
+    // bad key cannot become an outage of the route for everyone behind the same cache.
     if !hs.contains_key(header::CACHE_CONTROL) {
-        let cc = route.cache.as_deref().unwrap_or("no-store");
+        let cc = if success {
+            route.cache.as_deref().unwrap_or("no-store")
+        } else {
+            "no-store"
+        };
         if let Ok(v) = HeaderValue::from_str(cc) {
             hs.insert(header::CACHE_CONTROL, v);
         }
@@ -1427,6 +1447,14 @@ async fn serve_route(
         Err(rej) => return done(rej.into_response()),
     };
 
+    // The call is counted and the account's group and the route's own rate are checked before the
+    // body is read, so a caller who is refused or at the limit makes the server buffer nothing.
+    let (s, t, p) = (state.clone(), tree.clone(), principal.clone());
+    let admitted = blocking(move || admit(&s, &t.routes[idx], &p)).await;
+    if let Err(resp) = admitted {
+        return done(resp);
+    }
+
     let is_body_verb = parts.method != axum::http::Method::GET
         && parts.method != axum::http::Method::HEAD
         && parts.method != axum::http::Method::DELETE;
@@ -1446,9 +1474,6 @@ async fn serve_route(
         Some(axum::body::Bytes::new())
     };
     let Some(bytes) = bytes else {
-        let (s, rid) = (state.clone(), route.id.clone());
-        let who = principal.id.clone();
-        blocking(move || count(&s, &rid, OWNER_LOCAL, &who)).await;
         return done(api_error(
             StatusCode::PAYLOAD_TOO_LARGE,
             "the request body is larger than this route reads",
@@ -1469,6 +1494,26 @@ async fn serve_route(
     done(resp)
 }
 
+/// Count the call, then refuse an account outside the route's group and one over the route's own
+/// rate. It runs before the body is read.
+fn admit(state: &HttpState, route: &Route, p: &Principal) -> Result<(), Response> {
+    count(state, &route.id, OWNER_LOCAL, &p.id);
+    if !p.allows(&route.group) {
+        return Err(respond(Err(CallError::Forbidden(route.command.clone()))));
+    }
+    if let Some(n) = route.rate_per_minute
+        && let Err(wait) = obop_storage::limit::hit(
+            &*state.shared.backend,
+            &format!("routes.rate:{}:{}", route.id, p.id),
+            u64::from(n),
+            60_000,
+        )
+    {
+        return Err(AuthRejection::RateLimited(wait).into_response());
+    }
+    Ok(())
+}
+
 /// The route's command, called as the account.
 #[allow(clippy::too_many_arguments)]
 fn run(
@@ -1484,20 +1529,6 @@ fn run(
     body: &[u8],
 ) -> Response {
     let route = &tree.routes[idx];
-    count(state, &route.id, OWNER_LOCAL, &p.id);
-    if !p.allows(&route.group) {
-        return respond(Err(CallError::Forbidden(route.command.clone())));
-    }
-    if let Some(n) = route.rate_per_minute
-        && let Err(wait) = obop_storage::limit::hit(
-            &*state.shared.backend,
-            &format!("routes.rate:{}:{}", route.id, p.id),
-            u64::from(n),
-            60_000,
-        )
-    {
-        return AuthRejection::RateLimited(wait).into_response();
-    }
     let input = match build_input(route, h, uri, params, body) {
         Ok(v) => v,
         Err(why) => return bad_request(&why),
