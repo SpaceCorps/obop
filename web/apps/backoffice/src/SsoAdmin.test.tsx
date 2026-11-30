@@ -702,6 +702,16 @@ describe("the section: Microsoft only people, and the switch", () => {
     expect(alertDialog()!.textContent).not.toContain("sign in with Microsoft only.");
   });
 
+  it("Remove reads the count again: someone made Microsoft only after the section was read is in the question", async () => {
+    server.provider = stored();
+    await mountSection();
+    expect(text()).not.toContain("sign in with Microsoft only.");
+    // Made Microsoft only in People: nothing tells this section.
+    server.users = [only("ada", 1)];
+    await click(button("Remove", container));
+    expect(alertDialog()!.textContent).toContain("1 person signs in with Microsoft only.");
+  });
+
   it("turning the switch off asks first when someone is Microsoft only, and sends nothing until yes", async () => {
     server.provider = stored();
     server.users = [only("ada", 1), person("bea")];
