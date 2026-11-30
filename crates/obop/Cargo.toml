@@ -33,6 +33,7 @@ obop-platform.workspace = true
 obop-update.workspace = true
 obop-mcp.workspace = true
 obop-sie.workspace = true
+obop-native.workspace = true
 product.workspace = true
 crm.workspace = true
 sales.workspace = true

@@ -208,6 +208,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether this instance has no account yet, so the first administrator can be created with a set-up code (D96)
+         * @description No sign-in. Never returns a code. 404 when the server runs with --dev-auth.
+         */
+        get: operations["setupStatus"];
+        put?: never;
+        /**
+         * Create the first administrator of an empty instance with the set-up code from the server log (D96)
+         * @description Not a command of the catalogue and no MCP form: no principal exists before the first account. Checks, in this order: an account exists (409 setup_closed), no server key (503 setup_needs_secret_key), 10 attempts in 10 minutes per address and 60 an hour in all (429 with Retry-After), the code (403 setup_code_invalid, one answer for a wrong, expired, used or missing code), the input (400). The answer is the one of POST /api/auth/login: a session limited to two-factor enrolment where the policy requires it.
+         */
+        post: operations["setupComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank_matching/book": {
         parameters: {
             query?: never;
@@ -527,7 +551,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search connection records with filter, order, limit and offset */
+        /** Search connection records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["connection.search"];
         delete?: never;
         options?: never;
@@ -632,7 +656,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search connector_provider records with filter, order, limit and offset */
+        /** Search connector_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["connector_provider.search"];
         delete?: never;
         options?: never;
@@ -734,7 +758,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search consent records with filter, order, limit and offset */
+        /** Search consent records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["consent.search"];
         delete?: never;
         options?: never;
@@ -822,7 +846,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search data_flow_log records with filter, order, limit and offset */
+        /** Search data_flow_log records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["data_flow_log.search"];
         delete?: never;
         options?: never;
@@ -893,7 +917,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search device records with filter, order, limit and offset */
+        /** Search device records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["device.search"];
         delete?: never;
         options?: never;
@@ -998,7 +1022,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search egress_policy records with filter, order, limit and offset */
+        /** Search egress_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["egress_policy.search"];
         delete?: never;
         options?: never;
@@ -1347,7 +1371,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search invoice records with filter, order, limit and offset */
+        /** Search invoice records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["invoice.search"];
         delete?: never;
         options?: never;
@@ -1483,7 +1507,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search invoice_line records with filter, order, limit and offset */
+        /** Search invoice_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["invoice_line.search"];
         delete?: never;
         options?: never;
@@ -1738,7 +1762,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search lead records with filter, order, limit and offset */
+        /** Search lead records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["lead.search"];
         delete?: never;
         options?: never;
@@ -1857,7 +1881,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mail_server records with filter, order, limit and offset */
+        /** Search mail_server records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mail_server.search"];
         delete?: never;
         options?: never;
@@ -1996,7 +2020,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mail_template records with filter, order, limit and offset */
+        /** Search mail_template records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mail_template.search"];
         delete?: never;
         options?: never;
@@ -2084,7 +2108,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search marketplace_listing records with filter, order, limit and offset */
+        /** Search marketplace_listing records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["marketplace_listing.search"];
         delete?: never;
         options?: never;
@@ -2186,7 +2210,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mileage_point records with filter, order, limit and offset */
+        /** Search mileage_point records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mileage_point.search"];
         delete?: never;
         options?: never;
@@ -2385,7 +2409,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mileage_trip records with filter, order, limit and offset */
+        /** Search mileage_trip records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mileage_trip.search"];
         delete?: never;
         options?: never;
@@ -2510,7 +2534,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search module records with filter, order, limit and offset */
+        /** Search module records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["module.search"];
         delete?: never;
         options?: never;
@@ -2726,7 +2750,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search outbound_mail records with filter, order, limit and offset */
+        /** Search outbound_mail records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["outbound_mail.search"];
         delete?: never;
         options?: never;
@@ -2868,7 +2892,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search party records with filter, order, limit and offset */
+        /** Search party records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["party.search"];
         delete?: never;
         options?: never;
@@ -2970,7 +2994,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search privacy_preview records with filter, order, limit and offset */
+        /** Search privacy_preview records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["privacy_preview.search"];
         delete?: never;
         options?: never;
@@ -3038,7 +3062,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search processing_register records with filter, order, limit and offset */
+        /** Search processing_register records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["processing_register.search"];
         delete?: never;
         options?: never;
@@ -3140,7 +3164,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search product records with filter, order, limit and offset */
+        /** Search product records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["product.search"];
         delete?: never;
         options?: never;
@@ -3259,7 +3283,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search provider_policy records with filter, order, limit and offset */
+        /** Search provider_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["provider_policy.search"];
         delete?: never;
         options?: never;
@@ -3429,7 +3453,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sale_order records with filter, order, limit and offset */
+        /** Search sale_order records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sale_order.search"];
         delete?: never;
         options?: never;
@@ -3548,7 +3572,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sale_order_line records with filter, order, limit and offset */
+        /** Search sale_order_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sale_order_line.search"];
         delete?: never;
         options?: never;
@@ -3616,7 +3640,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search security_event records with filter, order, limit and offset */
+        /** Search security_event records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["security_event.search"];
         delete?: never;
         options?: never;
@@ -3769,7 +3793,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sso_provider records with filter, order, limit and offset */
+        /** Search sso_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sso_provider.search"];
         delete?: never;
         options?: never;
@@ -3837,7 +3861,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sync_run records with filter, order, limit and offset */
+        /** Search sync_run records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sync_run.search"];
         delete?: never;
         options?: never;
@@ -4022,7 +4046,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search user_account records with filter, order, limit and offset */
+        /** Search user_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["user_account.search"];
         delete?: never;
         options?: never;
@@ -5042,7 +5066,7 @@ export interface components {
             at?: string;
             /** @description A short note without any code or secret (personal data: agents see it masked) */
             detail?: string;
-            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped */
+            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, setup_open, setup_refused, setup_complete */
             kind?: string;
             /** @description The account the event is about */
             user?: string;
@@ -5708,6 +5732,142 @@ export interface operations {
                 };
             };
             /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the set-up page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description A set-up code printed in a server log in the last 60 minutes is in force. */
+                        code_active?: boolean;
+                        /** @description The server key is not set: set-up is refused until it is. */
+                        needs_secret_key?: boolean;
+                        /** @description No account exists. False for good once any account exists. */
+                        open: boolean;
+                    };
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setupComplete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The set-up code printed in the server log at start; spaces, hyphens and case do not matter. */
+                    code: string;
+                    /** @description Optional: the name of the instance, written to the brand before the account, so the authenticator app shows it. */
+                    instance_name?: string;
+                    /** @description At least 12 characters. */
+                    password: string;
+                    username: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A session token, as from POST /api/auth/login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mfa_enrolment_required?: boolean;
+                        token?: string;
+                    };
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The set-up code is not right, or it has run out. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An account exists: set-up is closed for good. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many attempts; see Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No server key, or the store did not answer. Also: The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
             503: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -7144,6 +7304,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -7188,6 +7350,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -7205,10 +7374,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["connection"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -7701,6 +7876,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -7745,6 +7922,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -7762,10 +7946,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["connector_provider"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -8305,6 +8495,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -8349,6 +8541,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -8366,10 +8565,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["consent"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -8776,6 +8981,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -8820,6 +9027,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -8837,10 +9051,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["data_flow_log"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -9132,6 +9352,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -9176,6 +9398,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -9193,10 +9422,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["device"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -9646,6 +9881,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -9690,6 +9927,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -9707,10 +9951,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["egress_policy"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -11308,6 +11558,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -11352,6 +11604,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -11369,10 +11628,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["invoice"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -12037,6 +12302,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -12081,6 +12348,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -12098,10 +12372,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["invoice_line"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -13315,6 +13595,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -13359,6 +13641,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -13376,10 +13665,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["lead"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -14055,6 +14350,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -14099,6 +14396,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -14116,10 +14420,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mail_server"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -14818,6 +15128,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -14862,6 +15174,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -14879,10 +15198,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mail_template"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -15263,6 +15588,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -15307,6 +15634,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -15324,10 +15658,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["marketplace_listing"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -15822,6 +16162,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -15866,6 +16208,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -15883,10 +16232,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mileage_point"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -16887,6 +17242,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -16931,6 +17288,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -16948,10 +17312,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mileage_trip"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -17548,6 +17918,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -17592,6 +17964,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -17609,10 +17988,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["module"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -18523,6 +18908,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -18567,6 +18954,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -18584,10 +18978,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["outbound_mail"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -19227,6 +19627,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -19271,6 +19673,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -19288,10 +19697,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["party"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -19747,6 +20162,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -19791,6 +20208,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -19808,10 +20232,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["privacy_preview"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -20103,6 +20533,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -20147,6 +20579,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -20164,10 +20603,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["processing_register"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -20651,6 +21096,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -20695,6 +21142,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -20712,10 +21166,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["product"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -21337,6 +21797,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -21381,6 +21843,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -21398,10 +21867,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["provider_policy"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -22235,6 +22710,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -22279,6 +22756,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -22296,10 +22780,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sale_order"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -22874,6 +23364,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -22918,6 +23410,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -22935,10 +23434,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sale_order_line"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -23240,6 +23745,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -23284,6 +23791,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -23301,10 +23815,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["security_event"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -23978,6 +24498,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -24022,6 +24544,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -24039,10 +24568,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sso_provider"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -24332,6 +24867,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -24376,6 +24913,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -24393,10 +24937,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sync_run"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -25152,6 +25702,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -25196,6 +25748,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -25213,10 +25772,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["user_account"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */

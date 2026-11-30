@@ -169,6 +169,37 @@ pub struct ModelM {
     pub rule: Vec<RuleM>,
     /// `[model.no_overlap]` (D88 amendment): no two records of one key with overlapping times.
     pub no_overlap: Option<NoOverlapM>,
+    /// `[[model.index]]` (D78): declared indexes. A `unique` one is turned into the D57 `unique`
+    /// and `unique_with` of its first field when the manifest is read, and is not kept here.
+    #[serde(default)]
+    pub index: Vec<IndexM>,
+}
+
+/// `[[model.index]]` (D78): `fields` (one to four stored fields, a leading `-` for descending;
+/// the id is appended), `kind` (`btree`, the default, or `trigram` on exactly one text field),
+/// `unique` (btree only, not with `where`; sugar for D57 `unique` and `unique_with`) and `where`
+/// (at most three conditions).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IndexM {
+    pub fields: Vec<String>,
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub unique: bool,
+    #[serde(default, rename = "where")]
+    pub where_: Vec<WhereM>,
+}
+
+/// One condition of `[[model.index]] where`: `{ field = "state", op = "ne", value = "cancelled" }`,
+/// `{ field = "state", op = "in", values = ["a", "b"] }`, `{ field = "end_on", op = "is_null" }`
+/// (`value = false` for "is not null").
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WhereM {
+    pub field: String,
+    pub op: String,
+    pub value: Option<toml::Value>,
+    pub values: Option<Vec<toml::Value>>,
 }
 
 /// `[[model.rule]]` (D88).
@@ -533,6 +564,9 @@ pub struct FieldM {
     /// `kind = "text"` (K45): a named format every written value must have:
     /// `"currency_code"`, `"iban"` or `"vat_id"`.
     pub pattern: Option<String>,
+    /// D78: one ascending btree index on this stored field.
+    #[serde(default)]
+    pub index: bool,
 }
 
 /// The registry kind of a manifest field (`sequence` is a text field that is numbered).
@@ -910,6 +944,7 @@ impl Manifest {
         let mut m: Manifest =
             toml::from_str(text).map_err(|e| format!("invalid obop.toml: {e}"))?;
         m.text = text.to_string();
+        m.desugar_unique_indexes()?;
         m.validate(installed)?;
         Ok(m)
     }
@@ -1126,6 +1161,146 @@ impl Manifest {
         check_labels(&self.labels, &self.shape())?;
         self.validate_migrations(installed)?;
         Ok(())
+    }
+
+    /// `[[model.index]] unique = true` is D57's `unique` of its first field with the others as
+    /// `unique_with`, so one uniqueness path remains (D78 Decision 1). It is moved out of the
+    /// declared indexes here, before anything else reads the manifest.
+    fn desugar_unique_indexes(&mut self) -> Result<(), String> {
+        for m in &mut self.model {
+            let mut kept = Vec::new();
+            for ix in std::mem::take(&mut m.index) {
+                if !ix.unique {
+                    kept.push(ix);
+                    continue;
+                }
+                let at = format!("{}: index {:?}", m.name, ix.fields);
+                if matches!(ix.kind.as_deref(), Some(k) if k != "btree") {
+                    return Err(format!("{at}: unique needs a btree index"));
+                }
+                if !ix.where_.is_empty() {
+                    return Err(format!(
+                        "{at}: a unique index takes no where (a partial unique index is not supported)"
+                    ));
+                }
+                if ix.fields.is_empty() || ix.fields.len() > 4 {
+                    return Err(format!("{at}: an index has 1 to 4 fields"));
+                }
+                if let Some(d) = ix.fields.iter().find(|f| f.starts_with('-')) {
+                    return Err(format!("{at}: unique has no direction, {d:?}"));
+                }
+                let first = &ix.fields[0];
+                let Some(f) = m.field.iter_mut().find(|f| f.name == *first) else {
+                    return Err(format!("{at}: {first} is not a field of {}", m.name));
+                };
+                if f.unique {
+                    return Err(format!(
+                        "{at}: {first} is already unique; declare one unique rule per field"
+                    ));
+                }
+                f.unique = true;
+                f.unique_with = ix.fields[1..].to_vec();
+            }
+            m.index = kept;
+        }
+        Ok(())
+    }
+
+    /// The declared indexes of a model as registry definitions: `index = true` on fields, then
+    /// each `[[model.index]]`. Their meaning is checked by the gate (`obop_registry::index`).
+    fn declared_indexes(m: &ModelM) -> Result<Vec<obop_registry::IndexDef>, String> {
+        use obop_registry::{CondOp, IndexCond, IndexDef, IndexKind, Lit};
+        let lit = |v: &toml::Value, at: &str| -> Result<Lit, String> {
+            match v {
+                toml::Value::String(s) => Ok(Lit::Text(s.clone())),
+                toml::Value::Integer(i) => Ok(Lit::Int(*i)),
+                toml::Value::Boolean(b) => Ok(Lit::Bool(*b)),
+                _ => Err(format!(
+                    "{at}: a where value is a string, an integer or a boolean"
+                )),
+            }
+        };
+        let mut out = Vec::new();
+        for f in m.field.iter().filter(|f| f.index) {
+            out.push(IndexDef {
+                cols: vec![(intern(&f.name), false)],
+                kind: IndexKind::Btree,
+                filter: Vec::new(),
+            });
+        }
+        for (i, ix) in m.index.iter().enumerate() {
+            let at = format!("{}: index {}", m.name, i + 1);
+            let kind = match ix.kind.as_deref() {
+                None | Some("btree") => IndexKind::Btree,
+                Some("trigram") => IndexKind::Trigram,
+                Some(k) => {
+                    return Err(format!(
+                        "{at}: kind must be btree or trigram, not {k:?} (a members index is made for access.shared_with)"
+                    ));
+                }
+            };
+            let mut cols = Vec::new();
+            for f in &ix.fields {
+                let (name, desc) = match f.strip_prefix('-') {
+                    Some(n) => (n, true),
+                    None => (f.as_str(), false),
+                };
+                if !ident_ok(name) {
+                    return Err(format!("{at}: {f:?} is not a field name"));
+                }
+                cols.push((intern(name), desc));
+            }
+            let mut filter = Vec::new();
+            for w in &ix.where_ {
+                if !ident_ok(&w.field) {
+                    return Err(format!("{at}: where: {:?} is not a field name", w.field));
+                }
+                let (op, values) = match w.op.as_str() {
+                    "eq" | "ne" => {
+                        let v = w.value.as_ref().ok_or_else(|| {
+                            format!("{at}: where: {} on {} needs a value", w.op, w.field)
+                        })?;
+                        (
+                            if w.op == "eq" { CondOp::Eq } else { CondOp::Ne },
+                            vec![lit(v, &at)?],
+                        )
+                    }
+                    "in" => {
+                        let vs = w.values.as_ref().ok_or_else(|| {
+                            format!("{at}: where: in on {} needs values = [...]", w.field)
+                        })?;
+                        (
+                            CondOp::In,
+                            vs.iter().map(|v| lit(v, &at)).collect::<Result<_, _>>()?,
+                        )
+                    }
+                    "is_null" => {
+                        let yes = match &w.value {
+                            None => true,
+                            Some(toml::Value::Boolean(b)) => *b,
+                            Some(_) => {
+                                return Err(format!(
+                                    "{at}: where: is_null takes value = true or false"
+                                ));
+                            }
+                        };
+                        (CondOp::IsNull(yes), Vec::new())
+                    }
+                    o => {
+                        return Err(format!(
+                            "{at}: where: op must be eq, ne, in or is_null, not {o:?}"
+                        ));
+                    }
+                };
+                filter.push(IndexCond {
+                    field: intern(&w.field),
+                    op,
+                    values,
+                });
+            }
+            out.push(IndexDef { cols, kind, filter });
+        }
+        Ok(out)
     }
 
     /// The three history keys of a model (D75) say one thing between them.
@@ -1870,6 +2045,7 @@ impl Manifest {
                 home: m.home.clone(),
                 launcher: m.launcher,
             },
+            origin: Default::default(),
         }
     }
 
@@ -2527,6 +2703,7 @@ impl Manifest {
                     guard,
                     rules,
                     no_overlap,
+                    indexes: Self::declared_indexes(m)?,
                     ..ModelExt::default()
                 },
             });
