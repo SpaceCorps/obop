@@ -137,6 +137,14 @@ async fn call(
     }
 }
 
+/// The fields a caller put in an input, without the ones the dispatcher adds (`_actor`, ...).
+fn user_fields(v: J) -> J {
+    match v {
+        J::Object(m) => J::Object(m.into_iter().filter(|(k, _)| !k.starts_with('_')).collect()),
+        other => other,
+    }
+}
+
 fn bearer(key: &str) -> String {
     format!("Bearer {key}")
 }
@@ -586,9 +594,11 @@ async fn a_route_call_is_a_command_call_with_the_same_audit() {
         "routes_tests",
         Box::new(move |id, p, input, _| {
             if id.starts_with("party.") {
-                log.lock()
-                    .unwrap()
-                    .push((id.to_string(), p.id.clone(), input.to_json()));
+                log.lock().unwrap().push((
+                    id.to_string(),
+                    p.id.clone(),
+                    user_fields(input.to_json()),
+                ));
             }
         }),
     );
@@ -707,8 +717,8 @@ async fn permissions_hold_at_the_route_and_at_the_command() {
     // "no such route" and "not yours".
     let a = got(&only_base).await;
     assert_eq!(
-        (a.status, a.json()["code"].clone()),
-        (404, json!("not_found")),
+        (a.status, a.json()["error"].clone()),
+        (404, json!("not found")),
         "{}",
         a.text
     );
@@ -893,43 +903,22 @@ async fn the_key_is_read_where_the_tree_says_and_nowhere_else() {
         401,
         "a key given twice is no key"
     );
-    // A key made for another tree's contract is refused here, whichever reader it is read by.
-    assert_eq!(
-        call(
-            &g.r,
-            "GET",
-            &format!("/api/uk/parties?key={bearer_key}"),
-            &[],
-            None
-        )
-        .await
-        .status,
-        401
-    );
-    assert_eq!(
-        call(
-            &g.r,
-            "GET",
-            "/api/hk/parties",
-            &[("x-api-key", &bearer_key)],
-            None
-        )
-        .await
-        .status,
-        401
-    );
-    let wrong = call(
-        &g.r,
-        "GET",
-        "/api/hk/parties",
-        &[("x-api-key", bearer_key.as_str())],
-        None,
-    )
-    .await;
-    assert_eq!(
-        wrong.status, 403,
-        "a real key of another contract is told it is at the wrong door"
-    );
+    // A key made for another tree's contract is refused here, whichever reader it is read by, and
+    // is told it is at the wrong door (403), which is not "no such key" (401).
+    for (path, hs) in [
+        (format!("/api/uk/parties?key={bearer_key}"), vec![]),
+        (
+            "/api/hk/parties".to_string(),
+            vec![("x-api-key", bearer_key.as_str())],
+        ),
+    ] {
+        let wrong = call(&g.r, "GET", &path, &hs, None).await;
+        assert_eq!(
+            wrong.status, 403,
+            "a real key of another contract is told it is at the wrong door: {}",
+            wrong.text
+        );
+    }
 }
 
 #[tokio::test]
@@ -965,6 +954,17 @@ async fn a_request_is_bound_to_the_command_input_and_the_answer_is_rendered() {
     let g = build(vec![t], &[]).unwrap();
     let root = token(&g.r, "root").await;
     let key = key_for(&g, &root, "binder", "base.user", "parties@1").await;
+    // The demo data holds one party; the limits below need three.
+    for name in ["Bea Example", "Cy Example"] {
+        let (st, b) = post(
+            &g.r,
+            Some(&root),
+            "/api/party/create",
+            json!({"name": name}),
+        )
+        .await;
+        assert_eq!(st, 200, "{b}");
+    }
     let auth = bearer(&key);
     let h = [
         ("authorization", auth.as_str()),
@@ -1424,7 +1424,8 @@ async fn the_wildcard_origin_is_only_on_open_routes() {
             }
         }
     }
-    assert!(checked > 60, "{checked} answers looked at");
+    // Three routes; per route three origins of five answers each, and two preflights.
+    assert_eq!(checked, 51, "answers looked at");
     // And a tree that declares no mode has none: a server route answers no browser.
     assert_eq!(RouteTree::new("m", "p").cors, CorsMode::None);
 }
