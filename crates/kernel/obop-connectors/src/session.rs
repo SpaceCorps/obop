@@ -973,9 +973,8 @@ impl Session {
     /// A reader that works through many pages asks this before each one, so that it stops with
     /// its progress kept rather than on a failure.
     pub fn has_room(&self) -> bool {
-        self.closed.is_none()
-            && !self.ended
-            && self.calls < self.limits.max_calls
+        // A gate that closed is not a limit: the next call says so, as a refusal.
+        self.calls < self.limits.max_calls
             && self.bytes < self.limits.max_bytes
             && self.opened.elapsed() < self.limits.lifetime
     }

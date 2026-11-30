@@ -1288,6 +1288,13 @@ fn a_gate_that_closes_between_pages_blocks_the_pull_and_the_checkpoint_holds() {
     let res = s.pull(&spec(&r), &mut cur, &mut sink);
     assert!(matches!(res.end, PullEnd::Blocked { .. }), "{:?}", res.end);
     assert!(error_of(&res.end).is_blocked());
+    // A session whose gate closed says so again; it is not mistaken for one that is full.
+    let again = s.pull(&spec(&r), &mut cur, &mut sink);
+    assert!(
+        matches!(again.end, PullEnd::Blocked { .. }),
+        "{:?}",
+        again.end
+    );
     s.finish_pull(&res);
     assert_eq!(sink.ids, vec![1, 2]);
     assert_eq!(r.requests().len(), 1, "no request after the gate closed");
