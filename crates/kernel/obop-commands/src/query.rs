@@ -827,6 +827,40 @@ fn int_op(def: &ModelDef, op: Op) -> Result<Op, String> {
     })
 }
 
+/// `op` on a `uuid` column of a typed model (or on a `uuid` key), its operands in the one form the
+/// column holds: the database reads `A0EE...`, `{a0ee...}` and the form without hyphens as the
+/// same uuid, so a filter on any of them finds the record. An operand that is no uuid is left as
+/// it is and finds nothing (the database would refuse to read it).
+fn uuid_op(def: &ModelDef, name: &str, op: Op) -> Op {
+    let Some(typed) = def.ext.typed.as_ref().map(|t| &t.0) else {
+        return op;
+    };
+    let is_uuid = if name == "id" {
+        typed.id_type == obop_storage::typed::IdType::Uuid
+    } else {
+        typed
+            .field(name)
+            .is_some_and(|f| f.ty == obop_storage::typed::PgType::Uuid)
+    };
+    if !is_uuid {
+        return op;
+    }
+    let canon = |k: Key| match k {
+        Key::Str(s) => Key::Str(obop_storage::typed_num::uuid_canonical(&s).unwrap_or(s)),
+        other => other,
+    };
+    match op {
+        Op::Eq(k) => Op::Eq(canon(k)),
+        Op::Ne(k) => Op::Ne(canon(k)),
+        Op::Gt(k) => Op::Gt(canon(k)),
+        Op::Gte(k) => Op::Gte(canon(k)),
+        Op::Lt(k) => Op::Lt(canon(k)),
+        Op::Lte(k) => Op::Lte(canon(k)),
+        Op::In(keys) => Op::In(keys.into_iter().map(canon).collect()),
+        other => other,
+    }
+}
+
 /// Does this model key its records by an integer (a typed model with `id_type` bigint, integer
 /// or smallint)?
 fn int_key_model(def: &ModelDef) -> bool {
@@ -975,6 +1009,7 @@ fn parse_cond(
     } else {
         op
     };
+    let op = uuid_op(def, name, op);
     Ok(Cond {
         field: name.clone(),
         kind,

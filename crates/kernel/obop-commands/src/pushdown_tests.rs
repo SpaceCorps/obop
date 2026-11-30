@@ -2306,6 +2306,61 @@ fn a_unique_field_holds_one_spelling_of_a_value() {
     }
 }
 
+/// A filter on a `uuid` column or a `uuid` key reads any spelling of the uuid, as the database
+/// does, on every path and every backend.
+#[test]
+fn a_filter_on_a_uuid_reads_any_spelling() {
+    for (name, store, db, _keep) in each_store() {
+        let p = fresh_prefix();
+        let def = typed_def(
+            &p,
+            "thing",
+            IdType::Uuid,
+            IdDefault::None,
+            vec![(f("code"), PgType::Uuid)],
+            vec![],
+            see_all_access(),
+        );
+        let rig = small_rig(store, db, p, vec![def]);
+        let who = admin_who();
+        let one = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+        let two = "b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+        let a = id_text(&run(&rig, &who, "thing.create", obj(vec![("code", t(one))])).unwrap());
+        run(&rig, &who, "thing.create", obj(vec![("code", t(two))])).unwrap();
+        for spelling in [
+            one.to_string(),
+            one.to_uppercase(),
+            format!("{{{}}}", one.replace('-', "")),
+        ] {
+            for (field, value) in [("code", spelling.clone()), ("id", a.to_uppercase())] {
+                let mut input = BTreeMap::new();
+                input.insert(
+                    "filter".to_string(),
+                    Value::List(vec![obj(vec![
+                        ("field", t(field)),
+                        ("op", t("eq")),
+                        ("value", t(&value)),
+                    ])]),
+                );
+                let q = Q {
+                    model: "thing",
+                    cmd: "list",
+                    input,
+                    supported: true,
+                };
+                let (want, _) = call(&rig, &who, &q, Mode::Off);
+                let (got, _) = call(&rig, &who, &q, Mode::On);
+                assert_eq!(want, got, "{name}: {field} = {value}");
+                assert_eq!(
+                    ids_of(&want).len(),
+                    1,
+                    "{name}: {field} = {value}: {want:?}"
+                );
+            }
+        }
+    }
+}
+
 /// A reference to a typed key is stored as the key is, so a pushed row rule that follows it
 /// sees what the gate sees: another spelling of the id is refused, not stored.
 #[test]
