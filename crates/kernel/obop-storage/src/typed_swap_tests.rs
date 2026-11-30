@@ -106,7 +106,7 @@ fn doc(i: usize) -> J {
         "anyn": "1.50",
         "day": "2026-01-15",
         "at": "2026-03-29T01:30:00.123456Z",
-        "flag": i % 2 == 0,
+        "flag": i.is_multiple_of(2),
         "meta": {"a": [1, 2], "b": {"c": null}},
         "tags": ["x", "y z"],
         "state": "open",
@@ -120,8 +120,8 @@ fn seed(b: &dyn Backend, model: &str, n: usize) {
     for i in 1..=n {
         b.insert(model, &i.to_string(), &fields(doc(i))).unwrap();
     }
-    b.insert("swap_other", "o1", &fields(json!({"note": "stays"})))
-        .unwrap();
+    // One more model's record, once (a second seed of the same database leaves it).
+    let _ = b.insert("swap_other", "o1", &fields(json!({"note": "stays"})));
 }
 
 fn export_all(b: &dyn Backend) -> Vec<(String, String, Fields)> {
@@ -196,8 +196,8 @@ fn pause_of(done: &crate::SwapDone) -> String {
 fn layout_plan_lists_values_keys_forms_and_nulls_without_values() {
     let (db, b) = need_db!();
     seed(&*b, "swap_a", 3);
-    // A value its kind cannot hold, a key the model does not declare, a decimal that arrives as a
-    // number (another form), an id the key cannot be, and a JSON null.
+    // A value its kind cannot hold, a key the model does not declare, a decimal written with fewer
+    // fractional digits than its scale (another form), an id the key cannot be, and a JSON null.
     let mut bad = doc(4);
     bad["amount"] = json!("SECRET-NOT-A-NUMBER");
     b.insert("swap_a", "4", &fields(bad)).unwrap();
@@ -205,7 +205,7 @@ fn layout_plan_lists_values_keys_forms_and_nulls_without_values() {
     extra["zzz"] = json!("SECRET-EXTRA");
     b.insert("swap_a", "5", &fields(extra)).unwrap();
     let mut form = doc(6);
-    form["amount"] = json!(12.5);
+    form["amount"] = json!("12.5");
     b.insert("swap_a", "6", &fields(form)).unwrap();
     b.insert("swap_a", "x7", &fields(doc(7))).unwrap();
     let mut nul = doc(8);
@@ -458,13 +458,13 @@ fn a_failure_at_the_end_undoes_all_of_the_swap() {
 #[test]
 fn a_kill_during_the_swap_leaves_documents() {
     let (db, b) = need_db!();
-    let n = 40_000;
+    let n: i32 = 40_000;
     {
         let mut c = client(&db);
         c.execute(
             "INSERT INTO obop_record (model, id, data) \
              SELECT 'swap_a', i::text, $1::jsonb FROM generate_series(1, $2::int) i",
-            &[&doc(1), &(n as i32)],
+            &[&doc(1), &n],
         )
         .unwrap();
     }
