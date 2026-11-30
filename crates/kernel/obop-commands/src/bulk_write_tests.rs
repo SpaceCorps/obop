@@ -5,7 +5,7 @@
 
 use crate::{CallError, Dispatcher, Principal, Response, Store, Surface, Value, Vault, Verdict};
 use obop_registry::{
-    Access, CommandDef, FieldDef as F, FieldKind, ModelDef, Module, Reset, intern,
+    Access, CommandDef, FieldDef as F, FieldKind, Guard, ModelDef, Module, Reset, intern,
 };
 use obop_storage::{HistoryQuery, Track, Treat};
 use obop_types::DataClass;
@@ -121,6 +121,21 @@ fn module(p: &str) -> Module {
                 vec![],
             ),
             mine,
+            // Fixed once created: only the note changes afterwards (D77).
+            model(
+                p,
+                "locked",
+                vec![f("code").unique(), personal("phone"), f("note")],
+                vec![],
+            )
+            .with_guard(Guard::default().mutable(&["note"])),
+            // A tree: a record may refer to another of its own model.
+            model(
+                p,
+                "node",
+                vec![f("name"), f("parent_id").reference(&n("node"))],
+                vec![],
+            ),
             model(p, "gated", vec![f("code").unique(), f("note")], vec![]),
             model(p, "wrapped", vec![f("code").unique(), f("note")], vec![]),
         ],
@@ -1572,6 +1587,48 @@ fn bulk_delete_refuses_a_record_that_is_referred_to_or_numbered_without_gaps() {
 }
 
 #[test]
+fn bulk_delete_checks_the_stored_referrers_so_a_tree_goes_leaves_first() {
+    each_rig(|r| {
+        let id = |v: Value| match field(&v, "id") {
+            Value::Text(i) => i.to_string(),
+            other => panic!("{other:?}"),
+        };
+        let root = id(r.ok(&ann(), "node", "create", m(vec![("name", t("root"))])));
+        let leaf = id(r.ok(
+            &ann(),
+            "node",
+            "create",
+            m(vec![("name", t("leaf")), ("parent_id", t(&root))]),
+        ));
+        // A parent and its child in one call: the parent is still referred to by the stored child,
+        // so the call is refused and nothing is deleted (D103 Decision 4).
+        let e = r.refused(
+            &ann(),
+            "node",
+            "bulk_delete",
+            m(vec![("ids", Value::List(vec![t(&leaf), t(&root)]))]),
+        );
+        assert!(e.contains("still referenced by"), "{e}");
+        assert_eq!(r.count("node"), 2);
+        // The leaves first, then the root.
+        r.ok(
+            &ann(),
+            "node",
+            "bulk_delete",
+            m(vec![("ids", Value::List(vec![t(&leaf)]))]),
+        );
+        let out = r.ok(
+            &ann(),
+            "node",
+            "bulk_delete",
+            m(vec![("ids", Value::List(vec![t(&root)]))]),
+        );
+        assert_eq!(int(&out, "deleted"), 1);
+        assert_eq!(r.count("node"), 0);
+    });
+}
+
+#[test]
 fn an_agent_only_proposes_bulk_delete() {
     each_rig(|r| {
         let a = r.item("A");
@@ -1597,6 +1654,122 @@ fn an_agent_only_proposes_bulk_delete() {
             ]),
         );
         assert_eq!(texts(&out, "outcomes"), ["created"]);
+    });
+}
+
+#[test]
+fn an_approved_bulk_delete_names_the_approver_in_its_history() {
+    each_rig(|r| {
+        r.track("item");
+        let a = r.item("A");
+        let single = r.item("S");
+        // The single delete, approved the same way, is the reference.
+        let plan = match r.call(&bot(), "item", "delete", m(vec![("id", t(&single))])) {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("{other:?}"),
+        };
+        r.d.approve(&mia(), &mut Vault::new(), &plan).unwrap();
+        let plan = match r.call(
+            &bot(),
+            "item",
+            "bulk_delete",
+            m(vec![("ids", Value::List(vec![t(&a)]))]),
+        ) {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("{other:?}"),
+        };
+        r.d.approve(&mia(), &mut Vault::new(), &plan).unwrap();
+        let last = |id: &str| {
+            let rows = r.history("item", id);
+            rows.into_iter()
+                .find(|c| c.op == "delete")
+                .unwrap_or_else(|| panic!("no delete entry for {id}"))
+        };
+        let (bulk, one) = (last(&a), last(&single));
+        assert_eq!(
+            one.via.get("approver"),
+            Some(&serde_json::json!("mia")),
+            "{:?}",
+            one.via
+        );
+        assert_eq!(
+            bulk.via.get("approver"),
+            Some(&serde_json::json!("mia")),
+            "{:?}",
+            bulk.via
+        );
+        assert_eq!(bulk.via.get("agent"), one.via.get("agent"));
+        assert_eq!(bulk.via.get("surface"), one.via.get("surface"));
+        assert!(bulk.batch_id.is_some());
+    });
+}
+
+#[test]
+fn a_masked_value_of_a_fixed_record_is_refused_right_or_wrong() {
+    each_rig(|r| {
+        let made = r.ok(
+            &ann(),
+            "locked",
+            "bulk_upsert",
+            m(vec![
+                ("key", by_code()),
+                (
+                    "rows",
+                    rows(vec![vec![("code", t("A")), ("phone", t("070-111"))]]),
+                ),
+            ]),
+        );
+        let id = id_at(&made, 0);
+        let guess = |phone: &str| {
+            r.call(
+                &bot(),
+                "locked",
+                "bulk_upsert",
+                m(vec![
+                    ("key", by_code()),
+                    (
+                        "rows",
+                        rows(vec![vec![("code", t("A")), ("phone", t(phone))]]),
+                    ),
+                ]),
+            )
+        };
+        // The agent is told the same whether or not it guessed right: both are refused.
+        let right = guess("070-111");
+        let wrong = guess("070-999");
+        let text = |x: Result<Response, CallError>| match x {
+            Err(CallError::Handler(e)) => e,
+            Ok(v) => panic!("an agent got through a fixed record: {:?}", v.value),
+            Err(other) => panic!("{other:?}"),
+        };
+        let (right, wrong) = (text(right), text(wrong));
+        assert_eq!(right, wrong, "the refusal tells a right guess from a wrong");
+        assert_eq!(r.stored("locked", &id)["phone"], "070-111");
+        // A person who sends the stored value changes nothing and is told so; the mutable note
+        // moves.
+        let same = r.ok(
+            &ann(),
+            "locked",
+            "bulk_upsert",
+            m(vec![
+                ("key", by_code()),
+                (
+                    "rows",
+                    rows(vec![vec![("code", t("A")), ("phone", t("070-111"))]]),
+                ),
+            ]),
+        );
+        assert_eq!(int(&same, "unchanged"), 1);
+        let noted = r.ok(
+            &ann(),
+            "locked",
+            "bulk_upsert",
+            m(vec![
+                ("key", by_code()),
+                ("rows", rows(vec![vec![("code", t("A")), ("note", t("n"))]])),
+            ]),
+        );
+        assert_eq!(int(&noted, "updated"), 1);
     });
 }
 

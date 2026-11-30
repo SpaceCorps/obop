@@ -1992,18 +1992,38 @@ impl Dispatcher {
         let Some(meta) = models.get(c.model) else {
             return Vec::new();
         };
-        m.iter()
-            .filter(|(k, v)| {
-                let Some(f) = meta.fields.iter().find(|f| f.name == k.as_str()) else {
-                    return false;
-                };
-                let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                let hidden = !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
-                let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
-                hidden && !token
-            })
-            .map(|(k, _)| format!("{}.{k}", c.model))
-            .collect()
+        let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {
+            row.iter()
+                .filter(|(k, v)| {
+                    let Some(f) = meta.fields.iter().find(|f| f.name == k.as_str()) else {
+                        return false;
+                    };
+                    let class = f.class.unwrap_or(obop_types::DataClass::Secret);
+                    let hidden =
+                        !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
+                    let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
+                    hidden && !token
+                })
+                .map(|(k, _)| format!("{}.{k}", c.model))
+                .collect()
+        };
+        let mut out = scan(m);
+        // The rows of a bulk write are the records: a masked field sent in clear in any row counts
+        // as changed in the call, so a right guess is not told from a wrong one (K63, D103).
+        if let Some(Value::List(rows)) = m.get("rows")
+            && (c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert"))
+        {
+            for r in rows {
+                if let Value::Map(r) = r {
+                    for k in scan(r) {
+                        if !out.contains(&k) {
+                            out.push(k);
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// O37: the first field of a writing command's input that an agent is shown in clear and that

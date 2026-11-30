@@ -488,7 +488,7 @@ fn update_row(
     check_fields_against(&*unit, look, actor, def, &patch, false, Some(cur))?;
     let changed: Fields = patch
         .iter()
-        .filter(|(k, v)| cur.get(*k) != Some(*v))
+        .filter(|(k, v)| cur.get(*k) != Some(*v) || super::frozen::sent_clear(def.name, k))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     // An agent that is shown a field masked must not learn from the counts whether the value it
@@ -723,6 +723,14 @@ fn write_scope(actor: &Actor, command: &str, batch: &str) -> obop_storage::ctx::
         .path("batch")
         .batch(batch);
     ctx.via.agent = actor.agent;
+    // What the caller's own context already says stays: the surface, the request, the token and
+    // the person who approved the plan this call executes (N15), as for the single commands.
+    if let Some(ambient) = obop_storage::ctx::current() {
+        ctx.via.surface = ambient.via.surface;
+        ctx.via.request_id = ambient.via.request_id;
+        ctx.via.token_ref = ambient.via.token_ref;
+        ctx.via.approver = ambient.via.approver;
+    }
     obop_storage::ctx::scope(ctx)
 }
 
