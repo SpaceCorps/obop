@@ -312,6 +312,18 @@ pub fn start(
     settings: Option<(RunnerConfig, usize)>,
     auto_migrate: bool,
 ) -> Result<Host, String> {
+    start_with(app, url, roles, settings, auto_migrate, handlers(app))
+}
+
+/// As [`start`], with the handlers given (the tests register their own).
+pub fn start_with(
+    app: &App,
+    url: &str,
+    roles: &Roles,
+    settings: Option<(RunnerConfig, usize)>,
+    auto_migrate: bool,
+    handlers: Handlers,
+) -> Result<Host, String> {
     let db = app.store.backend();
     let kind = db.kind();
     let state = step_state(&db)?;
@@ -357,7 +369,6 @@ pub fn start(
             pool.unwrap_or(0)
         );
     }
-    let handlers = handlers(app);
     if roles.workers && handlers.is_empty() {
         eprintln!(
             "jobs: workers: no job handler is registered in this build, so no worker thread was started"

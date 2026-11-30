@@ -51,7 +51,10 @@ fn an_in_memory_store_works_and_a_reopened_file_keeps_its_jobs() {
 fn the_sqlite_schema_digest_is_pinned() {
     // Edited SQL must not reach a database unannounced: change this value together with a new
     // ledger step that carries the change.
-    assert_eq!(crate::sqlite_schema_digest(), "84b7d52fbc04c41fce43451279a26baa2c73c4d972cc97035b558f3d55261e3c");
+    assert_eq!(
+        crate::sqlite_schema_digest(),
+        "84b7d52fbc04c41fce43451279a26baa2c73c4d972cc97035b558f3d55261e3c"
+    );
 }
 
 #[test]

@@ -133,6 +133,10 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
     extraEnv.OBOP_UPDATE_TOKEN = updateToken;
     extraEnv.OBOP_BACKUP_DIR = join(dir, "backups");
     extraEnv.OBOP_MARKETPLACE_URL = `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
+    // The job runner (D100, J3): the scheduler and the workers run in this instance, so the job
+    // tables exist and the Jobs page has a store to read. The build has no job handler, so nothing
+    // is worked off; the Jobs spec writes the rows it wants to see straight into the SQLite file.
+    extraEnv.OBOP_ROLES = "http,jobs";
   }
 } else if (kind === "sso") {
   // The Microsoft sign-in instance (D91): this server trusts the stand-in on loopback as its

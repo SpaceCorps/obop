@@ -370,7 +370,7 @@ impl Shared {
         let got = if queues.is_empty() {
             Ok(Vec::new())
         } else {
-            self.store.claim(&queues, owner, self.cfg.lease, 1)
+            guarded(|| self.store.claim(&queues, owner, self.cfg.lease, 1))
         };
         let mut g = lock(&self.gate);
         g.busy = false;
@@ -477,7 +477,7 @@ impl Shared {
     fn settle(&self, claim: &Claim, outcome: Outcome) {
         let mut wait = Duration::from_millis(200);
         for attempt in 1..=4 {
-            match self.store.complete(claim, outcome.clone()) {
+            match guarded(|| self.store.complete(claim, outcome.clone())) {
                 Ok(_) => return,
                 Err(JobError::LeaseLost) => {
                     self.log(&format!(
@@ -503,6 +503,17 @@ impl Shared {
             }
         }
     }
+}
+
+/// A store call that panics is an error of the store, not the end of the thread that made it: a
+/// worker that died inside `claim` would leave the claim gate shut and stop every other worker.
+fn guarded<T>(f: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError> {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        Err(JobError::Unavailable(format!(
+            "the job store panicked: {}",
+            panic_text(&*p)
+        )))
+    })
 }
 
 fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
@@ -553,7 +564,7 @@ fn heartbeat(sh: Arc<Shared>) {
             if lost.load(Ordering::SeqCst) || released.load(Ordering::SeqCst) {
                 continue;
             }
-            match sh.store.extend(&claim, sh.cfg.lease) {
+            match guarded(|| sh.store.extend(&claim, sh.cfg.lease)) {
                 Ok(_) => {}
                 Err(JobError::LeaseLost) => {
                     lost.store(true, Ordering::SeqCst);
@@ -574,7 +585,7 @@ fn heartbeat(sh: Arc<Shared>) {
 fn scheduler(sh: Arc<Shared>) {
     let mut failures = 0u32;
     while !sh.stopping() {
-        match sh.store.fire_due(MAX_FIRE_BATCH) {
+        match guarded(|| sh.store.fire_due(MAX_FIRE_BATCH)) {
             Ok(fired) if fired.len() >= MAX_FIRE_BATCH => {
                 failures = 0;
                 continue;
@@ -724,7 +735,7 @@ impl Runner {
                 until_ms: now_ms(),
                 reason: "released: the process is shutting down".into(),
             };
-            match sh.store.complete(&claim, back) {
+            match guarded(|| sh.store.complete(&claim, back)) {
                 Ok(_) => {
                     report.released += 1;
                 }

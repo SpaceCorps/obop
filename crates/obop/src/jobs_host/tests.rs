@@ -169,3 +169,93 @@ fn the_scheduler_role_fires_a_schedule_into_the_queue_of_the_attached_store() {
     host.shutdown();
     let _ = Outcome::Done;
 }
+
+#[tokio::test]
+async fn the_http_surface_answers_while_every_worker_is_busy() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use tower::ServiceExt;
+
+    let path = obop_storage::testing::TempPath::new("obop-jobs-host-busy");
+    let (app, url) = app_on(&path);
+    app.seed_demo();
+    let started = Arc::new(AtomicUsize::new(0));
+    let release = Arc::new(AtomicBool::new(false));
+    let mut handlers = Handlers::new();
+    let (s, r) = (started.clone(), release.clone());
+    handlers.register("busy", "hold", move |_| {
+        s.fetch_add(1, Ordering::SeqCst);
+        while !r.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        Outcome::Done
+    });
+    let roles = Roles::parse("workers").unwrap();
+    let (mut cfg, reserve) = settings(&roles).unwrap().unwrap();
+    cfg.max_concurrent = 3;
+    cfg.poll = std::time::Duration::from_millis(50);
+    cfg.drain = std::time::Duration::from_millis(300);
+    let host = start_with(&app, &url, &roles, Some((cfg, reserve)), true, handlers).unwrap();
+    let store = open_store(&url, "sqlite").unwrap();
+    for _ in 0..6 {
+        store
+            .enqueue(NewJob::new("busy", "hold", json!({})))
+            .unwrap();
+    }
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while started.load(Ordering::SeqCst) < 3 {
+        assert!(
+            std::time::Instant::now() < until,
+            "the workers did not all start"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    // Every worker is inside a handler. Requests, through the same dispatcher and the same store
+    // that the handlers' process uses, are answered at once.
+    let router = obop_http::router(
+        obop_http::HttpState::with_mcp(
+            app.dispatcher.clone(),
+            Arc::new(crate::app::DevAuth),
+            obop_http::mcp::McpConfig::default(),
+        ),
+        None,
+    );
+    for _ in 0..20 {
+        let t0 = std::time::Instant::now();
+        let resp = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/queue/list")
+                    .header("authorization", "Bearer dev-admin")
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(2),
+            "a request waited for a worker"
+        );
+    }
+    assert_eq!(
+        started.load(Ordering::SeqCst),
+        3,
+        "no fourth handler started"
+    );
+    // Shutdown with the handlers still busy gives their three leases back.
+    let r2 = release.clone();
+    let report = tokio::task::spawn_blocking(move || {
+        let rep = host.shutdown().unwrap();
+        r2.store(true, Ordering::SeqCst);
+        rep
+    })
+    .await
+    .unwrap();
+    assert_eq!((report.finished, report.released), (0, 3));
+}

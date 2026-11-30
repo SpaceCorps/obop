@@ -66,11 +66,17 @@ export function JobsApp({ app }: { app: App }) {
   const q = queues.rows as Row[];
   const j = jobs.rows as Row[];
   const running = useMemo(
-    () => j.filter((x) => x.state === "running").sort((a, b) => text(a.lease_until).localeCompare(text(b.lease_until))),
+    () =>
+      j
+        .filter((x) => x.state === "running")
+        .sort((a, b) => text(a.lease_until).localeCompare(text(b.lease_until))),
     [j],
   );
   const dead = useMemo(
-    () => j.filter((x) => x.state === "dead").sort((a, b) => text(b.finished_at).localeCompare(text(a.finished_at))),
+    () =>
+      j
+        .filter((x) => x.state === "dead")
+        .sort((a, b) => text(b.finished_at).localeCompare(text(a.finished_at))),
     [j],
   );
   const sum = (f: string) => q.reduce((n, x) => n + num(x[f]), 0);
@@ -101,9 +107,17 @@ export function JobsApp({ app }: { app: App }) {
             <>
               <div className="jb-stats" role="group" aria-label={t("Totals")}>
                 <Stat label={t("Waiting")} value={sum("queued")} />
-                <Stat label={t("Running")} value={sum("running")} tone={sum("running") ? "accent" : undefined} />
+                <Stat
+                  label={t("Running")}
+                  value={sum("running")}
+                  tone={sum("running") ? "accent" : undefined}
+                />
                 <Stat label={t("Done")} value={sum("done")} tone="success" />
-                <Stat label={t("Dead letters")} value={sum("dead")} tone={sum("dead") ? "danger" : undefined} />
+                <Stat
+                  label={t("Dead letters")}
+                  value={sum("dead")}
+                  tone={sum("dead") ? "danger" : undefined}
+                />
               </div>
 
               {error && (

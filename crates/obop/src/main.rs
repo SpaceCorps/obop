@@ -243,6 +243,7 @@ const USAGE: &str = "usage: obop <command>
       --trust-proxy                             take the client address from X-Forwarded-For (OBOP_TRUST_PROXY=1)
       OBOP_DEFAULT_LANGUAGE=sv                  the language of the sign-in screens before anyone is signed in
                                                 (en, de, fr, pl, fi, sv or es; the setting under Customize wins after sign-in)
+  migrate jobs [--db URL]                       install the job schema (ledger step jobs/0001) that the roles scheduler, workers and jobs of `serve` need
   migrate status | verify | plan [--dry-run] | run [--dry-run] [--db URL]
                                                 schema version of a database, the migration ledger (what ran, when, by whom, with
                                                 which checksum) and the steps that upgrade it; `verify` compares ledger, code and
