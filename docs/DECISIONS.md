@@ -1452,7 +1452,12 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Questions.** Q160: may `bulk_upsert` and `bulk_delete` be reserved action names for every model, an installed package that already has such an action keeping it? Recommended: yes. Q161: should a by-id upsert create a record that does not exist under the id given? Recommended: no (Decision 2); the natural key is the way to make a record that a service can find again. Q162: one entry in the security log for every changed record (Decision 6), or one summary entry per call above some number of rows, and what retention for the log? Recommended: one per record as built, and a retention decision before the first customer data. Q163: is the shared limit of 12 bulk calls a minute per person right for a publisher service that writes many models? Recommended: shared, and the operator sets `OBOP_BULK_PER_MINUTE` for the service until a service principal has a limit of its own (lane A). Q164: is a sync that deletes what a batch does not mention wanted? Recommended: not now. Q165: may the dispatcher pass the surface (`rest`, `mcp`, `cli`) to the write context for every command, so history entries name it? Recommended: yes, with D75's switch of the context.
 
-**Evidence.** To be filled in with the run of the checks (see the pull request).
+**Evidence.** Run on 2026-11-30 against the branch of the pull request.
+
+- `cargo test -p obop-commands --lib bulk_write_tests`: 25 passed, on the memory store, on SQLite and on a scratch PostgreSQL 18 database (the PostgreSQL leg ran, it was not skipped).
+- `cargo test -p obop --lib` (CI, whole workspace test): the REST, MCP, OpenAPI and command line tests of P1 pass; the OpenAPI drift test is the one that names the regenerated document.
+- The end to end job of CI fails on `fix-n5-passkey-autofill.spec.ts:99` on this branch and on the latest main run alike, so it is not caused by P1.
+- Not run: P2 (read-only models) is designed here and not built, so none of its tests exist yet.
 
 ## 3. Contradiction rulings
 
