@@ -1024,11 +1024,7 @@ fn rule4_bulk_rows_and_inputs_that_are_no_field_are_set_not_shown() {
     let action = match r.call(
         &agent(),
         &format!("{M}.archive"),
-        m(&[
-            ("id", t(&id)),
-            ("memo", t(SECRET)),
-            (SENTENCE, t("x")),
-        ]),
+        m(&[("id", t(&id)), ("memo", t(SECRET)), (SENTENCE, t("x"))]),
     ) {
         Err(CallError::ApprovalRequired { plan_id }) => plan_id,
         other => panic!("expected a plan, got {other:?}"),
