@@ -779,6 +779,14 @@ impl Session {
     /// and then by the standard reading (HTTP 408, 425, 429 and 5xx may pass, the rest will not).
     pub fn call(&mut self, req: CallRequest) -> Result<Response, SessionError> {
         let reply = self.exchange(req)?;
+        self.judge(reply)
+    }
+
+    /// Read an answer that [`Session::exchange`] returned: `Ok` for a success, the failure for
+    /// any other, by the provider's classifier and then by the standard rule. A reader that looks
+    /// at a status first (a 410 that means "start again") and leaves the rest to this gets the
+    /// same failures as [`Session::call`].
+    pub(crate) fn judge(&self, reply: Response) -> Result<Response, SessionError> {
         // The provider's classifier speaks first, and only to say that an answer is a failure
         // (the status of a body that carries an error says 200, as some services do). Anything
         // it leaves alone is read by the standard rule.
@@ -959,6 +967,17 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Can the session make one more call without meeting its own limit (calls, bytes, lifetime)?
+    /// A reader that works through many pages asks this before each one, so that it stops with
+    /// its progress kept rather than on a failure.
+    pub fn has_room(&self) -> bool {
+        self.closed.is_none()
+            && !self.ended
+            && self.calls < self.limits.max_calls
+            && self.bytes < self.limits.max_bytes
+            && self.opened.elapsed() < self.limits.lifetime
     }
 
     /// Every secret this session can name: what the connection holds and what it has sent.
