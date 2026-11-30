@@ -381,7 +381,12 @@ export function PeopleSection({
         </Button>
       </div>
       {people !== null && (
-        <Table caption={t("People")} dense stack className="people-table">
+        <Table
+          caption={t("People")}
+          dense
+          stack
+          className={microsoftShown ? "people-table has-microsoft" : "people-table"}
+        >
           <thead>
             <tr>
               <th scope="col">{t("Person")}</th>

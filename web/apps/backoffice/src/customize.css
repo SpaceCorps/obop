@@ -232,8 +232,7 @@
   color: var(--danger-ink, var(--text));
 }
 
-/* Sign in with Microsoft (SsoAdmin.tsx, PeopleSso.tsx): the summary of what is set up, and the
-   badges of a person's binding. */
+/* Sign in with Microsoft (SsoAdmin.tsx, PeopleSso.tsx): the summary of what is set up. */
 .sso-summary {
   display: grid;
   gap: var(--space-2);
@@ -252,11 +251,6 @@
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.sso-badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
 }
 .sso-bound {
   overflow-wrap: anywhere;
@@ -297,9 +291,28 @@
   margin: 0;
 }
 .sso-cell {
+  white-space: nowrap;
+}
+/* With the Microsoft column the table has one column more. In a long language the groups give
+   way and the buttons of the last cell wrap under each other rather than leave the box. */
+.people-table.has-microsoft .group-cell {
+  max-width: 8rem;
+}
+.people-table.has-microsoft .actionrow {
+  flex-wrap: wrap;
+}
+.people-table.has-microsoft td:last-child {
   white-space: normal;
 }
 @media (max-width: 40rem) {
+  .sso-cell {
+    white-space: normal;
+  }
+  /* Every row of the summary is a name over its value, so that a short value and a long ID line up. */
+  .sso-summary dt {
+    flex-basis: 100%;
+    min-width: 0;
+  }
   /* One 16 px gutter on a phone, for every tab of Customize. */
   .sso-address-row {
     flex-direction: column;
