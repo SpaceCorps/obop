@@ -408,7 +408,8 @@ const USAGE: &str = "usage: obop <command>
   call [--token TOKEN] --all <model> search [k=v...]
                                                 every matching row, one JSON object per line, read page by page by the
                                                 cursor (limit is the page size, default 1000); the last line is
-                                                the line _stream_end N, and a stream without it was cut
+                                                _stream_end N (with denied, and next_since for updated_since), and
+                                                output without it was cut or failed
   upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size
@@ -1401,24 +1402,42 @@ fn call_json(
 
 /// `obop call MODEL search [k=v...] --all` (D78 Decision 12): every row that matches, one JSON
 /// object per line, read page by page by the cursor with the row rules of every page, and a last
-/// line that says how many rows there were (`{"_stream_end": N}`). `limit` is the size of a page
-/// (1 to 5000, default 1000); the order is the id unless an order is given.
+/// line that says how many rows there were and what was withheld (`{"_stream_end": N, "denied":
+/// [..]}`, plus `"next_since"` for an `updated_since` read: the watermark to start the next one
+/// from). `limit` is the size of a page (1 to 5000, default 1000); the order is the id unless an
+/// order is given. A page that fails ends the command with its error on stderr and a non-zero
+/// exit, and no last line: output without `_stream_end` is incomplete (REST says the same in a
+/// `_stream_error` line that carries a `resume` cursor; the command line leaves the cursor out).
 fn call_all(o: &Opts, model: &str, kv: &[&str]) -> Exit {
-    let sent = read_all(o, model, kv, &mut |row| {
+    let read = read_all(o, model, kv, &mut |row| {
         println!("{}", serde_json::to_string(row).unwrap());
     })?;
-    println!("{}", serde_json::json!({"_stream_end": sent}));
+    let mut end = serde_json::json!({"_stream_end": read.sent, "denied": read.denied});
+    if let (Some(t), Some(m)) = (read.next_since, end.as_object_mut()) {
+        m.insert("next_since".into(), serde_json::json!(t));
+    }
+    println!("{end}");
     Ok(())
 }
 
+/// What `read_all` read.
+struct Read {
+    /// How many rows were handed over.
+    sent: usize,
+    /// The fields withheld from the caller on any page, each once.
+    denied: Vec<String>,
+    /// The watermark of an `updated_since` read, from its last page.
+    next_since: Option<String>,
+}
+
 /// Every row of `search` over `kv`, page by page by the cursor, each handed to `each` as it is
-/// read; how many there were. A page is a full call: the row rules run on every page.
+/// read, and what was read. A page is a full call: the row rules run on every page.
 fn read_all(
     o: &Opts,
     model: &str,
     kv: &[&str],
     each: &mut dyn FnMut(&serde_json::Value),
-) -> Result<usize, ExitCode> {
+) -> Result<Read, ExitCode> {
     let app = open_app(o)?;
     let p = principal(&app, o)?;
     let mut base: Vec<String> = kv
@@ -1440,20 +1459,32 @@ fn read_all(
     base.push("total=none".into());
     let mut after: Option<String> = None;
     let mut sent = 0usize;
+    let mut denied: Vec<String> = Vec::new();
     loop {
         let mut args = base.clone();
         if let Some(a) = &after {
             args.push(format!("after={a}"));
         }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (value, _denied) = call_in(&app, &p, model, "search", &refs)?;
+        let (value, page_denied) = call_in(&app, &p, model, "search", &refs)?;
+        for d in page_denied {
+            if !denied.contains(&d) {
+                denied.push(d);
+            }
+        }
         for row in value["rows"].as_array().into_iter().flatten() {
             each(row);
             sent += 1;
         }
         match value["next"].as_str() {
             Some(n) => after = Some(n.to_string()),
-            None => return Ok(sent),
+            None => {
+                return Ok(Read {
+                    sent,
+                    denied,
+                    next_since: value["next_since"].as_str().map(String::from),
+                });
+            }
         }
     }
 }

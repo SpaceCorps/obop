@@ -542,7 +542,8 @@ fn cli_import_and_call_round_trip_decimals_and_instants() {
     let n = crate::read_all(&o, "ledger_entry", &["limit=300"], &mut |r| {
         ids.push(r["id"].as_str().unwrap().to_string());
     })
-    .unwrap();
+    .unwrap()
+    .sent;
     assert_eq!(n, ids.len());
     assert!(n >= 1003, "{n}");
     let mut sorted = ids.clone();

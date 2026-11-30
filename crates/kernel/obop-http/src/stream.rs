@@ -8,8 +8,9 @@
 //! is written as soon as it is read, so the server holds one page, not the result.
 //!
 //! The lines are the rows, as `search` answers them, and one last line that says how the stream
-//! ended: `{"_stream_end": N, "denied": [..]}` after N rows, or `{"_stream_error": {..},
-//! "resume": CURSOR}` when a page failed (pass the cursor as `after` to a search with the same
+//! ended: `{"_stream_end": N, "denied": [..]}` after N rows (with `"next_since": T` when the
+//! search was an incremental read: the watermark to start the next one from), or
+//! `{"_stream_error": {..}, "resume": CURSOR}` when a page failed (pass the cursor as `after` to a search with the same
 //! filter, order and lang to go on). A stream without a last line was cut and is incomplete. A
 //! call that fails before the first row is answered as any other call is, with its status.
 
@@ -62,6 +63,8 @@ impl http_body::Body for Lines {
 struct Page {
     rows: Vec<J>,
     next: Option<String>,
+    /// The watermark of an incremental read; only its last page carries one (Decision 9).
+    next_since: Option<String>,
     denied: Vec<String>,
 }
 
@@ -98,9 +101,11 @@ fn page(
         .cloned()
         .ok_or(Fail::Shape)?;
     let next = v.get("next").and_then(J::as_str).map(String::from);
+    let next_since = v.get("next_since").and_then(J::as_str).map(String::from);
     Ok(Page {
         rows,
         next,
+        next_since,
         denied: out.denied.clone(),
     })
 }
@@ -188,6 +193,7 @@ pub(crate) async fn search(
     tokio::spawn(async move {
         let mut sent = 0usize;
         let mut denied: Vec<String> = Vec::new();
+        let mut since: Option<String> = None;
         let mut current = first;
         loop {
             sent += current.rows.len();
@@ -200,6 +206,7 @@ pub(crate) async fn search(
                 return;
             }
             let Some(cursor) = current.next.take() else {
+                since = current.next_since.take();
                 break;
             };
             if let Some(m) = input.as_object_mut() {
@@ -230,9 +237,11 @@ pub(crate) async fn search(
                 }
             };
         }
-        let _ = tx
-            .send(trailer(json!({"_stream_end": sent, "denied": denied})))
-            .await;
+        let mut end = json!({"_stream_end": sent, "denied": denied});
+        if let (Some(t), Some(m)) = (since, end.as_object_mut()) {
+            m.insert("next_since".into(), json!(t));
+        }
+        let _ = tx.send(trailer(end)).await;
     });
     let mut r = Response::new(axum::body::Body::new(Lines(rx)));
     *r.status_mut() = StatusCode::OK;
