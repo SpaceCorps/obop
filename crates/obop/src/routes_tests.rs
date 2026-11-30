@@ -469,7 +469,7 @@ fn a_route_is_refused_at_start_for_a_missing_command_group_or_field() {
     // A GET (which also answers HEAD) cannot be bound to a command that changes records.
     let e = with(&|r| r.command = "party.create".into());
     assert!(e.contains("changes records") && e.contains("GET"), "{e}");
-    let e = with(&|r| r.command = "party.delete".into());
+    let e = with(&|r| r.command = "party.update".into());
     assert!(e.contains("changes records"), "{e}");
     // A field the model does not have, and a model with no field list.
     let e = with(&|r| r.render = Render::Record(vec![Out::new("x", "no_such_field")]));
@@ -1714,9 +1714,9 @@ async fn the_rate_of_a_route_is_checked_before_its_body_is_read() {
         ("authorization", auth.as_str()),
         ("content-type", "application/json"),
     ];
-    let first = call(&g.r, "POST", "/api/par/rated", &h, Some(r#"{"name":"a"}"#)).await;
+    let first = call(&g.r, "POST", "/api/par/rated", &h, Some(r#"{"title":"a"}"#)).await;
     assert_eq!(first.status, 200, "{}", first.text);
-    let big = format!(r#"{{"name":"{}"}}"#, "x".repeat(1000));
+    let big = format!(r#"{{"title":"{}"}}"#, "x".repeat(1000));
     let second = call(&g.r, "POST", "/api/par/rated", &h, Some(&big)).await;
     assert_eq!(second.status, 429, "{}", second.text);
     assert!(second.header("retry-after").parse::<u64>().unwrap() >= 1);
