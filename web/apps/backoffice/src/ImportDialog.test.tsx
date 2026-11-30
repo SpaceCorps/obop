@@ -163,7 +163,7 @@ describe("the Import dialog with names in a reference column", () => {
   it("says what a reference column takes, only when the model has one", async () => {
     await mount();
     expect(text()).toContain(
-      "A column that points to another record (Party\u00a0(party_id)) takes the name of that record",
+      "A column that points to another record (Party:\u00a0party_id) takes the name of that record",
     );
     expect(text()).not.toContain("References are the id of the record");
     await act(async () => root.unmount());

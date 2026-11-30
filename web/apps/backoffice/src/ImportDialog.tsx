@@ -79,12 +79,14 @@ export function ImportDialog({
     .filter((f) => !f.computed && !f.sequence && f.kind !== "image" && f.kind !== "file")
     .map((f) => f.name);
   /** Fields and their columns, as the "Fields you can fill" line lists them. */
-  const listed = (names: readonly string[]) =>
+  const listed = (names: readonly string[], inBrackets = false) =>
     names
       .map((c) => {
         const f = model.fields.find((x) => x.name === c);
         // A no-break space, so a line never ends between a field's name and its column.
-        return f ? `${fieldTitle(f)}\u00a0(${c})` : c;
+        if (!f) return c;
+        // Inside a sentence's own brackets the column follows a colon, so brackets never nest.
+        return inBrackets ? `${fieldTitle(f)}:\u00a0${c}` : `${fieldTitle(f)}\u00a0(${c})`;
       })
       .join(", ");
   const refs = columns.filter((c) => model.fields.some((f) => f.name === c && f.kind === "ref"));
@@ -293,7 +295,7 @@ export function ImportDialog({
               <p className="hint">
                 {t(
                   "A column that points to another record ({columns}) takes the name of that record, written as the lists show it. Capital letters and extra spaces do not matter. If two records have the same name, give one of them another name first.",
-                  { columns: listed(refs) },
+                  { columns: listed(refs, true) },
                 )}
               </p>
             )}
