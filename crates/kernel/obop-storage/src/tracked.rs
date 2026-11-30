@@ -30,7 +30,7 @@ use crate::history::{
 };
 use crate::sysfields::ChangeRow;
 use crate::{
-    ApplyError, Backend, CollationProbe, Fields, J, LockGuard, Op, Page, QueryCaps, QuerySpec,
+    ApplyError, Backend, DdlLimits, SchemaFacts, CollationProbe, Fields, J, LockGuard, Op, Page, QueryCaps, QuerySpec,
     Result, Row, RowSink, Swap, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -454,6 +454,36 @@ impl Backend for Tracked {
     }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        if let Some(e) = Self::pseudo_op(ops) {
+            return Err(e.to_string());
+        }
+        self.inner
+            .module_ddl_step(schema, statements, ops, limits, group)
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        self.inner.module_schema_facts(schema, tables, group_role)
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {

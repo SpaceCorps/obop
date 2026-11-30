@@ -22,7 +22,7 @@
 //! nothing but delegate.
 
 use crate::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
+    ApplyError, Backend, DdlLimits, SchemaFacts, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
     HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
     Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, fault,
 };
@@ -280,6 +280,34 @@ impl Backend for Guarded {
     }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        fault::before_write()?;
+        self.inner
+            .module_ddl_step(schema, statements, ops, limits, group)
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        self.inner.module_schema_facts(schema, tables, group_role)
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {

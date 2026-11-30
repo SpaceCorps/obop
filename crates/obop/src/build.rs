@@ -14,6 +14,14 @@ use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+/// The module login role the operator named (`OBOP_DB_MODULE_ROLE`), if any.
+pub(crate) fn module_login_from_env() -> Option<String> {
+    std::env::var("OBOP_DB_MODULE_ROLE")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
 /// The modules a binary is built with and the name it gives itself.
 #[derive(Clone, Default)]
 pub struct Build {
@@ -135,7 +143,53 @@ impl Build {
             .collect())
     }
 
-    /// The checks that need no app: the identity, and the native API each module states.
+    /// The SQL migration steps of the modules of this build (D99, S2), linted and numbered. A module
+    /// that returns steps without declaring SQL is refused, and so is a step the lint refuses: the
+    /// text names the module, the step, the line and the rule. Needs no database.
+    pub(crate) fn module_steps(&self) -> Result<Vec<obop_migrate::ModuleSteps>, BuildError> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        for m in &self.modules {
+            let migrations = m.migrations();
+            let id = m.module().id;
+            if migrations.is_empty() {
+                continue;
+            }
+            if !m.declares_sql() {
+                return Err(BuildError::new(format!(
+                    "module {id}: lists SQL migration steps, but declares_sql() is false: a module that owns SQL says so"
+                )));
+            }
+            if !seen.insert(id.clone()) {
+                return Err(BuildError::new(format!(
+                    "module {id}: two modules of the build have this id"
+                )));
+            }
+            out.push(
+                obop_migrate::ModuleSteps::new(&id, &migrations).map_err(|e| {
+                    BuildError::new(format!("module {id}: SQL migration steps refused:
+{e}"))
+                })?,
+            );
+        }
+        Ok(out)
+    }
+
+    /// A migrator for `backend` that also runs the SQL steps of this build's modules, with the
+    /// module login role of `OBOP_DB_MODULE_ROLE` (its group roles receive the grants after each
+    /// step).
+    pub(crate) fn migrator(
+        &self,
+        backend: Arc<dyn obop_storage::Backend>,
+        ring: obop_keys::KeyRing,
+    ) -> Result<obop_migrate::Migrator, BuildError> {
+        Ok(obop_migrate::Migrator::new(backend, ring)
+            .with_module_steps(self.module_steps()?)
+            .with_module_login(module_login_from_env()))
+    }
+
+    /// The checks that need no app: the identity, the native API each module states, and the SQL
+    /// steps of the modules.
     pub(crate) fn check(&self) -> Result<(), BuildError> {
         if let Some((name, revision)) = &self.identity {
             for (what, text, min) in [("name", name, 1), ("revision", revision, 0)] {
@@ -154,6 +208,7 @@ impl Build {
                 }
             }
         }
+        self.module_steps()?;
         for m in &self.modules {
             let wrote = m.native_api();
             if wrote != NATIVE_API_VERSION {

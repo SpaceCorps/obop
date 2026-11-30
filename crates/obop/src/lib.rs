@@ -855,7 +855,7 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
         .map_err(|e| fail(&format!("cannot open database: {e}")))?;
     // An empty database is stamped with the schema version; one from the future is refused; one
     // that needs migration steps gets them (--auto-migrate) or the command to run them.
-    ops::guard_database(&store.backend(), &url)?;
+    ops::guard_database_with(&store.backend(), &url, &o.build)?;
     eprintln!("database: {}", store.backend_kind());
     let seed = seed_allowed && (o.demo || store.backend_kind() == "sqlite");
     let app = App::with_build(store, &o.build).map_err(|e| {

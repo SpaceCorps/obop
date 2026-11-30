@@ -34,6 +34,8 @@ pub(crate) struct Pg {
     pub(crate) hist: pg_hist::State,
     /// What this process knows of the query pushdown of its database (D76).
     pub(crate) query: crate::pg_query::State,
+    /// How a module migration statement gets a connection of its own (D99, S2).
+    migrate_connector: PgConnector,
 }
 
 /// A batch that locks more stripes than this is a bulk write.
@@ -157,6 +159,7 @@ impl Pg {
                 pool
             }
         };
+        let migrate_connector = tune(connector.clone(), "obop-migrate", &cfg);
         let main = PgPool::new("main", connector, cfg.size, &cfg);
         main.seed(client);
         Ok(Self {
@@ -167,7 +170,166 @@ impl Pg {
             batches: std::sync::RwLock::new(()),
             hist: pg_hist::State::new(ddl, history_ready),
             query: crate::pg_query::State::new(ddl),
+            migrate_connector,
         })
+    }
+
+    /// The batch of `apply_tracked`, with `pre` run in the same transaction after the batch locks
+    /// are taken and before the first record write (module SQL migration steps, D99 S2: the
+    /// statements and the ledger row commit together or not at all). A failure of `pre` rolls the
+    /// whole transaction back and is reported as a storage error.
+    pub(crate) fn apply_tracked_pre(
+        &self,
+        ctx: &WriteCtx,
+        ops: &[Op],
+        tracking: &Tracking,
+        pre: Option<&dyn Fn(&mut Client) -> std::result::Result<(), String>>,
+    ) -> std::result::Result<(), ApplyError> {
+        struct P<'a> {
+            c: &'a mut Client,
+            h: pg_hist::Tx<'a>,
+        }
+        impl TxView for P<'_> {
+            fn tx_get(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
+                // Row lock: another process applying a batch to the same record waits here.
+                let row = self
+                    .c
+                    .query_opt(
+                        "SELECT data FROM obop_record WHERE model = $1 AND id = $2 FOR UPDATE",
+                        &[&model, &id],
+                    )
+                    .map_err(e)?;
+                row.map(|r| pg_fields(r.get::<_, J>(0))).transpose()
+            }
+            fn tx_insert(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()> {
+                let data = J::Object(fields.clone());
+                self.c
+                    .execute(
+                        "INSERT INTO obop_record (model, id, data) VALUES ($1, $2, $3)",
+                        &[&model, &id, &data],
+                    )
+                    .map(|_| ())
+                    .map_err(e)
+            }
+            fn tx_put(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()> {
+                let data = J::Object(fields.clone());
+                self.c
+                    .execute(
+                        "UPDATE obop_record SET data = $3 WHERE model = $1 AND id = $2",
+                        &[&model, &id, &data],
+                    )
+                    .map(|_| ())
+                    .map_err(e)
+            }
+            fn tx_delete(&mut self, model: &str, id: &str) -> Result<()> {
+                self.c
+                    .execute(
+                        "DELETE FROM obop_record WHERE model = $1 AND id = $2",
+                        &[&model, &id],
+                    )
+                    .map(|_| ())
+                    .map_err(e)
+            }
+            fn tx_context(&mut self, json: &str) -> Result<()> {
+                // Local to this transaction: gone at COMMIT or ROLLBACK, so a pooled connection
+                // never carries one write's tickets to the next.
+                self.c
+                    .query_one("SELECT set_config('obop.ctx', $1, true)", &[&json])
+                    .map(|_| ())
+                    .map_err(e)
+            }
+            fn tx_get_clock(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
+                self.h.get_clock(self.c, model, id)
+            }
+            fn tx_now(&mut self) -> Result<i64> {
+                self.h.now(self.c)
+            }
+            fn tx_history(&mut self, rows: &[ChangeRow]) -> Result<()> {
+                self.h.history(self.c, rows)
+            }
+            fn tx_scrub(
+                &mut self,
+                model: &str,
+                id: &str,
+                keep: &[String],
+                actor: &str,
+                via: &Fields,
+                row_version: i64,
+                at: i64,
+            ) -> Result<u64> {
+                self.h
+                    .scrub(self.c, model, id, keep, actor, via, row_version, at)
+            }
+        }
+        if pg_hist::State::wants(ops, tracking) {
+            self.hist.before_batch(&self.main);
+        }
+        // Two batches that touch the same records must not hold them in opposite order (they
+        // would deadlock), and two that create the same record must not both think it is
+        // missing: every batch first takes a transaction-level advisory lock for each stripe its
+        // records fall on (at most `BATCH_LOCK_STRIPES`, whatever the size of the batch), in one
+        // statement and in ascending order. Nothing else takes these locks, so overlapping
+        // batches simply queue; should the server still find a deadlock (a plain write or a bulk
+        // statement of another process), the batch was rolled back whole and is run again.
+        let keys = batch_lock_keys(ops);
+        // Wait for a turn without a connection (see `Pg::batches`). Neither guard is held across
+        // anything that waits for another batch of this process.
+        let _turn = if keys.len() > BULK_STRIPES {
+            (
+                None,
+                Some(self.batches.write().unwrap_or_else(|e| e.into_inner())),
+            )
+        } else {
+            (
+                Some(self.batches.read().unwrap_or_else(|e| e.into_inner())),
+                None,
+            )
+        };
+        let mut attempt = 0;
+        loop {
+            // A refused batch is a value, not an error of the connection: roll back, report it.
+            let outcome = self.main.tx_decide(Class::Batch, false, |c| {
+                lock_batch(c, &keys)?;
+                // For the tests: what the server really holds for this batch, asked inside the
+                // real path, so a change that goes back to one lock per record cannot hide.
+                #[cfg(test)]
+                {
+                    let n: i64 = c
+                        .query_one(
+                            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' \
+                             AND pid = pg_backend_pid()",
+                            &[],
+                        )?
+                        .get(0);
+                    BATCH_LOCKS_HELD.with(|h| h.set(n));
+                }
+                if let Some(pre) = pre
+                    && let Err(m) = pre(c)
+                {
+                    return Ok((Err(ApplyError::Storage(m)), false));
+                }
+                let r = run_ops(
+                    &mut P {
+                        c,
+                        h: pg_hist::Tx::new(&self.hist),
+                    },
+                    ops,
+                    ctx,
+                    tracking,
+                );
+                let commit = r.is_ok();
+                Ok((r, commit))
+            });
+            match outcome {
+                Ok(Err(ApplyError::Storage(m)))
+                    if attempt < MAX_REPEATS && is_retryable_text(&m) => {}
+                Err(m) if attempt < MAX_REPEATS && is_retryable_text(&m) => {}
+                Ok(r) => return r,
+                Err(m) => return Err(ApplyError::Storage(m)),
+            }
+            attempt += 1;
+            repeat_pause(attempt);
+        }
     }
 
     /// The session that holds this thread's locks: a lock taken while the thread already holds
@@ -529,146 +691,135 @@ impl Backend for Pg {
         ops: &[Op],
         tracking: &Tracking,
     ) -> std::result::Result<(), ApplyError> {
-        struct P<'a> {
-            c: &'a mut Client,
-            h: pg_hist::Tx<'a>,
-        }
-        impl TxView for P<'_> {
-            fn tx_get(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
-                // Row lock: another process applying a batch to the same record waits here.
-                let row = self
-                    .c
-                    .query_opt(
-                        "SELECT data FROM obop_record WHERE model = $1 AND id = $2 FOR UPDATE",
-                        &[&model, &id],
-                    )
-                    .map_err(e)?;
-                row.map(|r| pg_fields(r.get::<_, J>(0))).transpose()
-            }
-            fn tx_insert(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()> {
-                let data = J::Object(fields.clone());
-                self.c
-                    .execute(
-                        "INSERT INTO obop_record (model, id, data) VALUES ($1, $2, $3)",
-                        &[&model, &id, &data],
-                    )
-                    .map(|_| ())
-                    .map_err(e)
-            }
-            fn tx_put(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()> {
-                let data = J::Object(fields.clone());
-                self.c
-                    .execute(
-                        "UPDATE obop_record SET data = $3 WHERE model = $1 AND id = $2",
-                        &[&model, &id, &data],
-                    )
-                    .map(|_| ())
-                    .map_err(e)
-            }
-            fn tx_delete(&mut self, model: &str, id: &str) -> Result<()> {
-                self.c
-                    .execute(
-                        "DELETE FROM obop_record WHERE model = $1 AND id = $2",
-                        &[&model, &id],
-                    )
-                    .map(|_| ())
-                    .map_err(e)
-            }
-            fn tx_context(&mut self, json: &str) -> Result<()> {
-                // Local to this transaction: gone at COMMIT or ROLLBACK, so a pooled connection
-                // never carries one write's tickets to the next.
-                self.c
-                    .query_one("SELECT set_config('obop.ctx', $1, true)", &[&json])
-                    .map(|_| ())
-                    .map_err(e)
-            }
-            fn tx_get_clock(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
-                self.h.get_clock(self.c, model, id)
-            }
-            fn tx_now(&mut self) -> Result<i64> {
-                self.h.now(self.c)
-            }
-            fn tx_history(&mut self, rows: &[ChangeRow]) -> Result<()> {
-                self.h.history(self.c, rows)
-            }
-            fn tx_scrub(
-                &mut self,
-                model: &str,
-                id: &str,
-                keep: &[String],
-                actor: &str,
-                via: &Fields,
-                row_version: i64,
-                at: i64,
-            ) -> Result<u64> {
-                self.h
-                    .scrub(self.c, model, id, keep, actor, via, row_version, at)
-            }
-        }
-        if pg_hist::State::wants(ops, tracking) {
-            self.hist.before_batch(&self.main);
-        }
-        // Two batches that touch the same records must not hold them in opposite order (they
-        // would deadlock), and two that create the same record must not both think it is
-        // missing: every batch first takes a transaction-level advisory lock for each stripe its
-        // records fall on (at most `BATCH_LOCK_STRIPES`, whatever the size of the batch), in one
-        // statement and in ascending order. Nothing else takes these locks, so overlapping
-        // batches simply queue; should the server still find a deadlock (a plain write or a bulk
-        // statement of another process), the batch was rolled back whole and is run again.
-        let keys = batch_lock_keys(ops);
-        // Wait for a turn without a connection (see `Pg::batches`). Neither guard is held across
-        // anything that waits for another batch of this process.
-        let _turn = if keys.len() > BULK_STRIPES {
-            (
-                None,
-                Some(self.batches.write().unwrap_or_else(|e| e.into_inner())),
-            )
-        } else {
-            (
-                Some(self.batches.read().unwrap_or_else(|e| e.into_inner())),
-                None,
-            )
+        self.apply_tracked_pre(ctx, ops, tracking, None)
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        let settings = limits.settings(schema, true)?;
+        let grants = match group {
+            Some(g) => crate::modsql::grants_after_step(schema, g)?,
+            None => Vec::new(),
         };
-        let mut attempt = 0;
-        loop {
-            // A refused batch is a value, not an error of the connection: roll back, report it.
-            let outcome = self.main.tx_decide(Class::Batch, false, |c| {
-                lock_batch(c, &keys)?;
-                // For the tests: what the server really holds for this batch, asked inside the
-                // real path, so a change that goes back to one lock per record cannot hide.
-                #[cfg(test)]
-                {
-                    let n: i64 = c
+        let pre = |c: &mut Client| -> std::result::Result<(), String> {
+            // The records are written after the statements, in this transaction, by statements
+            // that name `obop_record` without a schema: the search path goes back to what it was
+            // before the module's statements and the grants have run.
+            let before: String = c
+                .query_one("SELECT current_setting('search_path')", &[])
+                .map_err(e)?
+                .get(0);
+            c.batch_execute(&settings).map_err(e)?;
+            for s in statements.iter().chain(grants.iter()) {
+                c.batch_execute(s).map_err(e)?;
+            }
+            c.execute("SELECT set_config('search_path', $1, true)", &[&before])
+                .map_err(e)?;
+            // The step is in this transaction and is not kept if it left the module's role able
+            // to reach more than its own schema.
+            if let Some(g) = group {
+                let problems = crate::modsql::isolation_problems(
+                    c,
+                    g,
+                    &[(g.to_string(), schema.to_string())],
+                    false,
+                )?;
+                if !problems.is_empty() {
+                    return Err(format!(
+                        "the step would leave the module's role able to reach more than its schema, so it was not kept: {}",
+                        problems.join("; ")
+                    ));
+                }
+            }
+            Ok(())
+        };
+        self.apply_tracked_pre(ctx::system_ctx(), ops, Tracking::empty(), Some(&pre))
+            .map_err(|x| x.to_string())
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        // A connection of its own, so that no limit or search path set for this statement can
+        // outlive it on a pooled one, and in no transaction block, so that `CREATE INDEX
+        // CONCURRENTLY` may run. Each `batch_execute` below is one statement: the simple protocol
+        // puts several statements of one call into one implicit transaction.
+        let settings = limits.settings(schema, false)?;
+        let mut c = self.migrate_connector.connect()?;
+        for part in settings.split("; ") {
+            c.batch_execute(part).map_err(e)?;
+        }
+        c.batch_execute(statement).map_err(e)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        crate::modddl::check_schema(schema)?;
+        let tables = tables.to_vec();
+        self.main.read(Class::List, |c| {
+            let mut f = SchemaFacts {
+                current_user: c.query_one("SELECT current_user::text", &[])?.get(0),
+                ..SchemaFacts::default()
+            };
+            f.exists = c
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)",
+                    &[&schema],
+                )?
+                .get(0);
+            if let Some(g) = group_role {
+                f.group_exists = Some(
+                    c.query_one(
+                        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)",
+                        &[&g],
+                    )?
+                    .get(0),
+                );
+            }
+            if f.exists {
+                for t in &tables {
+                    let there: bool = c
                         .query_one(
-                            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' \
-                             AND pid = pg_backend_pid()",
-                            &[],
+                            "SELECT to_regclass(quote_ident($1) || '.' || quote_ident($2)) IS NOT NULL",
+                            &[&schema, t],
                         )?
                         .get(0);
-                    BATCH_LOCKS_HELD.with(|h| h.set(n));
+                    if there {
+                        // The names are quoted by the server (`quote_ident`) in the text of
+                        // the count; the table is one the plan names, not a user's input.
+                        let q: String = c
+                            .query_one(
+                                "SELECT quote_ident($1) || '.' || quote_ident($2)",
+                                &[&schema, t],
+                            )?
+                            .get(0);
+                        let n: i64 = c
+                            .query_one(&format!("SELECT count(*) FROM {q}"), &[])?
+                            .get(0);
+                        f.tables.push((t.clone(), n as u64));
+                    }
                 }
-                let r = run_ops(
-                    &mut P {
-                        c,
-                        h: pg_hist::Tx::new(&self.hist),
-                    },
-                    ops,
-                    ctx,
-                    tracking,
-                );
-                let commit = r.is_ok();
-                Ok((r, commit))
-            });
-            match outcome {
-                Ok(Err(ApplyError::Storage(m)))
-                    if attempt < MAX_REPEATS && is_retryable_text(&m) => {}
-                Err(m) if attempt < MAX_REPEATS && is_retryable_text(&m) => {}
-                Ok(r) => return r,
-                Err(m) => return Err(ApplyError::Storage(m)),
+                f.invalid_indexes = c
+                    .query(
+                        "SELECT ic.relname::text FROM pg_index i                          JOIN pg_class ic ON ic.oid = i.indexrelid                          JOIN pg_namespace n ON n.oid = ic.relnamespace                          WHERE n.nspname = $1 AND NOT i.indisvalid ORDER BY 1",
+                        &[&schema],
+                    )?
+                    .iter()
+                    .map(|r| r.get::<_, String>(0))
+                    .collect();
             }
-            attempt += 1;
-            repeat_pause(attempt);
-        }
+            Ok(f)
+        })
     }
     fn history(&self, q: &HistoryQuery) -> Result<Vec<ChangeRow>> {
         pg_hist::history(&self.main, q)

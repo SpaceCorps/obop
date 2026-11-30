@@ -30,6 +30,13 @@ use std::sync::Arc;
 /// that declares SQL ([`NativeModule::declares_sql`]) finds its handle in [`Ctx::sql`].
 pub use obop_storage::modsql::{ModuleSql, Row, ToSql};
 
+/// A module's SQL migration steps (D99, S2): what `NativeModule::migrations` returns. A step is
+/// `ModuleMigration::sql(name, text)` (all statements and the ledger row in one transaction) or
+/// `ModuleMigration::concurrent(name, text)` (one statement per transaction, resumable), with its
+/// class (`StepClass`: expand, backfill or contract), the tables it works on at scale and whether
+/// it needs downtime.
+pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};
+
 /// The version of this API: an integer that counts its breaking changes (D98 Decision 6). A
 /// module states the number it was written for ([`NativeModule::native_api`]) and the build
 /// refuses to start with a module that states another one, so that moving the pin of obop to a
@@ -73,6 +80,26 @@ pub trait NativeModule: Send + Sync + 'static {
     /// by migration steps of a later package; this package gives the role and the pool.
     fn declares_sql(&self) -> bool {
         false
+    }
+
+    /// The module's SQL migration steps, in order (D99, S2): what makes and changes the tables of
+    /// its schema `mod_<id>`. The step's number is its place in the list, counted from 1, and the
+    /// list only grows at its end: a step that has run on a database is never edited (its text is
+    /// checksummed in the migration ledger and a change stops the server from starting) and never
+    /// removed. A module that returns steps must also return true from [`declares_sql`].
+    ///
+    /// Each step is SQL text, normally `include_str!("../sql/0001_<what>.sql")`, in which
+    /// `{schema}` is the schema's name, and it is read by a lint before it is stored or run
+    /// (`obop modules check` shows what it refuses): no dynamic SQL, no `SECURITY DEFINER`,
+    /// nothing outside `{schema}`, no grants and no role changes. The steps run with `obop
+    /// migrate run`, under the same gates as obop's own (a verified backup first, the stored plan,
+    /// the rehearsal), as the owner role, in one transaction with their ledger row; the platform
+    /// grants the module's role what it needs. Default: none. The list must be the same each time
+    /// it is called.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    fn migrations(&self) -> Vec<ModuleMigration> {
+        Vec::new()
     }
 
     /// Fake demo records, written with the demo data of the built-in modules and under the same
