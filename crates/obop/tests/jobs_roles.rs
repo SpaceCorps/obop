@@ -368,7 +368,7 @@ fn a_web_node_and_a_worker_node_both_show_the_queues_and_the_commands_work_throu
 
         let (st, queues) = call(port, "/api/queue/list", &json!({}));
         assert_eq!(st, 200, "{queues}");
-        let mut names: Vec<&str> = queues
+        let mut names: Vec<&str> = queues["value"]
             .as_array()
             .unwrap()
             .iter()
@@ -381,8 +381,12 @@ fn a_web_node_and_a_worker_node_both_show_the_queues_and_the_commands_work_throu
             "/api/job/search",
             &json!({"filter": [{"field": "state", "op": "eq", "value": "dead"}]}),
         );
-        assert_eq!((st, found["total"].clone()), (200, json!(1)), "{found}");
-        assert_eq!(found["rows"][0]["id"], doomed.as_str());
+        assert_eq!(
+            (st, found["value"]["total"].clone()),
+            (200, json!(1)),
+            "{found}"
+        );
+        assert_eq!(found["value"]["rows"][0]["id"], doomed.as_str());
 
         // Pause, revive: the web node changes what the worker node's store sees.
         let (st, paused) = call(
@@ -391,7 +395,7 @@ fn a_web_node_and_a_worker_node_both_show_the_queues_and_the_commands_work_throu
             &json!({"id": "mail", "reason": "e2e"}),
         );
         assert_eq!(
-            (st, paused["paused"].clone()),
+            (st, paused["value"]["paused"].clone()),
             (200, json!(true)),
             "{paused}"
         );
@@ -402,7 +406,7 @@ fn a_web_node_and_a_worker_node_both_show_the_queues_and_the_commands_work_throu
         );
         let (st, back) = call(port, "/api/job/revive", &json!({"id": doomed}));
         assert_eq!(
-            (st, back["state"].clone()),
+            (st, back["value"]["state"].clone()),
             (200, json!("queued")),
             "{back}"
         );
@@ -429,7 +433,7 @@ fn a_web_node_on_a_database_without_the_step_says_the_store_is_not_started() {
     create_admin(&db);
     let web = spawn(&db, None, true, &["--dev-auth"], &[]);
     let (st, list) = call(web.port.unwrap(), "/api/queue/list", &json!({}));
-    assert_eq!((st, list), (200, json!([])));
+    assert_eq!((st, list["value"].clone()), (200, json!([])), "{list}");
     let (st, err) = call(web.port.unwrap(), "/api/queue/pause", &json!({"id": "q"}));
     assert_ne!(st, 200);
     assert!(
