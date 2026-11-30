@@ -712,6 +712,7 @@ fn the_break_glass_command_resets_a_user_in_a_real_database() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     assert!(crate::admin_reset_mfa(&o, "ghost").is_err());
     assert!(crate::admin_reset_mfa(&o, "ada").is_ok());
