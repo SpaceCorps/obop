@@ -1077,9 +1077,8 @@ fn a_module_write_keeps_the_rule_of_the_request_guard() {
             .unwrap(),
         1
     );
-    assert_eq!(
+    assert!(
         fault::state().wrote,
-        true,
         "a change that committed is reported to the request"
     );
     // The request now hits a storage fault elsewhere: the next change is refused and sends nothing.
