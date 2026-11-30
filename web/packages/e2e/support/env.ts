@@ -142,6 +142,13 @@ export const users = {
     password: "e2e mel password 1",
     groups: "base.user,mail.admin,mail.sender",
   },
+  // The publisher of a read-only model: holds the write group of the fixed-id module "ropub" by name
+  // (tests/read-only-models.spec.ts), which root, holding every group, does not.
+  roy: {
+    name: "roy",
+    password: "e2e roy password 1",
+    groups: "ropub.user,ropub.manager",
+  },
   cora: {
     name: "cora",
     password: "e2e cora password 1",

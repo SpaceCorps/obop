@@ -291,6 +291,12 @@ export type ModelMeta = {
   description: string;
   labels?: Translations;
   descriptions?: Translations;
+  /**
+   * D103 (P2): the records are written by the app that owns the model, never by hand. The server
+   * says so to everyone who may list the model, and offers a person none of the writes
+   * (`can_create`, `can_update`, `can_delete` and the bulk flags are false for them).
+   */
+  read_only?: boolean;
   can_create: boolean;
   /** Whether this principal may create many records at once (bulk_create, D70). */
   can_bulk_create?: boolean;
