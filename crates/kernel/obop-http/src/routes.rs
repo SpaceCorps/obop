@@ -1450,9 +1450,8 @@ async fn serve_route(
     // The call is counted and the account's group and the route's own rate are checked before the
     // body is read, so a caller who is refused or at the limit makes the server buffer nothing.
     let (s, t, p) = (state.clone(), tree.clone(), principal.clone());
-    let admitted = blocking(move || admit(&s, &t.routes[idx], &p)).await;
-    if let Err(resp) = admitted {
-        return done(resp);
+    if let Some(refusal) = blocking(move || admit(&s, &t.routes[idx], &p)).await {
+        return done(refusal);
     }
 
     let is_body_verb = parts.method != axum::http::Method::GET
@@ -1495,11 +1494,11 @@ async fn serve_route(
 }
 
 /// Count the call, then refuse an account outside the route's group and one over the route's own
-/// rate. It runs before the body is read.
-fn admit(state: &HttpState, route: &Route, p: &Principal) -> Result<(), Response> {
+/// rate; the answer is the refusal, if any. It runs before the body is read.
+fn admit(state: &HttpState, route: &Route, p: &Principal) -> Option<Response> {
     count(state, &route.id, OWNER_LOCAL, &p.id);
     if !p.allows(&route.group) {
-        return Err(respond(Err(CallError::Forbidden(route.command.clone()))));
+        return Some(respond(Err(CallError::Forbidden(route.command.clone()))));
     }
     if let Some(n) = route.rate_per_minute
         && let Err(wait) = obop_storage::limit::hit(
@@ -1509,9 +1508,9 @@ fn admit(state: &HttpState, route: &Route, p: &Principal) -> Result<(), Response
             60_000,
         )
     {
-        return Err(AuthRejection::RateLimited(wait).into_response());
+        return Some(AuthRejection::RateLimited(wait).into_response());
     }
-    Ok(())
+    None
 }
 
 /// The route's command, called as the account.
