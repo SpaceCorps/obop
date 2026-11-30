@@ -236,7 +236,10 @@ mod tests {
         // The administrator reaches every hop.
         let root = actor("", true);
         assert_eq!(value(&root, "n3", "up_id.label"), Some(J::from("mid")));
-        assert_eq!(value(&root, "n3", "up_id.up_id.label"), Some(J::from("root")));
+        assert_eq!(
+            value(&root, "n3", "up_id.up_id.label"),
+            Some(J::from("root"))
+        );
         assert_eq!(value(&root, "n6", "up_id.label"), None);
         // `strip` takes the paths out of a row and leaves the fields.
         let mut rows = reads.all("t_node").unwrap();
@@ -252,12 +255,24 @@ mod tests {
         let def = node();
         let lookup = |n: &str| (n == "t_node").then(node);
         let b = obop_storage::open("memory:").unwrap();
-        b.insert("t_node", "a", &rec(&[("owner", "ann".into()), ("label", 5.into())]))
-            .unwrap();
-        b.insert("t_node", "b", &rec(&[("owner", "ann".into()), ("up_id", 5.into())]))
-            .unwrap();
-        b.insert("t_node", "c", &rec(&[("owner", "ann".into()), ("up_id", "a".into())]))
-            .unwrap();
+        b.insert(
+            "t_node",
+            "a",
+            &rec(&[("owner", "ann".into()), ("label", 5.into())]),
+        )
+        .unwrap();
+        b.insert(
+            "t_node",
+            "b",
+            &rec(&[("owner", "ann".into()), ("up_id", 5.into())]),
+        )
+        .unwrap();
+        b.insert(
+            "t_node",
+            "c",
+            &rec(&[("owner", "ann".into()), ("up_id", "a".into())]),
+        )
+        .unwrap();
         let reads = Plain(&*b);
         let q = query(&def, &["up_id.label"]);
         let mut rows = reads.all("t_node").unwrap();

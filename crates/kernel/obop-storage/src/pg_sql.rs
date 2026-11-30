@@ -376,6 +376,14 @@ fn alias_at(depth: usize) -> String {
     }
 }
 
+/// The column itself, under the joins that read it: what its answer looks like depends on it.
+fn peel(col: &Col) -> &Col {
+    match col {
+        Col::At(_, c) => peel(c),
+        c => c,
+    }
+}
+
 /// The alias of join `i` (D105): `j1` for the first.
 fn join_alias(i: usize) -> String {
     format!("j{}", i + 1)
@@ -817,7 +825,7 @@ impl Emitter<'_> {
             AggKey::Col(col) => {
                 let ty = col_ty(col)?;
                 let e = self.col(col, alias, p)?;
-                match (col, ty) {
+                match (peel(col), ty) {
                     (Col::SelPos { .. }, _) => (e, format!("{k}::int8"), Out::Int),
                     (_, Ty::Int) => (e, k.to_string(), Out::Int),
                     (_, Ty::Bool) => (e, k.to_string(), Out::Bool),
@@ -919,7 +927,7 @@ impl Emitter<'_> {
             AggMeasure::Min(c) | AggMeasure::Max(c) => {
                 let max = matches!(measure, AggMeasure::Max(_));
                 let f = if max { "max" } else { "min" };
-                let out = match (c, col_ty(c)?) {
+                let out = match (peel(c), col_ty(c)?) {
                     (Col::SelPos { .. }, _) => (format!("{f}({m})::int8"), Out::Int),
                     (_, Ty::Int) => (format!("{f}({m})"), Out::Int),
                     (_, Ty::Bool) => {
@@ -2011,7 +2019,9 @@ mod tests {
             "FROM obop_record c1 WHERE c1.model = 't_line' AND {via} = r.id AND ({rule} = $1::text)"
         );
         let sql = |col: Col| rows_sql(&child_cmp(col));
-        assert!(sql(child(ChildFn::Count, None)).contains(&format!("((SELECT count(*) {from}) >= $")));
+        assert!(
+            sql(child(ChildFn::Count, None)).contains(&format!("((SELECT count(*) {from}) >= $"))
+        );
         assert!(
             sql(child(ChildFn::Min, Some("amount")))
                 .contains(&format!("(SELECT min({amount}) {from})"))

@@ -1478,11 +1478,7 @@ mod tests {
         Query::parse_with(def, &map(input), root_usable, &Zones::default(), Some(&env))
     }
 
-    fn open(
-        def: &ModelDef,
-        filter: Vec<Value>,
-        order: Vec<(&str, &str)>,
-    ) -> Result<Query, String> {
+    fn open(def: &ModelDef, filter: Vec<Value>, order: Vec<(&str, &str)>) -> Result<Query, String> {
         parse_path(def, filter, &|_| true, &|_| true, &|_, _| true, order)
     }
 
@@ -1548,19 +1544,47 @@ mod tests {
         let cases: Vec<(String, Result<Query, String>)> = vec![
             (
                 "owner.name".into(),
-                parse_path(&def, f("owner.name"), &|n| n != "owner", &|_| true, &|_, _| true, vec![]),
+                parse_path(
+                    &def,
+                    f("owner.name"),
+                    &|n| n != "owner",
+                    &|_| true,
+                    &|_, _| true,
+                    vec![],
+                ),
             ),
             (
                 "owner.name".into(),
-                parse_path(&def, f("owner.name"), &|_| true, &|m| m.name != "t_user", &|_, _| true, vec![]),
+                parse_path(
+                    &def,
+                    f("owner.name"),
+                    &|_| true,
+                    &|m| m.name != "t_user",
+                    &|_, _| true,
+                    vec![],
+                ),
             ),
             (
                 "owner.age".into(),
-                parse_path(&def, f("owner.age"), &|_| true, &|_| true, &|_, n| n != "age", vec![]),
+                parse_path(
+                    &def,
+                    f("owner.age"),
+                    &|_| true,
+                    &|_| true,
+                    &|_, n| n != "age",
+                    vec![],
+                ),
             ),
             (
                 "owner.boss.name".into(),
-                parse_path(&def, f("owner.boss.name"), &|_| true, &|_| true, &|_, n| n != "boss", vec![]),
+                parse_path(
+                    &def,
+                    f("owner.boss.name"),
+                    &|_| true,
+                    &|_| true,
+                    &|_, n| n != "boss",
+                    vec![],
+                ),
             ),
             ("owner.nosuch".into(), open(&def, f("owner.nosuch"), vec![])),
             ("nosuch.name".into(), open(&def, f("nosuch.name"), vec![])),
@@ -1571,7 +1595,14 @@ mod tests {
             // The same in an order.
             (
                 "owner.age".into(),
-                parse_path(&def, vec![], &|_| true, &|_| true, &|_, n| n != "age", vec![("owner.age", "asc")]),
+                parse_path(
+                    &def,
+                    vec![],
+                    &|_| true,
+                    &|_| true,
+                    &|_, n| n != "age",
+                    vec![("owner.age", "asc")],
+                ),
             ),
         ];
         for (name, got) in cases {
@@ -1582,7 +1613,15 @@ mod tests {
         let e = open(&def, f("owner.next_age"), vec![]).unwrap_err();
         assert!(e.contains("cannot end at a computed field"), "{e}");
         // The id of the record at the end needs no read right on a field.
-        parse_path(&def, f("owner.id"), &|_| true, &|_| true, &|_, n| n == "id", vec![]).unwrap();
+        parse_path(
+            &def,
+            f("owner.id"),
+            &|_| true,
+            &|_| true,
+            &|_, n| n == "id",
+            vec![],
+        )
+        .unwrap();
         // An image has no key: allowed, and always empty.
         open(&def, f("owner.badge"), vec![]).unwrap();
     }

@@ -520,9 +520,7 @@ mod tests {
             write_group: "t.user",
             fields: vec![
                 f("title"),
-                f("total")
-                    .kind(FieldKind::Money)
-                    .computed("sum(lines.qty)"),
+                f("total").kind(FieldKind::Money).computed("sum(lines.qty)"),
                 f("n").kind(FieldKind::Number).computed("count(lines)"),
                 f("big").kind(FieldKind::Bool).computed("total >= 10"),
             ],

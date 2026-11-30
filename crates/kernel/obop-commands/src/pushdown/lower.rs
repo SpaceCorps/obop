@@ -458,9 +458,9 @@ pub(crate) fn lower(
     let mut exact = true;
     let mut pushed = Vec::with_capacity(parts.conds.len());
     for c in parts.conds {
-        let lowered = ctx.locate(joins, &c.field).and_then(|loc| {
-            cond(c, &loc.leaf, loc.col, caps, coll).map(|p| at(loc.join, p))
-        });
+        let lowered = ctx
+            .locate(joins, &c.field)
+            .and_then(|loc| cond(c, &loc.leaf, loc.col, caps, coll).map(|p| at(loc.join, p)));
         match lowered {
             Some(p) => {
                 preds.push(p);
