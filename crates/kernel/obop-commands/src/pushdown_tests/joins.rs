@@ -50,6 +50,18 @@ fn module_j(p: &str) -> Module {
             FieldKind::Number,
             format!("count({item} where n > 0)"),
         ),
+        // Children whose rule is the owner's alone: the item's rule also lets a visible project
+        // show its items (`via`), so only these totals differ from reader to reader.
+        total(
+            "memo_count",
+            FieldKind::Number,
+            format!("count({})", n("memo")),
+        ),
+        total(
+            "memo_sum",
+            FieldKind::Number,
+            format!("sum({}.weight)", n("memo")),
+        ),
     ]);
     let link = n("link");
     let item_def = &mut m.models[1];
@@ -57,6 +69,20 @@ fn module_j(p: &str) -> Module {
         total("link_count", FieldKind::Number, format!("count({link})")),
         total("link_sum", FieldKind::Money, format!("sum({link}.weight)")),
     ]);
+    m.models.push(model(
+        p,
+        "memo",
+        U,
+        vec![
+            f("project_id").reference(&n("project")),
+            f("weight").kind(FieldKind::Number),
+            f("owner"),
+        ],
+        Access {
+            own: Some("owner"),
+            ..Access::default()
+        },
+    ));
     m.models.push(model(
         p,
         "link",
@@ -89,6 +115,8 @@ fn jfields(model: &str) -> Vec<(&'static str, K)> {
             ("item_lo", K::Computed),
             ("item_x2", K::Computed),
             ("item_pos", K::Computed),
+            ("memo_count", K::Computed),
+            ("memo_sum", K::Computed),
         ]),
         "item" => v.extend([("link_count", K::Computed), ("link_sum", K::Computed)]),
         "link" => {
@@ -109,7 +137,14 @@ fn jfields(model: &str) -> Vec<(&'static str, K)> {
 fn pushable(name: &str) -> bool {
     matches!(
         name,
-        "item_count" | "item_amt" | "item_hi" | "item_lo" | "link_count" | "link_sum"
+        "item_count"
+            | "item_amt"
+            | "item_hi"
+            | "item_lo"
+            | "link_count"
+            | "link_sum"
+            | "memo_count"
+            | "memo_sum"
     )
 }
 
@@ -406,6 +441,29 @@ fn new_rig_j(
         ops.push(Op::Insert {
             model: format!("{p}_link"),
             id: id.clone(),
+            fields,
+        });
+    }
+    for chunk in ops.chunks(200) {
+        store.backend.apply(chunk).unwrap();
+    }
+    // The memos of the projects: each belongs to one person, so each reader sees a different
+    // share of a project's memos.
+    let mut ops = Vec::new();
+    for i in 0..400 {
+        let mut fields = obop_storage::Fields::new();
+        for (name, k) in [
+            ("project_id", K::ProjectRef),
+            ("weight", K::Num),
+            ("owner", K::Person),
+        ] {
+            if let Some(v) = value(&mut r, k, &ids, &[]) {
+                fields.insert(name.to_string(), v);
+            }
+        }
+        ops.push(Op::Insert {
+            model: format!("{p}_memo"),
+            id: format!("m{i:04}"),
             fields,
         });
     }
