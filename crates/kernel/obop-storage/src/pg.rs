@@ -717,6 +717,12 @@ impl Backend for Pg {
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         crate::pg_query::query(self, spec)
     }
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        crate::pg_query::unknown_time_zones(self, names).map(Some)
+    }
+    fn aggregate_query(&self, spec: &crate::spec::AggSpec) -> Result<Option<crate::spec::AggPage>> {
+        crate::pg_query::aggregate_query(self, spec)
+    }
     fn text_answers(&self, ask: &crate::TextAsk) -> Result<Option<crate::TextAnswer>> {
         crate::pg_query::text_answers(self, ask)
     }

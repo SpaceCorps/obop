@@ -206,6 +206,16 @@ impl Backend for Flaky {
         self.refused(spec.model.as_str())?;
         self.inner.query(spec)
     }
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        self.inner.unknown_time_zones(names)
+    }
+    fn aggregate_query(
+        &self,
+        spec: &obop_storage::AggSpec,
+    ) -> Result<Option<obop_storage::AggPage>> {
+        self.refused(spec.query.model.as_str())?;
+        self.inner.aggregate_query(spec)
+    }
     fn text_answers(
         &self,
         ask: &obop_storage::TextAsk,
