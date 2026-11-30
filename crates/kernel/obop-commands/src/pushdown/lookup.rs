@@ -6,7 +6,7 @@
 //! and the condition is one that only a few records meet. Before, the answer was `Backend::list`
 //! (every record of the model, handed to the caller, which kept the few it wanted). Now, with
 //! `OBOP_QUERY_PUSHDOWN` on, it is one `Backend::query` with a spec from `QuerySpec::text_in`,
-//! `text_unset` or `int_at_most_or_unset`: a statement with the value as a parameter, over the
+//! `text_unset`, `int_at_most` or `int_unset`: a statement with the value as a parameter, over the
 //! expression of the field's slot, which an index of D78 on that field has too. Only the records
 //! that meet the condition are read.
 //!
@@ -110,6 +110,109 @@ pub(crate) fn rows(
             Ok(answer)
         }
         _ => whole_model(backend, model, limit, whole),
+    }
+}
+
+/// The candidates of a condition that the database is asked for in several statements, each
+/// ordered as its spec says and at most `limit` records long (D76 Q9: the sweep of expired
+/// idempotency answers).
+///
+/// Together the specs ask for a superset of the records that meet `whole`; the caller checks each
+/// returned record again with `whole` before it acts. The answer is the records of the specs one
+/// after the other, each once. With the switch off, or on a store that does not answer, it is the
+/// records that meet `whole`, in insertion order, at most `limit`. In shadow mode the whole-model
+/// read answers, and the records of the specs that meet `whole` are compared with it: the same
+/// set when no statement reached its limit, otherwise at least a full page of them.
+pub(crate) fn candidates(
+    settings: &Settings,
+    backend: &dyn Backend,
+    model: &str,
+    specs: Option<Vec<QuerySpec>>,
+    limit: usize,
+    whole: &dyn Fn(&Fields) -> bool,
+) -> Result<Rows, String> {
+    let mode = settings.mode();
+    let specs = specs.map(|v| {
+        v.into_iter()
+            .map(|mut s| {
+                s.strict = settings.strict();
+                s
+            })
+            .collect::<Vec<_>>()
+    });
+    // `None`: a store that does not answer. Otherwise the rows and whether a statement was full.
+    let pushed = |specs: &[QuerySpec]| -> Result<Option<(Rows, bool)>, String> {
+        let mut out: Rows = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut full = false;
+        for spec in specs {
+            let Some(page) = backend.query(spec)? else {
+                return Ok(None);
+            };
+            full |= page.rows.len() >= limit;
+            for row in page.rows {
+                if seen.insert(row.0.clone()) {
+                    out.push(row);
+                }
+            }
+        }
+        Ok(Some((out, full)))
+    };
+    match (mode, specs) {
+        (super::Mode::On, Some(specs)) => match pushed(&specs)? {
+            Some((rows, _)) => {
+                LOOKUP_PUSH.fetch_add(1, Relaxed);
+                Ok(rows)
+            }
+            None => {
+                LOOKUP_ORACLE.fetch_add(1, Relaxed);
+                whole_model(backend, model, Some(limit), whole)
+            }
+        },
+        (super::Mode::Shadow, Some(specs)) => {
+            let answer = whole_model(backend, model, Some(limit), whole)?;
+            if settings.sample() {
+                match pushed(&specs) {
+                    Ok(None) => {}
+                    Ok(Some((rows, full))) => {
+                        let everything = whole_model(backend, model, None, whole)?;
+                        let all: std::collections::HashSet<&str> =
+                            everything.iter().map(|r| r.0.as_str()).collect();
+                        let meet: Vec<&str> = rows
+                            .iter()
+                            .filter(|r| whole(&r.1))
+                            .map(|r| r.0.as_str())
+                            .collect();
+                        let inside = meet.iter().all(|id| all.contains(id));
+                        let same = inside
+                            && if full {
+                                meet.len() >= limit.min(everything.len())
+                            } else {
+                                meet.len() == everything.len()
+                            };
+                        if same {
+                            SHADOW_SAME.fetch_add(1, Relaxed);
+                        } else {
+                            SHADOW_DIFFERENT.fetch_add(1, Relaxed);
+                            eprintln!(
+                                "query pushdown shadow: a lookup in {model}: the database's                                  candidates differ from the whole-model read ({} of {}                                  records); a write between the two reads can explain it",
+                                meet.len(),
+                                everything.len()
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        SHADOW_FAILED.fetch_add(1, Relaxed);
+                        let first: String = e.chars().take(200).collect();
+                        eprintln!(
+                            "query pushdown shadow: a lookup in {model}: the pushed query                              failed: {first}"
+                        );
+                    }
+                }
+            }
+            Ok(answer)
+        }
+        _ => whole_model(backend, model, Some(limit), whole),
     }
 }
 

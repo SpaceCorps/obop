@@ -1,5 +1,5 @@
-//! The lookups by value of D76 package Q9 against a real PostgreSQL server: the three specs of
-//! `QuerySpec::text_in`, `text_unset` and `int_at_most_or_unset` answer what the whole-model read
+//! The lookups by value of D76 package Q9 against a real PostgreSQL server: the specs of
+//! `QuerySpec::text_in`, `text_unset`, `int_at_most` and `int_unset` answer what the whole-model read
 //! answered, on hostile stored values, and the statement they become is served by an index on the
 //! field: the plan of a model of 30,000 records, once the index of the field's slot exists, reads
 //! the index and not the model.
@@ -170,9 +170,18 @@ fn the_expiry_lookup_never_misses_an_expired_answer() {
         .map(|(id, _)| id.as_str())
         .collect();
     assert!(want.len() > 100);
-    let spec = QuerySpec::int_at_most_or_unset("answers", "expires_at", now, None).unwrap();
-    let got = b.query(&spec).unwrap().expect("answered").rows;
+    let at_most = QuerySpec::int_at_most("answers", "expires_at", now, None).unwrap();
+    let unset = QuerySpec::int_unset("answers", "expires_at", None).unwrap();
+    let first = b.query(&at_most).unwrap().expect("answered").rows;
+    let second = b.query(&unset).unwrap().expect("answered").rows;
+    let mut got: Vec<(String, Fields)> = first.clone();
+    got.extend(second.clone());
     let got_ids: Vec<&str> = got.iter().map(|(id, _)| id.as_str()).collect();
+    // No record is in both.
+    let mut distinct = got_ids.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), got_ids.len(), "a record is in both answers");
     for id in &want {
         assert!(
             got_ids.contains(id),
@@ -185,10 +194,24 @@ fn the_expiry_lookup_never_misses_an_expired_answer() {
         !extra.is_empty(),
         "the test needs a candidate that is not expired"
     );
-    // A page of the candidates is a prefix in insertion order.
-    let page = QuerySpec::int_at_most_or_unset("answers", "expires_at", now, Some(11)).unwrap();
+    // The whole numbers come smallest first, the id ends the order, and a page is a prefix.
+    let keys: Vec<i64> = first
+        .iter()
+        .map(|(_, f)| {
+            f["expires_at"]
+                .as_i64()
+                .expect("a whole number at most the bound")
+        })
+        .collect();
+    assert!(keys.windows(2).all(|w| w[0] <= w[1]), "{keys:?}");
+    assert!(keys.iter().all(|k| *k <= now));
+    let page = QuerySpec::int_at_most("answers", "expires_at", now, Some(11)).unwrap();
     let rows = b.query(&page).unwrap().expect("answered").rows;
-    assert_eq!(rows, got[..11].to_vec());
+    assert_eq!(rows, first[..11].to_vec());
+    // The unset ones come in insertion order.
+    let page = QuerySpec::int_unset("answers", "expires_at", Some(7)).unwrap();
+    let rows = b.query(&page).unwrap().expect("answered").rows;
+    assert_eq!(rows, second[..7].to_vec());
 }
 
 // ---- the plan -------------------------------------------------------------------------------
@@ -349,7 +372,45 @@ fn a_lookup_of_expired_answers_is_served_by_the_index_of_the_field() {
         (0..SIZE).map(|i| json!({"expires_at": 10 + i})).collect(),
     );
     analyse(&db);
-    let spec = QuerySpec::int_at_most_or_unset("answers", "expires_at", 5_000, Some(500)).unwrap();
+    let spec = QuerySpec::int_at_most("answers", "expires_at", 5_000, Some(500)).unwrap();
+    index_on(
+        &db,
+        "obop_test_answers_expiry",
+        "answers",
+        Slot::Int,
+        "expires_at",
+    );
+    analyse(&db);
+    let p = plan(&db, &spec);
+    assert!(
+        index_names(&p).contains(&"obop_test_answers_expiry".to_string()),
+        "the index of the field is read: {p}"
+    );
+    assert!(!reads_the_model(&p), "{p}");
+    let rows = b.query(&spec).unwrap().unwrap().rows;
+    assert_eq!(rows.len(), 10);
+}
+
+#[test]
+fn a_lookup_of_answers_without_an_expiry_is_served_by_the_index_of_the_field() {
+    let Some((db, b)) = store() else { return };
+    let docs: Vec<J> = (0..SIZE)
+        .map(|i| {
+            if i % 3000 == 5 {
+                json!({"result": "{}"})
+            } else {
+                json!({"expires_at": 1_000_000 + i})
+            }
+        })
+        .collect();
+    insert_all(&b, "answers", docs);
+    insert_all(
+        &b,
+        "noise",
+        (0..SIZE).map(|i| json!({"expires_at": 10 + i})).collect(),
+    );
+    analyse(&db);
+    let spec = QuerySpec::int_unset("answers", "expires_at", Some(500)).unwrap();
     index_on(
         &db,
         "obop_test_answers_expiry",

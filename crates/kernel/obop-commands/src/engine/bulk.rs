@@ -765,26 +765,26 @@ fn purge_expired(eng: &Engine) {
     let now = now_secs(eng);
     let expired = |rec: &Fields| rec.get("expires_at").and_then(J::as_u64).unwrap_or(0) <= now;
     // D76 Q9: the expired answers are asked for by their expiry, a batch at a time, not read with
-    // every answer of the last day. The database's form is a superset (an expiry that is not a
-    // whole number that fits is a candidate too); each candidate is checked again with `expired`
-    // before it is deleted. A pass that deletes nothing ends the sweep, so a candidate that is
-    // not expired can never keep it going.
-    let spec = i64::try_from(now).ok().and_then(|bound| {
-        obop_storage::spec::QuerySpec::int_at_most_or_unset(
-            IDEMPOTENCY_TABLE,
-            "expires_at",
-            bound,
-            Some(PURGE_BATCH as u64),
-        )
-        .ok()
+    // every answer of the last day: the whole numbers at most now, the oldest first (an index of
+    // the field gives that order), and the values that are no whole number that fits. The
+    // database's form is a superset (a value out of range is a candidate); each candidate is
+    // checked again with `expired` before it is deleted. A pass that deletes nothing ends the
+    // sweep, so a candidate that is not expired can never keep it going.
+    let specs = i64::try_from(now).ok().and_then(|bound| {
+        use obop_storage::spec::QuerySpec;
+        let limit = Some(PURGE_BATCH as u64);
+        Some(vec![
+            QuerySpec::int_at_most(IDEMPOTENCY_TABLE, "expires_at", bound, limit).ok()?,
+            QuerySpec::int_unset(IDEMPOTENCY_TABLE, "expires_at", limit).ok()?,
+        ])
     });
     loop {
-        let rows = crate::pushdown::lookup::rows(
+        let rows = crate::pushdown::lookup::candidates(
             &eng.pushdown,
             eng.backend(),
             IDEMPOTENCY_TABLE,
-            spec.clone(),
-            Some(PURGE_BATCH),
+            specs.clone(),
+            PURGE_BATCH,
             &expired,
         )
         .unwrap_or_default();

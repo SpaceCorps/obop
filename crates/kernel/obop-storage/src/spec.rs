@@ -488,11 +488,15 @@ impl QuerySpec {
         Ok(spec)
     }
 
-    /// The records of `model` whose `field` is a whole number at most `bound`, or is not a whole
-    /// number that fits (missing, null, another type, a fraction, out of range): the candidates
-    /// of "an unsigned integer, or else 0, at most `bound`". The caller checks each candidate
-    /// again with the exact test.
-    pub fn int_at_most_or_unset(
+    /// The records of `model` whose `field` is a whole number at most `bound`, the smallest
+    /// first (the id ends the order). Two statements ask for the candidates of "an unsigned
+    /// integer, or else 0, at most `bound`": this one, and [`QuerySpec::int_unset`] for the
+    /// values that are no whole number that fits. They are two because one statement with
+    /// "at most `bound` or unset" is not served by an index when the planner has no statistics
+    /// (a partial index has none for it): it walks the model in insertion order and stops at
+    /// `limit` matches. This one asks for the field's own order, which the index of the field
+    /// gives, and the range is read from the index.
+    pub fn int_at_most(
         model: &str,
         field: &str,
         bound: i64,
@@ -503,14 +507,34 @@ impl QuerySpec {
             slot: Slot::Int,
             field: Ident::new(field)?,
         };
-        spec.filter = Pred::or(vec![
-            Pred::Cmp {
-                col: col.clone(),
-                op: CmpOp::Lte,
-                val: Val::Int(bound),
+        spec.filter = Pred::Cmp {
+            col: col.clone(),
+            op: CmpOp::Lte,
+            val: Val::Int(bound),
+        };
+        spec.order = vec![OrderKey {
+            col: OrderCol::Col(col),
+            desc: false,
+            nulls_first: false,
+        }];
+        spec.limit = limit;
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
+
+    /// The records of `model` whose `field` is not a whole number that fits (missing, null,
+    /// another type, a fraction, out of range), in insertion order. With
+    /// [`QuerySpec::int_at_most`] these are the candidates of "an unsigned integer, or else 0,
+    /// at most `bound`"; the caller checks each candidate again with the exact test.
+    pub fn int_unset(model: &str, field: &str, limit: Option<u64>) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        spec.filter = Pred::IsNull {
+            col: Col::Field {
+                slot: Slot::Int,
+                field: Ident::new(field)?,
             },
-            Pred::IsNull { col, null: true },
-        ]);
+            null: true,
+        };
         spec.limit = limit;
         spec.total = Total::Skip;
         Ok(spec)
