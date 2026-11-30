@@ -1136,9 +1136,7 @@ fn rule_compile_matches_gate() {
         }
         // Random shapes of the rest of the call: the rule is combined with each of them.
         let t = differential(&rig, seed, per, 3);
-        assert!(t.failures.is_empty(), "{}", t.failures.join("
-
-"));
+        assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
         queries += t.queries;
     }
     eprintln!(
