@@ -197,7 +197,7 @@ impl Aggregate {
                         }
                     };
                     let kind = field(&name)?;
-                    if name == "id" {
+                    if name == "id" || name.ends_with(".id") {
                         return Err(format!("cannot group {} by id", def.name));
                     }
                     match (&kind, bucket) {

@@ -24,8 +24,8 @@
 use crate::Result;
 use crate::keyexpr::{self, Slot};
 use crate::spec::{
-    AggKey, AggMeasure, AggSpec, AvgForm, BucketUnit, CmpOp, Col, Ident, OrderCol, OrderKey, Pred,
-    QuerySpec, Total, Val, Vals,
+    AggKey, AggMeasure, AggSpec, AvgForm, BucketUnit, ChildAgg, ChildFn, CmpOp, Col, Ident, Join,
+    MAX_JOIN_HOPS, MAX_JOINS, OrderCol, OrderKey, Pred, QuerySpec, Total, Val, Vals,
 };
 
 /// How deep [`Pred::Parent`] may nest: the hop limit of the row rules (D58, `MAX_HOPS` of the
@@ -171,6 +171,17 @@ pub enum Mutant {
     AggQuarterIsMonth,
     /// An aggregate: an average is cut where it should round.
     AggAvgTruncates,
+    /// A join (D105): an inner join, so a record whose target is empty or hidden drops out.
+    JoinInner,
+    /// A join: the target's row rule is in the `WHERE` and not in the `ON`, which drops the rows
+    /// whose target is hidden.
+    JoinRuleInWhere,
+    /// A join: the target's row rule is left out, so a hidden record is read.
+    JoinRuleDropped,
+    /// A child aggregate: the children's row rule is left out, so hidden children count.
+    ChildRuleDropped,
+    /// A child aggregate: the sum of no child is empty, not 0.
+    ChildSumNullIsNull,
 }
 
 impl Mutant {
@@ -188,6 +199,16 @@ impl Mutant {
         Mutant::AggSumNullIsZero,
         Mutant::AggQuarterIsMonth,
         Mutant::AggAvgTruncates,
+    ];
+
+    /// The mistakes of joins and child aggregates (D105 Q8), each of which the differential test
+    /// of joins finds.
+    pub const JOIN: [Mutant; 5] = [
+        Mutant::JoinInner,
+        Mutant::JoinRuleInWhere,
+        Mutant::JoinRuleDropped,
+        Mutant::ChildRuleDropped,
+        Mutant::ChildSumNullIsNull,
     ];
 
     pub const ALL: [Mutant; 12] = [
@@ -253,7 +274,8 @@ enum Ty {
 fn col_ty(col: &Col) -> Result<Ty> {
     match col {
         Col::Id | Col::Text { .. } => Ok(Ty::Text),
-        Col::SelPos { .. } => Ok(Ty::Int),
+        Col::SelPos { .. } | Col::Child(_) => Ok(Ty::Int),
+        Col::At(_, c) => col_ty(c),
         Col::Field { slot, field } => match slot {
             Slot::Str | Slot::Date | Slot::Instant => Ok(Ty::Text),
             Slot::Int => Ok(Ty::Int),
@@ -342,6 +364,8 @@ fn bind_vals(v: &Vals, p: &mut Params) -> Result<String> {
 
 struct Emitter<'a> {
     layout: &'a dyn Layout,
+    /// The number of joins of the spec: an `At` beyond it is refused.
+    joins: usize,
 }
 
 fn alias_at(depth: usize) -> String {
@@ -352,10 +376,26 @@ fn alias_at(depth: usize) -> String {
     }
 }
 
+/// The alias of join `i` (D105): `j1` for the first.
+fn join_alias(i: usize) -> String {
+    format!("j{}", i + 1)
+}
+
 impl Emitter<'_> {
+    /// The alias of join `j`, which the spec must have.
+    fn at(&self, j: u8) -> Result<String> {
+        if usize::from(j) < self.joins {
+            Ok(join_alias(usize::from(j)))
+        } else {
+            Err(format!("the spec reads join {j} but has {}", self.joins))
+        }
+    }
+
     fn col(&self, col: &Col, alias: &str, p: &mut Params) -> Result<String> {
         col_ty(col)?;
         match col {
+            Col::At(j, inner) => self.col(inner, &self.at(*j)?, p),
+            Col::Child(c) => self.child(c, alias, p),
             Col::Id => self.layout.id(alias),
             Col::Field { slot, field } => self.layout.field(alias, *slot, field),
             Col::SelPos { field, options } => {
@@ -374,8 +414,8 @@ impl Emitter<'_> {
         }
     }
 
-    fn pred(&self, pred: &Pred, depth: usize, p: &mut Params) -> Result<String> {
-        let alias = alias_at(depth);
+    /// `pred` about the record at `alias`; `depth` counts the parents followed so far.
+    fn pred(&self, pred: &Pred, alias: &str, depth: usize, p: &mut Params) -> Result<String> {
         Ok(match pred {
             Pred::True => "TRUE".into(),
             Pred::False => "FALSE".into(),
@@ -389,14 +429,14 @@ impl Emitter<'_> {
             Pred::And(ps) => {
                 let parts: Vec<String> = ps
                     .iter()
-                    .map(|x| self.pred(x, depth, p))
+                    .map(|x| self.pred(x, alias, depth, p))
                     .collect::<Result<_>>()?;
                 format!("({})", parts.join(" AND "))
             }
             Pred::Or(ps) => {
                 let parts: Vec<String> = ps
                     .iter()
-                    .map(|x| self.pred(x, depth, p))
+                    .map(|x| self.pred(x, alias, depth, p))
                     .collect::<Result<_>>()?;
                 format!("({})", parts.join(" OR "))
             }
@@ -408,7 +448,7 @@ impl Emitter<'_> {
                         val_ty(val)
                     ));
                 }
-                let c = self.col(col, &alias, p)?;
+                let c = self.col(col, alias, p)?;
                 let v = bind_val(val, p)?;
                 let o = match op {
                     CmpOp::Eq => "=",
@@ -429,12 +469,12 @@ impl Emitter<'_> {
                         vals_ty(vals)
                     ));
                 }
-                let c = self.col(col, &alias, p)?;
+                let c = self.col(col, alias, p)?;
                 let v = bind_vals(vals, p)?;
                 format!("({c} = ANY({v}))")
             }
             Pred::IsNull { col, null } => {
-                let c = self.col(col, &alias, p)?;
+                let c = self.col(col, alias, p)?;
                 if *null {
                     format!("({c} IS NULL)")
                 } else {
@@ -442,7 +482,7 @@ impl Emitter<'_> {
                 }
             }
             Pred::Contains { field, needle } => {
-                let e = self.layout.field(&alias, Slot::Lower, field)?;
+                let e = self.layout.field(alias, Slot::Lower, field)?;
                 let pattern = if mutant(M::ContainsUnescaped) {
                     format!("%{needle}%")
                 } else {
@@ -458,7 +498,7 @@ impl Emitter<'_> {
             } => {
                 // The database folds the case of both sides under the collation; the needle is
                 // only escaped (`like_pattern` adds the `%` and escapes `\`, `%` and `_`).
-                let raw = self.layout.field(&alias, Slot::Raw, field)?;
+                let raw = self.layout.field(alias, Slot::Raw, field)?;
                 let ph = p.push(Param::Text(keyexpr::like_pattern(needle)));
                 let op = if mutant(M::ILikeKeepsCase) {
                     "LIKE"
@@ -472,11 +512,11 @@ impl Emitter<'_> {
                     return Err("an empty id is a member of no list".into());
                 }
                 if mutant(M::MemberAsSubstring) {
-                    let e = self.layout.field(&alias, Slot::Raw, field)?;
+                    let e = self.layout.field(alias, Slot::Raw, field)?;
                     let ph = p.push(Param::Text(format!("%{who}%")));
                     return Ok(format!("({e} LIKE {ph}::text)"));
                 }
-                let e = self.layout.field(&alias, Slot::Members, field)?;
+                let e = self.layout.field(alias, Slot::Members, field)?;
                 let ph = p.push(Param::Text(who.clone()));
                 format!("({e} @> ARRAY[{ph}::text])")
             }
@@ -488,8 +528,8 @@ impl Emitter<'_> {
                     ));
                 }
                 let pa = alias_at(next);
-                let fk = self.layout.field(&alias, Slot::Raw, via)?;
-                let inner = self.pred(pred, next, p)?;
+                let fk = self.layout.field(alias, Slot::Raw, via)?;
+                let inner = self.pred(pred, &pa, next, p)?;
                 let join = if mutant(M::ParentAnyRecord) {
                     String::new()
                 } else {
@@ -501,6 +541,109 @@ impl Emitter<'_> {
                     self.layout.model(&pa, model)?,
                 )
             }
+            Pred::At(j, inner) => self.pred(inner, &self.at(*j)?, 0, p)?,
+        })
+    }
+
+    /// A child aggregate as a correlated subquery over the records of `child` that name the
+    /// record at `alias` and meet the caller's rule of `child`, which is in the subquery.
+    fn child(&self, c: &ChildAgg, alias: &str, p: &mut Params) -> Result<String> {
+        // `c1` cannot meet an alias of a join (`j1`) or of a parent (`p1`).
+        let ca = "c1";
+        let fk = self.layout.field(ca, Slot::Raw, &c.via)?;
+        let rule = if mutant(M::ChildRuleDropped) {
+            "TRUE".to_string()
+        } else {
+            self.pred(&c.rule, ca, 0, p)?
+        };
+        let from = format!(
+            "FROM {} WHERE {} AND {fk} = {} AND {rule}",
+            self.layout.from(ca)?,
+            self.layout.model(ca, &c.child)?,
+            self.layout.id_key(alias)?
+        );
+        let slot = |f: &Option<Ident>| -> Result<String> {
+            let f = f
+                .as_ref()
+                .ok_or_else(|| "a sum, minimum or maximum of children needs a field".to_string())?;
+            self.layout.field(ca, Slot::Int, f)
+        };
+        Ok(match c.func {
+            ChildFn::Count => format!("(SELECT count(*) {from})"),
+            ChildFn::Sum => {
+                // The sum is a whole number, or empty when it leaves 64 bits; a sum of no child
+                // is 0, as the expression language says.
+                let total = if mutant(M::ChildSumNullIsNull) {
+                    format!("sum({})", slot(&c.field)?)
+                } else {
+                    format!("coalesce(sum({}), 0)", slot(&c.field)?)
+                };
+                format!(
+                    "(SELECT CASE WHEN t.s BETWEEN -9223372036854775808 AND 9223372036854775807 \
+                     THEN t.s::int8 END FROM (SELECT {total} AS s {from}) t)"
+                )
+            }
+            ChildFn::Min => format!("(SELECT min({}) {from})", slot(&c.field)?),
+            ChildFn::Max => format!("(SELECT max({}) {from})", slot(&c.field)?),
+        })
+    }
+
+    /// The `LEFT JOIN`s of the spec, in order, and the conditions that the mutant of the rule in
+    /// the `WHERE` moves there.
+    fn joins(&self, joins: &[Join], p: &mut Params) -> Result<(String, Vec<String>)> {
+        if joins.len() > MAX_JOINS {
+            return Err(format!("a statement joins at most {MAX_JOINS} records"));
+        }
+        let mut sql = String::new();
+        let mut wheres = Vec::new();
+        let mut hops: Vec<usize> = Vec::new();
+        for (i, j) in joins.iter().enumerate() {
+            let ja = join_alias(i);
+            let (from, depth) = match j.from {
+                None => (alias_at(0), 1),
+                Some(k) if usize::from(k) < i => {
+                    (join_alias(usize::from(k)), hops[usize::from(k)] + 1)
+                }
+                Some(_) => return Err("a join starts from a join that comes before it".into()),
+            };
+            if depth > MAX_JOIN_HOPS {
+                return Err(format!("a join follows at most {MAX_JOIN_HOPS} references"));
+            }
+            hops.push(depth);
+            let fk = self.layout.field(&from, Slot::Raw, &j.via)?;
+            let rule = self.pred(&j.rule, &ja, 0, p)?;
+            let (kind, on_rule) = if mutant(M::JoinInner) {
+                ("JOIN", format!(" AND {rule}"))
+            } else if mutant(M::JoinRuleInWhere) {
+                wheres.push(rule);
+                ("LEFT JOIN", String::new())
+            } else if mutant(M::JoinRuleDropped) {
+                ("LEFT JOIN", String::new())
+            } else {
+                ("LEFT JOIN", format!(" AND {rule}"))
+            };
+            sql.push_str(&format!(
+                " {kind} {} ON {} AND {} = {fk} AND {fk} <> ''{on_rule}",
+                self.layout.from(&ja)?,
+                self.layout.model(&ja, &j.model)?,
+                self.layout.id_key(&ja)?,
+            ));
+        }
+        Ok((sql, wheres))
+    }
+
+    fn order_col(&self, col: &OrderCol, alias: &str, p: &mut Params) -> Result<String> {
+        Ok(match col {
+            OrderCol::Col(c) => self.col(c, alias, p)?,
+            OrderCol::Text { field, tag } => {
+                let raw = self.layout.field(alias, Slot::Raw, field)?;
+                if mutant(M::TextOrderBytewise) {
+                    format!("({raw} COLLATE \"C\")")
+                } else {
+                    format!("({raw} COLLATE {})", tag.collation())
+                }
+            }
+            OrderCol::At(j, inner) => self.order_col(inner, &self.at(*j)?, p)?,
         })
     }
 
@@ -512,17 +655,7 @@ impl Emitter<'_> {
         let mut keys = Vec::new();
         let mut last_desc = false;
         for k in order {
-            let e = match &k.col {
-                OrderCol::Col(c) => self.col(c, &alias, p)?,
-                OrderCol::Text { field, tag } => {
-                    let raw = self.layout.field(&alias, Slot::Raw, field)?;
-                    if mutant(M::TextOrderBytewise) {
-                        format!("({raw} COLLATE \"C\")")
-                    } else {
-                        format!("({raw} COLLATE {})", tag.collation())
-                    }
-                }
-            };
+            let e = self.order_col(&k.col, &alias, p)?;
             let dir = if k.desc { "DESC" } else { "ASC" };
             let nulls = if k.nulls_first != mutant(M::NullsFlipped) {
                 "NULLS FIRST"
@@ -544,11 +677,16 @@ impl Emitter<'_> {
 
 /// The `WHERE` of a spec over the root alias `r`, its parameters starting at `$1`.
 fn filter(layout: &dyn Layout, spec: &QuerySpec, p: &mut Params) -> Result<String> {
-    let em = Emitter { layout };
+    let em = Emitter {
+        layout,
+        joins: spec.joins.len(),
+    };
     let alias = alias_at(0);
-    let pred = em.pred(&spec.filter, 0, p)?;
+    let (joins, moved) = em.joins(&spec.joins, p)?;
+    let pred = em.pred(&spec.filter, &alias, 0, p)?;
+    let extra: String = moved.iter().map(|m| format!(" AND {m}")).collect();
     Ok(format!(
-        "FROM {} WHERE {} AND {pred}",
+        "FROM {}{joins} WHERE {} AND {pred}{extra}",
         layout.from(&alias)?,
         layout.model(&alias, &spec.model)?
     ))
@@ -566,7 +704,10 @@ pub(crate) fn emit(spec: &QuerySpec, layout: &dyn Layout) -> Result<Emitted> {
     let mut p = Params(Vec::new());
     let from_where = filter(layout, spec, &mut p)?;
     let filter_params = p.0.len();
-    let em = Emitter { layout };
+    let em = Emitter {
+        layout,
+        joins: spec.joins.len(),
+    };
     let order = em.order(&spec.order, &mut p)?;
     let fetch = match (spec.limit, spec.cap) {
         (Some(l), Some(c)) => Some(l.min(c.saturating_add(1))),
@@ -657,11 +798,11 @@ impl Emitter<'_> {
     fn agg_key(
         &self,
         key: &AggKey,
+        alias: &str,
         k: &str,
         p: &mut Params,
         zones: &mut Vec<String>,
     ) -> Result<(String, String, Out)> {
-        let alias = alias_at(0);
         let quarter_as_month =
             |unit: BucketUnit| mutant(M::AggQuarterIsMonth) && unit == BucketUnit::Quarter;
         let unit_of = |unit: BucketUnit| {
@@ -672,9 +813,10 @@ impl Emitter<'_> {
             }
         };
         Ok(match key {
+            AggKey::At(j, inner) => self.agg_key(inner, &self.at(*j)?, k, p, zones)?,
             AggKey::Col(col) => {
                 let ty = col_ty(col)?;
-                let e = self.col(col, &alias, p)?;
+                let e = self.col(col, alias, p)?;
                 match (col, ty) {
                     (Col::SelPos { .. }, _) => (e, format!("{k}::int8"), Out::Int),
                     (_, Ty::Int) => (e, k.to_string(), Out::Int),
@@ -692,7 +834,7 @@ impl Emitter<'_> {
             }
             AggKey::DateBucket { field, unit } => {
                 let unit = unit_of(*unit);
-                let d = self.layout.field(&alias, Slot::Date, field)?;
+                let d = self.layout.field(alias, Slot::Date, field)?;
                 let ts = format!("date_trunc('{}', ({d})::date::timestamp)", unit.trunc());
                 (
                     format!("(to_char({ts}, '{}') COLLATE \"C\")", unit.form()),
@@ -702,7 +844,7 @@ impl Emitter<'_> {
             }
             AggKey::InstantBucket { field, unit, zone } => {
                 let unit = unit_of(*unit);
-                let i = self.layout.field(&alias, Slot::Instant, field)?;
+                let i = self.layout.field(alias, Slot::Instant, field)?;
                 let z = if mutant(M::AggZoneDropped) {
                     "UTC".to_string()
                 } else {
@@ -812,14 +954,17 @@ pub(crate) fn emit_aggregate(spec: &AggSpec, layout: &dyn Layout) -> Result<AggE
     }
     let mut p = Params(Vec::new());
     let from_where = filter(layout, &spec.query, &mut p)?;
-    let em = Emitter { layout };
+    let em = Emitter {
+        layout,
+        joins: spec.query.joins.len(),
+    };
     let mut inner = Vec::new();
     let mut outer = Vec::new();
     let mut keys = Vec::new();
     let mut zones = Vec::new();
     for (i, key) in spec.keys.iter().enumerate() {
         let k = format!("k{}", i + 1);
-        let (e, o, ty) = em.agg_key(key, &k, &mut p, &mut zones)?;
+        let (e, o, ty) = em.agg_key(key, &alias_at(0), &k, &mut p, &mut zones)?;
         inner.push(format!("{e} AS {k}"));
         outer.push(o);
         keys.push(ty);
@@ -1669,5 +1814,288 @@ mod tests {
             assert_ne!(base, mutated, "{m:?} does not change the statement");
             assert_eq!(base, emit_aggregate(target, &DocLayout).unwrap().stmt);
         }
+    }
+
+    // ---- joins and child aggregates (D105 Q8) -----------------------------------------------
+
+    /// `item.owner_id.region`: one join, the target's rule `own` in its `ON`.
+    fn joined(rule: Pred) -> QuerySpec {
+        let mut s = spec(Pred::At(
+            0,
+            Box::new(Pred::Cmp {
+                col: field(Slot::Str, "region"),
+                op: CmpOp::Eq,
+                val: Val::Text("north".into()),
+            }),
+        ));
+        s.joins = vec![Join {
+            from: None,
+            via: id("owner_id"),
+            model: id("t_person"),
+            rule,
+        }];
+        s.order = vec![OrderKey {
+            col: OrderCol::At(0, Box::new(OrderCol::Col(field(Slot::Str, "region")))),
+            desc: false,
+            nulls_first: false,
+        }];
+        s
+    }
+
+    fn own(who: &str) -> Pred {
+        Pred::Cmp {
+            col: field(Slot::Str, "owner"),
+            op: CmpOp::Eq,
+            val: Val::Text(who.into()),
+        }
+    }
+
+    #[test]
+    fn a_join_is_a_left_join_with_the_targets_rule_in_its_on() {
+        let e = emit(&joined(own("ann")), &DocLayout).unwrap();
+        let sql = &e.rows.sql;
+        let fk = raw("owner_id");
+        let on = format!(
+            "FROM obop_record r LEFT JOIN obop_record j1 ON j1.model = 't_person' AND j1.id = {fk} AND {fk} <> '' AND "
+        );
+        assert!(sql.contains(&on), "{sql}");
+        // The rule is about the joined record and is in the ON, before the WHERE.
+        let (on_part, where_part) = sql.split_once(" WHERE ").unwrap();
+        let j1_owner = keyexpr::field_expr(Slot::Str, "owner", Some("j1")).unwrap();
+        assert!(on_part.contains(&j1_owner), "{sql}");
+        assert!(!where_part.contains(&j1_owner), "{sql}");
+        // The condition and the order read the joined record.
+        let region = keyexpr::field_expr(Slot::Str, "region", Some("j1")).unwrap();
+        assert!(where_part.contains(&format!("({region} = $")), "{sql}");
+        assert!(
+            where_part.contains(&format!("ORDER BY {region} ASC NULLS LAST")),
+            "{sql}"
+        );
+        // The count has the same joins, with the same parameters as a prefix.
+        let c = e.count.unwrap();
+        assert!(c.sql.contains(" LEFT JOIN obop_record j1 ON "), "{}", c.sql);
+        assert_eq!(c.params[..], e.rows.params[..c.params.len()]);
+        // A scan has them too.
+        let scan = emit_scan(&joined(own("ann")), &DocLayout).unwrap();
+        assert!(
+            scan.sql.contains(" LEFT JOIN obop_record j1 ON "),
+            "{}",
+            scan.sql
+        );
+    }
+
+    #[test]
+    fn joins_chain_up_to_three_and_a_statement_has_at_most_eight() {
+        let chain = |n: usize| {
+            let mut s = spec(Pred::True);
+            for i in 0..n {
+                s.joins.push(Join {
+                    from: i.checked_sub(1).map(|k| k as u8),
+                    via: id("up_id"),
+                    model: id("t_node"),
+                    rule: Pred::True,
+                });
+            }
+            s
+        };
+        for n in 1..=3 {
+            let sql = rows_sql(&chain(n));
+            assert!(
+                sql.contains(&format!("LEFT JOIN obop_record j{n} ON ")),
+                "{sql}"
+            );
+            // Each join starts from the one before it.
+            if n > 1 {
+                let from =
+                    keyexpr::field_expr(Slot::Raw, "up_id", Some(&format!("j{}", n - 1))).unwrap();
+                assert!(sql.contains(&format!("j{n}.id = {from}")), "{sql}");
+            }
+        }
+        assert!(emit(&chain(4), &DocLayout).is_err(), "a fourth reference");
+        // Eight joins from the record itself are allowed, nine are not.
+        let flat = |n: usize| {
+            let mut s = spec(Pred::True);
+            for i in 0..n {
+                s.joins.push(Join {
+                    from: None,
+                    via: id(&format!("r{i}")),
+                    model: id("t_node"),
+                    rule: Pred::True,
+                });
+            }
+            s
+        };
+        assert!(emit(&flat(8), &DocLayout).is_ok());
+        assert!(emit(&flat(9), &DocLayout).is_err());
+        // A join that starts from a later one, and a column of a join that is not there.
+        let mut bad = flat(2);
+        bad.joins[0].from = Some(1);
+        assert!(emit(&bad, &DocLayout).is_err());
+        let missing = spec(Pred::At(0, Box::new(Pred::True)));
+        assert!(emit(&missing, &DocLayout).is_err());
+        let mut col = spec(Pred::Cmp {
+            col: Col::At(3, Box::new(Col::Id)),
+            op: CmpOp::Eq,
+            val: Val::Text("x".into()),
+        });
+        col.joins = flat(1).joins;
+        assert!(emit(&col, &DocLayout).is_err());
+    }
+
+    #[test]
+    fn a_join_text_is_value_independent() {
+        let mut r = Rng(105);
+        let a = emit(&joined(own("ann")), &DocLayout).unwrap();
+        for _ in 0..100 {
+            let who = r.text(30);
+            let e = emit(&joined(own(&who)), &DocLayout).unwrap();
+            assert_eq!(e.rows.sql, a.rows.sql);
+            assert_eq!(e.count.as_ref().unwrap().sql, a.count.as_ref().unwrap().sql);
+        }
+    }
+
+    #[test]
+    fn a_join_mutant_changes_the_text_only_while_it_is_on() {
+        use mutants::set;
+        let s = joined(own("ann"));
+        let plain = rows_sql(&s);
+        for m in [
+            Mutant::JoinInner,
+            Mutant::JoinRuleInWhere,
+            Mutant::JoinRuleDropped,
+        ] {
+            set(Some(m));
+            let mutated = rows_sql(&s);
+            set(None);
+            assert_ne!(plain, mutated, "{m:?}");
+            assert_eq!(plain, rows_sql(&s));
+        }
+        set(Some(Mutant::JoinInner));
+        let inner = rows_sql(&s);
+        set(Some(Mutant::JoinRuleInWhere));
+        let moved = rows_sql(&s);
+        set(None);
+        assert!(inner.contains(" JOIN obop_record j1 ON ") && !inner.contains(" LEFT JOIN "));
+        let (on_part, where_part) = moved.split_once(" WHERE ").unwrap();
+        let j1_owner = keyexpr::field_expr(Slot::Str, "owner", Some("j1")).unwrap();
+        assert!(
+            !on_part.contains(&j1_owner) && where_part.contains(&j1_owner),
+            "{moved}"
+        );
+    }
+
+    fn child(func: ChildFn, field: Option<&str>) -> Col {
+        Col::Child(Box::new(ChildAgg {
+            func,
+            child: id("t_line"),
+            via: id("order_id"),
+            field: field.map(id),
+            rule: own("ann"),
+        }))
+    }
+
+    fn child_cmp(col: Col) -> QuerySpec {
+        spec(Pred::Cmp {
+            col,
+            op: CmpOp::Gte,
+            val: Val::Int(2),
+        })
+    }
+
+    #[test]
+    fn a_child_aggregate_is_a_correlated_subquery_with_the_childrens_rule() {
+        let via = keyexpr::field_expr(Slot::Raw, "order_id", Some("c1")).unwrap();
+        let amount = keyexpr::field_expr(Slot::Int, "amount", Some("c1")).unwrap();
+        let rule = keyexpr::field_expr(Slot::Str, "owner", Some("c1")).unwrap();
+        let from = format!(
+            "FROM obop_record c1 WHERE c1.model = 't_line' AND {via} = r.id AND ({rule} = $1::text)"
+        );
+        let sql = |col: Col| rows_sql(&child_cmp(col));
+        assert!(sql(child(ChildFn::Count, None)).contains(&format!("((SELECT count(*) {from}) >= $")));
+        assert!(
+            sql(child(ChildFn::Min, Some("amount")))
+                .contains(&format!("(SELECT min({amount}) {from})"))
+        );
+        assert!(
+            sql(child(ChildFn::Max, Some("amount")))
+                .contains(&format!("(SELECT max({amount}) {from})"))
+        );
+        let sum = sql(child(ChildFn::Sum, Some("amount")));
+        assert!(
+            sum.contains(&format!("coalesce(sum({amount}), 0) AS s {from}) t)")),
+            "{sum}"
+        );
+        assert!(
+            sum.contains("BETWEEN -9223372036854775808 AND 9223372036854775807"),
+            "{sum}"
+        );
+        // A sum needs a field.
+        assert!(emit(&child_cmp(child(ChildFn::Sum, None)), &DocLayout).is_err());
+        // A child aggregate is a whole number: it does not compare with text.
+        let text = spec(Pred::Cmp {
+            col: child(ChildFn::Count, None),
+            op: CmpOp::Eq,
+            val: Val::Text("1".into()),
+        });
+        assert!(emit(&text, &DocLayout).is_err());
+        // On a joined record it counts the children of that record.
+        let mut on = spec(Pred::At(
+            0,
+            Box::new(Pred::Cmp {
+                col: child(ChildFn::Count, None),
+                op: CmpOp::Eq,
+                val: Val::Int(1),
+            }),
+        ));
+        on.joins = vec![Join {
+            from: None,
+            via: id("p_id"),
+            model: id("t_order"),
+            rule: Pred::True,
+        }];
+        let sql = rows_sql(&on);
+        assert!(sql.contains("= j1.id AND"), "{sql}");
+    }
+
+    #[test]
+    fn a_child_mutant_changes_the_text_only_while_it_is_on() {
+        use mutants::set;
+        let s = child_cmp(child(ChildFn::Sum, Some("amount")));
+        let plain = rows_sql(&s);
+        for m in [Mutant::ChildRuleDropped, Mutant::ChildSumNullIsNull] {
+            set(Some(m));
+            let mutated = rows_sql(&s);
+            set(None);
+            assert_ne!(plain, mutated, "{m:?}");
+            assert_eq!(plain, rows_sql(&s));
+        }
+    }
+
+    #[test]
+    fn an_aggregate_over_a_path_groups_on_the_joined_record() {
+        let mut q = spec(Pred::True);
+        q.joins = vec![Join {
+            from: None,
+            via: id("owner_id"),
+            model: id("t_person"),
+            rule: own("ann"),
+        }];
+        let s = AggSpec::new(
+            q,
+            vec![AggKey::At(
+                0,
+                Box::new(AggKey::Col(field(Slot::Str, "region"))),
+            )],
+            vec![AggMeasure::Sum(Col::At(
+                0,
+                Box::new(field(Slot::Int, "pay")),
+            ))],
+        );
+        let sql = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
+        let region = keyexpr::field_expr(Slot::Str, "region", Some("j1")).unwrap();
+        let pay = keyexpr::field_expr(Slot::Int, "pay", Some("j1")).unwrap();
+        assert!(sql.contains(&format!("{region} AS k1")), "{sql}");
+        assert!(sql.contains(&format!("{pay} AS m1")), "{sql}");
+        assert!(sql.contains(" LEFT JOIN obop_record j1 ON "), "{sql}");
     }
 }

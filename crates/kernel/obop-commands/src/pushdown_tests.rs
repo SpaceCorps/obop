@@ -22,6 +22,7 @@
 //! memory backend.
 
 mod aggregate;
+mod joins;
 
 use crate::keyexpr_parity::{
     Rng, gen_date, gen_decimal, gen_instant, gen_members, gen_number, gen_other,
@@ -248,6 +249,10 @@ enum K {
     Bool,
     Sel,
     ProjectRef,
+    /// A reference to an item (D105 Q8's rig).
+    ItemRef,
+    /// A reference to a record of the first level of the chain.
+    LeadRef,
     Up,
     Computed,
     /// An image or a file: a blob id, which has no sort key and few operators.
@@ -297,6 +302,8 @@ struct Ids {
     item: Vec<String>,
     /// The records of `c0` to `c5`.
     chain: Vec<Vec<String>>,
+    /// The records of `link` (only the rig of joins has any).
+    link: Vec<String>,
 }
 
 struct Rig {
@@ -404,6 +411,18 @@ fn value(r: &mut Rng, k: K, ids: &Ids, up: &[String]) -> Option<J> {
             8 => r.pick(&ids.item).clone(),
             _ => String::new(),
         }),
+        K::ItemRef => J::String(match r.below(10) {
+            0..=6 => r.pick(&ids.item).clone(),
+            7 => r.pick(&ids.chain[0]).clone(),
+            8 => word(r),
+            _ => String::new(),
+        }),
+        K::LeadRef => J::String(match r.below(10) {
+            0..=6 => r.pick(&ids.chain[0]).clone(),
+            7 => r.pick(&ids.item).clone(),
+            8 => word(r),
+            _ => String::new(),
+        }),
         K::Blob => J::String(match r.below(4) {
             0 => format!("{:016x}{:016x}", r.next(), r.next()),
             1 => String::new(),
@@ -421,6 +440,7 @@ fn seed_data(store: &Store, p: &str, seed: u64, sizes: (usize, usize, usize)) ->
         chain: (0..LEVELS)
             .map(|_| (0..sizes.2).map(|i| id_of(&mut r, i)).collect())
             .collect(),
+        link: Vec::new(),
     };
     let mut lists: Vec<(String, &Vec<String>, &[String])> = vec![
         ("project".into(), &ids.project, &[]),
@@ -559,6 +579,16 @@ fn operand(r: &mut Rng, k: K, ids: &Ids) -> Value {
             let level = 1 + r.below(LEVELS - 1);
             t(r.pick(&ids.chain[level]))
         }
+        K::ItemRef => t(&if r.chance(80) {
+            r.pick(&ids.item).clone()
+        } else {
+            r.pick(&ids.project).clone()
+        }),
+        K::LeadRef => t(&if r.chance(80) {
+            r.pick(&ids.chain[0]).clone()
+        } else {
+            r.pick(&ids.item).clone()
+        }),
         K::Id => t(&match r.below(3) {
             0 => r.pick(&ids.project).clone(),
             1 => r.pick(&ids.item).clone(),
@@ -571,6 +601,11 @@ fn operand(r: &mut Rng, k: K, ids: &Ids) -> Value {
 fn condition(r: &mut Rng, model: &str, ids: &Ids) -> (Value, bool) {
     let fields = fields_of(model);
     let (name, k) = *r.pick(fields);
+    condition_for(r, name, k, ids)
+}
+
+/// A condition on the field `name` (or the path) of kind `k`.
+fn condition_for(r: &mut Rng, name: &str, k: K, ids: &Ids) -> (Value, bool) {
     if k == K::Date && r.chance(8) {
         let (bucket, label) = *r.pick(&[
             ("year", "2026"),
@@ -593,7 +628,9 @@ fn condition(r: &mut Rng, model: &str, ids: &Ids) -> (Value, bool) {
         K::Text | K::Long | K::Members | K::Person => &[
             "eq", "ne", "in", "contains", "contains", "gt", "gte", "lt", "lte", "is_null",
         ],
-        K::Bool | K::ProjectRef | K::Up | K::Id => &["eq", "ne", "in", "is_null"],
+        K::Bool | K::ProjectRef | K::ItemRef | K::LeadRef | K::Up | K::Id => {
+            &["eq", "ne", "in", "is_null"]
+        }
         // `eq` on an image or a file is refused when the call is read; both paths say so.
         K::Blob => &["is_null", "is_null", "ne", "eq"],
         _ => &["eq", "ne", "in", "gt", "gte", "lt", "lte", "is_null"],

@@ -19,6 +19,13 @@
 //!   (a computed `public_field`; the over-fetch of D76 is the next package), or the database
 //!   raised a data exception.
 //!
+//! A name of a filter, an order or an aggregate may be a path across up to three references
+//! (D105 Decision 6): each hop is a `LEFT JOIN` whose `ON` holds the target model's row rule for
+//! the caller, so a record the caller may not see is an empty value and the row stays. A computed
+//! field that is exactly one child aggregate is a correlated subquery over the children the
+//! caller may see (Decision 8). What does not lower is finished in memory, where `engine::paths`
+//! reads the paths into the rows first.
+//!
 //! Defence in depth: the rows the database returns are checked by the gate (`Gate::visible`),
 //! the definition of the row rule, before anything is shown. A row the gate refuses means the
 //! compiled rule and the gate disagree: the call falls back to the oracle (with
@@ -483,9 +490,18 @@ fn plan(
     })?;
     let computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let parts = q.parts();
-    let lowered = lower::lower(&parts, caps, &computed, coll.as_ref());
+    let ctx = lower::Ctx {
+        def,
+        paths: q.paths(),
+        look: &look,
+        actor,
+        computed: &computed,
+    };
+    let mut joins = Vec::new();
+    let lowered = lower::lower(&parts, caps, &ctx, &mut joins, coll.as_ref());
     let mut spec = QuerySpec::new(model);
     spec.filter = Pred::and(vec![rule, lowered.filter]);
+    spec.joins = joins;
     spec.strict = eng.pushdown.strict();
     match lowered.order {
         Some(order) if lowered.exact && !aggregate => {
@@ -597,7 +613,9 @@ pub(crate) fn pushed_list(
     let (rows, total) = match plan.strategy {
         Strategy::Push => {
             if has_computed {
-                Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
+                Computer::new(&reads, &look, rows.len() > 16)
+                    .seeing(actor)
+                    .fill_all(def, &mut rows);
             }
             let total = page.total.unwrap_or(0) as usize;
             (rows, total)
@@ -605,18 +623,26 @@ pub(crate) fn pushed_list(
         _ => {
             // The rest is the oracle's own path over the candidates, under the call's text rules.
             let db = plan.rules(backend);
+            // The paths of the call are read into the candidates, as the oracle reads them.
+            crate::engine::paths::fill(q, &reads, &look, actor, &mut rows);
             let needs_early =
                 has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
-            if needs_early {
-                Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
+            let (mut page, total) = if needs_early {
+                Computer::new(&reads, &look, rows.len() > 16)
+                    .seeing(actor)
+                    .fill_all(def, &mut rows);
                 q.apply_rules(rows, db.as_ref())?
             } else {
                 let (mut page, total) = q.apply_rules(rows, db.as_ref())?;
                 if has_computed {
-                    Computer::new(&reads, &look, page.len() > 16).fill_all(def, &mut page);
+                    Computer::new(&reads, &look, page.len() > 16)
+                        .seeing(actor)
+                        .fill_all(def, &mut page);
                 }
                 (page, total)
-            }
+            };
+            crate::engine::paths::strip(&mut page);
+            (page, total)
         }
     };
     took(plan.strategy);
@@ -649,12 +675,20 @@ pub(crate) fn aggregate(
         return Ok(None);
     };
     let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
+    let look = lookup_fn(eng);
+    let ctx = lower::Ctx {
+        def,
+        paths: q.paths(),
+        look: &look,
+        actor,
+        computed: &is_computed,
+    };
     // Under the database's text rules an aggregate is one `GROUP BY` statement when every part
     // of it lowers (D105): the filter and the row rule, each key and each measure. The gate
     // cannot check the rows of a group, so what stands in for it is the differential test and
     // shadow mode.
     if let (true, Some(coll)) = (plan.exact, plan.coll.as_ref())
-        && let Some(spec) = q.lower_aggregate(plan.spec.clone(), coll, &is_computed)
+        && let Some(spec) = q.lower_aggregate(plan.spec.clone(), coll, &ctx)
     {
         match backend.aggregate_query(&spec)? {
             Some(page) if page.overflow => {
@@ -677,10 +711,10 @@ pub(crate) fn aggregate(
     }
     let db = plan.rules(backend);
     let reads = Plain(backend);
-    let look = lookup_fn(eng);
     let gate = Gate::new(&reads, &look, actor);
     let loads = q.aggregate_fields().iter().any(|n| is_computed(n))
         || q.touches(&is_computed)
+        || q.has_paths()
         || gate.reads_store(def);
     let result = if loads {
         // Computed fields must be evaluated and a rule that reads the store cannot run inside the
@@ -700,7 +734,10 @@ pub(crate) fn aggregate(
             took(Strategy::Oracle);
             return Ok(None);
         }
-        Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
+        crate::engine::paths::fill(q, &reads, &look, actor, &mut rows);
+        Computer::new(&reads, &look, rows.len() > 16)
+            .seeing(actor)
+            .fill_all(def, &mut rows);
         q.run_aggregate_rows(&rows, &|_| true, db.as_ref())
     } else {
         let refused = std::cell::Cell::new(false);

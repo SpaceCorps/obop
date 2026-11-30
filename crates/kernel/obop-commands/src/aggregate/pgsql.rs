@@ -9,6 +9,7 @@
 use super::{Agg, Aggregate, GroupBy, Measure};
 use crate::Value;
 use crate::pgnum::PgNum;
+use crate::pushdown::lower::{Ctx, Loc};
 use obop_registry::FieldKind;
 use obop_storage::spec::{
     AggGroup, AggKey, AggMeasure, AggPage, AggSpec, AvgForm, BucketUnit, Cell, Col, CollName,
@@ -57,25 +58,41 @@ fn column(field: &str, kind: &FieldKind, coll: &CollName) -> Option<Col> {
     }
 }
 
-fn key_of(g: &GroupBy, coll: &CollName) -> Option<AggKey> {
-    let field = Ident::new(&g.field).ok()?;
-    Some(match (&g.kind, g.bucket) {
+/// The key of a group, read where `loc` says: on the searched record, on a joined one
+/// (D105 Decision 6) or as a child aggregate (Decision 8).
+fn key_of(g: &GroupBy, loc: &Loc, coll: &CollName) -> Option<AggKey> {
+    let field = Ident::new(&loc.leaf).ok();
+    let key = match (&g.kind, g.bucket) {
         (FieldKind::Date, Some(b)) => AggKey::DateBucket {
-            field,
+            field: field?,
             unit: unit(b),
         },
         (FieldKind::Datetime, Some(b)) => AggKey::InstantBucket {
-            field,
+            field: field?,
             unit: unit(b),
             zone: g.zone.as_ref()?.name().to_string(),
         },
-        (kind, None) => AggKey::Col(column(&g.field, kind, coll)?),
+        (kind, None) => AggKey::Col(match &loc.col {
+            Some(c) => c.clone(),
+            None => column(&loc.leaf, kind, coll)?,
+        }),
         _ => return None,
+    };
+    Some(match loc.join {
+        Some(j) => AggKey::At(j, Box::new(key)),
+        None => key,
     })
 }
 
-fn measure_of(m: &Measure, coll: &CollName) -> Option<AggMeasure> {
-    let col = column(&m.field, m.kind.as_ref()?, coll)?;
+fn measure_of(m: &Measure, loc: &Loc, coll: &CollName) -> Option<AggMeasure> {
+    let col = match &loc.col {
+        Some(c) => c.clone(),
+        None => column(&loc.leaf, m.kind.as_ref()?, coll)?,
+    };
+    let col = match loc.join {
+        Some(j) => Col::At(j, Box::new(col)),
+        None => col,
+    };
     Some(match m.f {
         Agg::CountOf => AggMeasure::CountOf(col),
         Agg::Sum => AggMeasure::Sum(col),
@@ -96,28 +113,24 @@ fn measure_of(m: &Measure, coll: &CollName) -> Option<AggMeasure> {
 
 impl Aggregate {
     /// The statement of this aggregate over the records that `query` selects, or `None` when a
-    /// part of it cannot be written exactly in the database (a computed field among the keys or
-    /// measures, a name that is not an identifier). `coll` is the collation of the database's
-    /// text rules.
+    /// part of it cannot be written exactly in the database (a computed field that is not one
+    /// child aggregate among the keys or measures, a name that is not an identifier). A path adds
+    /// its joins to `query`. `coll` is the collation of the database's text rules.
     pub(crate) fn lower(
         &self,
-        query: QuerySpec,
+        mut query: QuerySpec,
         coll: &CollName,
-        computed: &dyn Fn(&str) -> bool,
+        ctx: &Ctx<'_>,
     ) -> Option<AggSpec> {
         let mut keys = Vec::new();
         for g in &self.group_by {
-            if computed(&g.field) {
-                return None;
-            }
-            keys.push(key_of(g, coll)?);
+            let loc = ctx.locate(&mut query.joins, &g.field)?;
+            keys.push(key_of(g, &loc, coll)?);
         }
         let mut measures = Vec::new();
         for m in self.measures.iter().filter(|m| m.f != Agg::Count) {
-            if computed(&m.field) {
-                return None;
-            }
-            measures.push(measure_of(m, coll)?);
+            let loc = ctx.locate(&mut query.joins, &m.field)?;
+            measures.push(measure_of(m, &loc, coll)?);
         }
         let mut spec = AggSpec::new(query, keys, measures);
         spec.max_groups = super::MAX_GROUPS as u64;

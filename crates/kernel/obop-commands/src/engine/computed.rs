@@ -8,7 +8,14 @@
 //! same order of cost as the in-memory filtering lists already do (D49). Because computed values
 //! are put into the record before filtering and sorting, they can be filtered and sorted on like
 //! stored fields.
+//!
+//! A total that is computed for a caller counts the children the caller may see (D105 Decision 8,
+//! D79: computed totals follow row visibility). `Computer::seeing` says who is reading; without it
+//! every child counts, which is what an assertion, a guard, an effect and a delete rule need,
+//! because a rule of the data must not depend on who writes.
 
+use super::Actor;
+use super::access::Gate;
 use super::unit::{R, Reads};
 use obop_registry::expr::{self, AggFn, DecCtx, Env, Expr, V};
 use obop_registry::{FieldKind, ModelDef, Round};
@@ -99,6 +106,8 @@ pub(crate) struct Computer<'a> {
     depth: RefCell<usize>,
     /// (child model, via) -> parent id -> child rows with their computed fields filled.
     grouped: RefCell<HashMap<(String, String), Rc<Groups>>>,
+    /// The reader whose visibility the children are counted under; none counts every child.
+    actor: Option<&'a Actor>,
 }
 
 struct RecEnv<'a, 'b> {
@@ -206,9 +215,11 @@ impl Env for RecEnv<'_, '_> {
         let mut sum: i128 = 0;
         let (mut min, mut max): (Option<i64>, Option<i64>) = (None, None);
         for r in rows {
-            let n = match r.get(field) {
-                Some(J::Number(n)) => n.as_i64().unwrap_or(0),
-                _ => continue,
+            // A number that is not a whole number of 64 bits is data that bypassed validation: it
+            // is empty, as in a filter, a group and the SQL slot (D105 Decision 8).
+            let n = match r.get(field).and_then(J::as_i64) {
+                Some(n) => n,
+                None => continue,
             };
             sum += i128::from(n);
             min = Some(min.map_or(n, |m| m.min(n)));
@@ -233,6 +244,20 @@ impl<'a> Computer<'a> {
             preload,
             depth: RefCell::new(0),
             grouped: RefCell::new(HashMap::new()),
+            actor: None,
+        }
+    }
+
+    /// Count only the children `actor` may see (D105 Decision 8).
+    pub fn seeing(mut self, actor: &'a Actor) -> Self {
+        self.actor = Some(actor);
+        self
+    }
+
+    /// Keep the child rows that the reader may see, before their computed fields are filled.
+    fn visible_children(&self, child: &ModelDef, rows: &mut Vec<(String, Fields)>) {
+        if let Some(actor) = self.actor {
+            Gate::new(self.reads, self.lookup, actor).retain(child, rows);
         }
     }
 
@@ -246,6 +271,7 @@ impl<'a> Computer<'a> {
                 None => {
                     let mut map: HashMap<String, Vec<Fields>> = HashMap::new();
                     let mut rows = self.reads.all(child.name)?;
+                    self.visible_children(child, &mut rows);
                     self.fill_all(child, &mut rows);
                     for (_, f) in rows {
                         if let Some(J::String(p)) = f.get(via) {
@@ -262,6 +288,7 @@ impl<'a> Computer<'a> {
         let mut rows = self
             .reads
             .find(child.name, via, &J::String(parent_id.to_string()))?;
+        self.visible_children(child, &mut rows);
         self.fill_all(child, &mut rows);
         Ok(Rc::new(rows.into_iter().map(|(_, f)| f).collect()))
     }
@@ -472,5 +499,197 @@ mod tests {
             V::Int(5)
         ));
         assert!(matches!(to_v(Some(&FieldKind::Datetime), None), V::Null));
+    }
+
+    // ---- the children a reader may see (D105 Decision 8) ------------------------------------
+
+    fn actor(id: &str, admin: bool) -> Actor {
+        Actor {
+            id: id.into(),
+            admin,
+            ..Actor::default()
+        }
+    }
+
+    /// Orders with lines whose rule is `own`: each line belongs to the person who owns it.
+    fn owned() -> (Arc<ModelDef>, Arc<ModelDef>) {
+        let order = ModelDef {
+            name: "t_order",
+            description: "d",
+            read_group: "t.user",
+            write_group: "t.user",
+            fields: vec![
+                f("title"),
+                f("total")
+                    .kind(FieldKind::Money)
+                    .computed("sum(lines.qty)"),
+                f("n").kind(FieldKind::Number).computed("count(lines)"),
+                f("big").kind(FieldKind::Bool).computed("total >= 10"),
+            ],
+            commands: vec![],
+            access: None,
+            ext: Default::default(),
+        };
+        let line = ModelDef {
+            name: "t_order_line",
+            description: "d",
+            read_group: "t.user",
+            write_group: "t.user",
+            fields: vec![
+                f("order_id").reference("t_order"),
+                f("qty").kind(FieldKind::Number),
+                f("owner"),
+            ],
+            commands: vec![],
+            access: Some(obop_registry::Access {
+                own: Some("owner"),
+                ..Default::default()
+            }),
+            ext: Default::default(),
+        };
+        (Arc::new(order), Arc::new(line))
+    }
+
+    fn owned_store() -> Arc<dyn obop_storage::Backend> {
+        let b = obop_storage::open("memory:").unwrap();
+        b.insert("t_order", "o1", &rec(&[("title", "A".into())]))
+            .unwrap();
+        b.insert("t_order", "o2", &rec(&[("title", "B".into())]))
+            .unwrap();
+        for (id, order, qty, owner) in [
+            ("l1", "o1", 2, "ann"),
+            ("l2", "o1", 5, "bob"),
+            ("l3", "o1", 7, "ann"),
+            ("l4", "o2", 1, "bob"),
+        ] {
+            b.insert(
+                "t_order_line",
+                id,
+                &rec(&[
+                    ("order_id", order.into()),
+                    ("qty", qty.into()),
+                    ("owner", owner.into()),
+                ]),
+            )
+            .unwrap();
+        }
+        b
+    }
+
+    #[test]
+    fn child_total_counts_only_the_children_the_reader_may_see() {
+        let (order, line) = owned();
+        let lookup = move |n: &str| match n {
+            "t_order" => Some(order.clone()),
+            "t_order_line" => Some(line.clone()),
+            _ => None,
+        };
+        let def = lookup("t_order").unwrap();
+        let b = owned_store();
+        let reads = Plain(&*b);
+        let (ann, bob, root) = (actor("ann", false), actor("bob", false), actor("", true));
+        for preload in [false, true] {
+            let total = |who: Option<&Actor>, id: &str| {
+                let mut c = Computer::new(&reads, &lookup, preload);
+                if let Some(a) = who {
+                    c = c.seeing(a);
+                }
+                let mut r = reads.get("t_order", id).unwrap().unwrap();
+                c.fill(&def, id, &mut r);
+                (r["total"].clone(), r["n"].clone(), r["big"].clone())
+            };
+            // Nobody named: every child, as an assertion, a guard and an effect read.
+            assert_eq!(
+                total(None, "o1"),
+                (J::from(14), J::from(3), J::from(true)),
+                "preload={preload}"
+            );
+            // Two readers of one record, two totals; a computed field of the total follows.
+            assert_eq!(
+                total(Some(&ann), "o1"),
+                (J::from(9), J::from(2), J::from(false)),
+                "preload={preload}"
+            );
+            assert_eq!(
+                total(Some(&bob), "o1"),
+                (J::from(5), J::from(1), J::from(false))
+            );
+            // The administrator sees every child.
+            assert_eq!(total(Some(&root), "o1").0, J::from(14));
+            // A reader who sees no child has the sum 0 and the count 0.
+            assert_eq!(total(Some(&ann), "o2").0, J::from(0));
+            assert_eq!(total(Some(&ann), "o2").1, J::from(0));
+        }
+    }
+
+    #[test]
+    fn assertion_reads_every_child() {
+        // The evaluation of an assertion, a guard, an effect or a delete rule (`evaluate`) is the
+        // one of a `Computer` that no reader is named for, so it counts every child whoever
+        // writes: a rule of the data must not depend on who is asking.
+        let (order, line) = owned();
+        let (o, l) = (order.clone(), line.clone());
+        let lookup = move |n: &str| match n {
+            "t_order" => Some(o.clone()),
+            "t_order_line" => Some(l.clone()),
+            _ => None,
+        };
+        let b = owned_store();
+        let reads = Plain(&*b);
+        let rec = reads.get("t_order", "o1").unwrap().unwrap();
+        let cap = Expr::parse("sum(lines.qty) <= 12").unwrap();
+        let ann = actor("ann", false);
+        let unseen = Computer::new(&reads, &lookup, false);
+        assert_eq!(
+            unseen.evaluate(&order, "o1", &rec, &cap),
+            Ok(V::Bool(false)),
+            "14 in all"
+        );
+        // A reader's own evaluation counts 9, which is what its reads show, not what a rule needs.
+        let seen = Computer::new(&reads, &lookup, false).seeing(&ann);
+        assert_eq!(
+            seen.evaluate(&order, "o1", &rec, &cap),
+            Ok(V::Bool(true)),
+            "9 are visible to ann"
+        );
+    }
+
+    #[test]
+    fn a_number_that_is_not_a_whole_number_is_not_a_child_value() {
+        // Data that bypassed validation: a float, a string or a number beyond 64 bits among the
+        // children is empty, as in a filter, a group and the SQL slot (D105 Decision 8).
+        let (order, line) = owned();
+        let (o, l) = (order.clone(), line.clone());
+        let lookup = move |n: &str| match n {
+            "t_order" => Some(o.clone()),
+            "t_order_line" => Some(l.clone()),
+            _ => None,
+        };
+        let b = obop_storage::open("memory:").unwrap();
+        b.insert("t_order", "o1", &rec(&[("title", "A".into())]))
+            .unwrap();
+        for (i, qty) in [
+            J::from(3),
+            J::from(1.5),
+            J::from("7"),
+            J::from(u64::MAX),
+            J::Null,
+            J::from(-2),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            b.insert(
+                "t_order_line",
+                &format!("l{i}"),
+                &rec(&[("order_id", "o1".into()), ("qty", qty)]),
+            )
+            .unwrap();
+        }
+        let reads = Plain(&*b);
+        let mut r = reads.get("t_order", "o1").unwrap().unwrap();
+        Computer::new(&reads, &lookup, false).fill(&order, "o1", &mut r);
+        assert_eq!(r["total"], J::from(1), "3 and -2");
+        assert_eq!(r["n"], J::from(6), "a count counts every child");
     }
 }

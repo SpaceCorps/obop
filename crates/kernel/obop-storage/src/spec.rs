@@ -164,7 +164,58 @@ pub enum Col {
     /// (`(raw COLLATE "coll")`): equality, ranges and order are the database's. The column of
     /// text and long text under the database's text rules.
     Text { field: Ident, coll: CollName },
+    /// The column `col`, read on the joined record `join` of [`QuerySpec::joins`] (D105 Decision
+    /// 6): a field of a record that a reference chain leads to. Empty (`NULL`) when the chain
+    /// does not reach a record the caller may see.
+    At(u8, Box<Col>),
+    /// A child aggregate (D105 Decision 8): the count, sum, minimum or maximum of the records of a
+    /// child model that refer to this record, over the children the caller may see. A whole
+    /// number.
+    Child(Box<ChildAgg>),
 }
+
+/// The function of a [`ChildAgg`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChildFn {
+    /// `count(child)`: every visible child.
+    Count,
+    /// `sum(child.field)`: a whole number; `NULL` when it does not fit 64 bits; `0` over no
+    /// child, as the expression language says.
+    Sum,
+    Min,
+    Max,
+}
+
+/// A child aggregate as a correlated subquery (D105 Decision 8): over the records of `child`
+/// whose reference `via` names this record and that meet `rule`, the caller's row rule of
+/// `child`, which is in the subquery and never left to the caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChildAgg {
+    pub func: ChildFn,
+    pub child: Ident,
+    pub via: Ident,
+    /// The whole-number field that is summed, minimised or maximised; none for `Count`.
+    pub field: Option<Ident>,
+    pub rule: Pred,
+}
+
+/// A join of a read (D105 Decision 6): `LEFT JOIN` of the records of `model` that the reference
+/// `via` of the record `from` names, and that meet `rule`. The rule is in the join's `ON`, never in
+/// the `WHERE`, so a record the caller may not see is an empty join, not a row that disappears.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Join {
+    /// The join this one starts from; `None` is the searched record.
+    pub from: Option<u8>,
+    pub via: Ident,
+    pub model: Ident,
+    /// The caller's row rule of `model`, as a condition on the joined record.
+    pub rule: Pred,
+}
+
+/// At most this many joins in one statement.
+pub const MAX_JOINS: usize = 8;
+/// At most this many references in one chain.
+pub const MAX_JOIN_HOPS: usize = 3;
 
 /// One value to compare a column with. Its variant must be the type of the column's slot: `Text`
 /// for `Str`, `Date`, `Instant`, `Id` and [`Col::Text`] (the canonical text, which sorts as the value), `Int` for
@@ -250,6 +301,9 @@ pub enum Pred {
         model: Ident,
         pred: Box<Pred>,
     },
+    /// `pred` about the joined record `join` of [`QuerySpec::joins`] (a field of a record that a
+    /// reference chain leads to).
+    At(u8, Box<Pred>),
 }
 
 impl Pred {
@@ -304,6 +358,8 @@ impl Pred {
                 out.push(field.to_string());
             }
             Pred::Parent { via, .. } => out.push(via.to_string()),
+            // A field of another record: not a column of this one.
+            Pred::At(..) => {}
         }
     }
 }
@@ -314,6 +370,8 @@ fn col_name(c: &Col) -> String {
         Col::Field { field, .. } | Col::SelPos { field, .. } | Col::Text { field, .. } => {
             field.to_string()
         }
+        Col::At(_, c) => col_name(c),
+        Col::Child(c) => c.child.to_string(),
     }
 }
 
@@ -326,6 +384,8 @@ pub enum OrderCol {
     /// A text field in the order of an ICU collation ([`CollTag`]), which must be in
     /// [`QueryCaps::collations`].
     Text { field: Ident, tag: CollTag },
+    /// `col` on the joined record `join` (D105 Decision 6).
+    At(u8, Box<OrderCol>),
 }
 
 /// One key of the order. `nulls_first` says where the empty values go: under obop's own text
@@ -385,6 +445,10 @@ pub struct QuerySpec {
     /// A data exception of the database (SQLSTATE class 22) is an error instead of a fallback
     /// (`OBOP_QUERY_STRICT`, which the tests set).
     pub strict: bool,
+    /// The joins of the statement (D105 Decision 6): `Col::At`, `Pred::At`, `OrderCol::At` and
+    /// `AggKey::At` name one by its position. At most [`MAX_JOINS`], chains of at most
+    /// [`MAX_JOIN_HOPS`].
+    pub joins: Vec<Join>,
 }
 
 impl QuerySpec {
@@ -400,6 +464,7 @@ impl QuerySpec {
             total: Total::Exact,
             cap: None,
             strict: false,
+            joins: Vec::new(),
         }
     }
 }
@@ -476,6 +541,8 @@ pub enum AggKey {
         unit: BucketUnit,
         zone: String,
     },
+    /// The key `key` on the joined record `join` (D105 Decision 6).
+    At(u8, Box<AggKey>),
 }
 
 /// How an `avg` is written.

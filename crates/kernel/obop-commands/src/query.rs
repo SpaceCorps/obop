@@ -18,6 +18,13 @@
 //! withholding, which is why the dispatcher refuses to filter or sort on a field the caller
 //! cannot read in clear (see `guards::query_guard`): otherwise the result would be an oracle for
 //! values the caller is not allowed to see (D10).
+//!
+//! A field name may be a path `r1.r2.f` (D105 Decision 6): one to three `ref` fields, each of the
+//! model the previous one refers to, then a field of the last model. A path is read through the
+//! references the caller may follow: a record the caller may not see is as good as no record, so
+//! the path is empty for that row and the row stays. The evaluator reads a path by putting its
+//! value into the row under the path's own name (`engine::paths`), where every condition, order
+//! key and group finds it like any other field; the database reads it with a `LEFT JOIN`.
 
 use crate::Value;
 use crate::aggregate::Aggregate;
@@ -30,6 +37,8 @@ use obop_values::datetime::{bucket_label, days_from_civil, parse_date, weekday};
 use obop_values::{Bucket, Decimal, Instant, Zone, Zones};
 use serde_json::Value as J;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// What a scan calls for each record: `false` stops it.
 pub(crate) type Visit<'a> = dyn FnMut(&str, &Fields) -> obop_storage::Result<bool> + 'a;
@@ -110,6 +119,38 @@ pub(crate) struct QueryParts<'a> {
     pub(crate) lang: Option<&'a icu_locale::Locale>,
 }
 
+/// One step of a path (D105 Decision 6): the `ref` field of the model so far and the model it
+/// refers to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Hop {
+    pub(crate) via: &'static str,
+    pub(crate) model: &'static str,
+}
+
+/// A path `r1.r2.f` of a filter, an order or an aggregate: its references and its last field.
+#[derive(Debug, Clone)]
+pub(crate) struct PathInfo {
+    pub(crate) hops: Vec<Hop>,
+    pub(crate) leaf: String,
+    /// The kind of the last field (`text` for `id`).
+    pub(crate) kind: FieldKind,
+}
+
+/// A path has at most this many references (D105 Decision 6).
+pub const MAX_PATH_HOPS: usize = 3;
+/// A statement has at most this many joins: the distinct chains of the paths of one call.
+pub const MAX_PATH_JOINS: usize = 8;
+
+/// What a path needs to know about the registry and the caller. Without it (the public routes, a
+/// module that parses by itself) a path is a field that does not exist.
+pub(crate) struct PathEnv<'a> {
+    pub(crate) lookup: &'a dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    /// May the caller list the model at all?
+    pub(crate) may_list: &'a dyn Fn(&ModelDef) -> bool,
+    /// May the caller read the field of that model in clear (`usable`, D76)?
+    pub(crate) usable: &'a dyn Fn(&ModelDef, &str) -> bool,
+}
+
 #[derive(Debug, Default)]
 pub struct Query {
     conds: Vec<Cond>,
@@ -119,6 +160,9 @@ pub struct Query {
     /// Collation language of text sorts and group order (`lang`), root order when absent.
     lang: Option<icu_locale::Locale>,
     pub(crate) aggregate: Option<Aggregate>,
+    /// The paths the call names, by their text (`customer.region`), which is also the name of
+    /// the value in a row that the evaluator has filled (`engine::paths`).
+    paths: BTreeMap<String, PathInfo>,
 }
 
 /// The kind of a queryable field; `id` is the record id, a string.
@@ -325,12 +369,23 @@ impl Query {
     }
 
     /// `parse` with the time zone settings of the instance (the platform zone and the database
-    /// that names the zones a `bucket` may use).
+    /// that names the zones a `bucket` may use). A path is a field that does not exist.
     pub fn parse_in(
         def: &ModelDef,
         input: &Value,
         usable: &dyn Fn(&str) -> bool,
         zones: &Zones,
+    ) -> Result<Self, String> {
+        Self::parse_with(def, input, usable, zones, None)
+    }
+
+    /// `parse_in` with the registry and the caller's rights that a path (D105) needs.
+    pub(crate) fn parse_with(
+        def: &ModelDef,
+        input: &Value,
+        usable: &dyn Fn(&str) -> bool,
+        zones: &Zones,
+        env: Option<&PathEnv<'_>>,
     ) -> Result<Self, String> {
         let Value::Map(m) = input else {
             return Err("expected an object".into());
@@ -354,7 +409,14 @@ impl Query {
                 ));
             }
         }
+        let found: std::cell::RefCell<BTreeMap<String, PathInfo>> = Default::default();
         let field = |name: &str| -> Result<FieldKind, String> {
+            if name.contains('.') {
+                let info = resolve_path(def, name, usable, env)?;
+                let kind = info.kind.clone();
+                found.borrow_mut().insert(name.to_string(), info);
+                return Ok(kind);
+            }
             if !usable(name) {
                 return Err(unknown(def, name));
             }
@@ -435,7 +497,32 @@ impl Query {
                 q.aggregate = Some(Aggregate::parse(def, a, &field, zones)?);
             }
         }
+        q.paths = found.take();
+        // The distinct chains of the paths are the joins of a statement.
+        let chains: std::collections::BTreeSet<Vec<(&str, &str)>> = q
+            .paths
+            .values()
+            .flat_map(|p| {
+                (1..=p.hops.len()).map(|n| p.hops[..n].iter().map(|h| (h.via, h.model)).collect())
+            })
+            .collect();
+        if chains.len() > MAX_PATH_JOINS {
+            return Err(format!(
+                "a query follows at most {MAX_PATH_JOINS} references in all (the paths of this one reach {} records)",
+                chains.len()
+            ));
+        }
         Ok(q)
+    }
+
+    /// The paths of the call, by their text.
+    pub(crate) fn paths(&self) -> &BTreeMap<String, PathInfo> {
+        &self.paths
+    }
+
+    /// Does the call name a path (D105)?
+    pub(crate) fn has_paths(&self) -> bool {
+        !self.paths.is_empty()
     }
 
     /// The collation language of text sorts.
@@ -518,9 +605,9 @@ impl Query {
         &self,
         query: obop_storage::spec::QuerySpec,
         coll: &obop_storage::spec::CollName,
-        computed: &dyn Fn(&str) -> bool,
+        ctx: &crate::pushdown::lower::Ctx<'_>,
     ) -> Option<obop_storage::spec::AggSpec> {
-        self.aggregate.as_ref()?.lower(query, coll, computed)
+        self.aggregate.as_ref()?.lower(query, coll, ctx)
     }
 
     /// The groups and the total of the database's answer to the statement of `lower_aggregate`.
@@ -749,9 +836,99 @@ impl Query {
 }
 
 /// Text and long text follow the text rules; the id, refs and every other kind compare by their
-/// typed key (byte order for the id and refs, which is also the order of PostgreSQL's `uuid`).
+/// typed key (byte order for the id and refs, which is also the order of PostgreSQL's `uuid`). The
+/// id of a record at the end of a path (`customer.id`) is an id too.
 pub(crate) fn text_ruled(field: &str, kind: &FieldKind) -> bool {
-    field != "id" && matches!(kind, FieldKind::Text | FieldKind::LongText)
+    field != "id"
+        && !field.ends_with(".id")
+        && matches!(kind, FieldKind::Text | FieldKind::LongText)
+}
+
+/// The path `name` (it has a dot) as the caller may follow it, or the error of a field that does
+/// not exist. `root_usable` is the test of the first model's fields, `env` the registry and the
+/// caller's right to read the others.
+fn resolve_path(
+    def: &ModelDef,
+    name: &str,
+    root_usable: &dyn Fn(&str) -> bool,
+    env: Option<&PathEnv<'_>>,
+) -> Result<PathInfo, String> {
+    let bad = || unknown(def, name);
+    let Some(env) = env else {
+        return Err(bad());
+    };
+    let parts: Vec<&str> = name.split('.').collect();
+    if parts.iter().any(|p| p.is_empty()) {
+        return Err(bad());
+    }
+    if parts.len() - 1 > MAX_PATH_HOPS {
+        return Err(format!(
+            "{}.{name}: a path follows at most {MAX_PATH_HOPS} references",
+            def.name
+        ));
+    }
+    let mut hops: Vec<Hop> = Vec::new();
+    let mut here: Option<Arc<ModelDef>> = None;
+    for (i, part) in parts.iter().enumerate() {
+        let cur: &ModelDef = here.as_deref().unwrap_or(def);
+        let usable = |n: &str| {
+            if i == 0 {
+                root_usable(n)
+            } else {
+                (env.usable)(cur, n)
+            }
+        };
+        if i + 1 == parts.len() {
+            let kind = if *part == "id" {
+                FieldKind::Text
+            } else {
+                if !usable(part) {
+                    return Err(bad());
+                }
+                let f = cur
+                    .fields
+                    .iter()
+                    .find(|f| f.name == *part)
+                    .ok_or_else(bad)?;
+                if f.computed.is_some() {
+                    return Err(format!(
+                        "{}.{name}: a path cannot end at a computed field",
+                        def.name
+                    ));
+                }
+                f.kind.clone()
+            };
+            return Ok(PathInfo {
+                hops,
+                leaf: (*part).to_string(),
+                kind,
+            });
+        }
+        if !usable(part) {
+            return Err(bad());
+        }
+        let f = cur
+            .fields
+            .iter()
+            .find(|f| f.name == *part)
+            .filter(|f| f.computed.is_none())
+            .ok_or_else(bad)?;
+        let target = f
+            .kind
+            .target()
+            .and_then(|t| (env.lookup)(t))
+            .ok_or_else(bad)?;
+        // The caller may list the model it follows a reference to, or the path is not there.
+        if !(env.may_list)(&target) {
+            return Err(bad());
+        }
+        hops.push(Hop {
+            via: f.name,
+            model: target.name,
+        });
+        here = Some(target);
+    }
+    Err(bad())
 }
 
 fn sort_key(field: &str, kind: &FieldKind, id: &str, f: &Fields) -> Option<Key> {
@@ -1222,5 +1399,224 @@ mod tests {
         assert!(p.order[0].desc && p.order[0].field == "due");
         assert!(matches!(&p.conds[0].op, Op::Eq(Key::Str(s)) if s == "a"));
         assert_eq!(p.lang.map(ToString::to_string).as_deref(), Some("sv"));
+    }
+
+    // ---- paths (D105 Decision 6) ------------------------------------------------------------
+
+    /// A user with a boss (a reference to a user), an age and a computed field.
+    fn user() -> Arc<ModelDef> {
+        Arc::new(ModelDef {
+            name: "t_user",
+            description: "d",
+            read_group: "t.hr",
+            write_group: "t.hr",
+            fields: vec![
+                field("name", FieldKind::Text),
+                field("boss", FieldKind::Ref("t_user")),
+                field("age", FieldKind::Number),
+                field("next_age", FieldKind::Number).computed("age + 1"),
+                field("badge", FieldKind::Image(0)),
+            ],
+            commands: vec![],
+            access: None,
+            ext: Default::default(),
+        })
+    }
+
+    /// A model with nine references to itself, for the limit of joins.
+    fn wide() -> Arc<ModelDef> {
+        let names = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9"];
+        let mut fields: Vec<_> = names
+            .into_iter()
+            .map(|n| field(n, FieldKind::Ref("t_wide")))
+            .collect();
+        fields.push(field("label", FieldKind::Text));
+        Arc::new(ModelDef {
+            name: "t_wide",
+            description: "d",
+            read_group: "t.user",
+            write_group: "t.user",
+            fields,
+            commands: vec![],
+            access: None,
+            ext: Default::default(),
+        })
+    }
+
+    fn registry(n: &str) -> Option<Arc<ModelDef>> {
+        match n {
+            "t_user" => Some(user()),
+            "t_wide" => Some(wide()),
+            _ => None,
+        }
+    }
+
+    /// `usable` for fields of the first model, and what the caller may do on the others.
+    fn parse_path(
+        def: &ModelDef,
+        filter: Vec<Value>,
+        root_usable: &dyn Fn(&str) -> bool,
+        may_list: &dyn Fn(&ModelDef) -> bool,
+        usable: &dyn Fn(&ModelDef, &str) -> bool,
+        order: Vec<(&str, &str)>,
+    ) -> Result<Query, String> {
+        let env = PathEnv {
+            lookup: &registry,
+            may_list,
+            usable,
+        };
+        let mut input = vec![("filter", Value::List(filter))];
+        input.push((
+            "order",
+            Value::List(
+                order
+                    .into_iter()
+                    .map(|(f, d)| map(vec![("field", text(f)), ("dir", text(d))]))
+                    .collect(),
+            ),
+        ));
+        Query::parse_with(def, &map(input), root_usable, &Zones::default(), Some(&env))
+    }
+
+    fn open(
+        def: &ModelDef,
+        filter: Vec<Value>,
+        order: Vec<(&str, &str)>,
+    ) -> Result<Query, String> {
+        parse_path(def, filter, &|_| true, &|_| true, &|_, _| true, order)
+    }
+
+    #[test]
+    fn a_path_is_up_to_three_references_and_a_field() {
+        let def = model();
+        let q = open(
+            &def,
+            vec![
+                cond("owner.name", "eq", text("ann")),
+                cond("owner.boss.boss.age", "gt", Value::Int(3)),
+                cond("owner.id", "eq", text("u1")),
+            ],
+            vec![("owner.boss.name", "desc")],
+        )
+        .unwrap();
+        let p = q.paths();
+        assert_eq!(p.len(), 4);
+        let one = &p["owner.name"];
+        assert_eq!(one.hops.len(), 1);
+        assert_eq!((one.hops[0].via, one.hops[0].model), ("owner", "t_user"));
+        assert_eq!(one.leaf, "name");
+        assert_eq!(one.kind, FieldKind::Text);
+        let three = &p["owner.boss.boss.age"];
+        assert_eq!(three.hops.len(), 3);
+        assert_eq!(three.kind, FieldKind::Number);
+        assert_eq!(p["owner.id"].leaf, "id");
+        assert_eq!(p["owner.id"].kind, FieldKind::Text);
+        assert!(q.has_paths());
+        // Plain names are not paths.
+        let plain = open(&def, vec![cond("title", "eq", text("x"))], vec![]).unwrap();
+        assert!(!plain.has_paths());
+        // A fourth reference has its own message, whatever the caller may read.
+        let e = open(
+            &def,
+            vec![cond("owner.boss.boss.boss.name", "eq", text("x"))],
+            vec![],
+        )
+        .unwrap_err();
+        assert!(e.contains("at most 3 references"), "{e}");
+    }
+
+    #[test]
+    fn without_a_registry_a_path_is_a_field_that_does_not_exist() {
+        let def = model();
+        let input = map(vec![(
+            "filter",
+            Value::List(vec![cond("owner.name", "eq", text("ann"))]),
+        )]);
+        let e = Query::parse(&def, &input, &|_| true).unwrap_err();
+        assert_eq!(e, "unknown field t_thing.owner.name");
+        let e = Query::parse_in(&def, &input, &|_| true, &Zones::default()).unwrap_err();
+        assert_eq!(e, "unknown field t_thing.owner.name");
+    }
+
+    #[test]
+    fn a_path_the_caller_may_not_follow_is_unknown_field() {
+        let def = model();
+        let f = |p: &str| vec![cond(p, "is_null", Value::Bool(true))];
+        let unknown = "unknown field t_thing.";
+        // A reference the caller may not read, a model it may not list, a last field it may not
+        // read, and names that are not there: one error.
+        let cases: Vec<(String, Result<Query, String>)> = vec![
+            (
+                "owner.name".into(),
+                parse_path(&def, f("owner.name"), &|n| n != "owner", &|_| true, &|_, _| true, vec![]),
+            ),
+            (
+                "owner.name".into(),
+                parse_path(&def, f("owner.name"), &|_| true, &|m| m.name != "t_user", &|_, _| true, vec![]),
+            ),
+            (
+                "owner.age".into(),
+                parse_path(&def, f("owner.age"), &|_| true, &|_| true, &|_, n| n != "age", vec![]),
+            ),
+            (
+                "owner.boss.name".into(),
+                parse_path(&def, f("owner.boss.name"), &|_| true, &|_| true, &|_, n| n != "boss", vec![]),
+            ),
+            ("owner.nosuch".into(), open(&def, f("owner.nosuch"), vec![])),
+            ("nosuch.name".into(), open(&def, f("nosuch.name"), vec![])),
+            ("title.name".into(), open(&def, f("title.name"), vec![])),
+            ("owner.".into(), open(&def, f("owner."), vec![])),
+            (".name".into(), open(&def, f(".name"), vec![])),
+            ("owner..name".into(), open(&def, f("owner..name"), vec![])),
+            // The same in an order.
+            (
+                "owner.age".into(),
+                parse_path(&def, vec![], &|_| true, &|_| true, &|_, n| n != "age", vec![("owner.age", "asc")]),
+            ),
+        ];
+        for (name, got) in cases {
+            let e = got.unwrap_err();
+            assert_eq!(e, format!("{unknown}{name}"), "{name}");
+        }
+        // A computed field cannot end a path, and a computed field is not a step either.
+        let e = open(&def, f("owner.next_age"), vec![]).unwrap_err();
+        assert!(e.contains("cannot end at a computed field"), "{e}");
+        // The id of the record at the end needs no read right on a field.
+        parse_path(&def, f("owner.id"), &|_| true, &|_| true, &|_, n| n == "id", vec![]).unwrap();
+        // An image has no key: allowed, and always empty.
+        open(&def, f("owner.badge"), vec![]).unwrap();
+    }
+
+    #[test]
+    fn a_call_follows_at_most_eight_chains() {
+        let def = wide();
+        let eight: Vec<Value> = (1..=8)
+            .map(|i| cond(&format!("a{i}.label"), "is_null", Value::Bool(true)))
+            .collect();
+        open(&def, eight.clone(), vec![]).unwrap();
+        // Nine distinct chains are one too many.
+        let mut nine = eight.clone();
+        nine.push(cond("a9.label", "is_null", Value::Bool(true)));
+        let e = open(&def, nine, vec![]).unwrap_err();
+        assert!(e.contains("at most 8"), "{e}");
+        let mut deep = eight[..7].to_vec();
+        deep.push(cond("a1.a1.label", "is_null", Value::Bool(true)));
+        deep.push(cond("a1.a1.a1.label", "is_null", Value::Bool(true)));
+        let e = open(&def, deep, vec![]).unwrap_err();
+        assert!(e.contains("at most 8"), "{e}");
+        // Paths with one prefix share its joins.
+        let shared: Vec<Value> = (1..=9)
+            .map(|_| cond("a1.a2.a3.label", "is_null", Value::Bool(true)))
+            .collect();
+        open(&def, shared, vec![]).unwrap();
+    }
+
+    #[test]
+    fn the_id_at_the_end_of_a_path_is_byte_ordered_not_text_ruled() {
+        assert!(text_ruled("name", &FieldKind::Text));
+        assert!(text_ruled("owner.name", &FieldKind::Text));
+        assert!(!text_ruled("id", &FieldKind::Text));
+        assert!(!text_ruled("owner.id", &FieldKind::Text));
+        assert!(!text_ruled("owner.boss.id", &FieldKind::Text));
     }
 }
