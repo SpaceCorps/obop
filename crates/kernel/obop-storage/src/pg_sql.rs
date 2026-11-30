@@ -1204,10 +1204,10 @@ mod tests {
             } else {
                 r.text(40)
             };
-            // `n % 6 == 1` keeps every direction of the order keys the same: they are shape.
-            let n = (r.next() % 1_000_000) as i64 * 6 + 1;
+            let n = r.next() as i64;
             let list: Vec<String> = (0..(r.next() % 1001)).map(|_| r.text(12)).collect();
-            let e = emit(&every_shape(&t, n, list), &DocLayout).unwrap();
+            let e = emit(&every_shape(&t, n | 1, list), &DocLayout).unwrap();
+            // The direction of the order key is shape: `n | 1` keeps it the same.
             assert_eq!(e.rows.sql, reference.rows.sql, "operand set {i}");
             assert_eq!(
                 e.count.as_ref().unwrap().sql,
