@@ -136,6 +136,17 @@ fn check_json(
         }
         (FieldKind::Select(o), J::String(t)) if o.contains(&t.as_str()) => Ok(()),
         (FieldKind::Ref(to), J::String(id)) => {
+            // A typed model (D104) holds its keys in one spelling (a uuid in lower case, a whole
+            // number without a sign or zeros). A reference is stored as that text, so a pushed
+            // row rule and a join compare it as it is: another spelling of an id is refused.
+            if let Some(t) = lookup(to).as_ref().and_then(|d| d.ext.typed.clone())
+                && t.0.canon_id(id).as_deref() != Ok(id.as_str())
+            {
+                return Err(format!(
+                    "{model}.{name} must be {}; write the id of a {to} in its canonical form",
+                    kind.describe()
+                ));
+            }
             // A record the caller cannot see is reported exactly like one that is not there.
             let seen = match (reads.get(to, id)?, lookup(to)) {
                 (Some(rec), Some(tdef)) => gate.visible(&tdef, &rec),

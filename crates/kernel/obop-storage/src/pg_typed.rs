@@ -114,7 +114,11 @@ fn default_sql(ty: &PgType, d: &DefaultForm) -> String {
             (PgType::Boolean, J::Bool(b)) => b.to_string(),
             (PgType::Jsonb, v) => format!("{}::jsonb", lit(&v.to_string())),
             (PgType::TextArray, J::Array(a)) => {
-                let items: Vec<String> = a.iter().filter_map(|e| e.as_str().map(lit)).collect();
+                // `TypedSpec::new` has refused a default with an element that is not text.
+                let items: Vec<String> = a
+                    .iter()
+                    .map(|e| lit(e.as_str().unwrap_or_default()))
+                    .collect();
                 format!("ARRAY[{}]::text[]", items.join(", "))
             }
             (_, J::String(s)) => format!("{}::{}", lit(s), ty.sql()),
@@ -506,8 +510,13 @@ impl Layout for TypedLayout {
         };
         Ok(match (slot, &f.ty) {
             (Slot::Raw, PgType::Text) => c,
-            (Slot::Raw, PgType::Uuid | PgType::Enum(_)) => format!("({c}::text)"),
+            // A numeric column of a text field (an unconstrained numeric kept as text) compares
+            // as the text the database prints for it, which is the text the document holds.
+            (Slot::Raw, PgType::Uuid | PgType::Enum(_) | PgType::Numeric) => {
+                format!("({c}::text)")
+            }
             (Slot::Str, PgType::Text) => format!("({c} COLLATE \"C\")"),
+            (Slot::Str, PgType::Numeric) => format!("(({c}::text) COLLATE \"C\")"),
             // A uuid compares as its lower-case text in byte order, which is its own order; the
             // text form needs no cast of the bound value, so no value can raise in the database.
             (Slot::Str, PgType::Uuid) => format!("(({c}::text) COLLATE \"C\")"),
@@ -521,6 +530,9 @@ impl Layout for TypedLayout {
             (Slot::Dec, PgType::Numeric | PgType::NumericPs { .. }) => c,
             (Slot::Members, PgType::Text) => keyexpr::members_of(&c),
             (Slot::Lower, PgType::Text) => keyexpr::lower_of(&c),
+            (Slot::Lower, PgType::Uuid | PgType::Enum(_) | PgType::Numeric) => {
+                keyexpr::lower_of(&format!("({c}::text)"))
+            }
             _ => return mismatch(),
         })
     }

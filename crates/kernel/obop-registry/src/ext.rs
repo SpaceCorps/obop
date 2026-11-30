@@ -225,6 +225,25 @@ pub(crate) fn check_typed(m: &crate::Module) -> Vec<crate::Violation> {
                 );
             }
         }
+        // A rule of uniqueness compares the values as they are written. An unconstrained numeric
+        // holds 15.0 and 15.00 as two values that the database calls equal, and the unique index
+        // of a typed table (D57, not built) is what would say so: until then the rule is refused.
+        for f in &stored {
+            let Some(u) = &f.unique else { continue };
+            for name in std::iter::once(f.name).chain(u.with.iter().copied()) {
+                if spec
+                    .field(name)
+                    .is_some_and(|t| matches!(t.ty, PgType::Numeric))
+                {
+                    bad(
+                        format!("{mp}.{}", f.name),
+                        format!(
+                            "a uniqueness rule cannot use the unconstrained numeric column {name} yet"
+                        ),
+                    );
+                }
+            }
+        }
         // Every stored field of the model is a column: a typed model's field set is closed.
         for f in &stored {
             if !spec.fields.iter().any(|t| t.name == f.name) {
@@ -248,6 +267,12 @@ fn kind_problem(
     spec: &obop_storage::typed::TypedSpec,
 ) -> Option<String> {
     use crate::FieldKind as K;
+    if matches!(tf.ty, PgType::Jsonb | PgType::TextArray) {
+        return Some(format!(
+            "no field kind can be the column type {} yet (the manifest kinds json and text_list are not built)",
+            tf.ty.sql()
+        ));
+    }
     let ok = match (&f.kind, &tf.ty) {
         (K::Text | K::LongText | K::Ref(_), PgType::Text | PgType::Uuid | PgType::Numeric) => true,
         (K::Image(_) | K::File(_), PgType::Text) => true,

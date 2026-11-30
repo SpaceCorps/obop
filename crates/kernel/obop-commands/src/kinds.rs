@@ -91,6 +91,17 @@ pub(crate) fn canonicalise(def: &ModelDef, fields: &mut Fields, path: Path) -> R
             Some(_) => return Err(wrong(def.name, f.name, &f.kind, None)),
         }
     }
+    // A typed model (D104) holds each value as its column does: a uuid in lower case, a numeric
+    // as the database prints it. Everything after this (a uniqueness rule, the overlay of a unit,
+    // a reference) compares that one spelling. A value the column cannot hold is left as it is:
+    // the write refuses it, naming the field.
+    if let Some(typed) = &def.ext.typed {
+        for (name, v) in fields.iter_mut() {
+            if let Some(c) = typed.0.canon_value(name, v) {
+                *v = c;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -105,7 +116,8 @@ pub(crate) fn canonicalise_values(
         .filter(|(k, _)| {
             def.fields.iter().any(|f| {
                 f.name == k.as_str()
-                    && matches!(f.kind, FieldKind::Decimal { .. } | FieldKind::Datetime)
+                    && (def.ext.typed.is_some()
+                        || matches!(f.kind, FieldKind::Decimal { .. } | FieldKind::Datetime))
             })
         })
         .map(|(k, v)| (k.clone(), v.to_json()))

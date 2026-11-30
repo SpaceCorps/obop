@@ -244,19 +244,20 @@ pub(crate) fn index_names(def: &ModelDef) -> Vec<String> {
 /// Declare the typed layout of `def` to the store (D104): on PostgreSQL its table is made or
 /// checked here, and on every backend the contract of its columns is kept from now on. A model
 /// whose table cannot be had is not served: a process that went on would write its records as
-/// documents next to a table of the same name.
+/// documents next to a table of the same name. The error says which model and why.
 pub(crate) fn ensure_layout(
     backend: &dyn obop_storage::Backend,
     module: &obop_registry::Module,
     def: &ModelDef,
-) {
-    if let Some(typed) = &def.ext.typed
-        && let Err(e) = backend.layout_set(&typed.0, &module.id)
-    {
-        panic!(
-            "the typed layout of {} could not be set up, and the model is not served: {e}",
-            def.name
-        );
+) -> Result<(), String> {
+    match &def.ext.typed {
+        Some(typed) => backend.layout_set(&typed.0, &module.id).map_err(|e| {
+            format!(
+                "the typed layout of {} could not be set up, and the model is not served: {e}",
+                def.name
+            )
+        }),
+        None => Ok(()),
     }
 }
 

@@ -313,9 +313,6 @@ impl Backend for Memory {
         Ok(())
     }
     fn next_key(&self, model: &str) -> Result<Option<String>> {
-        let Some(spec) = self.typed.get(model) else {
-            return Ok(None);
-        };
         let g = self.rows.lock().unwrap();
         let ids: Vec<&str> = g
             .get(model)
@@ -323,7 +320,7 @@ impl Backend for Memory {
             .flatten()
             .map(|(i, _)| i.as_str())
             .collect();
-        Ok(spec.next_id(ids.into_iter()))
+        Ok(self.typed.draw(model, ids.into_iter()))
     }
     fn kind(&self) -> &'static str {
         "memory"

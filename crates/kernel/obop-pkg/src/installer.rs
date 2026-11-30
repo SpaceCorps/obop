@@ -664,6 +664,9 @@ impl Installer {
         }) {
             return Err(owned_model_refusal(x.name, &owner));
         }
+        // The tables of the typed models (D104) come first: a table that cannot be had refuses the
+        // install or the update here, before anything is registered or taken away.
+        d.prepare_layouts(module, &self.store)?;
         // Registers the generated commands and, from the transitions declared in the registry
         // metadata, the guards that govern state fields (D48). The id is the package's from here
         // on: a module of the program can no longer register under it (K57).

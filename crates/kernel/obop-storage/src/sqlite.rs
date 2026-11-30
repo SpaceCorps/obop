@@ -668,11 +668,11 @@ impl Backend for Sqlite {
         Ok(())
     }
     fn next_key(&self, model: &str) -> Result<Option<String>> {
-        let Some(spec) = self.typed.get(model) else {
+        if self.typed.get(model).is_none() {
             return Ok(None);
-        };
+        }
         let ids: Vec<String> = self.list(model)?.into_iter().map(|(i, _)| i).collect();
-        Ok(spec.next_id(ids.iter().map(String::as_str)))
+        Ok(self.typed.draw(model, ids.iter().map(String::as_str)))
     }
     fn kind(&self) -> &'static str {
         "sqlite"

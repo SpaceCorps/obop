@@ -490,6 +490,16 @@ impl TypedSpec {
         }
     }
 
+    /// The value as the column of `name` holds it (a uuid in its lower-case form, a numeric as
+    /// the database prints it), or `None` when the field is not a column or cannot hold `v`. A
+    /// caller that compares values (a uniqueness rule, a reference) does so on this form.
+    pub fn canon_value(&self, name: &str, v: &J) -> Option<J> {
+        if v.is_null() {
+            return None;
+        }
+        self.canon_field(self.field(name)?, v).ok()
+    }
+
     fn canon_field(&self, f: &TypedField, v: &J) -> std::result::Result<J, &'static str> {
         f.ty.canon(v, self.labels(&f.ty))
     }
@@ -518,23 +528,6 @@ impl TypedSpec {
                 } else {
                     Err("is out of range for its key")
                 }
-            }
-        }
-    }
-
-    /// The next id for a key that draws its own, on a backend that holds documents: a random
-    /// (version 4) uuid, or one more than the largest integer id there is. `None` for a key that
-    /// draws nothing.
-    pub fn next_id<'a>(&self, existing: impl Iterator<Item = &'a str>) -> Option<String> {
-        match self.id_default {
-            IdDefault::None => None,
-            IdDefault::Uuid => Some(random_uuid()),
-            _ => {
-                let max = existing
-                    .filter_map(|i| i.parse::<i64>().ok())
-                    .max()
-                    .unwrap_or(0);
-                Some(max.saturating_add(1).to_string())
             }
         }
     }
@@ -651,7 +644,10 @@ impl TypedSpec {
         }
         for f in &self.fields {
             if f.not_null && !out.contains_key(&f.name) {
-                let satisfied = side == Side::Database && f.db_fills() && existing.is_none();
+                // The database fills a column a create leaves out; a replace of a stored record
+                // leaves its computed columns (generated, identity always) as they are.
+                let satisfied = side == Side::Database
+                    && ((f.db_fills() && existing.is_none()) || f.read_only());
                 if !satisfied {
                     return refuse(&f.name, "is required by its column");
                 }
@@ -743,6 +739,9 @@ impl TypedSpec {
 #[derive(Default)]
 pub struct Registry {
     map: std::sync::RwLock<std::collections::BTreeMap<String, std::sync::Arc<TypedSpec>>>,
+    /// The last integer id each model drew, so two draws never give the same id, as a sequence
+    /// does not: a draw of a unit that is then rolled back is not given again.
+    drawn: std::sync::Mutex<std::collections::BTreeMap<String, i64>>,
 }
 
 impl Registry {
@@ -759,6 +758,28 @@ impl Registry {
             .unwrap_or_else(|e| e.into_inner())
             .get(model)
             .cloned()
+    }
+
+    /// The next id for the key of `model` on a backend that holds documents: a random uuid, or
+    /// the integer after both the largest stored id and the last one drawn (a sequence never
+    /// gives a value twice). `None` for a key that draws nothing, or a model not known.
+    pub fn draw<'a>(&self, model: &str, existing: impl Iterator<Item = &'a str>) -> Option<String> {
+        let spec = self.get(model)?;
+        match spec.id_default {
+            IdDefault::None => None,
+            IdDefault::Uuid => Some(random_uuid()),
+            _ => {
+                let stored = existing
+                    .filter_map(|i| i.parse::<i64>().ok())
+                    .max()
+                    .unwrap_or(0);
+                let mut g = self.drawn.lock().unwrap_or_else(|e| e.into_inner());
+                let last = g.entry(model.to_string()).or_insert(0);
+                let next = (*last).max(stored).saturating_add(1);
+                *last = next;
+                Some(next.to_string())
+            }
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -876,9 +897,14 @@ const EXTRACT_FIELDS: [&str; 10] = [
     "year", "month", "day", "isoyear", "week", "quarter", "dow", "isodow", "hour", "minute",
 ];
 
+/// The deepest nesting the parser follows (parentheses, function arguments, unary minus). The
+/// text is at most 400 bytes, so this only makes the limit explicit and the stack safe.
+const MAX_DEPTH: usize = 48;
+
 struct Parser<'a> {
     s: &'a [u8],
     i: usize,
+    depth: usize,
 }
 
 impl Parser<'_> {
@@ -949,7 +975,13 @@ impl Parser<'_> {
         self.ws();
         if self.s.get(self.i) == Some(&b'-') {
             self.i += 1;
-            return Some(Expr::Neg(Box::new(self.unary()?)));
+            if self.depth >= MAX_DEPTH {
+                return None;
+            }
+            self.depth += 1;
+            let inner = self.unary();
+            self.depth -= 1;
+            return Some(Expr::Neg(Box::new(inner?)));
         }
         let mut e = self.atom()?;
         while self.eat("::") {
@@ -978,6 +1010,16 @@ impl Parser<'_> {
     }
 
     fn atom(&mut self) -> Option<Expr> {
+        if self.depth >= MAX_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        let r = self.atom_inner();
+        self.depth -= 1;
+        r
+    }
+
+    fn atom_inner(&mut self) -> Option<Expr> {
         self.ws();
         match *self.s.get(self.i)? {
             b'(' => {
@@ -1065,13 +1107,18 @@ impl Gen {
     /// the list, `+ - * /`, `||`, `extract(<field> FROM x)` and the functions `md5`, `lower`,
     /// `upper`, `coalesce`, `nullif`, `abs` and `round`. `None` for anything else.
     pub fn parse(text: &str) -> Option<Gen> {
+        // The length is checked before the parse, so a long text costs nothing.
+        if text.len() > 400 {
+            return None;
+        }
         let mut p = Parser {
             s: text.as_bytes(),
             i: 0,
+            depth: 0,
         };
         let tree = p.concat()?;
         p.ws();
-        (p.i == p.s.len() && text.len() <= 400).then(|| Gen {
+        (p.i == p.s.len()).then(|| Gen {
             text: text.to_string(),
             tree,
         })
@@ -1272,10 +1319,17 @@ fn eval(e: &Expr, rec: &Fields, spec: &TypedSpec) -> std::result::Result<V, Stri
             match *name {
                 "lower" | "upper" => match &vals[0] {
                     V::Null => V::Null,
+                    // The case of a letter outside ASCII is the database's: its locale decides
+                    // (`ß`, a final sigma, a dotted capital I), and obop does not guess it.
+                    V::Text(s) if !s.is_ascii() => {
+                        return Err(format!(
+                            "{name} of text that is not ASCII is computed by PostgreSQL only"
+                        ));
+                    }
                     V::Text(s) => V::Text(if *name == "lower" {
-                        s.to_lowercase()
+                        s.to_ascii_lowercase()
                     } else {
-                        s.to_uppercase()
+                        s.to_ascii_uppercase()
                     }),
                     _ => return Err(unsupported()),
                 },
@@ -1427,6 +1481,92 @@ mod tests {
         let mut bad = old.clone();
         bad.insert("label".into(), json!("zz"));
         assert!(s.write("a", Some(&old), bad, Side::Obop).is_err());
+    }
+
+    #[test]
+    fn a_deep_expression_is_refused_and_never_overflows_the_stack() {
+        // About a thousand parentheses used to abort the process.
+        for n in [20, 47, 48, 49, 200, 1000, 100_000] {
+            let nested = format!("{}code{}", "(".repeat(n), ")".repeat(n));
+            let r = Gen::parse(&nested);
+            assert_eq!(r.is_some(), n <= 47, "{n} levels");
+            let minus = format!("{}1", "-".repeat(n));
+            assert_eq!(Gen::parse(&minus).is_some(), n <= 47, "{n} minus signs");
+            let funcs = format!("{}code{}", "lower(".repeat(n), ")".repeat(n));
+            assert_eq!(Gen::parse(&funcs).is_some(), n <= 47, "{n} calls");
+        }
+        // The length is tested before the text is read.
+        assert!(Gen::parse(&format!("code || '{}'", "x".repeat(400))).is_none());
+        assert!(Gen::parse(&format!("code || '{}'", "x".repeat(380))).is_some());
+    }
+
+    #[test]
+    fn the_case_of_text_outside_ascii_is_the_databases() {
+        let mut up = TypedField::new("up", PgType::Text);
+        up.generated = Some(Gen::parse("upper(code)").unwrap());
+        let mut low = TypedField::new("low", PgType::Text);
+        low.generated = Some(Gen::parse("lower(code)").unwrap());
+        let s = spec(vec![TypedField::new("code", PgType::Text), up, low]);
+        let r = s
+            .write("a", None, rec(json!({"code": "Ab1"})), Side::Obop)
+            .unwrap();
+        assert_eq!(
+            (r["up"].as_str(), r["low"].as_str()),
+            (Some("AB1"), Some("ab1"))
+        );
+        // `ß`, a final sigma and a dotted capital I have a case that the locale of the database
+        // decides: obop does not guess it, and the record is refused on a backend without one.
+        for text in ["ß", "ΑΣ", "İ", "é"] {
+            let e = s
+                .write("a", None, rec(json!({ "code": text })), Side::Obop)
+                .expect_err(text);
+            assert!(e.contains("PostgreSQL only"), "{e}");
+        }
+        assert!(
+            s.write("a", None, rec(json!({"code": "é"})), Side::Database)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_replace_leaves_a_computed_column_to_the_database() {
+        let mut label = TypedField::new("label", PgType::Text);
+        label.not_null = true;
+        label.generated = Some(Gen::parse("upper(code)").unwrap());
+        let s = spec(vec![TypedField::new("code", PgType::Text), label]);
+        let old = rec(json!({"code": "a", "label": "A"}));
+        // A full replace that does not carry the generated column: the database keeps it.
+        assert!(
+            s.write("1", Some(&old), rec(json!({"code": "b"})), Side::Database)
+                .is_ok()
+        );
+        // A create without it is the database's too; a create on obop's side computes it.
+        assert!(
+            s.write("1", None, rec(json!({"code": "b"})), Side::Database)
+                .is_ok()
+        );
+        let r = s
+            .write("1", Some(&old), rec(json!({"code": "b"})), Side::Obop)
+            .unwrap();
+        assert_eq!(r["label"], "B");
+    }
+
+    #[test]
+    fn a_registry_never_draws_an_id_twice() {
+        let reg = Registry::default();
+        let mut s = spec(vec![]);
+        s.id_type = IdType::BigInt;
+        s.id_default = IdDefault::Sequence;
+        reg.set(s);
+        let none = || std::iter::empty::<&str>();
+        // Nothing is stored between the draws, as in a unit that has not written yet.
+        let a = reg.draw("t_thing", none()).unwrap();
+        let b = reg.draw("t_thing", none()).unwrap();
+        assert_eq!((a.as_str(), b.as_str()), ("1", "2"));
+        // The largest stored id and the last drawn one both count.
+        assert_eq!(reg.draw("t_thing", ["10", "9"].into_iter()).unwrap(), "11");
+        assert_eq!(reg.draw("t_thing", ["10"].into_iter()).unwrap(), "12");
+        assert_eq!(reg.draw("t_other", none()), None);
     }
 
     #[test]

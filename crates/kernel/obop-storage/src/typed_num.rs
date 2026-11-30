@@ -169,12 +169,19 @@ impl Num {
                     _ => (false, e),
                 };
                 let d = digits_with_underscores(edigits, 10)?;
-                let v: i64 = d.parse().ok().filter(|v| *v <= 1_000_000)?;
+                // PostgreSQL reads an exponent up to 1073741823; one that moves a value past its
+                // digits is refused below, a zero is zero whatever the exponent.
+                let v: i64 = d.parse().ok().filter(|v| *v <= 1_073_741_823)?;
                 if eneg { -v } else { v }
             }
         };
         // Shift the point by the exponent.
         let all = format!("{int_digits}{frac_digits}");
+        if exp >= 0 && all.bytes().all(|b| b == b'0') {
+            // A zero keeps the scale its digits give less the exponent (`0.000e2` prints `0.0`).
+            let dscale = frac_digits.len().saturating_sub(exp as usize);
+            return Num::finite(neg, "0".to_string(), "0".repeat(dscale));
+        }
         let point = int_digits.len() as i64 + exp;
         let (int, frac) = if point <= 0 {
             let zeros = usize::try_from(-point).ok()?;
@@ -620,6 +627,27 @@ mod tests {
         assert_eq!(n("-1.5").mul(&n("0")).unwrap().print(), "0.0");
         assert_eq!(n("2.345").round(2).unwrap().print(), "2.35");
         assert_eq!(n("1250").round(-2).unwrap().print(), "1300");
+    }
+
+    #[test]
+    fn a_zero_is_zero_whatever_the_exponent() {
+        // Pinned against PostgreSQL 18 (`select '<text>'::numeric`).
+        for (i, o) in [
+            ("0e+9995000", Some("0")),
+            ("0000e+9992999", Some("0")),
+            ("0e+1073741823", Some("0")),
+            ("0e+1073741824", None),
+            ("0.000e2", Some("0.0")),
+            ("0.000e5", Some("0")),
+            ("00e1000000", Some("0")),
+            ("0.0000e-0", Some("0.0000")),
+            ("0e-9995000", None),
+            ("0.00e-9995000", None),
+            ("0.5e2000000", None),
+            ("-0e5", Some("0")),
+        ] {
+            assert_eq!(Num::parse(i).map(|n| n.print()).as_deref(), o, "{i}");
+        }
     }
 
     #[test]

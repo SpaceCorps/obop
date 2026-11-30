@@ -2689,8 +2689,14 @@ impl Manifest {
                     toml::Value::Boolean(b) => DefaultForm::Literal(serde_json::Value::Bool(*b)),
                     toml::Value::Array(a) => DefaultForm::Literal(serde_json::Value::Array(
                         a.iter()
-                            .filter_map(|e| e.as_str().map(|s| serde_json::Value::String(s.into())))
-                            .collect(),
+                            .map(|e| {
+                                e.as_str()
+                                    .map(|s| serde_json::Value::String(s.into()))
+                                    .ok_or_else(|| {
+                                        format!("{at}: pg_default is a list of texts, and one element is not text")
+                                    })
+                            })
+                            .collect::<Result<Vec<_>, String>>()?,
                     )),
                     _ => {
                         return Err(format!(

@@ -505,17 +505,27 @@ fn new_rig(
     seed: u64,
     sizes: (usize, usize, usize),
 ) -> Rig {
-    new_rig_with(store, db, seed, sizes, false)
+    new_rig_with(store, db, seed, sizes, None)
 }
 
-/// The module with every model in the typed layout of D104: a `uuid` key, the columns of the
-/// field kinds, a few of them of another exact type (`smallint`, `integer`) and every reference a
-/// `uuid` column.
-fn typed_module(p: &str) -> Module {
+/// Every model typed.
+fn all_typed(_: &str) -> bool {
+    true
+}
+
+/// The module with the models that `which` names (by their short names: `project`, `item`, `c0`
+/// to `c5`) in the typed layout of D104: a `uuid` key, the columns of the field kinds, a few of
+/// them of another exact type (`smallint`, `integer`) and every reference a `uuid` column. The
+/// others stay documents, with `uuid` text as their ids.
+fn typed_module(p: &str, which: &dyn Fn(&str) -> bool) -> Module {
     use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
     let mut m = module(p);
     for def in m.models.iter_mut() {
         let model = def.name;
+        let short = model.strip_prefix(&format!("{p}_")).unwrap_or(model);
+        if !which(short) {
+            continue;
+        }
         let fields: Vec<TypedField> = def
             .fields
             .iter()
@@ -565,11 +575,14 @@ fn new_rig_with(
     db: Option<obop_storage::testing::TestDb>,
     seed: u64,
     sizes: (usize, usize, usize),
-    typed: bool,
+    typed: Option<&dyn Fn(&str) -> bool>,
 ) -> Rig {
     let p = format!("pd{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
     let d = Arc::new(Dispatcher::new());
-    let m = if typed { typed_module(&p) } else { module(&p) };
+    let m = match typed {
+        Some(which) => typed_module(&p, which),
+        None => module(&p),
+    };
     let v = obop_registry::check_module(&m);
     assert!(v.is_empty(), "{v:?}");
     d.register_crud(&m, &store);
@@ -580,7 +593,7 @@ fn new_rig_with(
     d.query_pushdown().set_text_rules(TextRules::Obop);
     d.query_pushdown()
         .set_candidate_cap(pushdown::DEFAULT_CANDIDATE_CAP);
-    let ids = seed_data(&store, &p, seed, sizes, typed.then_some(&m));
+    let ids = seed_data(&store, &p, seed, sizes, typed.map(|_| &m));
     Rig {
         d,
         p,
@@ -1001,7 +1014,7 @@ fn typed_pushdown_differential() {
         return;
     };
     let store = Store::open(db.url()).unwrap();
-    let rig = new_rig_with(store, Some(db), seed, (60, 420, 50), true);
+    let rig = new_rig_with(store, Some(db), seed, (60, 420, 50), Some(&all_typed));
     // The records are in tables of their own, not in the document table.
     let mut c =
         postgres::Client::connect(rig._db.as_ref().unwrap().url(), postgres::NoTls).unwrap();
@@ -1042,7 +1055,7 @@ fn typed_fields_follow_their_declared_collation() {
         return;
     };
     let store = Store::open(db.url()).unwrap();
-    let rig = new_rig_with(store, Some(db), seed, (60, 420, 50), true);
+    let rig = new_rig_with(store, Some(db), seed, (60, 420, 50), Some(&all_typed));
     let colls = database_collations(&rig);
     for need in ["C", "und-x-icu", "default"] {
         assert!(
@@ -1320,7 +1333,7 @@ fn a_typed_model_on_memory_and_sqlite_holds_the_same_records() {
     let mut seen = Vec::new();
     for url in ["memory:".to_string(), sqlite.url()] {
         let store = Store::open(&url).unwrap();
-        let rig = new_rig_with(store, None, seed, (6, 20, 5), true);
+        let rig = new_rig_with(store, None, seed, (6, 20, 5), Some(&all_typed));
         let item = format!("{}_item", rig.p);
         let mut rows = rig.store.backend.list(&item).unwrap();
         assert_eq!(rows.len(), 20);
@@ -1384,10 +1397,41 @@ fn set_mistake(m: Option<Mistake>) {
 
 #[test]
 fn pushdown_mutants_are_caught() {
-    // Every deliberate mistake must be caught within 2,000 queries: by a difference from the
-    // oracle, or by the gate refusing a row (an error, since the tests are strict).
     let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0003);
     let Some(rig) = pg_rig(seed) else { return };
+    mutants_are_caught(&rig, seed);
+}
+
+/// D104 Decision 15: the same deliberate mistakes, with every model in the typed layout.
+#[test]
+fn pushdown_mutants_are_caught_typed() {
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0103);
+    let Some(rig) = typed_pg_rig(seed, &all_typed) else {
+        return;
+    };
+    mutants_are_caught(&rig, seed);
+}
+
+/// A rig on a scratch PostgreSQL database with the models `which` names in the typed layout, or
+/// `None` without `OBOP_TEST_POSTGRES_URL`.
+fn typed_pg_rig(seed: u64, which: &dyn Fn(&str) -> bool) -> Option<Rig> {
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the typed pushdown test is skipped");
+        return None;
+    };
+    let store = Store::open(db.url()).unwrap();
+    Some(new_rig_with(
+        store,
+        Some(db),
+        seed,
+        (60, 420, 50),
+        Some(which),
+    ))
+}
+
+fn mutants_are_caught(rig: &Rig, seed: u64) {
+    // Every deliberate mistake must be caught within 2,000 queries: by a difference from the
+    // oracle, or by the gate refusing a row (an error, since the tests are strict).
     let all: Vec<Mistake> = Mutant::ALL
         .iter()
         .map(|m| Mistake::Sql(*m))
@@ -1399,7 +1443,7 @@ fn pushdown_mutants_are_caught() {
     let mut report = Vec::new();
     // The mistakes of the database's text rules are looked for under those rules, in a
     // collation whose order is not byte order: the reference is then the same rules in memory.
-    let colls = database_collations(&rig);
+    let colls = database_collations(rig);
     let coll = colls
         .iter()
         .find(|c| c.as_str() == "und-x-icu")
@@ -1422,12 +1466,12 @@ fn pushdown_mutants_are_caught() {
             let q = gen_query(&mut r, &rig.ids);
             let p = &who[k % who.len()].1;
             let (want, _) = if database {
-                call_db(&rig, p, &q, true)
+                call_db(rig, p, &q, true)
             } else {
-                call(&rig, p, &q, Mode::Off)
+                call(rig, p, &q, Mode::Off)
             };
             set_mistake(Some(*m));
-            let (got, _) = call(&rig, p, &q, Mode::On);
+            let (got, _) = call(rig, p, &q, Mode::On);
             set_mistake(None);
             if want != got {
                 caught = Some(k);
@@ -1479,10 +1523,24 @@ fn total_of(a: &Answer) -> Option<i64> {
 
 #[test]
 fn pushdown_metamorphic() {
-    // With the switch on: pages concatenate to the unpaged answer, the total does not depend on
-    // the page, and an added condition never adds a row.
     let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0004);
     let Some(rig) = pg_rig(seed) else { return };
+    metamorphic(&rig, seed);
+}
+
+/// D104 Decision 15: the same relations, with every model in the typed layout.
+#[test]
+fn pushdown_metamorphic_typed() {
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0107);
+    let Some(rig) = typed_pg_rig(seed, &all_typed) else {
+        return;
+    };
+    metamorphic(&rig, seed);
+}
+
+fn metamorphic(rig: &Rig, seed: u64) {
+    // With the switch on: pages concatenate to the unpaged answer, the total does not depend on
+    // the page, and an added condition never adds a row.
     let who = principals();
     let mut r = Rng(seed);
     let mut checked = 0;
@@ -1495,7 +1553,7 @@ fn pushdown_metamorphic() {
         q.input.remove("limit");
         q.input.remove("offset");
         let p = &who[k % who.len()].1;
-        let (full, _) = call(&rig, p, &q, Mode::On);
+        let (full, _) = call(rig, p, &q, Mode::On);
         if full.is_err() {
             continue;
         }
@@ -1510,7 +1568,7 @@ fn pushdown_metamorphic() {
             page.input.insert("limit".into(), Value::Int(size as i64));
             page.input
                 .insert("offset".into(), Value::Int(offset as i64));
-            let (a, _) = call(&rig, p, &page, Mode::On);
+            let (a, _) = call(rig, p, &page, Mode::On);
             assert_eq!(total_of(&a), Some(total), "the total of a page: {page:?}");
             let ids = ids_of(&a);
             if ids.is_empty() {
@@ -1532,7 +1590,7 @@ fn pushdown_metamorphic() {
                 narrower.input.insert("filter".into(), Value::List(vec![c]));
             }
         }
-        let (n, _) = call(&rig, p, &narrower, Mode::On);
+        let (n, _) = call(rig, p, &narrower, Mode::On);
         if n.is_ok() {
             let fewer = ids_of(&n);
             assert!(
@@ -1547,11 +1605,85 @@ fn pushdown_metamorphic() {
 
 #[test]
 fn rule_compile_matches_gate() {
-    // Every principal, every model, no condition: the compiled rule lets through exactly what the
-    // gate does, in the database's order.
     let Some(rig) = pg_rig(0x0D76_0005) else {
         return;
     };
+    rule_compile(&rig);
+}
+
+/// D104 Decision 15: the compiled row rules of typed models, every model typed.
+#[test]
+fn rule_compile_matches_gate_typed() {
+    let Some(rig) = typed_pg_rig(0x0D76_0108, &all_typed) else {
+        return;
+    };
+    rule_compile(&rig);
+}
+
+/// A typed model may follow a document parent and a document model a typed one: the row rule
+/// joins each parent in its own table. Three splits of the same models: the root typed and its
+/// parents documents, the root a document and its parents typed, and a chain whose levels
+/// alternate. The compiled rules are pushed and give the gate's answer; the proof of the queries
+/// is `pushdown_differential_mixed_layouts`.
+#[test]
+fn a_parent_in_the_other_layout_joins_its_own_table() {
+    for (name, which) in mixed_splits() {
+        let Some(rig) = typed_pg_rig(0x0D76_0109, which) else {
+            return;
+        };
+        eprintln!("a_parent_in_the_other_layout_joins_its_own_table: {name}");
+        rule_compile(&rig);
+    }
+}
+
+type Split = (&'static str, &'static dyn Fn(&str) -> bool);
+
+fn mixed_splits() -> [Split; 3] {
+    [
+        ("root typed, parents documents", &|m: &str| m == "item"),
+        ("root document, parents typed", &|m: &str| m != "item"),
+        ("alternating chain", &|m: &str| {
+            matches!(m, "project" | "c0" | "c2" | "c4")
+        }),
+    ]
+}
+
+/// D104 Decision 15: the differential against the oracle with the layouts mixed.
+#[test]
+fn pushdown_differential_mixed_layouts() {
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_010A);
+    let per = env_num("OBOP_PUSHDOWN_PER_PRINCIPAL", 300) as usize;
+    for (name, which) in mixed_splits() {
+        let Some(rig) = typed_pg_rig(seed, which) else {
+            return;
+        };
+        let t = differential(&rig, seed, per, 5);
+        eprintln!(
+            "pushdown_differential_mixed_layouts ({name}): {} queries: push {}, finish {}, oracle {}; {} errors, {} rows compared; {} differences",
+            t.queries,
+            t.push,
+            t.finish,
+            t.oracle,
+            t.errors,
+            t.rows,
+            t.failures.len()
+        );
+        assert!(
+            t.failures.is_empty(),
+            "{name}: {}",
+            t.failures.join(
+                "
+
+"
+            )
+        );
+        assert!(t.rows > 0 && t.push > t.queries / 2, "{name}: {t:?}");
+    }
+}
+
+fn rule_compile(rig: &Rig) {
+    // Every principal, every model, no condition: the compiled rule lets through exactly what the
+    // gate does, in the database's order.
     for (kind, who) in principals() {
         for model in ["project", "item", "c0", "c1", "c4", "c5"] {
             let q = Q {
@@ -1560,8 +1692,8 @@ fn rule_compile_matches_gate() {
                 input: BTreeMap::new(),
                 supported: true,
             };
-            let (want, _) = call(&rig, &who, &q, Mode::Off);
-            let (got, s) = call(&rig, &who, &q, Mode::On);
+            let (want, _) = call(rig, &who, &q, Mode::Off);
+            let (got, s) = call(rig, &who, &q, Mode::On);
             assert_eq!(want, got, "{kind} {model}");
             if want.is_ok() {
                 assert_eq!(s, Some(Strategy::Push), "{kind} {model}");
@@ -1965,4 +2097,537 @@ fn the_database_rules_are_not_obop_rules() {
         "{strict:?}"
     );
     rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+}
+
+// ---- D104 Q6a: the typed layout through the commands ----------------------------------------
+
+use obop_storage::typed::{EnumDef, IdDefault, IdType, PgType, TypedField, TypedSpec};
+
+/// A typed model of the columns given, readable by every principal that holds `U` and `MGR`.
+fn typed_def(
+    p: &str,
+    name: &str,
+    id_type: IdType,
+    id_default: IdDefault,
+    cols: Vec<(F, PgType)>,
+    enums: Vec<EnumDef>,
+    access: Access,
+) -> ModelDef {
+    let fields: Vec<F> = cols.iter().map(|(f, _)| f.clone()).collect();
+    let typed: Vec<TypedField> = cols
+        .iter()
+        .map(|(f, ty)| TypedField::new(f.name, ty.clone()))
+        .collect();
+    let mut def = model(p, name, U, fields, access);
+    let spec = TypedSpec::new(def.name, id_type, id_default, typed, enums).expect("a typed spec");
+    def.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+    def
+}
+
+fn see_all_access() -> Access {
+    Access {
+        see_all: vec![MGR],
+        ..Access::default()
+    }
+}
+
+fn fresh_prefix() -> String {
+    format!("pd{}", &uuid::Uuid::now_v7().simple().to_string()[24..])
+}
+
+/// A rig over the models given; the records are made by the test.
+fn small_rig(
+    store: Store,
+    db: Option<obop_storage::testing::TestDb>,
+    p: String,
+    models: Vec<ModelDef>,
+) -> Rig {
+    let m = Module {
+        id: p.clone(),
+        name: "Typed".into(),
+        models,
+        ..Module::default()
+    };
+    let v = obop_registry::check_module(&m);
+    assert!(v.is_empty(), "{v:?}");
+    let d = Arc::new(Dispatcher::new());
+    d.register_crud(&m, &store);
+    d.query_pushdown().set_strict(true);
+    d.query_pushdown().set_text_rules(TextRules::Obop);
+    Rig {
+        d,
+        p,
+        ids: Ids {
+            project: vec![],
+            item: vec![],
+            chain: vec![],
+        },
+        store,
+        _db: db,
+    }
+}
+
+fn run(rig: &Rig, who: &Principal, cmd: &str, input: Value) -> Result<Value, String> {
+    rig.d
+        .call(
+            Surface::Rest,
+            who,
+            &mut Vault::new(),
+            &format!("{}_{cmd}", rig.p),
+            &input,
+        )
+        .map(|r| r.value)
+        .map_err(|e| format!("{e:?}"))
+}
+
+fn admin_who() -> Principal {
+    Principal::user("root", &[U, MGR, PROJ, ADMIN_GROUP])
+}
+
+fn id_text(v: &Value) -> String {
+    match v {
+        Value::Map(m) => match m.get("id") {
+            Some(Value::Text(t)) => t.clone(),
+            other => panic!("no id in {other:?}"),
+        },
+        other => panic!("not a record: {other:?}"),
+    }
+}
+
+/// The stores a test of the commands runs on: memory, SQLite and, when it is set, PostgreSQL.
+fn each_store() -> Vec<(
+    String,
+    Store,
+    Option<obop_storage::testing::TestDb>,
+    Option<obop_storage::testing::TempPath>,
+)> {
+    let mut out = vec![(
+        "memory".to_string(),
+        Store::open("memory:").unwrap(),
+        None,
+        None,
+    )];
+    let path = obop_storage::testing::TempPath::new("typed-cmd");
+    out.push((
+        "sqlite".to_string(),
+        Store::open(&path.url()).unwrap(),
+        None,
+        Some(path),
+    ));
+    if let Some(db) = obop_storage::testing::TestDb::new() {
+        out.push((
+            "postgres".to_string(),
+            Store::open(db.url()).unwrap(),
+            Some(db),
+            None,
+        ));
+    }
+    out
+}
+
+/// A key that draws from a sequence gives every create its own value on every backend: two
+/// creates, a bulk create of several rows, and creates at the same moment.
+#[test]
+fn a_drawn_integer_key_never_repeats() {
+    for (name, store, db, _keep) in each_store() {
+        let p = fresh_prefix();
+        let def = typed_def(
+            &p,
+            "seq",
+            IdType::BigInt,
+            IdDefault::Sequence,
+            vec![(f("name"), PgType::Text)],
+            vec![],
+            see_all_access(),
+        );
+        let rig = small_rig(store, db, p, vec![def]);
+        let who = admin_who();
+        let row = |n: &str| obj(vec![("name", t(n))]);
+        let a = id_text(&run(&rig, &who, "seq.create", row("a")).unwrap());
+        let b = id_text(&run(&rig, &who, "seq.create", row("b")).unwrap());
+        assert_ne!(a, b, "{name}");
+        let rows = Value::List(vec![row("c"), row("d"), row("e")]);
+        run(&rig, &who, "seq.bulk_create", obj(vec![("rows", rows)]))
+            .unwrap_or_else(|e| panic!("{name}: a bulk create of three rows: {e}"));
+        std::thread::scope(|s| {
+            for k in 0..4 {
+                let (rig, who, name) = (&rig, &who, &name);
+                s.spawn(move || {
+                    for i in 0..10 {
+                        run(rig, who, "seq.create", row(&format!("t{k}-{i}")))
+                            .unwrap_or_else(|e| panic!("{name}: a create at the same moment: {e}"));
+                    }
+                });
+            }
+        });
+        let all = rig.store.backend.list(&format!("{}_seq", rig.p)).unwrap();
+        assert_eq!(all.len(), 2 + 3 + 40, "{name}");
+        let mut ids: Vec<i64> = all.iter().map(|(i, _)| i.parse().unwrap()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 45, "{name}: every id is its own");
+    }
+}
+
+/// A uniqueness rule holds on the value the column holds: four spellings of one uuid are one
+/// value, on every backend.
+#[test]
+fn a_unique_field_holds_one_spelling_of_a_value() {
+    for (name, store, db, _keep) in each_store() {
+        let p = fresh_prefix();
+        let def = typed_def(
+            &p,
+            "thing",
+            IdType::Text,
+            IdDefault::None,
+            vec![(f("code").unique(), PgType::Uuid)],
+            vec![],
+            see_all_access(),
+        );
+        let rig = small_rig(store, db, p, vec![def]);
+        let who = admin_who();
+        let make = |code: &str| run(&rig, &who, "thing.create", obj(vec![("code", t(code))]));
+        make("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11").unwrap();
+        for other in [
+            "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11",
+            "{a0eebc99-9c0b4ef8-bb6d6bb9-bd380a11}",
+            "a0eebc999c0b4ef8bb6d6bb9bd380a11",
+        ] {
+            let e = make(other).expect_err(&format!("{name}: {other} is the same uuid"));
+            assert!(e.contains("must be unique"), "{name}: {e}");
+        }
+        make("b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11").unwrap();
+        let n = rig.store.backend.list(&format!("{}_thing", rig.p)).unwrap();
+        assert_eq!(n.len(), 2, "{name}");
+        for (_, r) in &n {
+            let code = r["code"].as_str().unwrap();
+            assert_eq!(code, code.to_lowercase(), "{name}: held in lower case");
+        }
+    }
+}
+
+/// A reference to a typed key is stored as the key is, so a pushed row rule that follows it
+/// sees what the gate sees: another spelling of the id is refused, not stored.
+#[test]
+fn a_reference_to_a_typed_key_is_stored_as_the_key_is() {
+    for (name, store, db, _keep) in each_store() {
+        let p = fresh_prefix();
+        let parent = typed_def(
+            &p,
+            "par",
+            IdType::Uuid,
+            IdDefault::None,
+            vec![(f("owner"), PgType::Text)],
+            vec![],
+            Access {
+                own: Some("owner"),
+                see_all: vec![MGR],
+                ..Access::default()
+            },
+        );
+        // A text column holds the reference: the default of a ref field.
+        let kid = typed_def(
+            &p,
+            "kid",
+            IdType::Uuid,
+            IdDefault::None,
+            vec![
+                (f("label"), PgType::Text),
+                (f("up").reference(&format!("{p}_par")), PgType::Text),
+            ],
+            vec![],
+            Access {
+                via: Some("up"),
+                see_all: vec![MGR],
+                ..Access::default()
+            },
+        );
+        let rig = small_rig(store, db, p.clone(), vec![parent, kid]);
+        let parent_id = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11".to_string();
+        rig.store
+            .backend
+            .apply(&[Op::Insert {
+                model: format!("{p}_par"),
+                id: parent_id.clone(),
+                fields: [("owner".to_string(), J::String("ann".into()))]
+                    .into_iter()
+                    .collect(),
+            }])
+            .unwrap();
+        let who = admin_who();
+        let make = |label: &str, up: &str| {
+            run(
+                &rig,
+                &who,
+                "kid.create",
+                obj(vec![("label", t(label)), ("up", t(up))]),
+            )
+        };
+        make("lower", &parent_id).unwrap();
+        let e = make("upper", &parent_id.to_uppercase())
+            .expect_err(&format!("{name}: another spelling of the id"));
+        assert!(e.contains("canonical form"), "{name}: {e}");
+        // The principal that owns the parent sees the child on both paths.
+        let ann = &principals()[2].1;
+        let q = Q {
+            model: "kid",
+            cmd: "list",
+            input: BTreeMap::new(),
+            supported: true,
+        };
+        let (want, _) = call(&rig, ann, &q, Mode::Off);
+        let (got, _) = call(&rig, ann, &q, Mode::On);
+        assert_eq!(want, got, "{name}");
+        assert_eq!(ids_of(&want).len(), 1, "{name}: {want:?}");
+    }
+}
+
+/// A text field that holds an unconstrained numeric, a ref held as a numeric, a uuid and an enum
+/// can be filtered and ordered by a pushed query, and the answer is the oracle's: every
+/// (kind, column) pair the install gate accepts has a column expression for the slot of its kind.
+#[test]
+fn every_accepted_column_type_can_be_filtered_and_ordered() {
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the column type test is skipped");
+        return;
+    };
+    let store = Store::open(db.url()).unwrap();
+    let p = fresh_prefix();
+    let n = |d: &str| format!("{p}_{d}");
+    let enums = vec![EnumDef {
+        name: "level".into(),
+        labels: vec!["low".into(), "mid".into(), "high".into()],
+    }];
+    let uuids = [
+        json("\"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\""),
+        json("\"00000000-0000-4000-8000-000000000001\""),
+        json("\"ffffffff-ffff-4fff-8fff-ffffffffffff\""),
+    ];
+    let levels = [json("\"mid\""), json("\"low\""), json("\"high\"")];
+    let cols: Vec<(F, PgType, [J; 3])> = vec![
+        (
+            f("c_text"),
+            PgType::Text,
+            [json("\"b\""), json("\"a\""), json("\"B\"")],
+        ),
+        (f("c_uuid"), PgType::Uuid, uuids.clone()),
+        (
+            f("c_num"),
+            PgType::Numeric,
+            [json("\"1.50\""), json("\"2\""), json("\"10\"")],
+        ),
+        (
+            f("c_ref_num").reference(&n("combo")),
+            PgType::Numeric,
+            [json("\"1.50\""), json("\"-3.0\""), json("\"10\"")],
+        ),
+        (
+            f("c_ref_uuid").reference(&n("combo")),
+            PgType::Uuid,
+            uuids.clone(),
+        ),
+        (
+            f("c_small").kind(FieldKind::Number),
+            PgType::SmallInt,
+            [json("5"), json("-3"), json("100")],
+        ),
+        (
+            f("c_int").kind(FieldKind::Money),
+            PgType::Integer,
+            [json("5"), json("-3"), json("100")],
+        ),
+        (
+            f("c_big").kind(FieldKind::Number),
+            PgType::BigInt,
+            [json("5"), json("-3"), json("100")],
+        ),
+        (
+            f("c_date").kind(FieldKind::Date),
+            PgType::Date,
+            [
+                json("\"2024-02-29\""),
+                json("\"1999-12-31\""),
+                json("\"2026-04-01\""),
+            ],
+        ),
+        (
+            f("c_at").kind(FieldKind::Datetime),
+            PgType::Timestamptz,
+            [
+                json("\"2026-04-01T08:00:00.000000Z\""),
+                json("\"1970-01-01T00:00:00.000000Z\""),
+                json("\"2026-04-01T08:00:00.000001Z\""),
+            ],
+        ),
+        (
+            f("c_bool").kind(FieldKind::Bool),
+            PgType::Boolean,
+            [json("true"), json("false"), json("true")],
+        ),
+        (
+            f("c_dec").kind(FieldKind::Decimal {
+                precision: 10,
+                scale: 2,
+                round: None,
+            }),
+            PgType::NumericPs {
+                precision: 10,
+                scale: 2,
+            },
+            [json("\"1.50\""), json("\"-3.25\""), json("\"100.00\"")],
+        ),
+        (
+            f("c_sel_text").select(&["low", "mid", "high"]),
+            PgType::Text,
+            levels.clone(),
+        ),
+        (
+            f("c_sel_enum").select(&["low", "mid", "high"]),
+            PgType::Enum("level".into()),
+            levels.clone(),
+        ),
+    ];
+    let def = typed_def(
+        &p,
+        "combo",
+        IdType::BigInt,
+        IdDefault::Sequence,
+        cols.iter()
+            .map(|(f, ty, _)| (f.clone(), ty.clone()))
+            .collect(),
+        enums,
+        see_all_access(),
+    );
+    let rig = small_rig(store, Some(db), p.clone(), vec![def]);
+    let ops: Vec<Op> = (0..3)
+        .map(|i| Op::Insert {
+            model: n("combo"),
+            id: (i + 1).to_string(),
+            fields: cols
+                .iter()
+                .map(|(f, _, v)| (f.name.to_string(), v[i].clone()))
+                .collect(),
+        })
+        .collect();
+    rig.store.backend.apply(&ops).unwrap();
+    let who = principals()[1].1.clone();
+    let mut pushed = 0;
+    for (field, ty, vals) in &cols {
+        let name = field.name;
+        let v0 = Value::from_json(&vals[0]);
+        let v1 = Value::from_json(&vals[1]);
+        let one = |key: &str, v: Value| {
+            let mut m = BTreeMap::new();
+            m.insert(key.to_string(), v);
+            m
+        };
+        let filter = |op: &str, v: Value| {
+            one(
+                "filter",
+                Value::List(vec![obj(vec![
+                    ("field", t(name)),
+                    ("op", t(op)),
+                    ("value", v),
+                ])]),
+            )
+        };
+        let mut cases = vec![
+            filter("eq", v0.clone()),
+            filter("ne", v0.clone()),
+            filter("in", Value::List(vec![v0.clone(), v1.clone()])),
+            filter("is_null", Value::Bool(true)),
+        ];
+        if !matches!(field.kind, FieldKind::Bool | FieldKind::Ref(_)) {
+            cases.push(filter("gte", v1.clone()));
+            cases.push(filter("lt", v0.clone()));
+        }
+        if matches!(field.kind, FieldKind::Text | FieldKind::LongText) {
+            cases.push(filter("contains", t("1")));
+            cases.push(filter("contains", t("A")));
+        }
+        for dir in ["asc", "desc"] {
+            cases.push(one(
+                "order",
+                Value::List(vec![obj(vec![("field", t(name)), ("dir", t(dir))])]),
+            ));
+        }
+        for input in cases {
+            let q = Q {
+                model: "combo",
+                cmd: "search",
+                input,
+                supported: true,
+            };
+            let (want, _) = call(&rig, &who, &q, Mode::Off);
+            let (got, strategy) = call(&rig, &who, &q, Mode::On);
+            assert_eq!(want, got, "{name} ({}): {:?}", ty.sql(), q.input);
+            if want.is_ok() {
+                assert_eq!(
+                    strategy,
+                    Some(Strategy::Push),
+                    "{name} ({}): {:?}",
+                    ty.sql(),
+                    q.input
+                );
+                pushed += 1;
+            }
+        }
+    }
+    assert!(pushed > 60, "{pushed}");
+}
+
+/// A typed table that cannot be had is an error that refuses the install or the update before
+/// anything is registered: the table of a changed declaration (`layout_drift`) is the case a
+/// package update brings.
+#[test]
+fn a_typed_table_that_cannot_be_had_is_an_error_not_a_panic() {
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the layout error test is skipped");
+        return;
+    };
+    let store = Store::open(db.url()).unwrap();
+    let p = fresh_prefix();
+    let one = |extra: bool| {
+        let mut cols = vec![(f("name"), PgType::Text)];
+        if extra {
+            cols.push((f("more"), PgType::Text));
+        }
+        let def = typed_def(
+            &p,
+            "thing",
+            IdType::Uuid,
+            IdDefault::None,
+            cols,
+            vec![],
+            see_all_access(),
+        );
+        Module {
+            id: p.clone(),
+            name: "Typed".into(),
+            models: vec![def],
+            ..Module::default()
+        }
+    };
+    let d = Dispatcher::new();
+    d.prepare_layouts(&one(false), &store).expect("the first");
+    d.register_crud(&one(false), &store);
+    // The same model with one more column: the table of the first declaration is there.
+    let d2 = Dispatcher::new();
+    let e = d2
+        .prepare_layouts(&one(true), &store)
+        .expect_err("a changed declaration");
+    assert!(
+        e.contains("layout_drift") && e.contains("is not served"),
+        "{e}"
+    );
+    // Nothing of it is registered.
+    let r = d2.call(
+        Surface::Rest,
+        &admin_who(),
+        &mut Vault::new(),
+        &format!("{p}_thing.create"),
+        &obj(vec![("name", t("x"))]),
+    );
+    assert!(r.is_err(), "the changed model is not registered");
+    drop(db);
 }

@@ -1307,4 +1307,112 @@ mod tests {
         assert!(rows_sql(&s).contains("(r.id COLLATE \"C\") DESC"));
         set(None);
     }
+
+    // ---- the typed layout (D104 Decision 15) ----------------------------------------------
+
+    /// `t_thing` typed (text columns, a bigint, an enum-free state as text) and `t_parent` a
+    /// document: a typed child that follows a document parent.
+    fn typed_layouts() -> crate::pg_typed::PgLayouts {
+        use crate::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+        let fields = vec![
+            TypedField::new("name", PgType::Text),
+            TypedField::new("n", PgType::BigInt),
+            TypedField::new("title", PgType::Text),
+            TypedField::new("members", PgType::Text),
+            TypedField::new("parent_id", PgType::Text),
+            TypedField::new("owner", PgType::Text),
+            TypedField::new("state", PgType::Text),
+        ];
+        let spec = TypedSpec::new("t_thing", IdType::Uuid, IdDefault::None, fields, vec![])
+            .expect("a typed spec");
+        crate::pg_typed::PgLayouts::new(vec![std::sync::Arc::new(spec)])
+    }
+
+    #[test]
+    fn typed_emit_golden_each_comparison() {
+        let layouts = typed_layouts();
+        let sql = |p: Pred| emit(&spec(p), &layouts).unwrap().rows.sql;
+        let cmp = |col: Col, op, val| Pred::Cmp { col, op, val };
+        let eq = sql(cmp(
+            field(Slot::Str, "name"),
+            CmpOp::Eq,
+            Val::Text("x".into()),
+        ));
+        assert!(
+            eq.contains(
+                "FROM \"t_thing\" r WHERE TRUE AND ((r.\"name\" COLLATE \"C\") = $1::text)"
+            ),
+            "{eq}"
+        );
+        let int = sql(cmp(field(Slot::Int, "n"), CmpOp::Lt, Val::Int(5)));
+        assert!(int.contains("((r.\"n\"::bigint) < $1::int8)"), "{int}");
+        // The key is a uuid: it compares as its text in byte order, whatever the operand.
+        let key = sql(cmp(Col::Id, CmpOp::Gt, Val::Text("x".into())));
+        assert!(
+            key.contains("(((r.\"id\"::text) COLLATE \"C\") > $1::text)"),
+            "{key}"
+        );
+        // The order of the table is the insertion counter, not a document's `seq`.
+        let all = sql(Pred::True);
+        assert!(all.contains("ORDER BY r.\"obop_seq\""), "{all}");
+        assert!(!all.contains("obop_record"), "{all}");
+    }
+
+    #[test]
+    fn a_parent_in_the_other_layout_joins_its_own_table_in_sql() {
+        let layouts = typed_layouts();
+        let s = spec(Pred::Parent {
+            via: id("parent_id"),
+            model: id("t_parent"),
+            pred: Box::new(Pred::Cmp {
+                col: field(Slot::Str, "owner"),
+                op: CmpOp::Eq,
+                val: Val::Text("x".into()),
+            }),
+        });
+        let text = emit(&s, &layouts).unwrap().rows.sql;
+        // The child is a typed table, the parent a document: the join reads `obop_record` for the
+        // parent only.
+        assert!(text.contains("FROM \"t_thing\" r"), "{text}");
+        assert!(text.contains("obop_record"), "{text}");
+        assert!(text.contains("model = 't_parent'"), "{text}");
+    }
+
+    #[test]
+    fn typed_sql_text_is_value_independent() {
+        let layouts = typed_layouts();
+        let mut r = Rng(104);
+        let reference = emit(&every_shape("x", 1, vec!["a".into()]), &layouts).unwrap();
+        for i in 0..200 {
+            let t = if i % 50 == 0 {
+                "'".repeat(1 << 20)
+            } else {
+                r.text(40)
+            };
+            let n = r.next() as i64;
+            let list: Vec<String> = (0..(r.next() % 1001)).map(|_| r.text(12)).collect();
+            let e = emit(&every_shape(&t, n | 1, list), &layouts).unwrap();
+            assert_eq!(e.rows.sql, reference.rows.sql, "operand set {i}");
+            assert_eq!(
+                e.count.as_ref().unwrap().sql,
+                reference.count.as_ref().unwrap().sql
+            );
+        }
+    }
+
+    #[test]
+    fn typed_no_operand_bytes_in_sql() {
+        let layouts = typed_layouts();
+        let mut r = Rng(10_404);
+        for _ in 0..200 {
+            let marker = format!("zq{}qz", r.next());
+            let t = format!("{marker}{}", r.text(20));
+            let list = vec![format!("{marker}l"), t.clone()];
+            let e = emit(&every_shape(&t, 3, list), &layouts).unwrap();
+            for sql in [&e.rows.sql, &e.count.as_ref().unwrap().sql] {
+                assert!(!sql.contains(&marker), "{sql}");
+                assert!(!sql.contains(' '));
+            }
+        }
+    }
 }
