@@ -349,8 +349,8 @@ async fn pins_the_anonymous_openapi_document_as_an_instance_with_no_brand_sends_
 // description of `security_event.kind` lists the five `plan_*` kinds.
 #[rustfmt::skip]
 const OPENAPI_ANONYMOUS_PINS: &[(&str, &str)] = &[
-    ("dev/openapi", "fbb98141e88fd6092eda9293ba57145e8ffd9bf8c9f3767ea7a6a91af70e37fc"),
-    ("auth/openapi", "9e06cc4541c985c2fd3ecc9e51e13038ee839b9990fa4e05a7213e2db410c873"),
+    ("dev/openapi", "ae57110294866382f1fec409cdd94825c6ebe67169306fbc147de3ea18c77974"),
+    ("auth/openapi", "0bef639208387c732e9f5c7408e4d311fe12479c84dcb19bbef5d37405c1d55b"),
 ];
 
 /// With a brand row in the store the anonymous document is the one an instance with no row sends,
