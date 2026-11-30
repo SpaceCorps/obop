@@ -21,6 +21,8 @@
 //! The tests run when `OBOP_TEST_POSTGRES_URL` is set; the kill switch is also checked on the
 //! memory backend.
 
+mod aggregate;
+
 use crate::keyexpr_parity::{
     Rng, gen_date, gen_decimal, gen_instant, gen_members, gen_number, gen_other,
 };

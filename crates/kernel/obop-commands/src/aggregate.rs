@@ -23,6 +23,17 @@
 //! values, rounded once to the measure's `scale` (default: the field's) with its `round`
 //! (`half_even` by default, or `half_up` or `down`); only decimal fields have an `avg`.
 //!
+//! `count` takes an optional `field` (both rules): `{"op": "count", "field": "f"}` counts the
+//! records whose `f` is not empty and appears as `count:f`. `quarter` is a bucket (`YYYY-Qn`).
+//!
+//! Under the database's text rules (D76 Decision 5, D105) the same input has PostgreSQL's
+//! answers: see the module `pg` (the evaluator's PostgreSQL mode) and `pgsql` (the same
+//! aggregate as one `GROUP BY` statement). `sum` of nothing is `null`, never overflows and is a
+//! JSON number with all its digits for whole numbers; `avg` also takes number and money fields
+//! and is PostgreSQL's quotient; `min` and `max` also take dates, instants, text and selects; a
+//! decimal key groups equal values and is written at the largest scale of its group. Under
+//! obop's own rules those measures are refused with the error they always had.
+//!
 //! A datetime is grouped by the wall clock of a `zone` (an IANA name; the platform zone when the
 //! entry names none), with weeks starting on Monday.
 //!
@@ -37,14 +48,17 @@
 //! most [`MAX_GROUPS`] groups: more is an error that asks for a narrower filter or a coarser
 //! grouping, never a silent truncation. The filter is evaluated in the same pass.
 
+mod pg;
+mod pgsql;
+
 use crate::Value;
 use crate::collate::{DbRules, DbText, TextOrder};
 use crate::query::{Key, Query, stored_instant};
 use obop_registry::{FieldKind, ModelDef};
-use obop_storage::TextAsk;
 use obop_storage::{Backend, Fields};
 use obop_values::datetime::{bucket_label, parse_date};
 use obop_values::{Bucket, Decimal, Round, Zone, Zones};
+use pg::pg_value;
 use serde_json::Value as J;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -66,6 +80,8 @@ struct GroupBy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Agg {
     Count,
+    /// `count` of a field: the records whose value is not empty (D105; both rules).
+    CountOf,
     Sum,
     Min,
     Max,
@@ -76,13 +92,23 @@ enum Agg {
 struct Measure {
     f: Agg,
     field: String,
-    /// `sum:amount`, `min:amount`, `max:amount`, `avg:amount`, or `count`.
+    /// `sum:amount`, `min:amount`, `max:amount`, `avg:amount`, `count:amount`, or `count`.
     name: String,
+    /// The kind of the measured field; none for the plain `count`.
+    kind: Option<FieldKind>,
     /// The scale of a decimal field; none for whole numbers.
     dec_scale: Option<u8>,
-    /// Scale and rounding of an `avg`.
+    /// Scale and rounding of an `avg` under obop's rules: the scale defaults to the field's, the
+    /// rounding to `half_even`.
     out_scale: u8,
     round: Round,
+    /// The `scale` and `round` the call gave. Under the database's rules (D105) an `avg` without
+    /// a scale is PostgreSQL's own quotient, and the rounding defaults to `half_up`.
+    scale_given: Option<u8>,
+    round_given: Option<Round>,
+    /// Set when this measure exists only under the database's rules: the error obop's own rules
+    /// (the default) answer with, which is the one the measure always had.
+    legacy_error: Option<String>,
 }
 
 type Visit<'a> = dyn FnMut(&str, &Fields) -> obop_storage::Result<bool> + 'a;
@@ -262,52 +288,94 @@ impl Aggregate {
                     if f != Agg::Avg && (given("scale").is_some() || given("round").is_some()) {
                         return Err(format!("{op} takes no scale or round; only avg does"));
                     }
-                    if f == Agg::Count {
-                        if o.get("field").is_some_and(|f| *f != Value::Null) {
-                            return Err("count takes no field".into());
-                        }
+                    let field_given = o.get("field").filter(|v| **v != Value::Null);
+                    if f == Agg::Count && field_given.is_none() {
                         measures.push(Measure {
                             f,
                             field: String::new(),
                             name: "count".into(),
+                            kind: None,
                             dec_scale: None,
                             out_scale: 0,
                             round: Round::HalfEven,
+                            scale_given: None,
+                            round_given: None,
+                            legacy_error: None,
                         });
                         continue;
                     }
-                    let Some(Value::Text(name)) = o.get("field") else {
+                    let Some(Value::Text(name)) = field_given else {
                         return Err(format!("{op} needs a field"));
                     };
+                    let f = if f == Agg::Count { Agg::CountOf } else { f };
                     let kind = field(name)?;
                     let decimal = kind.decimal_shape();
-                    let allowed = match f {
-                        Agg::Avg => decimal.is_some(),
-                        _ => {
-                            matches!(kind, FieldKind::Number | FieldKind::Money)
-                                || decimal.is_some()
-                        }
+                    let numeric =
+                        matches!(kind, FieldKind::Number | FieldKind::Money) || decimal.is_some();
+                    // What each measure may be applied to (D105 Decision 2): `count` of a field
+                    // on anything with a value; `sum` on numbers; `avg` on numbers, which obop's
+                    // own rules never allowed on whole numbers; `min` and `max` also on dates,
+                    // instants, text and selects, which they never allowed either.
+                    let (allowed, legacy_error) = match f {
+                        Agg::CountOf => (
+                            !matches!(kind, FieldKind::Image(_) | FieldKind::File(_)),
+                            None,
+                        ),
+                        Agg::Sum => (numeric, None),
+                        Agg::Avg => (
+                            numeric,
+                            (decimal.is_none()).then(|| {
+                                format!(
+                                    "avg on {}.{name}: only decimal fields have an average (an average of whole numbers needs a scale; use a decimal field)",
+                                    def.name
+                                )
+                            }),
+                        ),
+                        _ => (
+                            numeric
+                                || matches!(
+                                    kind,
+                                    FieldKind::Date
+                                        | FieldKind::Datetime
+                                        | FieldKind::Text
+                                        | FieldKind::LongText
+                                        | FieldKind::Select(_)
+                                ),
+                            (!numeric).then(|| {
+                                format!(
+                                    "{op} on {}.{name}: only number, money and decimal fields can be summed, minimised or maximised",
+                                    def.name
+                                )
+                            }),
+                        ),
                     };
                     if !allowed {
-                        return Err(if f == Agg::Avg {
-                            format!(
-                                "avg on {}.{name}: only decimal fields have an average (an average of whole numbers needs a scale; use a decimal field)",
+                        return Err(match f {
+                            Agg::CountOf => format!(
+                                "count on {}.{name}: an image or a file has no value to count",
                                 def.name
-                            )
-                        } else {
-                            format!(
-                                "{op} on {}.{name}: only number, money and decimal fields can be summed, minimised or maximised",
+                            ),
+                            Agg::Avg => format!(
+                                "avg on {}.{name}: only number, money and decimal fields have an average",
                                 def.name
-                            )
+                            ),
+                            Agg::Sum => format!(
+                                "{op} on {}.{name}: only number, money and decimal fields can be summed",
+                                def.name
+                            ),
+                            _ => format!(
+                                "{op} on {}.{name}: only number, money, decimal, date, datetime, text and select fields can be minimised or maximised",
+                                def.name
+                            ),
                         });
                     }
                     let field_scale = decimal.map(|(_, s, _)| s);
-                    let out_scale = match given("scale") {
-                        None => field_scale.unwrap_or(0),
+                    let scale_given = match given("scale") {
+                        None => None,
                         Some(Value::Int(s))
                             if (0..=i64::from(obop_values::MAX_SCALE)).contains(s) =>
                         {
-                            *s as u8
+                            Some(*s as u8)
                         }
                         Some(_) => {
                             return Err(format!(
@@ -316,11 +384,11 @@ impl Aggregate {
                             ));
                         }
                     };
-                    let round = match given("round") {
-                        None => Round::HalfEven,
-                        Some(Value::Text(r)) => Round::parse(r).ok_or_else(|| {
+                    let round_given = match given("round") {
+                        None => None,
+                        Some(Value::Text(r)) => Some(Round::parse(r).ok_or_else(|| {
                             "round must be half_even, half_up or down".to_string()
-                        })?,
+                        })?),
                         Some(_) => return Err("round must be half_even, half_up or down".into()),
                     };
                     let key = format!("{op}:{name}");
@@ -333,9 +401,13 @@ impl Aggregate {
                         f,
                         field: name.clone(),
                         name: key,
+                        kind: Some(kind),
                         dec_scale: field_scale,
-                        out_scale,
-                        round,
+                        out_scale: scale_given.or(field_scale).unwrap_or(0),
+                        round: round_given.unwrap_or(Round::HalfEven),
+                        scale_given,
+                        round_given,
+                        legacy_error,
                     });
                 }
             }
@@ -375,10 +447,10 @@ impl Aggregate {
 
     /// `run` over any source of records: the streaming scan of a backend, or rows already loaded
     /// (when computed fields had to be evaluated first). With `db`, text follows the database's
-    /// text rules (D76 Decision 5): the conditions the database checked are not evaluated again,
-    /// a text range or `contains` it did not check takes its answers (the visible records are
-    /// then read into memory first, to ask about them in one read), and text groups are ordered
-    /// as its collation orders them.
+    /// text rules (D76 Decision 5) and the answers are PostgreSQL's (D105, the module `pg`): the
+    /// conditions the database checked are not evaluated again, a text range or `contains` it did
+    /// not check takes its answers (the visible records are then read into memory first, to ask
+    /// about them in one read), and text groups are ordered as its collation orders them.
     pub(crate) fn run_with(
         &self,
         q: &Query,
@@ -423,10 +495,19 @@ impl Aggregate {
         db: Option<&DbRules<'_>>,
         text: Option<&DbText>,
     ) -> Result<(Vec<Value>, usize), String> {
+        if let Some(rules) = db {
+            // The database's rules are the PostgreSQL mode of the evaluator (D105).
+            return self.run_pg(q, scan, visible, rules, text);
+        }
+        // Obop's own rules: a measure that exists only under the database's rules is refused
+        // with the error it always had.
+        if let Some(e) = self.measures.iter().find_map(|m| m.legacy_error.clone()) {
+            return Err(e);
+        }
         let mut groups: BTreeMap<GKey, Acc> = BTreeMap::new();
         let mut total = 0usize;
         let measured: Vec<&Measure> = self.measures.iter().filter(|m| m.f != Agg::Count).collect();
-        let skip = |i: usize| db.is_some_and(|d| d.skips(i));
+        let skip = |_: usize| false;
         scan(&mut |id, f| {
             // Row-level access (D58): a record the caller may not see is not counted, summed or
             // grouped, so an aggregate never reveals what a list would hide.
@@ -447,6 +528,15 @@ impl Aggregate {
             });
             acc.count += 1;
             for (i, m) in measured.iter().enumerate() {
+                if m.f == Agg::CountOf {
+                    if m.kind
+                        .as_ref()
+                        .is_some_and(|k| pg_value(k, f.get(&m.field)).is_some())
+                    {
+                        acc.seen[i] += 1;
+                    }
+                    continue;
+                }
                 let Some(n) = measured_units(m, f.get(&m.field))? else {
                     continue;
                 };
@@ -464,37 +554,9 @@ impl Aggregate {
             Ok(true)
         })?;
         let mut entries: Vec<(GKey, Acc)> = groups.into_iter().collect();
-        match db {
-            None => {
-                let order = TextOrder::new(q.lang());
-                let ruled = |k: &FieldKind| matches!(k, FieldKind::Text);
-                entries.sort_by(|(a, _), (b, _)| {
-                    self.cmp_keys(&|x, y| order.compare(x, y), &ruled, a, b)
-                });
-            }
-            Some(rules) => {
-                // The text groups in the order of the database's collation.
-                let ruled = |k: &FieldKind| matches!(k, FieldKind::Text | FieldKind::LongText);
-                let mut strings = std::collections::BTreeSet::new();
-                for (key, _) in &entries {
-                    for (g, part) in self.group_by.iter().zip(key) {
-                        if let (true, Some(Key::Str(s))) = (ruled(&g.kind), part) {
-                            strings.insert(s.clone());
-                        }
-                    }
-                }
-                let ask = TextAsk {
-                    coll: None,
-                    rank: strings.into_iter().collect(),
-                    contains: Vec::new(),
-                };
-                let answer = rules.ask(ask.clone())?;
-                let text = DbText::new(ask, &[], answer)?;
-                entries.sort_by(|(a, _), (b, _)| {
-                    self.cmp_keys(&|x, y| text.compare(x, y), &ruled, a, b)
-                });
-            }
-        }
+        let order = TextOrder::new(q.lang());
+        let ruled = |k: &FieldKind| matches!(k, FieldKind::Text);
+        entries.sort_by(|(a, _), (b, _)| self.cmp_keys(&|x, y| order.compare(x, y), &ruled, a, b));
         let mut out = Vec::with_capacity(entries.len());
         for (key, acc) in entries {
             let mut k = BTreeMap::new();
@@ -504,6 +566,10 @@ impl Aggregate {
             let mut ms = BTreeMap::new();
             for (i, m) in measured.iter().enumerate() {
                 let overflow = || format!("{} overflows", m.name);
+                if m.f == Agg::CountOf {
+                    ms.insert(m.name.clone(), Value::Int(acc.seen[i] as i64));
+                    continue;
+                }
                 let v = match (m.f, acc.vals[i], m.dec_scale) {
                     (Agg::Sum, None, None) => Value::Int(0),
                     (Agg::Sum, None, Some(s)) => Value::Text(Decimal::zero(s).to_string()),

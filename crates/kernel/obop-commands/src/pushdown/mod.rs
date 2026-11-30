@@ -409,6 +409,8 @@ struct Plan {
     coll: Option<CollName>,
     /// By condition index: in the spec, so the database checked it exactly.
     pushed: Vec<bool>,
+    /// Every condition is in the spec: the database's filter is the query's filter.
+    exact: bool,
 }
 
 impl Plan {
@@ -492,6 +494,7 @@ fn plan(
                 strategy: Strategy::Push,
                 coll,
                 pushed: lowered.pushed,
+                exact: true,
             })
         }
         _ => {
@@ -502,6 +505,7 @@ fn plan(
                 strategy: Strategy::Finish,
                 coll,
                 pushed: lowered.pushed,
+                exact: lowered.exact,
             })
         }
     }
@@ -640,11 +644,37 @@ pub(crate) fn aggregate(
         took(Strategy::Oracle);
         return Ok(None);
     };
+    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
+    // Under the database's text rules an aggregate is one `GROUP BY` statement when every part
+    // of it lowers (D105): the filter and the row rule, each key and each measure. The gate
+    // cannot check the rows of a group, so what stands in for it is the differential test and
+    // shadow mode.
+    if let (true, Some(coll)) = (plan.exact, plan.coll.as_ref())
+        && let Some(spec) = q.lower_aggregate(plan.spec.clone(), coll, &is_computed)
+    {
+        match backend.aggregate_query(&spec)? {
+            Some(page) if page.overflow => {
+                return Err(format!(
+                    "aggregate would produce more than {} groups; narrow the filter or group by a coarser field",
+                    spec.max_groups
+                ));
+            }
+            Some(page) => {
+                let answer = q
+                    .aggregate_answer(&page)
+                    .ok_or("aggregate input could not be read")?;
+                took(Strategy::Push);
+                return answer.map(Some);
+            }
+            None => {
+                NOT_ANSWERED.fetch_add(1, Relaxed);
+            }
+        }
+    }
     let db = plan.rules(backend);
     let reads = Plain(backend);
     let look = lookup_fn(eng);
     let gate = Gate::new(&reads, &look, actor);
-    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let loads = q.aggregate_fields().iter().any(|n| is_computed(n))
         || q.touches(&is_computed)
         || gate.reads_store(def);

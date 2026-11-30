@@ -2591,6 +2591,7 @@ pub mod json;
 mod kinds;
 mod observe;
 pub mod pay;
+pub(crate) mod pgnum;
 pub mod public;
 pub mod pushdown;
 pub mod query;

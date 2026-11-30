@@ -1,0 +1,910 @@
+//! The aggregates of D105 against PostgreSQL: the `GROUP BY` statement (`Push`) and the PostgreSQL
+//! mode of the in-memory evaluator (the forced oracle) must give the same answers, byte for byte
+//! of the JSON, over the hostile data of the pushdown tests, for every principal and every
+//! collation the server has.
+//!
+//! Tests that need a server run when `OBOP_TEST_POSTGRES_URL` is set. The seeds and counts are
+//! `OBOP_AGGREGATE_SEED` and `OBOP_AGGREGATE_PER_PRINCIPAL`.
+
+use super::*;
+use obop_storage::pg_sql::mutants as sql_mutants;
+
+const ZONES: [&str; 8] = [
+    "UTC",
+    "Europe/Stockholm",
+    "Europe/Berlin",
+    "America/Los_Angeles",
+    "Asia/Kolkata",
+    "Pacific/Chatham",
+    "Australia/Lord_Howe",
+    "Etc/GMT+3",
+];
+
+fn bucket_of(r: &mut Rng) -> &'static str {
+    *r.pick(&["day", "week", "iso_week", "month", "quarter", "year"])
+}
+
+/// A generated aggregate over `item`: the keys and measures of D105 on every kind that takes them,
+/// some of them computed (`Finish`), some invalid (the same error on both paths).
+fn gen_aggregate(r: &mut Rng, ids: &Ids) -> Q {
+    let mut input = BTreeMap::new();
+    let mut supported = true;
+    let mut filter = Vec::new();
+    for _ in 0..r.below(3) {
+        let (c, ok) = condition(r, "item", ids);
+        supported &= ok;
+        filter.push(c);
+    }
+    if !filter.is_empty() {
+        input.insert("filter".into(), Value::List(filter));
+    }
+    let mut group_by: Vec<Value> = Vec::new();
+    let mut used: Vec<&str> = Vec::new();
+    for _ in 0..r.below(3) {
+        let f = *r.pick(&[
+            "st",
+            "flag",
+            "owner",
+            "d",
+            "at",
+            "at",
+            "title",
+            "n",
+            "amt",
+            "dec",
+            "dec",
+            "project_id",
+            "d",
+            "twice",
+        ]);
+        if used.contains(&f) {
+            continue;
+        }
+        used.push(f);
+        if f == "twice" {
+            supported = false;
+        }
+        group_by.push(match f {
+            "d" => obj(vec![("field", t(f)), ("bucket", t(bucket_of(r)))]),
+            "at" => {
+                let mut v = vec![("field", t(f)), ("bucket", t(bucket_of(r)))];
+                if r.chance(80) {
+                    v.push(("zone", t(r.pick(&ZONES))));
+                }
+                obj(v)
+            }
+            _ => t(f),
+        });
+    }
+    let mut measures = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    if r.chance(60) {
+        measures.push(obj(vec![("op", t("count"))]));
+    }
+    for _ in 0..r.below(5) {
+        let (op, field) = *r.pick(&[
+            ("count", "title"),
+            ("count", "n"),
+            ("count", "d"),
+            ("count", "at"),
+            ("count", "dec"),
+            ("count", "st"),
+            ("count", "flag"),
+            ("count", "project_id"),
+            ("count", "body"),
+            ("sum", "n"),
+            ("sum", "amt"),
+            ("sum", "dec"),
+            ("sum", "dec"),
+            ("avg", "n"),
+            ("avg", "amt"),
+            ("avg", "dec"),
+            ("avg", "dec"),
+            ("min", "n"),
+            ("max", "amt"),
+            ("min", "dec"),
+            ("max", "dec"),
+            ("min", "d"),
+            ("max", "d"),
+            ("min", "at"),
+            ("max", "at"),
+            ("min", "title"),
+            ("max", "title"),
+            ("min", "body"),
+            ("max", "st"),
+            ("min", "st"),
+            ("sum", "twice"),
+            ("max", "twice"),
+            ("avg", "twice"),
+            ("count", "twice"),
+        ]);
+        let name = format!("{op}:{field}");
+        if names.contains(&name) {
+            continue;
+        }
+        names.push(name);
+        if field == "twice" {
+            supported = false;
+        }
+        let mut m = vec![("op", t(op)), ("field", t(field))];
+        if op == "avg" && r.chance(60) {
+            m.push(("scale", Value::Int(r.below(13) as i64)));
+            if r.chance(70) {
+                m.push(("round", t(r.pick(&["half_even", "half_up", "down"]))));
+            }
+        }
+        measures.push(obj(m));
+    }
+    if group_by.is_empty() && measures.is_empty() {
+        measures.push(obj(vec![("op", t("count"))]));
+    }
+    input.insert(
+        "aggregate".into(),
+        obj(vec![
+            ("group_by", Value::List(group_by)),
+            ("measures", Value::List(measures)),
+        ]),
+    );
+    Q {
+        model: "item",
+        cmd: "search",
+        input,
+        supported,
+    }
+}
+
+#[derive(Default, Debug)]
+struct Counts {
+    queries: usize,
+    push: usize,
+    finish: usize,
+    supported: usize,
+    supported_pushed: usize,
+    errors: usize,
+    groups: usize,
+    failures: Vec<String>,
+}
+
+/// `per` aggregates for every principal under the collation `coll`: the statement against the
+/// PostgreSQL mode of the evaluator.
+fn aggregate_differential(rig: &Rig, coll: &CollName, seed: u64, per: usize) -> Counts {
+    rig.d
+        .query_pushdown()
+        .set_text_rules(TextRules::Database(coll.clone()));
+    let mut c = Counts::default();
+    for (pi, (kind, who)) in principals().iter().enumerate() {
+        let mut r = Rng(seed ^ ((pi as u64 + 1) * 0x9E37_79B9));
+        for qi in 0..per {
+            let q = gen_aggregate(&mut r, &rig.ids);
+            let (want, ws) = call_db(rig, who, &q, true);
+            let (got, strategy) = call_db(rig, who, &q, false);
+            c.queries += 1;
+            assert!(
+                ws.is_none() || ws == Some(Strategy::Oracle),
+                "the forced call took {ws:?}"
+            );
+            match strategy {
+                Some(Strategy::Push) => c.push += 1,
+                Some(Strategy::Finish) => c.finish += 1,
+                _ => {}
+            }
+            if q.supported && want.is_ok() {
+                c.supported += 1;
+                if strategy == Some(Strategy::Push) {
+                    c.supported_pushed += 1;
+                }
+            }
+            match &want {
+                Err(_) => c.errors += 1,
+                Ok(Value::Map(m)) => {
+                    if let Some(Value::List(g)) = m.get("groups") {
+                        c.groups += g.len();
+                    }
+                }
+                Ok(_) => {}
+            }
+            if want != got && c.failures.len() < 5 {
+                let mut small = q.clone();
+                'shrink: loop {
+                    for s in smaller(&small) {
+                        if differs_db(rig, who, &s).is_some() {
+                            small = s;
+                            continue 'shrink;
+                        }
+                    }
+                    break;
+                }
+                let (w2, g2) = differs_db(rig, who, &small).unwrap_or((want.clone(), got.clone()));
+                c.failures.push(format!(
+                    "collation {coll}, seed {seed}, principal {kind}, query {qi}: {:?}\n  shrunk to {:?}\n  in memory: {}\n  in SQL:    {}",
+                    q.input,
+                    small.input,
+                    short(&w2),
+                    short(&g2)
+                ));
+            }
+        }
+    }
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+    c
+}
+
+#[test]
+fn aggregate_differential_on_postgresql() {
+    let seed = env_num("OBOP_AGGREGATE_SEED", 0x0D10_5001);
+    let Some(rig) = pg_rig(seed) else { return };
+    let per = env_num("OBOP_AGGREGATE_PER_PRINCIPAL", 150) as usize;
+    let colls = database_collations(&rig);
+    assert!(
+        colls.iter().any(|c| c.as_str() == "default") && colls.iter().any(|c| c.as_str() == "C"),
+        "{colls:?}"
+    );
+    let mut failures = Vec::new();
+    let mut pushed = 0;
+    let mut supported = 0;
+    for coll in &colls {
+        let started = std::time::Instant::now();
+        let c = aggregate_differential(&rig, coll, seed, per);
+        eprintln!(
+            "aggregate_differential_on_postgresql: collation {coll}, seed {seed}, {} queries ({per} per principal) in {:.1} s: push {}, finish {}; {} errors (equal on both paths), {} groups compared; {} differences",
+            c.queries,
+            started.elapsed().as_secs_f64(),
+            c.push,
+            c.finish,
+            c.errors,
+            c.groups,
+            c.failures.len()
+        );
+        assert!(c.groups > 0, "{coll}: {c:?}");
+        pushed += c.supported_pushed;
+        supported += c.supported;
+        failures.extend(c.failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    // An all-fallback run must not pass: nearly every aggregate that lowers is one statement.
+    let share = pushed as f64 / supported.max(1) as f64;
+    eprintln!(
+        "aggregate_differential_on_postgresql: {pushed} of {supported} supported aggregates pushed ({:.1} percent)",
+        share * 100.0
+    );
+    assert!(supported > 300, "{supported}");
+    assert!(share >= 0.95, "{pushed} of {supported}");
+}
+
+/// Every deliberate mistake of the aggregate statement, switched on for the pushed call only, is
+/// found by a difference from the evaluator.
+#[test]
+fn aggregate_mutants_are_caught() {
+    let seed = env_num("OBOP_AGGREGATE_SEED", 0x0D10_5002);
+    let Some(rig) = pg_rig(seed) else { return };
+    let who = principals();
+    let colls = database_collations(&rig);
+    let coll = colls
+        .iter()
+        .find(|c| c.as_str() == "default")
+        .cloned()
+        .expect("the default collation");
+    rig.d
+        .query_pushdown()
+        .set_text_rules(TextRules::Database(coll));
+    let mut missed = Vec::new();
+    let mut report = Vec::new();
+    for m in Mutant::AGGREGATE {
+        let mut r = Rng(seed);
+        let mut caught = None;
+        for k in 0..3000 {
+            let q = gen_aggregate(&mut r, &rig.ids);
+            let p = &who[k % who.len()].1;
+            let (want, _) = call_db(&rig, p, &q, true);
+            sql_mutants::set(Some(m));
+            let (got, _) = call_db(&rig, p, &q, false);
+            sql_mutants::set(None);
+            if want != got {
+                caught = Some(k);
+                break;
+            }
+        }
+        match caught {
+            Some(k) => report.push(format!("{m:?} after {} queries", k + 1)),
+            None => missed.push(format!("{m:?}")),
+        }
+    }
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+    eprintln!("aggregate_mutants_are_caught: {}", report.join(", "));
+    assert!(
+        missed.is_empty(),
+        "not caught within 3,000 queries: {missed:?}"
+    );
+}
+
+// ---- hand-made data ----------------------------------------------------------------------
+
+/// One model with the kinds an aggregate takes, on its own scratch database, and rows written
+/// as they are (a wrong type stays wrong).
+struct Small {
+    d: Arc<Dispatcher>,
+    p: String,
+    store: Store,
+    _db: obop_storage::testing::TestDb,
+}
+
+fn small_rig() -> Option<Small> {
+    let db = obop_storage::testing::TestDb::new()?;
+    let store = Store::open(db.url()).unwrap();
+    let p = format!("ag{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+    let m = Module {
+        id: p.clone(),
+        name: "Aggregates".into(),
+        models: vec![model(
+            &p,
+            "row",
+            U,
+            vec![
+                f("name"),
+                f("n").kind(FieldKind::Number),
+                f("amt").kind(FieldKind::Money),
+                f("dec").kind(FieldKind::Decimal {
+                    precision: 30,
+                    scale: 4,
+                    round: None,
+                }),
+                f("at").kind(FieldKind::Datetime),
+                f("day").kind(FieldKind::Date),
+                f("st").select(&OPTS),
+            ],
+            Access::default(),
+        )],
+        ..Module::default()
+    };
+    let v = obop_registry::check_module(&m);
+    assert!(v.is_empty(), "{v:?}");
+    let d = Arc::new(Dispatcher::new());
+    d.register_crud(&m, &store);
+    d.query_pushdown().set_strict(true);
+    d.query_pushdown().set_mode(Mode::On);
+    d.query_pushdown()
+        .set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
+    Some(Small {
+        d,
+        p,
+        store,
+        _db: db,
+    })
+}
+
+type Rows = Vec<J>;
+
+impl Small {
+    fn insert(&self, rows: &[J]) {
+        let ops: Vec<Op> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, fields)| Op::Insert {
+                model: format!("{}_row", self.p),
+                id: format!("r{i:05}"),
+                fields: match fields {
+                    J::Object(m) => m.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    _ => Default::default(),
+                },
+            })
+            .collect();
+        for chunk in ops.chunks(500) {
+            self.store.backend.apply(chunk).unwrap();
+        }
+    }
+
+    /// One call, optionally forced to the evaluator.
+    fn go(&self, aggregate: &Value, forced: bool) -> (Answer, Option<Strategy>) {
+        let who = Principal::user("root", &[U, ADMIN_GROUP]);
+        pushdown::force::ORACLE.with(|c| c.set(forced));
+        pushdown::trace::LAST.with(|c| c.set(None));
+        let out = self
+            .d
+            .call(
+                Surface::Rest,
+                &who,
+                &mut Vault::new(),
+                &format!("{}_row.search", self.p),
+                &obj(vec![("aggregate", aggregate.clone())]),
+            )
+            .map(|r| r.value)
+            .map_err(|e| format!("{e:?}"));
+        pushdown::force::ORACLE.with(|c| c.set(false));
+        (out, pushdown::trace::LAST.with(|c| c.get()))
+    }
+
+    /// The `search` of `aggregate` under the database's rules (collation `C`): through the
+    /// statement, and through the evaluator that follows the same rules; both must be one answer.
+    fn run(&self, aggregate: Value) -> Answer {
+        self.d.query_pushdown().set_mode(Mode::On);
+        self.d
+            .query_pushdown()
+            .set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
+        let (pushed, strategy) = self.go(&aggregate, false);
+        assert_eq!(strategy, Some(Strategy::Push), "{aggregate:?}");
+        let (oracle, _) = self.go(&aggregate, true);
+        assert_eq!(
+            pushed, oracle,
+            "the statement and the evaluator differ: {aggregate:?}"
+        );
+        pushed
+    }
+
+    /// The same call under obop's own rules, with the switch `mode`.
+    fn run_own(&self, aggregate: Value, mode: Mode) -> Answer {
+        self.d.query_pushdown().set_text_rules(TextRules::Obop);
+        self.d.query_pushdown().set_mode(mode);
+        let (out, _) = self.go(&aggregate, false);
+        self.d.query_pushdown().set_mode(Mode::On);
+        out
+    }
+
+    fn groups(&self, aggregate: Value) -> Vec<Value> {
+        match self.run(aggregate) {
+            Ok(Value::Map(m)) => match m.get("groups") {
+                Some(Value::List(g)) => g.clone(),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+fn agg(group_by: Vec<Value>, measures: Vec<Value>) -> Value {
+    obj(vec![
+        ("group_by", Value::List(group_by)),
+        ("measures", Value::List(measures)),
+    ])
+}
+
+fn measure(op: &str, field: &str) -> Value {
+    obj(vec![("op", t(op)), ("field", t(field))])
+}
+
+fn avg(field: &str, scale: Option<i64>, round: Option<&str>) -> Value {
+    let mut v = vec![("op", t("avg")), ("field", t(field))];
+    if let Some(s) = scale {
+        v.push(("scale", Value::Int(s)));
+    }
+    if let Some(r) = round {
+        v.push(("round", t(r)));
+    }
+    obj(v)
+}
+
+fn bucketed(field: &str, bucket: &str, zone: Option<&str>) -> Value {
+    let mut e = vec![("field", t(field)), ("bucket", t(bucket))];
+    if let Some(z) = zone {
+        e.push(("zone", t(z)));
+    }
+    obj(e)
+}
+
+fn measure_of(g: &Value, name: &str) -> Value {
+    let Value::Map(g) = g else { panic!("{g:?}") };
+    let Some(Value::Map(ms)) = g.get("measures") else {
+        panic!("{g:?}")
+    };
+    ms.get(name)
+        .cloned()
+        .unwrap_or_else(|| panic!("{name} in {ms:?}"))
+}
+
+fn key_of(g: &Value, field: &str) -> Value {
+    let Value::Map(g) = g else { panic!("{g:?}") };
+    let Some(Value::Map(k)) = g.get("key") else {
+        panic!("{g:?}")
+    };
+    k.get(field)
+        .cloned()
+        .unwrap_or_else(|| panic!("{field} in {k:?}"))
+}
+
+fn count_of(g: &Value) -> i64 {
+    let Value::Map(g) = g else { panic!("{g:?}") };
+    match g.get("count") {
+        Some(Value::Int(n)) => *n,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn with_rows(rows: Rows) -> Small {
+    let s = small_rig().expect("a server");
+    s.insert(&rows);
+    s
+}
+
+#[test]
+fn avg_scale_is_postgresql_division() {
+    if small_rig().is_none() {
+        return;
+    }
+    let tests: [(&[i64], &str); 5] = [
+        (&[1, 2], "1.5000000000000000"),
+        (&[100000, 200001], "150000.500000000000"),
+        (&[1, 1, 2], "1.3333333333333333"),
+        (&[0, 0, 0, 0], "0.00000000000000000000"),
+        (&[2, 0, 0], "0.66666666666666666667"),
+    ];
+    for (values, want) in tests {
+        let s = with_rows(
+            values
+                .iter()
+                .map(|v| serde_json::json!({ "n": v }))
+                .collect(),
+        );
+        let g = s.groups(agg(vec![], vec![avg("n", None, None)]));
+        assert_eq!(g.len(), 1);
+        assert_eq!(measure_of(&g[0], "avg:n"), t(want), "{values:?}");
+    }
+    // Decimals: the input's scale wins when it is larger than 16 digits.
+    let s = with_rows(vec![
+        serde_json::json!({"dec": "0.001"}),
+        serde_json::json!({"dec": "0.002"}),
+    ]);
+    let g = s.groups(agg(vec![], vec![avg("dec", None, None)]));
+    assert_eq!(measure_of(&g[0], "avg:dec"), t("0.00150000000000000000"));
+}
+
+#[test]
+fn avg_with_scale_rounds_as_postgresql() {
+    if small_rig().is_none() {
+        return;
+    }
+    // 0.125, 0.126 and 0.1: the average is 0.117 (exactly 0.35100000000000000000 / 3).
+    let s = with_rows(vec![
+        serde_json::json!({"dec": "0.125"}),
+        serde_json::json!({"dec": "0.126"}),
+        serde_json::json!({"dec": "0.1"}),
+    ]);
+    let at = |scale: i64, round: &str| {
+        let g = s.groups(agg(vec![], vec![avg("dec", Some(scale), Some(round))]));
+        measure_of(&g[0], "avg:dec")
+    };
+    assert_eq!(at(2, "half_up"), t("0.12"));
+    assert_eq!(at(1, "down"), t("0.1"));
+    assert_eq!(at(3, "half_up"), t("0.117"));
+    assert_eq!(at(3, "half_even"), t("0.117"));
+    // Ties: 1 and 2 average 1.5; 2 and 3 average 2.5.
+    for (a, b, wants) in [
+        (1, 2, [("half_up", "2"), ("down", "1"), ("half_even", "2")]),
+        (2, 3, [("half_up", "3"), ("down", "2"), ("half_even", "2")]),
+    ] {
+        let s = with_rows(vec![
+            serde_json::json!({"n": a}),
+            serde_json::json!({"n": b}),
+        ]);
+        for (round, want) in wants {
+            let g = s.groups(agg(vec![], vec![avg("n", Some(0), Some(round))]));
+            assert_eq!(measure_of(&g[0], "avg:n"), t(want), "{a} {b} {round}");
+        }
+    }
+}
+
+#[test]
+fn sum_beyond_64_bits_is_exact() {
+    if small_rig().is_none() {
+        return;
+    }
+    let s = with_rows(vec![
+        serde_json::json!({"n": i64::MAX, "dec": "1.50"}),
+        serde_json::json!({"n": i64::MAX, "dec": "1"}),
+        serde_json::json!({"n": i64::MIN}),
+    ]);
+    let g = s.groups(agg(
+        vec![],
+        vec![
+            measure("sum", "n"),
+            measure("sum", "dec"),
+            measure("min", "n"),
+            measure("max", "n"),
+            measure("count", "dec"),
+        ],
+    ));
+    // The sum of the first two alone does not fit 64 bits; with the third it does.
+    assert_eq!(measure_of(&g[0], "sum:n"), Value::Int(i64::MAX - 1));
+    assert_eq!(measure_of(&g[0], "sum:dec"), t("2.50"));
+    assert_eq!(measure_of(&g[0], "min:n"), Value::Int(i64::MIN));
+    assert_eq!(measure_of(&g[0], "max:n"), Value::Int(i64::MAX));
+    assert_eq!(measure_of(&g[0], "count:dec"), Value::Int(2));
+    let s = with_rows(vec![
+        serde_json::json!({"n": i64::MAX}),
+        serde_json::json!({"n": i64::MAX}),
+    ]);
+    let g = s.groups(agg(vec![], vec![measure("sum", "n")]));
+    assert_eq!(
+        measure_of(&g[0], "sum:n"),
+        Value::Num("18446744073709551614".into())
+    );
+}
+
+#[test]
+fn sum_of_empty_values_is_null_under_database_rules() {
+    if small_rig().is_none() {
+        return;
+    }
+    let s = with_rows(vec![
+        serde_json::json!({"name": "a"}),
+        serde_json::json!({"name": "a", "n": "not a number"}),
+    ]);
+    let all = vec![
+        measure("sum", "n"),
+        measure("min", "n"),
+        measure("max", "dec"),
+        measure("count", "n"),
+        avg("n", None, None),
+        measure("min", "name"),
+        measure("max", "day"),
+        measure("min", "at"),
+        measure("max", "st"),
+        measure("sum", "dec"),
+    ];
+    let g = s.groups(agg(vec![t("name")], all));
+    assert_eq!(g.len(), 1);
+    assert_eq!(count_of(&g[0]), 2);
+    for name in [
+        "sum:n", "min:n", "max:dec", "avg:n", "max:day", "min:at", "max:st", "sum:dec",
+    ] {
+        assert_eq!(measure_of(&g[0], name), Value::Null, "{name}");
+    }
+    assert_eq!(measure_of(&g[0], "count:n"), Value::Int(0));
+    assert_eq!(measure_of(&g[0], "min:name"), t("a"));
+    // Under obop's own rules, a sum of nothing is 0 and the new forms are refused with the error
+    // they always had.
+    let own = s
+        .run_own(agg(vec![t("name")], vec![measure("sum", "n")]), Mode::On)
+        .unwrap();
+    let Value::Map(own) = own else { panic!() };
+    let Some(Value::List(gs)) = own.get("groups") else {
+        panic!()
+    };
+    assert_eq!(measure_of(&gs[0], "sum:n"), Value::Int(0));
+    for bad in [avg("n", None, None), measure("min", "name")] {
+        for mode in [Mode::Off, Mode::On] {
+            let e = s.run_own(agg(vec![], vec![bad.clone()]), mode).unwrap_err();
+            assert!(
+                e.contains("only decimal fields") || e.contains("number, money and decimal"),
+                "{e}"
+            );
+        }
+    }
+}
+
+#[test]
+fn numeric_key_is_written_at_the_largest_scale() {
+    if small_rig().is_none() {
+        return;
+    }
+    let s = with_rows(vec![
+        serde_json::json!({"dec": "1.5"}),
+        serde_json::json!({"dec": "1.50"}),
+        serde_json::json!({"dec": "1.500"}),
+        serde_json::json!({"dec": "2"}),
+        serde_json::json!({"dec": "1.5000"}),
+    ]);
+    let g = s.groups(agg(vec![t("dec")], vec![measure("min", "dec")]));
+    assert_eq!(g.len(), 2);
+    assert_eq!(key_of(&g[0], "dec"), t("1.5000"));
+    assert_eq!(count_of(&g[0]), 4);
+    assert_eq!(measure_of(&g[0], "min:dec"), t("1.5000"));
+    assert_eq!(key_of(&g[1], "dec"), t("2"));
+}
+
+#[test]
+fn quarter_and_iso_week_labels() {
+    if small_rig().is_none() {
+        return;
+    }
+    let s = with_rows(vec![
+        serde_json::json!({"day": "2026-05-17", "at": "2026-05-17T12:00:00.000000Z"}),
+        serde_json::json!({"day": "2027-01-01", "at": "2027-01-01T12:00:00.000000Z"}),
+        serde_json::json!({"day": "2026-12-31", "at": "2026-12-31T23:30:00.000000Z"}),
+        serde_json::json!({"day": "2026-01-01", "at": "2025-12-31T23:30:00.000000Z"}),
+    ]);
+    let keys = |bucket: &str, field: &str, zone: Option<&str>| -> Vec<String> {
+        s.groups(agg(vec![bucketed(field, bucket, zone)], vec![]))
+            .iter()
+            .map(|g| match key_of(g, field) {
+                Value::Text(x) => x,
+                other => format!("{other:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(
+        keys("quarter", "day", None),
+        ["2026-Q1", "2026-Q2", "2026-Q4", "2027-Q1"]
+    );
+    assert_eq!(
+        keys("iso_week", "day", None),
+        ["2026-W01", "2026-W20", "2026-W53"]
+    );
+    assert_eq!(
+        keys("week", "day", None),
+        ["2025-12-29", "2026-05-11", "2026-12-28"]
+    );
+    // The same instants in Stockholm and Tokyo: the half hour before midnight of 2025 is
+    // already 2026 in both.
+    assert_eq!(
+        keys("quarter", "at", Some("Europe/Stockholm")),
+        ["2026-Q1", "2026-Q2", "2026-Q4", "2027-Q1"]
+    );
+    assert_eq!(keys("year", "at", Some("Asia/Tokyo")), ["2026", "2027"]);
+    assert_eq!(keys("year", "at", Some("UTC")), ["2025", "2026", "2027"]);
+}
+
+#[test]
+fn datetime_buckets_follow_the_zone_across_daylight_saving() {
+    if small_rig().is_none() {
+        return;
+    }
+    // Stockholm: summer time begins 2026-03-29 (the day is 23 hours: its midnight is
+    // 2026-03-28T23:00Z and the next 2026-03-29T22:00Z) and ends 2026-10-25 (25 hours: its
+    // midnight is 2026-10-24T22:00Z and the next 2026-10-25T23:00Z).
+    let rows = [
+        "2026-03-28T22:59:59.999999Z",
+        "2026-03-28T23:00:00.000000Z",
+        "2026-03-29T21:59:59.999999Z",
+        "2026-03-29T22:00:00.000000Z",
+        "2026-10-24T21:59:59.999999Z",
+        "2026-10-24T22:00:00.000000Z",
+        "2026-10-25T22:59:59.999999Z",
+        "2026-10-25T23:00:00.000000Z",
+    ];
+    let s = with_rows(
+        rows.iter()
+            .map(|r| serde_json::json!({ "at": r }))
+            .collect(),
+    );
+    let g = s.groups(agg(
+        vec![bucketed("at", "day", Some("Europe/Stockholm"))],
+        vec![],
+    ));
+    let days: Vec<(Value, i64)> = g.iter().map(|g| (key_of(g, "at"), count_of(g))).collect();
+    assert_eq!(
+        days,
+        [
+            (t("2026-03-28"), 1),
+            (t("2026-03-29"), 2),
+            (t("2026-03-30"), 1),
+            (t("2026-10-24"), 1),
+            (t("2026-10-25"), 2),
+            (t("2026-10-26"), 1),
+        ]
+    );
+    // The month of 2026-03-31T22:30Z in Stockholm is April.
+    let s = with_rows(vec![
+        serde_json::json!({"at": "2026-03-31T22:30:00.000000Z"}),
+    ]);
+    let g = s.groups(agg(
+        vec![bucketed("at", "month", Some("Europe/Stockholm"))],
+        vec![],
+    ));
+    assert_eq!(key_of(&g[0], "at"), t("2026-04"));
+}
+
+#[test]
+fn posix_zone_names_never_reach_the_database() {
+    let Some(s) = small_rig() else { return };
+    s.insert(&[serde_json::json!({"at": "2026-01-01T01:00:00.000000Z"})]);
+    // PostgreSQL reads `UTC+3` as three hours west of UTC; obop's list does not have it.
+    for zone in ["UTC+3", "UTC-3", "EST5EDT4", "<+03>-3", "Nowhere/Land", ""] {
+        let a = agg(vec![bucketed("at", "day", Some(zone))], vec![]);
+        for mode in [Mode::Off, Mode::On] {
+            let r = s.run_own(a.clone(), mode);
+            assert!(r.is_err(), "{zone:?}: {r:?}");
+        }
+        s.d.query_pushdown().set_mode(Mode::On);
+        s.d.query_pushdown()
+            .set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
+        let (r, _) = s.go(&a, false);
+        assert!(r.is_err(), "{zone:?}: {r:?}");
+    }
+}
+
+#[test]
+fn a_zone_the_database_does_not_know_is_refused_by_name() {
+    let Some(s) = small_rig() else { return };
+    let spec = obop_storage::AggSpec::new(
+        obop_storage::QuerySpec::new(obop_storage::spec::Ident::new("x_row").unwrap()),
+        vec![obop_storage::spec::AggKey::InstantBucket {
+            field: obop_storage::spec::Ident::new("at").unwrap(),
+            unit: obop_storage::spec::BucketUnit::Day,
+            zone: "Mars/Olympus_Mons".into(),
+        }],
+        vec![],
+    );
+    let e = s.store.backend.aggregate_query(&spec).unwrap_err();
+    assert!(
+        e.contains("Mars/Olympus_Mons") && e.contains("not known"),
+        "{e}"
+    );
+}
+
+#[test]
+fn more_than_10000_groups_is_an_error_on_every_strategy() {
+    let Some(s) = small_rig() else { return };
+    let rows: Rows = (0..10_001)
+        .map(|i| serde_json::json!({ "name": format!("g{i:05}") }))
+        .collect();
+    s.insert(&rows);
+    let a = agg(vec![t("name")], vec![]);
+    s.d.query_pushdown().set_mode(Mode::On);
+    s.d.query_pushdown()
+        .set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
+    for forced in [false, true] {
+        let (r, _) = s.go(&a, forced);
+        assert!(
+            matches!(&r, Err(m) if m.contains("10000 groups")),
+            "forced {forced}: {r:?}"
+        );
+    }
+    // Exactly 10,000 is allowed, and the total agrees with the groups.
+    let s2 = small_rig().unwrap();
+    let rows: Rows = (0..10_000)
+        .map(|i| serde_json::json!({ "name": format!("g{i:05}") }))
+        .collect();
+    s2.insert(&rows);
+    let Ok(Value::Map(m)) = s2.run(a) else {
+        panic!("10,000 groups are allowed")
+    };
+    assert_eq!(m.get("total"), Some(&Value::Int(10_000)));
+}
+
+#[test]
+fn total_agrees_with_the_groups_and_an_empty_model_has_no_group() {
+    let Some(s) = small_rig() else { return };
+    let none = s.run(agg(vec![], vec![measure("sum", "n")])).unwrap();
+    let Value::Map(m) = none else { panic!() };
+    assert_eq!(m.get("groups"), Some(&Value::List(vec![])));
+    assert_eq!(m.get("total"), Some(&Value::Int(0)));
+    s.insert(&[
+        serde_json::json!({"name": "a", "n": 1}),
+        serde_json::json!({"name": "a", "n": 2}),
+        serde_json::json!({"name": "b", "n": 4}),
+        serde_json::json!({"n": 8}),
+    ]);
+    let Ok(Value::Map(m)) = s.run(agg(vec![t("name")], vec![measure("sum", "n")])) else {
+        panic!()
+    };
+    assert_eq!(m.get("total"), Some(&Value::Int(4)));
+    let Some(Value::List(gs)) = m.get("groups") else {
+        panic!()
+    };
+    let counts: Vec<i64> = gs.iter().map(count_of).collect();
+    assert_eq!(counts, [2, 1, 1]);
+    assert_eq!(
+        key_of(&gs[2], "name"),
+        Value::Null,
+        "the empty group is last"
+    );
+    assert_eq!(measure_of(&gs[2], "sum:n"), Value::Int(8));
+}
+
+#[test]
+fn obop_rules_aggregate_unchanged() {
+    let Some(s) = small_rig() else { return };
+    s.insert(&[
+        serde_json::json!({"name": "a", "n": 1, "dec": "1.5"}),
+        serde_json::json!({"name": "a", "n": 2, "dec": "2.25"}),
+    ]);
+    let a = agg(
+        vec![t("name")],
+        vec![
+            measure("sum", "n"),
+            measure("sum", "dec"),
+            avg("dec", Some(1), None),
+        ],
+    );
+    // With the switch off, and on under obop's own text rules, the answer is today's: a decimal
+    // sum at the field's scale, an average rounded half to even at its own.
+    let off = s.run_own(a.clone(), Mode::Off).unwrap();
+    let on = s.run_own(a, Mode::On).unwrap();
+    assert_eq!(off, on);
+    let Value::Map(m) = off else { panic!() };
+    let Some(Value::List(gs)) = m.get("groups") else {
+        panic!()
+    };
+    assert_eq!(measure_of(&gs[0], "sum:n"), Value::Int(3));
+    assert_eq!(measure_of(&gs[0], "sum:dec"), t("3.7500"));
+    assert_eq!(measure_of(&gs[0], "avg:dec"), t("1.9"));
+}
