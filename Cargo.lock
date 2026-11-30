@@ -1276,6 +1276,7 @@ dependencies = [
  "obop-mcp",
  "obop-media",
  "obop-migrate",
+ "obop-native",
  "obop-oauth",
  "obop-ops",
  "obop-payments",
@@ -1502,6 +1503,16 @@ dependencies = [
  "postgres",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-native"
+version = "0.2.2"
+dependencies = [
+ "obop-commands",
+ "obop-connectors",
+ "obop-registry",
+ "obop-types",
 ]
 
 [[package]]

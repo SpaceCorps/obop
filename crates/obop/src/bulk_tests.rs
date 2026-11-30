@@ -261,6 +261,7 @@ fn cli_import_goes_through_bulk_create_with_every_mode() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     let parties = || obop_storage::open(&db).unwrap().count("party").unwrap_or(0);
     let run = |file: &str, mode: Option<&str>, dry_run: bool, key: Option<&str>| {
