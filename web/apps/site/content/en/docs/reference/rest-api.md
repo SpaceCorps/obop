@@ -126,7 +126,7 @@ Each workflow action is one more command: `lead.qualify`, `invoice.post`. Input 
 - `limit` 1 to 5000 (default: no limit), `offset` 0 or more.
 - `id` can be used as a field. Unknown keys, operators or malformed values are `400`.
 - `list` and `search` also take `lang`, a BCP-47 language tag for the order of text. `search` also takes `aggregate`, groups and totals computed on the server (with `filter` only, not `order`, `limit` or `offset`).
-- A condition on a `date` or `datetime` field may carry a `bucket` (`day`, `week`, `iso_week`, `month` or `year`) and, for a datetime, a `zone` (an IANA name); `value` is then the period's label, such as `2026-04` or `2026-W15`.
+- A condition on a `date` or `datetime` field may carry a `bucket` (`day`, `week`, `iso_week`, `month`, `quarter` or `year`) and, for a datetime, a `zone` (an IANA name); `value` is then the period's label, such as `2026-04` or `2026-W15`.
 - Filtering and sorting only work on fields the caller can read in clear. Other fields fail with `unknown field <model>.<field>`.
 
 ## Field values
