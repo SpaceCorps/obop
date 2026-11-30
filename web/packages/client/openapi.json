@@ -10905,12 +10905,6 @@
                   },
                   "type": "object"
                 }
-              },
-              "application/x-ndjson": {
-                "schema": {
-                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
-                  "type": "object"
-                }
               }
             },
             "description": "The answer of the command."

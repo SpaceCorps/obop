@@ -10195,7 +10195,6 @@ export interface operations {
                         denied?: string[];
                         value?: unknown;
                     };
-                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
