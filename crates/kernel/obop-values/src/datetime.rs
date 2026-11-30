@@ -92,6 +92,8 @@ pub enum Bucket {
     IsoWeek,
     /// `YYYY-MM`
     Month,
+    /// `YYYY-Qn`, `n` from 1 to 4 (D105).
+    Quarter,
     /// `YYYY`
     Year,
 }
@@ -103,6 +105,7 @@ impl Bucket {
             "week" => Some(Self::Week),
             "iso_week" => Some(Self::IsoWeek),
             "month" => Some(Self::Month),
+            "quarter" => Some(Self::Quarter),
             "year" => Some(Self::Year),
             _ => None,
         }
@@ -114,12 +117,13 @@ impl Bucket {
             Self::Week => "week",
             Self::IsoWeek => "iso_week",
             Self::Month => "month",
+            Self::Quarter => "quarter",
             Self::Year => "year",
         }
     }
 
     /// The names, for error messages.
-    pub const NAMES: &'static str = "day, week, iso_week, month or year";
+    pub const NAMES: &'static str = "day, week, iso_week, month, quarter or year";
 }
 
 /// The label of the period a calendar date falls in. Labels sort in time order as text.
@@ -127,6 +131,7 @@ pub fn bucket_label(y: i64, m: i64, d: i64, b: Bucket) -> String {
     match b {
         Bucket::Day => format!("{y:04}-{m:02}-{d:02}"),
         Bucket::Month => format!("{y:04}-{m:02}"),
+        Bucket::Quarter => format!("{y:04}-Q{}", (m - 1) / 3 + 1),
         Bucket::Year => format!("{y:04}"),
         Bucket::Week => {
             let days = days_from_civil(y, m, d);
@@ -464,6 +469,11 @@ mod tests {
         assert_eq!(l("2026-10-19", Bucket::Week), "2026-10-19");
         assert_eq!(l("2026-01-01", Bucket::Week), "2025-12-29");
         assert_eq!(l("2026-10-17", Bucket::Month), "2026-10");
+        assert_eq!(l("2026-05-17", Bucket::Quarter), "2026-Q2");
+        assert_eq!(l("2026-01-01", Bucket::Quarter), "2026-Q1");
+        assert_eq!(l("2026-03-31", Bucket::Quarter), "2026-Q1");
+        assert_eq!(l("2026-04-01", Bucket::Quarter), "2026-Q2");
+        assert_eq!(l("2026-12-31", Bucket::Quarter), "2026-Q4");
         assert_eq!(l("2026-10-17", Bucket::Year), "2026");
         // ISO weeks: the week of the Thursday decides the year.
         assert_eq!(l("2026-01-01", Bucket::IsoWeek), "2026-W01");
