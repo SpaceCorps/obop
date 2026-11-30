@@ -197,6 +197,28 @@ Behind a pooler in **transaction mode** the server connection behind a client co
 
 The counters are under "Health and metrics": `obop_query_strategy_total`, `obop_query_fallback_total` and `obop_query_shadow_total`.
 
+## Declared and automatic indexes (D78, PROPOSED)
+
+Packages declare indexes (`index = true`, `[[model.index]]`; docs/MODULES.md 3.12) and the platform makes automatic ones for references, row rules and governed fields. An index is derived data: dropping one changes speed and never a result. They are built on PostgreSQL only, **and only when asked**: nothing is built at start or at install unless the switch below is on.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OBOP_INDEX_BUILD` | `off` | `on` runs the reconcile pass in the server at start and every 30 seconds: it builds every wanted index that is missing or INVALID, one `CREATE INDEX CONCURRENTLY` at a time, and runs `ANALYZE obop_record` once when it built something. `off` builds nothing by itself; the commands below work regardless. Anything else stops the start. |
+| `OBOP_DATABASE_OWNER_URL` | not set | The address of the role that owns the table `obop_record`. The builder uses it first, then `OBOP_LOCK_DATABASE_URL`, then the runtime address. `--owner-db` demands it. |
+| `OBOP_DDL_STATEMENT_TIMEOUT_MS` | 1800000 | The ceiling of one concurrent build or drop (1000 to 86400000; 30 minutes). A build that runs into it is cancelled and its INVALID leftover is dropped. |
+
+How a build runs: on a connection of its own (never the pool, whose batches stop at 60 seconds), under the cross-process lock `obop.indexes` that is tried and not waited for (a second process skips and tries again at its next pass), with `lock_timeout = 0` for the concurrent create and drop only (a concurrent build waits for older transactions as lock waits and does not block writers, so the 5 second limit of the other DDL would abort every build that starts behind a long export; this is a deliberate deviation recorded in D78), `statement_timeout` as above and `client_connection_check_interval = 1000` so that the server aborts a build whose client died. The role must be able to use the owner of `obop_record`, otherwise nothing is attempted and the answer is `needs_owner`: run the same command as the owner with `--owner-db`. Behind a pooler in transaction mode with no direct address the answer is `needs_direct`. A message names the model, the index, its kind and the SQLSTATE and never the server's text (a value error can echo data). An INVALID index (a killed build) is still maintained by every write, so the pass drops it and builds it again.
+
+Each build leaves a row `index/<name>` in the migration ledger with the module `storage` (`partial`, then `applied`; a failure is a separate `failed` row). `obop migrate verify` and the drift check read only the `core/NNNN` rows and are not disturbed.
+
+| Command | What it does |
+|---|---|
+| `obop storage indexes [--db URL] [--json]` | What the installed models want and what the database holds: declared, automatic, valid, invalid, building, missing, orphan (an `obop_ix_` index nothing wants) and unmanaged (an index on `obop_record` that obop did not make). |
+| `obop storage index build [--db URL] [--owner-db]` | One pass of the builder now. Exit status 1 when a build failed, and `needs_owner` or `needs_direct` say what to change. |
+| `obop storage index prune [--db URL] [--owner-db] [--yes]` | Lists the orphans; with `--yes` drops them concurrently, each logged as `storage_index_dropped`. An orphan is never dropped by a start, an install or the builder. |
+
+Not built: the `storage_index` model with REST and MCP commands, the Customize page, the `unused_30d` and write-amplification columns of the report.
+
 ## Change history and system fields on PostgreSQL (D75)
 
 A model that is *tracked* gets six system fields in every record (`created_at`, `updated_at`, `created_by`, `updated_by`, `row_version`, `sys_backfilled`) and, when it asks for it, an append-only entry in the change history for every change, deletions included. Memory and SQLite have done this since the first D75 slice; PostgreSQL does it from this package. **No model is tracked until the command layer switches it on** (a later package), so a PostgreSQL instance behaves exactly as before, and **a start creates nothing for it**: a database that an older version installed opens as it always did, under the same role.

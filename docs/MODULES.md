@@ -852,6 +852,49 @@ A guard of `mutable_fields` alone (no `immutable_when`, `lock_date`, `children_o
 
 Not built yet (D77): the database trigger that holds the same rule for writes outside the command layer, the guard rows and the role split. A handler that writes the store directly is not held to the guard.
 
+### 3.12 Indexes: `index = true` and `[[model.index]]` (D78)
+
+PROPOSED (D78, the declared and automatic indexes; built in this release as described here). Every key is optional. A package that uses one writes `requires_core = "^0.2.3"` (the patch number the integration commit gives this wave, see "Compatibility policy" and the open item there; an older core refuses the keys because of `deny_unknown_fields`).
+
+```toml
+[[model.field]]
+name = "customer_id"
+kind = "ref"
+to = "party"
+index = true            # one ascending btree on this field (the id is appended)
+# ...
+
+[[model.index]]
+fields = ["state", "-due_date"]     # one to four stored fields; a leading - is descending
+where = [{ field = "state", op = "ne", value = "cancelled" }]   # optional, at most three conditions
+
+[[model.index]]
+fields = ["title"]
+kind = "trigram"                    # for `contains`: exactly one text or long text field, alone
+
+[[model.index]]
+fields = ["code", "company_id"]
+unique = true                       # sugar for D57: `code` unique_with `company_id`
+```
+
+| Key | Rules (the gate refuses with `<module>.<model>` and the problem) |
+|---|---|
+| `index = true` on a field | A stored field of any kind except `longtext` (a btree on long text is refused), `image`, `file` and computed. One ascending btree `(model, expression, id)`. |
+| `fields` | 1 to 4 stored fields of the model, no repeat; a leading `-` is descending; the id, bytewise ascending, is always appended. |
+| `kind` | `btree` (the default) or `trigram` (exactly one `text` or `longtext` field, no direction, no `where`; needs the extension `pg_trgm` and an ICU build, otherwise the index is reported as unsupported and nothing fails). A members index is made only for `access.shared_with`. |
+| `unique` | `btree` only, no `where`, no direction. Desugared when the manifest is read into D57's `unique` of the first field with the others as `unique_with`, so one uniqueness path remains. A field that is unique already refuses it. |
+| `where` | At most 3 conditions, all of them must hold. `{ field, op = "eq" or "ne", value }`, `{ field, op = "in", values = [...] }` (1 to 10), `{ field, op = "is_null" }` (`value = false` for "is not null"). The field is stored, not a decimal, not long text. A value has the field's kind (a select value is one of its options; a number or money a whole number; a bool) and a text must match `^[A-Za-z0-9 _.@:+-]{0,64}$`: that grammar is the injection defence, DDL is built only from validated names and these literals. |
+
+Caps: 12 declared indexes per model, 60 per package, and 24 per model counting the automatic ones. A declared index that equals an automatic one is not counted and not built twice. The messages begin with the package and the model (`package fleet declares 13 indexes on model fleet_trip; at most 12`).
+
+**Automatic indexes** (the platform makes them without being asked, and counts them in the 24 and not in the 12 or the 60): a btree `(model, expression, id)` for every stored `ref` field (`access.via` included), for `access.own` and for every field an action moves (a governed state field); a members GIN index for `access.shared_with`; a btree for a stored boolean `access.public_field` (a computed one has none); `created_at` of a tracked model; and one system index `(model, id)` on the whole table. `updated_at` is indexed only when a package declares it, because every write changes it.
+
+**A value of an indexed text field** is at most 1,000 bytes. `create` and `update` (and every writer that checks values) refuse a longer one (`<model>.<field> is indexed and holds at most 1000 bytes`), because a btree row above 2,704 bytes makes the database refuse the INSERT; the same limit protects the D57 unique indexes. A stored value is not checked again until it is changed. A field that only a members or trigram index reads has no such limit.
+
+**Names and builds.** An index is named `obop_ix_<model, first 20 characters>_<16 hex of the SHA-256 of its definition>`, so any change of expression, direction, condition or of the expression version is a new name and the old index shows as an `orphan` (reported, dropped only by `obop storage index prune --yes`). A package install returns at once; queries stay correct, without the index, until it is valid. Indexes are built on PostgreSQL only (memory and SQLite keep none). The statements are `CREATE INDEX CONCURRENTLY`, one at a time, on a connection of their own: see docs/DEPLOY.md "Declared and automatic indexes".
+
+**Not built in this release:** the model `storage_index` (and so a REST, MCP or interface surface for the index list and build; the CLI is the surface), the Customize Storage tab, the automatic `Pg::find` slot form (D78 Decision 10), keyset paging, and the 300,000-row and kill tests of D78's acceptance list.
+
 ## 4. Field kinds and their JSON
 
 Values travel as JSON on REST and MCP, and as `key=value` text on the CLI (which converts `number`, `money` and `bool` using the metadata; a decimal or an instant stays text, exactly as written). The server validates every create and update (HTTP 400, `<model>.<field> must be <description>`); existing records are not re-validated.
