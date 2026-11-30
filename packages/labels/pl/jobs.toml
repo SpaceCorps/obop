@@ -74,11 +74,11 @@ description = "Dane dla pause: dlaczego harmonogram jest wstrzymywany; zapisywan
 label = "Zadeklarowany w kodzie"
 description = "Utworzony przez kod, który deklaruje swoje harmonogramy, nie przez polecenie; usunięcie trwa tylko do chwili, gdy kod zadeklaruje go ponownie"
 
-[labels.pl.model.schedule.field.created_at]
+[labels.pl.model.schedule.field.recorded_at]
 label = "Utworzono"
 description = "Kiedy został utworzony"
 
-[labels.pl.model.schedule.field.updated_at]
+[labels.pl.model.schedule.field.modified_at]
 label = "Zmieniono"
 description = "Kiedy ostatnio się zmienił"
 

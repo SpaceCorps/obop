@@ -74,11 +74,11 @@ description = "Indata till pause: varför schemat pausas; sparas som orsak till 
 label = "Deklarerat i kod"
 description = "Skapat av kod som deklarerar sina scheman, inte av ett kommando; en borttagning gäller bara tills koden deklarerar det igen"
 
-[labels.sv.model.schedule.field.created_at]
+[labels.sv.model.schedule.field.recorded_at]
 label = "Skapat"
 description = "När det skapades"
 
-[labels.sv.model.schedule.field.updated_at]
+[labels.sv.model.schedule.field.modified_at]
 label = "Ändrat"
 description = "När det senast ändrades"
 

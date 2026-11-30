@@ -74,11 +74,11 @@ description = "Saisie de pause : pourquoi la planification est mise en pause ; e
 label = "Déclarée dans le code"
 description = "Créée par du code qui déclare ses planifications, pas par une commande ; une suppression ne dure que jusqu'à ce que le code la déclare de nouveau"
 
-[labels.fr.model.schedule.field.created_at]
+[labels.fr.model.schedule.field.recorded_at]
 label = "Créée le"
 description = "Quand elle a été créée"
 
-[labels.fr.model.schedule.field.updated_at]
+[labels.fr.model.schedule.field.modified_at]
 label = "Modifiée le"
 description = "Quand elle a été modifiée pour la dernière fois"
 

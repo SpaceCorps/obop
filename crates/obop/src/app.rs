@@ -24,6 +24,10 @@ pub struct App {
     /// serve` yet: the server starts the job runner in J3, which also decides how the job
     /// schema is created on a customer database. Until then the commands answer that the store
     /// is not started.
+    #[expect(
+        dead_code,
+        reason = "J3 attaches the job store when the server starts the runner"
+    )]
     pub jobs: Arc<obop_jobs_module::Jobs>,
 }
 

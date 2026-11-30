@@ -4,9 +4,12 @@
 //! group (`jobs.admin`), the approval rule for agents and the security log.
 //!
 //! The store behind the commands is the job store of `obop-jobs`. A host attaches it with
-//! [`Jobs::attach`]; until it does, every command answers that the job store is not started.
+//! [`Jobs::attach`]; until it does, the writes answer that the job store is not started.
 //! Nothing in `obop serve` attaches one yet: the server starts the job runner in J3, which also
-//! decides how the job schema is created on a customer database (a ledger step, D73).
+//! decides how the job schema is created on a customer database (a ledger step, D73). Without a
+//! store the reads (`list`, `search`) answer that there are no schedules, so the back office and
+//! the command palette, which read every model, show an empty list and not an error; `get` says
+//! there is no such schedule, and the writes say the store is not started.
 //!
 //! `schedule` is a computed model: the rows are read from the job store, not from the record
 //! store, so a change to a schedule is not a record write. Each command that changes one writes
@@ -50,6 +53,10 @@ impl Jobs {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .is_some()
+    }
+
+    fn current(&self) -> Option<Arc<dyn JobStore>> {
+        self.store.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn get(&self) -> Result<Arc<dyn JobStore>, String> {
@@ -97,8 +104,8 @@ fn schedule_model() -> ModelDef {
             t("declared", "Made by code that declares its schedules, not by a command; deleting it lasts until the code declares it again")
                 .kind(FieldKind::Bool)
                 .readonly(),
-            t("created_at", "When it was made").datetime().readonly(),
-            t("updated_at", "When it last changed").datetime().readonly(),
+            t("recorded_at", "When it was made").datetime().readonly(),
+            t("modified_at", "When it last changed").datetime().readonly(),
         ],
         commands: vec![
             // Stopping work is the safe direction and the kill switch of a feed: an agent may do
@@ -207,8 +214,8 @@ fn fields_of(s: &Schedule) -> Fields {
     put("paused_by", json!(s.paused_by));
     put("paused_reason", json!(s.paused_reason));
     put("declared", json!(s.declared));
-    put("created_at", instant(s.created_ms));
-    put("updated_at", instant(s.updated_ms));
+    put("recorded_at", instant(s.created_ms));
+    put("modified_at", instant(s.updated_ms));
     f
 }
 
@@ -244,7 +251,11 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
         "get",
         Box::new(move |input| {
             let id = txt(map(input)?, "id").to_string();
-            match j.get()?.schedule(&id).map_err(failed)? {
+            let found = match j.current() {
+                Some(store) => store.schedule(&id).map_err(failed)?,
+                None => None,
+            };
+            match found {
                 Some(s) => Ok(row(&s)),
                 None => Err(format!("no schedule {id}")),
             }
@@ -257,7 +268,9 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
         "list",
         Box::new(move |input| {
             let q = Query::parse(&d2, input, &|_| true)?;
-            let rows = rows_of(&*j.get()?)?;
+            let rows = j
+                .current()
+                .map_or(Ok(Vec::new()), |store| rows_of(&*store))?;
             let (page, _) = q.apply(rows);
             Ok(Value::List(
                 page.iter().map(|(i, f)| with_id(i, f)).collect(),
@@ -271,7 +284,9 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
         "search",
         Box::new(move |input| {
             let q = Query::parse(&dd, input, &|_| true)?;
-            let rows = rows_of(&*j.get()?)?;
+            let rows = j
+                .current()
+                .map_or(Ok(Vec::new()), |store| rows_of(&*store))?;
             let (page, total) = q.apply(rows);
             Ok(Value::map([
                 (
@@ -403,10 +418,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
                 &old.map(|s| format!("{} in {}", s.timetable, s.zone))
                     .unwrap_or_default(),
             );
-            Ok(Value::map([
-                ("id", Value::text(id)),
-                ("deleted", Value::Bool(true)),
-            ]))
+            Ok(Value::map([("id", Value::text(id))]))
         }),
     );
 }

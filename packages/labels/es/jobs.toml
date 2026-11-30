@@ -74,11 +74,11 @@ description = "Entrada de pause: por qué se pausa la programación; se guarda c
 label = "Declarada en el código"
 description = "Creada por código que declara sus programaciones, no por un comando; un borrado dura solo hasta que el código la declare de nuevo"
 
-[labels.es.model.schedule.field.created_at]
+[labels.es.model.schedule.field.recorded_at]
 label = "Creada"
 description = "Cuándo se creó"
 
-[labels.es.model.schedule.field.updated_at]
+[labels.es.model.schedule.field.modified_at]
 label = "Modificada"
 description = "Cuándo cambió por última vez"
 

@@ -74,11 +74,11 @@ description = "Pausen syöte: miksi aikataulu asetetaan tauolle; tallennetaan ta
 label = "Määritelty koodissa"
 description = "Luonut koodi, joka ilmoittaa aikataulunsa, ei komento; poisto pysyy vain siihen asti, kunnes koodi ilmoittaa sen uudelleen"
 
-[labels.fi.model.schedule.field.created_at]
+[labels.fi.model.schedule.field.recorded_at]
 label = "Luotu"
 description = "Milloin se luotiin"
 
-[labels.fi.model.schedule.field.updated_at]
+[labels.fi.model.schedule.field.modified_at]
 label = "Muokattu"
 description = "Milloin se muuttui viimeksi"
 

@@ -1,7 +1,7 @@
 # Machine-drafted labels of the built-in Jobs module (D100, J2).
 
 [labels.de.module]
-name = "Hintergrundaufgaben"
+name = "Aufgaben"
 description = "Eingereihte und geplante Arbeit: Zeitpläne in einer Zeitzone, die zu jedem Termin eine Aufgabe in eine Warteschlange stellen, genau einmal, egal wie viele Prozesse einen Planer laufen lassen."
 summary = "Zeitpläne für Hintergrundarbeit: Cron oder alle N Minuten, in einer benannten Zeitzone, mit Regel für verpasste Läufe."
 
@@ -74,11 +74,11 @@ description = "Eingabe von pause: warum der Zeitplan pausiert wird; als Pausengr
 label = "Im Code deklariert"
 description = "Von Code angelegt, der seine Zeitpläne deklariert, nicht von einem Befehl; ein Löschen hält nur, bis der Code ihn wieder deklariert"
 
-[labels.de.model.schedule.field.created_at]
+[labels.de.model.schedule.field.recorded_at]
 label = "Angelegt"
 description = "Wann er angelegt wurde"
 
-[labels.de.model.schedule.field.updated_at]
+[labels.de.model.schedule.field.modified_at]
 label = "Geändert"
 description = "Wann er zuletzt geändert wurde"
 

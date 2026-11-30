@@ -74,16 +74,28 @@ fn handler_message(e: CallError) -> String {
 }
 
 #[test]
-fn without_a_job_store_every_command_says_so() {
+fn without_a_job_store_the_reads_are_empty_and_the_writes_say_so() {
     let store = Store::new();
     let d = Arc::new(Dispatcher::new());
     let jobs = Jobs::new();
     register(&d, &store, &jobs);
     assert!(!jobs.attached());
     let mut vault = Vault::new();
+    let mut call = |id: &str, input: J| d.call(Surface::Rest, &admin(), &mut vault, id, &v(input));
+    // The back office and the command palette read every model: no error there.
+    assert_eq!(
+        call("schedule.list", json!({})).unwrap().value.to_json(),
+        json!([])
+    );
+    assert_eq!(
+        call("schedule.search", json!({})).unwrap().value.to_json()["total"],
+        0
+    );
+    assert!(
+        handler_message(call("schedule.get", json!({"id": "a"})).unwrap_err())
+            .contains("no schedule")
+    );
     for (id, input) in [
-        ("schedule.list", json!({})),
-        ("schedule.get", json!({"id": "a"})),
         (
             "schedule.create",
             json!({"name": "a", "queue": "q", "kind": "k", "timetable": "@daily"}),
@@ -92,9 +104,7 @@ fn without_a_job_store_every_command_says_so() {
         ("schedule.resume", json!({"id": "a"})),
         ("schedule.delete", json!({"id": "a"})),
     ] {
-        let err = d
-            .call(Surface::Rest, &admin(), &mut vault, id, &v(input))
-            .unwrap_err();
+        let err = call(id, input).unwrap_err();
         assert!(
             handler_message(err).contains("job store is not started"),
             "{id}"
@@ -130,17 +140,17 @@ fn create_list_get_search_in_the_instance_zone() {
     assert_eq!(made["missed"], "catch_up");
     assert_eq!(made["grace_seconds"], 120);
     assert_eq!(made["paused"], false);
-    // START is 2026-11-17T21:46:40Z; 05:00 in Stockholm is 04:00Z.
-    assert_eq!(made["next_slot"], "2026-11-18T04:00:00Z");
+    // START is 2026-11-18T11:06:40Z; the next 05:00 in Stockholm is 04:00Z the day after.
+    assert_eq!(made["next_slot"], "2026-11-19T04:00:00Z");
     assert_eq!(made["payload"], "{\"scope\":\"all\"}");
 
     let got = r.ok("schedule.get", json!({"id": "health.daily"}));
     assert_eq!(got["queue"], "health");
     let list = r.ok("schedule.list", json!({}));
     assert_eq!(list.as_array().unwrap().len(), 1);
-    let found = r.ok("schedule.search", json!({"filter": "queue = \"health\""}));
+    let found = r.ok("schedule.search", json!({"filter": [{"field": "queue", "op": "eq", "value": "health"}]}));
     assert_eq!(found["total"], 1);
-    let none = r.ok("schedule.search", json!({"filter": "queue = \"other\""}));
+    let none = r.ok("schedule.search", json!({"filter": [{"field": "queue", "op": "eq", "value": "other"}]}));
     assert_eq!(none["total"], 0);
     // An explicit zone wins.
     let utc = r.ok(
@@ -148,7 +158,7 @@ fn create_list_get_search_in_the_instance_zone() {
         json!({"name": "u", "queue": "q", "kind": "k", "timetable": "@every 5m", "zone": "UTC"}),
     );
     assert_eq!(utc["zone"], "UTC");
-    assert_eq!(utc["next_slot"], "2026-11-17T21:51:40Z");
+    assert_eq!(utc["next_slot"], "2026-11-18T11:11:40Z");
 }
 
 #[test]
@@ -223,7 +233,7 @@ fn pause_resume_delete_and_the_security_log() {
     let back = r.ok("schedule.resume", json!({"id": "feed"}));
     assert_eq!(back["paused"], false);
     let gone = r.ok("schedule.delete", json!({"id": "feed"}));
-    assert_eq!(gone["deleted"], true);
+    assert_eq!(gone["id"], "feed");
     assert!(r.jobstore.schedule("feed").unwrap().is_none());
     // Unknown schedule.
     let e = r
@@ -231,23 +241,29 @@ fn pause_resume_delete_and_the_security_log() {
         .unwrap_err();
     assert!(handler_message(e).contains("no such"));
 
-    let kinds: Vec<_> = r
+    // The log orders by the second and then at random, so compare the set of events.
+    let mut kinds: Vec<_> = r
         .events()
         .into_iter()
         .map(|(kind, user, actor, _)| (kind, user, actor))
         .collect();
+    kinds.sort();
     let want = |k: &str| (k.to_string(), "feed".to_string(), "ada".to_string());
     assert_eq!(
         kinds,
         [
             want("schedule_created"),
+            want("schedule_deleted"),
             want("schedule_paused"),
             want("schedule_resumed"),
-            want("schedule_deleted")
         ]
     );
-    let (_, _, _, detail) = &r.events()[1];
-    assert!(detail.contains("the provider asked us to stop"));
+    let paused: Vec<_> = r
+        .events()
+        .into_iter()
+        .filter(|(kind, ..)| kind == "schedule_paused")
+        .collect();
+    assert!(paused[0].3.contains("the provider asked us to stop"));
 }
 
 #[test]
