@@ -160,7 +160,8 @@ pub(crate) async fn search(
     }
     let first = {
         let (s, input, model) = (s.clone(), input.clone(), model.clone());
-        blocking(move || {
+        #[allow(clippy::result_large_err)] // a response is the error: it is returned as it is
+        let run = move || {
             let ctx = match s.auth_api(&h) {
                 Ok(x) => x,
                 Err(c) => return Err(c.into_response()),
@@ -175,8 +176,8 @@ pub(crate) async fn search(
                 )
                     .into_response()),
             }
-        })
-        .await
+        };
+        blocking(run).await
     };
     let (ctx, first) = match first {
         Ok(x) => x,
