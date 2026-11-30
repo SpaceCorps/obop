@@ -372,7 +372,10 @@ fn every_writing_generated_command_is_refused_to_an_administrator_of_a_read_only
         // Nothing changed.
         assert_eq!(r.count("feed"), 1);
         let kept = r.ok(&svc(), "feed", "get", by_id(&id));
-        assert_eq!(field(&kept, "title"), &Value::Null);
+        match &kept {
+            Value::Map(m) => assert!(m.get("title").is_none_or(|v| *v == Value::Null), "{kept:?}"),
+            other => panic!("{other:?}"),
+        }
         // The catalogue the MCP tool list and the CLI help are made from leaves them out for the
         // administrator, keeps the reads, and lists all of them for the publisher.
         for surface in [Surface::Rest, Surface::Mcp, Surface::Cli] {
@@ -422,11 +425,11 @@ fn an_effect_cannot_write_a_read_only_model_for_a_caller_who_is_not_a_direct_hol
         assert_eq!(r.count("feed"), 1);
         let state = r.ok(&svc(), "task", "get", by_id(&b));
         assert_eq!(field(&state, "state"), &t("filed"));
-        // A person who holds the task's group only is refused too: the effect writes a model whose
-        // write group she does not hold, by name or otherwise.
+        // A person who holds the task's group only is refused before the action runs, as for any
+        // model: it also changes records of a model whose write group she does not hold.
         let c = task(&ann(), "c");
         let e = r.refused(&ann(), "task", "file", by_id(&c));
-        assert!(e.contains("is read-only"), "{e}");
+        assert!(e.contains(PUB), "{e}");
         assert_eq!(r.count("feed"), 1);
     });
 }
@@ -495,7 +498,11 @@ fn the_gate_refuses_read_only_on_a_model_with_an_action() {
         "rg",
         "feed",
         PUB,
-        vec![f("code").unique(), f("state").select(&["draft", "filed"])],
+        vec![
+            f("code").unique(),
+            f("title"),
+            f("state").select(&["draft", "filed"]),
+        ],
         vec![CommandDef::new("file", "File", PUB).transition("state", Some("draft"), "filed")],
     )
     .read_only();
@@ -506,7 +513,14 @@ fn the_gate_refuses_read_only_on_a_model_with_an_action() {
     // A write group the administrator holds, or everybody, would refuse nobody.
     for group in [ADMIN_GROUP, "*"] {
         let mut bad = module("rg");
-        bad.models[0] = model("rg", "feed", group, vec![f("code").unique()], vec![]).read_only();
+        bad.models[0] = model(
+            "rg",
+            "feed",
+            group,
+            vec![f("code").unique(), f("title")],
+            vec![],
+        )
+        .read_only();
         let v = problems(&bad);
         assert_eq!(v.len(), 1, "{group}: {v:?}");
         assert!(v[0].problem.contains("write_group"), "{v:?}");
