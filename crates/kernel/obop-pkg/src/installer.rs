@@ -1827,7 +1827,7 @@ impl Installer {
                     .find(|d| self.kept_ids.contains(d))
                 {
                     return Err(format!(
-                        "it needs the module {dep}, which is compiled in and switched off; add {dep} to OBOP_OPTIONAL_MODULES"
+                        "it needs the module {dep}, which is compiled in and switched off; name {dep} in the instance's list of optional modules"
                     ));
                 }
                 m.to_module_installed()
