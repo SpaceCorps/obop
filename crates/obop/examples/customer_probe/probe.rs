@@ -1,0 +1,120 @@
+//! A small native module for the tests of D98 C2: one model, one custom command, groups of its own
+//! namespace. It is written as a customer's crate would write it: against `obop-native`, the
+//! registry and the command crate only. The example binary (`main.rs`) and the integration test
+//! `tests/native_build.rs` both include this file, so that the same module is tested in-process and
+//! through a real process of a customer's binary.
+
+use obop_commands::Value;
+use obop_native::{Ctx, NATIVE_API_VERSION, NativeModule};
+use obop_registry::{CommandDef, FieldDef, ModelDef, Module, ModuleMeta};
+use obop_types::DataClass;
+use std::collections::BTreeMap;
+
+pub struct Probe {
+    pub id: &'static str,
+    pub noun: &'static str,
+    pub reader: &'static str,
+    pub writer: &'static str,
+    pub meta: ModuleMeta,
+    pub api: u32,
+    /// Leave the model unregistered in `register` (a module that forgets its models).
+    pub forget_register: bool,
+}
+
+impl Probe {
+    pub fn new() -> Self {
+        Self {
+            id: "probe",
+            noun: "probe_note",
+            reader: "probe.reader",
+            writer: "probe.writer",
+            meta: ModuleMeta::customer(
+                "Example Customer AB",
+                "LicenseRef-Example-Customer",
+                "A probe module of an example customer build",
+            )
+            .with_version("0.3.1"),
+            api: NATIVE_API_VERSION,
+            forget_register: false,
+        }
+    }
+
+    fn def(&self) -> ModelDef {
+        let field = |name, description| {
+            FieldDef::new(name, description, DataClass::None, false, self.reader)
+        };
+        ModelDef {
+            name: self.noun,
+            description: "A note of the probe module",
+            read_group: self.reader,
+            write_group: self.writer,
+            access: None,
+            fields: vec![
+                field("title", "The title of the note").required(),
+                // A unique field, so the model owns a unique index (`obop_uq_...`): the operator
+                // command that lists orphaned indexes must know the customer's module.
+                field("code", "A short code of the note, unique when set").unique(),
+                // The input and the answer of `shout`: a command answers only with fields that its
+                // model declares, as `pos_opening.propose` does.
+                field("text", "Input of shout: the text to answer in capitals"),
+                field("shouted", "Answer of shout: the text in capitals"),
+            ],
+            commands: vec![{
+                let mut c = CommandDef::new(
+                    "shout",
+                    "Answer the given text in capitals (a custom command of a native module)",
+                    self.reader,
+                );
+                c.whole_model = true;
+                c
+            }],
+            ext: Default::default(),
+        }
+    }
+}
+
+impl NativeModule for Probe {
+    fn native_api(&self) -> u32 {
+        self.api
+    }
+
+    fn module(&self) -> Module {
+        Module {
+            id: self.id.into(),
+            name: "Probe".into(),
+            description: "A probe module of an example customer build".into(),
+            models: vec![self.def()],
+            meta: self.meta.clone(),
+            ..Module::default()
+        }
+    }
+
+    fn register(&self, ctx: &Ctx) {
+        if self.forget_register {
+            return;
+        }
+        let m = self.module();
+        ctx.dispatcher.register_crud(&m, &ctx.store);
+        ctx.dispatcher.register(
+            &m,
+            self.noun,
+            "shout",
+            Box::new(|input| {
+                let text = match input {
+                    Value::Map(map) => match map.get("text") {
+                        Some(Value::Text(t)) => t.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                Ok(Value::map([("shouted", Value::text(&text.to_uppercase()))]))
+            }),
+        );
+    }
+
+    fn seed_demo(&self, ctx: &Ctx) {
+        let fields: BTreeMap<String, Value> =
+            [("title".to_string(), Value::text("A note from the probe"))].into();
+        ctx.store.insert(self.noun, fields).expect("seed");
+    }
+}

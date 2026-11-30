@@ -167,7 +167,7 @@ fn host_is_local(url: &str) -> bool {
         || !host.contains('.')
 }
 
-pub fn storage_cmd(args: &mut Vec<String>) -> Exit {
+pub fn storage_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let verb = args.first().cloned();
     if verb.is_none() {
         return Err(usage());
@@ -381,6 +381,7 @@ Waiting for the browser (5 minutes)..."
                     public_site: false,
                     trust_proxy: false,
                     admin_prefix: "/admin".into(),
+                    build: build.clone(),
                 },
                 false,
             )?;
