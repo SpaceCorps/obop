@@ -291,3 +291,85 @@ fn update_with_an_undeclared_transition_is_refused_over_mcp() {
     );
     assert_eq!(get(&app, &b)["state"], "requested");
 }
+
+// ── S5 criterion 1: mark a confirmed booking as played ──────────────
+
+#[test]
+fn mark_a_confirmed_booking_as_played() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    // requested → confirmed.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b}),
+    );
+
+    // confirmed → played.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.mark_played",
+        json!({"id": b}),
+    );
+    assert_eq!(get(&app, &b)["state"], "played");
+}
+
+// ── S5 criterion 2: cannot mark a non-confirmed booking as played ───
+
+#[test]
+fn cannot_mark_a_requested_booking_as_played() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    // Still requested — mark_played must fail.
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.mark_played",
+        json!({"id": b}),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("mark_played") || err.contains("confirmed"),
+        "unexpected refusal: {err}"
+    );
+    assert_eq!(get(&app, &b)["state"], "requested");
+}
+
+#[test]
+fn cannot_mark_a_cancelled_booking_as_played() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    // requested → cancelled.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.cancel_requested",
+        json!({"id": b}),
+    );
+
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.mark_played",
+        json!({"id": b}),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("mark_played") || err.contains("confirmed"),
+        "unexpected refusal: {err}"
+    );
+    assert_eq!(get(&app, &b)["state"], "cancelled");
+}
