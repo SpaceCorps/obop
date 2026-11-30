@@ -12,6 +12,8 @@ import {
   Textarea,
   t,
   useFocusTrap,
+  useI18n,
+  type Wording,
 } from "@obop/ui";
 import { useData } from "../data.tsx";
 import { optionLabel } from "../format.ts";
@@ -49,7 +51,8 @@ type View =
   | { kind: "plan"; plan: PlanDetail };
 
 /** A sentence about the last decision tried: announced, and it takes focus. */
-type Note = { tone: "danger" | "warning" | "info"; text: string };
+// The note keeps how to word it, not a finished sentence: it follows a language switch (D9).
+type Note = { tone: "danger" | "warning" | "info"; text: Wording };
 
 type Act = "approve" | "reject";
 
@@ -69,10 +72,12 @@ export function PlanPanel({
   onStale?: () => void;
 }) {
   const d = useData();
+  // The panel is drawn again when the language is switched, so a kept note is worded again.
+  useI18n();
   const [view, setView] = useState<View>({ kind: "loading" });
   const [note, setNote] = useState<Note | null>(null);
   // Set when the plan turned out to be decided by somebody else (409): no button is offered.
-  const [closed, setClosed] = useState<string | null>(null);
+  const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState<Act | "reload" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -139,17 +144,16 @@ export function PlanPanel({
         now
           ? {
               tone: "warning",
-              text: t("This record changed after you opened the request. Look at it again."),
+              text: () => t("This record changed after you opened the request. Look at it again."),
             }
-          : { tone: "info", text: goneSentence() },
+          : { tone: "info", text: goneSentence },
       );
       if (!now) stale();
       return;
     }
     if (r.status === 409 && r.code === "already_decided") {
-      const text = alreadyDecidedSentence(r, shown.expires_at);
-      setClosed(text);
-      setNote({ tone: "info", text });
+      setClosed(true);
+      setNote({ tone: "info", text: () => alreadyDecidedSentence(r, shown.expires_at) });
       stale();
       return;
     }
@@ -163,12 +167,12 @@ export function PlanPanel({
         now
           ? {
               tone: "warning",
-              text:
+              text: () =>
                 act === "approve"
                   ? t("This request could not be approved as it stands. Look at it again.")
                   : t("This request could not be rejected as it stands. Look at it again."),
             }
-          : { tone: "info", text: goneSentence() },
+          : { tone: "info", text: goneSentence },
       );
       return;
     }
@@ -177,9 +181,8 @@ export function PlanPanel({
       await reload();
       setNote({
         tone: "warning",
-        text: t(
-          "We could not reach the server. Check whether it went through before trying again.",
-        ),
+        text: () =>
+          t("We could not reach the server. Check whether it went through before trying again."),
       });
       return;
     }
@@ -188,25 +191,28 @@ export function PlanPanel({
       // The command's own refusal: the plan is spent (failed), or a guard refused it and it waits.
       setBusy("reload");
       const now = await reload();
-      // The message ends in exactly one sentence mark, and the keys add none after it.
-      const message = endSentence(serverMessage(r.error) || t("no reason was given"));
+      const status = now?.status;
       setNote({
         tone: "danger",
-        text:
-          now?.status === "failed"
+        text: () => {
+          // The message ends in exactly one sentence mark, and the keys add none after it.
+          const message = endSentence(serverMessage(r.error) || t("no reason was given"));
+          return status === "failed"
             ? t(
                 "The system refused it: {message} This request is closed. The agent can propose it again.",
                 { message },
               )
-            : now?.status === "waiting"
+            : status === "waiting"
               ? t("The system refused it: {message} The request is still waiting.", { message })
-              : t("The system refused it: {message}", { message }),
+              : t("The system refused it: {message}", { message });
+        },
       });
       return;
     }
     setNote({
       tone: "danger",
-      text: serverMessage(r.error) || t("The server refused it. Reload the page and try again."),
+      text: () =>
+        serverMessage(r.error) || t("The server refused it. Reload the page and try again."),
     });
   }
 
@@ -325,7 +331,7 @@ export function PlanPanel({
               tabIndex={-1}
               data-testid="plan-note"
             >
-              {note.text}
+              {note.text()}
             </div>
           )}
           {plan && (
