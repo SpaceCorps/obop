@@ -49,6 +49,8 @@ fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
     if id_field {
         return match key {
             Key::Str(s) => Some(Val::Text(s.clone())),
+            // The integer key of a typed model: the layout reads the text as a number.
+            Key::Int(n) => Some(Val::Text(n.to_string())),
             _ => None,
         };
     }

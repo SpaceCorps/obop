@@ -83,6 +83,12 @@ pub(crate) trait Layout {
     fn select_pos(&self, alias: &str, field: &Ident, options: &str) -> Result<String>;
     /// The record id in byte order.
     fn id(&self, alias: &str) -> Result<String>;
+    /// The record id as a filter or an order key compares it: its bytes (`id`), except in a typed
+    /// model with an integer key, where it is the key as a number (D104 Decision 5 (d)). The ties
+    /// of an order still end at `id`.
+    fn id_cmp(&self, alias: &str) -> Result<String> {
+        self.id(alias)
+    }
     /// The record id as the primary key holds it, for an equality the key serves.
     fn id_key(&self, alias: &str) -> Result<String>;
     /// The insertion order.
@@ -355,7 +361,7 @@ impl Emitter<'_> {
         col_ty(col)?;
         let layout = self.layouts.of(model);
         match col {
-            Col::Id => layout.id(alias),
+            Col::Id => layout.id_cmp(alias),
             Col::Field { slot, field } => layout.field(alias, *slot, field),
             Col::SelPos { field, options } => {
                 let ph = p.push(Param::Texts(options.clone()));

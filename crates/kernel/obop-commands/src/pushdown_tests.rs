@@ -1133,6 +1133,184 @@ fn typed_fields_follow_their_declared_collation() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// D104 Decision 5 (d): a typed model with an integer key compares and orders its ids as numbers,
+/// as the database orders the key, on every path (pushed SQL, the oracle in memory, and memory).
+#[test]
+fn an_integer_key_compares_and_orders_as_a_number() {
+    if let Some(db) = obop_storage::testing::TestDb::new() {
+        let store = Store::open(db.url()).unwrap();
+        integer_key_cases(store, Some(db));
+    } else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the integer key test skips PostgreSQL");
+    }
+    integer_key_cases(Store::open("memory:").unwrap(), None);
+}
+
+fn integer_key_cases(store: Store, db: Option<obop_storage::testing::TestDb>) {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let pg = db.is_some();
+    let p = format!("pd{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+    let mut def = model(
+        &p,
+        "num",
+        U,
+        vec![f("label"), f("owner")],
+        Access {
+            own: Some("owner"),
+            see_all: vec![MGR],
+            ..Access::default()
+        },
+    );
+    let spec = TypedSpec::new(
+        def.name,
+        IdType::BigInt,
+        IdDefault::None,
+        vec![
+            TypedField::new("label", PgType::Text),
+            TypedField::new("owner", PgType::Text),
+        ],
+        vec![],
+    )
+    .expect("a typed spec");
+    def.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+    let m = Module {
+        id: p.clone(),
+        name: "Numbers".into(),
+        models: vec![def],
+        ..Module::default()
+    };
+    assert!(obop_registry::check_module(&m).is_empty());
+    let d = Arc::new(Dispatcher::new());
+    d.register_crud(&m, &store);
+    d.query_pushdown().set_strict(true);
+    d.query_pushdown().set_text_rules(TextRules::Obop);
+    let ids = ["2", "10", "9", "100", "-5", "33", "1", "1000", "20"];
+    let ops: Vec<Op> = ids
+        .iter()
+        .map(|id| Op::Insert {
+            model: format!("{p}_num"),
+            id: (*id).to_string(),
+            fields: [("label".to_string(), J::String(format!("n{id}")))]
+                .into_iter()
+                .collect(),
+        })
+        .collect();
+    store.backend.apply(&ops).unwrap();
+    let rig = Rig {
+        d,
+        p: p.clone(),
+        ids: Ids {
+            project: vec![],
+            item: vec![],
+            chain: vec![],
+        },
+        store,
+        _db: db,
+    };
+    let see_all = &principals()[1].1;
+    let mk = |filter: Vec<Value>, desc: Option<bool>| {
+        let mut input = BTreeMap::new();
+        if !filter.is_empty() {
+            input.insert("filter".into(), Value::List(filter));
+        }
+        if let Some(desc) = desc {
+            input.insert(
+                "order".into(),
+                Value::List(vec![obj(vec![
+                    ("field", t("id")),
+                    ("dir", t(if desc { "desc" } else { "asc" })),
+                ])]),
+            );
+        }
+        Q {
+            model: "num",
+            cmd: "search",
+            input,
+            supported: true,
+        }
+    };
+    let cond = |op: &str, v: Value| obj(vec![("field", t("id")), ("op", t(op)), ("value", v)]);
+    let nums = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    let cases: Vec<(Q, Vec<String>)> = vec![
+        (
+            mk(vec![], Some(false)),
+            nums(&["-5", "1", "2", "9", "10", "20", "33", "100", "1000"]),
+        ),
+        (
+            mk(vec![], Some(true)),
+            nums(&["1000", "100", "33", "20", "10", "9", "2", "1", "-5"]),
+        ),
+        (
+            mk(vec![cond("gt", t("9"))], Some(false)),
+            nums(&["10", "20", "33", "100", "1000"]),
+        ),
+        (
+            mk(vec![cond("lte", t("10")), cond("gte", t("1"))], Some(false)),
+            nums(&["1", "2", "9", "10"]),
+        ),
+        (
+            mk(vec![cond("lt", t("2"))], Some(false)),
+            nums(&["-5", "1"]),
+        ),
+        (
+            mk(
+                vec![cond("in", Value::List(vec![t("100"), t("2"), t("7")]))],
+                Some(false),
+            ),
+            nums(&["2", "100"]),
+        ),
+        (
+            mk(vec![cond("ne", t("33"))], Some(true)),
+            nums(&["1000", "100", "20", "10", "9", "2", "1", "-5"]),
+        ),
+        (mk(vec![cond("eq", t("1000"))], None), nums(&["1000"])),
+        // Beyond the key's range and as text of the key: still the number it is.
+        (
+            mk(vec![cond("gt", t("99999999999"))], None),
+            Vec::<String>::new(),
+        ),
+    ];
+    for coll in [None, Some("default")] {
+        rig.d.query_pushdown().set_text_rules(match coll {
+            None => TextRules::Obop,
+            Some(c) => TextRules::Database(CollName::new(c).unwrap()),
+        });
+        for (q, want) in &cases {
+            let (oracle, _) = call(&rig, see_all, q, Mode::Off);
+            let (pushed, strategy) = call(&rig, see_all, q, Mode::On);
+            assert_eq!(oracle, pushed, "{:?}", q.input);
+            assert_eq!(ids_of(&oracle), *want, "{:?} under {coll:?}", q.input);
+            if pg && q.input.contains_key("order") {
+                assert_eq!(strategy, Some(Strategy::Push), "{:?}", q.input);
+            }
+        }
+        // `contains` reads the key as its text, on both paths.
+        let q = mk(
+            vec![obj(vec![
+                ("field", t("id")),
+                ("op", t("contains")),
+                ("value", t("0")),
+            ])],
+            Some(false),
+        );
+        let (oracle, _) = call(&rig, see_all, &q, Mode::Off);
+        let (pushed, _) = call(&rig, see_all, &q, Mode::On);
+        assert_eq!(oracle, pushed);
+        assert_eq!(ids_of(&oracle), nums(&["10", "20", "100", "1000"]));
+        // A text that is not a whole number is refused as the database refuses it, the same on
+        // both paths.
+        let q = mk(vec![cond("eq", t("abc"))], None);
+        let (oracle, _) = call(&rig, see_all, &q, Mode::Off);
+        let (pushed, _) = call(&rig, see_all, &q, Mode::On);
+        assert_eq!(oracle, pushed);
+        assert!(
+            matches!(&oracle, Err(e) if e.contains("not a whole number")),
+            "{oracle:?}"
+        );
+    }
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+}
+
 /// D104: memory and SQLite keep a typed model as documents under the same contract: the same
 /// seed lands, ids are the key's own form, and a value its column cannot hold is not stored.
 #[test]

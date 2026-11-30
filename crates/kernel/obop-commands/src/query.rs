@@ -113,6 +113,8 @@ pub(crate) struct QueryParts<'a> {
     /// The collation a typed model declares for a text field (D104 Decision 5 (c)); under the
     /// database's text rules it replaces the instance's collation for that field.
     pub(crate) colls: &'a BTreeMap<String, CollName>,
+    /// The model's key is an integer: `id` compares and orders as a number (D104 Decision 5 (d)).
+    pub(crate) id_int: bool,
 }
 
 #[derive(Debug, Default)]
@@ -125,6 +127,8 @@ pub struct Query {
     lang: Option<icu_locale::Locale>,
     /// Field name to the collation its typed column declares.
     colls: BTreeMap<String, CollName>,
+    /// The model's key is an integer (typed layout): ids compare and order as numbers.
+    id_int: bool,
     pub(crate) aggregate: Option<Aggregate>,
 }
 
@@ -360,6 +364,7 @@ impl Query {
             kind_of(def, name).ok_or_else(|| unknown(def, name))
         };
         let mut q = Query::default();
+        q.id_int = int_key_model(def);
         if let Some(t) = &def.ext.typed {
             for f in &t.0.fields {
                 if let Some(c) = f.collation.as_deref().and_then(|c| CollName::new(c).ok()) {
@@ -458,6 +463,7 @@ impl Query {
             offset: self.offset,
             lang: self.lang.as_ref(),
             colls: &self.colls,
+            id_int: self.id_int,
         }
     }
 
@@ -602,8 +608,8 @@ impl Query {
         rows.sort_by(|(ia, a), (ib, b)| {
             for s in &self.order {
                 let (ka, kb) = (
-                    sort_key(&s.field, &s.kind, ia, a),
-                    sort_key(&s.field, &s.kind, ib, b),
+                    sort_key(&s.field, &s.kind, ia, self.id_int, a),
+                    sort_key(&s.field, &s.kind, ib, self.id_int, b),
                 );
                 let empty_first = pg_nulls && s.desc;
                 let ord = match (ka, kb) {
@@ -642,7 +648,8 @@ impl Query {
             conds: Vec<usize>,
         }
         let mut groups: BTreeMap<CollName, Group> = BTreeMap::new();
-        let value = |c: &Cond, id: &str, f: &Fields| match sort_key(&c.field, &c.kind, id, f) {
+        let value = |c: &Cond, id: &str, f: &Fields| match sort_key(&c.field, &c.kind, id, false, f)
+        {
             Some(Key::Str(s)) => Some(s),
             _ => None,
         };
@@ -679,7 +686,7 @@ impl Query {
                         .or_default()
                         .rank
                         .extend(rows.iter().filter_map(|(id, f)| {
-                            match sort_key(&s.field, &s.kind, id, f) {
+                            match sort_key(&s.field, &s.kind, id, false, f) {
                                 Some(Key::Str(v)) => Some(v),
                                 _ => None,
                             }
@@ -733,7 +740,10 @@ impl Query {
                 return true;
             }
             let key = if c.field == "id" {
-                Some(Key::Str(id.to_string()))
+                Some(id_key(
+                    id,
+                    self.id_int && !matches!(c.op, Op::Contains { .. }),
+                ))
             } else if let Some(b) = &c.bucket {
                 f.get(&c.field).and_then(|v| bucket_key(&c.kind, v, b))
             } else {
@@ -770,11 +780,61 @@ pub(crate) fn text_ruled(field: &str, kind: &FieldKind) -> bool {
     field != "id" && matches!(kind, FieldKind::Text | FieldKind::LongText)
 }
 
-fn sort_key(field: &str, kind: &FieldKind, id: &str, f: &Fields) -> Option<Key> {
+fn sort_key(field: &str, kind: &FieldKind, id: &str, id_int: bool, f: &Fields) -> Option<Key> {
     if field == "id" {
-        return Some(Key::Str(id.to_string()));
+        return Some(id_key(id, id_int));
     }
     f.get(field).and_then(|v| stored_key(kind, v))
+}
+
+/// The key of a record id: its text, or its number for a typed model whose key is an integer
+/// (D104 Decision 5 (d): ids then compare and order as numbers, as the database does).
+fn id_key(id: &str, id_int: bool) -> Key {
+    match id_int.then(|| id.parse::<i64>()) {
+        Some(Ok(n)) => Key::Int(n),
+        _ => Key::Str(id.to_string()),
+    }
+}
+
+/// A filter operand on the integer key of a model, as the number it is. A text that is not a
+/// whole number is refused, as the database refuses to read it as the key's type.
+fn int_operand(def: &ModelDef, k: Key) -> Result<Key, String> {
+    match k {
+        Key::Str(s) => s.parse::<i64>().map(Key::Int).map_err(|_| {
+            format!(
+                "filter on {}.id: {s:?} is not a whole number (the key of this model is an integer)",
+                def.name
+            )
+        }),
+        other => Ok(other),
+    }
+}
+
+/// `op` on the integer key of a model: its operands as numbers.
+fn int_op(def: &ModelDef, op: Op) -> Result<Op, String> {
+    Ok(match op {
+        Op::Eq(k) => Op::Eq(int_operand(def, k)?),
+        Op::Ne(k) => Op::Ne(int_operand(def, k)?),
+        Op::Gt(k) => Op::Gt(int_operand(def, k)?),
+        Op::Gte(k) => Op::Gte(int_operand(def, k)?),
+        Op::Lt(k) => Op::Lt(int_operand(def, k)?),
+        Op::Lte(k) => Op::Lte(int_operand(def, k)?),
+        Op::In(keys) => Op::In(
+            keys.into_iter()
+                .map(|k| int_operand(def, k))
+                .collect::<Result<_, _>>()?,
+        ),
+        other => other,
+    })
+}
+
+/// Does this model key its records by an integer (a typed model with `id_type` bigint, integer
+/// or smallint)?
+fn int_key_model(def: &ModelDef) -> bool {
+    def.ext
+        .typed
+        .as_ref()
+        .is_some_and(|t| t.0.id_type.is_integer())
 }
 
 /// Text and long text sort by collation; ids, refs and everything else by their typed key.
@@ -910,6 +970,11 @@ fn parse_cond(
             }
         }),
         other => return Err(format!("unknown op {other:?} (use {OPS})")),
+    };
+    let op = if name == "id" && int_key_model(def) {
+        int_op(def, op)?
+    } else {
+        op
     };
     Ok(Cond {
         field: name.clone(),

@@ -537,6 +537,14 @@ impl Layout for TypedLayout {
             _ => format!("(({a}.\"id\"::text) COLLATE \"C\")"),
         })
     }
+    fn id_cmp(&self, alias: &str) -> Result<String> {
+        if self.spec.id_type.is_integer() {
+            // One width for the key and the bound value, so that no operand can overflow the key's
+            // own type.
+            return Ok(format!("({}.\"id\"::bigint)", crate::ident(alias)?));
+        }
+        self.id(alias)
+    }
     fn id_key(&self, alias: &str) -> Result<String> {
         Ok(format!("{}.\"id\"", crate::ident(alias)?))
     }
@@ -558,6 +566,14 @@ impl Layout for TypedLayout {
         Ok(format!("{}.\"obop_seq\"", crate::ident(alias)?))
     }
     fn bound_text(&self, col: &Col, ph: &str, list: bool) -> Result<String> {
+        // The operand of an integer key is a number the lowering already parsed: read it as one.
+        if matches!(col, Col::Id) && self.spec.id_type.is_integer() {
+            return Ok(if list {
+                format!("({ph}::text[])::bigint[]")
+            } else {
+                format!("({ph}::text)::bigint")
+            });
+        }
         // A date or an instant is compared as the column's own type: the lowering only binds a
         // canonical value of these kinds, which the cast reads under every `DateStyle` and
         // `TimeZone`. Everything else stays text.
