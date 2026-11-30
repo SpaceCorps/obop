@@ -997,7 +997,7 @@ fn create_note(app: &App, code: &str) -> Result<Value, String> {
 }
 
 fn list_notes(app: &App) -> Result<Value, String> {
-    call(app, "probe_note.list", Value::map::<&str, Value>([]))
+    call(app, "probe_note.list", Value::map([]))
 }
 
 #[test]
