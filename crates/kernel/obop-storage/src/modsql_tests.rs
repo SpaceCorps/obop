@@ -85,7 +85,7 @@ fn the_address_is_never_printed_by_debug() {
 
 #[test]
 fn names_that_could_not_be_quoted_safely_are_refused() {
-    for ok in ["a", "mohv_intranet", &"a".repeat(40)] {
+    for ok in ["a", "acme_intranet", &"a".repeat(40)] {
         check_module_id(ok).unwrap();
     }
     for bad in [
@@ -105,10 +105,10 @@ fn names_that_could_not_be_quoted_safely_are_refused() {
         assert!(check_login_role(bad).is_err(), "{bad:?}");
         assert!(group_role_of(bad, "m").is_err(), "{bad:?}");
     }
-    assert_eq!(schema_of("mohv_intranet"), "mod_mohv_intranet");
+    assert_eq!(schema_of("acme_intranet"), "mod_acme_intranet");
     assert_eq!(
-        group_role_of("obop_prod_modsql", "mohv_intranet").unwrap(),
-        "obop_prod_modsql__mohv_intranet"
+        group_role_of("obop_prod_modsql", "acme_intranet").unwrap(),
+        "obop_prod_modsql__acme_intranet"
     );
     // The two instances of one server get different groups for the same module.
     assert_ne!(
@@ -687,16 +687,16 @@ fn provisioning_that_would_leave_a_hole_changes_nothing() {
         assert!(e.contains("of its own"), "{e}");
     }
     // A login role that is a member of the serving role of the records.
-    c.batch_execute("CREATE ROLE lane_modsql_serving_probe NOLOGIN")
+    c.batch_execute("CREATE ROLE modsql_test_serving_probe NOLOGIN")
         .unwrap();
-    cleanup.push("lane_modsql_serving_probe".into());
+    cleanup.push("modsql_test_serving_probe".into());
     let member_url = db.role("member", "NOSUPERUSER").unwrap();
     let member = db.role_name("member");
-    c.batch_execute(&format!("GRANT lane_modsql_serving_probe TO {member}"))
+    c.batch_execute(&format!("GRANT modsql_test_serving_probe TO {member}"))
         .unwrap();
     let e = provision(db.url(), &member, &["notes".to_string()]).unwrap_err();
     assert!(
-        e.contains("is a member of lane_modsql_serving_probe"),
+        e.contains("is a member of modsql_test_serving_probe"),
         "{e}"
     );
     drop(member_url);
@@ -716,7 +716,7 @@ fn a_owner_that_is_not_a_superuser_can_provision_as_on_a_managed_server() {
     let Some(mut db) = TestDb::new() else {
         return;
     };
-    // base-db's administrator: CREATEROLE and CREATEDB, not a superuser (the probe of 2026-11-28).
+    // a managed server's administrator: CREATEROLE and CREATEDB, not a superuser (the probe of 2026-11-28).
     let owner_url = db.role("owner", "NOSUPERUSER CREATEROLE CREATEDB").unwrap();
     let owner = db.role_name("owner");
     let login_url = db
@@ -818,13 +818,13 @@ fn the_check_finds_each_way_a_module_role_could_reach_more() {
         ),
         (
             "a definer function everybody may run",
-            "CREATE FUNCTION public.lane_definer() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'".to_string(),
-            "SECURITY DEFINER function(s) public.lane_definer",
+            "CREATE FUNCTION public.test_definer() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'".to_string(),
+            "SECURITY DEFINER function(s) public.test_definer",
         ),
         (
             "membership of another role",
-            format!("CREATE ROLE lane_modsql_other NOLOGIN; GRANT lane_modsql_other TO {}", w.login),
-            "is a member of lane_modsql_other",
+            format!("CREATE ROLE modsql_test_other NOLOGIN; GRANT modsql_test_other TO {}", w.login),
+            "is a member of modsql_test_other",
         ),
         (
             "a group that can log in",
@@ -842,9 +842,9 @@ fn the_check_finds_each_way_a_module_role_could_reach_more() {
         format!("REVOKE CREATE ON SCHEMA mod_notes FROM \"{group}\""),
         "REVOKE CREATE ON SCHEMA public FROM PUBLIC".to_string(),
         "REVOKE SELECT ON public.obop_kv FROM PUBLIC".to_string(),
-        "DROP FUNCTION public.lane_definer()".to_string(),
+        "DROP FUNCTION public.test_definer()".to_string(),
         format!(
-            "REVOKE lane_modsql_other FROM {}; DROP ROLE lane_modsql_other",
+            "REVOKE modsql_test_other FROM {}; DROP ROLE modsql_test_other",
             w.login
         ),
         format!("ALTER ROLE \"{group}\" NOLOGIN"),
