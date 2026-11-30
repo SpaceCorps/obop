@@ -1044,9 +1044,13 @@ impl Manifest {
                 return Err(format!("model {} is declared twice", m.name));
             }
             Self::validate_history(m)?;
-            if m.read_only && m.public.as_ref().is_some_and(|p| p.submit) {
+            if m.read_only
+                && m.public
+                    .as_ref()
+                    .is_some_and(|p| p.submit || !p.server_adjust.is_empty())
+            {
                 return Err(format!(
-                    "{}: a read-only model cannot take public submissions: an anonymous visitor would write it",
+                    "{}: a read-only model cannot take public submissions or server_adjust: an anonymous visitor would write it",
                     m.name
                 ));
             }
@@ -3205,6 +3209,14 @@ submit_fields = [\"plate\"]",
         );
         let e = Manifest::parse(&t).unwrap_err();
         assert!(e.contains("cannot take public submissions"), "{e}");
+        // So is a counter that the server adjusts for an anonymous order.
+        let t = text_without_action(
+            "read_only = true
+[model.public]
+server_adjust = [\"mileage\"]",
+        );
+        let e = Manifest::parse(&t).unwrap_err();
+        assert!(e.contains("server_adjust"), "{e}");
         // The key is a boolean.
         let e = Manifest::parse(&with_history("read_only = \"yes\"")).unwrap_err();
         assert!(e.contains("invalid obop.toml"), "{e}");

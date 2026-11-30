@@ -80,8 +80,11 @@ test.describe("Read-only models", () => {
     const panel = page.getByRole("complementary", { name: /record$/ });
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("button", { name: "More actions" })).toHaveCount(0);
-    const field = panel.getByRole("textbox", { name: "title" });
-    if ((await field.count()) > 0) await expect(field).toBeDisabled();
+    // The form says so, shows the value as text and has no field to type in, and no Save.
+    await expect(panel.locator(".rec-readonly")).toContainText("Read only for you");
+    await expect(panel.getByText(heading)).toBeVisible();
+    await expect(panel.getByRole("textbox")).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /^save/i })).toHaveCount(0);
   });
 
   test("the publisher's own back office offers the writes the server allows it", async ({
