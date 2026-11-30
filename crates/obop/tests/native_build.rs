@@ -1324,7 +1324,9 @@ fn a_dependency_on_an_unlisted_module_is_refused_at_start() {
     );
 }
 
-/// A package, optionally one that needs the module `probe`.
+/// A package, optionally one that needs the module `probe`. The dependency is `*` because the
+/// installer matches a requirement on a built-in module, a native one too, against the core
+/// version (a limit of D98 C2 that C3 does not change).
 fn package(id: &str, model: &str, needs_probe: bool) -> String {
     format!(
         r#"[module]
@@ -1349,7 +1351,7 @@ write_group = "{id}.user"
   class = "none"
 "#,
         deps = if needs_probe {
-            "\n[module.dependencies]\nprobe = \"^0.3\"\n"
+            "\n[module.dependencies]\nprobe = \"*\"\n"
         } else {
             ""
         }
