@@ -176,6 +176,7 @@ const BUNDLED: &[Bundle] = &[
     bundle!("sign_docuseal"),
     bundle!("subscriptions"),
     bundle!("timesheets"),
+    bundle!("venue_bookings"),
     bundle!("website"),
 ];
 
