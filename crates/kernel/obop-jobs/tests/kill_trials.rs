@@ -3,11 +3,16 @@
 //! `Child::kill` is SIGKILL on Unix and `TerminateProcess` on Windows: the process gets no chance
 //! to give a lease back, so the lease has to run out and another process has to take the job.
 //!
-//! The workers are `obop-jobs-trial` (a helper binary of this crate): a runner with one handler
-//! that records its effect in a table, behind the fence guard on PostgreSQL. SQLite runs always;
-//! PostgreSQL runs when `OBOP_TEST_POSTGRES_URL` names a server.
+//! The workers are this test executable itself, started again with `OBOP_JOBS_TRIAL` set: the test
+//! `worker_process` then runs a runner with one handler that records its effect in a table, behind
+//! the fence guard on PostgreSQL, until it is killed. (A separate helper binary would give the
+//! workspace a second binary and break a plain `cargo run`.) SQLite runs always; PostgreSQL runs
+//! when `OBOP_TEST_POSTGRES_URL` names a server.
 
-use obop_jobs::{JobStore, NewJob, PgJobs, SqliteJobs, State};
+use obop_jobs::{
+    Handlers, JobCtx, JobError, JobStore, NewJob, Outcome, PgJobs, Runner, RunnerConfig,
+    SqliteJobs, State,
+};
 use obop_storage::Ddl;
 use obop_storage::testing::{TempPath, TestDb};
 use serde_json::json;
@@ -16,8 +21,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_obop-jobs-trial");
 const LEASE_MS: u64 = 1_000;
+/// Set in the environment of a worker process: `STORE|LEASE_MS|WORKERS|OWNER`.
+const WORKER_ENV: &str = "OBOP_JOBS_TRIAL";
 
 struct Worker(Child);
 
@@ -29,24 +35,139 @@ impl Drop for Worker {
 }
 
 fn spawn(url: &str, n: usize) -> Worker {
-    let mut child = Command::new(BIN)
+    let spec = format!("{url}|{LEASE_MS}|2|trial-worker-{n}");
+    let mut child = Command::new(std::env::current_exe().expect("this test executable"))
         .args([
-            url,
-            &LEASE_MS.to_string(),
-            "2",
-            &format!("trial-worker-{n}"),
+            "--exact",
+            "worker_process",
+            "--nocapture",
+            "--test-threads=1",
         ])
+        .env(WORKER_ENV, spec)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .expect("start the trial worker");
     let out = child.stdout.take().expect("stdout");
-    let mut line = String::new();
-    BufReader::new(out)
-        .read_line(&mut line)
-        .expect("ready line");
-    assert_eq!(line.trim(), "ready", "the trial worker did not start");
+    let mut lines = BufReader::new(out).lines();
+    // The test harness prints a header first; the worker's own line is "ready".
+    loop {
+        let line = lines
+            .next()
+            .expect("the trial worker ended before it was ready")
+            .expect("a line");
+        if line.trim() == "ready" {
+            break;
+        }
+    }
     Worker(child)
+}
+
+fn pause_ms(job_id: &str) -> u64 {
+    // 20 to 80 ms, from the id, so that a re-run takes about as long as the first run.
+    20 + job_id
+        .bytes()
+        .fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(u64::from(b)))
+        % 61
+}
+
+/// The worker process: a runner with the handler `trial.work` in the queue `trial`. It sleeps 20 to
+/// 80 ms, then in one transaction (on PostgreSQL after the fence guard) records its effect in
+/// `trial_effect` (one row per job, `ON CONFLICT DO NOTHING`) and appends a row to `trial_run` (one
+/// row per execution). A normal run of the suite does nothing here: the variable is not set.
+#[test]
+fn worker_process() {
+    let Ok(spec) = std::env::var(WORKER_ENV) else {
+        return;
+    };
+    let parts: Vec<&str> = spec.split('|').collect();
+    let (url, lease_ms, workers, owner) = (
+        parts[0].to_string(),
+        parts[1].parse::<u64>().expect("LEASE_MS"),
+        parts[2].parse::<usize>().expect("WORKERS"),
+        parts[3].to_string(),
+    );
+    let store: Arc<dyn JobStore> = if let Some(path) = url.strip_prefix("sqlite:") {
+        Arc::new(SqliteJobs::open(path).expect("open the SQLite store"))
+    } else {
+        Arc::new(PgJobs::open(&url, Ddl::IfMissing).expect("open the PostgreSQL store"))
+    };
+    let mut handlers = Handlers::new();
+    let work_url = url.clone();
+    handlers.register("trial", "trial.work", move |ctx| work(&work_url, ctx));
+    let mut cfg = RunnerConfig::new(&owner);
+    cfg.scheduler = false;
+    cfg.max_concurrent = workers;
+    cfg.lease = Duration::from_millis(lease_ms);
+    cfg.poll = Duration::from_millis(50);
+    cfg.log = Arc::new(|_| {});
+    let _runner = Runner::start(store, handlers, cfg);
+    println!("ready");
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
+fn work(url: &str, ctx: &JobCtx<'_>) -> Outcome {
+    std::thread::sleep(Duration::from_millis(pause_ms(&ctx.job().id)));
+    let id = ctx.job().id.clone();
+    let fence = ctx.claim().fence as i64;
+    let owner = ctx.claim().owner.clone();
+    let done = if let Some(path) = url.strip_prefix("sqlite:") {
+        sqlite_effect(path, &id, fence, &owner)
+    } else {
+        pg_effect(url, ctx, &id, fence, &owner)
+    };
+    match done {
+        Ok(()) => Outcome::Done,
+        // Another process holds the job now: it will do the work; ours is dropped.
+        Err(JobError::LeaseLost) => Outcome::Done,
+        Err(e) => Outcome::retriable(&e.to_string()),
+    }
+}
+
+fn pg_effect(
+    url: &str,
+    ctx: &JobCtx<'_>,
+    id: &str,
+    fence: i64,
+    owner: &str,
+) -> Result<(), JobError> {
+    let bad = |e: postgres::Error| JobError::Unavailable(e.to_string());
+    let mut c = postgres::Client::connect(url, postgres::NoTls).map_err(bad)?;
+    let mut tx = c.transaction().map_err(bad)?;
+    PgJobs::guard(&mut tx, ctx.claim())?;
+    tx.execute(
+        "INSERT INTO trial_effect (job_id, fence, owner) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        &[&id, &fence, &owner],
+    )
+    .map_err(bad)?;
+    tx.execute(
+        "INSERT INTO trial_run (job_id, fence, owner) VALUES ($1, $2, $3)",
+        &[&id, &fence, &owner],
+    )
+    .map_err(bad)?;
+    tx.commit().map_err(bad)
+}
+
+fn sqlite_effect(path: &str, id: &str, fence: i64, owner: &str) -> Result<(), JobError> {
+    let bad = |e: rusqlite::Error| JobError::Unavailable(e.to_string());
+    let mut c = rusqlite::Connection::open(path).map_err(bad)?;
+    c.busy_timeout(Duration::from_secs(30)).map_err(bad)?;
+    let tx = c
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(bad)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO trial_effect (job_id, fence, owner) VALUES (?1, ?2, ?3)",
+        rusqlite::params![id, fence, owner],
+    )
+    .map_err(bad)?;
+    tx.execute(
+        "INSERT INTO trial_run (job_id, fence, owner) VALUES (?1, ?2, ?3)",
+        rusqlite::params![id, fence, owner],
+    )
+    .map_err(bad)?;
+    tx.commit().map_err(bad)
 }
 
 /// A small, repeatable source of "random" numbers.
