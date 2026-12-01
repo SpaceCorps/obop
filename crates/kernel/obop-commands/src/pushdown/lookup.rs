@@ -254,6 +254,7 @@ pub(crate) fn text_is_by(
 
 #[cfg(test)]
 mod tests {
+    use super::super::Mode;
     use super::*;
     use std::cell::Cell;
 
@@ -285,7 +286,7 @@ mod tests {
         })
         .collect();
         store.apply(&ops).unwrap();
-        for mode in [super::super::Mode::Off, super::super::Mode::Shadow, super::super::Mode::On] {
+        for mode in [Mode::Off, Mode::Shadow, Mode::On] {
             let settings = Settings::new();
             settings.set_mode(mode);
             settings.set_shadow_percent(100);
