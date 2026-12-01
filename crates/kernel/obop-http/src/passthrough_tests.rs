@@ -410,6 +410,48 @@ async fn a_refused_call_is_not_counted_as_forwarded_and_a_sent_one_is() {
     assert!(total(&s) > 0, "a sent call is counted");
 }
 
+/// The breaker is asked again when the call is sent: two calls can both pass the early check after
+/// the cool-off, and only the first becomes the probe. The second is refused there and must not be
+/// counted as forwarded. `send` is called directly so the race is not left to timing.
+#[tokio::test]
+async fn a_call_the_breaker_refuses_at_send_is_not_counted_as_forwarded() {
+    let up = upstream();
+    up.status.store(500, Ordering::SeqCst);
+    let s = state();
+    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let total = |s: &HttpState| {
+        let day = crate::routes::day_of(crate::routes::now_secs());
+        s.shared
+            .backend
+            .counter_get(&format!("routes.calls:{day}:r1:upstream"))
+            .unwrap_or(0)
+    };
+    for _ in 0..2 {
+        assert_eq!(go(&s, &rt, "GET", "/kpi", "", false).await.status(), 500);
+    }
+    assert_eq!(breaker_state(&s, "ext"), "open");
+    let sent = total(&s);
+    let hits = up.hits.load(Ordering::SeqCst);
+    let send = |s: Arc<HttpState>, rt: Arc<Rt>| {
+        tokio::task::spawn_blocking(move || rt.send(&s, "r1", "GET", "/kpi", Vec::new(), None))
+    };
+    // The breaker is open: refused at send, nothing sent, nothing counted.
+    let r = send(s.clone(), rt.clone()).await.unwrap();
+    assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code(&r), "breaker");
+    assert_eq!(total(&s), sent, "an open breaker's refusal is not counted");
+    // After the cool-off the first call takes the probe; a second one while the probe is out is
+    // refused at send and is not counted either.
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    up.status.store(200, Ordering::SeqCst);
+    let (admit, _) = rt.breaker.admit();
+    assert_eq!(admit, passthrough::Admit::Go { probe: true });
+    let r = send(s.clone(), rt.clone()).await.unwrap();
+    assert_eq!(code(&r), "breaker");
+    assert_eq!(total(&s), sent, "a call refused while the probe is out is not counted");
+    assert_eq!(up.hits.load(Ordering::SeqCst), hits, "nothing was sent");
+}
+
 #[tokio::test]
 async fn an_upstream_address_that_is_not_public_is_never_called() {
     let s = state();

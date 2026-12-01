@@ -544,10 +544,12 @@ impl Rt {
         self.breaker.view()
     }
 
-    /// Send one call, once. Blocking.
-    fn send(
+    /// Send one call, once. Blocking. The call is counted as forwarded for the route `route` only
+    /// when the breaker lets it go: a refusal made here is not a forwarded call.
+    pub(crate) fn send(
         &self,
         state: &HttpState,
+        route: &str,
         method: &str,
         target: &str,
         headers: Vec<(String, String)>,
@@ -561,6 +563,7 @@ impl Rt {
             Admit::Go { probe } => probe,
             Admit::Refused { retry_after } => return breaker_refusal(retry_after),
         };
+        count(state, route, route_owner::UPSTREAM, WHO);
         let url = format!("{}{}", self.base, target);
         let allowed = [self.host.clone()];
         let sent = self.client.send(NetRequest {
@@ -916,9 +919,8 @@ pub(crate) async fn serve(
     let id = target.id;
     blocking(move || {
         let _permit = permit;
-        // Counted when a call is sent: a refusal made here is not a forwarded call.
-        count(&state, &id, route_owner::UPSTREAM, WHO);
-        rt.send(&state, &method, &path, headers, bytes)
+        // Counted in `send`, once the breaker lets the call go.
+        rt.send(&state, &id, &method, &path, headers, bytes)
     })
     .await
 }
