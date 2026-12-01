@@ -8,8 +8,12 @@
 //! counts its breaking changes. Those types are, from `obop_registry`, `Module`, `ModuleMeta`
 //! (made by `ModuleMeta::customer` and its builder methods, never by a struct literal), `ModelDef`,
 //! `FieldDef` and `CommandDef`, and from `obop_commands`, `Value`, `Dispatcher` (`register_crud`
-//! and `register`) and `Store`. Everything else in obop's crates is internal and may change
-//! without a bump, even where Rust lets a customer crate name it.
+//! and `register`) and `Store`. A build also names the types it hands to `obop::Build::route_tree`
+//! and `obop::Build::provider` (D102, D101): from `obop_http`, `RouteTree`, `Route`, `KeyReader`,
+//! `Upstream` and `Owner` with the types their builder methods take, and from `obop_connectors`,
+//! `Provider` (made by `Provider::native`) and `SessionPurpose`; these are in the native API too
+//! (Q211). Everything else in obop's crates is internal and may change without a bump, even where
+//! Rust lets a customer crate name it.
 //!
 //! Only this crate's own three exports are pinned by a test (`tests/surface.rs`). For the types of
 //! the other two crates the bump is a matter of review until a test compiles a customer crate
