@@ -486,3 +486,186 @@ fn an_instance_without_module_sql_makes_the_backups_it_always_made() {
     let r = restore(&dst, None, &c.data_path, false).unwrap();
     assert!(r.modules.is_empty());
 }
+
+#[test]
+fn a_drill_restores_the_module_tables_into_a_provisioned_scratch_database_and_empties_them_again() {
+    let Some(w) = World::new(true) else { return };
+    let src = source(&w);
+    let dir = Dir::new();
+    let c = backup_of(&src, Some(&w.backup_side(&migrations())), &dir).unwrap();
+    let Some(scratch) = World::new(true) else {
+        return;
+    };
+    let run = |modules: Option<ModuleBackup>| {
+        crate::drill::run(&crate::drill::Options {
+            backup: c.data_path.clone(),
+            keys: Keys::none(),
+            ring: KeyRing::default(),
+            scratch: crate::drill::Scratch::Url {
+                url: scratch.db().url().to_string(),
+                keep: false,
+            },
+            avoid: None,
+            plane: "main".into(),
+            now: T0 + 60,
+            migrate: false,
+            modules,
+        })
+        .unwrap()
+    };
+    let r = run(Some(scratch.restore_side(&migrations())));
+    let check = |r: &crate::drill::Report, name: &str| {
+        r.record
+            .checks
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("no check {name} in {}", r.render()))
+            .clone()
+    };
+    let m = check(&r, "module_rows");
+    assert!(m.ok, "{}", r.render());
+    assert!(
+        m.detail.contains("2 table(s) of 1 module(s), 2901 rows"),
+        "{}",
+        m.detail
+    );
+    assert!(
+        check(&r, "restore").ok && check(&r, "content_digest").ok,
+        "{}",
+        r.render()
+    );
+    // The scratch database is empty again, module schema included: the same drill can run again.
+    assert_eq!(
+        scratch.count("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'mod_notes' AND c.relkind IN ('r','p','v','m','S')"),
+        0
+    );
+    assert!(run(Some(scratch.restore_side(&migrations()))).passed());
+    // Without the module steps the restore refuses, and the drill says so and fails.
+    let r = run(None);
+    assert!(!r.passed());
+    assert!(
+        check(&r, "restore").detail.contains("holds module SQL"),
+        "{}",
+        r.render()
+    );
+}
+
+#[test]
+fn a_rollback_by_backup_puts_the_module_rows_back_with_the_records() {
+    let Some(w) = World::new(true) else { return };
+    let src = source(&w);
+    let dir = Dir::new();
+    let mb = w.backup_side(&migrations());
+    let c = backup_of(&src, Some(&mb), &dir).unwrap();
+    let before = w.facts("notice");
+    // The instance goes on: a record and module rows change.
+    src.delete("party", "p1").unwrap();
+    w.admin()
+        .batch_execute("DELETE FROM mod_notes.line; DELETE FROM mod_notes.notice WHERE id < 100; INSERT INTO mod_notes.line (notice_id, qty) VALUES (200, 1)")
+        .unwrap();
+    assert_ne!(w.facts("notice"), before);
+    let done = crate::gates::rollback(
+        &src,
+        None,
+        Some(&w.restore_side(&migrations())),
+        &KeyRing::default(),
+        &c.data_path,
+        &Keys::none(),
+        "the module change was wrong",
+        "operator",
+        true,
+        &crate::schedule::FakeClock::at(T0 + 120),
+    )
+    .unwrap();
+    assert!(done.records > 0);
+    assert_eq!(w.facts("notice"), before);
+    assert!(src.get("party", "p1").unwrap().is_some());
+    assert_eq!(
+        w.count("SELECT count(*) FROM mod_notes.line WHERE qty = 1 AND notice_id = 200"),
+        0
+    );
+}
+
+fn backup_at(src: &Arc<dyn Backend>, mb: &ModuleBackup, dir: &Dir, at: u64) -> backup::Created {
+    backup::create_at_with_modules(
+        src,
+        None,
+        Some(mb),
+        0,
+        &dir.0,
+        &Keys::none(),
+        at,
+        &mut |_| {},
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_restore_replays_the_modules_steps_one_to_k_and_no_further() {
+    let Some(w) = World::new(true) else { return };
+    let src = source(&w);
+    let dir = Dir::new();
+    let c = backup_of(&src, Some(&w.backup_side(&migrations())), &dir).unwrap();
+    // The build that restores knows a fifth step, which the backup's instance never ran.
+    let mut newer = migrations();
+    newer.push(ModuleMigration::sql(
+        "a later column",
+        "ALTER TABLE {schema}.notice ADD COLUMN later text;",
+    ));
+    let Some(w2) = World::new(true) else { return };
+    let dst = w2.backend();
+    let r = restore(&dst, Some(&w2.restore_side(&newer)), &c.data_path, false).unwrap();
+    assert_eq!(r.modules[0].version, 4);
+    assert_eq!(
+        w2.count("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'mod_notes' AND table_name = 'notice' AND column_name = 'later'"),
+        0,
+        "step 5 was not replayed"
+    );
+    let st = w2.migrator(&dst, &newer).module_status().unwrap();
+    assert_eq!((st[0].stored, st[0].latest), (4, 5));
+    assert_eq!(
+        st[0].pending.len(),
+        1,
+        "it is for `obop migrate run` to run"
+    );
+    assert_eq!(w2.facts("notice"), w.facts("notice"));
+}
+
+#[test]
+fn the_digest_of_a_table_changes_when_one_row_changes_and_the_others_do_not() {
+    let Some(w) = World::new(true) else { return };
+    let src = source(&w);
+    let dir = Dir::new();
+    let mb = w.backup_side(&migrations());
+    let a = backup_at(&src, &mb, &dir, T0);
+    w.admin()
+        .batch_execute("UPDATE mod_notes.notice SET body = body || '!' WHERE id = 1234")
+        .unwrap();
+    let b = backup_at(&src, &mb, &dir, T0 + 1);
+    let digest = |c: &backup::Created, t: &str| {
+        c.manifest
+            .modules
+            .as_ref()
+            .unwrap()
+            .tables
+            .iter()
+            .find(|x| x.table == t)
+            .unwrap()
+            .clone()
+    };
+    let (na, nb) = (digest(&a, "notice"), digest(&b, "notice"));
+    assert_eq!(na.rows, nb.rows);
+    assert_ne!(na.md5, nb.md5, "one changed row changes the digest");
+    assert_eq!(digest(&a, "line"), digest(&b, "line"));
+    // A restore of the first backup brings back the first digest.
+    let Some(w2) = World::new(true) else { return };
+    let dst = w2.backend();
+    restore(
+        &dst,
+        Some(&w2.restore_side(&migrations())),
+        &a.data_path,
+        false,
+    )
+    .unwrap();
+    assert_eq!(w2.facts("notice").1, na.md5);
+}
