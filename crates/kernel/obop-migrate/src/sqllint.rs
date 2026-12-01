@@ -15,13 +15,22 @@
 //!   large-object and file functions, `OWNER TO`, `SET SCHEMA`, `TABLESPACE`;
 //! - **grants and role changes**: `GRANT`, `REVOKE`, `CREATE ROLE`, `ALTER ROLE`, `SET ROLE`,
 //!   `RESET ROLE`, `SET SESSION AUTHORIZATION`, `set_config`, `ALTER DEFAULT PRIVILEGES`. The
-//!   platform makes the grants (`obop modules sql provision` and the runner of the step);
+//!   platform makes the grants (`obop modules sql provision` and the runner of the step); the same in a
+//!   function body, where they would run as the owner role when a statement of the step makes a
+//!   trigger fire;
+//! - **functions that run the text they are given** (`query_to_xml` and every other `*_to_xml`) and
+//!   the large-object functions (`lo_*`);
 //! - **`COPY`**, in any form (`COPY ... PROGRAM` runs a command, `COPY ... FROM 'file'` reads the
 //!   server's files);
 //! - every function (`CREATE FUNCTION`, `CREATE PROCEDURE`) without `SET search_path = {schema},
 //!   pg_temp`, and every language but `plpgsql` and `sql`;
 //! - every statement kind that is not on the list below (`SELECT` is not on it: a step changes
-//!   things, and a query that changes something is an `INSERT`, `UPDATE` or `DELETE`).
+//!   things, and a query that changes something is an `INSERT`, `UPDATE` or `DELETE`). A `WITH` must lead to an
+//!   `INSERT`, `UPDATE` or `DELETE`;
+//! - in a `SqlConcurrent` step, a statement of a shape that plainly changes more on a second run: an
+//!   `INSERT` without `ON CONFLICT` or `WHERE NOT EXISTS`, an `UPDATE` without a `WHERE` or that
+//!   sets a column from its own value, and a `CREATE`, `DROP` or `ADD COLUMN` without `IF [NOT]
+//!   EXISTS`. Whether a second run changes nothing is for the author to make sure of.
 //!
 //! What it allows: `CREATE` of a table, index, view, materialized view, sequence, trigger,
 //! function, procedure or type; `ALTER` of a table, index or sequence; `DROP` of those and of
@@ -42,11 +51,13 @@ use crate::ddl;
 
 /// How a step runs (D99 Decision 8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SqlKind {
     /// All statements and the ledger row in one transaction.
     Sql,
     /// One statement per transaction, a `partial` ledger row first, resumable. For `CREATE INDEX
-    /// CONCURRENTLY` and a backfill in pieces. Every statement must be safe to run again.
+    /// CONCURRENTLY` and a backfill in pieces. Every statement must be safe to run again (the lint
+    /// refuses the shapes that plainly are not; the rest is the author's to make sure of).
     SqlConcurrent,
 }
 
@@ -392,6 +403,25 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                         c.add(tok.line, "outside-schema", format!("{b} is refused: {why}"));
                     }
                 }
+                // Functions that run the SQL text they are given (`query_to_xml('select ...')`)
+                // are dynamic SQL under another name, and the large-object functions work on
+                // the whole database, not on the module's schema.
+                if sym(t, i + 1, '(') {
+                    if w.contains("_to_xml") {
+                        c.add(
+                            tok.line,
+                            "dynamic-sql",
+                            format!("{w} runs the SQL text it is given: that is dynamic SQL"),
+                        );
+                    }
+                    if w.starts_with("lo_") {
+                        c.add(
+                            tok.line,
+                            "outside-schema",
+                            format!("{w} works on large objects, which belong to the database and not to the module's schema"),
+                        );
+                    }
+                }
             }
         }
         // `SECURITY DEFINER`.
@@ -432,6 +462,12 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 "outside-schema",
                 "SET SCHEMA moves an object to another schema",
             );
+        }
+        // A statement of a function body runs as the owner role when a statement of the same
+        // step makes it fire (a trigger on an `INSERT` of the step): it may do no more than a
+        // statement of a step may.
+        if in_body && at_statement_start(t, i) {
+            check_body_statement(c, t, i);
         }
         if word(t, i, "owner") && word(t, i + 1, "to") {
             c.add(
@@ -478,6 +514,75 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 );
             }
         }
+    }
+}
+
+/// The statement of a function body that starts at `i`: grants, role changes and objects that
+/// are not the module's tables are refused as they are at the top of a step.
+fn check_body_statement(c: &mut Ctx, t: &[Tok], i: usize) {
+    let line = t[i].line;
+    let Some(Tok {
+        t: T::Word(first), ..
+    }) = t.get(i)
+    else {
+        return;
+    };
+    match first.as_str() {
+        "grant" | "revoke" | "reassign" => c.add(
+            line,
+            "grant",
+            format!("{}: {}", first.to_uppercase(), why_not("grant")),
+        ),
+        "create" | "alter" | "drop" => {
+            let after = (i + 1..t.len().min(i + 5)).find(|&k| {
+                !(words(t, k, &["or", "replace"])
+                    || word(t, k, "or")
+                    || word(t, k, "replace")
+                    || word(t, k, "unique")
+                    || word(t, k, "unlogged")
+                    || word(t, k, "constraint"))
+            });
+            let ok = after.is_some_and(|k| {
+                let allowed: &[&str] = if first == "alter" {
+                    &["table", "index", "sequence"]
+                } else {
+                    &[
+                        "table",
+                        "index",
+                        "view",
+                        "sequence",
+                        "trigger",
+                        "function",
+                        "procedure",
+                        "type",
+                    ]
+                };
+                allowed.iter().any(|a| word(t, k, a)) || words(t, k, &["materialized", "view"])
+            });
+            if !ok {
+                c.add(
+                    line,
+                    "role-change",
+                    format!(
+                        "{} in a function body: a body may create, change and drop only the kinds of object a step may (roles, schemas, extensions and the like are not among them)",
+                        first.to_uppercase()
+                    ),
+                );
+            }
+        }
+        // `SET`, `RESET` and `COPY` are read elsewhere (role, search path, copy); a body runs none
+        // of these.
+        "import" | "security" | "do" | "listen" | "notify" | "unlisten" | "vacuum" | "cluster"
+        | "checkpoint" | "lock" | "prepare" | "deallocate" => c.add(
+            line,
+            "statement-kind",
+            format!(
+                "{} in a function body: {}",
+                first.to_uppercase(),
+                why_not(first)
+            ),
+        ),
+        _ => {}
     }
 }
 
@@ -785,7 +890,9 @@ fn check_statement_kind(c: &mut Ctx, t: &[Tok]) -> bool {
             .any(|k| word(t, 1, k))
                 || words(t, 1, &["materialized", "view"])
         }
-        "insert" | "update" | "delete" | "with" | "comment" | "analyze" | "reindex" => true,
+        "insert" | "update" | "delete" | "comment" | "analyze" | "reindex" => true,
+        // `WITH x AS (...) SELECT ...` is a SELECT whatever it has in front of it.
+        "with" => matches!(main_verb(t), Some("insert" | "update" | "delete")),
         "refresh" => words(t, 1, &["materialized", "view"]),
         _ => false,
     };
@@ -800,6 +907,7 @@ fn check_statement_kind(c: &mut Ctx, t: &[Tok]) -> bool {
             .collect::<Vec<_>>()
             .join(" ");
         let rule = match first.as_str() {
+            "with" => "statement-kind",
             "grant" | "revoke" => "grant",
             "do" | "execute" | "prepare" => "dynamic-sql",
             "copy" => "copy",
@@ -813,9 +921,47 @@ fn check_statement_kind(c: &mut Ctx, t: &[Tok]) -> bool {
             "set" | "reset" => "role-change",
             _ => "statement-kind",
         };
-        c.add(line, rule, format!("{what}: {}", why_not(first)));
+        let why = if first == "with" {
+            "a WITH that ends in a SELECT (or VALUES, or TABLE) is a query: a step changes things, so the statement the WITH leads to is an INSERT, UPDATE or DELETE"
+        } else {
+            why_not(first)
+        };
+        c.add(line, rule, format!("{what}: {why}"));
     }
     ok
+}
+
+/// The verb of the statement itself: its first word, or for `WITH` the first of `select`,
+/// `insert`, `update`, `delete`, `values` and `table` outside every bracket (the common table
+/// expressions are in brackets).
+fn main_verb(t: &[Tok]) -> Option<&str> {
+    let Some(Tok {
+        t: T::Word(first), ..
+    }) = t.first()
+    else {
+        return None;
+    };
+    if first != "with" {
+        return Some(first.as_str());
+    }
+    let mut depth = 0i32;
+    for x in &t[1..] {
+        match &x.t {
+            T::Sym('(') => depth += 1,
+            T::Sym(')') => depth -= 1,
+            T::Word(w)
+                if depth == 0
+                    && matches!(
+                        w.as_str(),
+                        "select" | "insert" | "update" | "delete" | "values" | "table"
+                    ) =>
+            {
+                return Some(w.as_str());
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Lint the text of one step. On success, its statements; otherwise every problem found.
@@ -986,6 +1132,23 @@ fn check_rerunnable(c: &mut Ctx, t: &[Tok]) {
         });
     let has_if = (0..t.len())
         .any(|i| words(t, i, &["if", "not", "exists"]) || words(t, i, &["if", "exists"]));
+    // A statement that changes rows is safe to run again when the second run finds nothing left
+    // to change. The lint cannot know that, but it can refuse the shapes that plainly are not.
+    match main_verb(t) {
+        Some("insert") => {
+            let guarded = (0..t.len())
+                .any(|i| words(t, i, &["on", "conflict"]) || words(t, i, &["not", "exists"]));
+            if !guarded {
+                c.add(
+                    line,
+                    "rerunnable",
+                    "a SqlConcurrent step is resumed after an interruption and an INSERT would add its rows again: write ON CONFLICT DO NOTHING, or WHERE NOT EXISTS",
+                );
+            }
+        }
+        Some("update") => update_is_rerunnable(c, t, line),
+        _ => {}
+    }
     if (creates || drops || adds_column) && !has_if {
         c.add(
             line,
@@ -995,17 +1158,88 @@ fn check_rerunnable(c: &mut Ctx, t: &[Tok]) {
     }
 }
 
-/// The text of a step reduced to what a reviewer would call a change: comments, blank lines and
-/// indentation do not count (the same idea as `ledger::normalise_source`, for SQL).
-pub fn normalise(sql: &str) -> String {
-    let mut out = String::new();
-    for line in sql.lines() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with("--") {
-            continue;
+/// An `UPDATE` of a step that is resumed: it has a WHERE (so that a second run can find nothing
+/// left to change), and no column is set from itself (`SET n = n + 1` counts twice).
+fn update_is_rerunnable(c: &mut Ctx, t: &[Tok], line: usize) {
+    let top = |i: usize| {
+        let mut depth = 0i32;
+        for x in &t[..i] {
+            match &x.t {
+                T::Sym('(') => depth += 1,
+                T::Sym(')') => depth -= 1,
+                _ => {}
+            }
         }
-        out.push_str(l);
-        out.push('\n');
+        depth == 0
+    };
+    // Find the statement's own UPDATE (after any WITH) and its SET, WHERE and end.
+    let Some(u) = (0..t.len()).find(|&i| word(t, i, "update") && top(i)) else {
+        return;
+    };
+    let set = (u..t.len()).find(|&i| word(t, i, "set") && top(i));
+    let end_of_set = set.and_then(|st| {
+        (st + 1..t.len()).find(|&i| {
+            top(i) && (word(t, i, "from") || word(t, i, "where") || word(t, i, "returning"))
+        })
+    });
+    if !(u..t.len()).any(|i| word(t, i, "where") && top(i)) {
+        c.add(
+            line,
+            "rerunnable",
+            "a SqlConcurrent step is resumed after an interruption and an UPDATE without a WHERE would change every row again: say which rows are still to change (WHERE col IS NULL, or the like)",
+        );
     }
-    out
+    let Some(st) = set else { return };
+    let stop = end_of_set.unwrap_or(t.len());
+    // Split the SET list at the commas outside brackets: `col = expr`.
+    let mut from = st + 1;
+    let mut depth = 0i32;
+    let mut parts: Vec<(usize, usize)> = Vec::new();
+    for (i, x) in t.iter().enumerate().take(stop).skip(st + 1) {
+        match &x.t {
+            T::Sym('(') => depth += 1,
+            T::Sym(')') => depth -= 1,
+            T::Sym(',') if depth == 0 => {
+                parts.push((from, i));
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push((from, stop));
+    for (a, b) in parts {
+        let Some(col) = t.get(a).and_then(name_of) else {
+            continue;
+        };
+        if sym(t, a + 1, '=') && (a + 2..b).any(|k| name_of(&t[k]).as_deref() == Some(col.as_str()))
+        {
+            c.add(
+                t[a].line,
+                "rerunnable",
+                format!("{col} is set from itself: a second run would change it again; set it from something that does not depend on its own value, with a WHERE that finds only the rows still to change"),
+            );
+        }
+    }
+}
+
+/// The text of a step reduced to what a reviewer would call a change: comments, blank lines and
+/// the white space between words do not count (the same idea as `ledger::normalise_source`, for
+/// SQL). What is inside a string literal or a dollar-quoted body counts as it is written, line
+/// breaks and indentation included: it is data.
+pub fn normalise(sql: &str) -> String {
+    match tokenize(sql) {
+        Ok(toks) => {
+            let mut out = String::new();
+            for t in &toks {
+                if !out.is_empty() {
+                    out.push(' ');
+                }
+                out.push_str(&sql[t.start..t.end]);
+            }
+            out
+        }
+        // Text that is not SQL the lint can read is never stored (`lint` refuses it); what is
+        // left to compare is the text itself.
+        Err(_) => sql.to_string(),
+    }
 }

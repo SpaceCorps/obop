@@ -8,13 +8,16 @@
 //! counts its breaking changes. Those types are, from `obop_registry`, `Module`, `ModuleMeta`
 //! (made by `ModuleMeta::customer` and its builder methods, never by a struct literal), `ModelDef`,
 //! `FieldDef` and `CommandDef`, and from `obop_commands`, `Value`, `Dispatcher` (`register_crud`
-//! and `register`) and `Store`. Everything else in obop's crates is internal and may change
-//! without a bump, even where Rust lets a customer crate name it.
+//! and `register`) and `Store`; and, re-exported here, the migration types below. Everything else
+//! in obop's crates is internal and may change without a bump, even where Rust lets a customer
+//! crate name it.
 //!
-//! Only this crate's own exports (the three above and the three of a module's own SQL, D99) are
-//! pinned by a test (`tests/surface.rs`). For the types of the other two crates the bump is a
-//! matter of review until a test compiles a customer crate against them (the fixture of C4); a
-//! change to them that breaks such a crate bumps the number.
+//! Only this crate's own exports (the trait, `Ctx` and the version, and the six of a module's own
+//! SQL, D99: its handle, `Row`, `ToSql`, and for its migrations `ModuleMigration`, `StepClass` and
+//! `SqlKind`) are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
+//! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. For the types of
+//! the other two crates the bump is a matter of review until a test compiles a customer crate
+//! against them (the fixture of C4); a change to them that breaks such a crate bumps the number.
 //!
 //! A native module is trusted code. It runs in the same process as the rest of obop, with the
 //! same access to every record and every sealed secret of its own instance, and it is not
@@ -77,7 +80,7 @@ pub trait NativeModule: Send + Sync + 'static {
     /// that schema and nothing of obop's. An app is refused, with the module's name, when the
     /// instance is not on PostgreSQL, when `OBOP_MODULE_DATABASE_URL` is not set or when the roles
     /// are not as D99 says; `obop modules sql provision` makes them. The tables themselves are made
-    /// by migration steps of a later package; this package gives the role and the pool.
+    /// by the module's migration steps ([`NativeModule::migrations`]).
     fn declares_sql(&self) -> bool {
         false
     }

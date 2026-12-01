@@ -804,3 +804,57 @@ fn a_rehearsal_makes_the_schema_and_replays_the_steps_the_copy_says_have_run() {
     assert_eq!(rows[0].by, "rehearsal");
     assert_eq!(m.module_status().unwrap()[0].stored, 2);
 }
+
+#[test]
+fn the_time_of_a_sql_step_is_in_its_ledger_row() {
+    let Some(w) = World::new(true) else { return };
+    // A step that takes a measurable time: a table of a few hundred thousand rows.
+    let slow = ModuleMigration::sql(
+        "fill a table",
+        "CREATE TABLE {schema}.big (id int, v text);
+         INSERT INTO {schema}.big SELECT g, md5(g::text) FROM generate_series(1, 600000) g;",
+    )
+    .tables(&["big"]);
+    let m = w.migrator(&[slow]);
+    m.run(false).unwrap();
+    let rows = w.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, EntryStatus::Applied);
+    assert!(
+        rows[0].duration_ms >= 20,
+        "the step took time, the row says {} ms",
+        rows[0].duration_ms
+    );
+    // The row is whole: the time was written to the row of the step and added no second one.
+    assert_eq!(rows[0].id, "sql/notes/0001");
+    assert_eq!(m.module_status().unwrap()[0].stored, 1);
+}
+
+#[test]
+fn a_second_rehearsal_in_the_same_scratch_database_works_and_the_schema_is_dropped_after() {
+    let Some(w) = World::new(false) else { return };
+    let opts = RunOptions {
+        window: true,
+        rehearsal: true,
+        ..RunOptions::default()
+    };
+    let m = Migrator::with_steps(w.backend.clone(), ring(), Vec::new())
+        .with_module_steps(steps(&[step1(), step2()]))
+        .by("rehearsal");
+    assert_eq!(m.run_with(&opts).unwrap().module_applied.len(), 2);
+    // What the scratch database does when it is given back: the records go.
+    let schemas = "SELECT count(*) FROM pg_namespace WHERE nspname = 'mod_notes'";
+    assert_eq!(w.count(schemas), 1);
+    m.drop_rehearsal_schemas().unwrap();
+    assert_eq!(w.count(schemas), 0, "nothing of the module is left");
+    w.backend.import(true, &mut || Ok(None)).unwrap();
+    // A second rehearsal, also when the first did not clean up (it was killed).
+    assert_eq!(m.run_with(&opts).unwrap().module_applied.len(), 2);
+    w.backend.import(true, &mut || Ok(None)).unwrap();
+    let again = m.run_with(&opts).unwrap();
+    assert_eq!(
+        again.module_applied.len(),
+        2,
+        "the schema the last one left is replaced"
+    );
+}

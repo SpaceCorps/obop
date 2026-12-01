@@ -1101,6 +1101,19 @@ impl Rehearsal {
     }
 }
 
+/// Drops the module schemas a rehearsal made in its scratch database when it goes out of scope.
+struct ModuleSchemas<'a>(&'a Migrator);
+
+impl Drop for ModuleSchemas<'_> {
+    fn drop(&mut self) {
+        if let Err(e) = self.0.drop_rehearsal_schemas() {
+            eprintln!(
+                "warning: the module schemas of the rehearsal could not be removed from the scratch database: {e}"
+            );
+        }
+    }
+}
+
 /// Restore `backup` into a scratch database, run the plan there, run the checks of a drill and a
 /// fixed read and write set, and report the time, the longest single transaction and the records
 /// touched. Never touches the database the backup came from.
@@ -1126,6 +1139,9 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
     }
     .with_module_steps(o.module_steps.clone())
     .by("rehearsal");
+    // The schemas of the modules are not records: leave none in a database that was lent. Runs on
+    // every way out of this function.
+    let _clean = ModuleSchemas(&m);
     let plan = m.plan()?;
     let before = scratch.backend.total()?;
     let mut checks = Vec::new();

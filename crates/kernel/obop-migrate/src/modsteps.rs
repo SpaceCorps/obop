@@ -45,23 +45,25 @@ use std::time::Instant;
 /// The ledger `kind` of a module's SQL step.
 pub const KIND: &str = "sql";
 
-/// One step as the module's author writes it. The version is its place in the list.
+/// One step as the module's author writes it. The version is its place in the list. It is made
+/// with `sql` or `concurrent` and the builder methods, never by a struct literal: its fields are
+/// private so that the API can grow without a bump.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModuleMigration {
     /// A short name for the plan and the ledger: what the step does.
-    pub name: &'static str,
+    pub(crate) name: &'static str,
     /// The SQL text. `{schema}` is the module's schema.
-    pub sql: &'static str,
-    pub kind: SqlKind,
+    pub(crate) sql: &'static str,
+    pub(crate) kind: SqlKind,
     /// Expand, backfill or contract (ENGINEERING 4.3).
-    pub class: Class,
+    pub(crate) class: Class,
     /// The previous release keeps serving against the schema this step leaves. A step that is not
     /// must say it needs downtime.
-    pub compat_n_minus_1: bool,
-    pub downtime: bool,
+    pub(crate) compat_n_minus_1: bool,
+    pub(crate) downtime: bool,
     /// The tables of the module's schema that the step reads or writes at scale, for the plan's
     /// row counts (`sql_tables`) and the window rule. Bare names, without the schema.
-    pub tables: &'static [&'static str],
+    pub(crate) tables: &'static [&'static str],
 }
 
 impl ModuleMigration {
@@ -669,18 +671,13 @@ impl Migrator {
                 match s.kind {
                     SqlKind::Sql => {
                         let note = format!("{} statement(s)", texts.len());
-                        let ops = vec![
-                            self.module_entry(
-                                s,
-                                EntryStatus::Applied,
-                                started.elapsed().as_millis() as u64,
-                                &note,
-                                &role,
-                                opts,
-                            )
-                            .put(),
-                            self.stamp_module(s),
-                        ];
+                        // The ledger row is written in the transaction of the step, before its
+                        // time is known: it goes in with no time, and the time is written to it
+                        // once the step has committed.
+                        let mut entry =
+                            self.module_entry(s, EntryStatus::Applied, 0, &note, &role, opts);
+                        let ops = vec![entry.put(), self.stamp_module(s)];
+                        let ran = Instant::now();
                         self.with_lock_retries(|| {
                             self.backend.module_ddl_step(
                                 &m.schema,
@@ -700,6 +697,11 @@ impl Migrator {
                                 "nothing of this step was kept",
                             )
                         })?;
+                        // The rehearsal's `lock_time` gate reads this time. The step is kept
+                        // whether or not this second write succeeds, so a failure of it is not
+                        // the step's failure: the row then keeps its 0.
+                        entry.duration_ms = ran.elapsed().as_millis() as u64;
+                        let _ = self.backend.apply(&[entry.put()]);
                         report
                             .module_applied
                             .push((s.module.clone(), s.version, s.name, note));
@@ -773,6 +775,9 @@ impl Migrator {
     /// without a ledger row, so that the steps still to run find what they change.
     fn prepare_rehearsal(&self, m: &ModuleSteps, current: u32) -> Result<(), String> {
         let limits = self.limits();
+        // A rehearsal starts from nothing of the module's: what an earlier one left in the scratch
+        // database (it was killed, or its clean-up failed) would make the first step fail.
+        self.drop_rehearsal_schemas()?;
         self.backend.module_ddl_statement(
             &m.schema,
             &format!("CREATE SCHEMA IF NOT EXISTS {}", m.schema),
@@ -784,6 +789,27 @@ impl Migrator {
                     self.backend.module_ddl_statement(&m.schema, &t, &limits)
                 })?;
             }
+        }
+        Ok(())
+    }
+
+    /// Drop the schema of every module this migrator has steps for, with what is in it. Only for
+    /// the scratch database of a rehearsal: the records of that database are emptied when the
+    /// rehearsal ends, but a schema is not a record, and the tool must leave nothing in a database
+    /// the operator lent it. Never called on a database that holds anything of the operator's:
+    /// the scratch database is required to be empty before the rehearsal starts.
+    pub fn drop_rehearsal_schemas(&self) -> Result<(), String> {
+        // Module SQL is PostgreSQL only: on another engine nothing was made, and `plan` says so.
+        if self.backend.kind() != "postgres" {
+            return Ok(());
+        }
+        let limits = self.limits();
+        for m in &self.modules {
+            self.backend.module_ddl_statement(
+                &m.schema,
+                &format!("DROP SCHEMA IF EXISTS {} CASCADE", m.schema),
+                &limits,
+            )?;
         }
         Ok(())
     }

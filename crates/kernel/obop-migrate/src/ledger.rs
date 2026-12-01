@@ -35,6 +35,7 @@ pub const PLAN_MODEL: &str = "obop_migration_plan";
 
 /// What a step does to data, for `expand`/`backfill`/`contract` release planning (ENGINEERING 4.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Class {
     /// Adds something the previous release ignores.
     Expand,

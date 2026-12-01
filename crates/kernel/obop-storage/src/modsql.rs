@@ -21,7 +21,7 @@
 //! role could read an obop table, create an object, or become another role.
 //!
 //! Nothing here runs a module's statement with obop's own credentials, and nothing here makes a
-//! table: creating tables is a migration step of a later package (S2).
+//! table: creating tables is a migration step of the module (D99, S2).
 
 use crate::pgpool::{Class, PErr, PgPool, PgPoolConfig, Pooler, number, tune};
 use crate::tls::PgConnector;

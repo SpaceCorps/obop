@@ -364,3 +364,140 @@ fn every_problem_is_reported_not_only_the_first() {
     assert!(rules.contains(&(2, "placeholder")), "{rules:?}");
     assert!(rules.contains(&(3, "copy")), "{rules:?}");
 }
+
+#[test]
+fn grants_and_role_changes_are_refused_inside_a_function_body_too() {
+    // A body runs as the owner role when a statement of the same step makes its trigger fire.
+    refused(
+        &function("GRANT ALL ON ALL TABLES IN SCHEMA {schema} TO PUBLIC;"),
+        "grant",
+    );
+    refused(&function("REVOKE ALL ON {schema}.t FROM PUBLIC;"), "grant");
+    refused(&function("CREATE ROLE evil SUPERUSER;"), "role-change");
+    refused(
+        &function("ALTER ROLE current_user SUPERUSER;"),
+        "role-change",
+    );
+    refused(&function("DROP ROLE x;"), "role-change");
+    refused(&function("CREATE SCHEMA other;"), "role-change");
+    refused(&function("CREATE EXTENSION dblink;"), "role-change");
+    refused(
+        &function("ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} GRANT ALL ON TABLES TO x;"),
+        "role-change",
+    );
+    refused(
+        &function("IF n = 'a' THEN CREATE ROLE evil; END IF;"),
+        "role-change",
+    );
+    refused(&function("DO $x$ BEGIN END $x$;"), "statement-kind");
+    // What a step may make, it may make in a body; a column named like a keyword is a column.
+    passes(&function(
+        "CREATE TABLE {schema}.tmp (a int); DROP TABLE IF EXISTS {schema}.tmp; INSERT INTO {schema}.t (grant_x) VALUES (1);",
+    ));
+}
+
+#[test]
+fn functions_that_run_the_text_they_are_given_are_dynamic_sql() {
+    refused(
+        "INSERT INTO {schema}.t (x) SELECT query_to_xml('select count(*) from public.obop_record', true, true, '')::text",
+        "dynamic-sql",
+    );
+    refused(
+        "INSERT INTO {schema}.t (x) SELECT table_to_xml('t'::regclass, true, true, '')::text",
+        "dynamic-sql",
+    );
+    refused(
+        "INSERT INTO {schema}.t (x) SELECT cursor_to_xml('c'::refcursor, 1, true, true, '')::text",
+        "dynamic-sql",
+    );
+    refused(
+        "INSERT INTO {schema}.t (x) SELECT lo_from_bytea(0, 'x'::bytea)",
+        "outside-schema",
+    );
+    refused(
+        &function("PERFORM query_to_xml('select 1', true, true, '');"),
+        "dynamic-sql",
+    );
+    // A column called like a function is a column.
+    passes("INSERT INTO {schema}.t (lo_x, a_to_xml) VALUES (1, 2)");
+}
+
+#[test]
+fn a_with_must_lead_to_a_statement_that_changes_rows() {
+    refused(
+        "WITH x AS (SELECT 1 AS a) SELECT a FROM x -- {schema}",
+        "statement-kind",
+    );
+    refused(
+        "WITH RECURSIVE x(a) AS (SELECT 1) SELECT a FROM {schema}.t, x",
+        "statement-kind",
+    );
+    refused(
+        "WITH d AS (DELETE FROM {schema}.t RETURNING *) SELECT count(*) FROM d",
+        "statement-kind",
+    );
+    passes("WITH x AS (SELECT 1 AS a) INSERT INTO {schema}.t SELECT a FROM x");
+    passes(
+        "WITH x AS (SELECT 1 AS a), y AS (SELECT 2 AS b) UPDATE {schema}.t SET a = x.a FROM x, y WHERE t.b = y.b",
+    );
+    passes(
+        "WITH x AS (SELECT id FROM {schema}.t) DELETE FROM {schema}.t USING x WHERE t.id = x.id",
+    );
+}
+
+#[test]
+fn a_concurrent_step_may_not_hold_a_statement_that_changes_more_on_every_run() {
+    let c = |sql: &str| rules(sql, SqlKind::SqlConcurrent);
+    assert_eq!(c("INSERT INTO {schema}.t VALUES (1)"), ["rerunnable"]);
+    assert_eq!(
+        c("INSERT INTO {schema}.t SELECT g FROM generate_series(1, 5) g"),
+        ["rerunnable"]
+    );
+    assert!(c("INSERT INTO {schema}.t VALUES (1) ON CONFLICT DO NOTHING").is_empty());
+    assert!(
+        c("INSERT INTO {schema}.t SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM {schema}.t WHERE a = 1)")
+            .is_empty()
+    );
+    assert_eq!(
+        c("UPDATE {schema}.t SET n = n + 1 WHERE a = 1"),
+        ["rerunnable"]
+    );
+    assert_eq!(
+        c("UPDATE {schema}.t SET a = 1, n = coalesce(n, 0) + 1 WHERE a = 1"),
+        ["rerunnable"]
+    );
+    assert_eq!(c("UPDATE {schema}.t SET a = 1"), ["rerunnable"]);
+    assert_eq!(
+        c("WITH x AS (SELECT 1 AS a) INSERT INTO {schema}.t SELECT a FROM x"),
+        ["rerunnable"]
+    );
+    assert!(c("UPDATE {schema}.t SET a = 1 WHERE a IS NULL").is_empty());
+    assert!(c("DELETE FROM {schema}.t WHERE a < 10").is_empty());
+    assert!(
+        c("CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON {schema}.t (a); UPDATE {schema}.t SET b = a WHERE b IS NULL")
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_checksum_text_ignores_comments_and_spacing_but_not_what_is_inside_a_string() {
+    use crate::sqllint::normalise;
+    assert_eq!(
+        normalise("-- a\nINSERT INTO {schema}.t   VALUES (1); -- b\n"),
+        normalise("INSERT INTO {schema}.t VALUES (1);\n\n   /* c */")
+    );
+    // An edit of data inside a literal or a body is an edit, also on a line that starts with
+    // `--` or is only indented.
+    assert_ne!(
+        normalise("INSERT INTO {schema}.t VALUES ('a\n-- b\n   c');"),
+        normalise("INSERT INTO {schema}.t VALUES ('a\nc');")
+    );
+    assert_ne!(
+        normalise("INSERT INTO {schema}.t VALUES ($$a\n  b$$);"),
+        normalise("INSERT INTO {schema}.t VALUES ($$a\nb$$);")
+    );
+    assert_ne!(
+        normalise("INSERT INTO {schema}.t VALUES (1);"),
+        normalise("INSERT INTO {schema}.t VALUES (2);")
+    );
+}
