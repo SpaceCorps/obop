@@ -3784,6 +3784,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/route_owner/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read one route_owner */
+        post: operations["route_owner.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/route_owner/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List route_owner records */
+        post: operations["route_owner.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/route_owner/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search route_owner records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
+        post: operations["route_owner.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/route_owner/set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say who answers a route from the next request: give id (a route id, or TREE:fallback for the paths of a tree that no route owns) and owner (local or upstream). Only a person who holds routes.operator may run it */
+        post: operations["route_owner.set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sale_order/bulk_create": {
         parameters: {
             query?: never;
@@ -6108,6 +6176,33 @@ export interface components {
             workspace_name?: string;
             /** @description Google Drive: permission group that may create folders, Docs and uploads there; empty means platform.admin */
             write_group?: string;
+        };
+        /** @description Who answers a route that an upstream service can answer: the instance (local) or the upstream service. A flip takes effect on the next request. Only operators who hold routes.operator themselves may flip a route, and only a person */
+        route_owner: {
+            /** @description The breaker of the tree's upstream service as the server last reported it: closed, open or half_open, or unknown before a request */
+            breaker?: string;
+            /** @description When the breaker last changed state, in seconds since 1970 */
+            breaker_since?: number;
+            /** @description When an operator last set the owner, in seconds since 1970 */
+            changed_at?: number;
+            /** @description Who last set the owner */
+            changed_by?: string;
+            /** @description route, or fallback for the paths of the tree that no route owns */
+            kind?: string;
+            /** @description local or upstream. Input of set: who answers the route from now on */
+            owner?: string;
+            /** @description Result of set: the owner before */
+            previous?: string;
+            /** @description Whether the route forwards a method other than GET and HEAD when the upstream service owns it */
+            relay_writes?: boolean;
+            /** @description record when an operator set the owner, start when it is the owner the build declared */
+            source?: string;
+            /** @description The owner the build declared */
+            start?: string;
+            /** @description The prefix of the route tree the route belongs to */
+            tree?: string;
+            /** @description Whether the route answers a method other than GET and HEAD */
+            writes?: boolean;
         };
         /** @description A quotation or confirmed order for a customer */
         sale_order: {
@@ -26477,6 +26572,377 @@ export interface operations {
                     "application/json": {
                         denied?: string[];
                         value?: components["schemas"]["provider_policy"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "route_owner.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["route_owner"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "route_owner.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["route_owner"][];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "route_owner.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
+                    /** @description Groups with counts and sums over every matching record instead of rows */
+                    aggregate?: {
+                        group_by?: (string | {
+                            /** @enum {string} */
+                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            field: string;
+                            /** @description IANA zone name for a datetime, default the platform zone */
+                            zone?: string;
+                        })[];
+                        measures?: {
+                            field?: string;
+                            /** @enum {string} */
+                            op: "count" | "sum" | "min" | "max" | "avg";
+                            /**
+                             * @description avg only
+                             * @enum {string}
+                             */
+                            round?: "half_even" | "half_up" | "down";
+                            /** @description avg only */
+                            scale?: number;
+                        }[];
+                    };
+                    filter?: {
+                        /**
+                         * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
+                         * @enum {string}
+                         */
+                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
+                        value?: unknown;
+                        /** @description With bucket on a datetime: an IANA zone name, default the platform zone */
+                        zone?: string;
+                    }[];
+                    /** @description BCP-47 tag that picks the text collation */
+                    lang?: string;
+                    limit?: number;
+                    offset?: number;
+                    order?: {
+                        /** @enum {string} */
+                        dir?: "asc" | "desc";
+                        field?: string;
+                    }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A page of records and the total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            groups?: {
+                                count?: number;
+                                key?: Record<string, never>;
+                                measures?: Record<string, never>;
+                            }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
+                            rows?: components["schemas"]["route_owner"][];
+                            total?: number | null;
+                            total_is_estimate?: boolean;
+                        };
+                    };
+                    "application/x-ndjson": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "route_owner.set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["route_owner"];
                     };
                 };
             };

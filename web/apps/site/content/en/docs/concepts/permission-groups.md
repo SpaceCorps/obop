@@ -23,6 +23,10 @@ A person's groups are set when the user is created (`obop admin create NAME --gr
 
 An unknown command, a hidden command and a forbidden command all answer `404 not found`, so a caller cannot probe which commands exist.
 
+## Read-only models
+
+A model can be marked `read_only = true` in its package file. Its records are then written by the app that owns it, through a publisher account, and by nobody by hand. Only an account that holds the model's `write_group` **by name** may call `create`, `bulk_create`, `update`, `delete`, `bulk_upsert` or `bulk_delete`, and the same rule holds on REST, MCP and the command line. `platform.admin` does not count: an administrator who has not been given the group is refused with `403` and the code `denied`, and `/api/meta` says `read_only: true` with every `can_*` flag false, so the back office shows the records without New, Edit, Delete or Import. Reading is unchanged. An administrator can still grant themselves the group, which is recorded as a change of that person's groups.
+
 ## Limits
 
 Groups decide which models, fields and actions a person can use. Which records they see can be limited further by row rules, which an app declares per model (`[model.access]` in its package file). A model with no row rule shows every record to everyone who can read it. A row rule can also name groups (`see_all_group`) whose holders see every record. Apps that declare one include Expenses, Timesheets, leave requests in HR, Documents and Dashboards; CRM, Sales and Invoicing do not. A rule covers whole records, not single fields, and an administrator sees every record. A `visibility` field in an app such as Knowledge is a label, not a rule.

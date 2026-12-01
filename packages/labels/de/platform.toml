@@ -1066,3 +1066,59 @@ description = "Eine wartende Anfrage freigeben: Der Befehl läuft so, wie der Ag
 [labels.de.model.plan.action.reject]
 label = "Ablehnen"
 description = "Eine wartende Anfrage ablehnen: Nichts läuft, und der Agent erfährt es. id und auf Wunsch einen Grund (höchstens 300 Zeichen) angeben. Nur für eine Person"
+
+[labels.de.model.route_owner]
+name = "Routenbesitzer"
+description = "Wer eine Route beantwortet, die ein Upstream-Dienst beantworten kann: die Instanz (local) oder der Upstream-Dienst. Ein Wechsel gilt ab der nächsten Anfrage. Nur Operatoren, die routes.operator selbst innehaben, dürfen eine Route umschalten, und nur eine Person"
+
+[labels.de.model.route_owner.field.owner]
+label = "Besitzer"
+description = "local oder upstream. Eingabe von set: wer die Route ab jetzt beantwortet"
+
+[labels.de.model.route_owner.field.tree]
+label = "Routenbaum"
+description = "Das Präfix des Routenbaums, zu dem die Route gehört"
+
+[labels.de.model.route_owner.field.kind]
+label = "Art"
+description = "route, oder fallback für die Pfade des Baums, die keine Route besitzt"
+
+[labels.de.model.route_owner.field.source]
+label = "Quelle"
+description = "record, wenn ein Operator den Besitzer gesetzt hat, start, wenn es der vom Build deklarierte Besitzer ist"
+
+[labels.de.model.route_owner.field.start]
+label = "Startbesitzer"
+description = "Der vom Build deklarierte Besitzer"
+
+[labels.de.model.route_owner.field.relay_writes]
+label = "Leitet Schreibzugriffe weiter"
+description = "Ob die Route eine andere Methode als GET und HEAD weiterleitet, wenn der Upstream-Dienst sie besitzt"
+
+[labels.de.model.route_owner.field.writes]
+label = "Schreibt"
+description = "Ob die Route eine andere Methode als GET und HEAD beantwortet"
+
+[labels.de.model.route_owner.field.breaker]
+label = "Unterbrecher"
+description = "Der Unterbrecher des Upstream-Dienstes des Baums, wie der Server ihn zuletzt gemeldet hat: closed, open oder half_open, oder unknown vor der ersten Anfrage"
+
+[labels.de.model.route_owner.field.breaker_since]
+label = "Unterbrecher seit"
+description = "Wann der Unterbrecher zuletzt den Zustand gewechselt hat, in Sekunden seit 1970"
+
+[labels.de.model.route_owner.field.changed_at]
+label = "Geändert"
+description = "Wann ein Operator den Besitzer zuletzt gesetzt hat, in Sekunden seit 1970"
+
+[labels.de.model.route_owner.field.changed_by]
+label = "Geändert von"
+description = "Wer den Besitzer zuletzt gesetzt hat"
+
+[labels.de.model.route_owner.field.previous]
+label = "Vorher"
+description = "Ergebnis von set: der Besitzer davor"
+
+[labels.de.model.route_owner.action.set]
+label = "Besitzer setzen"
+description = "Festlegen, wer eine Route ab der nächsten Anfrage beantwortet: id angeben (eine Routen-ID, oder BAUM:fallback für die Pfade eines Baums, die keine Route besitzt) und owner (local oder upstream). Nur eine Person mit routes.operator darf es ausführen"

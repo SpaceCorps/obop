@@ -70,9 +70,10 @@ fn another_crate_can_link_the_library_and_build_the_stock_app() {
     }
 }
 
-/// The library's public surface is the entry point, the build, the build's error and the
-/// composition root, and nothing else: every other module stays private until a customer's crate
-/// needs it (D98 Decision 3). A crate-root item is public only by a line that starts in column 0,
+/// The library's public surface is the entry point, the build, the build's error, the settings of
+/// the module SQL pool that `Build::module_sql` takes (D99; a customer's crate needs them to give
+/// them in code) and the composition root, and nothing else: every other module stays private
+/// until a customer's crate needs it (D98 Decision 3). A crate-root item is public only by a line that starts in column 0,
 /// so that is what is read; in `app.rs` the only item public outside the crate is `App` (the fixed
 /// development principals `DevAuth` and `dev_principal` are `pub(crate)`), and in `build.rs` they
 /// are `Build` and `BuildError`. The native module API (the trait, `Ctx`, `NATIVE_API_VERSION`)
@@ -91,14 +92,15 @@ fn the_library_exports_only_run_build_and_app() {
         [
             "pub mod app;",
             "pub use build::{Build, BuildError};",
+            "pub use obop_storage::modsql::ModuleSqlConfig;",
             "pub fn run(build: Build) -> ExitCode {"
         ]
     );
     // No other re-export hides an item behind a private module, and no macro leaves the crate.
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub use ")).count(),
-        1,
-        "a re-export besides Build and BuildError"
+        2,
+        "a re-export besides Build, BuildError and ModuleSqlConfig"
     );
     assert!(!lib.contains("#[macro_export]"), "an exported macro");
     let public_items = |file: &str| -> Vec<String> {
