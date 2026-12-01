@@ -462,8 +462,7 @@ fn a_kill_during_the_swap_leaves_documents() {
     {
         let mut c = client(&db);
         c.execute(
-            "INSERT INTO obop_record (model, id, data) \
-             SELECT 'swap_a', i::text, $1::jsonb FROM generate_series(1, $2::int) i",
+            "INSERT INTO obop_record (model, id, data)              SELECT 'swap_a', i::text, $1::jsonb FROM generate_series(1, $2::int) i",
             &[&doc(1), &n],
         )
         .unwrap();
@@ -471,34 +470,45 @@ fn a_kill_during_the_swap_leaves_documents() {
     b.layout_set(&spec("swap_a"), "test").unwrap();
     let before = export_all(&*b);
     let url = db.url().to_string();
-    // Kill the session of the swap once it has made its table and is copying.
-    let killer = std::thread::spawn(move || {
-        let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
-        for _ in 0..4000 {
-            let rows = c
-                .query(
-                    "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid() \
-                     AND xact_start IS NOT NULL AND query LIKE 'INSERT INTO \"swap_a\"%'",
-                    &[],
-                )
-                .unwrap();
-            if let Some(r) = rows.first() {
-                let pid: i32 = r.get(0);
-                let _ = c.query("SELECT pg_terminate_backend($1)", &[&pid]);
-                return true;
+    // Kill the session of the swap once it has made its table and is copying. A kill that misses
+    // (the copy was too quick for the killer) is not a pass: the swap is undone and tried again,
+    // and the test fails if no kill ever lands.
+    let mut landed = false;
+    for _attempt in 0..8 {
+        let url = url.clone();
+        let killer = std::thread::spawn(move || {
+            let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
+            for _ in 0..4000 {
+                let rows = c
+                    .query(
+                        "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid()                          AND xact_start IS NOT NULL AND query LIKE 'INSERT INTO \"swap_a\"%'",
+                        &[],
+                    )
+                    .unwrap();
+                if let Some(r) = rows.first() {
+                    let pid: i32 = r.get(0);
+                    let _ = c.query("SELECT pg_terminate_backend($1)", &[&pid]);
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
             }
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            false
+        });
+        let result = b.layout_apply("swap_a", &SwapOptions::default());
+        let killed = killer.join().unwrap();
+        if killed && result.is_err() {
+            landed = true;
+            break;
         }
-        false
-    });
-    let result = b.layout_apply("swap_a", &SwapOptions::default());
-    let killed = killer.join().unwrap();
-    if !killed || result.is_ok() {
-        // The copy finished before the killer saw it: nothing to prove here; the swap itself is
-        // proven by the other tests. Say so rather than pass silently.
-        eprintln!("the kill did not land in time (killed: {killed}); the swap completed");
-        return;
+        if result.is_ok() {
+            // The swap finished before the kill: put the documents back and try again.
+            b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+        }
     }
+    assert!(
+        landed,
+        "no kill landed in eight tries; the test proves nothing"
+    );
     // The other session sees the documents exactly as they were, and no table.
     let again = another(&db);
     assert!(!table_exists(&db, "swap_a"));
@@ -597,6 +607,93 @@ fn a_stale_process_reads_and_writes_the_new_place() {
         "again",
         "the value written in between was converted"
     );
+}
+
+#[test]
+fn a_write_that_waited_for_the_swap_goes_to_the_table() {
+    let (db, a) = need_db!();
+    seed(&*a, "swap_a", 3);
+    a.layout_set(&spec("swap_a"), "test").unwrap();
+    // Every connection of the pool has asked, while the model was documents, whether it has a
+    // table: that is what leaves a negative answer in the cache of a session.
+    for i in 10..18 {
+        a.apply_checked(&[Op::Put {
+            model: "swap_a".into(),
+            id: i.to_string(),
+            fields: fields(doc(i)),
+        }])
+        .unwrap();
+    }
+    // Stand in for the swap in another session: the lock, the table, the catalogue row, the
+    // document rows gone, and the commit after the write has queued on the lock.
+    let mut c = client(&db);
+    c.batch_execute("BEGIN").unwrap();
+    c.execute(
+        "SELECT pg_advisory_xact_lock($1, $2)",
+        &[&0x6c79_i32, &crate::pg_swap::model_key("swap_a")],
+    )
+    .unwrap();
+    let w = a.clone();
+    let queued = std::thread::spawn(move || {
+        w.apply_checked(&[Op::Put {
+            model: "swap_a".into(),
+            id: "100".into(),
+            fields: fields(json!({"code": "waited", "qty": 100})),
+        }])
+    });
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(!queued.is_finished(), "the write waits on the lock");
+    let present = crate::pg_swap::relation_present(&mut c, "obop_layout").unwrap();
+    crate::pg_typed::make_table(&mut c, &spec("swap_a"), "test", present).unwrap();
+    c.batch_execute("DELETE FROM obop_record WHERE model = 'swap_a'")
+        .unwrap();
+    c.batch_execute("COMMIT").unwrap();
+    queued.join().unwrap().unwrap();
+    assert_eq!(doc_rows(&db, "swap_a"), 0, "no document row was written");
+    let n: i64 = client(&db)
+        .query_one("SELECT count(*) FROM swap_a WHERE id = 100", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 1, "the write that waited went to the table");
+}
+
+#[test]
+fn a_read_after_a_revert_in_a_stale_process_is_not_an_error() {
+    let (db, a) = need_db!();
+    seed(&*a, "swap_a", 5);
+    a.layout_set(&spec("swap_a"), "test").unwrap();
+    a.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    // The second process loads the typed model and has just looked.
+    let b = another(&db);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    assert_eq!(b.list("swap_a").unwrap().len(), 5);
+    a.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    // It still holds the model as typed and the table is gone: it looks again and answers.
+    assert_eq!(b.list("swap_a").unwrap().len(), 5);
+    assert_eq!(b.count("swap_a").unwrap(), 5);
+    assert!(b.get("swap_a", "1").unwrap().is_some());
+    assert!(!export_all(&*b).is_empty());
+    // The same after the swap is made again: a stale process that holds documents is not hurt.
+    a.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    a.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(b.count("swap_a").unwrap(), 5);
+}
+
+#[test]
+fn a_delete_in_a_stale_process_looks_for_the_new_place_first() {
+    let (db, a) = need_db!();
+    seed(&*a, "swap_a", 3);
+    a.layout_set(&spec("swap_a"), "test").unwrap();
+    let b = another(&db);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    assert_eq!(b.list("swap_a").unwrap().len(), 3);
+    a.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    // A write that is not an `apply` routes on the registry of the process, which it refreshes at
+    // most once a second (only `apply` takes the lock and asks every time).
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    assert!(b.delete("swap_a", "2").unwrap());
+    assert_eq!(a.count("swap_a").unwrap(), 2);
+    assert_eq!(doc_rows(&db, "swap_a"), 0);
 }
 
 #[test]

@@ -83,6 +83,7 @@ mod invoice_posting;
 mod invoice_posting_tests;
 #[cfg(test)]
 mod kinds_tests;
+mod layout_cli;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
@@ -140,7 +141,6 @@ mod vat_tests;
 // The reader of the Rust source that the scans of obop-http use, compiled here too (it is a file of
 // that crate's tests and uses nothing of it): the scan of the tables the program names needs the
 // real `App`, which only this crate has. What this crate's scan does not use is left alone.
-mod layout_cli;
 #[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../kernel/obop-http/src/src_scan.rs"]

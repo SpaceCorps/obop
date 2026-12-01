@@ -12,7 +12,7 @@
 //!
 //! **Staying in step.** Every write that names a model which declares the typed layout first takes
 //! that model's lock shared, then asks the catalogue of the database which of the models the
-//! process declares have a table (one `to_regclass` each). The answer is the truth, so no stored
+//! process declares have a table (one look at `pg_class` for all of them). The answer is the truth, so no stored
 //! counter is needed: a process whose registry disagrees loads the new place before it writes. A
 //! read does the same at most once a second. A write is therefore never made to the old place
 //! after a swap committed, and a read of the old place after a commit is empty for at most the
@@ -74,6 +74,34 @@ pub(crate) fn lock_models(c: &mut Client, models: &[&str]) -> PR<()> {
     Ok(())
 }
 
+/// Which of the named relations exist, asked of the catalogue tables under the snapshot of this
+/// statement. `to_regclass` is not used for this: it reads the cache of the session, and a session
+/// that looked for the name before it existed keeps answering "no" inside a transaction that began
+/// before the table was committed (a write that waited for a swap's lock is exactly that).
+pub(crate) fn relations_present(
+    c: &mut Client,
+    names: &[String],
+) -> std::result::Result<BTreeSet<String>, postgres::Error> {
+    Ok(c.query(
+        "SELECT t.m FROM unnest($1::text[]) AS t(m) WHERE EXISTS (
+             SELECT 1 FROM pg_catalog.pg_class k
+             JOIN pg_catalog.pg_namespace n ON n.oid = k.relnamespace
+             WHERE k.relname = t.m AND n.nspname = ANY (pg_catalog.current_schemas(false)))",
+        &[&names],
+    )?
+    .iter()
+    .map(|r| r.get::<_, String>(0))
+    .collect())
+}
+
+/// One relation: see [`relations_present`].
+pub(crate) fn relation_present(
+    c: &mut Client,
+    name: &str,
+) -> std::result::Result<bool, postgres::Error> {
+    Ok(!relations_present(c, &[name.to_string()])?.is_empty())
+}
+
 // ---- staying in step -----------------------------------------------------------------------------
 
 impl Pg {
@@ -86,15 +114,7 @@ impl Pg {
             return Ok(());
         }
         let names: Vec<String> = declared.iter().map(|s| s.model.clone()).collect();
-        let have: BTreeSet<String> = c
-            .query(
-                "SELECT m FROM unnest($1::text[]) AS t(m) WHERE to_regclass(quote_ident(m)) IS NOT NULL",
-                &[&names],
-            )
-            .map_err(e)?
-            .iter()
-            .map(|r| r.get::<_, String>(0))
-            .collect();
+        let have = relations_present(c, &names).map_err(e)?;
         for spec in declared {
             let in_table = have.contains(&spec.model);
             let typed_now = self.typed.get(&spec.model).is_some();
@@ -102,10 +122,7 @@ impl Pg {
                 continue;
             }
             if in_table {
-                let catalogue = c
-                    .query_one("SELECT to_regclass('obop_layout') IS NOT NULL", &[])
-                    .map_err(e)?
-                    .get::<_, bool>(0);
+                let catalogue = relation_present(c, "obop_layout").map_err(e)?;
                 let sha: Option<String> = if catalogue {
                     c.query_opt(
                         "SELECT sha256 FROM obop_layout WHERE model = $1",
@@ -152,6 +169,24 @@ impl Pg {
         let _ = self
             .main
             .run(Class::Point, |c| self.refresh_layouts(c).map_err(PErr::Msg));
+    }
+
+    /// Run a read, or a write that routes on this process's registry. If the database says a
+    /// relation is missing (SQLSTATE 42P01) and this process declares a typed model, the model
+    /// moved since the process last looked (a `revert` dropped the table it still queries): look
+    /// again and run it once more. The error is raised when the statement is planned, before any
+    /// row was seen or any change made, so a second run repeats nothing. Any other error, and a
+    /// second 42P01, is the caller's.
+    pub(crate) fn moved<T>(&self, mut f: impl FnMut() -> Result<T>) -> Result<T> {
+        match f() {
+            Err(m) if self.typed.any_declared() && m.contains("(SQLSTATE 42P01)") => {
+                if self.refresh_now().is_err() {
+                    return Err(m);
+                }
+                f()
+            }
+            r => r,
+        }
     }
 
     fn refresh_now(&self) -> Result<()> {
@@ -421,12 +456,7 @@ fn plan_id(model: &str, direction: LayoutDirection, digest: &str, records: u64) 
 
 /// A relation or an enum type in the way, and the collations: what the environment says.
 fn environment(c: &mut Client, spec: &TypedSpec, plan: &mut LayoutPlan) -> PR<()> {
-    let taken = c
-        .query_one(
-            "SELECT to_regclass($1::text) IS NOT NULL",
-            &[&q(&spec.model)],
-        )?
-        .get::<_, bool>(0);
+    let taken = relation_present(c, &spec.model)?;
     if taken {
         plan.environment.push(format!(
             "{}: a relation of that name already exists in the database",
@@ -589,9 +619,7 @@ fn copy_rows(
     rehearse: bool,
     gen_diffs: &mut Vec<LayoutFinding>,
 ) -> PR<u64> {
-    let present = c
-        .query_one("SELECT to_regclass('obop_layout') IS NOT NULL", &[])?
-        .get::<_, bool>(0);
+    let present = relation_present(c, "obop_layout")?;
     crate::pg_typed::make_table(c, spec, module, present)?;
     let sql = insert_sql(spec);
     let has_generated = spec.fields.iter().any(|f| f.generated.is_some());
@@ -728,15 +756,11 @@ pub(crate) fn apply(pg: &Pg, model: &str, opts: &SwapOptions) -> Result<SwapDone
         crate::schema::take_lock(c)?;
         let locked = lock_exclusive(c, model, opts.lock_wait, "conversion")?;
         // The truth, now that nothing can move under us.
-        let present = c
-            .query_one("SELECT to_regclass('obop_layout') IS NOT NULL", &[])?
-            .get::<_, bool>(0);
+        let present = relation_present(c, "obop_layout")?;
         let listed = present
             && c.query_opt("SELECT 1 FROM obop_layout WHERE model = $1", &[&model])?
                 .is_some();
-        let taken = c
-            .query_one("SELECT to_regclass($1::text) IS NOT NULL", &[&q(model)])?
-            .get::<_, bool>(0);
+        let taken = relation_present(c, model)?;
         if listed || taken {
             return Err(PErr::Msg(format!(
                 "{model}: a table of that name exists already; another process converted it, or a relation of that name is in the way"

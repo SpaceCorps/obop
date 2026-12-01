@@ -669,10 +669,7 @@ pub(crate) fn ensure_table(
 ) -> Result<Placement> {
     let e = |err: postgres::Error| crate::pgpool::describe(&err);
     let digest = spec.digest();
-    let present = c
-        .query_one("SELECT to_regclass('obop_layout') IS NOT NULL", &[])
-        .map_err(e)?
-        .get::<_, bool>(0);
+    let present = crate::pg_swap::relation_present(c, "obop_layout").map_err(e)?;
     let row = if present {
         c.query_opt(
             "SELECT sha256 FROM obop_layout WHERE model = $1",
@@ -693,13 +690,7 @@ pub(crate) fn ensure_table(
             spec.model
         ));
     }
-    let taken = c
-        .query_one(
-            "SELECT to_regclass($1::text) IS NOT NULL",
-            &[&q(&spec.model)],
-        )
-        .map_err(e)?
-        .get::<_, bool>(0);
+    let taken = crate::pg_swap::relation_present(c, &spec.model).map_err(e)?;
     if taken {
         return Err(format!(
             "{}: a relation of that name already exists in the database",
@@ -740,7 +731,7 @@ pub(crate) fn collation_problems(c: &mut Client, spec: &TypedSpec) -> Result<Vec
                 spec.model, f.name
             )),
             Some(false) => out.push(format!(
-                "{}.{}: the collation {coll:?} is not deterministic (it calls different strings equal),                  and a typed field compares text as bytes",
+                "{}.{}: the collation {coll:?} is not deterministic (it calls different strings equal), and a typed field compares text as bytes",
                 spec.model, f.name
             )),
             Some(true) => {}
@@ -768,7 +759,7 @@ pub(crate) fn make_table(
     for en in &spec.enums {
         let have = c
             .query_opt(
-                "SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder) FROM pg_enum e                  JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = $1::text AND                  t.typnamespace = current_schema()::regnamespace GROUP BY t.oid",
+                "SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = $1::text AND t.typnamespace = current_schema()::regnamespace GROUP BY t.oid",
                 &[&en.name],
             )
             .map_err(e)?;
@@ -802,7 +793,7 @@ pub(crate) fn make_table(
             .map_err(|err| format!("{}: {}", spec.model, crate::pgpool::describe(&err)))?;
     }
     c.execute(
-        "INSERT INTO obop_layout (model, module, tbl, spec, sha256, state)          VALUES ($1, $2, $1, $3, $4, 'typed')",
+        "INSERT INTO obop_layout (model, module, tbl, spec, sha256, state) VALUES ($1, $2, $1, $3, $4, 'typed')",
         &[&spec.model, &module, &spec.to_json(), &spec.digest()],
     )
     .map_err(e)?;

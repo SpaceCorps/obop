@@ -580,7 +580,7 @@ pub trait Backend: Send + Sync {
 }
 
 pub(crate) fn layout_needs_postgres() -> String {
-    "the conversion between the document layout and the typed layout needs PostgreSQL: SQLite      and memory keep documents under the same contract (D104 Decision 14)"
+    "the conversion between the document layout and the typed layout needs PostgreSQL: SQLite and memory keep documents under the same contract (D104 Decision 14)"
         .to_string()
 }
 

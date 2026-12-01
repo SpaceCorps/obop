@@ -442,6 +442,7 @@ fn unique_texts(values: &[J]) -> Option<Vec<String>> {
 
 impl Backend for Pg {
     fn insert(&self, model: &str, id: &str, fields: &Fields) -> Result<()> {
+        self.fresh();
         if self.typed.get(model).is_some() {
             return Err(typed_write_refused(model));
         }
@@ -456,35 +457,40 @@ impl Backend for Pg {
     }
     fn get(&self, model: &str, id: &str) -> Result<Option<Fields>> {
         self.fresh();
-        if let Some(spec) = self.typed.get(model) {
-            return self
-                .main
-                .read(Class::Point, |c| crate::pg_typed::get(c, &spec, id, false));
-        }
-        self.main.read(Class::Point, |c| {
-            let row = c.query_opt(
-                "SELECT data FROM obop_record WHERE model = $1 AND id = $2",
-                &[&model, &id],
-            )?;
-            Ok(row.map(|r| pg_fields(r.get::<_, J>(0))).transpose()?)
+        self.moved(|| {
+            if let Some(spec) = self.typed.get(model) {
+                return self
+                    .main
+                    .read(Class::Point, |c| crate::pg_typed::get(c, &spec, id, false));
+            }
+            self.main.read(Class::Point, |c| {
+                let row = c.query_opt(
+                    "SELECT data FROM obop_record WHERE model = $1 AND id = $2",
+                    &[&model, &id],
+                )?;
+                Ok(row.map(|r| pg_fields(r.get::<_, J>(0))).transpose()?)
+            })
         })
     }
     fn list(&self, model: &str) -> Result<Vec<(String, Fields)>> {
         self.fresh();
-        if let Some(spec) = self.typed.get(model) {
-            return self
-                .main
-                .read(Class::List, |c| crate::pg_typed::list(c, &spec));
-        }
-        self.main.read(Class::List, |c| {
-            let rows = c.query(
-                "SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq",
-                &[&model],
-            )?;
-            rows_with_id(rows)
+        self.moved(|| {
+            if let Some(spec) = self.typed.get(model) {
+                return self
+                    .main
+                    .read(Class::List, |c| crate::pg_typed::list(c, &spec));
+            }
+            self.main.read(Class::List, |c| {
+                let rows = c.query(
+                    "SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq",
+                    &[&model],
+                )?;
+                rows_with_id(rows)
+            })
         })
     }
     fn update(&self, model: &str, id: &str, patch: &Fields) -> Result<bool> {
+        self.fresh();
         if self.typed.get(model).is_some() {
             return Err(typed_write_refused(model));
         }
@@ -499,34 +505,40 @@ impl Backend for Pg {
     }
     fn count(&self, model: &str) -> Result<usize> {
         self.fresh();
-        if let Some(spec) = self.typed.get(model) {
-            return self
-                .main
-                .read(Class::List, |c| crate::pg_typed::count(c, &spec));
-        }
-        self.main.read(Class::List, |c| {
-            let r = c.query_one(
-                "SELECT COUNT(*) FROM obop_record WHERE model = $1",
-                &[&model],
-            )?;
-            Ok(r.get::<_, i64>(0) as usize)
+        self.moved(|| {
+            if let Some(spec) = self.typed.get(model) {
+                return self
+                    .main
+                    .read(Class::List, |c| crate::pg_typed::count(c, &spec));
+            }
+            self.main.read(Class::List, |c| {
+                let r = c.query_one(
+                    "SELECT COUNT(*) FROM obop_record WHERE model = $1",
+                    &[&model],
+                )?;
+                Ok(r.get::<_, i64>(0) as usize)
+            })
         })
     }
     fn delete(&self, model: &str, id: &str) -> Result<bool> {
-        if let Some(spec) = self.typed.get(model) {
-            return self.main.run(Class::Point, |c| {
-                Ok(crate::pg_typed::delete(c, &spec, id)? > 0)
-            });
-        }
-        self.main.run(Class::Point, |c| {
-            let n = c.execute(
-                "DELETE FROM obop_record WHERE model = $1 AND id = $2",
-                &[&model, &id],
-            )?;
-            Ok(n > 0)
+        self.fresh();
+        self.moved(|| {
+            if let Some(spec) = self.typed.get(model) {
+                return self.main.run(Class::Point, |c| {
+                    Ok(crate::pg_typed::delete(c, &spec, id)? > 0)
+                });
+            }
+            self.main.run(Class::Point, |c| {
+                let n = c.execute(
+                    "DELETE FROM obop_record WHERE model = $1 AND id = $2",
+                    &[&model, &id],
+                )?;
+                Ok(n > 0)
+            })
         })
     }
     fn insert_many(&self, rows: &[(String, String, Fields)]) -> Result<()> {
+        self.fresh();
         if let Some((m, _, _)) = rows.iter().find(|(m, _, _)| self.typed.get(m).is_some()) {
             return Err(typed_write_refused(m));
         }
@@ -551,32 +563,34 @@ impl Backend for Pg {
         // sees one snapshot, writers are not blocked, and other requests use other connections.
         // Rows come in chunks through a portal, so memory is bounded by a chunk and the time
         // limit applies to each fetch, not to however long `visit` takes.
-        let typed = self.typed.get(model);
-        self.main.snapshot(Class::Aggregate, |tx| {
-            let stmt = match &typed {
-                Some(spec) => tx.prepare(&crate::pg_typed::scan_sql(spec))?,
-                None => {
-                    tx.prepare("SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq")?
-                }
-            };
-            let portal = if typed.is_some() {
-                tx.bind(&stmt, &[])?
-            } else {
-                tx.bind(&stmt, &[&model])?
-            };
-            loop {
-                let rows = tx.query_portal(&portal, SCAN_CHUNK)?;
-                let n = rows.len();
-                for r in rows {
-                    let id: String = r.get(0);
-                    if !visit(&id, &pg_fields(r.get::<_, J>(1))?)? {
+        self.moved(|| {
+            let typed = self.typed.get(model);
+            self.main.snapshot(Class::Aggregate, |tx| {
+                let stmt = match &typed {
+                    Some(spec) => tx.prepare(&crate::pg_typed::scan_sql(spec))?,
+                    None => tx.prepare(
+                        "SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq",
+                    )?,
+                };
+                let portal = if typed.is_some() {
+                    tx.bind(&stmt, &[])?
+                } else {
+                    tx.bind(&stmt, &[&model])?
+                };
+                loop {
+                    let rows = tx.query_portal(&portal, SCAN_CHUNK)?;
+                    let n = rows.len();
+                    for r in rows {
+                        let id: String = r.get(0);
+                        if !visit(&id, &pg_fields(r.get::<_, J>(1))?)? {
+                            return Ok(());
+                        }
+                    }
+                    if n < SCAN_CHUNK as usize {
                         return Ok(());
                     }
                 }
-                if n < SCAN_CHUNK as usize {
-                    return Ok(());
-                }
-            }
+            })
         })
     }
     fn apply(&self, ops: &[Op]) -> Result<()> {
@@ -806,23 +820,25 @@ impl Backend for Pg {
     }
     fn find(&self, model: &str, field: &str, value: &J) -> Result<Vec<(String, Fields)>> {
         self.fresh();
-        if let Some(spec) = self.typed.get(model) {
-            // A typed table has no index on a field yet (D104 package T6): the rows are read and
-            // compared as documents, which is what the default of `Backend::find` does.
-            let rows = self
-                .main
-                .read(Class::List, |c| crate::pg_typed::list(c, &spec))?;
-            return Ok(rows
-                .into_iter()
-                .filter(|(_, f)| f.get(field) == Some(value))
-                .collect());
-        }
-        self.main.read(Class::List, |c| {
-            let rows = c.query(
-                "SELECT id, data FROM obop_record WHERE model = $1 AND data -> $2::text = $3 ORDER BY seq",
-                &[&model, &field, value],
-            )?;
-            rows_with_id(rows)
+        self.moved(|| {
+            if let Some(spec) = self.typed.get(model) {
+                // A typed table has no index on a field yet (D104 package T6): the rows are read
+                // and compared as documents, which is what the default of `Backend::find` does.
+                let rows = self
+                    .main
+                    .read(Class::List, |c| crate::pg_typed::list(c, &spec))?;
+                return Ok(rows
+                    .into_iter()
+                    .filter(|(_, f)| f.get(field) == Some(value))
+                    .collect());
+            }
+            self.main.read(Class::List, |c| {
+                let rows = c.query(
+                    "SELECT id, data FROM obop_record WHERE model = $1 AND data -> $2::text = $3 ORDER BY seq",
+                    &[&model, &field, value],
+                )?;
+                rows_with_id(rows)
+            })
         })
     }
     fn query_caps(&self) -> QueryCaps {
@@ -833,7 +849,7 @@ impl Backend for Pg {
     }
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.fresh();
-        crate::pg_query::query(self, spec)
+        self.moved(|| crate::pg_query::query(self, spec))
     }
     fn text_answers(&self, ask: &crate::TextAsk) -> Result<Option<crate::TextAnswer>> {
         crate::pg_query::text_answers(self, ask)
@@ -844,7 +860,7 @@ impl Backend for Pg {
         visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
     ) -> Result<bool> {
         self.fresh();
-        crate::pg_query::scan_query(self, spec, visit)
+        self.moved(|| crate::pg_query::scan_query(self, spec, &mut *visit))
     }
     fn find_in(
         &self,
@@ -854,10 +870,12 @@ impl Backend for Pg {
         limit: usize,
     ) -> Result<Vec<(String, Fields)>> {
         self.fresh();
-        match crate::pg_query::find_in(self, model, field, values, limit)? {
-            Some(rows) => Ok(rows),
-            None => crate::find_in_by_list(self, model, field, values, limit),
-        }
+        self.moved(
+            || match crate::pg_query::find_in(self, model, field, values, limit)? {
+                Some(rows) => Ok(rows),
+                None => crate::find_in_by_list(self, model, field, values, limit),
+            },
+        )
     }
     fn find_unique(
         &self,
@@ -1183,33 +1201,35 @@ impl Backend for Pg {
         // One pooled connection, one repeatable-read read-only transaction: a consistent
         // snapshot that does not block writers and is paged by `seq`, so memory stays bounded.
         // The change history follows the records, from the same snapshot.
-        let limit = batch.max(1) as i64;
-        let export_sql = if self.typed.is_empty() {
-            "SELECT seq, model, id, data FROM obop_record WHERE seq > $1
-             ORDER BY seq LIMIT $2"
-                .to_string()
-        } else {
-            crate::pg_typed::export_sql(&self.typed.all())
-        };
-        self.main.snapshot(Class::Batch, |tx| {
-            let mut after = 0i64;
-            loop {
-                let rows = tx.query(export_sql.as_str(), &[&after, &limit])?;
-                let Some(last) = rows.last() else {
-                    break;
-                };
-                after = last.try_get::<_, i64>(0)?;
-                let mut out: Vec<(String, String, Fields)> = Vec::with_capacity(rows.len());
-                for r in &rows {
-                    out.push((
-                        r.try_get::<_, String>(1)?,
-                        r.try_get::<_, String>(2)?,
-                        pg_fields(r.try_get::<_, J>(3)?)?,
-                    ));
+        self.moved(|| {
+            let limit = batch.max(1) as i64;
+            let export_sql = if self.typed.is_empty() {
+                "SELECT seq, model, id, data FROM obop_record WHERE seq > $1
+                 ORDER BY seq LIMIT $2"
+                    .to_string()
+            } else {
+                crate::pg_typed::export_sql(&self.typed.all())
+            };
+            self.main.snapshot(Class::Batch, |tx| {
+                let mut after = 0i64;
+                loop {
+                    let rows = tx.query(export_sql.as_str(), &[&after, &limit])?;
+                    let Some(last) = rows.last() else {
+                        break;
+                    };
+                    after = last.try_get::<_, i64>(0)?;
+                    let mut out: Vec<(String, String, Fields)> = Vec::with_capacity(rows.len());
+                    for r in &rows {
+                        out.push((
+                            r.try_get::<_, String>(1)?,
+                            r.try_get::<_, String>(2)?,
+                            pg_fields(r.try_get::<_, J>(3)?)?,
+                        ));
+                    }
+                    sink(&out)?;
                 }
-                sink(&out)?;
-            }
-            pg_hist::export(tx, limit, sink)
+                pg_hist::export(tx, limit, sink)
+            })
         })
     }
     fn import(
@@ -1217,6 +1237,9 @@ impl Backend for Pg {
         wipe: bool,
         next: &mut dyn FnMut() -> Result<Option<Vec<Row>>>,
     ) -> Result<usize> {
+        // The model may have moved since this process looked (the rows are streamed from `next`,
+        // so a failed restore is not run again here: the operator runs it again).
+        self.fresh();
         // A restore is a long write: it takes a long-read permit, so a few of them at once can
         // never take every connection.
         self.main.tx_decide(Class::Batch, true, |c| {
@@ -1278,22 +1301,26 @@ impl Backend for Pg {
     }
 
     fn swap_fields(&self, swaps: &[Swap]) -> Result<usize> {
-        self.main.tx_retry(Class::Batch, |c| {
-            let mut n = 0;
-            for s in swaps {
-                if let Some(spec) = self.typed.get(&s.model) {
-                    n += crate::pg_typed::swap(c, &spec, &s.id, &s.field, &s.old, &s.new)? as usize;
-                    continue;
+        self.fresh();
+        self.moved(|| {
+            self.main.tx_retry(Class::Batch, |c| {
+                let mut n = 0;
+                for s in swaps {
+                    if let Some(spec) = self.typed.get(&s.model) {
+                        n += crate::pg_typed::swap(c, &spec, &s.id, &s.field, &s.old, &s.new)?
+                            as usize;
+                        continue;
+                    }
+                    let new = J::from(s.new.clone());
+                    let hit = c.execute(
+                        "UPDATE obop_record SET data = jsonb_set(data, ARRAY[$4::text], $5::jsonb)
+                         WHERE model = $1 AND id = $2 AND data->>$4 = $3",
+                        &[&s.model, &s.id, &s.old, &s.field, &new],
+                    )?;
+                    n += hit as usize;
                 }
-                let new = J::from(s.new.clone());
-                let hit = c.execute(
-                    "UPDATE obop_record SET data = jsonb_set(data, ARRAY[$4::text], $5::jsonb)
-                     WHERE model = $1 AND id = $2 AND data->>$4 = $3",
-                    &[&s.model, &s.id, &s.old, &s.field, &new],
-                )?;
-                n += hit as usize;
-            }
-            Ok(n)
+                Ok(n)
+            })
         })
     }
     fn kv_swap(&self, key: &str, old: &str, new: &str) -> Result<bool> {
@@ -1306,13 +1333,16 @@ impl Backend for Pg {
         })
     }
     fn total(&self) -> Result<usize> {
-        self.main.read(Class::Aggregate, |c| {
-            let r = c.query_one("SELECT COUNT(*) FROM obop_record", &[])?;
-            let mut typed = 0;
-            for spec in self.typed.all() {
-                typed += crate::pg_typed::count(c, &spec)?;
-            }
-            Ok(r.get::<_, i64>(0) as usize + typed + pg_hist::count(c)?)
+        self.fresh();
+        self.moved(|| {
+            self.main.read(Class::Aggregate, |c| {
+                let r = c.query_one("SELECT COUNT(*) FROM obop_record", &[])?;
+                let mut typed = 0;
+                for spec in self.typed.all() {
+                    typed += crate::pg_typed::count(c, &spec)?;
+                }
+                Ok(r.get::<_, i64>(0) as usize + typed + pg_hist::count(c)?)
+            })
         })
     }
 }
