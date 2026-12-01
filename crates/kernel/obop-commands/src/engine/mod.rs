@@ -20,8 +20,10 @@ pub(crate) mod frozen;
 pub(crate) mod hints;
 pub(crate) mod implied;
 pub(crate) mod model_rules;
+pub(crate) mod replay;
 pub(crate) mod seq;
 pub(crate) mod unit;
+pub(crate) mod upsert;
 
 use crate::{ADMIN_GROUP, ANY_GROUP, ModelMeta, Principal, Store, Value};
 use obop_registry::ModelDef;
@@ -58,6 +60,8 @@ pub(crate) struct Engine {
     pub clock_replaced: Arc<AtomicBool>,
     /// The instance currency, for the default `$instance.currency` (D95).
     pub currency: Arc<RwLock<String>>,
+    /// The query pushdown of D76.
+    pub pushdown: Arc<crate::pushdown::Settings>,
 }
 
 impl Engine {
@@ -147,8 +151,9 @@ pub struct Actor {
     /// The principal as the audit trail names it (`alice`, `alice/agent`).
     pub caller: String,
     pub agent: bool,
-    /// The calls of `bulk_create` a minute a service account allows itself (D102); `None` for
-    /// everybody else, who have the instance's `OBOP_BULK_PER_MINUTE`. `Some(0)` allows none.
+    /// The bulk calls (`bulk_create`, `bulk_upsert` and `bulk_delete`, one shared count) a minute
+    /// a service account allows itself (D102); `None` for everybody else, who have the
+    /// instance's `OBOP_BULK_PER_MINUTE`. `Some(0)` allows none.
     pub bulk_limit: Option<u64>,
 }
 

@@ -1276,6 +1276,7 @@ dependencies = [
  "obop-mcp",
  "obop-media",
  "obop-migrate",
+ "obop-native",
  "obop-oauth",
  "obop-ops",
  "obop-payments",
@@ -1347,6 +1348,7 @@ dependencies = [
  "getrandom 0.4.3",
  "icu_collator",
  "icu_locale",
+ "icu_properties",
  "obop-blob-gdrive",
  "obop-brand",
  "obop-keys",
@@ -1435,6 +1437,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-jobs"
+version = "0.2.2"
+dependencies = [
+ "getrandom 0.4.3",
+ "obop-storage",
+ "postgres",
+ "rusqlite",
+ "serde_json",
+ "sha2",
+ "uuid",
+]
+
+[[package]]
 name = "obop-keys"
 version = "0.2.2"
 dependencies = [
@@ -1504,6 +1519,16 @@ dependencies = [
  "postgres",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-native"
+version = "0.2.2"
+dependencies = [
+ "obop-commands",
+ "obop-connectors",
+ "obop-registry",
+ "obop-types",
 ]
 
 [[package]]

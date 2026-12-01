@@ -32,12 +32,14 @@ pub mod passthrough;
 pub mod payments;
 pub mod public;
 pub mod routes;
+mod setup;
 pub(crate) mod shared;
 pub mod shell;
 mod sign;
 mod sign_page;
 pub mod sign_text;
 pub(crate) mod sso;
+mod stream;
 pub mod website;
 
 #[cfg(test)]
@@ -58,6 +60,8 @@ mod platform_health_tests;
 mod serve_tests;
 #[cfg(test)]
 mod src_scan;
+#[cfg(test)]
+mod stream_tests;
 
 pub struct HttpState {
     dispatcher: Arc<Dispatcher>,
@@ -445,6 +449,12 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
         .route("/metrics", get(ops::metrics))
         .route("/api/auth/login", post(login))
         .route("/api/auth/sso", get(sso::status))
+        .route(
+            "/api/auth/setup",
+            get(setup::status)
+                .post(setup::complete)
+                .layer(axum::extract::DefaultBodyLimit::max(setup::MAX_BODY)),
+        )
         .route("/api/auth/oidc/start", get(sso::start))
         .route("/api/auth/oidc/callback", get(sso::callback))
         .route(
@@ -610,14 +620,21 @@ fn instance_openapi_blocking(
     brand: obop_brand::Brand,
 ) -> Response {
     let base = s.mcp.base_url(&h);
-    let (modules, others) = match s.auth_api(&h) {
+    let (modules, plans, others) = match s.auth_api(&h) {
         Ok((p, _)) => (
             s.dispatcher.meta(Surface::Rest, &p),
+            s.dispatcher
+                .visible(Surface::Rest, &p)
+                .into_iter()
+                .filter_map(|id| id.strip_prefix("plan.").map(String::from))
+                .collect(),
             s.dispatcher.commands_outside_meta(Surface::Rest, &p),
         ),
-        Err(_) => (Vec::new(), Vec::new()),
+        Err(_) => (Vec::new(), Vec::<String>::new(), Vec::new()),
     };
     let mut doc = openapi::instance(&base, &modules);
+    let plans: Vec<&str> = plans.iter().map(String::as_str).collect();
+    openapi::describe_plans(&mut doc, &plans);
     openapi::describe_commands(&mut doc, &others);
     if s.oauth.is_some() {
         openapi::describe_oauth(&mut doc, &base);
@@ -846,6 +863,9 @@ async fn call(
     body: Option<Json<J>>,
 ) -> Response {
     let lang = request_language(&uri, &h);
+    if command == "search" && stream::wanted(&h) {
+        return stream::search(s, h, lang, model, body).await;
+    }
     blocking(move || call_blocking(s, h, lang, model, command, body)).await
 }
 

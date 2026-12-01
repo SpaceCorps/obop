@@ -221,6 +221,7 @@ fn ext(origin: &str) -> RouteTree {
                 fields: vec![Out::same("id")],
                 wrap: Some("items".into()),
                 total: None,
+                carry: vec![],
             })
             .allow_header("x-actor-email")
             .pass_through(Owner::Local),

@@ -134,6 +134,7 @@ fn opts(url: &str) -> Opts {
         public_site: false,
         trust_proxy: false,
         admin_prefix: String::new(),
+        build: crate::Build::stock(),
     }
 }
 

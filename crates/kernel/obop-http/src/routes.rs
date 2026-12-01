@@ -41,7 +41,7 @@ use std::sync::Arc;
 /// build may not shadow either (Decision 12). A test (`every_first_segment_the_router_mounts_is_
 /// reserved`) reads the routes in the source of this crate and fails when one has a segment that
 /// this list does not know, so the list cannot fall behind the router.
-pub const OBOP_FIRST_SEGMENTS: [&str; 14] = [
+pub const OBOP_FIRST_SEGMENTS: [&str; 15] = [
     "approve",
     "auth",
     "blobs",
@@ -53,6 +53,7 @@ pub const OBOP_FIRST_SEGMENTS: [&str; 14] = [
     "meta",
     "oauth",
     "openapi.json",
+    "plan",
     "platform",
     "releases",
     "sign",
@@ -387,11 +388,19 @@ pub enum Render {
     Record(Vec<Out>),
     /// The answer is a list (`list`) or `{rows, total}` (`search`): an array of objects with these
     /// fields; with `wrap` the array is the value of that key of an object, and with `total` (and
-    /// `wrap`) the total of a `search` is the value of that key beside it.
+    /// `wrap`) the total of a `search` is the value of that key beside it. `carry` (with `wrap`
+    /// and a search) passes on keys of the search's answer beside the rows, under the caller's
+    /// names: `next` (the cursor of the next page, `null` on the last page or when the search
+    /// does not page by key), `next_since` (`null` when the answer has none) and
+    /// `total_is_estimate` (`false` when the total is exact). A total that the search only
+    /// estimated is never passed on as an exact number: when the route does not carry
+    /// `total_is_estimate`, the `total` key of such an answer is `null`, as it is for a search
+    /// that counts nothing.
     Rows {
         fields: Vec<Out>,
         wrap: Option<String>,
         total: Option<String>,
+        carry: Vec<Out>,
     },
     /// The command's answer as the command shaped it, in the JSON of the REST surface.
     Raw,
@@ -758,9 +767,10 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             ));
         }
         if OBOP_FIRST_SEGMENTS.contains(&t.prefix.as_str()) {
-            return bad(at(
-                "obop serves this first segment itself (auth, blobs, drive, approve, brand, commands, meta, openapi.json, oauth, hooks, sign, mcp); a build cannot take it",
-            ));
+            return bad(at(&format!(
+                "obop serves this first segment itself ({}); a build cannot take it",
+                OBOP_FIRST_SEGMENTS.join(", ")
+            )));
         }
         if let Some(other) = prefixes.insert(&t.prefix, &t.module) {
             return bad(at(&format!(
@@ -1015,12 +1025,19 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
 }
 
 fn check_render(r: &Route, facts: &obop_commands::CommandFacts) -> Result<(), String> {
+    if facts.report && matches!(r.render, Render::Record(_) | Render::Rows { .. }) {
+        return Err(format!(
+            "{:?} answers a report of a bulk command, not a record: use Render::Raw or Render::Empty",
+            r.command
+        ));
+    }
     let fields = match &r.render {
         Render::Record(f) => f,
         Render::Rows {
             fields,
             wrap,
             total,
+            carry,
         } => {
             if !facts.lists {
                 return Err(format!(
@@ -1038,6 +1055,34 @@ fn check_render(r: &Route, facts: &obop_commands::CommandFacts) -> Result<(), St
             }
             if wrap.is_some() && wrap == total {
                 return Err("`wrap` and `total` are the same key".into());
+            }
+            if !carry.is_empty() && (wrap.is_none() || !facts.envelope) {
+                return Err(
+                    "`carry` needs `wrap` and a search, which has keys beside its rows".into(),
+                );
+            }
+            let mut keys: BTreeSet<&str> = [wrap, total]
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect();
+            for o in carry {
+                if !CARRIED.contains(&o.field.as_str()) {
+                    return Err(format!(
+                        "a search answers no key {:?} beside its rows; `carry` takes {}",
+                        o.field,
+                        CARRIED.join(", ")
+                    ));
+                }
+                if !name_ok(&o.name) {
+                    return Err(format!(
+                        "{:?} is not a name for a key of the answer",
+                        o.name
+                    ));
+                }
+                if !keys.insert(&o.name) {
+                    return Err(format!("the answer has the key {:?} twice", o.name));
+                }
             }
             fields
         }
@@ -1903,6 +1948,9 @@ fn shape_error() -> Response {
     )
 }
 
+/// The keys of a search's answer, beside its rows, that `Render::Rows` can carry.
+const CARRIED: [&str; 3] = ["next", "next_since", "total_is_estimate"];
+
 fn render(route: &Route, value: J) -> Response {
     let status = route.status();
     let body = match &route.render {
@@ -1918,11 +1966,12 @@ fn render(route: &Route, value: J) -> Response {
             fields,
             wrap,
             total,
+            carry,
         } => {
-            let (rows, tot) = match &value {
+            let (rows, envelope) = match &value {
                 J::Array(a) => (a.clone(), None),
                 J::Object(m) => match m.get("rows") {
-                    Some(J::Array(a)) => (a.clone(), m.get("total").cloned()),
+                    Some(J::Array(a)) => (a.clone(), Some(m)),
                     _ => return shape_error(),
                 },
                 _ => return shape_error(),
@@ -1933,8 +1982,23 @@ fn render(route: &Route, value: J) -> Response {
                 Some(w) => {
                     let mut m = serde_json::Map::new();
                     m.insert(w.clone(), items);
-                    if let (Some(t), Some(v)) = (total, tot) {
+                    if let (Some(t), Some(env)) = (total, envelope) {
+                        let estimate = env.get("total_is_estimate") == Some(&J::Bool(true));
+                        let says_estimate = carry.iter().any(|o| o.field == "total_is_estimate");
+                        let v = if estimate && !says_estimate {
+                            J::Null
+                        } else {
+                            env.get("total").cloned().unwrap_or(J::Null)
+                        };
                         m.insert(t.clone(), v);
+                    }
+                    for o in carry {
+                        let v = match (o.field.as_str(), envelope.and_then(|e| e.get(&o.field))) {
+                            (_, Some(v)) => v.clone(),
+                            ("total_is_estimate", None) => J::Bool(false),
+                            (_, None) => J::Null,
+                        };
+                        m.insert(o.name.clone(), v);
                     }
                     J::Object(m)
                 }
@@ -1947,6 +2011,54 @@ fn render(route: &Route, value: J) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn rendered(render: Render, value: J) -> J {
+        let r =
+            Route::new("t.x", "t@1", Verb::Get, "/x", "party.search", "base.user").render(render);
+        let resp = super::render(&r, value);
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    fn rows(carry: Vec<Out>) -> Render {
+        Render::Rows {
+            fields: vec![Out::same("id")],
+            wrap: Some("items".into()),
+            total: Some("total".into()),
+            carry,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_total_that_is_only_an_estimate_is_not_passed_on_as_exact() {
+        let estimated =
+            json!({"rows": [{"id": "a"}], "total": 60000, "total_is_estimate": true, "next": "c"});
+        let exact = json!({"rows": [{"id": "a"}], "total": 1});
+        // Without the flag the caller cannot tell, so the estimated total is not given.
+        assert_eq!(
+            rendered(rows(vec![]), estimated.clone()).await,
+            json!({"items": [{"id": "a"}], "total": null})
+        );
+        assert_eq!(
+            rendered(rows(vec![]), exact.clone()).await,
+            json!({"items": [{"id": "a"}], "total": 1})
+        );
+        // With the flag carried, the estimate is given and said to be one.
+        let carry = vec![
+            Out::new("more", "next"),
+            Out::new("approx", "total_is_estimate"),
+        ];
+        assert_eq!(
+            rendered(rows(carry.clone()), estimated).await,
+            json!({"items": [{"id": "a"}], "total": 60000, "approx": true, "more": "c"})
+        );
+        assert_eq!(
+            rendered(rows(carry), exact).await,
+            json!({"items": [{"id": "a"}], "total": 1, "approx": false, "more": null})
+        );
+    }
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut h = HeaderMap::new();

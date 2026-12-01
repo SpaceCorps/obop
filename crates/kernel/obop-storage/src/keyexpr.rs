@@ -633,6 +633,26 @@ mod tests {
             "\"data->>'name'\"",
             "a hostile field name that the test proves is refused as an unknown field",
         ),
+        (
+            "kernel/obop-ops/src/indexes.rs",
+            "ON obop_record ((data ->> 'x'))",
+            "a test's hand-made index, which the index report must list as unmanaged and never drop (D78)",
+        ),
+        (
+            "kernel/obop-ops/src/indexes.rs",
+            "ON obop_record ((data ->> 'code'))",
+            "a test's stand-in for a D57 unique index, which the index builder must not take for its own (D78)",
+        ),
+        (
+            "kernel/obop-storage/src/index.rs",
+            "jsonb_typeof((data -> 'customer_id')) = 'string' THEN (data ->> 'customer_id')",
+            "the golden test of an index's CREATE text, which pins this writer's expression (D78)",
+        ),
+        (
+            "kernel/obop-storage/src/pg_index_tests.rs",
+            "ON obop_record ((data ->> 'customer'))",
+            "a test's failed unique build, which leaves an INVALID index under the builder's name (D78)",
+        ),
     ];
 
     /// Lower case, white space removed.

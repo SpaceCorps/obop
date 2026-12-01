@@ -199,6 +199,8 @@ async fn a_service_key_is_403_on_every_auth_route() {
         ("POST", "/api/auth/passkeys/register/options"),
         ("POST", "/api/auth/passkeys/register/finish"),
         ("POST", "/api/auth/passkeys/passwordless"),
+        ("POST", "/api/auth/passkeys/proof/options"),
+        ("POST", "/api/auth/passkeys/proof"),
         ("POST", "/api/auth/passkeys/x/rename"),
         ("POST", "/api/auth/passkeys/x/remove"),
     ];
