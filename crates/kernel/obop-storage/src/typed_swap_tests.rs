@@ -481,7 +481,7 @@ fn a_kill_during_the_swap_leaves_documents() {
             for _ in 0..4000 {
                 let rows = c
                     .query(
-                        "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid()                          AND xact_start IS NOT NULL AND query LIKE 'INSERT INTO \"swap_a\"%'",
+                        "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database() AND xact_start IS NOT NULL AND query LIKE 'INSERT INTO \"swap_a\"%'",
                         &[],
                     )
                     .unwrap();

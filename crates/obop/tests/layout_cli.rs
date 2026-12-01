@@ -130,6 +130,15 @@ fn a_model_with_documents_is_converted_and_reverted_through_the_command_line() {
     }
 }
 
+/// How many security events of this kind the log holds.
+fn events(b: &std::sync::Arc<dyn obop_storage::Backend>, kind: &str) -> usize {
+    b.list("security_event")
+        .unwrap()
+        .iter()
+        .filter(|(_, f)| f.get("kind").and_then(|k| k.as_str()) == Some(kind))
+        .count()
+}
+
 fn convert_both_ways(url: &str) {
     let dir = Dir::new("convert");
     let b = obop_storage::open(url).unwrap();
@@ -208,15 +217,11 @@ fn convert_both_ways(url: &str) {
         .get(0);
     assert_eq!(n, 0, "and not among the documents");
     // The conversion is an audit event of its own.
-    let n: i64 = c
-        .query_one(
-            "SELECT count(*) FROM obop_record WHERE model = 'security_event' \
-             AND data->>'kind' = 'layout_applied'",
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    assert_eq!(n, 1, "layout_applied is recorded once");
+    assert_eq!(
+        events(&b, "layout_applied"),
+        1,
+        "layout_applied is recorded once"
+    );
     // And back.
     let t = ok(&run(&[
         "storage", "layout", "plan", "tl_item", "--revert", "--db", url,
@@ -244,12 +249,9 @@ fn convert_both_ways(url: &str) {
         .unwrap()
         .get(0);
     assert_eq!(n, 3, "the documents are back");
-    let n: i64 = c
-        .query_one(
-            "SELECT count(*) FROM obop_record WHERE model = 'security_event'              AND data->>'kind' = 'layout_reverted'",
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    assert_eq!(n, 1, "layout_reverted is recorded once");
+    assert_eq!(
+        events(&b, "layout_reverted"),
+        1,
+        "layout_reverted is recorded once"
+    );
 }
