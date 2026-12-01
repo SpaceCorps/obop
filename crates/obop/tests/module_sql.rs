@@ -1,0 +1,313 @@
+//! D99, S1: a native module that owns SQL, through a real build and a real PostgreSQL database
+//! (the one `OBOP_TEST_POSTGRES_URL` names; these tests skip without it). A customer's crate in
+//! miniature: an integration test is a separate crate that links the library, and the modules here
+//! are written against `obop-native` and the registry only.
+//!
+//! What the refusals of a SQLite or memory database say, and `modules check` of such a module,
+//! are in `native_build.rs`, which starts a real binary.
+
+use obop::app::App;
+use obop::{Build, BuildError, ModuleSqlConfig};
+use obop_commands::Store;
+use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
+use obop_registry::{FieldDef, ModelDef, Module, ModuleMeta};
+use obop_storage::modsql::{group_role_of, provision};
+use obop_storage::testing::{TempPath, TestDb};
+use obop_types::DataClass;
+use std::sync::{Arc, Mutex};
+
+/// What a module was handed, by `register` and by `seed_demo`.
+type Seen = Arc<Mutex<Vec<(&'static str, Option<ModuleSql>)>>>;
+
+struct SqlModule {
+    id: &'static str,
+    noun: &'static str,
+    sql: bool,
+    seen: Seen,
+}
+
+impl SqlModule {
+    fn new(id: &'static str, noun: &'static str, sql: bool, seen: &Seen) -> Self {
+        Self {
+            id,
+            noun,
+            sql,
+            seen: seen.clone(),
+        }
+    }
+}
+
+impl NativeModule for SqlModule {
+    fn native_api(&self) -> u32 {
+        NATIVE_API_VERSION
+    }
+    fn declares_sql(&self) -> bool {
+        self.sql
+    }
+    fn module(&self) -> Module {
+        let group: &'static str = Box::leak(format!("{}.user", self.id).into_boxed_str());
+        Module {
+            id: self.id.into(),
+            name: self.id.into(),
+            description: "A module of a test build".into(),
+            models: vec![ModelDef {
+                name: self.noun,
+                description: "A row of the test module",
+                read_group: group,
+                write_group: group,
+                access: None,
+                fields: vec![FieldDef::new(
+                    "title",
+                    "The title",
+                    DataClass::None,
+                    false,
+                    group,
+                )],
+                commands: vec![],
+                ext: Default::default(),
+            }],
+            meta: ModuleMeta::customer(
+                "Example Customer AB",
+                "LicenseRef-Example-Customer",
+                "A module of a test build",
+            )
+            .with_version("0.1.0"),
+            ..Module::default()
+        }
+    }
+    fn register(&self, ctx: &Ctx) {
+        ctx.dispatcher.register_crud(&self.module(), &ctx.store);
+        self.seen
+            .lock()
+            .unwrap()
+            .push(("register", ctx.sql.clone()));
+    }
+    fn seed_demo(&self, ctx: &Ctx) {
+        self.seen.lock().unwrap().push(("seed", ctx.sql.clone()));
+    }
+}
+
+fn refused(r: Result<App, BuildError>) -> String {
+    match r {
+        Ok(_) => panic!("the build was not refused"),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// A scratch database with the login role that module SQL uses.
+struct Pg {
+    db: TestDb,
+    login: String,
+    login_url: String,
+    groups: Vec<String>,
+}
+
+impl Pg {
+    fn new() -> Option<Pg> {
+        if std::env::var("OBOP_MODULE_DATABASE_URL").is_ok() {
+            eprintln!("skipped: OBOP_MODULE_DATABASE_URL is set in this environment");
+            return None;
+        }
+        let mut db = TestDb::new()?;
+        let login_url = db
+            .role(
+                "modsql",
+                "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+            )
+            .unwrap();
+        let login = db.role_name("modsql");
+        Some(Pg {
+            db,
+            login,
+            login_url,
+            groups: Vec::new(),
+        })
+    }
+
+    fn provision(&mut self, ids: &[&str]) {
+        let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        provision(self.db.url(), &self.login, &ids).unwrap();
+        for id in ids {
+            self.groups.push(group_role_of(&self.login, &id).unwrap());
+        }
+    }
+
+    fn cfg(&self) -> ModuleSqlConfig {
+        ModuleSqlConfig::new(&self.login_url)
+    }
+}
+
+impl Drop for Pg {
+    fn drop(&mut self) {
+        // The groups belong to the server, not to the database; the database goes first.
+        if let Ok(mut admin) = obop_storage::tls::connect(self.db.admin_url()) {
+            let _ = admin.batch_execute(&format!(
+                "DROP DATABASE IF EXISTS {} WITH (FORCE)",
+                self.db.name()
+            ));
+            for g in &self.groups {
+                let _ = admin.batch_execute(&format!("DROP ROLE IF EXISTS \"{g}\""));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_module_that_declares_sql_is_refused_on_memory_and_on_sqlite() {
+    let seen = Seen::default();
+    let build = Build::stock().module(SqlModule::new("sqlmod", "sqlmod_row", true, &seen));
+    let e = refused(App::with_build(Store::new(), &build));
+    assert!(
+        e.starts_with("module sqlmod: declares SQL of its own")
+            && e.contains("needs PostgreSQL (D99)")
+            && e.contains("database is memory"),
+        "{e}"
+    );
+    let path = TempPath::new("obop-module-sql");
+    let e = refused(App::with_build(Store::open(&path.url()).unwrap(), &build));
+    assert!(e.contains("database is sqlite"), "{e}");
+    // Nothing was registered: the module's `register` never ran.
+    assert!(seen.lock().unwrap().is_empty());
+    // A module that declares no SQL is not refused, on either.
+    let plain = Build::stock().module(SqlModule::new("plainmod", "plainmod_row", false, &seen));
+    App::with_build(Store::new(), &plain).ok().unwrap();
+    // And the settings in code do not change the refusal. A customer's binary gives them through
+    // `obop::ModuleSqlConfig` alone, and changes a field after `new` (the struct is
+    // non-exhaustive, so a literal is not the way).
+    let mut cfg = ModuleSqlConfig::new("postgres://x:y@localhost/z");
+    cfg.size = 2;
+    let build = build.module_sql(cfg);
+    let e = refused(App::with_build(Store::new(), &build));
+    assert!(e.contains("needs PostgreSQL"), "{e}");
+}
+
+#[test]
+fn a_module_that_declares_sql_is_refused_without_the_module_login() {
+    let Some(pg) = Pg::new() else {
+        return;
+    };
+    let seen = Seen::default();
+    let build = Build::stock().module(SqlModule::new("sqlmod", "sqlmod_row", true, &seen));
+    let store = Store::open(pg.db.url()).unwrap();
+    let e = refused(App::with_build(store, &build));
+    assert!(
+        e.starts_with("module sqlmod:") && e.contains("OBOP_MODULE_DATABASE_URL is not set"),
+        "{e}"
+    );
+    // A build that owns no SQL on the same database does not read the variable at all.
+    let plain = Build::stock().module(SqlModule::new("plainmod", "plainmod_row", false, &seen));
+    App::with_build(Store::open(pg.db.url()).unwrap(), &plain)
+        .ok()
+        .unwrap();
+}
+
+#[test]
+fn a_module_that_declares_sql_is_refused_when_its_roles_were_not_provisioned() {
+    let Some(pg) = Pg::new() else {
+        return;
+    };
+    let seen = Seen::default();
+    let build = Build::stock()
+        .module(SqlModule::new("sqlmod", "sqlmod_row", true, &seen))
+        .module_sql(pg.cfg());
+    let e = refused(App::with_build(Store::open(pg.db.url()).unwrap(), &build));
+    assert!(
+        e.starts_with("module sqlmod:")
+            && e.contains("missing or not granted")
+            && e.contains("obop modules sql provision"),
+        "{e}"
+    );
+    // The refusal came before the module was registered.
+    assert!(seen.lock().unwrap().is_empty());
+    // The login of the serving role (the test administrator, a superuser) is refused too, with
+    // the reason, and the address is not in the message.
+    let build = Build::stock()
+        .module(SqlModule::new("sqlmod", "sqlmod_row", true, &seen))
+        .module_sql(ModuleSqlConfig::new(pg.db.url()));
+    let e = refused(App::with_build(Store::open(pg.db.url()).unwrap(), &build));
+    assert!(
+        e.contains("is a superuser") || e.contains("may create"),
+        "{e}"
+    );
+    assert!(!e.contains(pg.db.url()), "the address is not printed");
+}
+
+#[test]
+fn each_module_that_declares_sql_gets_its_own_handle_and_no_other_module_gets_one() {
+    let Some(mut pg) = Pg::new() else {
+        return;
+    };
+    pg.provision(&["alpha", "beta"]);
+    let seen = Seen::default();
+    let build = Build::stock()
+        .module(SqlModule::new("alpha", "alpha_row", true, &seen))
+        .module(SqlModule::new("beta", "beta_row", true, &seen))
+        .module(SqlModule::new("gamma", "gamma_row", false, &seen))
+        .module_sql(pg.cfg());
+    let app = App::with_build(Store::open(pg.db.url()).unwrap(), &build).unwrap();
+    let handles = |when: &str| -> Vec<Option<String>> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|(w, _)| *w == when)
+            .map(|(_, h)| h.as_ref().map(|h| h.schema().to_string()))
+            .collect()
+    };
+    assert_eq!(
+        handles("register"),
+        [
+            Some("mod_alpha".to_string()),
+            Some("mod_beta".to_string()),
+            None
+        ]
+    );
+    // The demo data is written with the same contexts.
+    app.seed_demo();
+    assert_eq!(
+        handles("seed"),
+        [
+            Some("mod_alpha".to_string()),
+            Some("mod_beta".to_string()),
+            None
+        ]
+    );
+    // The handle runs as the module's own group role, in its schema, on the pool's own login.
+    let alpha = seen.lock().unwrap()[0].1.clone().unwrap();
+    pg.db
+        .connect()
+        .batch_execute("CREATE TABLE mod_alpha.t (n int); CREATE TABLE mod_beta.t (n int)")
+        .unwrap();
+    alpha
+        .execute("INSERT INTO t (n) VALUES ($1)", &[&41i32])
+        .unwrap();
+    let rows = alpha
+        .query("SELECT n, current_user::text FROM t", &[])
+        .unwrap();
+    assert_eq!(rows[0].get::<_, i32>(0), 41);
+    assert_eq!(rows[0].get::<_, String>(1), alpha.role());
+    assert_eq!(alpha.role(), group_role_of(&pg.login, "alpha").unwrap());
+    // And it does not reach the other module's table, nor the records.
+    let e = alpha.query("SELECT n FROM mod_beta.t", &[]).unwrap_err();
+    assert!(e.contains("SQLSTATE 42501"), "{e}");
+    let e = alpha
+        .query("SELECT count(*) FROM public.obop_record", &[])
+        .unwrap_err();
+    assert!(e.contains("SQLSTATE 42501"), "{e}");
+    // The app's own store still works as before: the records are there.
+    assert!(app.store.count("party") > 0);
+    drop(app);
+}
+
+#[test]
+fn the_pool_settings_come_from_the_environment_names_and_not_from_the_main_pool() {
+    // The names an operator uses are the ones D99 fixes; the main pool's variables do not move
+    // the module pool.
+    let get = |k: &str| match k {
+        "OBOP_MODULE_DATABASE_URL" => Some("postgres://m:p@h/db".to_string()),
+        "OBOP_DB_POOL_SIZE" => Some("33".to_string()),
+        "OBOP_MODULE_DB_POOL_SIZE" => Some("3".to_string()),
+        _ => None,
+    };
+    let c = ModuleSqlConfig::from_lookup(&get).unwrap().unwrap();
+    assert_eq!(c.size, 3);
+}
