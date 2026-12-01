@@ -128,6 +128,8 @@ mod public_site_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
+mod routes_tests;
+#[cfg(test)]
 mod service_tests;
 #[cfg(test)]
 mod settings_cmd_tests;
@@ -1742,6 +1744,18 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
         }
     }
     let state = obop_http::HttpState::from_env(app.dispatcher.clone(), auth);
+    // The route trees a build declared (D102 R1): a mistake in one stops the start.
+    let trees = app.route_trees();
+    if !trees.is_empty() {
+        let n = trees.len();
+        state
+            .set_route_trees(trees)
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        eprintln!(
+            "module route trees: {n} (under {})",
+            state.route_tree_paths().join(" ")
+        );
+    }
     state.set_connectors(app.connectors.clone());
     state.set_payments(app.payments.clone());
     match obop_blob_gdrive::DriveBrowser::from_env() {

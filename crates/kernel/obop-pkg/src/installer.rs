@@ -250,6 +250,14 @@ fn reserved_model_refusal(model: &str) -> String {
     )
 }
 
+/// Why a package is not registered: it declares a model named like the prefix of a module's route
+/// tree (D102 R1), so `/api/{model}/{command}` would never be reached for it.
+fn route_prefix_refusal(model: &str) -> String {
+    format!(
+        "it declares a model named `{model}`, which is the prefix a module serves its routes under (`/api/{model}/...`), so it is not registered. Its records are untouched. {REGISTER_REMEDY}"
+    )
+}
+
 /// Why a package is not registered: it declares a model that another module has registered.
 fn owned_model_refusal(model: &str, owner: &str) -> String {
     format!(
@@ -332,6 +340,16 @@ impl Installer {
             made: std::time::Instant::now(),
             gate: Mutex::new(None),
         })
+    }
+
+    /// Whether no package may declare a model of this name: the set taken at start, and the names
+    /// a route tree serves at `/api/<name>/` (D102 R1), which the dispatcher learns later.
+    fn is_reserved(&self, name: &str) -> bool {
+        self.reserved.contains(name)
+            || self
+                .dispatcher
+                .upgrade()
+                .is_some_and(|d| d.model_name_reserved(name))
     }
 
     /// Install the gate that runs before an update with data steps.
@@ -643,12 +661,12 @@ impl Installer {
             Some(IdConflict::Registered) => return Err(registered_id_refusal(&module.id)),
             None => {}
         }
-        if let Some(x) = module
-            .models
-            .iter()
-            .find(|x| self.reserved.contains(x.name))
-        {
-            return Err(reserved_model_refusal(x.name));
+        if let Some(x) = module.models.iter().find(|x| self.is_reserved(x.name)) {
+            return Err(if self.reserved.contains(x.name) {
+                reserved_model_refusal(x.name)
+            } else {
+                route_prefix_refusal(x.name)
+            });
         }
         // The set above was taken when the installer was made. The dispatcher knows the rest: a
         // model that another module has registered since (a built-in one bound late, or another
@@ -801,7 +819,7 @@ impl Installer {
                     .as_ref()
                     .and_then(|d| d.model_owner(m.name.as_str()))
                     .is_some_and(|owner| owner != s.id);
-                if self.reserved.contains(m.name.as_str()) || held_by_another {
+                if self.is_reserved(m.name.as_str()) || held_by_another {
                     plan.blockers.push(resolve::Blocker {
                         module: s.id.clone(),
                         kind: "conflict",
@@ -1578,7 +1596,7 @@ impl Installer {
         };
         if let Some(s) = inverse
             .iter()
-            .find(|s| self.reserved.contains(&s.model) || !declares(&s.model))
+            .find(|s| self.is_reserved(&s.model) || !declares(&s.model))
         {
             return Err(Failure::Refused(format!(
                 "the way back stored for {id} has a data step on the model `{}`, which is not a model of {id}, so nothing was changed. The record was not written by this version of obop; restore the backup taken before the update instead",

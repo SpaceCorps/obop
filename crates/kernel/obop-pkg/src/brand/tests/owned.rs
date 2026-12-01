@@ -192,6 +192,35 @@ fn every_name_the_registry_reserves_is_refused_at_the_load() {
     }
 }
 
+/// The prefix of a module's route tree (D102 R1) is reserved as a model name from the moment the
+/// tree is declared, also for a package stored before and loaded after: the installer asks the
+/// dispatcher, which learned the name later than the installer was made. Another name still loads.
+#[test]
+fn a_route_prefix_declared_later_is_refused_as_a_model_name_at_the_load() {
+    let store = Store::new();
+    for name in ["par", "other"] {
+        put(
+            &store,
+            name,
+            &record(&package(name, "0.1.0", &[name]), "0.1.0", None, J::Null),
+        );
+    }
+    let b = boot(&store);
+    b.d.reserve_model_names(&["par".to_string()]);
+    let failed = b.inst.load_installed();
+    assert_eq!(failed.len(), 1, "{failed:?}");
+    assert_eq!(failed[0].0, "par");
+    assert!(
+        failed[0].1.contains("`par`")
+            && failed[0].1.contains("/api/par/")
+            && failed[0].1.contains("not registered"),
+        "{}",
+        failed[0].1
+    );
+    assert_eq!(b.d.model_owner("par"), None, "the package took nothing");
+    assert_eq!(b.d.model_owner("other").as_deref(), Some("other"));
+}
+
 // ---- a model of another module -------------------------------------------------------------
 
 /// A package id that is a prefix of another's takes the other's models: `fleet` may declare
