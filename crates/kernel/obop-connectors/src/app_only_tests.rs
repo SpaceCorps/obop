@@ -681,6 +681,49 @@ fn twenty_four_threads_make_one_token_request() {
 }
 
 #[test]
+fn eight_threads_whose_sign_in_is_refused_make_one_failing_request() {
+    // The service refuses the client secret. The callers that wait for the one that fetches get
+    // its failure; they do not each send a failing request of their own.
+    let r = rig_with(Behaviour {
+        token_delay_ms: 300,
+        token_answer: Some((400, r#"{"error":"invalid_client"}"#.to_string())),
+        ..Behaviour::default()
+    });
+    let barrier = Arc::new(std::sync::Barrier::new(8));
+    let mut threads = Vec::new();
+    for _ in 0..8 {
+        let rt = r.rt.clone();
+        let url = r.url("/v1.0/users");
+        let barrier = barrier.clone();
+        threads.push(std::thread::spawn(move || {
+            barrier.wait();
+            match rt.session("c1", "graph.read") {
+                Err(e) => e.reason().to_string(),
+                Ok(mut s) => {
+                    let e = s.call(CallRequest::get(url)).unwrap_err();
+                    s.fail(&e);
+                    e.reason().to_string()
+                }
+            }
+        }));
+    }
+    for t in threads {
+        let reason = t.join().unwrap();
+        assert!(!reason.contains(&secret()), "{reason}");
+    }
+    assert_eq!(
+        r.token_requests().len(),
+        1,
+        "each waiting caller sent its own failing request"
+    );
+    assert!(r.api_requests().is_empty());
+    // A later caller, after the failure, asks again: the failure is not remembered for good.
+    r.how.lock().unwrap().token_answer = None;
+    assert_eq!(r.get("/v1.0/users").unwrap().status, 200);
+    assert_eq!(r.token_requests().len(), 2);
+}
+
+#[test]
 fn a_lease_that_is_never_released_ends_by_its_expiry() {
     let r = rig();
     // A process that died while it was fetching: its lease is still there, and ends in 400 ms.
