@@ -10,6 +10,7 @@ pub mod customer;
 pub mod expr;
 pub mod ext;
 pub mod guard;
+pub mod index;
 pub mod labels;
 pub mod limits;
 pub mod model_rules;
@@ -1019,6 +1020,8 @@ fn reserved_field_problem(name: &str) -> Option<String> {
 /// (a module being installed or upgraded); `false` for one that is only being registered again.
 fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
     let mut v = Vec::new();
+    // Declared indexes and their caps (D78).
+    index::check(m, &mut v);
     let mut bad = |path: String, problem: &str| {
         v.push(Violation {
             path,
