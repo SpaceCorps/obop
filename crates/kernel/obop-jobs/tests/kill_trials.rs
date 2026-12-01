@@ -50,13 +50,14 @@ fn spawn(url: &str, n: usize) -> Worker {
         .expect("start the trial worker");
     let out = child.stdout.take().expect("stdout");
     let mut lines = BufReader::new(out).lines();
-    // The test harness prints a header first; the worker's own line is "ready".
+    // The test harness prints "test worker_process ... " without a line end, so the worker's word
+    // arrives at the end of that line.
     loop {
         let line = lines
             .next()
             .expect("the trial worker ended before it was ready")
             .expect("a line");
-        if line.trim() == "ready" {
+        if line.trim_end().ends_with("ready") {
             break;
         }
     }
