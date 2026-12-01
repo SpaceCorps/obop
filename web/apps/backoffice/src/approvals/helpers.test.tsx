@@ -182,9 +182,9 @@ describe("the words", () => {
     expect(thingOf(row({ kind: "create", record_id: null, record_title: null }), names)).toBe(
       "Create invoice",
     );
-    expect(
-      thingOf(row({ kind: "bulk_delete", record_id: null, record_title: null }), names),
-    ).toBe("Delete invoice records in bulk");
+    expect(thingOf(row({ kind: "bulk_delete", record_id: null, record_title: null }), names)).toBe(
+      "Delete invoice records in bulk",
+    );
     // An action whose label names the model already does not name it twice.
     const approveInvoice: Names = { ...names, action: () => "Approve invoice" };
     expect(thingOf(row({ kind: "action", command: "invoice.approve" }), approveInvoice)).toBe(

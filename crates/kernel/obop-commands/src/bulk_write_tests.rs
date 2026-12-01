@@ -1671,9 +1671,8 @@ fn a_person_sees_what_a_proposed_bulk_delete_deletes_and_is_asked_once_more() {
             Err(CallError::ApprovalRequired { plan_id }) => plan_id,
             other => panic!("{other:?}"),
         };
-        let view = r
-            .d
-            .call(
+        let view =
+            r.d.call(
                 Surface::Rest,
                 &mia(),
                 &mut Vault::new(),
@@ -1718,9 +1717,8 @@ fn a_person_sees_what_a_proposed_bulk_delete_deletes_and_is_asked_once_more() {
             Err(CallError::ApprovalRequired { plan_id }) => plan_id,
             other => panic!("{other:?}"),
         };
-        let view = r
-            .d
-            .call(
+        let view =
+            r.d.call(
                 Surface::Rest,
                 &mia(),
                 &mut Vault::new(),
@@ -1879,9 +1877,14 @@ fn a_masked_value_of_a_fixed_record_sent_as_csv_is_refused_right_or_wrong() {
                 "bulk_upsert",
                 m(vec![
                     ("key", by_code()),
-                    ("csv", t(&format!("code,phone
+                    (
+                        "csv",
+                        t(&format!(
+                            "code,phone
 A,{phone}
-"))),
+"
+                        )),
+                    ),
                 ]),
             )
         };
@@ -1893,7 +1896,10 @@ A,{phone}
             Err(other) => panic!("{other:?}"),
         };
         let (right, wrong) = (text(right), text(wrong));
-        assert_eq!(right, wrong, "the refusal tells a right csv guess from a wrong");
+        assert_eq!(
+            right, wrong,
+            "the refusal tells a right csv guess from a wrong"
+        );
         assert_eq!(r.stored("locked", &id)["phone"], "070-111");
         // An empty cell of the masked column sets nothing: the mutable note still moves.
         let noted = r.ok(
@@ -1902,9 +1908,12 @@ A,{phone}
             "bulk_upsert",
             m(vec![
                 ("key", by_code()),
-                ("csv", t("code,phone,note
+                (
+                    "csv",
+                    t("code,phone,note
 A,,n
-")),
+"),
+                ),
             ]),
         );
         assert_eq!(int(&noted, "updated"), 1);
@@ -2036,4 +2045,56 @@ fn the_rate_limit_is_shared_with_bulk_create() {
         "the thirteenth call is the first one over 12 a minute"
     );
     assert!(why.contains("rate_limited"), "{why}");
+}
+
+#[test]
+fn a_service_accounts_own_bulk_limit_holds_for_the_new_commands() {
+    // D102: a service account has its own number of bulk calls a minute, and 0 allows none. The
+    // count is the one of bulk_create, shared by bulk_upsert.
+    let r = rig_for(Store::open("memory:").unwrap());
+    let service = |name: &str, bulk_per_minute: u32| {
+        Principal::service(
+            &format!("service:{name}-{}", uuid::Uuid::now_v7().simple()),
+            &[U, MGR],
+            crate::ServiceLimits {
+                bulk_per_minute,
+                ..crate::ServiceLimits::default()
+            },
+        )
+    };
+    let upsert = |i: usize| {
+        m(vec![
+            ("key", by_code()),
+            ("rows", rows(vec![vec![("code", t(&format!("s{i}")))]])),
+        ])
+    };
+    let refusal = |x: Result<Response, CallError>| match x {
+        Err(CallError::Handler(e)) => e,
+        Ok(v) => panic!("over the limit and answered: {:?}", v.value),
+        Err(other) => panic!("{other:?}"),
+    };
+    let none = service("none", 0);
+    let e = refusal(r.call(&none, "item", "bulk_upsert", upsert(0)));
+    assert!(e.contains("rate_limited"), "{e}");
+    assert_eq!(r.count("item"), 0);
+    // A limit of one: one bulk call of any kind, then the next is refused.
+    let one = service("one", 1);
+    r.ok(
+        &one,
+        "item",
+        "bulk_create",
+        m(vec![("rows", rows(vec![vec![("code", t("s1"))]]))]),
+    );
+    let e = refusal(r.call(&one, "item", "bulk_upsert", upsert(2)));
+    assert!(e.contains("rate_limited"), "{e}");
+    assert_eq!(r.count("item"), 1);
+    // bulk_delete needs a person's approval for a caller who is not a person, as delete does,
+    // and nobody can approve for a service: it is refused outright (D102 Decision 9).
+    let a = r.item("A");
+    let ids = m(vec![("ids", Value::List(vec![t(&a)]))]);
+    match r.call(&service("del", 12), "item", "bulk_delete", ids) {
+        Err(CallError::Forbidden(_)) => {}
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(r.count("item"), 2);
 }

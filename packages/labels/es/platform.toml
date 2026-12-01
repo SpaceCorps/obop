@@ -883,6 +883,166 @@ description = "Cuándo se importó el registro"
 label = "Importado por"
 description = "Quién lo importó"
 
+[labels.es.model.service_account]
+name = "Cuenta de servicio"
+description = "Un llamante automático con grupos de permisos y claves que caducan, sin contraseña ni inicio de sesión. Solo los administradores lo cambian; un agente solo puede proponer un cambio"
+
+[labels.es.model.service_account.field.description]
+label = "Descripción"
+description = "Para qué sirve la cuenta, en una línea"
+
+[labels.es.model.service_account.field.groups]
+label = "Grupos"
+description = "Los grupos de permisos de la cuenta, separados por comas. Nunca grupos de la plataforma ni grupos llamados admin"
+
+[labels.es.model.service_account.field.per_minute]
+label = "Llamadas por minuto"
+description = "Cuántas llamadas por minuto puede hacer la cuenta, de 1 a 100000"
+
+[labels.es.model.service_account.field.bulk_per_minute]
+label = "Llamadas masivas por minuto"
+description = "Cuántas llamadas bulk_create por minuto; 0 no permite ninguna"
+
+[labels.es.model.service_account.field.uploads_per_10_minutes]
+label = "Subidas en diez minutos"
+description = "Cuántas subidas en diez minutos; 0 no permite ninguna"
+
+[labels.es.model.service_account.field.disabled]
+label = "Desactivada"
+description = "Si sus claves están detenidas hasta que se active"
+
+[labels.es.model.service_account.field.retired]
+label = "Retirada"
+description = "Si se retiró para siempre, con todas las claves revocadas"
+
+[labels.es.model.service_account.field.live_keys]
+label = "Claves válidas"
+description = "Cuántas claves funcionan ahora, como máximo 2"
+
+[labels.es.model.service_account.field.last_used_at]
+label = "Último uso"
+description = "Cuándo se usó una clave por última vez, en segundos desde 1970"
+
+[labels.es.model.service_account.field.made_at]
+label = "Creado"
+description = "Cuándo se creó, en segundos desde 1970"
+
+[labels.es.model.service_account.field.made_by]
+label = "Creado por"
+description = "Quién lo creó"
+
+[labels.es.model.service_account.field.previous_groups]
+label = "Grupos anteriores"
+description = "Resultado de set_groups: los grupos que tenía antes"
+
+[labels.es.model.service_account.field.note]
+label = "Nota"
+description = "Entrada de retire: un motivo breve para el registro de seguridad, sin secretos"
+
+[labels.es.model.service_account.field.revoked_keys]
+label = "Claves revocadas"
+description = "Resultado de retire: cuántas claves se revocaron"
+
+[labels.es.model.service_account.action.add]
+label = "Añadir"
+description = "Crear una cuenta de servicio. Indique: id, description, groups y, si quiere, los límites"
+
+[labels.es.model.service_account.action.set_groups]
+label = "Definir grupos"
+description = "Sustituir los grupos. Indique: id y groups"
+
+[labels.es.model.service_account.action.set_limits]
+label = "Definir límites"
+description = "Cambiar los límites. Indique: id y cualquiera de los tres"
+
+[labels.es.model.service_account.action.disable]
+label = "Desactivar"
+description = "Detener sus claves hasta que se active. Indique: id"
+
+[labels.es.model.service_account.action.enable]
+label = "Activar"
+description = "Hacer que sus claves funcionen de nuevo. Indique: id"
+
+[labels.es.model.service_account.action.retire]
+label = "Retirar"
+description = "Desactivarla para siempre y revocar cada clave. Indique: id y, si quiere, note"
+
+[labels.es.model.service_key]
+name = "Clave de servicio"
+description = "Una clave de una cuenta de servicio: termina en una fecha, como máximo funcionan dos a la vez y solo se guarda un hash. Solo los administradores la cambian; un agente solo puede proponer un cambio"
+
+[labels.es.model.service_key.field.account]
+label = "Cuenta"
+description = "La cuenta de servicio a la que pertenece la clave"
+
+[labels.es.model.service_key.field.label]
+label = "Etiqueta"
+description = "Para qué sirve la clave, en una línea, sin secretos"
+
+[labels.es.model.service_key.field.days]
+label = "Días"
+description = "Entrada de issue e import: cuántos días funciona la clave, de 1 a 180"
+
+[labels.es.model.service_key.field.contracts]
+label = "Contratos"
+description = "Los contratos a los que se limita la clave, separados por comas; vacío para una clave que llama a comandos"
+
+[labels.es.model.service_key.field.hash]
+label = "Hash de la clave"
+description = "Entrada de import: la línea de la herramienta de hash para la clave existente, nunca la clave"
+
+[labels.es.model.service_key.field.unchecked]
+label = "Sin comprobar"
+description = "Entrada de import: true para un hash simple que nadie comprobó"
+
+[labels.es.model.service_key.field.key]
+label = "Clave"
+description = "Resultado de issue: se muestra una vez a quien aprueba, nunca se guarda"
+
+[labels.es.model.service_key.field.imported]
+label = "Importada"
+description = "Si se importó por su hash"
+
+[labels.es.model.service_key.field.status]
+label = "Estado"
+description = "live (válida), ended (caducada) o revoked (revocada)"
+
+[labels.es.model.service_key.field.expires_at]
+label = "Termina"
+description = "Cuándo termina, en segundos desde 1970"
+
+[labels.es.model.service_key.field.days_left]
+label = "Días restantes"
+description = "Días hasta que termina"
+
+[labels.es.model.service_key.field.expiring_soon]
+label = "Termina pronto"
+description = "Si termina en menos de 14 días"
+
+[labels.es.model.service_key.field.last_used_at]
+label = "Último uso"
+description = "Cuándo se usó por última vez, con precisión de cinco minutos, en segundos desde 1970"
+
+[labels.es.model.service_key.field.made_at]
+label = "Creado"
+description = "Cuándo se creó, en segundos desde 1970"
+
+[labels.es.model.service_key.field.made_by]
+label = "Creado por"
+description = "Quién lo creó"
+
+[labels.es.model.service_key.action.issue]
+label = "Emitir"
+description = "Crear una clave que termina en days días, de 1 a 180. Indique: account, days y, si quiere, label y contracts. La respuesta muestra la clave una sola vez"
+
+[labels.es.model.service_key.action.import]
+label = "Importar"
+description = "Asumir una clave existente por su hash. Indique: account, hash, days y, si quiere, label y contracts"
+
+[labels.es.model.service_key.action.revoke]
+label = "Revocar"
+description = "Terminar una clave para siempre. Indique: account e id"
+
 [labels.es.model.plan]
 name = "Solicitud de aprobación"
 description = "Una solicitud de un agente que espera a una persona o que ya se decidió: quién propuso qué comando sobre qué registro, cuándo y qué pasó con ella. Una persona ve las solicitudes que podría decidir y las de sus propios agentes; un agente solo ve las suyas, con get"

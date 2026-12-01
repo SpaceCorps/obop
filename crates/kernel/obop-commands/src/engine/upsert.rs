@@ -655,8 +655,15 @@ fn start(
         first["replayed"] = J::Bool(true);
         return Ok(Start::Replayed(Value::from_json(&first)));
     }
-    // The limit is the one of `bulk_create`: a person may start so many bulk calls a minute.
-    let limit = per_minute();
+    // The limit is the one of `bulk_create`: a person may start so many bulk calls a minute, and
+    // a service account has its own number (D102), `Some(0)` allowing no bulk call at all.
+    if actor.bulk_limit == Some(0) {
+        return Err(crate::errors::coded(
+            crate::errors::code::RATE_LIMITED,
+            "this service account may not make bulk calls (its limit is 0)",
+        ));
+    }
+    let limit = actor.bulk_limit.unwrap_or_else(per_minute);
     if limit > 0 {
         let n = eng
             .backend()
