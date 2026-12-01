@@ -186,6 +186,13 @@ fn stamp_approver(input: &mut Value, approver: &Principal) {
             format!("{prefix}_groups"),
             Value::List(a.groups.iter().map(|g| Value::text(g)).collect()),
         );
+        // The groups the approver holds by name (D103, P2): the run of the plan writes a
+        // read-only model only when both the proposer and the approver hold its write group by
+        // name (`Actor::from_input`).
+        m.insert(
+            format!("{prefix}_direct"),
+            Value::List(a.direct.iter().map(|g| Value::text(g)).collect()),
+        );
     }
 }
 
@@ -265,6 +272,10 @@ pub struct Verdict {
     /// Groups of the transitions this call implicitly runs. The caller already holds them (the
     /// guard checked); a human approving a proposal must hold them too.
     pub requires: Vec<&'static str>,
+    /// The read-only models (D103, P2) the effects of this call write, as `(model, write group)`.
+    /// The caller holds each write group by name (the guard checked); a human approving a
+    /// proposal must hold it by name too, as for a direct write of the model.
+    pub requires_direct: Vec<(&'static str, &'static str)>,
     /// An agent may only propose this call, although the command itself needs no approval.
     pub approval: bool,
     /// Transition actions to run before the command, so an implicit transition does everything
@@ -1299,6 +1310,7 @@ impl Dispatcher {
                 let seen = v.input.take();
                 let second = guard(p, seen.as_ref().unwrap_or(input))?;
                 v.requires.extend(second.requires);
+                v.requires_direct.extend(second.requires_direct);
                 v.approval |= second.approval;
                 v.pre.extend(second.pre);
                 v.input = second.input.or(seen);
@@ -1332,6 +1344,7 @@ impl Dispatcher {
                 let seen = v.input.take();
                 let next = (second.guard)(p, seen.as_ref().unwrap_or(input))?;
                 v.requires.extend(next.requires);
+                v.requires_direct.extend(next.requires_direct);
                 v.approval |= next.approval;
                 v.pre.extend(next.pre);
                 v.input = next.input.or(seen);

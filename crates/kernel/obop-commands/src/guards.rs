@@ -285,6 +285,22 @@ fn action_guard(def: &ModelDef, eng: &Engine, command: &'static str) -> Guard {
                         ));
                     }
                     verdict.requires.push(t.write_group);
+                    // A read-only model (D103, P2) is written by a direct holder of its write
+                    // group only: the administrator holds it through `platform.admin`, not by
+                    // name. Asked here, so the action is refused before anything runs, and kept
+                    // in the verdict, so the person who approves an agent's call is asked too.
+                    if t.ext.read_only {
+                        if !p.holds_directly(t.write_group) {
+                            return Err(crate::errors::coded(
+                                crate::errors::code::DENIED,
+                                &format!(
+                                    "{}.{} also changes {} records, and {} is read-only: its records are written by the module that owns them, not by hand ({} is not held by name)",
+                                    d.name, c.name, t.name, t.name, t.write_group
+                                ),
+                            ));
+                        }
+                        verdict.requires_direct.push((t.name, t.write_group));
+                    }
                 }
             }
         }

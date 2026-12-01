@@ -116,7 +116,9 @@ fn module(p: &str) -> Module {
                 U,
                 vec![f("subject"), f("state").select(&["draft", "filed"])],
                 vec![
+                    // An agent only proposes it, so a person approves what its effect writes.
                     CommandDef::new("file", "File", U)
+                        .approval()
                         .transition("state", Some("draft"), "filed")
                         .effect(Effect::create(
                             &n("feed"),
@@ -136,6 +138,13 @@ fn rig_for(store: Store) -> Rig {
     let v = check_module(&module);
     assert!(v.is_empty(), "{v:?}");
     d.register_crud(&module, &store);
+    // The plans of the approvals inbox (D97), so a test can read what a person is offered.
+    d.register_plans(&Module {
+        id: format!("{p}p"),
+        name: "Plans".into(),
+        models: vec![crate::plans::model_def()],
+        ..Module::default()
+    });
     for mo in &module.models {
         for c in &mo.commands {
             d.register_transition(&module, mo.name, c.name, &store);
@@ -554,4 +563,97 @@ fn an_agent_of_a_direct_holder_proposes_a_delete_and_the_approver_holds_the_grou
         let e = r.refused(&admin_bot, "feed", "delete", by_id(&id));
         assert_read_only_refusal(&e);
     });
+}
+
+/// The row of the approvals inbox for `plan`, as `who` reads it.
+fn inbox_row(r: &Rig, who: &Principal, plan: &str) -> serde_json::Value {
+    let list = r.d.call(
+        Surface::Rest,
+        who,
+        &mut Vault::new(),
+        "plan.list",
+        &m(vec![]),
+    );
+    let rows = list.unwrap().value.to_json()["rows"].clone();
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == plan)
+        .unwrap_or_else(|| panic!("{plan} is not listed for {}: {rows}", who.id))
+        .clone()
+}
+
+#[test]
+fn the_inbox_does_not_offer_an_administrator_to_approve_a_write_to_a_read_only_model() {
+    each_rig(|r| {
+        let id = r.published("A");
+        let bot = Principal::agent("svc", &[U, PUB], &[U, PUB]);
+        let plan = match r.call(&bot, "feed", "delete", by_id(&id)) {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("{other:?}"),
+        };
+        // The administrator sees the plan and may reject it, and is not offered to approve it,
+        // which the approval would refuse.
+        let row = inbox_row(r, &root(), &plan);
+        assert_eq!(row["can_approve"], false, "{row}");
+        assert_eq!(row["can_reject"], true, "{row}");
+        assert_eq!(row["proposer_can_run"], true, "{row}");
+        // A person who holds the group by name is offered it.
+        let pat = Principal::user("pat", &[U, PUB]);
+        let row = inbox_row(r, &pat, &plan);
+        assert_eq!(row["can_approve"], true, "{row}");
+    });
+}
+
+#[test]
+fn an_approver_of_an_agents_action_that_writes_a_read_only_model_holds_the_group_by_name() {
+    each_rig(|r| {
+        let id = id_of(&r.ok(&svc(), "task", "create", m(vec![("subject", t("a"))])));
+        // The agent of the publisher proposes the action of another model; its effect writes the
+        // read-only feed.
+        let bot = Principal::agent("svc", &[U, PUB], &[U, PUB]);
+        let plan = match r.call(&bot, "task", "file", by_id(&id)) {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("{other:?}"),
+        };
+        // An administrator holds the feed's write group only by being one: refused, and the plan
+        // is not spent, so it waits for another approver.
+        match r.d.approve(&root(), &mut Vault::new(), &plan) {
+            Err(CallError::Handler(e)) => assert_read_only_refusal(&e),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(r.count("feed"), 0);
+        let state = r.ok(&svc(), "task", "get", by_id(&id));
+        assert_eq!(field(&state, "state"), &t("draft"));
+        // A person who holds the feed's write group by name approves it, and the record is made.
+        let pat = Principal::user("pat", &[U, PUB]);
+        r.d.approve(&pat, &mut Vault::new(), &plan).unwrap();
+        assert_eq!(r.count("feed"), 1);
+        let state = r.ok(&svc(), "task", "get", by_id(&id));
+        assert_eq!(field(&state, "state"), &t("filed"));
+    });
+}
+
+#[test]
+fn the_run_of_an_approved_call_holds_a_read_only_model_to_the_approver_too() {
+    // The engine's own check, under the approval's: the actor of an approved call holds a group by
+    // name only when the proposer and the approver both do (`Actor::from_input`).
+    let mut input = m(vec![]);
+    crate::engine::Actor::of(&Principal::agent("svc", &[U, PUB], &[U, PUB])).stamp(match &mut input
+    {
+        Value::Map(x) => x,
+        _ => unreachable!(),
+    });
+    let proposer = crate::engine::Actor::from_input(&input);
+    assert!(proposer.direct.contains(PUB));
+    let mut by_root = input.clone();
+    crate::stamp_approver(&mut by_root, &root());
+    assert!(crate::engine::Actor::from_input(&by_root).direct.is_empty());
+    let mut by_pat = input.clone();
+    crate::stamp_approver(&mut by_pat, &Principal::user("pat", &[U, PUB]));
+    assert!(
+        crate::engine::Actor::from_input(&by_pat)
+            .direct
+            .contains(PUB)
+    );
 }
