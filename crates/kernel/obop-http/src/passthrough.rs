@@ -1038,11 +1038,11 @@ pub(crate) async fn serve(
         return served(r, "local");
     };
     // The egress gates, before the breaker and before a body is read (D102 Decision 18).
-    let refused = {
+    let gate = {
         let rt = rt.clone();
         blocking(move || rt.refusal()).await
     };
-    if let Some(r) = refused {
+    if let Some(r) = gate {
         return r;
     }
     // An open breaker is answered before a body is read.
