@@ -227,7 +227,7 @@ fn cell(def: &ModelDef, name: &str, raw: &str) -> Result<Option<Value>, String> 
 
 pub(super) fn blob_error(def: &ModelDef, name: &str) -> String {
     format!(
-        "{}.{name} is an image or file; upload it and attach it with create or update, bulk_create does not take those",
+        "{}.{name} is an image or file; upload it and attach it with create or update, a bulk write does not take those",
         def.name
     )
 }
