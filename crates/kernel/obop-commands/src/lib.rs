@@ -423,6 +423,9 @@ pub struct CommandFacts {
     pub lists: bool,
     /// The list is wrapped as `{rows, total}`.
     pub envelope: bool,
+    /// The answer is the report of a bulk command (`bulk_create`, `bulk_upsert`, `bulk_delete`),
+    /// not a record of the model, so no field of the model can be picked from it.
+    pub report: bool,
     /// The names a record of the command's model can carry in an answer (its fields, `id` and the
     /// system fields), sorted. `None` when no model definition is registered for the command's
     /// model: the shape of its answer is then the command's own and cannot be checked.
@@ -1673,6 +1676,7 @@ impl Dispatcher {
             writes: c.writes,
             lists: id.ends_with(".list") || id.ends_with(".search"),
             envelope: c.envelope && id.ends_with(".search"),
+            report: c.envelope && !id.ends_with(".search"),
             output_fields,
         })
     }

@@ -193,6 +193,7 @@ fn parties() -> RouteTree {
                 fields: people(),
                 wrap: Some("items".into()),
                 total: Some("total".into()),
+                carry: vec![],
             }),
         )
         .route(
@@ -250,6 +251,7 @@ fn one(id: &str, mode: Option<CorsMode>) -> Route {
         fields: vec![Out::same("id")],
         wrap: None,
         total: None,
+        carry: vec![],
     });
     match mode {
         Some(m) => r.cors(m),
@@ -423,6 +425,12 @@ fn a_build_cannot_claim_an_obop_first_segment() {
                 || e.contains("a prefix is one path segment"),
             "{seg}: {e}"
         );
+        // The refusal names every reserved segment, the refused one among them.
+        if e.contains("obop serves this first segment") {
+            for name in OBOP_FIRST_SEGMENTS {
+                assert!(e.contains(name), "{seg}: {name} is not named in {e}");
+            }
+        }
     }
     // Not a segment at all, or not a safe one.
     let long = "p".repeat(33);
@@ -479,6 +487,7 @@ fn a_route_is_refused_at_start_for_a_missing_command_group_or_field() {
             fields: people(),
             wrap: None,
             total: None,
+            carry: vec![],
         }
     });
     assert!(
@@ -490,6 +499,69 @@ fn a_route_is_refused_at_start_for_a_missing_command_group_or_field() {
         r.render = Render::Record(people());
     });
     assert!(e.contains("answers a list"), "{e}");
+    // A bulk command answers a report, not a record: a render of the model's fields is refused,
+    // and Raw passes the report on.
+    let bulk: Vec<&str> = [
+        "party.bulk_create",
+        "party.bulk_upsert",
+        "party.bulk_delete",
+    ]
+    .into_iter()
+    .filter(|c| {
+        d.command_facts(c)
+            .is_some_and(|f| f.rest && !f.needs_approval)
+    })
+    .collect();
+    assert!(
+        !bulk.is_empty(),
+        "the party model has a bulk command on REST"
+    );
+    for c in bulk {
+        let mut t = parties();
+        t.routes[2].command = c.into();
+        let e = refusal(vec![t.clone()], d);
+        assert!(e.contains("answers a report"), "{c}: {e}");
+        t.routes[2].render = Render::Raw;
+        assert!(validate(&[t], d).is_ok(), "{c}");
+    }
+    // What a list route may carry beside its rows: only keys a search answers, under names that
+    // are not taken, and only for a search with `wrap`.
+    let carry = |carry: Vec<Out>, wrap: Option<&str>, command: &str| {
+        let mut t = parties();
+        t.routes[0].command = command.into();
+        t.routes[0].render = Render::Rows {
+            fields: people(),
+            wrap: wrap.map(String::from),
+            total: None,
+            carry,
+        };
+        validate(&[t], d).err().map(|e| e.0)
+    };
+    assert_eq!(
+        carry(
+            vec![
+                Out::new("cursor", "next"),
+                Out::same("next_since"),
+                Out::new("estimated", "total_is_estimate")
+            ],
+            Some("items"),
+            "party.search"
+        ),
+        None
+    );
+    let e = carry(vec![Out::same("rows")], Some("items"), "party.search").unwrap();
+    assert!(e.contains("answers no key \"rows\""), "{e}");
+    let e = carry(
+        vec![Out::new("items", "next")],
+        Some("items"),
+        "party.search",
+    )
+    .unwrap();
+    assert!(e.contains("twice"), "{e}");
+    let e = carry(vec![Out::same("next")], None, "party.search").unwrap();
+    assert!(e.contains("`carry` needs `wrap` and a search"), "{e}");
+    let e = carry(vec![Out::same("next")], Some("items"), "party.list").unwrap();
+    assert!(e.contains("`carry` needs `wrap` and a search"), "{e}");
     // Ids, contracts, paths, methods.
     assert!(with(&|r| r.id = "par.list".into()).contains("another route has this id"));
     assert!(with(&|r| r.id = "Bad Id".into()).contains("an id is"));
@@ -827,6 +899,7 @@ async fn the_key_is_read_where_the_tree_says_and_nowhere_else() {
                 fields: vec![Out::same("id")],
                 wrap: None,
                 total: None,
+                carry: vec![],
             }),
         );
     let url_tree = RouteTree::new("uk", "uk")
@@ -846,6 +919,7 @@ async fn the_key_is_read_where_the_tree_says_and_nowhere_else() {
                 fields: vec![Out::same("id")],
                 wrap: None,
                 total: None,
+                carry: vec![],
             }),
         );
     let g = build(vec![parties(), header_tree, url_tree], &[]).unwrap();
@@ -1720,6 +1794,99 @@ async fn the_rate_of_a_route_is_checked_before_its_body_is_read() {
     let second = call(&g.r, "POST", "/api/par/rated", &h, Some(&big)).await;
     assert_eq!(second.status, 429, "{}", second.text);
     assert!(second.header("retry-after").parse::<u64>().unwrap() >= 1);
+    // A caller outside the route's group who sends a body over the limit is refused for the group
+    // (404, as the permissions test says), not for the size: the body was never read.
+    let outside = key_for(&g, &root, "outsider", "crm.user", "parties@1").await;
+    let auth = bearer(&outside);
+    let h = [
+        ("authorization", auth.as_str()),
+        ("content-type", "application/json"),
+    ];
+    let refused = call(&g.r, "POST", "/api/par/rated", &h, Some(&big)).await;
+    assert_eq!(refused.status, 404, "{}", refused.text);
+    assert_eq!(
+        refused.json()["error"],
+        json!("not found"),
+        "{}",
+        refused.text
+    );
+}
+
+/// A list route over `search` passes on the cursor of the next page, so a caller can page to the
+/// end through the route (D78's keyset paging), and says whether the total is exact.
+#[tokio::test]
+async fn a_search_route_carries_the_cursor_of_the_next_page() {
+    let t = RouteTree::new("parties", "par").route(
+        Route::new(
+            "par.pages",
+            "parties@1",
+            Verb::Get,
+            "/pages",
+            "party.search",
+            "base.user",
+        )
+        .bind(Bind::fixed(
+            "order",
+            json!([{"field": "name", "dir": "asc"}]),
+        ))
+        .bind(Bind::query("limit", "limit").int().required())
+        .bind(Bind::query("after", "after"))
+        .render(Render::Rows {
+            fields: people(),
+            wrap: Some("items".into()),
+            total: Some("total".into()),
+            carry: vec![
+                Out::new("cursor", "next"),
+                Out::new("estimated", "total_is_estimate"),
+            ],
+        }),
+    );
+    let g = build(vec![t], &[]).unwrap();
+    let root = token(&g.r, "root").await;
+    for name in ["Bea Example", "Cy Example", "Di Example"] {
+        let (st, b) = post(
+            &g.r,
+            Some(&root),
+            "/api/party/create",
+            json!({"name": name}),
+        )
+        .await;
+        assert_eq!(st, 200, "{b}");
+    }
+    let key = key_for(&g, &root, "pager", "base.user", "parties@1").await;
+    let auth = bearer(&key);
+    let h = [("authorization", auth.as_str())];
+    let mut seen: Vec<String> = Vec::new();
+    let mut total = None;
+    let mut path = "/api/par/pages?limit=2".to_string();
+    for _ in 0..20 {
+        let page = call(&g.r, "GET", &path, &h, None).await;
+        assert_eq!(page.status, 200, "{}", page.text);
+        let v = page.json();
+        assert_eq!(v["estimated"], json!(false), "{}", page.text);
+        total = v["total"].as_u64();
+        let items = v["items"].as_array().unwrap();
+        assert!(items.len() <= 2, "{}", page.text);
+        seen.extend(items.iter().map(|r| r["id"].as_str().unwrap().to_string()));
+        match &v["cursor"] {
+            J::Null => break,
+            J::String(c) => {
+                let c: String = url::form_urlencoded::byte_serialize(c.as_bytes()).collect();
+                path = format!("/api/par/pages?limit=2&after={c}");
+            }
+            other => panic!("the cursor is a string or null: {other}"),
+        }
+    }
+    let total = total.expect("the search counts its matches") as usize;
+    assert!(total >= 4, "{total}");
+    let mut unique = seen.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(
+        (seen.len(), unique.len()),
+        (total, total),
+        "every party once, through the route"
+    );
 }
 
 /// `KeyReader::custom` is where a build plugs in its own spelling of a key.
