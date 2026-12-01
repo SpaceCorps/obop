@@ -177,11 +177,11 @@ mod upload_cmd_tests;
 
 use app::{App, DevAuth};
 pub use build::{Build, BuildError};
+use obop_auth::Auth;
+use obop_commands::{Authenticator, Principal, Surface, Value, Vault, errors, names};
 /// The settings that [`Build::module_sql`] takes (D99), so that a customer's binary needs no
 /// internal crate to give them in code.
 pub use obop_storage::modsql::ModuleSqlConfig;
-use obop_auth::Auth;
-use obop_commands::{Authenticator, Principal, Surface, Value, Vault, errors, names};
 use std::io::BufRead;
 use std::process::ExitCode;
 use std::sync::Arc;
