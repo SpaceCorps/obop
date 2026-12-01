@@ -43,6 +43,7 @@ rest_pull = "REST-hämtning"
 csv_export = "CSV-export"
 browse = "Läsning vid behov"
 mail = "Skicka e-post"
+native = "Inbyggd (modul i bygget)"
 none = "Ingen"
 
 [labels.sv.model.connector_provider.field.auth_kind]
@@ -450,6 +451,7 @@ event = "Händelse"
 pull = "Hämtning"
 webhook = "Webhook"
 test = "Testa"
+session = "Anropssession"
 
 [labels.sv.model.sync_run.field.started_at]
 label = "Startad"

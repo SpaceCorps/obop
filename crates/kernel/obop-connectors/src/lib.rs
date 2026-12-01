@@ -30,6 +30,7 @@ pub mod queue;
 pub mod register;
 pub mod runtime;
 pub mod secretbox;
+pub mod session;
 pub mod util;
 pub mod webhook;
 

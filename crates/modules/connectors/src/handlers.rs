@@ -194,6 +194,23 @@ fn precheck_connect(rt: &Runtime, c: &Connection, p: &Provider) -> Result<(), St
     if let Some(label) = rt.missing_setting(c, p)? {
         return Err(format!("{label} is missing"));
     }
+    // A native provider (D101) has no model on an allowlist: no record of the instance goes
+    // through it, and what a session may carry is what the provider declares for each purpose.
+    if p.engine == obop_connectors::Engine::Native {
+        let uncovered: Vec<&str> = p
+            .session_classes()
+            .into_iter()
+            .filter(|class| *class != DataClass::None && !consent.classes.contains(class))
+            .map(|class| class.as_str())
+            .collect();
+        if !uncovered.is_empty() {
+            return Err(format!(
+                "the recorded legal basis does not cover the data classes {}; record it again",
+                uncovered.join(", ")
+            ));
+        }
+        return Ok(());
+    }
     let models: Vec<&String> = c
         .allowlist
         .iter()
@@ -360,6 +377,15 @@ fn consent_create(rt: &Runtime, input: &Value) -> Result<Value, String> {
     }
     let mut classes: BTreeSet<DataClass> = BTreeSet::new();
     let mut summary = Map::new();
+    // A native provider (D101): the classes and the purposes its sessions declare. The consent
+    // says what may flow, and for this provider that is what the build declared.
+    if p.engine == obop_connectors::Engine::Native {
+        classes.extend(p.session_classes());
+        summary.insert(
+            "session".into(),
+            json!(p.sessions.iter().map(|s| s.id).collect::<Vec<_>>()),
+        );
+    }
     for model in c.allowlist.keys() {
         if let Ok(plan) = rt.egress.plan(&c, &p, model) {
             let sent: Vec<&str> = plan.sent().map(|f| f.name.as_str()).collect();

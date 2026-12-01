@@ -5,6 +5,7 @@ import { useState } from "react";
 import { getCurrency, t } from "@obop/ui";
 import type { Command, FieldMeta, ModelMeta } from "./api.ts";
 import { ActionDialog } from "./ActionDialog.tsx";
+import { notifySent } from "./approvals/sent.ts";
 import { useData } from "./data.tsx";
 import { actionDone, actionTitle } from "./labels.ts";
 import { serverMessage } from "./serverMessage.ts";
@@ -52,14 +53,7 @@ export function ModelActions({ model }: { model: ModelMeta }) {
     if (r.kind === "ok") {
       d.notify(actionDone(a) ?? t("{name} done", { name }));
       d.refreshAll();
-    } else
-      d.notify(
-        t(
-          "Approval needed: “{name}” was proposed (plan {plan}). Nothing changes until a human approves it.",
-          { name, plan: r.planId.slice(0, 8) },
-        ),
-        "info",
-      );
+    } else notifySent(d.notify, r.planId);
   }
 
   return (
