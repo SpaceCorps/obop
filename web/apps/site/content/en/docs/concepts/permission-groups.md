@@ -7,7 +7,7 @@ A **permission group** is a name of the form `module.role`, for example `crm.use
 
 ## Where a group is named
 
-1. **Model:** `read_group` allows `get`, `list` and `search`. `write_group` allows `create`, `bulk_create`, `update` and `delete`.
+1. **Model:** `read_group` allows `get`, `list` and `search`. `write_group` allows `create`, `bulk_create`, `update`, `delete`, `bulk_upsert` and `bulk_delete`.
 2. **Field:** `group` says who sees the field. It defaults to the model's read group. A field a caller cannot read is not even described to them.
 3. **Action:** `group` says who may run a workflow step. It defaults to the model's write group. This is how posting or paying can need a stricter group than editing.
 
