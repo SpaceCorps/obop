@@ -109,6 +109,24 @@ impl Runtime {
         Self::with_providers(backend, dispatcher, secrets, cfg, providers(), None)
     }
 
+    /// As `new`, with the providers that a build contributes added to the catalogue (D101). A
+    /// provider that breaks the rules of [`crate::catalog::validate_contributed`] (an id that a
+    /// core provider has, an engine other than `native`, a wildcard host, a class it may not
+    /// have) is an error that names it, and no runtime is made: a build that carries a mistake
+    /// does not start.
+    pub fn with_extra_providers(
+        backend: Arc<dyn Backend>,
+        dispatcher: Arc<Dispatcher>,
+        secrets: SecretBox,
+        cfg: Config,
+        extra: Vec<Provider>,
+    ) -> Result<Arc<Self>, String> {
+        let all = crate::catalog::with_contributed(extra).map_err(|e| e.to_string())?;
+        Ok(Self::with_providers(
+            backend, dispatcher, secrets, cfg, all, None,
+        ))
+    }
+
     /// As `new`, with a different catalogue and name resolution (tests).
     pub fn with_providers(
         backend: Arc<dyn Backend>,
@@ -375,7 +393,12 @@ impl Runtime {
 
     /// As [`Runtime::start_run`], for a run that sends records out: one that cannot be recorded
     /// does not start, so that nothing leaves without a trace (D74).
-    fn try_start_run(&self, c: &Connection, direction: &str, kind: &str) -> Result<String, String> {
+    pub(crate) fn try_start_run(
+        &self,
+        c: &Connection,
+        direction: &str,
+        kind: &str,
+    ) -> Result<String, String> {
         let id = uuid::Uuid::now_v7().to_string();
         self.record_run_start(&id, c, direction, kind)?;
         Ok(id)
@@ -400,7 +423,26 @@ impl Runtime {
         })
     }
 
-    fn finish_run(
+    /// Take back a run that was started for a session that then did not open (its log row could
+    /// not be written). A run that cannot be taken back is closed as `retrying` with the reason,
+    /// so it never stays `running` and never counts as a failure.
+    pub(crate) fn discard_run(&self, id: &str) {
+        let gone = obop_storage::fault::patiently(4, Duration::from_millis(250), || {
+            obop_storage::fault::bookkeeping(|| self.backend.delete(SYNC_RUN, id))
+        });
+        if gone.is_err() {
+            self.finish_run(
+                id,
+                "retrying",
+                0,
+                0,
+                0,
+                "the session could not be recorded and did not start",
+            );
+        }
+    }
+
+    pub(crate) fn finish_run(
         &self,
         id: &str,
         status: &str,
@@ -860,7 +902,7 @@ impl Runtime {
         let (c, p) = self.connection(connection)?;
         match p.engine {
             Engine::RestPull => return self.pull(connection),
-            Engine::WebhookIn | Engine::Browse | Engine::Mail | Engine::None => {
+            Engine::WebhookIn | Engine::Browse | Engine::Mail | Engine::Native | Engine::None => {
                 return Err(format!("{} has nothing to send", p.name));
             }
             _ => {}
@@ -1414,6 +1456,12 @@ impl Runtime {
 
     /// A usable access token, refreshed when it is about to expire.
     pub fn access_token(&self, c: &Connection) -> Result<String, String> {
+        self.access_token_typed(c).map_err(|e| e.to_string())
+    }
+
+    /// As [`Runtime::access_token`], with the kind of a failed refresh kept: a provider sessions
+    /// tells a token endpoint that is busy from one that refused (D101, N1).
+    pub(crate) fn access_token_typed(&self, c: &Connection) -> Result<String, oauth::TokenError> {
         if c.oauth_tokens.is_empty() {
             return Err("the connection is not authorised yet".into());
         }
@@ -1432,7 +1480,7 @@ impl Runtime {
             .as_deref()
             .ok_or("the access token expired and there is no refresh token; authorise again")?;
         let hosts = self.oauth_hosts(&p, &cfg);
-        let fresh = oauth::refresh(&self.client, &cfg, rt, &hosts)?;
+        let fresh = oauth::refresh_typed(&self.client, &cfg, rt, &hosts)?;
         self.store_tokens(c, &fresh)?;
         Ok(fresh.access_token)
     }
@@ -1524,6 +1572,27 @@ impl Runtime {
                     "send a test message from the mail server in Customize, Mail: this check sends nothing"
                         .into(),
                 );
+            }
+            Engine::Native => {
+                // Nothing is sent: the hosts are settled and vetted, and the credential is
+                // opened to see that one is there. A native module makes the calls.
+                let hosts = crate::session::session_hosts(&c, &p).map_err(|r| r.to_string())?;
+                for h in &hosts {
+                    self.client
+                        .vet(&format!("https://{h}/"), std::slice::from_ref(h))
+                        .map_err(|e| e.to_string())?;
+                }
+                notes.push(
+                    "the hosts passed the egress checks (https, allowed host, public address); no request was sent"
+                        .into(),
+                );
+                if p.auth_kind == "oauth2" && c.oauth_tokens.is_empty() {
+                    return Err("the connection is not authorised yet".into());
+                }
+                notes.push(format!(
+                    "{} session purpose(s) are declared; a native module of this build runs them",
+                    p.sessions.len()
+                ));
             }
             Engine::None => return Err("this provider is a definition only; nothing runs".into()),
         }

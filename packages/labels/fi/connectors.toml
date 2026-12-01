@@ -43,6 +43,7 @@ rest_pull = "REST-haku"
 csv_export = "CSV-vienti"
 browse = "Luku tarvittaessa"
 mail = "Sähköpostin lähetys"
+native = "Natiivi (koontiversion moduuli)"
 none = "Ei mitään"
 
 [labels.fi.model.connector_provider.field.auth_kind]
@@ -450,6 +451,7 @@ event = "Tapahtuma"
 pull = "Haku"
 webhook = "Webhook"
 test = "Testaa"
+session = "Istunto"
 
 [labels.fi.model.sync_run.field.started_at]
 label = "Aloitettu"
