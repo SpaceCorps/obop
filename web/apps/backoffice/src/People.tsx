@@ -489,9 +489,7 @@ export function PeopleSection({
           dense
           stack
           className={
-            microsoftShown
-              ? "people-table stack-md has-microsoft"
-              : "people-table stack-md"
+            microsoftShown ? "people-table stack-md has-microsoft" : "people-table stack-md"
           }
         >
           <thead>
