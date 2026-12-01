@@ -717,6 +717,10 @@ fn eight_threads_whose_sign_in_is_refused_make_one_failing_request() {
         "each waiting caller sent its own failing request"
     );
     assert!(r.api_requests().is_empty());
+    // Eight failed runs in a row put the connection in "error" until someone has looked; the
+    // operator looks and connects it again.
+    assert_eq!(Connection::load(&*r.b, "c1").unwrap().state, "error");
+    r.set_state("connected");
     // A later caller, after the failure, asks again: the failure is not remembered for good.
     r.how.lock().unwrap().token_answer = None;
     assert_eq!(r.get("/v1.0/users").unwrap().status, 200);
