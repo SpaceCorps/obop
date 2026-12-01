@@ -166,8 +166,12 @@ fn check_line(what: &str, line: &Line, want: &Map<String, Value>) {
 /// Every prefix of a valid file is refused with an error, never a panic. The only prefixes that
 /// may read are the whole file without its trailing white space, and they read the same.
 #[test]
-fn every_prefix_of_two_samples_fails_cleanly() {
-    for file in ["01-valid-cii-one-line.xml", "04-valid-cii-credit-note.xml"] {
+fn every_prefix_of_a_cii_and_a_ubl_sample_fails_cleanly() {
+    for file in [
+        "01-valid-cii-one-line.xml",
+        "02-valid-ubl-consulting.xml",
+        "04-valid-cii-credit-note.xml",
+    ] {
         let bytes = sample(file);
         let whole = read(&bytes).unwrap_or_else(|e| panic!("{file}: {e}"));
         for n in 0..bytes.len() {

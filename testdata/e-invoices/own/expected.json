@@ -34,6 +34,40 @@
     }
   },
   {
+    "file": "02-valid-ubl-consulting.xml",
+    "expect": "ok",
+    "note": "The same kind of invoice in the UBL syntax.",
+    "fields": {
+      "format": "xrechnung-ubl",
+      "type_code": "380",
+      "number": "BB-2026-0815",
+      "issue_date": "2026-11-14",
+      "due_date": "2026-11-28",
+      "seller": {
+        "name": "Beispiel Beratung AG (TEST)",
+        "vat_id": "DE000000002"
+      },
+      "buyer": {
+        "name": "obop Demo Kunde GmbH (TEST)",
+        "vat_id": "DE000000099"
+      },
+      "lines": [
+        {
+          "name": "Beratung Buchhaltung, Stunden",
+          "quantity": "8",
+          "unit_price_minor": 12000,
+          "net_minor": 96000,
+          "vat_rate": "19"
+        }
+      ],
+      "net_minor": 96000,
+      "vat_minor": 18240,
+      "gross_minor": 114240,
+      "due_payable_minor": 114240,
+      "currency": "EUR"
+    }
+  },
+  {
     "file": "03-valid-cii-two-vat-rates.xml",
     "expect": "ok",
     "note": "Two VAT rates (19% and 7%): two tax breakdowns must add up.",

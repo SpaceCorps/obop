@@ -20,6 +20,10 @@
           "sha256": "ba89a0b16b0bea982e4a6d3d63cc39939c8918173f9ef7c431c53b7b9110146d"
         },
         {
+          "path": "02-valid-ubl-consulting.xml",
+          "sha256": "00fa364ece15f72ded24a6236765a51d8f1f343030e468615314631ff5b7162c"
+        },
+        {
           "path": "03-valid-cii-two-vat-rates.xml",
           "sha256": "1639968096b92e770905d7af8702dadfd9d3fd0c3696305ad8cd598504258b61"
         },
