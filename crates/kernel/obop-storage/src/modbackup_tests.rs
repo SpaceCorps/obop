@@ -469,14 +469,14 @@ fn rows_come_back_with_their_own_types_and_the_digest_of_each_table_is_the_same(
     assert_eq!(r.get::<_, String>(0), "12345678901234567890.1234567890");
     let mut a = dst.admin();
     a.batch_execute("SET lc_monetary = 'C'").unwrap();
-    let r = a
+    let m = a
         .query_one(
             "SELECT cash::numeric::text, doc::text FROM mod_notes.items WHERE id = 2",
             &[],
         )
         .unwrap();
-    assert_eq!(r.get::<_, String>(0), "-0.01");
-    assert_eq!(r.get::<_, String>(1), "content, <b/> not a document");
+    assert_eq!(m.get::<_, String>(0), "-0.01");
+    assert_eq!(m.get::<_, String>(1), "content, <b/> not a document");
     assert_eq!(r.get::<_, String>(1), "2024-02-29 21:59:59.123456+00");
     assert!(r.get::<_, String>(3).contains("{x}"));
 }

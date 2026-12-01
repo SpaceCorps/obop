@@ -701,7 +701,8 @@ fn drill_into(
         avoid: None,
         plane: "main".into(),
         now: T0 + 60,
-        migrate: false,
+        // The backups of these tests are at schema 0: the drill migrates the copy.
+        migrate: true,
         modules,
     })
     .unwrap()
