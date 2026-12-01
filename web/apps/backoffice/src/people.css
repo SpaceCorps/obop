@@ -116,9 +116,12 @@
 .people-table td:last-child {
   white-space: nowrap;
 }
-/* A long user name breaks inside its cell instead of widening the table past its box. */
+/* A very long user name breaks inside its cell instead of widening the table past its box. The
+   cell has a width limit and breaks only past it: `anywhere` would let the column shrink to one
+   letter, so a short name broke inside its word at 768 px. */
 .people-table td:first-child {
-  overflow-wrap: anywhere;
+  max-width: 16rem;
+  overflow-wrap: break-word;
 }
 .group-picker {
   display: flex;

@@ -33,10 +33,12 @@ export type AccessData = {
   known: string[];
   /** A list could not be loaded: an empty list then means "unknown", not "none". */
   failed?: boolean;
+  /** The lists have not arrived yet: an empty list then means "not known yet", not "none". */
+  loading?: boolean;
 };
 
 export function useAccessData(token: string): AccessData {
-  const [data, setData] = useState<AccessData>({ rows: [], known: [] });
+  const [data, setData] = useState<AccessData>({ rows: [], known: [], loading: true });
   useEffect(() => {
     let live = true;
     void Promise.all([
@@ -248,6 +250,7 @@ export function AccessPicker({
   apps = [],
   self = false,
   loadFailed = false,
+  loading = false,
 }: {
   access: Access;
   value: string[];
@@ -257,6 +260,8 @@ export function AccessPicker({
   self?: boolean;
   /** The module or group list could not be loaded: say so instead of "no apps yet". */
   loadFailed?: boolean;
+  /** The lists are on their way: say so instead of "no apps yet". */
+  loading?: boolean;
 }) {
   const id = useId();
   const [technical, setTechnical] = useState(readTechnical);
@@ -323,7 +328,12 @@ export function AccessPicker({
             {t("Could not load the apps.")}
           </p>
         )}
-        {!loadFailed && shown.length === 0 && (
+        {loading && !loadFailed && (
+          <p className="hint" role="status">
+            {t("Loading…")}
+          </p>
+        )}
+        {!loading && !loadFailed && shown.length === 0 && (
           <p className="hint">
             {filtering && wanted ? t("No app matches.") : t("No apps to give access to yet.")}
           </p>

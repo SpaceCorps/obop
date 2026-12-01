@@ -635,6 +635,17 @@ describe("the folds of the picker", () => {
     await click(box);
   };
 
+  it("says Loading while the lists are on their way, never No apps to give access to yet", async () => {
+    const empty = buildAccess([], [], [], []);
+    await draw(
+      <AccessPicker access={empty} value={[]} onChange={() => {}} apps={[]} loading key="p" />,
+    );
+    expect(container.textContent).toContain("Loading…");
+    expect(container.textContent).not.toContain("No apps to give access to yet.");
+    await draw(<AccessPicker access={empty} value={[]} onChange={() => {}} apps={[]} key="p" />);
+    expect(container.textContent).toContain("No apps to give access to yet.");
+  });
+
   it("More access starts open when the person holds an extra of the app, and closed when none", async () => {
     await draw(picker(["crm.user", "crm.exporter"]));
     expect(fold("access-more").open).toBe(true);

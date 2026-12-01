@@ -218,6 +218,7 @@ function NewPersonDialog({
           onChange={setPicked}
           apps={apps}
           loadFailed={data.failed}
+          loading={data.loading}
         />
         {error && <Refusal message={error} />}
       </form>
@@ -294,6 +295,7 @@ function AccessDialog({
           apps={apps}
           self={self}
           loadFailed={data.failed}
+          loading={data.loading}
         />
         {error && <Refusal message={error} />}
       </div>
@@ -306,13 +308,17 @@ function AccessCell({
   person,
   access,
   apps,
+  loading,
   onOpen,
 }: {
   person: Person;
   access: Access;
   apps: App[];
+  /** The module and group lists are not here yet: the groups cannot be sorted into apps. */
+  loading?: boolean;
   onOpen: () => void;
 }) {
+  if (loading) return <span className="hint">{t("Loading…")}</span>;
   const s = summarise(person.groups, access);
   if (s.admin) return <span className="chip accent">{t("Everything")}</span>;
   const shown = s.apps.slice(0, 3);
@@ -506,7 +512,13 @@ export function PeopleSection({
                   data-label={tx("access", "Access")}
                   title={p.groups.join(", ")}
                 >
-                  <AccessCell person={p} access={access} apps={apps} onOpen={() => setEditing(p)} />
+                  <AccessCell
+                    person={p}
+                    access={access}
+                    apps={apps}
+                    loading={data.loading}
+                    onOpen={() => setEditing(p)}
+                  />
                 </td>
                 <td data-label={t("Two-factor")}>{p.mfa_enabled ? t("On") : t("Off")}</td>
                 <td data-label={t("Sessions")}>{p.sessions}</td>
