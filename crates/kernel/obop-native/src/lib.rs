@@ -11,9 +11,10 @@
 //! and `register`) and `Store`. Everything else in obop's crates is internal and may change
 //! without a bump, even where Rust lets a customer crate name it.
 //!
-//! Only this crate's own three exports are pinned by a test (`tests/surface.rs`). For the types of
-//! the other two crates the bump is a matter of review until a test compiles a customer crate
-//! against them (the fixture of C4); a change to them that breaks such a crate bumps the number.
+//! Only this crate's own exports (the three above and the three of a module's own SQL, D99) are
+//! pinned by a test (`tests/surface.rs`). For the types of the other two crates the bump is a
+//! matter of review until a test compiles a customer crate against them (the fixture of C4); a
+//! change to them that breaks such a crate bumps the number.
 //!
 //! A native module is trusted code. It runs in the same process as the rest of obop, with the
 //! same access to every record and every sealed secret of its own instance, and it is not
@@ -23,6 +24,11 @@ use obop_commands::{Dispatcher, Store};
 use obop_connectors::Runtime as Connectors;
 use obop_registry::Module;
 use std::sync::Arc;
+
+/// A module's own SQL (D99): the handle that runs its static statements on the module pool as its
+/// own database role, and the two types a statement's parameters and rows are made of. A module
+/// that declares SQL ([`NativeModule::declares_sql`]) finds its handle in [`Ctx::sql`].
+pub use obop_storage::modsql::{ModuleSql, Row, ToSql};
 
 /// The version of this API: an integer that counts its breaking changes (D98 Decision 6). A
 /// module states the number it was written for ([`NativeModule::native_api`]) and the build
@@ -58,6 +64,17 @@ pub trait NativeModule: Send + Sync + 'static {
     /// `module()` declares must be registered here; a build refuses a module that leaves one out.
     fn register(&self, ctx: &Ctx);
 
+    /// Whether the module owns SQL tables of its own, in the schema `mod_<id>` of the instance's
+    /// PostgreSQL database (D99). Default false. A module that says true gets a [`ModuleSql`] in
+    /// [`Ctx::sql`] and its statements run on a pool of their own, as a database role that can use
+    /// that schema and nothing of obop's. An app is refused, with the module's name, when the
+    /// instance is not on PostgreSQL, when `OBOP_MODULE_DATABASE_URL` is not set or when the roles
+    /// are not as D99 says; `obop modules sql provision` makes them. The tables themselves are made
+    /// by migration steps of a later package; this package gives the role and the pool.
+    fn declares_sql(&self) -> bool {
+        false
+    }
+
     /// Fake demo records, written with the demo data of the built-in modules and under the same
     /// rule: only into an instance that holds no parties yet. Does nothing by default.
     fn seed_demo(&self, _ctx: &Ctx) {}
@@ -76,6 +93,12 @@ pub struct Ctx {
     pub store: Store,
     /// The connectors runtime (D54): the egress policy, sealed connections, webhooks.
     pub connectors: Arc<Connectors>,
+    /// The module's own SQL (D99): `Some` for a module that declares SQL
+    /// ([`NativeModule::declares_sql`]) in an app that is connected to its database, `None` for
+    /// every other module and in an app that is only inspected (`obop modules check`, `openapi`,
+    /// `modules labels`), which opens no database. A module's `register` must not need it to
+    /// describe itself.
+    pub sql: Option<ModuleSql>,
 }
 
 impl Ctx {
@@ -86,6 +109,13 @@ impl Ctx {
             dispatcher,
             store,
             connectors,
+            sql: None,
         }
+    }
+
+    /// The same context with the SQL handle of one module. For obop's own app.
+    pub fn with_sql(mut self, sql: Option<ModuleSql>) -> Self {
+        self.sql = sql;
+        self
     }
 }
