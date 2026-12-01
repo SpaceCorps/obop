@@ -779,6 +779,14 @@ impl Session {
     /// and then by the standard reading (HTTP 408, 425, 429 and 5xx may pass, the rest will not).
     pub fn call(&mut self, req: CallRequest) -> Result<Response, SessionError> {
         let reply = self.exchange(req)?;
+        self.judge(reply)
+    }
+
+    /// Read an answer that [`Session::exchange`] returned: `Ok` for a success, the failure for
+    /// any other, by the provider's classifier and then by the standard rule. A reader that looks
+    /// at a status first (a 410 that means "start again") and leaves the rest to this gets the
+    /// same failures as [`Session::call`].
+    pub(crate) fn judge(&self, reply: Response) -> Result<Response, SessionError> {
         // The provider's classifier speaks first, and only to say that an answer is a failure
         // (the status of a body that carries an error says 200, as some services do). Anything
         // it leaves alone is read by the standard rule.
@@ -961,6 +969,16 @@ impl Session {
         }
     }
 
+    /// Can the session make one more call without meeting its own limit (calls, bytes, lifetime)?
+    /// A reader that works through many pages asks this before each one, so that it stops with
+    /// its progress kept rather than on a failure.
+    pub fn has_room(&self) -> bool {
+        // A gate that closed is not a limit: the next call says so, as a refusal.
+        self.calls < self.limits.max_calls
+            && self.bytes < self.limits.max_bytes
+            && self.opened.elapsed() < self.limits.lifetime
+    }
+
     /// Every secret this session can name: what the connection holds and what it has sent.
     fn secrets(&self) -> Vec<String> {
         let mut v = self.rt.secret_values(&self.conn);
@@ -1098,7 +1116,14 @@ impl Session {
     /// every other flow. A gate that closed during the session (a withdrawn consent, a
     /// revocation) is not a failure of the connection and is recorded as `retrying` too, with
     /// the reason: the work waits for the gate, and it does not count towards the five.
-    pub fn fail(mut self, err: &SessionError) {
+    pub fn fail(self, err: &SessionError) {
+        self.fail_after(err, 0);
+    }
+
+    /// As [`Session::fail`], for a session that took `records` in before it failed (a pull that
+    /// read pages and then met a 429): the run says how many, because the volume cap of the
+    /// connection sums what runs took in, whatever way they ended.
+    pub fn fail_after(mut self, err: &SessionError, records: usize) {
         self.ended = true;
         let secrets = self.secrets();
         let status = if err.is_blocked() || err.class() == RetryClass::Retriable {
@@ -1106,8 +1131,14 @@ impl Session {
         } else {
             "failed"
         };
-        self.rt
-            .finish_run(&self.run, status, 0, 0, 0, &clean(&err.reason(), &secrets));
+        self.rt.finish_run(
+            &self.run,
+            status,
+            records,
+            0,
+            0,
+            &clean(&err.reason(), &secrets),
+        );
     }
 }
 
