@@ -404,7 +404,7 @@ After connecting, ask the agent to list its tools. You should see only the comma
 
 If the client shows no tools or an error, go to [Troubleshooting](/docs/agents/troubleshooting/).
 
-Every model the agent may create also has a `<model>__bulk_create` tool: up to 1,000 rows in one call (`rows`, or `csv` text), all or nothing by default, `mode: "partial"` to keep the good rows and get the bad ones listed, `dry_run: true` to check first, and an `idempotency_key` to make a retry safe. It is subject to the same masking, scope and approval as `create`.
+Every model the agent may create also has a `<model>__bulk_create` tool: up to 1,000 rows in one call (`rows`, or `csv` text), all or nothing by default, `mode: "partial"` to keep the good rows and get the bad ones listed, `dry_run: true` to check first, and an `idempotency_key` to make a retry safe. It is subject to the same masking, scope and approval as `create`. `<model>__bulk_upsert` creates or updates up to 1,000 records in one call, by `id` or by a unique rule of the model, and `<model>__bulk_delete` deletes up to 1,000; an agent only proposes `bulk_delete`, as it does `delete`. The REST reference has the request shape, under "Update or delete many records".
 
 An agent whose owner is an administrator also sees the `user_account` tools (`user_account__list`, `__get`, `__add`, `__set_groups`, `__offboard`, `__disable`, `__enable`, `__bind_sso`, `__unbind_sso`, `__set_sso_only`). The ones that change an account always return `approval_required`: an administrator approves the plan, and it runs as the agent's owner, whose administrator rights are checked again at that moment. `__add` needs a password a person chose; the server never hands a generated one to an agent.
 
