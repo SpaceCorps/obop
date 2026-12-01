@@ -36,7 +36,7 @@ impl Drop for Worker {
 
 fn spawn(url: &str, n: usize) -> Worker {
     let spec = format!("{url}|{LEASE_MS}|2|trial-worker-{n}");
-    let mut child = Command::new(std::env::current_exe().expect("this test executable"))
+    let child = Command::new(std::env::current_exe().expect("this test executable"))
         .args([
             "--exact",
             "worker_process",
@@ -48,20 +48,24 @@ fn spawn(url: &str, n: usize) -> Worker {
         .stderr(Stdio::null())
         .spawn()
         .expect("start the trial worker");
-    let out = child.stdout.take().expect("stdout");
-    let mut lines = BufReader::new(out).lines();
+    let mut worker = Worker(child);
+    let out = worker.0.stdout.take().expect("stdout");
+    // Read on a thread, so that a worker that never says "ready" fails the test and does not hang it.
     // The test harness prints "test worker_process ... " without a line end, so the worker's word
     // arrives at the end of that line.
-    loop {
-        let line = lines
-            .next()
-            .expect("the trial worker ended before it was ready")
-            .expect("a line");
-        if line.trim_end().ends_with("ready") {
-            break;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(out).lines() {
+            let Ok(line) = line else { break };
+            if line.trim_end().ends_with("ready") {
+                let _ = tx.send(());
+                break;
+            }
         }
-    }
-    Worker(child)
+    });
+    rx.recv_timeout(Duration::from_secs(60))
+        .expect("the trial worker did not say ready within 60 s");
+    worker
 }
 
 fn pause_ms(job_id: &str) -> u64 {
