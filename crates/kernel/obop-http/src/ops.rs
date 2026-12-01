@@ -216,7 +216,12 @@ fn keep_header(name: &header::HeaderName) -> bool {
 /// a page was coming, the REST error elsewhere). What the 503 says (the code word, the hint, the
 /// seconds to wait, `applied`) is `obop_commands::errors::storage_fault`, the same for every
 /// surface; this only gives it the shape of the route and keeps the route's own headers.
-fn replacement(fault: Fault, applied: Applied, path: &str, original: &Response) -> Response {
+pub(crate) fn replacement(
+    fault: Fault,
+    applied: Applied,
+    path: &str,
+    original: &Response,
+) -> Response {
     let c = errors::storage_fault(fault, applied, None);
     let hint = c.hint.unwrap_or_default();
     let word = applied.word();
@@ -251,7 +256,8 @@ fn replacement(fault: Fault, applied: Applied, path: &str, original: &Response) 
         }
     }
     super::classified_headers(&c, &mut r);
-    no_store(r)
+    // An answer of a route tree with an error shape of its own keeps that shape (D102, Q217).
+    no_store(crate::routes::shape_fault(r, original, c.code))
 }
 
 /// What a request that hit a storage fault is answered (D74). The rule, which the documentation

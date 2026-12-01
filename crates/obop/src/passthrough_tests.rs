@@ -910,3 +910,78 @@ fn a_tree_that_hands_routes_to_an_upstream_is_checked_at_start() {
     // And the good one passes.
     obop_http::routes::validate(&[ext(origin)], d).unwrap();
 }
+
+// ---- the tree's error shape (Q217, Q218) ---------------------------------------------------
+
+/// obop's own 502 and 503 of a forwarded call are answered in the tree's error shape; an answer of
+/// the upstream service, an error included, is the contract's already and passes on unchanged.
+#[tokio::test]
+async fn obops_own_upstream_refusals_take_the_trees_shape_and_the_upstreams_answers_do_not() {
+    use crate::route_shape_tests::{CUSTOMER, Seen, customer_shape};
+    // The upstream service answers an error of its own: relayed as it is, never shaped.
+    let up = start_upstream();
+    *up.behave.lock().unwrap() = Behave {
+        status: 500,
+        headers: vec![("content-type".into(), "application/problem+json".into())],
+        body: br#"{"upstream":"failed"}"#.to_vec(),
+    };
+    let seen: Seen = Arc::default();
+    let g = build(vec![
+        ext(&up.origin).error_shape(customer_shape(seen.clone())),
+    ])
+    .unwrap();
+    assert_eq!(flip(&g, "opr", "ext.list", "upstream").await.0, 200);
+    let got = call(&g.r, "GET", "/api/ext/parties", &[], None).await;
+    assert_eq!(got.status, 500, "{}", got.text);
+    assert_eq!(got.text, r#"{"upstream":"failed"}"#);
+    assert_eq!(got.header("content-type"), "application/problem+json");
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "{:?}",
+        seen.lock().unwrap()
+    );
+
+    // An upstream service that cannot be reached: obop's 502, in the shape; then the breaker's
+    // 503, in the shape, with its Retry-After and who answered.
+    let closed = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://127.0.0.1:{}", l.local_addr().unwrap().port())
+    };
+    let mut t = ext(&closed).error_shape(customer_shape(seen.clone()));
+    t.upstream = Some(
+        Upstream::new(&closed)
+            .allow_loopback()
+            .timeout(Duration::from_secs(5))
+            .breaker(BreakerConfig {
+                window: 2,
+                min_calls: 1,
+                failure_percent: 50,
+                cool_off: Duration::from_secs(60),
+            })
+            .fallback(Fallback::new("ext@1")),
+    );
+    let g = build(vec![t]).unwrap();
+    assert_eq!(flip(&g, "opr", "ext.list", "upstream").await.0, 200);
+    let first = call(&g.r, "GET", "/api/ext/parties", &[], None).await;
+    assert_eq!(first.status, 502, "{}", first.text);
+    assert_eq!(first.header("content-type"), CUSTOMER);
+    assert_eq!(first.json()["hint"], "upstream", "{}", first.text);
+    assert_eq!(first.json()["details"], "upstream_unreachable");
+    assert_eq!(first.header("x-obop-contract"), "ext@1");
+    let second = call(&g.r, "GET", "/api/ext/parties", &[], None).await;
+    assert_eq!(second.status, 503, "{}", second.text);
+    assert_eq!(second.header("content-type"), CUSTOMER);
+    assert_eq!(second.json()["hint"], "unavailable", "{}", second.text);
+    assert_eq!(second.json()["details"], "upstream_breaker_open");
+    assert_eq!(served_by(&second), "breaker");
+    assert!(second.header("retry-after").parse::<u64>().unwrap() >= 1);
+    assert_eq!(second.header("cache-control"), "no-store");
+    let told = seen.lock().unwrap().clone();
+    assert_eq!(
+        told,
+        [
+            "upstream 502 upstream_unreachable the upstream service did not answer",
+            "unavailable 503 upstream_breaker_open the upstream service is not answering, and calls to it are stopped for a while",
+        ]
+    );
+}

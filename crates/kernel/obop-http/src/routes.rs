@@ -266,6 +266,272 @@ impl std::fmt::Debug for KeyReader {
     }
 }
 
+// ---- the tree's own error shape (Decision 14, Q217, Q218) ----------------------------------
+
+/// Why a route refused a request. A tree's [`ErrorShape`] sees this and answers in the shape of
+/// the contract it keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RefusalKind {
+    /// No key, or a key in more than one place (obop: 401, no body).
+    NoKey,
+    /// A key that nobody holds, or one that ended or was revoked (obop: 401, no body).
+    UnknownKey,
+    /// A key of another contract, or a core key (obop: 403 `service_account`).
+    WrongContract,
+    /// The account's calls a minute, the route's own rate, or a rate the command keeps (obop: 429
+    /// with `Retry-After`).
+    RateLimited,
+    /// The account may not call the route or its command (obop: 404 `not_found`, the answer of the
+    /// command route for a command the caller may not see), or the route does not forward a write
+    /// (obop: 403 `relay_writes_off`).
+    Forbidden,
+    /// The route could not read the request (a path part, a query parameter, a header or the body
+    /// is not what the route reads), or the path of a forwarded call is not one obop sends (obop:
+    /// 400 `bad_request`).
+    BadRequest,
+    /// The body is larger than the route reads (obop: 413 `payload_too_large`).
+    TooLarge,
+    /// The body of a forwarded call did not arrive in time (obop: 408 `request_timeout`).
+    Timeout,
+    /// The record the command was asked for does not exist, or the account may not see it (obop:
+    /// 400 `record_not_found`, as on every surface).
+    NotFound,
+    /// Any other refusal of the command (a value it does not take, a version that changed, a
+    /// state it cannot leave): obop's status and code are those of the command route.
+    CommandRefused,
+    /// A path under the tree that no route has (obop: 404 `not_found`).
+    NoRoute,
+    /// A method the route does not answer (obop: 405 `method_not_allowed`, with `Allow`).
+    MethodNotAllowed,
+    /// The upstream service did not answer, timed out, redirected or answered too much (obop: 502
+    /// or 504 `upstream_*`).
+    Upstream,
+    /// The breaker is open, too many forwarded calls are on their way, or the store did not
+    /// answer (obop: 503 with `Retry-After`).
+    Unavailable,
+    /// The command answered in a shape the route does not render (obop: 500 `route_shape`).
+    Internal,
+}
+
+impl RefusalKind {
+    /// Every kind, in the order above.
+    pub const ALL: [RefusalKind; 15] = [
+        RefusalKind::NoKey,
+        RefusalKind::UnknownKey,
+        RefusalKind::WrongContract,
+        RefusalKind::RateLimited,
+        RefusalKind::Forbidden,
+        RefusalKind::BadRequest,
+        RefusalKind::TooLarge,
+        RefusalKind::Timeout,
+        RefusalKind::NotFound,
+        RefusalKind::CommandRefused,
+        RefusalKind::NoRoute,
+        RefusalKind::MethodNotAllowed,
+        RefusalKind::Upstream,
+        RefusalKind::Unavailable,
+        RefusalKind::Internal,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RefusalKind::NoKey => "no_key",
+            RefusalKind::UnknownKey => "unknown_key",
+            RefusalKind::WrongContract => "wrong_contract",
+            RefusalKind::RateLimited => "rate_limited",
+            RefusalKind::Forbidden => "forbidden",
+            RefusalKind::BadRequest => "bad_request",
+            RefusalKind::TooLarge => "too_large",
+            RefusalKind::Timeout => "timeout",
+            RefusalKind::NotFound => "not_found",
+            RefusalKind::CommandRefused => "command_refused",
+            RefusalKind::NoRoute => "no_route",
+            RefusalKind::MethodNotAllowed => "method_not_allowed",
+            RefusalKind::Upstream => "upstream",
+            RefusalKind::Unavailable => "unavailable",
+            RefusalKind::Internal => "internal",
+        }
+    }
+}
+
+/// One refusal, as a tree's [`ErrorShape`] sees it: the kind, the status and the code word obop
+/// would answer, and a message obop wrote. Nothing in it comes from the request: not the key, not a
+/// header value, not the body, not the path or the query (Q218). A message that names a part of
+/// the request names it as the route declares it ("the query parameter limit"), never its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refusal<'a> {
+    pub kind: RefusalKind,
+    /// The status obop's own answer has.
+    pub status: u16,
+    /// obop's code word (`service_account`, `record_not_found`, `upstream_timeout`, ...);
+    /// `unauthorized` for the two kinds whose own answer has no body.
+    pub code: &'a str,
+    pub message: &'a str,
+}
+
+/// The answer an [`ErrorShape`] gives for a refusal: the status, the `Content-Type` and the body.
+/// obop keeps the headers of its own answer that are not about the body (`Retry-After`, `Allow`,
+/// `ETag`, `X-Obop-*`) and adds the route's (`X-Obop-Contract`, `Cache-Control: no-store`,
+/// `Vary`, cross-origin) as for every answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shaped {
+    /// 200 to 599, but not 204, 205 or 304 (they have no body).
+    pub status: u16,
+    pub content_type: String,
+    pub body: Vec<u8>,
+}
+
+impl Shaped {
+    pub fn new(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            status,
+            content_type: content_type.to_string(),
+            body: body.into(),
+        }
+    }
+
+    /// A JSON body (`application/json`).
+    pub fn json(status: u16, body: &J) -> Self {
+        Self::new(status, "application/json", body.to_string())
+    }
+
+    fn checked(&self) -> Option<(StatusCode, HeaderValue)> {
+        let status = StatusCode::from_u16(self.status).ok()?;
+        if !(200..=599).contains(&self.status) || matches!(self.status, 204 | 205 | 304) {
+            return None;
+        }
+        let ct = HeaderValue::from_str(&self.content_type).ok()?;
+        (!self.content_type.trim().is_empty()).then_some((status, ct))
+    }
+}
+
+type ShapeFn = dyn Fn(&Refusal<'_>) -> Shaped + Send + Sync;
+
+/// How a tree answers its refusals, when its contract fixes an error body of its own (D102
+/// Decision 14). The build supplies it beside the key reader. It shapes every refusal of the
+/// tree's routes, its own 404 and 405 and obop's 502, 503 and 504 of a forwarded call; it never
+/// touches an answer of the upstream service, which is already the contract's. Without one, a
+/// tree answers in obop's own shape, as before.
+#[derive(Clone)]
+pub struct ErrorShape {
+    label: String,
+    shape: Arc<ShapeFn>,
+}
+
+impl ErrorShape {
+    pub fn new(
+        label: &str,
+        shape: impl Fn(&Refusal<'_>) -> Shaped + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            label: label.to_string(),
+            shape: Arc::new(shape),
+        }
+    }
+
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+
+    pub fn shape(&self, r: &Refusal<'_>) -> Shaped {
+        (self.shape)(r)
+    }
+}
+
+impl std::fmt::Debug for ErrorShape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ErrorShape({})", self.label)
+    }
+}
+
+/// The mark obop puts on an answer that is its own refusal under a tree: what the shape function
+/// is told. An answer without it (a success, an answer of the upstream service) is never shaped.
+#[derive(Debug, Clone)]
+pub(crate) struct Refused {
+    kind: RefusalKind,
+    code: &'static str,
+    message: String,
+}
+
+/// The shape of the tree an answer belongs to, so that the layer that answers a storage fault
+/// (`ops::storage_faults`) answers in it too.
+#[derive(Clone)]
+pub(crate) struct ShapeOf(pub(crate) ErrorShape);
+
+/// Mark `r` as obop's own refusal of `kind`.
+pub(crate) fn refused(
+    mut r: Response,
+    kind: RefusalKind,
+    code: &'static str,
+    message: impl Into<String>,
+) -> Response {
+    r.extensions_mut().insert(Refused {
+        kind,
+        code,
+        message: message.into(),
+    });
+    r
+}
+
+/// The same answer in the tree's shape, when it is a marked refusal and the tree has a shape. A
+/// shape that gives a status or a content type that cannot be sent leaves obop's own answer, and
+/// the log says so (without the refusal's text).
+pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape) -> Response {
+    let Some(r) = resp.extensions().get::<Refused>().cloned() else {
+        return resp;
+    };
+    let out = shape.shape(&Refusal {
+        kind: r.kind,
+        status: resp.status().as_u16(),
+        code: r.code,
+        message: &r.message,
+    });
+    let Some((status, ct)) = out.checked() else {
+        super::log_line(&format!(
+            "route error shape {:?} gave a status or a content type that cannot be sent for {}; obop's own answer was sent",
+            shape.label(),
+            r.kind.as_str()
+        ));
+        return resp;
+    };
+    let (mut parts, _) = resp.into_parts();
+    parts.status = status;
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.insert(header::CONTENT_TYPE, ct);
+    Response::from_parts(parts, Body::from(out.body))
+}
+
+/// An answer of the tree that belongs to no route (its 404 and 405): in the tree's shape, if it
+/// has one.
+fn bare(tree: &RouteTree, resp: Response) -> Response {
+    match &tree.errors {
+        Some(s) => {
+            let mut r = apply_shape(resp, s);
+            r.extensions_mut().insert(ShapeOf(s.clone()));
+            r
+        }
+        None => resp,
+    }
+}
+
+/// The 503 that the layer of storage faults puts in place of an answer under a tree, in the tree's
+/// shape (`ops::replacement`).
+pub(crate) fn shape_fault(r: Response, original: &Response, code: &'static str) -> Response {
+    match original.extensions().get::<ShapeOf>() {
+        Some(s) => apply_shape(
+            refused(
+                r,
+                RefusalKind::Unavailable,
+                code,
+                "the server is busy, try again",
+            ),
+            &s.0,
+        ),
+        None => r,
+    }
+}
+
 /// Where an input of the command comes from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Source {
@@ -565,6 +831,8 @@ pub struct RouteTree {
     pub routes: Vec<Route>,
     /// The one upstream service that routes (and the fallback) of this tree can be handed to.
     pub upstream: Option<Upstream>,
+    /// How the tree answers its refusals; `None` is obop's own JSON shape and status.
+    pub errors: Option<ErrorShape>,
 }
 
 impl RouteTree {
@@ -577,7 +845,14 @@ impl RouteTree {
             cors: CorsMode::None,
             routes: Vec::new(),
             upstream: None,
+            errors: None,
         }
+    }
+
+    /// Answer every refusal of the tree in the contract's own shape (Q217).
+    pub fn error_shape(mut self, shape: ErrorShape) -> Self {
+        self.errors = Some(shape);
+        self
     }
 
     /// The upstream service the pass-through forwards to (D102 R3).
@@ -1345,9 +1620,10 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
             }
         });
         let allow_text = allow_header(&allow);
+        let t = tree.clone();
         mr = mr.fallback(move || {
-            let allow_text = allow_text.clone();
-            async move { tag(method_not_allowed(&allow_text)) }
+            let (allow_text, t) = (allow_text.clone(), t.clone());
+            async move { tag(bare(&t, method_not_allowed(&allow_text))) }
         });
         router = router.route(path, mr);
     }
@@ -1404,10 +1680,10 @@ async fn owner_now(state: &Arc<HttpState>, id: &str, start: Owner) -> Result<Own
 /// and never reaches `/api/{model}/{command}`.
 async fn serve_fallback(state: Arc<HttpState>, tree: Arc<RouteTree>, req: Request) -> Response {
     let Some(f) = tree.upstream.as_ref().and_then(|u| u.fallback.as_ref()) else {
-        return api_not_found_response();
+        return bare(&tree, no_route());
     };
     let Some(rt) = upstream_of(&state, &tree) else {
-        return api_not_found_response();
+        return bare(&tree, no_route());
     };
     let route = fallback_route(&tree, f);
     let (parts, body) = req.into_parts();
@@ -1418,8 +1694,8 @@ async fn serve_fallback(state: Arc<HttpState>, tree: Arc<RouteTree>, req: Reques
         return preflight(&state, &tree, &[&route], req);
     }
     match owner_now(&state, &route.id, f.start).await {
-        Err(e) => served_local(unavailable(&e)),
-        Ok(Owner::Local) => served_local(api_not_found_response()),
+        Err(e) => bare(&tree, served_local(store_unavailable(&e))),
+        Ok(Owner::Local) => bare(&tree, served_local(no_route())),
         Ok(Owner::Upstream) => {
             let target = passthrough::target_of_route(&tree, &route, f.relay_writes);
             let resp = passthrough::serve(state.clone(), rt, target, parts, body).await;
@@ -1445,16 +1721,39 @@ fn allow_header(verbs: &[Verb]) -> String {
 }
 
 fn method_not_allowed(allow: &str) -> Response {
+    const TEXT: &str = "this route does not answer this method";
     let mut r = api_error(
         StatusCode::METHOD_NOT_ALLOWED,
-        "this route does not answer this method",
+        TEXT,
         "method_not_allowed",
         "The Allow header lists the methods of the route.",
     );
     if let Ok(v) = HeaderValue::from_str(allow) {
         r.headers_mut().insert(header::ALLOW, v);
     }
-    r
+    refused(r, RefusalKind::MethodNotAllowed, "method_not_allowed", TEXT)
+}
+
+/// The tree's 404 for a path that no route has, in the API's JSON shape.
+fn no_route() -> Response {
+    refused(
+        api_not_found_response(),
+        RefusalKind::NoRoute,
+        "not_found",
+        "not found",
+    )
+}
+
+/// The 503 of a store that did not answer (`unavailable`), marked as a refusal; the code word is
+/// the storage fault's when the text names one.
+fn store_unavailable(why: &str) -> Response {
+    let code = obop_commands::errors::of_storage_text(why).map_or("unavailable", |c| c.code);
+    refused(
+        unavailable(why),
+        RefusalKind::Unavailable,
+        code,
+        "the server is busy, try again",
+    )
 }
 
 fn origin_of(h: &HeaderMap) -> Option<String> {
@@ -1556,15 +1855,25 @@ fn preflight(state: &HttpState, tree: &RouteTree, at: &[&Route], req: Request) -
 }
 
 /// The headers every answer of a route carries: the contract, the cache rule and the cross-origin
-/// answer its mode allows. The wildcard origin is written only for `Open`.
+/// answer its mode allows. The wildcard origin is written only for `Open`. A refusal of obop's own
+/// is first put in the tree's error shape, if it has one.
 fn finish(
-    mut resp: Response,
+    resp: Response,
     state: &HttpState,
     tree: &RouteTree,
     route: &Route,
     origin: Option<&str>,
 ) -> Response {
-    let success = resp.status().is_success();
+    let mut resp = match &tree.errors {
+        Some(s) => {
+            let mut r = apply_shape(resp, s);
+            r.extensions_mut().insert(ShapeOf(s.clone()));
+            r
+        }
+        None => resp,
+    };
+    // A refusal is never stored, also when a shape answers it with a 2xx.
+    let success = resp.status().is_success() && resp.extensions().get::<Refused>().is_none();
     let hs = resp.headers_mut();
     if let Ok(v) = HeaderValue::from_str(&route.contract) {
         hs.insert("x-obop-contract", v);
@@ -1617,13 +1926,75 @@ fn finish(
     resp
 }
 
+/// `what` names the part of the request as the route declares it, never its value (see
+/// `build_input`), so it is safe for a shape function.
 fn bad_request(what: &str) -> Response {
-    api_error(
-        StatusCode::BAD_REQUEST,
-        what,
+    refused(
+        api_error(
+            StatusCode::BAD_REQUEST,
+            what,
+            "bad_request",
+            "The contract of the route says which parts of the request it reads.",
+        ),
+        RefusalKind::BadRequest,
         "bad_request",
-        "The contract of the route says which parts of the request it reads.",
+        what,
     )
+}
+
+/// A refusal of the key, as obop answers it, marked with its kind.
+fn key_refusal(rej: AuthRejection, who: &str) -> Response {
+    let (kind, code, text) = match &rej {
+        AuthRejection::Unauthorized if who == "anonymous" => (
+            RefusalKind::NoKey,
+            "unauthorized",
+            "a key is needed for this route",
+        ),
+        AuthRejection::Unauthorized => (
+            RefusalKind::UnknownKey,
+            "unauthorized",
+            "the key is not known",
+        ),
+        AuthRejection::ServiceNotHere => (
+            RefusalKind::WrongContract,
+            "service_account",
+            "this service key is not for this route",
+        ),
+        AuthRejection::RateLimited(_) => (
+            RefusalKind::RateLimited,
+            "rate_limited",
+            "this service account has used its calls for this minute",
+        ),
+        AuthRejection::Unavailable(why) => return store_unavailable(why),
+        // Not given by a service key; answered as obop answers them, with no shape.
+        AuthRejection::MfaEnrolmentRequired | AuthRejection::PasswordChangeRequired => {
+            return rej.into_response();
+        }
+    };
+    refused(rej.into_response(), kind, code, text)
+}
+
+/// A refusal of the route's command, marked with its kind. The message is obop's own sentence for
+/// the kind, never the command's text, which can quote what the caller sent (Q218).
+fn command_refusal(e: CallError) -> Response {
+    use obop_commands::errors::{self, code};
+    let c = errors::classify(&e);
+    let (kind, text) = match (&c.kind, c.code) {
+        (errors::Kind::Hidden, _) => (
+            RefusalKind::Forbidden,
+            "the account of the key may not call this route",
+        ),
+        (_, code::RECORD_NOT_FOUND) => (RefusalKind::NotFound, "the record was not found"),
+        (_, code::RATE_LIMITED) => (RefusalKind::RateLimited, "too many calls, try again later"),
+        (_, code::STORAGE_BUSY | code::STORAGE_UNAVAILABLE | code::STORAGE_TIMEOUT) => {
+            (RefusalKind::Unavailable, "the server is busy, try again")
+        }
+        _ => (
+            RefusalKind::CommandRefused,
+            "the command refused the request",
+        ),
+    };
+    refused(respond(Err(e)), kind, c.code, text)
 }
 
 /// The key of the request, and the principal it names, or the refusal and what to count it as.
@@ -1676,7 +2047,7 @@ async fn serve_route(
         && let Some(rt) = upstream_of(&state, &tree)
     {
         match owner_now(&state, &route.id, pass.start).await {
-            Err(e) => return done(served_local(unavailable(&e))),
+            Err(e) => return done(served_local(store_unavailable(&e))),
             Ok(Owner::Upstream) => {
                 let target = passthrough::target_of_route(&tree, route, pass.relay_writes);
                 let resp = passthrough::serve(state.clone(), rt, target, parts, body).await;
@@ -1710,14 +2081,14 @@ async fn serve_route(
                 if who != "unavailable" {
                     count(&s, &r.id, OWNER_LOCAL, who);
                 }
-                Err(rej)
+                Err((rej, who))
             }
         }
     })
     .await;
     let (principal, key) = match auth {
         Ok(x) => x,
-        Err(rej) => return done(rej.into_response()),
+        Err((rej, who)) => return done(key_refusal(rej, who)),
     };
 
     // The call is counted and the account's group and the route's own rate are checked before the
@@ -1746,11 +2117,17 @@ async fn serve_route(
         Some(axum::body::Bytes::new())
     };
     let Some(bytes) = bytes else {
-        return done(api_error(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "the request body is larger than this route reads",
+        const TEXT: &str = "the request body is larger than this route reads";
+        return done(refused(
+            api_error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                TEXT,
+                "payload_too_large",
+                "The contract of the route says how large a body may be.",
+            ),
+            RefusalKind::TooLarge,
             "payload_too_large",
-            "The contract of the route says how large a body may be.",
+            TEXT,
         ));
     };
 
@@ -1771,7 +2148,7 @@ async fn serve_route(
 fn admit(state: &HttpState, route: &Route, p: &Principal) -> Option<Response> {
     count(state, &route.id, OWNER_LOCAL, &p.id);
     if !p.allows(&route.group) {
-        return Some(respond(Err(CallError::Forbidden(route.command.clone()))));
+        return Some(command_refusal(CallError::Forbidden(route.command.clone())));
     }
     if let Some(n) = route.rate_per_minute
         && let Err(wait) = obop_storage::limit::hit(
@@ -1781,7 +2158,7 @@ fn admit(state: &HttpState, route: &Route, p: &Principal) -> Option<Response> {
             60_000,
         )
     {
-        return Some(AuthRejection::RateLimited(wait).into_response());
+        return Some(key_refusal(AuthRejection::RateLimited(wait), "refused"));
     }
     None
 }
@@ -1813,11 +2190,11 @@ fn run(
             .call(Surface::Rest, &p, vault, &route.command, &input)
     }) {
         Ok(r) => r,
-        Err(e) => return unavailable(&e),
+        Err(e) => return store_unavailable(&e),
     };
     match out {
         Ok(r) => render(route, r.value.to_json()),
-        Err(e) => respond(Err(e)),
+        Err(e) => command_refusal(e),
     }
 }
 
@@ -1944,11 +2321,17 @@ fn pick(row: &J, fields: &[Out]) -> J {
 }
 
 fn shape_error() -> Response {
-    api_error(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "the command answered in a shape this route does not render",
+    const TEXT: &str = "the command answered in a shape this route does not render";
+    refused(
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            TEXT,
+            "route_shape",
+            "The route was declared for another answer; tell the operator.",
+        ),
+        RefusalKind::Internal,
         "route_shape",
-        "The route was declared for another answer; tell the operator.",
+        TEXT,
     )
 }
 
@@ -2248,6 +2631,114 @@ mod tests {
         assert_eq!(convert(Kind::Bool, "true", "x").unwrap(), json!(true));
         assert!(convert(Kind::Bool, "yes", "x").is_err());
         assert_eq!(convert(Kind::Text, "a b", "x").unwrap(), json!("a b"));
+    }
+
+    async fn body_text(r: Response) -> String {
+        let bytes = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+        String::from_utf8_lossy(&bytes).to_string()
+    }
+
+    fn teapot() -> ErrorShape {
+        ErrorShape::new("test", |r| {
+            Shaped::new(
+                418,
+                "text/plain; charset=utf-8",
+                format!("{} {} {} {}", r.kind.as_str(), r.status, r.code, r.message),
+            )
+        })
+    }
+
+    #[tokio::test]
+    async fn only_a_marked_refusal_takes_the_shape_and_its_headers_stay() {
+        // A refusal obop made: shaped, with its Retry-After kept and its length recomputed.
+        let mut r = api_error(StatusCode::TOO_MANY_REQUESTS, "x", "rate_limited", "h");
+        r.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("7"));
+        let r = apply_shape(
+            refused(r, RefusalKind::RateLimited, "rate_limited", "wait"),
+            &teapot(),
+        );
+        assert_eq!(r.status(), 418);
+        assert_eq!(r.headers()[header::RETRY_AFTER], "7");
+        assert_eq!(
+            r.headers()[header::CONTENT_TYPE],
+            "text/plain; charset=utf-8"
+        );
+        assert!(r.headers().get(header::CONTENT_LENGTH).is_none());
+        assert_eq!(body_text(r).await, "rate_limited 429 rate_limited wait");
+        // An answer with no mark (a success, or an answer of the upstream service): unchanged.
+        let plain = (StatusCode::BAD_GATEWAY, "from upstream").into_response();
+        let r = apply_shape(plain, &teapot());
+        assert_eq!(r.status(), 502);
+        assert_eq!(body_text(r).await, "from upstream");
+    }
+
+    #[tokio::test]
+    async fn a_shape_that_cannot_be_sent_leaves_obops_own_answer() {
+        for bad in [
+            Shaped::new(204, "application/json", "{}"),
+            Shaped::new(304, "application/json", "{}"),
+            Shaped::new(101, "application/json", "{}"),
+            Shaped::new(600, "application/json", "{}"),
+            Shaped::new(400, "", "{}"),
+            Shaped::new(400, "bad\nvalue", "{}"),
+        ] {
+            let shape = ErrorShape::new("broken", move |_| bad.clone());
+            let r = apply_shape(
+                refused(
+                    api_error(StatusCode::BAD_REQUEST, "x", "bad_request", "h"),
+                    RefusalKind::BadRequest,
+                    "bad_request",
+                    "x",
+                ),
+                &shape,
+            );
+            assert_eq!(r.status(), 400);
+            let j: J = serde_json::from_str(&body_text(r).await).unwrap();
+            assert_eq!(j["code"], "bad_request");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_storage_fault_answer_under_a_tree_keeps_the_trees_shape() {
+        use obop_commands::errors::Applied;
+        use obop_storage::fault::Fault;
+        let mut original = (StatusCode::OK, "{}").into_response();
+        original.extensions_mut().insert(ShapeOf(teapot()));
+        let r = crate::ops::replacement(Fault::Busy, Applied::None, "/api/par/x", &original);
+        assert_eq!(r.status(), 418);
+        assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(r.headers().contains_key(header::RETRY_AFTER));
+        assert_eq!(
+            body_text(r).await,
+            "unavailable 503 storage_busy the server is busy, try again"
+        );
+        // Outside a tree with a shape, the answer of D74 is unchanged.
+        let plain = (StatusCode::OK, "{}").into_response();
+        let r = crate::ops::replacement(Fault::Busy, Applied::None, "/api/par/x", &plain);
+        assert_eq!(r.status(), 503);
+        let j: J = serde_json::from_str(&body_text(r).await).unwrap();
+        assert_eq!(j["code"], "storage_busy");
+    }
+
+    #[tokio::test]
+    async fn an_answer_the_route_cannot_render_is_an_internal_refusal_in_the_shape() {
+        let r = Route::new("t.x", "t@1", Verb::Get, "/x", "party.get", "base.user")
+            .render(Render::Record(vec![Out::same("id")]));
+        let resp = super::render(&r, json!([1, 2]));
+        assert_eq!(resp.status(), 500);
+        let shaped = apply_shape(resp, &teapot());
+        assert_eq!(shaped.status(), 418);
+        assert_eq!(
+            body_text(shaped).await,
+            "internal 500 route_shape the command answered in a shape this route does not render"
+        );
+    }
+
+    #[test]
+    fn every_kind_has_its_own_word() {
+        let words: BTreeSet<&str> = RefusalKind::ALL.iter().map(|k| k.as_str()).collect();
+        assert_eq!(words.len(), RefusalKind::ALL.len());
     }
 
     #[test]
