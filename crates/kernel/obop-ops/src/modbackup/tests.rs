@@ -508,7 +508,7 @@ fn a_drill_restores_the_module_tables_into_a_provisioned_scratch_database_and_em
             avoid: None,
             plane: "main".into(),
             now: T0 + 60,
-            migrate: false,
+            migrate: true,
             modules,
         })
         .unwrap()
@@ -522,6 +522,7 @@ fn a_drill_restores_the_module_tables_into_a_provisioned_scratch_database_and_em
             .unwrap_or_else(|| panic!("no check {name} in {}", r.render()))
             .clone()
     };
+    assert!(r.passed(), "{}", r.render());
     let m = check(&r, "module_rows");
     assert!(m.ok, "{}", r.render());
     assert!(
