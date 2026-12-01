@@ -46,6 +46,16 @@ const BULK_STRIPES: usize = 32;
 /// The database's clock in milliseconds, so processes with different clocks agree on expiry.
 const NOW: &str = "(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
+/// `Backend::clock_micros` (D78 Decision 9, Q225): the start of the statement's transaction on
+/// the database's clock, in microseconds, the unit and the clock of the stamps (`pg_hist.rs`
+/// stamps with `clock_timestamp()` after the row lock). `transaction_timestamp()`, not
+/// `clock_timestamp()`: it is fixed before the statement runs, so it is never later than the
+/// snapshot of a read that comes after it, and a change that such a read does not see cannot
+/// carry a stamp before it unless the change's own transaction was still open (the overlap,
+/// `OBOP_SYNC_OVERLAP_MS`, covers that). `extract` answers `numeric`, so no microsecond is lost.
+const DB_CLOCK_MICROS: &str =
+    "SELECT (extract(epoch FROM transaction_timestamp()) * 1000000)::bigint";
+
 /// Rows fetched from the server at a time by a streaming scan.
 const SCAN_CHUNK: i32 = 500;
 
@@ -873,6 +883,16 @@ impl Backend for Pg {
     }
     fn kind(&self) -> &'static str {
         "postgres"
+    }
+
+    fn clock_micros(&self) -> Result<i64> {
+        if let Some(t) = self.hist.test_tick() {
+            return Ok(t);
+        }
+        self.main.read(Class::Point, |c| {
+            let r = c.query_one(DB_CLOCK_MICROS, &[])?;
+            Ok(r.get::<_, i64>(0))
+        })
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {
