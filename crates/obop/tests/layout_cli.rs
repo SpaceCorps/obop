@@ -7,6 +7,10 @@
 use std::process::{Command, Output};
 
 fn run(args: &[&str]) -> Output {
+    run_env(&[], args)
+}
+
+fn run_env(env: &[(&str, &str)], args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_obop"))
         .env_remove("OBOP_DATABASE_URL")
         .env_remove("OBOP_SECRET_KEY")
@@ -20,6 +24,7 @@ fn run(args: &[&str]) -> Output {
         .env_remove("OBOP_AUTO_MIGRATE")
         .env_remove("OBOP_DEV_INSECURE_KEY")
         .env("OBOP_REQUIRE_MFA_FOR_ADMINS", "0")
+        .envs(env.iter().copied())
         .args(args)
         .output()
         .expect("run obop")
@@ -72,6 +77,8 @@ impl Drop for Dir {
 fn the_layout_verbs_refuse_wrong_use_and_a_database_that_cannot_hold_a_table() {
     let dir = Dir::new("refuse");
     let url = format!("sqlite://{}", dir.s("l.db"));
+    // A database from before versioning, as `migrate run` expects it.
+    drop(obop_storage::open(&url).unwrap());
     ok(&run(&["migrate", "run", "--db", &url]));
     // No verb, an unknown verb, a missing model name and a flag that does not exist.
     fails(&run(&["storage", "layout", "--db", &url]));
@@ -123,9 +130,12 @@ fn a_model_with_documents_is_converted_and_reverted_through_the_command_line() {
 
 fn convert_both_ways(url: &str) {
     let dir = Dir::new("convert");
-    ok(&run(&["migrate", "run", "--db", url]));
-    // Three documents of a model that the package declares typed, before the package is installed.
     let b = obop_storage::open(url).unwrap();
+    ok(&run_env(
+        &[("OBOP_MIGRATION_GATES", "relaxed")],
+        &["migrate", "run", "--db", url],
+    ));
+    // Three documents of a model that the package declares typed, before the package is installed.
     for i in 1..=3 {
         let f = serde_json::json!({"title": format!("t{i}")});
         b.insert("tl_item", &i.to_string(), f.as_object().unwrap())
