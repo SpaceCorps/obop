@@ -58,6 +58,8 @@ pub(crate) struct Engine {
     pub clock_replaced: Arc<AtomicBool>,
     /// The instance currency, for the default `$instance.currency` (D95).
     pub currency: Arc<RwLock<String>>,
+    /// The query pushdown of D76.
+    pub pushdown: Arc<crate::pushdown::Settings>,
 }
 
 impl Engine {
@@ -147,6 +149,9 @@ pub struct Actor {
     /// The principal as the audit trail names it (`alice`, `alice/agent`).
     pub caller: String,
     pub agent: bool,
+    /// The calls of `bulk_create` a minute a service account allows itself (D102); `None` for
+    /// everybody else, who have the instance's `OBOP_BULK_PER_MINUTE`. `Some(0)` allows none.
+    pub bulk_limit: Option<u64>,
 }
 
 pub(crate) const A_ID: &str = "_actor";
@@ -154,6 +159,7 @@ pub(crate) const A_ADMIN: &str = "_actor_admin";
 pub(crate) const A_GROUPS: &str = "_actor_groups";
 pub(crate) const A_CALLER: &str = "_actor_caller";
 pub(crate) const A_AGENT: &str = "_actor_agent";
+pub(crate) const A_BULK_LIMIT: &str = "_actor_bulk_limit";
 
 impl Actor {
     pub fn of(p: &Principal) -> Self {
@@ -173,6 +179,7 @@ impl Actor {
                 .collect(),
             caller: p.id.clone(),
             agent: p.kind == crate::PrincipalKind::Agent,
+            bulk_limit: p.service.map(|l| u64::from(l.bulk_per_minute)),
         }
     }
 
@@ -190,6 +197,9 @@ impl Actor {
         );
         m.insert(A_CALLER.into(), Value::text(&self.caller));
         m.insert(A_AGENT.into(), Value::Bool(self.agent));
+        if let Some(n) = self.bulk_limit {
+            m.insert(A_BULK_LIMIT.into(), Value::Int(n as i64));
+        }
     }
 
     /// The actor a call carries. Without one (a handler called outside the dispatcher) the actor
@@ -220,6 +230,10 @@ impl Actor {
                 if c.is_empty() { text("_caller") } else { c }
             },
             agent: m.get(A_AGENT) == Some(&Value::Bool(true)),
+            bulk_limit: match m.get(A_BULK_LIMIT) {
+                Some(Value::Int(n)) => u64::try_from(*n).ok(),
+                _ => None,
+            },
         }
     }
 }
