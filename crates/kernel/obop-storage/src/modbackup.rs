@@ -6,12 +6,18 @@
 //! connection of the module pool begins its own `REPEATABLE READ READ ONLY` transaction, runs
 //! `SET TRANSACTION SNAPSHOT` with that name and then `SET LOCAL ROLE <group>`. So the module rows
 //! are read at the same instant as the records and only with the module's own role: no role of
-//! obop's holds a grant on a module table. While the module connection streams, the main
-//! transaction is kept alive with a trivial query, so its idle limit does not end the snapshot.
+//! obop's holds a grant on a module table. While the module connection reads, the main
+//! transaction is idle: its idle limit is raised for this transaction to cover the longest
+//! statement the module connection may run ([`crate::modsql::SNAPSHOT_STATEMENT_MS`]), and it is
+//! kept alive with a trivial query after each count and each batch.
+//!
+//! A backup with the module pool refuses a database that holds tables in a `mod_*` schema that no
+//! module of the build owns (a module removed from the build, a schema made by hand): its rows
+//! would be missing from a backup that looks complete. The same is refused without the pool.
 //!
 //! **Rows are opaque text.** Each row of a table is the text of its whole-row value (`t::text`),
 //! read with fixed output settings (`DateStyle`, `IntervalStyle`, `TimeZone`, `extra_float_digits`,
-//! `bytea_output`, see [`TEXT_SETTINGS`]). It is written as the pseudo-row `{"m":
+//! `bytea_output`, `lc_monetary`, `xmloption`, see [`TEXT_SETTINGS`]). It is written as the pseudo-row `{"m":
 //! "sql.<schema>.<table>", "i": "<n>", "d": {"row": "<text>"}}`. The text goes back through the
 //! table's own row type (`'<text>'::schema.table`), so each column is read by the input function of
 //! its own type and a number, a timestamp, a byte string, an array or a JSON value comes back as it
@@ -19,9 +25,13 @@
 //! `sql.<schema>.$seq` with the sequence's name as id and `{"last": n, "called": bool}`.
 //!
 //! **Digest.** For every table that is exported the export computes, in the same snapshot, the
-//! row count and an md5 digest `md5(string_agg(md5(t::text), '' ORDER BY md5(t::text)))`: the same
-//! rows give the same digest in any order. The restore computes the same on what it wrote and
-//! refuses (rolls the module's rows back) when a count or a digest differs.
+//! row count and an md5 digest in two levels: the md5 of each row's text goes into one of 4096
+//! buckets by its first three hex digits; each bucket has the md5 of its sorted row digests; the
+//! digest is the md5 of the bucket digests in bucket order ([`facts_sql`]). The same rows give the
+//! same digest in any order. No text the database builds is longer than a bucket's share (one text
+//! for the whole table would stop at PostgreSQL's 1 GB limit, at about 33 million rows). The
+//! restore computes the same on what it wrote and refuses (rolls the module's rows back) when a
+//! count or a digest differs.
 //!
 //! **Restore.** Done on the connection of the owner role, in the order D99 decides: the records
 //! (the caller, one transaction), then per module the schema (the module's steps 1 to k replayed
@@ -51,9 +61,11 @@ pub const SEQUENCE: &str = "$seq";
 
 /// The session settings under which a row is turned into text and read back. A row's text depends
 /// on them (a date, an interval, a number, a byte string), so the export and the restore set the
-/// same ones.
+/// same ones. `lc_monetary` decides how a `money` value is written and read; `xmloption` decides
+/// whether an `xml` value that is content and not a document is accepted (`CONTENT` takes both).
 pub const TEXT_SETTINGS: &str = "SET LOCAL DateStyle = 'ISO, MDY'; SET LOCAL IntervalStyle = 'postgres'; \
-     SET LOCAL TimeZone = 'UTC'; SET LOCAL extra_float_digits = 3; SET LOCAL bytea_output = 'hex'";
+     SET LOCAL TimeZone = 'UTC'; SET LOCAL extra_float_digits = 3; SET LOCAL bytea_output = 'hex'; \
+     SET LOCAL lc_monetary = 'C'; SET LOCAL xmloption = content";
 
 /// The model name of the pseudo-rows of one table.
 pub fn pseudo_model(schema: &str, table: &str) -> String {
@@ -200,13 +212,15 @@ fn qname(schema: &str, table: &str) -> String {
     format!("\"{schema}\".\"{table}\"")
 }
 
-/// The statement that counts and digests one table's rows. `ONLY`: an inheritance child's rows
-/// are its own table's, and a partitioned table is read whole through its parent.
-fn facts_sql(schema: &str, table: &str, kind: char) -> String {
+/// The statement that counts and digests one table's rows (see the module text). `ONLY`: an
+/// inheritance child's rows are its own table's, and a partitioned table is read whole through its
+/// parent. An empty table has the digest `md5('')`.
+pub(crate) fn facts_sql(schema: &str, table: &str, kind: char) -> String {
     let only = if kind == 'p' { "" } else { "ONLY " };
     format!(
-        "SELECT count(*)::bigint, coalesce(md5(string_agg(h, '' ORDER BY h COLLATE \"C\")), md5('')) \
-         FROM (SELECT md5(t::text) AS h FROM {only}{} t) q",
+        "SELECT coalesce(sum(n), 0)::bigint, coalesce(md5(string_agg(b, '' ORDER BY k COLLATE \"C\")), md5('')) \
+         FROM (SELECT left(h, 3) AS k, count(*) AS n, md5(string_agg(h, '' ORDER BY h COLLATE \"C\")) AS b \
+               FROM (SELECT md5(t::text) AS h FROM {only}{} t) r GROUP BY 1) q",
         qname(schema, table)
     )
 }
@@ -247,9 +261,27 @@ pub(crate) fn export(
     spec: &ModuleExport,
     batch: usize,
     sink: &mut crate::RowSink<'_>,
-) -> Result<ModuleExported> {
+) -> PR<ModuleExported> {
     let mut out = ModuleExported::default();
     let limit = batch.max(1) as i32;
+    // Every `mod_*` schema that holds tables must be one a module of the build owns: the rows of
+    // any other would be missing from a backup that looks complete.
+    let owned: Vec<String> = spec
+        .modules
+        .iter()
+        .filter_map(|m| spec.pool.handle(&m.module).map(|h| h.schema().to_string()))
+        .collect();
+    let unowned: Vec<String> = schemas_with_tables(main)?
+        .into_iter()
+        .filter(|s| !owned.contains(s))
+        .collect();
+    if !unowned.is_empty() {
+        return Err(format!(
+            "module_rows_not_backed_up: the database holds tables in module schemas that no module of this build owns ({}); a backup without their rows would look complete. Back up with the build that has those modules, or drop the schemas once their rows are no longer needed (D99)",
+            unowned.join(", ")
+        )
+        .into());
+    }
     for m in &spec.modules {
         let handle = spec.pool.handle(&m.module).ok_or_else(|| {
             format!(
@@ -279,6 +311,8 @@ pub(crate) fn export(
                     rows: r.get::<_, i64>(0) as u64,
                     md5: r.get(1),
                 };
+                // The count of a large table takes a while, and the main transaction was idle.
+                main.batch_execute("SELECT 1")?;
                 let only = if t.kind == 'p' { "" } else { "ONLY " };
                 let stmt = tx.prepare(&format!(
                     "SELECT t::text FROM {only}{} t",

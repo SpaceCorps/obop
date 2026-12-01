@@ -1164,7 +1164,13 @@ impl Backend for Pg {
             export_records(tx, limit, sink)?;
             match (modules, name) {
                 (Some(m), Some(name)) => {
-                    out = modbackup::export(tx, &name, m, batch, sink).map_err(PErr::Msg)?;
+                    // The module connections read while this transaction waits: its idle limit is
+                    // raised to cover the longest statement one of them may run.
+                    tx.batch_execute(&format!(
+                        "SET LOCAL idle_in_transaction_session_timeout = {}",
+                        crate::modsql::SNAPSHOT_STATEMENT_MS + 60_000
+                    ))?;
+                    out = modbackup::export(tx, &name, m, batch, sink)?;
                 }
                 _ => {
                     let found = modbackup::schemas_with_tables(tx)?;

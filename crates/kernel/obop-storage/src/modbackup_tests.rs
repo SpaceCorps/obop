@@ -33,6 +33,8 @@ const DDL: &[&str] = &[
         mood mod_notes.mood,
         uid uuid,
         flag boolean,
+        cash money,
+        doc xml,
         doubled numeric GENERATED ALWAYS AS (price * 2) STORED
     )",
     "CREATE FUNCTION mod_notes.audit_fn() RETURNS trigger LANGUAGE plpgsql
@@ -43,11 +45,11 @@ const DDL: &[&str] = &[
 ];
 
 const ROWS: &str = "
-INSERT INTO mod_notes.items (parent_id, name, price, pct, at, day, span, raw, tags, meta, ratio, mood, uid, flag)
+INSERT INTO mod_notes.items (parent_id, name, price, pct, at, day, span, raw, tags, meta, ratio, mood, uid, flag, cash, doc)
 VALUES
- (NULL, 'plain', 12345678901234567890.1234567890, 99.5, '2024-02-29 23:59:59.123456+02', '2024-02-29', '1 year 2 mons 3 days 04:05:06.789', '\\x00ff10', ARRAY['a','b c','d,e','\"q\"',NULL,'{x}',''], '{\"k\": [1, 2.50, null, {\"z\": \"\\u00e5\"}], \"n\": 1e400}', 0.30000000000000004, 'it''s odd', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', true),
- (1, E'line1\\nline2\\ttab \\\\ back ''quote'' \"dq\" \u{e5}\u{e4}\u{f6} \u{1f600}', -0.0000000001, 0, 'infinity', '-infinity', '-3 days', '\\x', '{}', 'null', -0.0, 'calm', NULL, false),
- (NULL, '', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'NaN', NULL, NULL, NULL);
+ (NULL, 'plain', 12345678901234567890.1234567890, 99.5, '2024-02-29 23:59:59.123456+02', '2024-02-29', '1 year 2 mons 3 days 04:05:06.789', '\\x00ff10', ARRAY['a','b c','d,e','\"q\"',NULL,'{x}',''], '{\"k\": [1, 2.50, null, {\"z\": \"\\u00e5\"}], \"n\": 1e400}', 0.30000000000000004, 'it''s odd', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', true, 1234567.89, '<a b=\"1\">x &amp; y</a>'),
+ (1, E'line1\\nline2\\ttab \\\\ back ''quote'' \"dq\" \u{e5}\u{e4}\u{f6} \u{1f600}', -0.0000000001, 0, 'infinity', '-infinity', '-3 days', '\\x', '{}', 'null', -0.0, 'calm', NULL, false, -0.01, 'content, <b/> not a document'),
+ (NULL, '', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'NaN', NULL, NULL, NULL, NULL, NULL);
 UPDATE mod_notes.items SET parent_id = 3 WHERE id = 1;
 INSERT INTO mod_notes.lines (item_id, qty) SELECT 1 + (g % 3), g FROM generate_series(1, 2500) g;
 ";
@@ -132,18 +134,34 @@ impl World {
         let mut c = self.admin();
         c.batch_execute(
             "SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SET TimeZone = 'UTC'; \
-             SET extra_float_digits = 3; SET bytea_output = 'hex'",
+             SET extra_float_digits = 3; SET bytea_output = 'hex'; SET lc_monetary = 'C'",
         )
         .unwrap();
         let r = c
-            .query_one(
-                &format!(
-                    "SELECT count(*), coalesce(md5(string_agg(md5(t::text), '' ORDER BY md5(t::text) COLLATE \"C\")), md5('')) FROM ONLY mod_notes.{table} t"
-                ),
+            .query(
+                &format!("SELECT md5(t::text) FROM ONLY mod_notes.{table} t"),
                 &[],
             )
             .unwrap();
-        (r.get(0), r.get(1))
+        // The digest of the backup, computed here in the test's own way: the row digests by
+        // bucket (their first three hex digits), each bucket's sorted digests hashed, then the
+        // bucket digests in bucket order.
+        let mut buckets: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for row in &r {
+            let h: String = row.get(0);
+            buckets.entry(h[..3].to_string()).or_default().push(h);
+        }
+        let mut all = String::new();
+        for (_, mut hs) in buckets {
+            hs.sort();
+            let b: String = c
+                .query_one("SELECT md5($1::text)", &[&hs.concat()])
+                .unwrap()
+                .get(0);
+            all.push_str(&b);
+        }
+        let digest: String = c.query_one("SELECT md5($1::text)", &[&all]).unwrap().get(0);
+        (r.len() as i64, digest)
     }
 
     fn sequences(&self) -> Vec<(String, i64, bool)> {
@@ -388,7 +406,14 @@ fn rows_come_back_with_their_own_types_and_the_digest_of_each_table_is_the_same(
         })
         .unwrap();
     // The destination has the same tables and no row; the trigger would write one audit row for
-    // each item it saw, and must not run.
+    // each item it saw, and must not run. Its database reads an `xml` value as a document only, so
+    // the row whose `xml` is content goes in only because the load sets its own `xmloption`.
+    dst.admin()
+        .batch_execute(&format!(
+            "ALTER DATABASE \"{}\" SET xmloption = document",
+            dst.db().name()
+        ))
+        .unwrap();
     let backend = main_backend(&dst);
     let job = ModuleLoad {
         schema: "mod_notes".into(),
@@ -442,6 +467,16 @@ fn rows_come_back_with_their_own_types_and_the_digest_of_each_table_is_the_same(
         )
         .unwrap();
     assert_eq!(r.get::<_, String>(0), "12345678901234567890.1234567890");
+    let mut a = dst.admin();
+    a.batch_execute("SET lc_monetary = 'C'").unwrap();
+    let r = a
+        .query_one(
+            "SELECT cash::numeric::text, doc::text FROM mod_notes.items WHERE id = 2",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(r.get::<_, String>(0), "-0.01");
+    assert_eq!(r.get::<_, String>(1), "content, <b/> not a document");
     assert_eq!(r.get::<_, String>(1), "2024-02-29 21:59:59.123456+00");
     assert!(r.get::<_, String>(3).contains("{x}"));
 }
@@ -514,4 +549,104 @@ fn a_wipe_empties_the_schema_and_keeps_it_and_its_grants() {
     w.make_tables();
     assert_eq!(w.facts("items").0, 0);
     assert!(b.module_wipe("public").is_err(), "only a module schema");
+}
+
+#[test]
+fn a_backup_with_the_module_pool_refuses_a_module_schema_that_no_module_of_the_build_owns() {
+    let Some(w) = World::new(true, true) else {
+        return;
+    };
+    // A schema of a module that is no longer in the build, with a table and rows.
+    w.admin()
+        .batch_execute(
+            "CREATE SCHEMA mod_other; CREATE TABLE mod_other.ledger (id int); \
+             INSERT INTO mod_other.ledger SELECT generate_series(1, 7)",
+        )
+        .unwrap();
+    let spec = w.export_spec(&[]);
+    let mut written = 0usize;
+    let e = main_backend(&w)
+        .export_all(10, Some(&spec), &mut |r| {
+            written += r.len();
+            Ok(())
+        })
+        .unwrap_err();
+    assert!(e.contains("module_rows_not_backed_up"), "{e}");
+    assert!(e.contains("mod_other") && !e.contains("mod_notes"), "{e}");
+    // Without the pool both schemas are named.
+    let e = main_backend(&w)
+        .export_all(10, None, &mut |_| Ok(()))
+        .unwrap_err();
+    assert!(e.contains("mod_notes") && e.contains("mod_other"), "{e}");
+    // A `mod_*` schema that holds no table (only a view, or nothing) is not refused.
+    w.admin()
+        .batch_execute("DROP TABLE mod_other.ledger; CREATE VIEW mod_other.v AS SELECT 1 AS one")
+        .unwrap();
+    main_backend(&w)
+        .export_all(10, Some(&spec), &mut |_| Ok(()))
+        .unwrap();
+}
+
+#[test]
+fn the_snapshot_holder_outlives_a_module_read_longer_than_its_idle_limit() {
+    let Some(w) = World::new(true, true) else {
+        return;
+    };
+    // The main pool ends a transaction idle for a second. The module connection waits three
+    // seconds for a lock before it can count a table, so the main transaction is idle for longer
+    // than its limit while it holds the snapshot.
+    let main = crate::open_options(
+        w.db().url(),
+        &OpenOptions {
+            pool: Some(crate::PgPoolConfig {
+                idle_in_tx_ms: Some(1000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut cfg = ModuleSqlConfig::new(&w.login_url);
+    cfg.lock_timeout_ms = 20_000;
+    let spec = ModuleExport {
+        pool: ModuleSqlPool::open(&cfg, &["notes".to_string()]).unwrap(),
+        modules: vec![ModuleExportSpec {
+            module: "notes".into(),
+            skip: Vec::new(),
+        }],
+    };
+    let (locked, wait) = std::sync::mpsc::channel();
+    let mut holder = w.admin();
+    let t = std::thread::spawn(move || {
+        let mut tx = holder.transaction().unwrap();
+        tx.batch_execute("LOCK TABLE mod_notes.lines IN ACCESS EXCLUSIVE MODE")
+            .unwrap();
+        locked.send(()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(3000));
+        tx.commit().unwrap();
+    });
+    wait.recv().unwrap();
+    let started = std::time::Instant::now();
+    let out = main.export_all(500, Some(&spec), &mut |_| Ok(())).unwrap();
+    t.join().unwrap();
+    assert!(
+        started.elapsed() >= std::time::Duration::from_millis(2500),
+        "the read waited for the lock"
+    );
+    let lines = out.tables.iter().find(|x| x.table == "lines").unwrap();
+    assert_eq!(lines.rows, 2500);
+    assert_eq!((lines.rows as i64, lines.md5.clone()), w.facts("lines"));
+}
+
+#[test]
+fn the_digest_does_not_build_one_text_of_the_whole_table() {
+    // The statement groups the row digests into buckets by their first three hex digits, so no
+    // text it builds holds more than a bucket's share (PostgreSQL stops a text at 1 GB, about 33
+    // million row digests). Read from the statement itself; the digest's value is checked against
+    // the test's own computation in the other tests.
+    let sql = facts_sql("mod_notes", "items", 'r');
+    assert!(sql.contains("GROUP BY"), "{sql}");
+    assert!(sql.contains("left(h, 3)"), "{sql}");
+    assert!(sql.contains("FROM ONLY \"mod_notes\".\"items\""), "{sql}");
+    assert!(facts_sql("mod_notes", "p", 'p').contains("FROM \"mod_notes\".\"p\""));
 }

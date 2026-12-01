@@ -37,6 +37,11 @@ const NAMEDATALEN: usize = 63;
 /// How many names a problem line lists before it says "and N more".
 const LISTED: usize = 8;
 
+/// The statement limit of a backup's read of a module's rows (D99, S3a): one statement counts and
+/// digests a whole table. The backup's main transaction waits that long at most between two of its
+/// own statements, so its idle limit is raised to cover it.
+pub(crate) const SNAPSHOT_STATEMENT_MS: u64 = 3_600_000;
+
 /// The login role, the pool and the time limits of the module SQL of one instance, as an operator
 /// sets them (docs/DEPLOY.md, "Module SQL").
 #[derive(Clone, PartialEq, Eq)]
@@ -740,7 +745,7 @@ impl ModuleSql {
     /// One read-only transaction at the instant of an exported snapshot (`pg_export_snapshot()` of
     /// the backup's main connection), as the module's group role (D99, S3a). The module's rows are
     /// read here for a backup: the group already has `SELECT` on them and nothing of obop's does.
-    /// The statement limit is an hour, because a backup reads a whole table, and a transaction idle
+    /// The statement limit is [`SNAPSHOT_STATEMENT_MS`], because a backup reads a whole table, and a transaction idle
     /// for ten minutes is ended.
     pub(crate) fn snapshot_read<T>(
         &self,
@@ -756,9 +761,10 @@ impl ModuleSql {
             return Err("the snapshot name is not one the server gives".into());
         }
         let prelude = format!(
-            "SET LOCAL ROLE {}; SET LOCAL search_path = {}, pg_temp; SET LOCAL statement_timeout = 3600000;              SET LOCAL idle_in_transaction_session_timeout = 600000; SET LOCAL lock_timeout = {}",
+            "SET LOCAL ROLE {}; SET LOCAL search_path = {}, pg_temp; SET LOCAL statement_timeout = {};              SET LOCAL idle_in_transaction_session_timeout = 600000; SET LOCAL lock_timeout = {}",
             q(&self.group),
             q(&self.schema),
+            SNAPSHOT_STATEMENT_MS,
             self.pool.cfg.lock_timeout_ms
         );
         self.pool.pool.snapshot(Class::Batch, |tx| {
