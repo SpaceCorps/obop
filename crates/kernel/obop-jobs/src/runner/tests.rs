@@ -605,7 +605,7 @@ fn a_thousand_jobs_with_dropped_claims_panics_and_failures_all_end_done_once() {
     }
 }
 
-/// Four workers and 10,000 jobs through the runner; `OBOP_JOBS_NIGHT=100000` runs the nightly size.
+/// Four workers and 10,000 jobs through the runner; `OBOP_JOBS_NIGHT=100000` runs the the size of the plan's nightly run (no workflow runs it).
 #[test]
 fn four_workers_run_ten_thousand_jobs_through_the_runner() {
     let n: usize = std::env::var("OBOP_JOBS_NIGHT")
@@ -642,4 +642,146 @@ fn four_workers_run_ten_thousand_jobs_through_the_runner() {
     runner.shutdown(Duration::from_secs(5));
     assert_eq!(ran.load(Ordering::SeqCst), total, "each job ran once");
     eprintln!("{total} jobs in {:?} with four workers", t0.elapsed());
+}
+
+/// A store that answers like the real one but takes a while after it has recorded a `More`, to
+/// make the gap between the settle and the end of a run as wide as a slow network would.
+struct SlowSettle {
+    inner: Arc<dyn JobStore>,
+}
+
+impl JobStore for SlowSettle {
+    fn enqueue(&self, job: NewJob) -> Result<crate::Enqueued, JobError> {
+        self.inner.enqueue(job)
+    }
+    fn claim(
+        &self,
+        queues: &[&str],
+        owner: &str,
+        lease: Duration,
+        limit: usize,
+    ) -> Result<Vec<Claim>, JobError> {
+        self.inner.claim(queues, owner, lease, limit)
+    }
+    fn extend(&self, claim: &Claim, lease: Duration) -> Result<crate::Ms, JobError> {
+        self.inner.extend(claim, lease)
+    }
+    fn complete(&self, claim: &Claim, outcome: Outcome) -> Result<crate::Settled, JobError> {
+        let more = matches!(outcome, Outcome::More { .. });
+        let r = self.inner.complete(claim, outcome);
+        if more {
+            std::thread::sleep(Duration::from_millis(400));
+        }
+        r
+    }
+    fn get(&self, id: &str) -> Result<Option<Job>, JobError> {
+        self.inner.get(id)
+    }
+    fn history(&self, id: &str) -> Result<Vec<crate::Run>, JobError> {
+        self.inner.history(id)
+    }
+    fn dead(&self, queue: Option<&str>, limit: usize) -> Result<Vec<Job>, JobError> {
+        self.inner.dead(queue, limit)
+    }
+    fn jobs(
+        &self,
+        state: Option<State>,
+        queue: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Job>, JobError> {
+        self.inner.jobs(state, queue, limit)
+    }
+    fn revive(&self, id: &str) -> Result<(), JobError> {
+        self.inner.revive(id)
+    }
+    fn pause(&self, queue: &str, by: &str, reason: &str) -> Result<(), JobError> {
+        self.inner.pause(queue, by, reason)
+    }
+    fn resume(&self, queue: &str) -> Result<(), JobError> {
+        self.inner.resume(queue)
+    }
+    fn stats(&self) -> Result<Vec<crate::QueueStats>, JobError> {
+        self.inner.stats()
+    }
+    fn create_schedule(&self, s: NewSchedule) -> Result<crate::Schedule, JobError> {
+        self.inner.create_schedule(s)
+    }
+    fn declare_schedule(&self, s: NewSchedule) -> Result<crate::Schedule, JobError> {
+        self.inner.declare_schedule(s)
+    }
+    fn schedule(&self, id: &str) -> Result<Option<crate::Schedule>, JobError> {
+        self.inner.schedule(id)
+    }
+    fn schedules(&self) -> Result<Vec<crate::Schedule>, JobError> {
+        self.inner.schedules()
+    }
+    fn pause_schedule(&self, id: &str, by: &str, reason: &str) -> Result<(), JobError> {
+        self.inner.pause_schedule(id, by, reason)
+    }
+    fn resume_schedule(&self, id: &str) -> Result<(), JobError> {
+        self.inner.resume_schedule(id)
+    }
+    fn delete_schedule(&self, id: &str) -> Result<(), JobError> {
+        self.inner.delete_schedule(id)
+    }
+    fn fire_due(&self, limit: usize) -> Result<Vec<crate::Fire>, JobError> {
+        self.inner.fire_due(limit)
+    }
+    fn fires(&self, id: &str, limit: usize) -> Result<Vec<crate::Fire>, JobError> {
+        self.inner.fires(id, limit)
+    }
+}
+
+#[test]
+fn a_job_claimed_again_before_its_first_run_has_left_the_table_keeps_its_slot_and_count() {
+    let r = sqlite();
+    let store: Arc<dyn JobStore> = Arc::new(SlowSettle {
+        inner: r.store.clone(),
+    });
+    let first = Arc::new(AtomicBool::new(true));
+    let mut h = Handlers::new();
+    h.register("q", "again", move |_| {
+        if first.swap(false, Ordering::SeqCst) {
+            // Due at once: the other worker takes it while this run is still leaving.
+            Outcome::More {
+                payload: None,
+                after: Duration::ZERO,
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(1_500));
+            Outcome::Done
+        }
+    });
+    let id = store
+        .enqueue(NewJob::new("q", "again", json!({})))
+        .unwrap()
+        .id;
+    let mut cfg = quiet("race");
+    cfg.max_concurrent = 2;
+    cfg.queue_limits.insert("q".into(), 2);
+    cfg.lease = Duration::from_secs(5);
+    let runner = Runner::start(store.clone(), h, cfg);
+    // The second run (fence 2) is under way while the first is still being settled and ended;
+    // once the first has ended the table must still hold the second.
+    wait_for("the second run to start", 10, || {
+        store.get(&id).unwrap().unwrap().fence == 2
+    });
+    std::thread::sleep(Duration::from_millis(900));
+    assert_eq!(
+        store.get(&id).unwrap().unwrap().state,
+        State::Running,
+        "the second run is still going"
+    );
+    assert_eq!(runner.running(), 1, "the second run left the table early");
+    assert_eq!(runner.running_by_queue().get("q"), Some(&1));
+    wait_for("done", 10, || {
+        store.get(&id).unwrap().unwrap().state == State::Done
+    });
+    wait_for("the table to empty", 5, || runner.running() == 0);
+    assert!(
+        runner.running_by_queue().is_empty(),
+        "the per-queue count leaked: {:?}",
+        runner.running_by_queue()
+    );
+    runner.shutdown(Duration::from_secs(2));
 }

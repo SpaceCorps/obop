@@ -268,7 +268,9 @@ struct Slot {
 
 #[derive(Default)]
 struct Inner {
-    running: HashMap<String, Slot>,
+    /// Keyed by the job and the fence of the claim: a job that is settled as due at once can be
+    /// claimed again (with a higher fence) before the first run has left the table.
+    running: HashMap<(String, u64), Slot>,
     per_queue: BTreeMap<String, usize>,
     finished_while_draining: usize,
 }
@@ -385,7 +387,7 @@ impl Shared {
                 let mut inner = lock(&self.inner);
                 *inner.per_queue.entry(claim.job.queue.clone()).or_default() += 1;
                 inner.running.insert(
-                    claim.job.id.clone(),
+                    (claim.job.id.clone(), claim.fence),
                     Slot {
                         claim: claim.clone(),
                         lost: lost.clone(),
@@ -413,7 +415,11 @@ impl Shared {
 
     fn finish(&self, claim: &Claim) {
         let mut inner = lock(&self.inner);
-        if inner.running.remove(&claim.job.id).is_some() {
+        if inner
+            .running
+            .remove(&(claim.job.id.clone(), claim.fence))
+            .is_some()
+        {
             if let Some(n) = inner.per_queue.get_mut(&claim.job.queue) {
                 *n = n.saturating_sub(1);
                 if *n == 0 {

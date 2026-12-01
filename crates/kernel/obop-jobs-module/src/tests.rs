@@ -470,6 +470,11 @@ fn queues_are_listed_with_counts_and_a_queue_is_paused_and_resumed() {
     // Pausing a queue nothing has used yet is allowed: it exists from then on.
     r.ok("queue.pause", json!({"id": "later"}));
     assert_eq!(r.ok("queue.get", json!({"id": "later"}))["paused"], true);
+    // Resuming a queue that does not exist is refused and writes no event.
+    let e = r
+        .run(&admin(), "queue.resume", json!({"id": "nope"}))
+        .unwrap_err();
+    assert!(handler_message(e).contains("no queue nope"));
 
     let mut got: Vec<_> = r
         .events()

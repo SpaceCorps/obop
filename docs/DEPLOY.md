@@ -398,11 +398,11 @@ A bad value stops the start and names the variable. The limits are per process: 
 
 **Stopping.** On SIGTERM or Ctrl-C a process with a runner stops claiming and scheduling at once, keeps answering requests, waits up to `OBOP_JOBS_DRAIN_SECS` for the running handlers, gives back the lease of any job still running (the job goes back to the queue, due now, with no failure counted; a handler that ends later has its answer dropped, and the fence refuses any guarded write) and only then ends the process. A process that is killed instead (SIGKILL, power) gives nothing back: the lease of its jobs runs out and another process takes them, the job counting one failed attempt. Every handler must therefore be safe to run twice (delivery is at least once); on PostgreSQL a handler that writes to the database takes the fence guard in the same transaction (`PgJobs::guard`).
 
-**A queue that backs up.** Pause it on the Jobs page (or `obop call queue pause --id NAME --reason TEXT`): claims stop, jobs still arrive, running jobs finish. Resume it the same way (an agent's resume waits for a person). A dead letter is revived from the page or with `obop call job revive --id ID`. Both are written to the security log (`queue_paused`, `queue_resumed`, `job_revived`).
+**A queue that backs up.** Pause it on the Jobs page (or `obop call queue pause id=NAME reason=TEXT`): claims stop, jobs still arrive, running jobs finish. Resume it the same way (an agent's resume waits for a person). A dead letter is revived from the page or with `obop call job revive id=ID`. Both are written to the security log (`queue_paused`, `queue_resumed`, `job_revived`).
 
 **What the page shows.** Queue names, kinds, the reasons a job died and, under a job, its payload. A payload is ids and cursors by rule and is stored and shown in clear; the models `queue`, `job` and `schedule` are readable only with the group `jobs.admin` (the instance administrator holds every group).
 
-Test it: `OBOP_TEST_POSTGRES_URL=postgres://... cargo test -p obop-jobs` runs the runner, 1,000 in-process drop trials and 50 real kill trials (a helper process is killed at random while others work); `cargo test -p obop --test multi_process` starts real `obop serve --roles` processes.
+Test it: `OBOP_TEST_POSTGRES_URL=postgres://... cargo test -p obop-jobs` runs the runner, 1,000 in-process drop trials and 50 real kill trials (a helper process is killed at random while others work); `cargo test -p obop --test jobs_roles` starts real `obop serve --roles` processes (two schedulers, a web node and a worker node, SIGTERM with every role).
 
 ## Connecting Claude Desktop, claude.ai and Claude Code (D64)
 

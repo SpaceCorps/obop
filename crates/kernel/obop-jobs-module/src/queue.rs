@@ -192,6 +192,8 @@ pub(crate) fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>, m: 
             let who = Actor::from_input(input);
             let name = txt(map(input)?, "id");
             let s = j.get()?;
+            // A queue that does not exist is an error and leaves nothing in the security log.
+            one(&*s, name)?;
             s.resume(name).map_err(failed)?;
             audit::record_event(&*b, now_secs(), name, "queue_resumed", &who.caller, "");
             one(&*s, name)
