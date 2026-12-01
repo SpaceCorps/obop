@@ -980,8 +980,170 @@ async fn obops_own_upstream_refusals_take_the_trees_shape_and_the_upstreams_answ
     assert_eq!(
         told,
         [
-            "upstream 502 upstream_unreachable the upstream service did not answer",
-            "unavailable 503 upstream_breaker_open the upstream service is not answering, and calls to it are stopped for a while",
+            "upstream 502 upstream_unreachable the upstream service did not answer @ext.list",
+            "unavailable 503 upstream_breaker_open the upstream service is not answering, and calls to it are stopped for a while @ext.list",
         ]
     );
+}
+
+/// An upstream service that takes every connection and never answers.
+fn silent_upstream() -> String {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://127.0.0.1:{}", l.local_addr().unwrap().port());
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for c in l.incoming().flatten() {
+            held.push(c);
+        }
+    });
+    origin
+}
+
+/// A forwarded write whose body never arrives, sent over a real socket: the status and the whole
+/// answer as text.
+async fn a_body_that_never_arrives(r: axum::Router) -> (u16, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            r.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    let mut c = tokio::net::TcpStream::connect(addr).await.unwrap();
+    c.write_all(
+        b"PUT /api/ext/parties/p1 HTTP/1.1\r\nHost: obop.test\r\ncontent-type: application/json\r\ncontent-length: 64\r\nconnection: close\r\n\r\n{",
+    )
+    .await
+    .unwrap();
+    let mut out = Vec::new();
+    tokio::time::timeout(Duration::from_secs(20), c.read_to_end(&mut out))
+        .await
+        .expect("an answer in time")
+        .unwrap();
+    let text = String::from_utf8_lossy(&out).to_string();
+    let status = text
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    (status, text)
+}
+
+/// The refusals of a forwarded call that no other test asks with a shape: the 413 of a body too
+/// large, the 403 of a write the fallback does not relay, the 504 of an upstream service that does
+/// not answer in time, the 503 of too many calls on their way and the 408 of a body that does not
+/// arrive in time. Each is asked of the tree without a shape (obop's own answer, unchanged) and
+/// with the customer's shape (its status, content type and body, never stored, told the route).
+#[tokio::test]
+async fn every_refusal_of_a_forwarded_call_takes_the_trees_shape_or_stays_obops() {
+    use crate::route_shape_tests::{CUSTOMER, Seen, customer_shape};
+    let silent = silent_upstream();
+    for shaped in [false, true] {
+        let seen: Seen = Arc::default();
+        let mut t = ext(&silent);
+        t.upstream = Some(
+            Upstream::new(&silent)
+                .allow_loopback()
+                .timeout(Duration::from_millis(600))
+                .limits(64, 1 << 20)
+                .max_in_flight(1)
+                .breaker(BreakerConfig {
+                    window: 100,
+                    min_calls: 100,
+                    failure_percent: 100,
+                    cool_off: Duration::from_secs(60),
+                })
+                .fallback(Fallback::new("ext@1")),
+        );
+        if shaped {
+            t = t.error_shape(customer_shape(seen.clone()));
+        }
+        let g = build(vec![t]).unwrap();
+        assert_eq!(flip(&g, "opr", "ext.list", "upstream").await.0, 200);
+        assert_eq!(flip(&g, "opr", "ext.rename", "upstream").await.0, 200);
+        let check = |what: &str, got: &Got, obop: (u16, &str), mine: (u16, &str)| {
+            if shaped {
+                assert_eq!(got.status, mine.0, "{what}: {}", got.text);
+                assert_eq!(got.header("content-type"), CUSTOMER, "{what}");
+                assert_eq!(got.json()["hint"], mine.1, "{what}: {}", got.text);
+                assert_eq!(got.json()["details"], obop.1, "{what}: {}", got.text);
+            } else {
+                assert_eq!(got.status, obop.0, "{what}: {}", got.text);
+                assert_eq!(got.json()["code"], obop.1, "{what}: {}", got.text);
+            }
+            assert_eq!(got.header("cache-control"), "no-store", "{what}");
+            assert_eq!(served_by(got), "local", "{what}");
+        };
+
+        let big = format!(r#"{{"title":"{}"}}"#, "x".repeat(100));
+        let got = call(
+            &g.r,
+            "PUT",
+            "/api/ext/parties/p1",
+            &[("content-type", "application/json")],
+            Some(&big),
+        )
+        .await;
+        check("413", &got, (413, "payload_too_large"), (413, "too_large"));
+
+        let got = call(&g.r, "POST", "/api/ext/party/search", &[], Some("{}")).await;
+        check("403", &got, (403, "relay_writes_off"), (403, "forbidden"));
+
+        let got = call(&g.r, "GET", "/api/ext/parties", &[], None).await;
+        assert_eq!(served_by(&got), "upstream", "{}", got.text);
+        assert_eq!(got.header("cache-control"), "no-store");
+        if shaped {
+            assert_eq!(got.status, 502, "{}", got.text);
+            assert_eq!(got.header("content-type"), CUSTOMER);
+            assert_eq!(got.json()["details"], "upstream_timeout");
+        } else {
+            assert_eq!(got.status, 504, "{}", got.text);
+            assert_eq!(got.json()["code"], "upstream_timeout");
+        }
+
+        // One call holds the only place while the upstream service keeps silent.
+        let r = g.r.clone();
+        let holder =
+            tokio::spawn(async move { call(&r, "GET", "/api/ext/parties", &[], None).await });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let got = call(&g.r, "GET", "/api/ext/parties", &[], None).await;
+        check("busy", &got, (503, "upstream_busy"), (503, "unavailable"));
+        assert_eq!(got.header("retry-after"), "1");
+        holder.await.unwrap();
+
+        let (status, text) = a_body_that_never_arrives(g.r.clone()).await;
+        let lower = text.to_ascii_lowercase();
+        assert_eq!(status, 408, "{text}");
+        assert!(lower.contains("cache-control: no-store"), "{text}");
+        if shaped {
+            assert!(
+                lower.contains(&format!("content-type: {CUSTOMER}")),
+                "{text}"
+            );
+            assert!(text.contains(r#""hint":"timeout""#), "{text}");
+        } else {
+            assert!(text.contains(r#""code":"request_timeout""#), "{text}");
+        }
+
+        let told = seen.lock().unwrap().clone();
+        if shaped {
+            assert_eq!(
+                told,
+                [
+                    "too_large 413 payload_too_large the request body is larger than this route forwards @ext.rename id=p1",
+                    "forbidden 403 relay_writes_off this route does not forward a method that changes records @ext:fallback",
+                    "upstream 504 upstream_timeout the upstream service did not answer @ext.list",
+                    "unavailable 503 upstream_busy too many calls to the upstream service are on their way @ext.list",
+                    "upstream 504 upstream_timeout the upstream service did not answer @ext.list",
+                    "timeout 408 request_timeout the request body did not arrive in time @ext.rename id=p1",
+                ]
+            );
+        } else {
+            assert!(told.is_empty(), "{told:?}");
+        }
+    }
 }

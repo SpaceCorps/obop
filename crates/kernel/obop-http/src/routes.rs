@@ -141,6 +141,10 @@ pub struct KeyReader {
     headers: Vec<String>,
     /// It reads the URI, so the key reaches whatever logs the URL (the tree must say so).
     in_url: bool,
+    /// The query parameter that holds the key, for `query`: a tree's error shape is never told
+    /// its value. A reader of its own that reads the URI has none, and then the shape is told no
+    /// value of the path or the query at all (Q218).
+    url_param: Option<String>,
     read: Arc<ReadFn>,
 }
 
@@ -179,6 +183,7 @@ impl KeyReader {
             label: format!("header {n}"),
             headers: vec![n],
             in_url: false,
+            url_param: None,
             read: Arc::new(move |h, _| one_value(h, &read_name).map_or(Credential::Absent, key_of)),
         }
     }
@@ -192,6 +197,7 @@ impl KeyReader {
             label: format!("header {n} ({scheme})"),
             headers: vec![n],
             in_url: false,
+            url_param: None,
             read: Arc::new(move |h, _| {
                 let Some(v) = one_value(h, &read_name) else {
                     return Credential::Absent;
@@ -212,6 +218,7 @@ impl KeyReader {
             label: format!("query parameter {p}"),
             headers: Vec::new(),
             in_url: true,
+            url_param: Some(p.clone()),
             read: Arc::new(move |_, uri| {
                 let Ok(q) = axum::extract::Query::<Vec<(String, String)>>::try_from_uri(uri) else {
                     return Credential::Absent;
@@ -237,6 +244,7 @@ impl KeyReader {
             label: label.to_string(),
             headers: headers.iter().map(|h| h.to_ascii_lowercase()).collect(),
             in_url,
+            url_param: None,
             read: Arc::new(read),
         }
     }
@@ -356,10 +364,15 @@ impl RefusalKind {
 }
 
 /// One refusal, as a tree's [`ErrorShape`] sees it: the kind, the status and the code word obop
-/// would answer, and a message obop wrote. Nothing in it comes from the request: not the key, not a
-/// header value, not the body, not the path or the query (Q218). A message that names a part of
-/// the request names it as the route declares it ("the query parameter limit"), never its value.
+/// would answer, a message obop wrote, the route that refused and the values of the route's own
+/// path and query inputs (Q218). It never holds the key, a header value or the body, nor the
+/// command's own text (which can quote the body). A message that names a part of the request names
+/// it as the route declares it ("the query parameter limit"), never its value.
+///
+/// More may be told later, so it is `non_exhaustive`: a test of a shape builds one with
+/// [`Refusal::new`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Refusal<'a> {
     pub kind: RefusalKind,
     /// The status obop's own answer has.
@@ -368,6 +381,60 @@ pub struct Refusal<'a> {
     /// `unauthorized` for the two kinds whose own answer has no body.
     pub code: &'a str,
     pub message: &'a str,
+    /// The id of the route that refused (the fallback's id for a path the fallback serves);
+    /// `None` for the tree's own 404 and 405, which belong to no route.
+    pub route: Option<&'a str>,
+    /// The values of the path parts the route binds, by the name the route declares, as the
+    /// request gave them.
+    pub path: &'a [(String, String)],
+    /// The values of the query parameters the route binds, by name, as the request gave them (a
+    /// parameter given twice is left out). The parameter that holds the key is never here, and a
+    /// tree whose reader of its own reads the URI is told no path or query value at all.
+    pub query: &'a [(String, String)],
+}
+
+impl<'a> Refusal<'a> {
+    /// A refusal with no route and no values of the request.
+    pub fn new(kind: RefusalKind, status: u16, code: &'a str, message: &'a str) -> Self {
+        Self {
+            kind,
+            status,
+            code,
+            message,
+            route: None,
+            path: &[],
+            query: &[],
+        }
+    }
+
+    /// The same refusal, of the route `id`, with the values of its path and query inputs.
+    pub fn of_route(
+        mut self,
+        id: &'a str,
+        path: &'a [(String, String)],
+        query: &'a [(String, String)],
+    ) -> Self {
+        self.route = Some(id);
+        self.path = path;
+        self.query = query;
+        self
+    }
+
+    /// The value of the path part `name`, if the route binds it.
+    pub fn path_value(&self, name: &str) -> Option<&'a str> {
+        self.path
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// The value of the query parameter `name`, if the route binds it and the request gave it once.
+    pub fn query_value(&self, name: &str) -> Option<&'a str> {
+        self.query
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    }
 }
 
 /// The answer an [`ErrorShape`] gives for a refusal: the status, the `Content-Type` and the body.
@@ -454,10 +521,25 @@ pub(crate) struct Refused {
     message: String,
 }
 
-/// The shape of the tree an answer belongs to, so that the layer that answers a storage fault
-/// (`ops::storage_faults`) answers in it too.
+/// What a shape is told about the request beside the refusal: the route and the values of its
+/// path and query inputs (`shape_inputs`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Asked {
+    pub(crate) route: Option<String>,
+    pub(crate) path: Vec<(String, String)>,
+    pub(crate) query: Vec<(String, String)>,
+}
+
+/// The shape of the tree an answer belongs to and what it is told, so that the layer that answers
+/// a storage fault (`ops::storage_faults`) answers in it too.
 #[derive(Clone)]
-pub(crate) struct ShapeOf(pub(crate) ErrorShape);
+pub(crate) struct ShapeOf(pub(crate) ErrorShape, pub(crate) Asked);
+
+/// True when the answer is a refusal of obop's, also one a shape answered with a 2xx or a 3xx: the
+/// layer of storage faults counts it as an answer that failed (D74).
+pub(crate) fn is_refusal(resp: &Response) -> bool {
+    resp.status().as_u16() >= 400 || resp.extensions().get::<Refused>().is_some()
+}
 
 /// Mark `r` as obop's own refusal of `kind`.
 pub(crate) fn refused(
@@ -477,16 +559,15 @@ pub(crate) fn refused(
 /// The same answer in the tree's shape, when it is a marked refusal and the tree has a shape. A
 /// shape that gives a status or a content type that cannot be sent leaves obop's own answer, and
 /// the log says so (without the refusal's text).
-pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape) -> Response {
+pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape, asked: &Asked) -> Response {
     let Some(r) = resp.extensions().get::<Refused>().cloned() else {
         return resp;
     };
-    let out = shape.shape(&Refusal {
-        kind: r.kind,
-        status: resp.status().as_u16(),
-        code: r.code,
-        message: &r.message,
-    });
+    let mut told = Refusal::new(r.kind, resp.status().as_u16(), r.code, &r.message);
+    told.route = asked.route.as_deref();
+    told.path = &asked.path;
+    told.query = &asked.query;
+    let out = shape.shape(&told);
     let Some((status, ct)) = out.checked() else {
         super::log_line(&format!(
             "route error shape {:?} gave a status or a content type that cannot be sent for {}; obop's own answer was sent",
@@ -502,13 +583,19 @@ pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape) -> Response {
     Response::from_parts(parts, Body::from(out.body))
 }
 
-/// An answer of the tree that belongs to no route (its 404 and 405): in the tree's shape, if it
-/// has one.
+/// An answer of the tree that belongs to no route (its 404 and 405, and the fallback's own 404 and
+/// 503): in the tree's shape, if it has one, and then never stored by a cache, whatever status the
+/// shape gives. Without a shape it is obop's answer as before.
 fn bare(tree: &RouteTree, resp: Response) -> Response {
     match &tree.errors {
         Some(s) => {
-            let mut r = apply_shape(resp, s);
-            r.extensions_mut().insert(ShapeOf(s.clone()));
+            let asked = Asked::default();
+            let mut r = apply_shape(resp, s, &asked);
+            r.extensions_mut().insert(ShapeOf(s.clone(), asked));
+            if !r.headers().contains_key(header::CACHE_CONTROL) {
+                r.headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            }
             r
         }
         None => resp,
@@ -527,6 +614,7 @@ pub(crate) fn shape_fault(r: Response, original: &Response, code: &'static str) 
                 "the server is busy, try again",
             ),
             &s.0,
+            &s.1,
         ),
         None => r,
     }
@@ -1699,7 +1787,14 @@ async fn serve_fallback(state: Arc<HttpState>, tree: Arc<RouteTree>, req: Reques
         Ok(Owner::Upstream) => {
             let target = passthrough::target_of_route(&tree, &route, f.relay_writes);
             let resp = passthrough::serve(state.clone(), rt, target, parts, body).await;
-            finish(resp, &state, &tree, &route, origin.as_deref())
+            finish(
+                resp,
+                &state,
+                &tree,
+                &route,
+                origin.as_deref(),
+                Asked::default(),
+            )
         }
     }
 }
@@ -1863,11 +1958,13 @@ fn finish(
     tree: &RouteTree,
     route: &Route,
     origin: Option<&str>,
+    mut asked: Asked,
 ) -> Response {
     let mut resp = match &tree.errors {
         Some(s) => {
-            let mut r = apply_shape(resp, s);
-            r.extensions_mut().insert(ShapeOf(s.clone()));
+            asked.route = Some(route.id.clone());
+            let mut r = apply_shape(resp, s, &asked);
+            r.extensions_mut().insert(ShapeOf(s.clone(), asked));
             r
         }
         None => resp,
@@ -2039,7 +2136,13 @@ async fn serve_route(
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
-    let done = |resp: Response| finish(resp, &state, &tree, route, origin.as_deref());
+    // What the tree's error shape is told of the request, read only when the tree has one.
+    let asked = match &tree.errors {
+        Some(_) => shape_inputs(&tree.reader, route, &parts.uri, &params),
+        None => Asked::default(),
+    };
+    let done =
+        |resp: Response| finish(resp, &state, &tree, route, origin.as_deref(), asked.clone());
 
     // A route an upstream service can answer: who answers is read now, and the upstream service
     // judges the caller's key, so a forwarded call is not checked here (D102 Decision 15).
@@ -2058,7 +2161,7 @@ async fn serve_route(
     }
     // The answer of the command says so, where either could have answered.
     let done = |resp: Response| {
-        let r = finish(resp, &state, &tree, route, origin.as_deref());
+        let r = finish(resp, &state, &tree, route, origin.as_deref(), asked.clone());
         if route.pass.is_some() {
             served_local(r)
         } else {
@@ -2297,6 +2400,55 @@ fn build_input(
         }
     }
     Ok(Value::Map(map))
+}
+
+/// The values of the route's path and query inputs as the request gave them, by the name the route
+/// declares, for the tree's error shape (Q218). Never a header or the body. The query parameter
+/// that holds the key is left out; a reader of its own that reads the URI leaves out every value,
+/// since obop cannot know where in the URI it found the key. A query parameter given twice, or a
+/// query string that cannot be read, gives no value.
+fn shape_inputs(
+    reader: &KeyReader,
+    route: &Route,
+    uri: &Uri,
+    params: &[(String, String)],
+) -> Asked {
+    let mut asked = Asked::default();
+    if reader.in_url && reader.url_param.is_none() {
+        return asked;
+    }
+    let query: Vec<(String, String)> = if route
+        .bind
+        .iter()
+        .any(|b| matches!(b.from, Source::Query(_)))
+    {
+        axum::extract::Query::<Vec<(String, String)>>::try_from_uri(uri)
+            .map(|q| q.0)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    for b in &route.bind {
+        match &b.from {
+            Source::Path(name) => {
+                if let Some((_, v)) = params.iter().find(|(k, _)| k == name)
+                    && !asked.path.iter().any(|(k, _)| k == name)
+                {
+                    asked.path.push((name.clone(), v.clone()));
+                }
+            }
+            Source::Query(name) if reader.url_param.as_deref() != Some(name.as_str()) => {
+                let mut hits = query.iter().filter(|(k, _)| k == name);
+                if let (Some((_, v)), None) = (hits.next(), hits.next())
+                    && !asked.query.iter().any(|(k, _)| k == name)
+                {
+                    asked.query.push((name.clone(), v.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    asked
 }
 
 fn describe(s: &Source) -> String {
@@ -2657,6 +2809,7 @@ mod tests {
         let r = apply_shape(
             refused(r, RefusalKind::RateLimited, "rate_limited", "wait"),
             &teapot(),
+            &Asked::default(),
         );
         assert_eq!(r.status(), 418);
         assert_eq!(r.headers()[header::RETRY_AFTER], "7");
@@ -2668,7 +2821,7 @@ mod tests {
         assert_eq!(body_text(r).await, "rate_limited 429 rate_limited wait");
         // An answer with no mark (a success, or an answer of the upstream service): unchanged.
         let plain = (StatusCode::BAD_GATEWAY, "from upstream").into_response();
-        let r = apply_shape(plain, &teapot());
+        let r = apply_shape(plain, &teapot(), &Asked::default());
         assert_eq!(r.status(), 502);
         assert_eq!(body_text(r).await, "from upstream");
     }
@@ -2692,6 +2845,7 @@ mod tests {
                     "x",
                 ),
                 &shape,
+                &Asked::default(),
             );
             assert_eq!(r.status(), 400);
             let j: J = serde_json::from_str(&body_text(r).await).unwrap();
@@ -2704,7 +2858,9 @@ mod tests {
         use obop_commands::errors::Applied;
         use obop_storage::fault::Fault;
         let mut original = (StatusCode::OK, "{}").into_response();
-        original.extensions_mut().insert(ShapeOf(teapot()));
+        original
+            .extensions_mut()
+            .insert(ShapeOf(teapot(), Asked::default()));
         let r = crate::ops::replacement(Fault::Busy, Applied::None, "/api/par/x", &original);
         assert_eq!(r.status(), 418);
         assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
@@ -2727,12 +2883,125 @@ mod tests {
             .render(Render::Record(vec![Out::same("id")]));
         let resp = super::render(&r, json!([1, 2]));
         assert_eq!(resp.status(), 500);
-        let shaped = apply_shape(resp, &teapot());
+        let shaped = apply_shape(resp, &teapot(), &Asked::default());
         assert_eq!(shaped.status(), 418);
         assert_eq!(
             body_text(shaped).await,
             "internal 500 route_shape the command answered in a shape this route does not render"
         );
+    }
+
+    #[tokio::test]
+    async fn a_refusal_a_shape_answers_with_a_2xx_still_failed_for_the_storage_fault_layer() {
+        use obop_commands::errors::{Applied, applied};
+        use obop_storage::fault::{Fault, Outcome};
+        let ok = ErrorShape::new("always ok", |_| Shaped::new(200, "text/plain", "ok"));
+        let r = apply_shape(
+            refused(
+                api_error(StatusCode::BAD_REQUEST, "x", "bad_request", "h"),
+                RefusalKind::CommandRefused,
+                "bad_request",
+                "x",
+            ),
+            &ok,
+            &Asked::default(),
+        );
+        assert_eq!(r.status(), 200);
+        assert!(is_refusal(&r));
+        // A request that committed a change and then met a fault: a 503 with "partial", never the
+        // shaped 200 (D74).
+        let wrote = Outcome {
+            fault: Some(Fault::Busy),
+            wrote: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            applied(Fault::Busy, &wrote, is_refusal(&r)),
+            Some(Applied::Partial)
+        );
+        // A real success keeps its own answer, as before.
+        let success = (StatusCode::OK, "{}").into_response();
+        assert!(!is_refusal(&success));
+        assert_eq!(applied(Fault::Busy, &wrote, is_refusal(&success)), None);
+    }
+
+    #[tokio::test]
+    async fn the_shape_is_told_the_route_and_the_values_of_its_path_and_query() {
+        let shape = ErrorShape::new("echo", |r| {
+            Shaped::new(
+                400,
+                "text/plain",
+                format!(
+                    "{:?} {:?} {:?} {:?}",
+                    r.route,
+                    r.path_value("id"),
+                    r.query_value("limit"),
+                    r.query_value("missing")
+                ),
+            )
+        });
+        let asked = Asked {
+            route: Some("t.get".into()),
+            path: vec![("id".into(), "p1".into())],
+            query: vec![("limit".into(), "x".into())],
+        };
+        let r = apply_shape(
+            refused(
+                api_error(StatusCode::BAD_REQUEST, "x", "bad_request", "h"),
+                RefusalKind::BadRequest,
+                "bad_request",
+                "x",
+            ),
+            &shape,
+            &asked,
+        );
+        assert_eq!(
+            body_text(r).await,
+            r#"Some("t.get") Some("p1") Some("x") None"#
+        );
+        // A refusal built by hand, as a customer's test of its shape builds one.
+        let path = vec![("id".to_string(), "p2".to_string())];
+        let told = Refusal::new(RefusalKind::NotFound, 400, "record_not_found", "gone").of_route(
+            "t.get",
+            &path,
+            &[],
+        );
+        assert_eq!(
+            (told.route, told.path_value("id")),
+            (Some("t.get"), Some("p2"))
+        );
+    }
+
+    #[test]
+    fn a_shape_is_told_the_routes_path_and_query_values_and_never_the_key_or_a_header() {
+        let route = Route::new("r", "c@1", Verb::Get, "/n/{id}", "party.get", "base.user")
+            .bind(Bind::path("id", "id"))
+            .bind(Bind::query("limit", "limit").int())
+            .bind(Bind::query("twice", "twice"))
+            .bind(Bind::query("key", "key"))
+            .bind(Bind::header("trace", "x-trace"));
+        let uri: Uri = "/api/n/p1?limit=7&twice=a&twice=b&key=secret-key&other=z"
+            .parse()
+            .unwrap();
+        let params = vec![("id".to_string(), "p1".to_string())];
+        let pairs = |v: &[(String, String)]| {
+            v.iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("&")
+        };
+        // A key in a header: the route's path and query values, once each; never a header.
+        let a = shape_inputs(&KeyReader::bearer(), &route, &uri, &params);
+        assert_eq!(pairs(&a.path), "id=p1");
+        assert_eq!(pairs(&a.query), "limit=7&key=secret-key");
+        // A key in the query: that parameter is never told, even when a route binds it.
+        let a = shape_inputs(&KeyReader::query("key"), &route, &uri, &params);
+        assert_eq!(pairs(&a.path), "id=p1");
+        assert_eq!(pairs(&a.query), "limit=7");
+        // A reader of its own that reads the URI: obop cannot know where the key is, so nothing.
+        let custom = KeyReader::custom("own", &[], true, |_, _| Credential::Absent);
+        let a = shape_inputs(&custom, &route, &uri, &params);
+        assert!(a.path.is_empty() && a.query.is_empty(), "{a:?}");
     }
 
     #[test]

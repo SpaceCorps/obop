@@ -291,8 +291,10 @@ pub(crate) async fn storage_faults(req: Request, next: Next) -> Response {
     };
     // An error answer after a commit (a 4xx or 5xx) says the request failed after it changed
     // something. A redirect or any other 2xx or 3xx is an answer that worked: a lost optional step
-    // does not turn a purchase or a consent into a failure. The rule is `errors::applied`.
-    let applied = errors::applied(fault, &outcome, resp.status().as_u16() >= 400);
+    // does not turn a purchase or a consent into a failure. A refusal of obop's that a route tree's
+    // error shape answers with a 2xx or a 3xx is still a refusal (`routes::is_refusal`). The rule
+    // is `errors::applied`.
+    let applied = errors::applied(fault, &outcome, super::routes::is_refusal(&resp));
     let Some(applied) = applied else {
         let n = FAULT_ANSWERS[fault_index(fault)][1].fetch_add(1, Relaxed);
         if n.is_multiple_of(100) {
