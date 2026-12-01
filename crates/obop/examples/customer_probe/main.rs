@@ -5,9 +5,12 @@
 //!
 //! Three environment variables let the test make the module different on purpose: `PROBE_LICENCE`
 //! changes its licence, `PROBE_API` the native API it says it was written for and `PROBE_GROUP`
-//! the one permission group its model reads and writes with (for example `platform.admin`).
+//! the one permission group its model reads and writes with (for example `platform.admin`). A
+//! fourth, `PROBE_REACH`, adds what the build serves and reaches (`reach.rs`): `on` declares the
+//! probe's route tree and adds its provider, `broken` declares a tree that `obop serve` refuses.
 
 mod probe;
+mod reach;
 
 fn main() -> std::process::ExitCode {
     let mut module = probe::Probe::new();
@@ -27,9 +30,13 @@ fn main() -> std::process::ExitCode {
         module.reader = group;
         module.writer = group;
     }
-    obop::run(
-        obop::Build::stock()
-            .identity("Example Customer", "build-1")
-            .module(module),
-    )
+    let mut build = obop::Build::stock()
+        .identity("Example Customer", "build-1")
+        .module(module);
+    match std::env::var("PROBE_REACH").as_deref() {
+        Ok("on") => build = build.route_tree(reach::tree()).provider(reach::provider()),
+        Ok("broken") => build = build.route_tree(reach::broken_tree()),
+        _ => {}
+    }
+    obop::run(build)
 }

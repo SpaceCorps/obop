@@ -5,19 +5,29 @@
 //! There is no global registry. The `Build` is passed to every place that registers or lists
 //! modules (the open of the app, `modules check`, `modules check FILE`, `modules labels`,
 //! `openapi`, `--version`), so two apps in one process can have different builds.
+//!
+//! A build also carries what its modules serve and reach that is not a module: the route trees
+//! it declares (D102 R1, R3), which `obop serve` mounts, and the providers it adds to the
+//! connectors' catalogue (D101 N1). Both are additions to the `Build` (D98 Decision 6: an addition
+//! does not bump the native API); the `NativeModule` trait is unchanged.
 
 use obop_commands::Dispatcher;
+use obop_connectors::Provider;
+use obop_http::routes::RouteTree;
 use obop_native::{Ctx, NATIVE_API_VERSION, NativeModule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// The modules a binary is built with and the name it gives itself.
+/// The modules a binary is built with, the name it gives itself, the route trees it serves and
+/// the providers it adds to the connectors' catalogue.
 #[derive(Clone, Default)]
 pub struct Build {
     modules: Vec<Arc<dyn NativeModule>>,
     identity: Option<(String, String)>,
+    route_trees: Vec<RouteTree>,
+    providers: Vec<Provider>,
 }
 
 /// Why an app could not be made: the instance's key ring or secret box could not be opened, or a
@@ -62,13 +72,68 @@ impl Build {
         self
     }
 
-    /// The build that lists no module and gives no identity.
+    /// Serve a module route tree (D102 R1), with the key reader and the upstream service
+    /// (D102 R3) the tree carries, at `/api/<prefix>/`. The tree's `module` is the id of one of
+    /// this build's own modules. When an app is made from the build, the prefix is kept from
+    /// every model and the tree's pass-through targets become known to `route_owner` in every
+    /// process of the build; a prefix that a model already has, or a module that is not one of the
+    /// build's, refuses the build. `obop serve` then checks the trees in full against the commands
+    /// and groups of the instance (`obop_http::routes::validate`) and does not start when that
+    /// check fails. Trees are declared in the order they are added.
+    pub fn route_tree(mut self, tree: RouteTree) -> Self {
+        self.route_trees.push(tree);
+        self
+    }
+
+    /// Add a provider to the connectors' catalogue of this build (D101 N1), after the core
+    /// providers. The connectors runtime of every app made from the build, the one that `obop
+    /// serve` runs and that native modules get in `Ctx::connectors`, lists it. A provider that
+    /// breaks the rules of `obop_connectors::catalog::validate_contributed` (a taken id, an engine
+    /// other than `native`, a wildcard host, a class it may not carry) refuses the build, by name.
+    pub fn provider(mut self, provider: Provider) -> Self {
+        self.providers.push(provider);
+        self
+    }
+
+    /// The build that lists no module, gives no identity, declares no route tree and adds no
+    /// provider.
     pub fn is_stock(&self) -> bool {
-        self.modules.is_empty() && self.identity.is_none()
+        self.modules.is_empty()
+            && self.identity.is_none()
+            && self.route_trees.is_empty()
+            && self.providers.is_empty()
     }
 
     pub(crate) fn native(&self) -> &[Arc<dyn NativeModule>] {
         &self.modules
+    }
+
+    pub(crate) fn route_trees(&self) -> &[RouteTree] {
+        &self.route_trees
+    }
+
+    pub(crate) fn providers(&self) -> &[Provider] {
+        &self.providers
+    }
+
+    /// The module of each route tree is one of this build's own modules, registered (`modules`
+    /// after `register_native`). A tree speaks for the module it names (its counters, the log of
+    /// a key's use), so a build does not declare one in the name of a module of obop's own.
+    pub(crate) fn check_tree_owners(&self, modules: &[Module]) -> Result<(), BuildError> {
+        for t in &self.route_trees {
+            // This runs before the installer loads any package, so the modules with the origin
+            // customer are the build's own: `register_native` set it.
+            let own = modules
+                .iter()
+                .any(|m| m.id == t.module && m.meta.origin == Origin::Customer);
+            if !own {
+                return Err(BuildError::new(format!(
+                    "route tree {:?}: the module {:?} is not a module of this build; a tree belongs to one of the build's own modules",
+                    t.prefix, t.module
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// The checks that need no app: the identity, and the native API each module states.
