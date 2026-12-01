@@ -40,10 +40,18 @@
 //!
 //! **Where the bytes go.** Into [`obop_storage::blob::Blobs`] of the dispatcher the runtime
 //! serves, as a pending upload of the principal that the spec names (and for the `model.field` it
-//! names), exactly as an upload of the interface is: the module attaches it by saving a record,
-//! and a download nobody attached is removed by the blob store's own garbage collection. This path
-//! does not use the interface's upload limit per principal (40 in ten minutes, D60); what bounds
-//! a run of downloads is the session (calls, bytes, lifetime) and the connection's caps.
+//! names), stored the way an upload of the interface is stored (`put_for`): the module attaches it
+//! by saving a record, and a download nobody attached is removed by the blob store's own garbage
+//! collection. It is not checked the way an upload of the interface is checked. The interface's
+//! upload (`BlobService::upload`) looks up the field and refuses one that does not hold a blob,
+//! applies the field's own size limit, re-encodes an image and runs the file-type list of
+//! `check_file` for any other file, checks the principal's write groups and refuses a write to a
+//! read-only model (D103). This path does none of that: the target is only checked to be text of
+//! the form `model.field`, the size limit is the cap of the download, and the type is the request's
+//! own allow-list. A module that fetches for a field with a smaller limit or a narrower type list
+//! has to check that itself. This path does not use the interface's upload limit per principal
+//! either (40 in ten minutes, D60, or a service account's own limit); what bounds a run of
+//! downloads is the session (calls, bytes, lifetime) and the connection's caps.
 
 use obop_storage::blob::NewBlob;
 use sha2::{Digest, Sha256};
@@ -165,7 +173,9 @@ pub struct Stored {
     /// The id of the blob: the SHA-256 of the bytes, 64 lower case hex characters.
     pub id: String,
     pub size: u64,
-    /// The media type the provider declared, without parameters, lower case.
+    /// The media type the blob store keeps for these bytes. It is the type the provider declared
+    /// (without parameters, lower case) unless the same bytes were stored before with another
+    /// type: then it is that earlier type, the one the blob is served with.
     pub content_type: String,
     /// The provider's `ETag` for these bytes, if it sent a usable one: the caller keeps it for
     /// the next [`FetchSpec::if_none_match`].
