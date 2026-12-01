@@ -375,6 +375,32 @@ impl Dispatcher {
                     crate::engine::bulk::bulk_create(&e, &def, input)
                 }),
             );
+            // Writing many records by id or by key (D103). A model whose installed package has an
+            // action of that name keeps its action and has no generated command of the name.
+            if def.is_generated_command("bulk_upsert") {
+                let e = eng.clone();
+                self.register_generic(
+                    module,
+                    name,
+                    "bulk_upsert",
+                    Box::new(move |input| {
+                        let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
+                        crate::engine::upsert::bulk_upsert(&e, &def, input)
+                    }),
+                );
+            }
+            if def.is_generated_command("bulk_delete") {
+                let e = eng.clone();
+                self.register_generic(
+                    module,
+                    name,
+                    "bulk_delete",
+                    Box::new(move |input| {
+                        let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
+                        crate::engine::upsert::bulk_delete(&e, &def, input)
+                    }),
+                );
+            }
             let e = eng.clone();
             self.register_generic(
                 module,
@@ -408,7 +434,7 @@ impl Dispatcher {
                     &module.id,
                     &format!("{}.{c}", def.name),
                     false,
-                    guards::query_guard(def, &eng),
+                    guards::query_guard(def, &eng, c == "list"),
                 );
             }
         }

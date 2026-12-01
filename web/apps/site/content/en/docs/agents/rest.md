@@ -124,7 +124,7 @@ curl -s -X POST http://127.0.0.1:8080/api/lead/update \
 
 ## Create many at once
 
-`POST /api/{model}/bulk_create` takes up to 1,000 rows (`{"rows": [...]}` or `{"csv": "..."}`), checks each as `create` would, and writes them together or, with `"mode": "partial"`, keeps the good ones. Use `"dry_run": true` first and an `"idempotency_key"` when you might retry. See the [REST API reference](/docs/reference/rest-api/#create-many-records).
+`POST /api/{model}/bulk_create` takes up to 1,000 rows (`{"rows": [...]}` or `{"csv": "..."}`), checks each as `create` would, and writes them together or, with `"mode": "partial"`, keeps the good ones. Use `"dry_run": true` first and an `"idempotency_key"` when you might retry. See the [REST API reference](/docs/reference/rest-api/#create-many-records). To change or remove many records in one call, see [Update or delete many records](/docs/reference/rest-api/#update-or-delete-many-records).
 
 ## Run a workflow action
 

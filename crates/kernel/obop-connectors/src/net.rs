@@ -11,6 +11,7 @@
 //! - Loopback, private, link-local, carrier-grade NAT, documentation, multicast, reserved and
 //!   cloud-metadata ranges (IPv4 and IPv6, including IPv4-mapped and NAT64 forms) are refused.
 //! - Redirects are never followed: a 3xx is an error, so a redirect cannot lead to another host.
+//!   The one 3xx that is not a redirect, 304 Not Modified, is handed to the caller.
 //! - Timeouts and size caps on both directions; no URL query, header or body is ever put in an
 //!   error or a log line.
 
@@ -246,6 +247,19 @@ impl Default for ClientConfig {
     }
 }
 
+/// The longest a call may be given when its caller asks for more than the client's own time.
+pub const CALL_TIMEOUT_CEILING: Duration = Duration::from_secs(60);
+/// The largest response a call may be given room for when its caller asks for more than the
+/// client's own cap.
+pub const CALL_RESPONSE_CEILING: usize = 16 * 1024 * 1024;
+
+/// Limits for one call, opt in: `None` keeps the client's own (see [`Client::send_with`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CallLimits {
+    pub timeout: Option<Duration>,
+    pub max_response: Option<usize>,
+}
+
 pub struct Request<'a> {
     pub method: &'a str,
     pub url: &'a str,
@@ -254,6 +268,41 @@ pub struct Request<'a> {
     /// Hosts this request may reach: exact names or `*.suffix`.
     pub allowed_hosts: &'a [String],
 }
+
+/// What [`Client::send_stream`] does with the body of an answer, decided from its status and
+/// headers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BodyUse {
+    /// Hand it to the sink chunk by chunk, up to the call's response cap.
+    Stream,
+    /// Keep its first `n` bytes and drop the rest (an error text that a classifier reads).
+    Capture(usize),
+    /// Do not read it: the connection is dropped with the body unread.
+    Ignore,
+}
+
+/// The answer of [`Client::send_stream`].
+#[derive(Debug)]
+pub struct Streamed {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    /// The first bytes of a `Capture` body.
+    pub captured: Vec<u8>,
+    /// The bytes handed to the sink.
+    pub streamed: u64,
+    /// `false` when the sink stopped the read before the end of the body.
+    pub complete: bool,
+}
+
+/// What decides the use of a body ([`Client::send_stream`]): the status and the headers in, the
+/// use out.
+pub type Decide<'a> = dyn FnMut(u16, &[(String, String)]) -> BodyUse + 'a;
+
+/// The head of an answer: the response to read the body from, the status and the headers.
+type Opened = (ureq::http::Response<ureq::Body>, u16, Vec<(String, String)>);
+
+/// The size of one read of a streamed body.
+const STREAM_CHUNK: usize = 16 * 1024;
 
 #[derive(Debug)]
 pub struct Response {
@@ -505,17 +554,133 @@ impl Client {
     }
 
     pub fn send(&self, req: Request) -> Result<Response, NetError> {
-        self.send_timed(req, self.cfg.timeout)
+        self.send_timed(req, self.cfg.timeout, self.cfg.max_response)
+    }
+
+    /// Like [`Client::send`] with limits that the caller asked for, one call at a time. A limit
+    /// the caller leaves out is the client's own; a limit it names is cut to
+    /// [`CALL_TIMEOUT_CEILING`] and [`CALL_RESPONSE_CEILING`], so that nothing a module asks for
+    /// can hold a thread for longer than a minute or a response of more than 16 MiB in memory.
+    /// The client's own limits (20 seconds, 2 MiB) are what every other caller still gets.
+    pub fn send_with(&self, req: Request, limits: CallLimits) -> Result<Response, NetError> {
+        let (timeout, max_response) = self.effective(limits);
+        self.send_timed(req, timeout, max_response)
+    }
+
+    /// The time and the response size a call with `limits` gets.
+    pub fn effective(&self, limits: CallLimits) -> (Duration, usize) {
+        (
+            limits
+                .timeout
+                .map_or(self.cfg.timeout, |t| t.min(CALL_TIMEOUT_CEILING)),
+            limits
+                .max_response
+                .map_or(self.cfg.max_response, |m| m.min(CALL_RESPONSE_CEILING)),
+        )
     }
 
     /// Like [`Client::send`] with a limit of its own for the whole call, never longer than the
     /// client's (a caller that must not hold a thread for twenty seconds). The resolution of the
     /// host name is not part of the limit.
     pub fn send_within(&self, req: Request, limit: Duration) -> Result<Response, NetError> {
-        self.send_timed(req, limit.min(self.cfg.timeout))
+        self.send_timed(req, limit.min(self.cfg.timeout), self.cfg.max_response)
     }
 
-    fn send_timed(&self, req: Request, timeout: Duration) -> Result<Response, NetError> {
+    fn send_timed(
+        &self,
+        req: Request,
+        timeout: Duration,
+        max_response: usize,
+    ) -> Result<Response, NetError> {
+        let (mut resp, status, headers) = self.open_call(req, timeout)?;
+        let body = resp
+            .body_mut()
+            .with_config()
+            .limit(max_response as u64)
+            .read_to_vec()
+            .map_err(|e| match e {
+                ureq::Error::BodyExceedsLimit(_) => NetError::TooLarge("the response"),
+                other => map_err(other),
+            })?;
+        Ok(Response {
+            status,
+            headers,
+            body,
+        })
+    }
+
+    /// Like [`Client::send_with`], but the body is read in chunks and handed on as it arrives,
+    /// so that a download that is not wanted is stopped at once and one that is too large is
+    /// never held beyond the cap (D101, N4). The status and the headers come first, and
+    /// `decide` says from them what to do with the body ([`BodyUse`]). A `Stream` body is cut at
+    /// the call's response cap (the client's own, or the one the caller opted in to, never above
+    /// [`CALL_RESPONSE_CEILING`]): a declared length above the cap is refused before a byte is
+    /// read, and a body that runs past it is refused when it does. The time limit covers the
+    /// whole call, the reading of the body included, so a server that drips bytes is given up on
+    /// at the limit.
+    pub fn send_stream(
+        &self,
+        req: Request,
+        limits: CallLimits,
+        decide: &mut Decide<'_>,
+        sink: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<Streamed, NetError> {
+        use std::io::Read as _;
+        let (timeout, max_response) = self.effective(limits);
+        let (mut resp, status, headers) = self.open_call(req, timeout)?;
+        let mut out = Streamed {
+            status,
+            headers,
+            captured: Vec::new(),
+            streamed: 0,
+            complete: true,
+        };
+        let declared = out
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+            .and_then(|(_, v)| v.trim().parse::<u64>().ok());
+        let use_of = decide(status, &out.headers);
+        let keep = match use_of {
+            BodyUse::Ignore => return Ok(out),
+            BodyUse::Stream => {
+                if declared.is_some_and(|n| n > max_response as u64) {
+                    return Err(NetError::TooLarge("the response"));
+                }
+                max_response
+            }
+            BodyUse::Capture(n) => n,
+        };
+        let mut reader = resp.body_mut().as_reader();
+        let mut chunk = [0u8; STREAM_CHUNK];
+        loop {
+            let n = reader.read(&mut chunk).map_err(map_io)?;
+            if n == 0 {
+                break;
+            }
+            if use_of == BodyUse::Stream {
+                out.streamed += n as u64;
+                if out.streamed > keep as u64 {
+                    return Err(NetError::TooLarge("the response"));
+                }
+                if !sink(&chunk[..n]) {
+                    out.complete = false;
+                    break;
+                }
+            } else {
+                let room = keep.saturating_sub(out.captured.len());
+                out.captured.extend_from_slice(&chunk[..n.min(room)]);
+                if out.captured.len() >= keep {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Everything of a call up to the first byte of the body: the vetting of the URL and the
+    /// host, the one pinned connection, the status and the headers. A redirect is an error.
+    fn open_call(&self, req: Request, timeout: Duration) -> Result<Opened, NetError> {
         if req
             .body
             .as_ref()
@@ -549,9 +714,11 @@ impl Client {
         let request = b
             .body(req.body.unwrap_or_default())
             .map_err(|_| NetError::BadUrl("request could not be built"))?;
-        let mut resp = agent.run(request).map_err(map_err)?;
+        let resp = agent.run(request).map_err(map_err)?;
         let status = resp.status().as_u16();
-        if (300..400).contains(&status) {
+        // 304 is not a redirect: it names no other place, and only a request that asked a
+        // question with `If-None-Match` or `If-Modified-Since` meets it. Its caller reads it.
+        if (300..400).contains(&status) && status != 304 {
             return Err(NetError::Redirect(status));
         }
         let headers = resp
@@ -559,20 +726,18 @@ impl Client {
             .iter()
             .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_string())))
             .collect();
-        let body = resp
-            .body_mut()
-            .with_config()
-            .limit(self.cfg.max_response as u64)
-            .read_to_vec()
-            .map_err(|e| match e {
-                ureq::Error::BodyExceedsLimit(_) => NetError::TooLarge("the response"),
-                other => map_err(other),
-            })?;
-        Ok(Response {
-            status,
-            headers,
-            body,
-        })
+        Ok((resp, status, headers))
+    }
+}
+
+/// The error of a read of a body that has begun: the call's time, or the transport's.
+fn map_io(e: std::io::Error) -> NetError {
+    if e.kind() == std::io::ErrorKind::TimedOut {
+        return NetError::Timeout;
+    }
+    match e.into_inner().map(|i| i.downcast::<ureq::Error>()) {
+        Some(Ok(u)) => map_err(*u),
+        _ => NetError::Transport("read".to_string()),
     }
 }
 
@@ -1047,6 +1212,26 @@ mod tests {
         let r = short.send_within(req(), Duration::from_secs(30));
         assert!(matches!(r, Err(NetError::Timeout)), "{r:?}");
         assert!(began.elapsed() < Duration::from_millis(2000));
+    }
+
+    #[test]
+    fn a_304_is_an_answer_not_a_redirect() {
+        let s = serve(|_| {
+            "HTTP/1.1 304 Not Modified\r\netag: \"v1\"\r\nconnection: close\r\n\r\n".into()
+        });
+        let c = local();
+        let allowed = vec!["127.0.0.1".to_string()];
+        let r = c
+            .send(Request {
+                method: "GET",
+                url: &format!("http://127.0.0.1:{}/photo", s.port),
+                headers: vec![("if-none-match".into(), "\"v1\"".into())],
+                body: None,
+                allowed_hosts: &allowed,
+            })
+            .unwrap();
+        assert_eq!((r.status, r.header("etag")), (304, Some("\"v1\"")));
+        assert!(r.body.is_empty());
     }
 
     #[test]

@@ -249,6 +249,61 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_with_no_branch_that_grants_is_false() {
+        // Default deny (D58, D76 Decision 6): the rule is a list of ways in, and a caller who has
+        // none of them gets `FALSE`, never an unrestricted read. Each way alone, and none.
+        let look = |_: &str| None;
+        let only = |access: Access| {
+            let mut m = (*project()).clone();
+            m.access = Some(access);
+            m
+        };
+        let nobody = actor("", &["t.user"], false);
+        let ann = actor("ann", &["t.user"], false);
+        for access in [
+            Access {
+                own: Some("owner"),
+                ..Access::default()
+            },
+            Access {
+                shared_with: Some("members"),
+                ..Access::default()
+            },
+            Access {
+                see_all: vec!["t.manager"],
+                ..Access::default()
+            },
+            Access {
+                via: Some("owner"),
+                ..Access::default()
+            },
+        ] {
+            let m = only(access.clone());
+            assert_eq!(
+                compile(&m, &nobody, &look),
+                Ok(Pred::False),
+                "no id and no group: {access:?}"
+            );
+        }
+        // An id with only `see_all` that she is not in, or only a parent that does not exist.
+        let see_only = only(Access {
+            see_all: vec!["t.manager"],
+            ..Access::default()
+        });
+        assert_eq!(compile(&see_only, &ann, &look), Ok(Pred::False));
+        let via_only = only(Access {
+            via: Some("owner"),
+            ..Access::default()
+        });
+        assert_eq!(compile(&via_only, &ann, &look), Ok(Pred::False));
+        // The administrator is the one caller no branch applies to.
+        assert_eq!(
+            compile(&see_only, &actor("", &[], true), &look),
+            Ok(Pred::True)
+        );
+    }
+
+    #[test]
     fn a_computed_public_field_is_not_compiled() {
         let mut p = (*project()).clone();
         p.fields[1] = f("open").kind(FieldKind::Bool).computed("owner == \"x\"");
