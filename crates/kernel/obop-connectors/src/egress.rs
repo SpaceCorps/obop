@@ -96,6 +96,22 @@ pub enum Refusal {
     RateLimited(i64),
     VolumeCap(i64),
     TooManyRows(usize),
+    /// A session was asked of a provider that takes none (it is not a native provider).
+    NotNative(String),
+    /// A session was asked for a purpose the provider does not declare.
+    UnknownPurpose(String),
+    /// An administrator has not enabled the provider on this instance.
+    ProviderNotEnabled(String),
+    /// The connection's class policy denies these classes (a class it never lets through, or a
+    /// high-risk class with no recorded acknowledgement).
+    ClassDenied(Vec<String>),
+    /// The provider's maximum does not allow these classes.
+    ClassNotAllowed(Vec<String>),
+    /// An outbound session may not carry personal data yet (D101, Decision 4).
+    OutboundPersonalData,
+    /// The hosts of the session could not be settled (a pinned host that is not one the provider
+    /// allows, or none).
+    HostNotPinned(String),
     /// The policy, the connection's consents or the provider's record could not be read because
     /// the store was busy (D74). Not a refusal of the data flow: try again.
     StoreBusy,
@@ -136,6 +152,26 @@ impl std::fmt::Display for Refusal {
             Self::RateLimited(n) => write!(f, "rate limit reached ({n} flows per hour)"),
             Self::VolumeCap(n) => write!(f, "daily volume cap reached ({n} records)"),
             Self::TooManyRows(n) => write!(f, "more than {n} records in one flow"),
+            Self::NotNative(p) => write!(f, "{p} takes no sessions"),
+            Self::UnknownPurpose(p) => write!(f, "the provider declares no session purpose {p}"),
+            Self::ProviderNotEnabled(p) => write!(
+                f,
+                "{p} is not enabled: an administrator enables it under Provider policy"
+            ),
+            Self::ClassDenied(c) => write!(
+                f,
+                "the policy of this connection denies the data classes {}",
+                c.join(", ")
+            ),
+            Self::ClassNotAllowed(c) => write!(
+                f,
+                "the provider may not receive or send the data classes {}",
+                c.join(", ")
+            ),
+            Self::OutboundPersonalData => {
+                write!(f, "an outbound session may not carry personal data")
+            }
+            Self::HostNotPinned(why) => write!(f, "the host of the session is not settled: {why}"),
         }
     }
 }
@@ -333,6 +369,158 @@ impl Egress {
             }
         }
         Ok(plan)
+    }
+
+    /// Everything that must hold before a session of a native provider opens, and again while it
+    /// runs (D101, N1). It asks the questions of [`Egress::authorise`] that a call can meet, in
+    /// the same order, and reads every answer from the store now:
+    ///
+    /// 1. the instance's master switch;
+    /// 2. the provider takes sessions (`Engine::Native`), the direction of the purpose is one it
+    ///    has, and an outbound purpose carries no personal data;
+    /// 3. an administrator enabled the provider;
+    /// 4. the connection is `connected`;
+    /// 5. an active consent covers every class of the purpose above `none`;
+    /// 6. the provider's maximum allows every class, and the connection's class policy does not
+    ///    deny one (the same decision as for a field: a high-risk class needs the recorded
+    ///    acknowledgement);
+    /// 7. for personal data, the agreement is recorded, and an EU-only instance has a provider
+    ///    that is adequate (not "verify");
+    /// 8. with `caps`, the connection's rate (sessions in the last hour) and volume (records the
+    ///    sessions of the last day reported) caps hold.
+    ///
+    /// A store that cannot be read is `StoreBusy`, never a yes.
+    pub fn authorise_session(
+        &self,
+        conn: &Connection,
+        provider: &Provider,
+        purpose: &crate::session::SessionPurpose,
+        caps: bool,
+        at: u64,
+    ) -> Result<(), Refusal> {
+        use crate::session::Flow;
+        let inst = InstancePolicy::try_load(&*self.backend).map_err(|_| Refusal::StoreBusy)?;
+        if !inst.flows_enabled {
+            return Err(Refusal::FlowsDisabled);
+        }
+        if provider.engine != crate::catalog::Engine::Native {
+            return Err(Refusal::NotNative(provider.name.into()));
+        }
+        let direction_ok = match purpose.flow {
+            Flow::Inbound => provider.can_receive(),
+            Flow::Outbound => provider.can_send(),
+        };
+        if !direction_ok {
+            return Err(Refusal::DirectionNotAllowed);
+        }
+        if purpose.flow == Flow::Outbound
+            && (purpose.personal_data || purpose.classes.iter().any(|c| *c != DataClass::None))
+        {
+            return Err(Refusal::OutboundPersonalData);
+        }
+        let agreement =
+            try_provider_policy(&*self.backend, provider.id).map_err(|_| Refusal::StoreBusy)?;
+        if !agreement.as_ref().is_some_and(|p| p.enabled) {
+            return Err(Refusal::ProviderNotEnabled(provider.name.into()));
+        }
+        if !conn.is_connected() {
+            return Err(Refusal::NotConnected(conn.state.clone()));
+        }
+        let consents = try_consents_of(&*self.backend, &conn.id).map_err(|_| Refusal::StoreBusy)?;
+        let Some(consent) = consents.iter().find(|c| c.is_active()) else {
+            return Err(if consents.is_empty() {
+                Refusal::NoConsent
+            } else {
+                Refusal::ConsentWithdrawn
+            });
+        };
+        let uncovered: Vec<String> = purpose
+            .classes
+            .iter()
+            .filter(|c| **c != DataClass::None && !consent.classes.contains(c))
+            .map(|c| c.as_str().to_string())
+            .collect();
+        if !uncovered.is_empty() {
+            return Err(Refusal::ConsentClasses(uncovered));
+        }
+        let beyond: Vec<String> = purpose
+            .classes
+            .iter()
+            .filter(|c| !provider.allows_class(**c))
+            .map(|c| c.as_str().to_string())
+            .collect();
+        if !beyond.is_empty() {
+            return Err(Refusal::ClassNotAllowed(beyond));
+        }
+        // The "model" of a session is its purpose, written as the flow log writes it, so that
+        // the name is not one that a package could declare as a model.
+        let model = format!("session:{}", purpose.id);
+        let denied: Vec<String> = purpose
+            .classes
+            .iter()
+            .filter(|c| {
+                conn.policy
+                    .decide(
+                        &FieldInfo {
+                            model: &model,
+                            field: "class",
+                            class: **c,
+                            personal_data: purpose.personal_data,
+                        },
+                        true,
+                    )
+                    .treatment
+                    == Treatment::Deny
+            })
+            .map(|c| c.as_str().to_string())
+            .collect();
+        if !denied.is_empty() {
+            return Err(Refusal::ClassDenied(denied));
+        }
+        if purpose.personal_data {
+            if inst.require_dpa && !agreement.is_some_and(|p| p.dpa_recorded) {
+                return Err(Refusal::NoDpa(provider.name.into()));
+            }
+            if inst.eu_only && provider.eu_adequate != "yes" {
+                return Err(Refusal::NotEuAdequate(provider.name.into()));
+            }
+        }
+        if caps {
+            let (sessions, records) = self.try_session_usage(&conn.id, at)?;
+            if sessions >= conn.rate_limit_per_hour {
+                return Err(Refusal::RateLimited(conn.rate_limit_per_hour));
+            }
+            if records >= conn.volume_cap_per_day {
+                return Err(Refusal::VolumeCap(conn.volume_cap_per_day));
+            }
+        }
+        Ok(())
+    }
+
+    /// Sessions opened in the last hour (rows of the flow log that say `session`) and records
+    /// that the sessions of the last day reported (the runs of kind `session`).
+    fn try_session_usage(&self, connection: &str, at: u64) -> Result<(i64, i64), Refusal> {
+        let busy = |_| Refusal::StoreBusy;
+        let mut sessions = 0;
+        for (_, f) in self.backend.list(FLOW_LOG).map_err(busy)? {
+            if str_of(&f, "connection") == connection
+                && str_of(&f, "masking_mode") == "session"
+                && str_of(&f, "outcome") == "released"
+                && parse_iso(str_of(&f, "at")).is_some_and(|t| t + 3600 > at)
+            {
+                sessions += 1;
+            }
+        }
+        let mut records = 0;
+        for (_, f) in self.backend.list(SYNC_RUN).map_err(busy)? {
+            if str_of(&f, "connection") == connection
+                && str_of(&f, "kind") == "session"
+                && parse_iso(str_of(&f, "started_at")).is_some_and(|t| t + 86_400 > at)
+            {
+                records += f.get("records").and_then(J::as_i64).unwrap_or(0);
+            }
+        }
+        Ok((sessions, records))
     }
 
     /// Flows in the last hour and records in the last day that were released for `connection`.
