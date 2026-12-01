@@ -1978,33 +1978,50 @@ impl Dispatcher {
         let Some(meta) = models.get(c.model) else {
             return Vec::new();
         };
+        let hidden = |k: &str| {
+            meta.fields.iter().find(|f| f.name == k).is_some_and(|f| {
+                let class = f.class.unwrap_or(obop_types::DataClass::Secret);
+                !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
+            })
+        };
         let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {
             row.iter()
                 .filter(|(k, v)| {
-                    let Some(f) = meta.fields.iter().find(|f| f.name == k.as_str()) else {
-                        return false;
-                    };
-                    let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                    let hidden =
-                        !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
                     let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
-                    hidden && !token
+                    hidden(k) && !token
                 })
                 .map(|(k, _)| format!("{}.{k}", c.model))
                 .collect()
         };
         let mut out = scan(m);
+        let mut add = |k: String| {
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        };
         // The rows of a bulk write are the records: a masked field sent in clear in any row counts
         // as changed in the call, so a right guess is not told from a wrong one (K63, D103).
-        if let Some(Value::List(rows)) = m.get("rows")
-            && (c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert"))
-        {
-            for r in rows {
-                if let Value::Map(r) = r {
-                    for k in scan(r) {
-                        if !out.contains(&k) {
-                            out.push(k);
-                        }
+        if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") {
+            if let Some(Value::List(rows)) = m.get("rows") {
+                for r in rows {
+                    if let Value::Map(r) = r {
+                        scan(r).into_iter().for_each(&mut add);
+                    }
+                }
+            }
+            // The same for `csv`: a cell is never a token the vault restores (only a whole input
+            // value is), so a filled cell of a masked column is a value sent in clear. A file
+            // that does not parse is refused by the command itself.
+            if let Some(Value::Text(t)) = m.get("csv")
+                && let Ok(table) = crate::csv::parse(t.as_bytes(), crate::csv::MAX_ROWS)
+            {
+                for (i, h) in table.headers.iter().enumerate() {
+                    let filled = table
+                        .rows
+                        .iter()
+                        .any(|r| r.get(i).is_some_and(|v| !v.is_empty()));
+                    if filled && hidden(h) {
+                        add(format!("{}.{h}", c.model));
                     }
                 }
             }

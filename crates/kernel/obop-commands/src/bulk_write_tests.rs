@@ -1658,6 +1658,88 @@ fn an_agent_only_proposes_bulk_delete() {
 }
 
 #[test]
+fn a_person_sees_what_a_proposed_bulk_delete_deletes_and_is_asked_once_more() {
+    each_rig(|r| {
+        let a = r.item("A");
+        let b = r.item("B");
+        let plan = match r.call(
+            &bot(),
+            "item",
+            "bulk_delete",
+            m(vec![("ids", Value::List(vec![t(&a), t(&b), t("gone")]))]),
+        ) {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("{other:?}"),
+        };
+        let view = r
+            .d
+            .call(
+                Surface::Rest,
+                &mia(),
+                &mut Vault::new(),
+                "plan.get",
+                &m(vec![("id", t(&plan))]),
+            )
+            .unwrap_or_else(|e| panic!("{e:?}"))
+            .value
+            .to_json();
+        // A delete of many records is a delete: its own kind, and the screen asks once more.
+        assert_eq!(view["kind"], "bulk_delete", "{view}");
+        assert_eq!(view["destructive"], true, "{view}");
+        assert_eq!(view["rows_total"], 3, "{view}");
+        let got = view["rows"].as_array().unwrap_or_else(|| panic!("{view}"));
+        assert_eq!(got.len(), 3, "{view}");
+        // The records that go, as the person reads them now: the code is the value `from`.
+        let code_of = |row: &serde_json::Value| {
+            row.as_array()
+                .and_then(|cells| cells.iter().find(|c| c["field"] == "code"))
+                .map(|c| (c["from"].clone(), c["to"].clone()))
+        };
+        assert_eq!(
+            code_of(&got[0]),
+            Some((serde_json::json!("A"), serde_json::Value::Null))
+        );
+        assert_eq!(
+            code_of(&got[1]),
+            Some((serde_json::json!("B"), serde_json::Value::Null))
+        );
+        // An id that names no record shows nothing.
+        assert!(got[2].is_null(), "{view}");
+        // A row named by its key shows the key it gives; the plan's generic field list is empty.
+        let plan = match r.call(
+            &bot(),
+            "item",
+            "bulk_delete",
+            m(vec![
+                ("key", by_code()),
+                ("rows", rows(vec![vec![("code", t("A"))]])),
+            ]),
+        ) {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("{other:?}"),
+        };
+        let view = r
+            .d
+            .call(
+                Surface::Rest,
+                &mia(),
+                &mut Vault::new(),
+                "plan.get",
+                &m(vec![("id", t(&plan))]),
+            )
+            .unwrap()
+            .value
+            .to_json();
+        assert_eq!(view["rows_total"], 1, "{view}");
+        assert_eq!(
+            code_of(&view["rows"][0]),
+            Some((serde_json::json!("A"), serde_json::Value::Null))
+        );
+        assert_eq!(view["changes"], serde_json::json!([]), "{view}");
+    });
+}
+
+#[test]
 fn an_approved_bulk_delete_names_the_approver_in_its_history() {
     each_rig(|r| {
         r.track("item");
@@ -1770,6 +1852,63 @@ fn a_masked_value_of_a_fixed_record_is_refused_right_or_wrong() {
             ]),
         );
         assert_eq!(int(&noted, "updated"), 1);
+    });
+}
+
+#[test]
+fn a_masked_value_of_a_fixed_record_sent_as_csv_is_refused_right_or_wrong() {
+    // As above, with the rows in `csv`: a cell is a value in clear as much as a row field is.
+    each_rig(|r| {
+        let made = r.ok(
+            &ann(),
+            "locked",
+            "bulk_upsert",
+            m(vec![
+                ("key", by_code()),
+                (
+                    "rows",
+                    rows(vec![vec![("code", t("A")), ("phone", t("070-111"))]]),
+                ),
+            ]),
+        );
+        let id = id_at(&made, 0);
+        let guess = |phone: &str| {
+            r.call(
+                &bot(),
+                "locked",
+                "bulk_upsert",
+                m(vec![
+                    ("key", by_code()),
+                    ("csv", t(&format!("code,phone
+A,{phone}
+"))),
+                ]),
+            )
+        };
+        let right = guess("070-111");
+        let wrong = guess("070-999");
+        let text = |x: Result<Response, CallError>| match x {
+            Err(CallError::Handler(e)) => e,
+            Ok(v) => panic!("an agent got through a fixed record: {:?}", v.value),
+            Err(other) => panic!("{other:?}"),
+        };
+        let (right, wrong) = (text(right), text(wrong));
+        assert_eq!(right, wrong, "the refusal tells a right csv guess from a wrong");
+        assert_eq!(r.stored("locked", &id)["phone"], "070-111");
+        // An empty cell of the masked column sets nothing: the mutable note still moves.
+        let noted = r.ok(
+            &bot(),
+            "locked",
+            "bulk_upsert",
+            m(vec![
+                ("key", by_code()),
+                ("csv", t("code,phone,note
+A,,n
+")),
+            ]),
+        );
+        assert_eq!(int(&noted, "updated"), 1);
+        assert_eq!(r.stored("locked", &id)["phone"], "070-111");
     });
 }
 
