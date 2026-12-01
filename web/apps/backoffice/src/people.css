@@ -9,8 +9,8 @@
 .people-table .access-cell {
   max-width: 22rem;
 }
-/* Between a tablet and a laptop the cell gives way, so the buttons of the last column stay in the
-   box (a 980 px window cut the More button by 12 px). */
+/* Between a tablet and a laptop the cell gives way when its chips are wide. This did not remove the
+   12 px by which the table is wider than its box at 980 px (issue Y8); it fits at 1024 px and up. */
 @media (max-width: 70rem) {
   .people-table .access-cell {
     max-width: 16rem;
