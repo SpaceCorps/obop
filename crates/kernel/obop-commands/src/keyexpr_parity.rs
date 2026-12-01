@@ -51,23 +51,23 @@ fn decimal_kind() -> FieldKind {
 // ---- generators -------------------------------------------------------------------------------
 
 /// SplitMix64: small, deterministic, no dependency.
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
-    fn pick<'a, T>(&mut self, xs: &'a [T]) -> &'a T {
+    pub(crate) fn pick<'a, T>(&mut self, xs: &'a [T]) -> &'a T {
         &xs[self.below(xs.len())]
     }
-    fn chance(&mut self, percent: u64) -> bool {
+    pub(crate) fn chance(&mut self, percent: u64) -> bool {
         self.next() % 100 < percent
     }
 }
@@ -164,7 +164,7 @@ fn text_of(r: &mut Rng, max: usize) -> String {
 }
 
 /// A small edit that turns a valid text into a near miss.
-fn mutate(s: &str, r: &mut Rng) -> String {
+pub(crate) fn mutate(s: &str, r: &mut Rng) -> String {
     let mut cs: Vec<char> = s.chars().collect();
     match r.below(9) {
         0 if !cs.is_empty() => {
@@ -208,7 +208,7 @@ fn ymd(r: &mut Rng) -> (u32, u32, u32) {
     (y, m, d)
 }
 
-fn gen_date(r: &mut Rng) -> String {
+pub(crate) fn gen_date(r: &mut Rng) -> String {
     let (y, m, d) = ymd(r);
     let base = format!("{y:04}-{m:02}-{d:02}");
     match r.below(12) {
@@ -237,7 +237,7 @@ fn gen_date(r: &mut Rng) -> String {
     }
 }
 
-fn gen_instant(r: &mut Rng) -> String {
+pub(crate) fn gen_instant(r: &mut Rng) -> String {
     let (y, m, d) = ymd(r);
     let (h, mi, s, us) = (r.below(24), r.below(60), r.below(60), r.below(1_000_000));
     let at = |y: u32, m: u32, d: u32, h: usize, mi: usize, s: usize| {
@@ -266,7 +266,7 @@ fn gen_instant(r: &mut Rng) -> String {
     }
 }
 
-fn gen_decimal(r: &mut Rng) -> String {
+pub(crate) fn gen_decimal(r: &mut Rng) -> String {
     let int_len = *r.pick(&[0usize, 1, 1, 1, 2, 3, 5, 10, 20, 37, 38, 39, 45, 70]);
     let frac_len = if r.chance(35) {
         None
@@ -304,7 +304,7 @@ fn digits(r: &mut Rng, n: usize, zeros: bool) -> String {
         .collect()
 }
 
-fn gen_number(r: &mut Rng) -> String {
+pub(crate) fn gen_number(r: &mut Rng) -> String {
     let small = |r: &mut Rng| r.below(2001) as i64 - 1000;
     match r.below(15) {
         0 => small(r).to_string(),
@@ -333,7 +333,7 @@ fn gen_number(r: &mut Rng) -> String {
     }
 }
 
-fn gen_members(r: &mut Rng) -> String {
+pub(crate) fn gen_members(r: &mut Rng) -> String {
     let ids = [
         "ann",
         "bob",
@@ -385,7 +385,7 @@ fn gen_option(r: &mut Rng) -> String {
 }
 
 /// A value of the wrong type or kind, as raw JSON text.
-fn gen_other(r: &mut Rng) -> String {
+pub(crate) fn gen_other(r: &mut Rng) -> String {
     match r.below(12) {
         0 => "null".into(),
         1 => "true".into(),

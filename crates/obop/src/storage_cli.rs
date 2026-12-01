@@ -413,6 +413,125 @@ Waiting for the browser (5 minutes)..."
             }
             Ok(())
         }
+        Some("indexes") => {
+            let json = has(args, "--json");
+            if !args.is_empty() {
+                return Err(usage());
+            }
+            let (app, backend) = open_for_indexes(&url, build)?;
+            let desired = app.dispatcher.desired_indexes();
+            let rep = obop_ops::indexes::report(&*backend, &desired)
+                .map_err(|e| fail(&format!("error: {e}")))?;
+            print_indexes(&rep, backend.kind(), json);
+            Ok(())
+        }
+        Some("index") => {
+            let sub = args.first().cloned();
+            if sub.is_some() {
+                args.remove(0);
+            }
+            let owner_db = has(args, "--owner-db");
+            match sub.as_deref() {
+                Some("build") => {
+                    if !args.is_empty() {
+                        return Err(usage());
+                    }
+                    let (app, backend) = open_for_indexes(&url, build)?;
+                    let desired = app.dispatcher.desired_indexes();
+                    let pass =
+                        obop_ops::indexes::reconcile(&*backend, &desired, owner_db, "operator")
+                            .map_err(|e| fail(&format!("error: {e}")))?;
+                    println!(
+                        "built {}, already valid {}, busy {}, failed {}{}",
+                        pass.built.len(),
+                        pass.valid,
+                        pass.busy.len(),
+                        pass.failed.len(),
+                        if pass.analyzed { ", analyzed" } else { "" }
+                    );
+                    for n in &pass.built {
+                        println!("built {n}");
+                    }
+                    for n in &pass.busy {
+                        println!(
+                            "skipped {n}: another process is building or holds the index lock"
+                        );
+                    }
+                    for (n, why) in &pass.failed {
+                        println!("failed {n}: {why}");
+                    }
+                    for (n, why) in &pass.unsupported {
+                        println!("unsupported {n}: {why}");
+                    }
+                    match &pass.stopped {
+                        Some(obop_storage::IndexOutcome::NeedsOwner) => {
+                            return Err(fail(
+                                "needs_owner: this role does not own the records table; run the same command with --owner-db and OBOP_DATABASE_OWNER_URL set to the owner's address",
+                            ));
+                        }
+                        Some(obop_storage::IndexOutcome::NeedsDirect) => {
+                            return Err(fail(
+                                "needs_direct: a pooler in transaction mode cannot run a concurrent build; set OBOP_LOCK_DATABASE_URL to a direct address, or run with --owner-db and OBOP_DATABASE_OWNER_URL set to one",
+                            ));
+                        }
+                        Some(obop_storage::IndexOutcome::Unsupported(why)) => {
+                            return Err(fail(&format!("unsupported: {why}")));
+                        }
+                        Some(other) => return Err(fail(&format!("error: {other:?}"))),
+                        None => {}
+                    }
+                    if pass.failed.is_empty() && pass.unsupported.is_empty() {
+                        Ok(())
+                    } else {
+                        Err(ExitCode::FAILURE)
+                    }
+                }
+                Some("prune") => {
+                    let yes = has(args, "--yes");
+                    if !args.is_empty() {
+                        return Err(usage());
+                    }
+                    let (app, backend) = open_for_indexes(&url, build)?;
+                    // With a module that did not load, the registry is incomplete and every index
+                    // of that module would look like an orphan.
+                    if yes && !app.load_failures.is_empty() {
+                        let ids: Vec<&str> = app
+                            .load_failures
+                            .iter()
+                            .map(|(id, _)| id.as_str())
+                            .collect();
+                        return Err(fail(&format!(
+                            "error: not dropping anything, because the installed module(s) {} did not load and their indexes would look orphaned; fix the module first (the reasons were printed at start)",
+                            ids.join(", ")
+                        )));
+                    }
+                    let desired = app.dispatcher.desired_indexes();
+                    let done = obop_ops::indexes::prune(&*backend, &desired, owner_db, !yes)
+                        .map_err(|e| fail(&format!("error: {e}")))?;
+                    if done.is_empty() {
+                        println!("no orphaned index: every obop_ix_ index is wanted by a model");
+                    }
+                    for (name, outcome) in &done {
+                        match outcome {
+                            None => println!("would drop {name}"),
+                            Some(obop_storage::IndexOutcome::Dropped) => {
+                                record_event(&backend, "storage_index_dropped", name);
+                                println!("dropped {name}");
+                            }
+                            Some(other) => println!("not dropped {name}: {other:?}"),
+                        }
+                    }
+                    if !yes && !done.is_empty() {
+                        println!(
+                            "{} orphaned index(es); nothing was changed. Run again with --yes to drop them (each is logged)",
+                            done.len()
+                        );
+                    }
+                    Ok(())
+                }
+                _ => Err(usage()),
+            }
+        }
         Some("show") => {
             if !args.is_empty() {
                 return Err(usage());
@@ -455,6 +574,109 @@ Waiting for the browser (5 minutes)..."
             Ok(())
         }
         _ => Err(usage()),
+    }
+}
+
+/// Open the application for an index command: the registry holds the models, so it knows what
+/// is wanted.
+fn open_for_indexes(
+    url: &str,
+    build: &crate::Build,
+) -> Result<(crate::App, std::sync::Arc<dyn obop_storage::Backend>), ExitCode> {
+    let app = crate::open_app_with(
+        &crate::Opts {
+            db: Some(url.to_string()),
+            token: None,
+            demo: false,
+            dev_auth: false,
+            public_site: false,
+            trust_proxy: false,
+            admin_prefix: "/admin".into(),
+            build: build.clone(),
+        },
+        false,
+    )?;
+    let backend = app.store.backend();
+    Ok((app, backend))
+}
+
+/// The text and JSON forms of `obop storage indexes`.
+fn print_indexes(rep: &obop_storage::IndexReport, kind: &str, json: bool) {
+    use obop_storage::{Health, Origin};
+    if json {
+        let rows: Vec<serde_json::Value> = rep
+            .rows
+            .iter()
+            .map(|r| {
+                serde_json::json!({
+                    "name": r.name,
+                    "model": r.model,
+                    "kind": r.kind.name(),
+                    "origin": r.origin.name(),
+                    "state": r.health.name(),
+                    "protected": r.protected,
+                    "scans": r.scans,
+                    "size_bytes": r.size_bytes,
+                })
+            })
+            .collect();
+        let names = |v: &[obop_storage::IndexFound]| -> Vec<String> {
+            v.iter().map(|f| f.name.clone()).collect()
+        };
+        let j = serde_json::json!({
+            "store": kind,
+            "declared": rep.count(Origin::Declared),
+            "automatic": rep.count(Origin::Automatic),
+            "valid": rep.health(Health::Valid),
+            "invalid": rep.health(Health::Invalid),
+            "building": rep.health(Health::Building),
+            "missing": rep.health(Health::Missing),
+            "orphan": names(&rep.orphans),
+            "unmanaged": names(&rep.unmanaged),
+            "indexes": rows,
+        });
+        println!("{j:#}");
+        return;
+    }
+    if kind != "postgres" {
+        println!(
+            "this store ({kind}) keeps no declared or automatic indexes; they are built on PostgreSQL only"
+        );
+    }
+    println!(
+        "declared {}, automatic {}, valid {}, invalid {}, building {}, missing {}, orphan {}, unmanaged {}",
+        rep.count(Origin::Declared),
+        rep.count(Origin::Automatic),
+        rep.health(Health::Valid),
+        rep.health(Health::Invalid),
+        rep.health(Health::Building),
+        rep.health(Health::Missing),
+        rep.orphans.len(),
+        rep.unmanaged.len()
+    );
+    for r in &rep.rows {
+        println!(
+            "{:<9} {:<8} {:<9} {}  {}{}",
+            r.health.name(),
+            r.origin.name(),
+            r.kind.name(),
+            r.name,
+            if r.model.is_empty() {
+                "(all models)"
+            } else {
+                &r.model
+            },
+            if r.protected { "  protected" } else { "" }
+        );
+    }
+    for o in &rep.orphans {
+        println!(
+            "orphan    {}  (dropped only by `storage index prune --yes`)",
+            o.name
+        );
+    }
+    for u in &rep.unmanaged {
+        println!("unmanaged {}", u.name);
     }
 }
 

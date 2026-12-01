@@ -1,10 +1,32 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Badge, Button, Checkbox, ConfirmDialog, Dialog, Input, Notice, Table, t } from "@obop/ui";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  Input,
+  Menu,
+  Notice,
+  Table,
+  t,
+  twoFactorMessage,
+  tx,
+  useWorded,
+} from "@obop/ui";
+import { AccessPicker, useAccess, useAccessData, type AccessData } from "./AccessPicker.tsx";
+import { levelWord } from "./accessText.ts";
+import { summarise, type Access } from "./access.ts";
+import { AppIcon, type App } from "./Chrome.tsx";
 import { MIN_PASSWORD, account, reason, type Failure, type Notify } from "./SecurityAccount.tsx";
+import { MicrosoftDialog } from "./PeopleSso.tsx";
+import { Refusal } from "./Refusal.tsx";
+import { readSso, type SsoState } from "./SsoAdmin.tsx";
 
-/* D69: the people of the instance, for administrators: create a person, choose their permission
-   groups, disable, enable, reset a password, and offboard (disable and end every session, agent
-   token and connected app for good). Everything goes through /api/auth/users. */
+/* D69: the people of the instance, for administrators: create a person, choose what they may use
+   (access by app, AccessPicker.tsx), disable, enable, reset a password or a second factor, and
+   offboard (disable and end every session, agent token and connected app for good). Everything
+   goes through /api/auth/users. */
 
 const ADMIN = "platform.admin";
 
@@ -17,19 +39,11 @@ type Person = {
   mfa_enabled: boolean;
   must_change_password: boolean;
   sessions: number;
+  /** Signs in with Microsoft only (D91). */
+  sso_only?: boolean;
+  /** The object id at Microsoft the account is bound to; absent when it is not bound. */
+  sso_oid?: string | null;
 };
-
-/** The groups an account can be given, sorted with the administrator group first. */
-function useGroups(token: string, open: boolean) {
-  const [groups, setGroups] = useState<string[]>([]);
-  useEffect(() => {
-    if (!open) return;
-    void account<{ groups: string[] }>(token, "GET", "/groups").then((r) => {
-      if (r.ok) setGroups(r.value.groups);
-    });
-  }, [token, open]);
-  return groups;
-}
 
 function sortGroups(all: string[]): string[] {
   return [...new Set(all)].sort((a, b) =>
@@ -85,21 +99,26 @@ export function GroupPicker({
 
 function NewPersonDialog({
   token,
+  data,
+  apps,
   onClose,
   onDone,
   failed,
 }: {
   token: string;
+  data: AccessData;
+  apps: App[];
   onClose: () => void;
   onDone: () => void;
   failed: (r: Failure) => string;
 }) {
-  const groups = useGroups(token, true);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const access = useAccess(data, apps, picked);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Kept as how to word it, so a switch of the language words it again (D9).
+  const [error, setError] = useWorded();
   const [temp, setTemp] = useState<string | null>(null);
   const tooShort = password !== "" && [...password].length < MIN_PASSWORD;
 
@@ -113,7 +132,7 @@ function NewPersonDialog({
       { username: name.trim(), groups: picked, ...(password ? { password } : {}) },
     );
     setBusy(false);
-    if (!r.ok) return setError(failed(r));
+    if (!r.ok) return setError(() => failed(r));
     onDone();
     if (r.value.temporary_password) setTemp(r.value.temporary_password);
     else onClose();
@@ -193,34 +212,44 @@ function NewPersonDialog({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <GroupPicker groups={groups} value={picked} onChange={setPicked} />
-        {error && (
-          <div className="confirm-error" role="alert">
-            {error}
-          </div>
-        )}
+        <AccessPicker
+          access={access}
+          value={picked}
+          onChange={setPicked}
+          apps={apps}
+          loadFailed={data.failed}
+          loading={data.loading}
+        />
+        {error && <Refusal message={error} />}
       </form>
     </Dialog>
   );
 }
 
-function GroupsDialog({
+function AccessDialog({
   token,
   person,
+  data,
+  apps,
+  self,
   onClose,
   onDone,
   failed,
 }: {
   token: string;
   person: Person;
+  data: AccessData;
+  apps: App[];
+  /** This is your own row. */
+  self: boolean;
   onClose: () => void;
   onDone: () => void;
   failed: (r: Failure) => string;
 }) {
-  const known = useGroups(token, true);
   const [picked, setPicked] = useState<string[]>(person.groups);
+  const access = useAccess(data, apps, person.groups);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useWorded();
   const same = useMemo(
     () => picked.length === person.groups.length && picked.every((g) => person.groups.includes(g)),
     [picked, person.groups],
@@ -235,11 +264,11 @@ function GroupsDialog({
     if (r.ok) {
       onDone();
       onClose();
-    } else setError(failed(r));
+    } else setError(() => failed(r));
   }
   return (
     <Dialog
-      title={t("Groups of {user}", { user: person.name })}
+      title={t("Access of {user}", { user: person.name })}
       size="md"
       onClose={onClose}
       footer={
@@ -248,7 +277,7 @@ function GroupsDialog({
             {t("Cancel")}
           </Button>
           <Button variant="primary" loading={busy} disabled={same} onClick={() => void save()}>
-            {t("Save groups")}
+            {t("Save access")}
           </Button>
         </>
       }
@@ -259,20 +288,95 @@ function GroupsDialog({
             "Takes effect on their next request, in every session they have open. Recorded in the security log with the groups before and after.",
           )}
         </p>
-        <GroupPicker groups={known} value={picked} onChange={setPicked} />
-        {error && (
-          <div className="confirm-error" role="alert">
-            {error}
-          </div>
-        )}
+        <AccessPicker
+          access={access}
+          value={picked}
+          onChange={setPicked}
+          apps={apps}
+          self={self}
+          loadFailed={data.failed}
+          loading={data.loading}
+        />
+        {error && <Refusal message={error} />}
       </div>
     </Dialog>
   );
 }
 
+/** What the Access cell of a row says: chips, at most three apps, then "+N more". */
+function AccessCell({
+  person,
+  access,
+  apps,
+  loading,
+  onOpen,
+}: {
+  person: Person;
+  access: Access;
+  apps: App[];
+  /** The module and group lists are not here yet: the groups cannot be sorted into apps. */
+  loading?: boolean;
+  onOpen: () => void;
+}) {
+  if (loading) return <span className="hint">{t("Loading…")}</span>;
+  const s = summarise(person.groups, access);
+  if (s.admin) return <span className="chip accent">{t("Everything")}</span>;
+  const shown = s.apps.slice(0, 3);
+  const hidden = s.apps.length - shown.length + (s.other.length > 0 && s.apps.length > 0 ? 1 : 0);
+  if (s.apps.length === 0 && s.other.length === 0)
+    return <Badge tone="warning">{t("No apps yet")}</Badge>;
+  return (
+    <div className="access-chips">
+      {shown.map(({ ladder, level }) => {
+        const app = apps.find((a) => a.id === ladder.id);
+        return (
+          <span key={ladder.id} className="chip">
+            {app && <AppIcon app={app} size={16} />}
+            {t("{app} · {level}", { app: ladder.name, level: levelWord(ladder, level) })}
+          </span>
+        );
+      })}
+      {s.apps.length === 0 && <span className="chip">{t("Other access")}</span>}
+      {hidden > 0 && (
+        <button
+          type="button"
+          className="chip access-more-chip"
+          aria-label={`${t("+{count} more", { count: hidden })}, ${t("Access of {user}", { user: person.name })}`}
+          onClick={onOpen}
+        >
+          {t("+{count} more", { count: hidden })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Administrators: the people of the instance. */
-export function PeopleSection({ token, notify }: { token: string; notify: Notify }) {
+export function PeopleSection({
+  token,
+  notify,
+  refreshKey = 0,
+  me,
+  onSignedOut,
+  apps = [],
+  onTwoFactorReset,
+}: {
+  token: string;
+  notify: Notify;
+  /** The launcher apps, in order: the names, icons and order of the access rows. */
+  apps?: App[];
+  /** A person's two-factor was reset: the security log has a new line. */
+  onTwoFactorReset?: () => void;
+  /** Who is signed in: a change of their own Microsoft sign-in says so. */
+  me?: string;
+  /** Changes when Microsoft sign-in was set up, changed or removed: the column follows. */
+  refreshKey?: number;
+  /** The server no longer knows this session (401), or an own change ended it: go to sign-in. */
+  onSignedOut?: () => void;
+}) {
   const id = useId();
+  const [sso, setSso] = useState<SsoState>({ kind: "loading" });
+  const [microsoft, setMicrosoft] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [temp, setTemp] = useState("");
@@ -281,13 +385,25 @@ export function PeopleSection({ token, notify }: { token: string; notify: Notify
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Person | null>(null);
   const [offboarding, setOffboarding] = useState<Person | null>(null);
+  const [mfaReset, setMfaReset] = useState<Person | null>(null);
+  const [mfaError, setMfaError] = useWorded();
+  const data = useAccessData(token);
+  const access = useAccess(data, apps);
   const [note, setNote] = useState("");
   const [offError, setOffError] = useState<string | null>(null);
+  // Read at the moment of use: the parent may pass a new function at every render.
+  const signedOut = useRef(onSignedOut);
+  signedOut.current = onSignedOut;
   const load = useCallback(async () => {
     const r = await account<{ users: Person[] }>(token, "GET", "/users");
+    // A 401 is a signed-out session, not an empty list: never draw it as a table with no one in it.
+    if (!r.ok && r.status === 401 && signedOut.current) return signedOut.current();
     setPeople(r.ok ? r.value.users : []);
   }, [token]);
   useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void readSso(token).then(setSso);
+  }, [token, refreshKey]);
   const failed = (r: Failure) =>
     reason(r) || (r.status === 400 ? r.message : "") || t("Could not save");
   async function toggle(p: Person) {
@@ -334,6 +450,29 @@ export function PeopleSection({ token, notify }: { token: string; notify: Notify
       void load();
     } else setOffError(failed(r));
   }
+  async function resetTwoFactor(p: Person) {
+    setBusy(true);
+    setMfaError(null);
+    const r = await account(token, "POST", "/mfa/reset", { user: p.name });
+    setBusy(false);
+    if (r.ok) {
+      notify(t("Two-factor reset for {user}", { user: p.name }));
+      setMfaReset(null);
+      void load();
+      onTwoFactorReset?.();
+    } else
+      setMfaError(() =>
+        r.status === 400
+          ? t("There is no such person, or they have no two-factor to reset.")
+          : twoFactorMessage({ status: r.status, code: r.code }),
+      );
+  }
+  const mine = (me ?? "").toLowerCase();
+  // An instance that does not use Microsoft sees no change: the column and the button need a
+  // provider or at least one binding.
+  const microsoftShown =
+    sso.kind === "set" || (people ?? []).some((p) => p.sso_oid || p.sso_only === true);
+  const shownPerson = people?.find((p) => p.name === microsoft) ?? null;
   return (
     <section className="stack" aria-labelledby={`${id}-h`}>
       <div className="people-head">
@@ -345,15 +484,22 @@ export function PeopleSection({ token, notify }: { token: string; notify: Notify
         </Button>
       </div>
       {people !== null && (
-        <Table caption={t("People")} dense stack className="people-table">
+        <Table
+          caption={t("People")}
+          dense
+          stack
+          className={
+            microsoftShown ? "people-table stack-md has-microsoft" : "people-table stack-md"
+          }
+        >
           <thead>
             <tr>
               <th scope="col">{t("Person")}</th>
-              <th scope="col">{t("Role")}</th>
-              <th scope="col">{t("Groups")}</th>
+              <th scope="col">{tx("access", "Access")}</th>
               <th scope="col">{t("Two-factor")}</th>
               <th scope="col">{t("Sessions")}</th>
               <th scope="col">{t("Status")}</th>
+              {microsoftShown && <th scope="col">{t("Microsoft")}</th>}
               <th scope="col">
                 <span className="sr-only">{t("Actions")}</span>
               </th>
@@ -363,13 +509,18 @@ export function PeopleSection({ token, notify }: { token: string; notify: Notify
             {people.map((p) => (
               <tr key={p.name} data-person={p.name}>
                 <td>{p.name}</td>
-                <td data-label={t("Role")}>{p.admin ? t("Administrator") : t("Member")}</td>
-                <td className="group-cell" title={p.groups.join(", ")}>
-                  {p.groups.length === 0 ? (
-                    <span className="hint">{t("None")}</span>
-                  ) : (
-                    p.groups.join(", ")
-                  )}
+                <td
+                  className="access-cell"
+                  data-label={tx("access", "Access")}
+                  title={p.groups.join(", ")}
+                >
+                  <AccessCell
+                    person={p}
+                    access={access}
+                    apps={apps}
+                    loading={data.loading}
+                    onOpen={() => setEditing(p)}
+                  />
                 </td>
                 <td data-label={t("Two-factor")}>{p.mfa_enabled ? t("On") : t("Off")}</td>
                 <td data-label={t("Sessions")}>{p.sessions}</td>
@@ -385,39 +536,82 @@ export function PeopleSection({ token, notify }: { token: string; notify: Notify
                     <Badge tone="success">{t("Active")}</Badge>
                   )}
                 </td>
-                <td className="cell-actions">
-                  <div className="actionrow">
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
-                      {t("Groups")}
-                    </Button>
-                    <Button size="sm" disabled={busy} onClick={() => void toggle(p)}>
-                      {p.disabled ? t("Enable") : t("Disable")}
-                    </Button>
+                {microsoftShown && (
+                  <td data-label={t("Microsoft")}>
+                    {/* The cell is the control: its words are the state, its name has the person. */}
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => {
-                        setResetting(resetting === p.name ? null : p.name);
-                        setTemp("");
-                        setError(null);
-                      }}
+                      className="sso-cell"
+                      aria-label={
+                        p.sso_only
+                          ? t("Microsoft sign-in for {user}: Microsoft only", { user: p.name })
+                          : p.sso_oid
+                            ? t("Microsoft sign-in for {user}: bound", { user: p.name })
+                            : t("Microsoft sign-in for {user}: not bound", { user: p.name })
+                      }
+                      onClick={() => setMicrosoft(p.name)}
                     >
-                      {t("Reset password")}
+                      {p.sso_only ? t("Microsoft only") : p.sso_oid ? t("Bound") : t("Not bound")}
                     </Button>
-                    {!p.offboarded && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="danger-text"
-                        onClick={() => {
-                          setOffboarding(p);
-                          setNote("");
-                          setOffError(null);
-                        }}
-                      >
-                        {t("Offboard")}
-                      </Button>
-                    )}
+                  </td>
+                )}
+                <td className="cell-actions">
+                  <div className="actionrow">
+                    <Button
+                      size="sm"
+                      aria-label={t("Access of {user}", { user: p.name })}
+                      onClick={() => setEditing(p)}
+                    >
+                      {tx("access", "Access")}
+                    </Button>
+                    <Menu
+                      ariaLabel={t("More actions for {user}", { user: p.name })}
+                      align="end"
+                      fixed
+                      triggerClassName="btn small"
+                      trigger={<>{tx("access", "More")}</>}
+                      items={[
+                        {
+                          label: t("Reset password"),
+                          onSelect: () => {
+                            setResetting(p.name);
+                            setTemp("");
+                            setError(null);
+                          },
+                        },
+                        ...(p.mfa_enabled && !p.offboarded && p.name.toLowerCase() !== mine
+                          ? [
+                              {
+                                label: t("Reset two-factor"),
+                                onSelect: () => {
+                                  setMfaReset(p);
+                                  setMfaError(null);
+                                },
+                              },
+                            ]
+                          : []),
+                        {
+                          label: p.disabled ? t("Enable") : t("Disable"),
+                          disabled: busy,
+                          onSelect: () => void toggle(p),
+                        },
+                        ...(p.offboarded
+                          ? []
+                          : [
+                              "separator" as const,
+                              {
+                                label: t("Offboard"),
+                                danger: true,
+                                onSelect: () => {
+                                  setOffboarding(p);
+                                  setNote("");
+                                  setOffError(null);
+                                },
+                              },
+                            ]),
+                      ]}
+                    />
                   </div>
                 </td>
               </tr>
@@ -489,6 +683,8 @@ export function PeopleSection({ token, notify }: { token: string; notify: Notify
       {creating && (
         <NewPersonDialog
           token={token}
+          data={data}
+          apps={apps}
           failed={failed}
           onClose={() => setCreating(false)}
           onDone={() => {
@@ -498,16 +694,49 @@ export function PeopleSection({ token, notify }: { token: string; notify: Notify
         />
       )}
       {editing && (
-        <GroupsDialog
+        <AccessDialog
+          key={editing.name}
           token={token}
           person={editing}
+          data={data}
+          apps={apps}
+          self={editing.name.toLowerCase() === mine}
           failed={failed}
           onClose={() => setEditing(null)}
           onDone={() => {
-            notify(t("Groups of {user} saved.", { user: editing.name }));
+            notify(t("Access of {user} saved.", { user: editing.name }));
             void load();
           }}
         />
+      )}
+      {shownPerson && (
+        <MicrosoftDialog
+          token={token}
+          person={shownPerson}
+          sso={sso}
+          me={me}
+          notify={notify}
+          onClose={() => setMicrosoft(null)}
+          onDone={() => void load()}
+          onSignedOut={onSignedOut}
+        />
+      )}
+      {mfaReset && (
+        <ConfirmDialog
+          title={t("Reset two-factor for {user}?", { user: mfaReset.name })}
+          confirmLabel={t("Reset two-factor")}
+          busy={busy}
+          error={mfaError}
+          onConfirm={() => void resetTwoFactor(mfaReset)}
+          onClose={() => setMfaReset(null)}
+        >
+          <p>
+            {t(
+              "{user} is signed out everywhere and loses their authenticator app, passkeys and recovery codes. At the next sign-in they set up two-factor again. Use this when they lost their phone and their recovery codes. Recorded in the security log.",
+              { user: mfaReset.name },
+            )}
+          </p>
+        </ConfirmDialog>
       )}
       {offboarding && (
         <ConfirmDialog

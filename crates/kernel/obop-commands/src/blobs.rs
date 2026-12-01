@@ -163,7 +163,8 @@ impl BlobService {
         Ok((def, idx))
     }
 
-    fn rate(&self, who: &str) -> Result<(), BlobError> {
+    /// Count an upload of `who`. A service account brings its own limit (D102), which may be 0.
+    fn rate(&self, who: &str, own: Option<usize>) -> Result<(), BlobError> {
         let now = Instant::now();
         let mut g = self.hits.lock().unwrap();
         if g.len() > 10_000 {
@@ -173,7 +174,9 @@ impl BlobService {
         while q.front().is_some_and(|t| now.duration_since(*t) >= WINDOW) {
             q.pop_front();
         }
-        if q.len() >= self.per_window.load(std::sync::atomic::Ordering::Relaxed) {
+        let limit =
+            own.unwrap_or_else(|| self.per_window.load(std::sync::atomic::Ordering::Relaxed));
+        if q.len() >= limit {
             let wait = q.front().map_or(60, |t| {
                 WINDOW
                     .saturating_sub(now.duration_since(*t))
@@ -213,7 +216,7 @@ impl BlobService {
         if def.ext.read_only && !p.holds_directly(def.write_group) {
             return Err(BlobError::Forbidden);
         }
-        self.rate(&p.id)?;
+        self.rate(&p.id, p.service.map(|l| l.uploads_per_10_minutes as usize))?;
         let max = f.kind.max_bytes().unwrap_or(0);
         let media_err = |e: MediaError| match e {
             MediaError::TooLarge { max } => BlobError::TooLarge(max),

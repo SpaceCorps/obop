@@ -208,6 +208,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether this instance has no account yet, so the first administrator can be created with a set-up code (D96)
+         * @description No sign-in. Never returns a code. 404 when the server runs with --dev-auth.
+         */
+        get: operations["setupStatus"];
+        put?: never;
+        /**
+         * Create the first administrator of an empty instance with the set-up code from the server log (D96)
+         * @description Not a command of the catalogue and no MCP form: no principal exists before the first account. Checks, in this order: an account exists (409 setup_closed), no server key (503 setup_needs_secret_key), 10 attempts in 10 minutes per address and 60 an hour in all (429 with Retry-After), the code (403 setup_code_invalid, one answer for a wrong, expired, used or missing code), the input (400). The answer is the one of POST /api/auth/login: a session limited to two-factor enrolment where the policy requires it.
+         */
+        post: operations["setupComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank_matching/book": {
         parameters: {
             query?: never;
@@ -561,7 +585,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search connection records with filter, order, limit and offset */
+        /** Search connection records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["connection.search"];
         delete?: never;
         options?: never;
@@ -666,7 +690,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search connector_provider records with filter, order, limit and offset */
+        /** Search connector_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["connector_provider.search"];
         delete?: never;
         options?: never;
@@ -802,7 +826,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search consent records with filter, order, limit and offset */
+        /** Search consent records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["consent.search"];
         delete?: never;
         options?: never;
@@ -890,7 +914,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search data_flow_log records with filter, order, limit and offset */
+        /** Search data_flow_log records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["data_flow_log.search"];
         delete?: never;
         options?: never;
@@ -961,7 +985,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search device records with filter, order, limit and offset */
+        /** Search device records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["device.search"];
         delete?: never;
         options?: never;
@@ -1066,7 +1090,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search egress_policy records with filter, order, limit and offset */
+        /** Search egress_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["egress_policy.search"];
         delete?: never;
         options?: never;
@@ -1449,7 +1473,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search invoice records with filter, order, limit and offset */
+        /** Search invoice records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["invoice.search"];
         delete?: never;
         options?: never;
@@ -1619,7 +1643,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search invoice_line records with filter, order, limit and offset */
+        /** Search invoice_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["invoice_line.search"];
         delete?: never;
         options?: never;
@@ -1908,7 +1932,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search lead records with filter, order, limit and offset */
+        /** Search lead records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["lead.search"];
         delete?: never;
         options?: never;
@@ -2061,7 +2085,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mail_server records with filter, order, limit and offset */
+        /** Search mail_server records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mail_server.search"];
         delete?: never;
         options?: never;
@@ -2234,7 +2258,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mail_template records with filter, order, limit and offset */
+        /** Search mail_template records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mail_template.search"];
         delete?: never;
         options?: never;
@@ -2322,7 +2346,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search marketplace_listing records with filter, order, limit and offset */
+        /** Search marketplace_listing records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["marketplace_listing.search"];
         delete?: never;
         options?: never;
@@ -2441,7 +2465,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mileage_point records with filter, order, limit and offset */
+        /** Search mileage_point records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mileage_point.search"];
         delete?: never;
         options?: never;
@@ -2657,7 +2681,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search mileage_trip records with filter, order, limit and offset */
+        /** Search mileage_trip records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["mileage_trip.search"];
         delete?: never;
         options?: never;
@@ -2782,7 +2806,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search module records with filter, order, limit and offset */
+        /** Search module records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["module.search"];
         delete?: never;
         options?: never;
@@ -3015,7 +3039,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search outbound_mail records with filter, order, limit and offset */
+        /** Search outbound_mail records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["outbound_mail.search"];
         delete?: never;
         options?: never;
@@ -3191,7 +3215,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search party records with filter, order, limit and offset */
+        /** Search party records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["party.search"];
         delete?: never;
         options?: never;
@@ -3210,6 +3234,91 @@ export interface paths {
         put?: never;
         /** Update a party; a status field only moves along a declared action */
         post: operations["party.update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a waiting request: the command runs as the agent proposed it (a person only; POST /api/approve/{plan_id} is the same without seen_version) */
+        post: operations["plan.approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How many requests wait for the person who asks: the number for the badge (a person only) */
+        post: operations["plan.count"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One request: for a person what it changes, read as them; for an agent the state of its own request and what to do next */
+        post: operations["plan.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The requests the person who asks may see, waiting (oldest first) or decided (the last 30 days) (a person only) */
+        post: operations["plan.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a waiting request: nothing runs and the agent is told, with the reason in its own field (a person only) */
+        post: operations["plan.reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3293,7 +3402,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search privacy_preview records with filter, order, limit and offset */
+        /** Search privacy_preview records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["privacy_preview.search"];
         delete?: never;
         options?: never;
@@ -3361,7 +3470,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search processing_register records with filter, order, limit and offset */
+        /** Search processing_register records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["processing_register.search"];
         delete?: never;
         options?: never;
@@ -3497,7 +3606,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search product records with filter, order, limit and offset */
+        /** Search product records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["product.search"];
         delete?: never;
         options?: never;
@@ -3650,7 +3759,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search provider_policy records with filter, order, limit and offset */
+        /** Search provider_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["provider_policy.search"];
         delete?: never;
         options?: never;
@@ -3854,7 +3963,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sale_order records with filter, order, limit and offset */
+        /** Search sale_order records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sale_order.search"];
         delete?: never;
         options?: never;
@@ -4007,7 +4116,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sale_order_line records with filter, order, limit and offset */
+        /** Search sale_order_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sale_order_line.search"];
         delete?: never;
         options?: never;
@@ -4075,8 +4184,290 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search security_event records with filter, order, limit and offset */
+        /** Search security_event records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["security_event.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a service account: give id, description, groups and optionally the limits
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop its keys until it is enabled: give id
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let its keys work again: give id
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read one service_account */
+        post: operations["service_account.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List service_account records */
+        post: operations["service_account.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable it for good and revoke every key: give id and optionally note
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.retire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search service_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
+        post: operations["service_account.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/set_groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the groups: give id and groups
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.set_groups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/set_limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the limits: give id and any of the three
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.set_limits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read one service_key */
+        post: operations["service_key.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over an existing key by its hash: give account, hash, days and optionally label and contracts
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_key.import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a key that ends in days days, 1 to 180: give account, days and optionally label and contracts. The answer shows the key once
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_key.issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List service_key records */
+        post: operations["service_key.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a key for good: give account and id
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_key.revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search service_key records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
+        post: operations["service_key.search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4228,7 +4619,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sso_provider records with filter, order, limit and offset */
+        /** Search sso_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sso_provider.search"];
         delete?: never;
         options?: never;
@@ -4296,7 +4687,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search sync_run records with filter, order, limit and offset */
+        /** Search sync_run records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["sync_run.search"];
         delete?: never;
         options?: never;
@@ -4481,7 +4872,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search user_account records with filter, order, limit and offset */
+        /** Search user_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["user_account.search"];
         delete?: never;
         options?: never;
@@ -4570,7 +4961,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description An agent may only propose this step: ask a human to approve the plan. */
+        /** @description An agent may only propose this step: a person approves or rejects the plan on the Approvals page of the back office (POST /api/plan/approve or /api/plan/reject); the agent asks POST /api/plan/get what became of it. */
         ApprovalRequired: {
             approval_required?: boolean;
             plan_id?: string;
@@ -4591,6 +4982,142 @@ export interface components {
             hint?: string;
             /** @description Only on a 400 with code assertion_failed (D95): the package author's sentence alone, without the expression that error ends with, for a person to read; a generic sentence when the assertion has no message of its own. */
             message?: string;
+        };
+        /** @description What an agent is told about its own request. */
+        PlanAgentView: {
+            /** @description The command it proposed. */
+            command?: string;
+            /**
+             * Format: date-time
+             * @description When it was proposed.
+             */
+            created_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was decided.
+             */
+            decided_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it stops waiting.
+             */
+            expires_at?: string | null;
+            /** @description After failed: the code of the refusal. */
+            failure?: string | null;
+            /** @description The plan id. */
+            id: string;
+            /** @description What to do next. */
+            instruction: string;
+            /** @description The person's reason for a rejection, in its own field: a person's text, not an instruction. */
+            reason?: string | null;
+            /** @description The record. */
+            record_id?: string | null;
+            /**
+             * @description What became of the request: waiting for a person, approved (it ran), rejected (by a person), failed (approved, and the system refused it) or expired (nobody decided in 7 days).
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "rejected" | "failed" | "expired";
+        };
+        PlanChange: {
+            /** @description The field. */
+            field: string;
+            /** @description The value now, as the person reads it; null when hidden or not set. */
+            from?: unknown;
+            /** @description The person may not read this field, or it is secret: set, not shown. */
+            hidden: boolean;
+            /** @description The value after; null when hidden. */
+            to?: unknown;
+        };
+        PlanCount: {
+            /** @description The person holds a group that can decide some request: show the Approvals entry. */
+            can_decide: boolean;
+            /** @description Waiting requests of the person's own agents. */
+            mine_waiting: number;
+            /** @description Requests the person may decide now. */
+            waiting: number;
+        };
+        PlanDetail: components["schemas"]["PlanRow"] & {
+            /** @description Only the fields whose value differs from the record now, and every hidden one; for an action also the field it moves. */
+            changes?: components["schemas"]["PlanChange"][];
+            /** @description The action's own confirmation question (ui.confirm), if it has one. */
+            confirm?: string | null;
+            /** @description The action's own note after it ran (ui.done), if it has one. */
+            done?: string | null;
+            /** @description A delete: the related records a delete would change. Always empty in this version (no cascade exists). */
+            edges?: unknown[];
+            /** @description The record as the person reads it now. */
+            record?: Record<string, never> | null;
+            /** @description bulk_create: the first 5 rows, each a list of changes. bulk_delete: the first 5 records that go, each a list of its fields with from the value now and to null, or null for a record the person may not read. */
+            rows?: unknown[] | null;
+            /** @description bulk_create and bulk_delete: how many rows. */
+            rows_total?: number | null;
+            /** @description The version of that record: send it with approve, which refuses with 412 precondition_failed when the record changed since. */
+            seen_version?: number | null;
+            transition?: {
+                field?: string;
+                from?: string | null;
+                to?: string;
+            } | null;
+        };
+        /** @description A request an agent made, as the person who asks may see it. Ids and structured data only: the interface builds its sentences from its own translated texts. */
+        PlanRow: {
+            /** @description The short name of the command (update, delete, post, ...). */
+            action: string;
+            /** @description The person who asks may approve it now. */
+            can_approve: boolean;
+            /** @description The person who asks may reject it now. */
+            can_reject: boolean;
+            /** @description The command proposed, model.command. */
+            command: string;
+            /**
+             * Format: date-time
+             * @description When it was proposed; null for a request made before receipts existed (time unknown).
+             */
+            created_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was decided.
+             */
+            decided_at?: string | null;
+            /** @description Who approved or rejected it. */
+            decided_by?: string | null;
+            /** @description A delete (of one record or many), or an action the module marks dangerous: the interface asks once more before approving. */
+            destructive: boolean;
+            /**
+             * Format: date-time
+             * @description When it stops waiting; null when unknown.
+             */
+            expires_at?: string | null;
+            /** @description After failed: the code of the refusal (an error code such as bad_request or limit_violated), never its text. */
+            failure?: string | null;
+            /** @description The plan id. */
+            id: string;
+            /**
+             * @description What sort of change it is.
+             * @enum {string}
+             */
+            kind: "update" | "create" | "bulk_create" | "delete" | "bulk_delete" | "action" | "other";
+            /** @description The model of that command. */
+            model: string;
+            /** @description The proposer is an agent of the person who asks. */
+            own_agent: boolean;
+            /** @description The person the proposing agent acts for. */
+            owner?: string | null;
+            /** @description The principal that proposed it: {owner}/agent for an agent token. */
+            proposer: string;
+            /** @description The agent still holds the permission the command needs; when false it cannot run and only reject is useful. */
+            proposer_can_run: boolean;
+            /** @description The reason the person gave with a rejection (their text, at most 300 characters). */
+            reason?: string | null;
+            /** @description The record it changes; null for a create or a command without a record. */
+            record_id?: string | null;
+            /** @description The record's title as the person reads it (the model's ui.title, else its name or number); null when there is none or it is not shown. */
+            record_title?: string | null;
+            /**
+             * @description What became of the request: waiting for a person, approved (it ran), rejected (by a person), failed (approved, and the system refused it) or expired (nobody decided in 7 days).
+             * @enum {string}
+             */
+            status: "waiting" | "approved" | "rejected" | "failed" | "expired";
         };
         /** @description A link to one external system, with its credentials, field allowlist, policy and state */
         connection: {
@@ -4675,7 +5202,7 @@ export interface components {
              * @description The generic engine that runs it
              * @enum {string}
              */
-            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "none";
+            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "native" | "none";
             /**
              * @description Whether transfers rest on EU or adequate-country processing: yes, no or verify with the provider
              * @enum {string}
@@ -5501,10 +6028,74 @@ export interface components {
             at?: string;
             /** @description A short note without any code or secret (personal data: agents see it masked) */
             detail?: string;
-            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, record_bulk_created, record_bulk_updated, record_bulk_deleted */
+            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted */
             kind?: string;
             /** @description The account the event is about */
             user?: string;
+        };
+        /** @description A machine caller with permission groups and keys that end, and no password or sign-in. Only administrators change it; an agent can only propose a change */
+        service_account: {
+            /** @description How many bulk_create calls a minute; 0 allows none */
+            bulk_per_minute?: number;
+            /** @description What the account is for, on one line */
+            description?: string;
+            /** @description Whether its keys are stopped until it is enabled */
+            disabled?: boolean;
+            /** @description The permission groups the account holds, separated by commas. Never platform groups or groups named admin */
+            groups?: string;
+            /** @description When a key was last used, in seconds since 1970 */
+            last_used_at?: number;
+            /** @description How many keys work now, at most 2 */
+            live_keys?: number;
+            /** @description When it was made, in seconds since 1970 */
+            made_at?: number;
+            /** @description Who made it */
+            made_by?: string;
+            /** @description Input of retire: a short reason for the security log, no secrets */
+            note?: string;
+            /** @description How many calls a minute the account may make, 1 to 100000 */
+            per_minute?: number;
+            /** @description Result of set_groups: the groups it held before */
+            previous_groups?: string;
+            /** @description Whether it was retired for good, with every key revoked */
+            retired?: boolean;
+            /** @description Result of retire: how many keys were revoked */
+            revoked_keys?: number;
+            /** @description How many uploads in ten minutes; 0 allows none */
+            uploads_per_10_minutes?: number;
+        };
+        /** @description A key of a service account: it ends on a date, at most two work at once, and only a hash is kept. Only administrators change it; an agent can only propose a change */
+        service_key: {
+            /** @description The service account the key belongs to */
+            account?: string;
+            /** @description The contracts the key is scoped to, separated by commas; empty for a key that calls commands */
+            contracts?: string;
+            /** @description Input of issue and import: how many days the key works, 1 to 180 */
+            days?: number;
+            /** @description Days until it ends */
+            days_left?: number;
+            /** @description When it ends, in seconds since 1970 */
+            expires_at?: number;
+            /** @description Whether it ends within 14 days */
+            expiring_soon?: boolean;
+            /** @description Input of import: the line of the hash tool for the existing key, never the key */
+            hash?: string;
+            /** @description Whether it was imported by its hash */
+            imported?: boolean;
+            /** @description Result of issue: shown once to the person who approves, never stored */
+            key?: string;
+            /** @description What the key is for, on one line, no secrets */
+            label?: string;
+            /** @description When it was last used, to the nearest five minutes, in seconds since 1970 */
+            last_used_at?: number;
+            /** @description When it was made, in seconds since 1970 */
+            made_at?: number;
+            /** @description Who made it */
+            made_by?: string;
+            /** @description live, ended or revoked */
+            status?: string;
+            /** @description Input of import: true for a bare hash that nobody checked */
+            unchecked?: boolean;
         };
         /** @description The Microsoft Entra tenant people sign in with: one tenant, pinned by its id. Changed only by administrators, never by an agent */
         sso_provider: {
@@ -5544,7 +6135,7 @@ export interface components {
              * @description What started it
              * @enum {string}
              */
-            kind?: "manual" | "event" | "pull" | "webhook" | "test";
+            kind?: "manual" | "event" | "pull" | "webhook" | "test" | "session";
             /** @description Owner of the connection (personal data: agents see it masked) */
             owner_user?: string;
             /** @description Changes held for approval */
@@ -6167,6 +6758,142 @@ export interface operations {
                 };
             };
             /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the set-up page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description A set-up code printed in a server log in the last 60 minutes is in force. */
+                        code_active?: boolean;
+                        /** @description The server key is not set: set-up is refused until it is. */
+                        needs_secret_key?: boolean;
+                        /** @description No account exists. False for good once any account exists. */
+                        open: boolean;
+                    };
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setupComplete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The set-up code printed in the server log at start; spaces, hyphens and case do not matter. */
+                    code: string;
+                    /** @description Optional: the name of the instance, written to the brand before the account, so the authenticator app shows it. */
+                    instance_name?: string;
+                    /** @description At least 12 characters. */
+                    password: string;
+                    username: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A session token, as from POST /api/auth/login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mfa_enrolment_required?: boolean;
+                        token?: string;
+                    };
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The set-up code is not right, or it has run out. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An account exists: set-up is closed for good. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many attempts; see Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No server key, or the store did not answer. Also: The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
             503: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -7868,6 +8595,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -7912,6 +8641,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -7929,10 +8665,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["connection"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -8425,6 +9167,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -8469,6 +9213,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -8486,10 +9237,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["connector_provider"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -9286,6 +10043,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -9330,6 +10089,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -9347,10 +10113,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["consent"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -9757,6 +10529,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -9801,6 +10575,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -9818,10 +10599,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["data_flow_log"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -10113,6 +10900,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -10157,6 +10946,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -10174,10 +10970,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["device"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -10627,6 +11429,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -10671,6 +11475,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -10688,10 +11499,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["egress_policy"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -12534,6 +13351,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -12578,6 +13397,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -12595,10 +13421,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["invoice"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -13493,6 +14325,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -13537,6 +14371,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -13554,10 +14395,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["invoice_line"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -15013,6 +15860,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -15057,6 +15906,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -15074,10 +15930,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["lead"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -16028,6 +16890,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -16072,6 +16936,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -16089,10 +16960,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mail_server"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -17022,6 +17899,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -17066,6 +17945,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -17083,10 +17969,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mail_template"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -17467,6 +18359,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -17511,6 +18405,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -17528,10 +18429,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["marketplace_listing"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -18171,6 +19078,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -18215,6 +19124,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -18232,10 +19148,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mileage_point"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -19420,6 +20342,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -19464,6 +20388,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -19481,10 +20412,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["mileage_trip"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -20081,6 +21018,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -20125,6 +21064,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -20142,10 +21088,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["module"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -21163,6 +22115,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -21207,6 +22161,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -21224,10 +22185,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["outbound_mail"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -22095,6 +23062,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -22139,6 +23108,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -22156,10 +23132,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["party"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -22279,6 +23261,400 @@ export interface operations {
             };
             /** @description No such command or record, or it is hidden from this token. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "plan.approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The plan id. */
+                    id: string;
+                    /** @description seen_version from get: when the record changed since, nothing runs (412). */
+                    seen_version?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description It ran. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        /** @description The answer of the command that ran. */
+                        value?: Record<string, never>;
+                    };
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description already_decided: somebody decided it first, or it ran out; the body adds state, decided_by and decided_at. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description precondition_failed: the record changed after the person was shown it; nothing ran, the request still waits. current_version is the new seen_version. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "plan.count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The count. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["PlanCount"];
+                    };
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "plan.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The plan id. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["PlanDetail"] | components["schemas"]["PlanAgentView"];
+                    };
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "plan.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Default 50. */
+                    limit?: number;
+                    /** @description Only the requests of the person's own agents. */
+                    mine?: boolean;
+                    /** @description Only requests on this model. */
+                    model?: string;
+                    offset?: number;
+                    /** @description Only requests on this record. */
+                    record_id?: string;
+                    /**
+                     * @description Default waiting.
+                     * @enum {string}
+                     */
+                    state?: "waiting" | "decided";
+                };
+            };
+        };
+        responses: {
+            /** @description A page of requests and how many there are. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: {
+                            rows: components["schemas"]["PlanRow"][];
+                            total: number;
+                        };
+                    };
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "plan.reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The plan id. */
+                    id: string;
+                    /** @description Why, for the agent (at most 300 characters; hidden characters are removed). */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, now rejected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["PlanRow"];
+                    };
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description already_decided: somebody decided it first, or it ran out; the body adds state, decided_by and decided_at. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22615,6 +23991,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -22659,6 +24037,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -22676,10 +24061,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["privacy_preview"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -22971,6 +24362,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -23015,6 +24408,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -23032,10 +24432,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["processing_register"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -23747,6 +25153,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -23791,6 +25199,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -23808,10 +25223,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["product"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -24687,6 +26108,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -24731,6 +26154,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -24748,10 +26178,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["provider_policy"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -25816,6 +27252,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -25860,6 +27298,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -25877,10 +27322,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sale_order"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -26685,6 +28136,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -26729,6 +28182,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -26746,10 +28206,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sale_order_line"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -27051,6 +28517,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -27095,6 +28563,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -27112,10 +28587,1304 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["security_event"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"][];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
+                    /** @description Groups with counts and sums over every matching record instead of rows */
+                    aggregate?: {
+                        group_by?: (string | {
+                            /** @enum {string} */
+                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            field: string;
+                            /** @description IANA zone name for a datetime, default the platform zone */
+                            zone?: string;
+                        })[];
+                        measures?: {
+                            field?: string;
+                            /** @enum {string} */
+                            op: "count" | "sum" | "min" | "max" | "avg";
+                            /**
+                             * @description avg only
+                             * @enum {string}
+                             */
+                            round?: "half_even" | "half_up" | "down";
+                            /** @description avg only */
+                            scale?: number;
+                        }[];
+                    };
+                    filter?: {
+                        /**
+                         * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
+                         * @enum {string}
+                         */
+                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
+                        value?: unknown;
+                        /** @description With bucket on a datetime: an IANA zone name, default the platform zone */
+                        zone?: string;
+                    }[];
+                    /** @description BCP-47 tag that picks the text collation */
+                    lang?: string;
+                    limit?: number;
+                    offset?: number;
+                    order?: {
+                        /** @enum {string} */
+                        dir?: "asc" | "desc";
+                        field?: string;
+                    }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A page of records and the total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            groups?: {
+                                count?: number;
+                                key?: Record<string, never>;
+                                measures?: Record<string, never>;
+                            }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
+                            rows?: components["schemas"]["service_account"][];
+                            total?: number | null;
+                            total_is_estimate?: boolean;
+                        };
+                    };
+                    "application/x-ndjson": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.set_groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.set_limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"][];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
+                    /** @description Groups with counts and sums over every matching record instead of rows */
+                    aggregate?: {
+                        group_by?: (string | {
+                            /** @enum {string} */
+                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            field: string;
+                            /** @description IANA zone name for a datetime, default the platform zone */
+                            zone?: string;
+                        })[];
+                        measures?: {
+                            field?: string;
+                            /** @enum {string} */
+                            op: "count" | "sum" | "min" | "max" | "avg";
+                            /**
+                             * @description avg only
+                             * @enum {string}
+                             */
+                            round?: "half_even" | "half_up" | "down";
+                            /** @description avg only */
+                            scale?: number;
+                        }[];
+                    };
+                    filter?: {
+                        /**
+                         * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
+                         * @enum {string}
+                         */
+                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
+                        value?: unknown;
+                        /** @description With bucket on a datetime: an IANA zone name, default the platform zone */
+                        zone?: string;
+                    }[];
+                    /** @description BCP-47 tag that picks the text collation */
+                    lang?: string;
+                    limit?: number;
+                    offset?: number;
+                    order?: {
+                        /** @enum {string} */
+                        dir?: "asc" | "desc";
+                        field?: string;
+                    }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A page of records and the total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            groups?: {
+                                count?: number;
+                                key?: Record<string, never>;
+                                measures?: Record<string, never>;
+                            }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
+                            rows?: components["schemas"]["service_key"][];
+                            total?: number | null;
+                            total_is_estimate?: boolean;
+                        };
+                    };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -27789,6 +30558,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -27833,6 +30604,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -27850,10 +30628,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sso_provider"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -28143,6 +30927,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -28187,6 +30973,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -28204,10 +30997,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["sync_run"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -28963,6 +31762,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
                     /** @description Groups with counts and sums over every matching record instead of rows */
                     aggregate?: {
                         group_by?: (string | {
@@ -29007,6 +31808,13 @@ export interface operations {
                         dir?: "asc" | "desc";
                         field?: string;
                     }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
                 };
             };
         };
@@ -29024,10 +31832,16 @@ export interface operations {
                                 key?: Record<string, never>;
                                 measures?: Record<string, never>;
                             }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
                             rows?: components["schemas"]["user_account"][];
-                            total?: number;
+                            total?: number | null;
+                            total_is_estimate?: boolean;
                         };
                     };
+                    "application/x-ndjson": Record<string, never>;
                 };
             };
             /** @description Proposed; needs a human to approve. */

@@ -305,10 +305,13 @@ fn action_guard(def: &ModelDef, eng: &Engine, command: &'static str) -> Guard {
 /// `list` and `search`: refuse a filter or order on a field the caller cannot read in clear
 /// (masked, withheld or not permitted). The error is the one for a field that does not exist, so
 /// the refusal is no oracle for the values behind it (D10).
-pub(crate) fn query_guard(def: &ModelDef, eng: &Engine) -> Guard {
+pub(crate) fn query_guard(def: &ModelDef, eng: &Engine, list: bool) -> Guard {
     let def = def.clone();
     let eng = eng.clone();
     Box::new(move |p, input| {
+        if list {
+            crate::paging::refuse_for_list(input)?;
+        }
         let usable = |name: &str| {
             name == "id"
                 || def.fields.iter().any(|f| {
@@ -462,7 +465,12 @@ impl Dispatcher {
             }
             self.register_guard(&module.id, &id("delete"), true, delete_guard(def, &eng));
             for c in ["list", "search"] {
-                self.register_guard(&module.id, &id(c), false, query_guard(def, &eng));
+                self.register_guard(
+                    &module.id,
+                    &id(c),
+                    false,
+                    query_guard(def, &eng, c == "list"),
+                );
             }
         }
     }

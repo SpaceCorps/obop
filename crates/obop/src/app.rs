@@ -22,6 +22,10 @@ pub struct App {
     pub payments: Arc<obop_payments::Payments>,
     /// Outbound mail (docs/spec/mail.md): servers, templates, the queue and its worker.
     pub mail: Arc<obop_mail::Mail>,
+    /// Installed modules that could not be loaded at start, with the reason. The registry is
+    /// incomplete while there are any, so a command that drops what the registry no longer wants
+    /// (`obop storage index prune`) refuses to run.
+    pub load_failures: Vec<(String, String)>,
     /// The native modules of the build, for their demo data.
     native: Vec<Arc<dyn NativeModule>>,
 }
@@ -116,7 +120,8 @@ impl App {
         let market = marketplace();
         let installer = Installer::new(store.clone(), &d, modules.clone(), market.clone());
         obop_pkg::register_admin(&d, &installer);
-        for (id, why) in installer.load_installed() {
+        let load_failures = installer.load_installed();
+        for (id, why) in &load_failures {
             eprintln!("could not load installed module {id}: {why}");
         }
         // Updating the instance from inside it (D63): the release feed, the compatibility of the
@@ -142,6 +147,7 @@ impl App {
             connectors,
             payments,
             mail,
+            load_failures,
             native: build.native().to_vec(),
         })
     }

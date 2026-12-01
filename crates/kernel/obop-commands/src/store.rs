@@ -246,6 +246,7 @@ impl Dispatcher {
             zones: self.zones.clone(),
             clock_replaced: self.clock_replaced.clone(),
             currency: self.currency.clone(),
+            pushdown: self.pushdown.clone(),
         }
     }
 
@@ -433,7 +434,7 @@ impl Dispatcher {
                     &module.id,
                     &format!("{}.{c}", def.name),
                     false,
-                    guards::query_guard(def, &eng),
+                    guards::query_guard(def, &eng, c == "list"),
                 );
             }
         }

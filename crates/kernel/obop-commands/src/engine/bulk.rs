@@ -227,7 +227,7 @@ fn cell(def: &ModelDef, name: &str, raw: &str) -> Result<Option<Value>, String> 
 
 pub(super) fn blob_error(def: &ModelDef, name: &str) -> String {
     format!(
-        "{}.{name} is an image or file; upload it and attach it with create or update, bulk_create does not take those",
+        "{}.{name} is an image or file; upload it and attach it with create or update, a bulk write does not take those",
         def.name
     )
 }
@@ -568,7 +568,14 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
 
     // A person may start only so many calls a minute, whatever their size. Over the limit the call
     // is refused with a code and a wait, and nothing was changed: the same call can be repeated.
-    let limit = per_minute();
+    // A service account has its own number (D102); `Some(0)` allows no bulk call at all.
+    if actor.bulk_limit == Some(0) {
+        return Err(crate::errors::coded(
+            crate::errors::code::RATE_LIMITED,
+            "this service account may not make bulk calls (its limit is 0)",
+        ));
+    }
+    let limit = actor.bulk_limit.unwrap_or_else(per_minute);
     if limit > 0 {
         let n = eng
             .backend()

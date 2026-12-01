@@ -88,6 +88,8 @@ const TABS = [
  */
 const MODEL_TABS: Record<string, { tab: (typeof TABS)[number]["id"]; heading?: string }> = {
   user_account: { tab: "security", heading: msg("People") },
+  service_account: { tab: "security", heading: msg("Service accounts") },
+  service_key: { tab: "security", heading: msg("Service accounts") },
   device: { tab: "security", heading: msg("Devices") },
   security_event: { tab: "security", heading: msg("Security log") },
   sso_provider: { tab: "security" },

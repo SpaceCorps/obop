@@ -7,7 +7,7 @@ pub mod audit;
 pub mod locale;
 mod shared;
 pub use shared::Shared;
-use shared::{Pending, Plans};
+use shared::{Pending, Plans, Receipts};
 
 pub use obop_masking::{PrincipalKind, RestoreError, Vault};
 use obop_masking::{Restored, mode_for};
@@ -54,7 +54,7 @@ pub const ADMIN_GROUP: &str = "platform.admin";
 /// A command group that every authenticated principal satisfies.
 pub const ANY_GROUP: &str = "*";
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
     pub id: String,
     pub kind: PrincipalKind,
@@ -69,6 +69,31 @@ pub struct Principal {
     /// for such a token. A principal with a device is the person narrowed to some groups, and the
     /// device commands let it see and end that one device and no other.
     pub device: Option<String>,
+    /// Set for a service principal only (D102): what its account allows it per minute, per bulk
+    /// call and per upload window. The engines that enforce those limits read it from here.
+    pub service: Option<ServiceLimits>,
+}
+
+/// The limits of a service account (D102 Decision 6). `0` for the bulk and upload limits means
+/// none is allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServiceLimits {
+    /// Calls a minute, counted when the key is resolved.
+    pub per_minute: u32,
+    /// Bulk calls a minute (`bulk_create`, `bulk_upsert` and `bulk_delete`, one count).
+    pub bulk_per_minute: u32,
+    /// Uploads in ten minutes.
+    pub uploads_per_10_minutes: u32,
+}
+
+impl Default for ServiceLimits {
+    fn default() -> Self {
+        Self {
+            per_minute: 600,
+            bulk_per_minute: 12,
+            uploads_per_10_minutes: 40,
+        }
+    }
 }
 
 impl Principal {
@@ -80,6 +105,21 @@ impl Principal {
             scopes: None,
             mfa_limited: false,
             device: None,
+            service: None,
+        }
+    }
+
+    /// A service account's principal (D102): `id` is `service:<name>`, `groups` are what an
+    /// administrator gave the account. It is not a person, has no scopes and is not an agent.
+    pub fn service(id: &str, groups: &[&str], limits: ServiceLimits) -> Self {
+        Self {
+            id: id.into(),
+            kind: PrincipalKind::Service,
+            groups: set(groups),
+            scopes: None,
+            mfa_limited: false,
+            device: None,
+            service: Some(limits),
         }
     }
 
@@ -91,6 +131,7 @@ impl Principal {
             scopes: Some(set(scopes)),
             mfa_limited: false,
             device: None,
+            service: None,
         }
     }
 
@@ -165,8 +206,16 @@ pub enum CallError {
         plan_id: String,
     },
     UnknownPlan(String),
+    /// The plan was decided before this call reached it (D97): by whom (none for an expiry),
+    /// when (RFC 3339) and how (`approved`, `rejected`, `failed`, `expired`). Given only to a
+    /// person who may see the plan; anybody else gets `UnknownPlan`.
+    AlreadyDecided {
+        state: String,
+        by: Option<String>,
+        at: Option<String>,
+    },
     /// The record is no longer at the version the caller read (D75). `current` is the version it
-    /// has now. Nothing was written. No producer yet.
+    /// has now. Nothing was written. Produced by `plan.approve` with a `seen_version` (D97).
     PreconditionFailed {
         current: i64,
     },
@@ -287,6 +336,12 @@ struct Registered {
     /// The command writes a read-only model (D103, P2): besides its own group, the caller must
     /// hold this group, the model's write group, by name. `None` for every other command.
     direct_group: Option<&'static str>,
+    /// One of the commands of the model `plan` (D97): run by the dispatcher, not by `handler`,
+    /// and left out of the metadata of the models.
+    native: bool,
+    /// Exists for a person at the keyboard only: any other principal is answered as for a
+    /// command that does not exist, and the catalogue does not show it.
+    person_only: bool,
     handler: Handler,
 }
 
@@ -320,6 +375,12 @@ impl Registered {
 pub struct Dispatcher {
     /// Proposed calls waiting for approval: in memory, or shared between processes (B1).
     plans: Plans,
+    /// Their receipts (D97).
+    receipts: Receipts,
+    /// The owner of an agent as the stored account says now (D97, after the review): an approved
+    /// plan runs with the groups the owner still holds, and not at all when the account is
+    /// disabled or gone. Unset (tests, embedding, `--dev-auth`): the plan's own copy.
+    proposer_source: std::sync::OnceLock<plans::ProposerSource>,
     /// Run before commands, the catalogue and the metadata are looked up: lets the installer
     /// bring this process's modules in line with what another process installed (B1).
     sync_hook: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
@@ -365,6 +426,9 @@ pub struct Dispatcher {
     /// The instance currency (D95 `$instance.currency`, `currency` in `/api/meta`); empty until
     /// set, which reads as [`DEFAULT_CURRENCY`].
     currency: Arc<std::sync::RwLock<String>>,
+    /// The query pushdown of D76: the switch `OBOP_QUERY_PUSHDOWN` and what it learnt about the
+    /// stores, read from the environment when the dispatcher is made.
+    pushdown: Arc<pushdown::Settings>,
     /// Commands a module refuses for everyone (`refuse_always`): the metadata says the caller
     /// cannot do them (`can_delete: false`), so the interface agrees with the server.
     never: std::sync::RwLock<HashMap<String, String>>,
@@ -615,6 +679,7 @@ impl Dispatcher {
     /// same database (B1): the lock becomes the backend's cross-process lock and plans become
     /// sealed, expiring records. Call once, before serving.
     pub fn set_shared(&self, backend: Arc<dyn obop_storage::Backend>, ring: obop_keys::KeyRing) {
+        self.pushdown.set_ring(ring.clone());
         let _ = self.shared.set(Shared::new(backend, ring));
     }
 
@@ -638,6 +703,11 @@ impl Dispatcher {
     /// when an authenticated call arrived.
     pub fn sync_installed_modules(&self) {
         self.sync();
+    }
+
+    /// The settings of the query pushdown (D76), for the server's start and the tests.
+    pub fn query_pushdown(&self) -> &pushdown::Settings {
+        &self.pushdown
     }
 
     pub fn shared_backend(&self) -> Option<Arc<dyn obop_storage::Backend>> {
@@ -692,12 +762,16 @@ impl Dispatcher {
     /// describe: every command of a model without a visible `list` (the settings, the import map,
     /// the instance update, a module plan ...), sorted by id. A command that a module refuses for
     /// everyone (`refuse_always`) is left out. `obop openapi` and `GET /api/openapi.json` describe
-    /// these from here (K26), so the document names every command the token can run.
+    /// these from here (K26), so the document names every command the token can run. The plan
+    /// commands (D97) are left out: they have their own shapes (`openapi::describe_plans`), and a
+    /// person-only command is no command at all to anyone else.
     pub fn commands_outside_meta(&self, surface: Surface, p: &Principal) -> Vec<CommandInfo> {
         self.sync();
         let cmds = self.commands.read().unwrap();
         let never = self.never.read().unwrap();
-        let visible = |c: &Registered| on_surface(c.surfaces, surface) && c.permits(p);
+        let visible = |c: &Registered| {
+            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
+        };
         // A command of group `*` that the kind of token can never use is left out, as from the
         // catalogues (L17).
         let listed = |model: &str| {
@@ -707,7 +781,11 @@ impl Dispatcher {
         let mut out: Vec<CommandInfo> = cmds
             .iter()
             .filter(|(id, c)| {
-                visible(c) && devices::usable(id, p) && !never.contains_key(*id) && !listed(c.model)
+                visible(c)
+                    && !c.native
+                    && devices::usable(id, p)
+                    && !never.contains_key(*id)
+                    && !listed(c.model)
             })
             .map(|(id, c)| CommandInfo {
                 id: id.clone(),
@@ -735,7 +813,9 @@ impl Dispatcher {
         let cmds = self.commands.read().unwrap();
         let models = self.models.read().unwrap();
         let order = self.order.read().unwrap();
-        let visible = |c: &Registered| on_surface(c.surfaces, surface) && c.permits(p);
+        let visible = |c: &Registered| {
+            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
+        };
         // Whether the caller may see the target of a `shows_option_of` (K27).
         let sees_target = |s: &obop_registry::ShowsOption| {
             cmds.get(&format!("{}.list", s.model))
@@ -761,7 +841,8 @@ impl Dispatcher {
                 let Some(list) = cmds.get(&format!("{name}.list")) else {
                     continue;
                 };
-                if !visible(list) || !devices::usable(&format!("{name}.list"), p) {
+                // The plans (D97) are no records: their commands have their own shapes.
+                if !visible(list) || list.native || !devices::usable(&format!("{name}.list"), p) {
                     continue;
                 }
                 let never = self.never.read().unwrap();
@@ -1162,6 +1243,7 @@ impl Dispatcher {
                 module: module.id.clone(),
                 description: crate::import_map::describe(m.name, command)
                     .or_else(|| crate::brand::describe(m.name, command))
+                    .or_else(|| crate::plans::describe(m.name, command))
                     .unwrap_or(c.description),
                 needs_approval: c.needs_approval,
                 model: m.name,
@@ -1181,6 +1263,8 @@ impl Dispatcher {
                 direct_group: (m.ext.read_only
                     && !matches!(command, "get" | "list" | "search" | "history"))
                 .then_some(m.write_group),
+                native: false,
+                person_only: false,
                 handler,
             }),
         );
@@ -1510,6 +1594,13 @@ impl Dispatcher {
             .collect())
     }
 
+    /// The indexes the registered models want (D78): the automatic and the declared ones, and
+    /// the system index of the whole table. Pure; what builds them is `obop-ops` and the CLI.
+    pub fn desired_indexes(&self) -> Vec<obop_storage::DesiredIndex> {
+        let g = self.models.read().unwrap();
+        indexes::desired(g.values().map(|m| &*m.def))
+    }
+
     /// The names of the models that have a command registered right now, sorted. The installer
     /// takes them when it starts: every model that exists before any package is registered is a
     /// built-in one, and no package may declare its name.
@@ -1575,7 +1666,10 @@ impl Dispatcher {
         let mut v: Vec<_> = cmds
             .iter()
             .filter(|(id, c)| {
-                on_surface(c.surfaces, surface) && c.permits(p) && devices::usable(id, p)
+                on_surface(c.surfaces, surface)
+                    && c.permits(p)
+                    && (!c.person_only || p.is_person())
+                    && devices::usable(id, p)
             })
             .map(|(id, _)| id.clone())
             .collect();
@@ -1602,6 +1696,10 @@ impl Dispatcher {
         if !on_surface(c.surfaces, surface) {
             return Err(CallError::NotOnSurface(id.into()));
         }
+        // Only a person decides (D97): to anyone else these commands do not exist.
+        if c.person_only && !p.is_person() {
+            return Err(CallError::UnknownCommand(id.into()));
+        }
         // Same answer for "no such group" and "scope too narrow": do not leak which. A command a
         // mobile app's token is refused whatever its groups is answered the same (L20).
         if !p.allows(c.permission_group) || devices::refused(id, p) {
@@ -1612,6 +1710,10 @@ impl Dispatcher {
         // command's group, so the refusal can say why.
         if let Some(why) = c.read_only_refusal(p) {
             return Err(CallError::Handler(why));
+        }
+        // The plans (D97): run here, never proposed, never a plan themselves.
+        if c.native {
+            return self.plan_call(p, vault, id, input);
         }
         // The fields an agent sent in clear although it is shown them masked count as changed in
         // this call, whatever their value (K63; `engine::frozen::sent_clear`).
@@ -1651,126 +1753,49 @@ impl Dispatcher {
             }
         }
         self.run_screen(id, p, &mut input)?;
+        // Approval exists for a person to decide on what an agent proposed. Nobody could approve
+        // for a service, so a command that needs it is refused outright (D102 Decision 9).
+        if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Service {
+            return Err(CallError::Forbidden(id.into()));
+        }
         if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Agent {
             // A call that mixes what cannot be stored as a whole gets no plan: the plan would
             // be refused when a person approves it, and spent by that. The agent hears it now.
             if let Some(why) = self.mixed(&c, p, &input, &pre) {
                 return Err(refusal(why, &input));
             }
-            // Dry-run: keep the restored input, hand back a plan id (D18, D42).
+            // Dry-run: keep the restored input, hand back a plan id (D18, D42). The count of an
+            // agent's waiting plans and the new one are one step (D97), under the lock.
+            let _cap = match &_txn {
+                Some(_) => None,
+                None => Some(self.txn_guard()?),
+            };
             let plan_id = uuid::Uuid::now_v7().to_string();
-            self.plans
-                .put(
-                    self.shared.get(),
-                    &plan_id,
-                    &Pending {
-                        principal: p.clone(),
-                        id: id.into(),
-                        input,
-                        clear,
-                    },
-                )
-                .map_err(CallError::Handler)?;
+            self.propose(
+                &plan_id,
+                &Pending {
+                    principal: p.clone(),
+                    id: id.into(),
+                    input,
+                    clear,
+                },
+            )?;
             return Err(CallError::ApprovalRequired { plan_id });
         }
         self.run(&c, p, vault, input, pre)
     }
 
-    /// A human approves a proposed plan. The command runs with the proposing agent's own
-    /// permissions (still checked) and the approver must hold the command's group too.
+    /// A human approves a proposed plan (`POST /api/approve/{plan_id}`). The command runs with the
+    /// proposing agent's own permissions (still checked) and the approver must hold the command's
+    /// group too, and be able to read the record (D97). It answers as it always has: a plan that
+    /// is not there is not found, also when it was decided before (`plan.approve` says by whom).
     pub fn approve(
         &self,
         approver: &Principal,
         vault: &mut Vault,
         plan_id: &str,
     ) -> Result<Response, CallError> {
-        self.sync();
-        if !approver.is_person() {
-            return Err(CallError::Forbidden("approve".into()));
-        }
-        let _txn = self.txn_guard()?;
-        let plan = self
-            .plans
-            .get(self.shared.get(), plan_id)
-            .ok_or_else(|| CallError::UnknownPlan(plan_id.into()))?;
-        let c = self
-            .commands
-            .read()
-            .unwrap()
-            .get(&plan.id)
-            .cloned()
-            .ok_or_else(|| CallError::UnknownCommand(plan.id.clone()))?;
-        if !approver.allows(c.permission_group) || !plan.principal.allows(c.permission_group) {
-            return Err(CallError::Forbidden(plan.id.clone()));
-        }
-        // The one who approves a write to a read-only model holds its write group by name too.
-        for who in [approver, &plan.principal] {
-            if let Some(why) = c.read_only_refusal(who) {
-                return Err(CallError::Handler(why));
-            }
-        }
-        // The record may have changed since the proposal, so the guard runs again, and the
-        // approver must hold the groups of any transition the call implicitly runs (D48).
-        let mut input = plan.input.clone();
-        // What the agent sent in clear for a field it is shown masked counts as changed now too.
-        let _clear = engine::frozen::ClearScope::enter(plan.clear.clone());
-        // The guard sees who is approving, so that it can refuse before the plan is spent.
-        stamp_approver(&mut input, approver);
-        let mut pre = Vec::new();
-        let guard = self.guards.read().unwrap().get(&plan.id).cloned();
-        if let Some(g) = guard {
-            let v = (g.guard)(&plan.principal, &input).map_err(|m| refusal(m, &input))?;
-            if v.requires.iter().any(|r| !approver.allows(r)) {
-                return Err(CallError::Forbidden(plan.id.clone()));
-            }
-            pre = v.pre;
-            if let Some(i) = v.input {
-                input = i;
-            }
-        }
-        self.run_screen(&plan.id, &plan.principal, &mut input)?;
-        let check = self.before_approve.read().unwrap().get(&plan.id).cloned();
-        if let Some(check) = check {
-            check(approver, &input).map_err(|m| refusal(m, &input))?;
-        }
-        // Taken out first, so it runs once; if it is still there the plan would run again.
-        self.plans
-            .remove(self.shared.get(), plan_id)
-            .map_err(CallError::Handler)?;
-        // The person who approved is who a handler may name in its log; the plan keeps the agent
-        // that proposed it as the caller. Stamped again after the guard, which may have rewritten
-        // the input.
-        stamp_approver(&mut input, approver);
-        // The write context of the run names the approving person (N15): the security log line
-        // of whatever the plan does says who approved it (`audit::event_record`), next to the
-        // agent that proposed it as the actor.
-        let mut ctx = obop_storage::ctx::current().unwrap_or_else(|| {
-            let owner = plan.principal.id.strip_suffix("/agent");
-            obop_storage::WriteCtx::new(owner.unwrap_or(&plan.principal.id), "", &plan.id)
-        });
-        ctx.via.approver = Some(approver.id.clone());
-        ctx.via.agent = plan.principal.kind == PrincipalKind::Agent;
-        let _approved = obop_storage::ctx::scope(ctx);
-        // The actions the call implies (D48) are calls of their own, through their wrappers:
-        // they see the approver as a direct call of the action does (docs/ISSUES.md O5).
-        for step in &mut pre {
-            stamp_approver(&mut step.input, approver);
-        }
-        let result = self.run(&c, &plan.principal, vault, input, pre);
-        // The store refused before the call changed anything: the plan goes back, or the
-        // approver's retry (the 503 says to retry) would meet "not found" and the proposal would
-        // be lost (D74). The decision is the one the 503 layer makes to say "nothing was changed"
-        // (a fault was noted and no change committed), whatever the run answered (a run that
-        // swallowed a refusal and answered Ok is turned into that 503 as well), and not a look at
-        // the text of the error, which the engine may wrap. After a change had committed the plan
-        // stays gone: it ran. So it does after `storage_unavailable`, where a change in flight may
-        // have committed before the connection broke: the answer says "unknown", and putting the
-        // plan back would let the retry run an approved action twice.
-        let state = obop_storage::fault::state();
-        if state.fault.is_some() && !state.wrote && !state.in_flight {
-            self.put_plan_back(approver, plan_id, &plan);
-        }
-        result
+        self.decide(approver, vault, plan_id, None, true)
     }
 
     /// Put an approved plan back after the store refused its run before anything changed. Tried
@@ -1778,13 +1803,13 @@ impl Dispatcher {
     /// back the proposal is lost, and the answer says so: the request counts as one that did
     /// something that cannot be taken back (so it is a partial 503), and the security log has an
     /// entry that names the plan, so that the agent can be asked to propose again.
-    fn put_plan_back(&self, approver: &Principal, plan_id: &str, plan: &Pending) {
+    fn put_plan_back(&self, approver: &Principal, plan_id: &str, plan: &Pending) -> bool {
         use obop_storage::fault;
         let started = std::time::Instant::now();
         loop {
             let put = fault::bookkeeping(|| self.plans.put(self.shared.get(), plan_id, plan));
             if put.is_ok() {
-                return;
+                return true;
             }
             if started.elapsed() >= std::time::Duration::from_secs(2) {
                 break;
@@ -1814,6 +1839,7 @@ impl Dispatcher {
                 eprintln!("{what} (and the security log was refused too: {e})");
             }
         }
+        false
     }
 
     /// Run the handler of a command through its wrapper, if one was installed (`around`). Every
@@ -2048,33 +2074,50 @@ impl Dispatcher {
         let Some(meta) = models.get(c.model) else {
             return Vec::new();
         };
+        let hidden = |k: &str| {
+            meta.fields.iter().find(|f| f.name == k).is_some_and(|f| {
+                let class = f.class.unwrap_or(obop_types::DataClass::Secret);
+                !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
+            })
+        };
         let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {
             row.iter()
                 .filter(|(k, v)| {
-                    let Some(f) = meta.fields.iter().find(|f| f.name == k.as_str()) else {
-                        return false;
-                    };
-                    let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                    let hidden =
-                        !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
                     let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
-                    hidden && !token
+                    hidden(k) && !token
                 })
                 .map(|(k, _)| format!("{}.{k}", c.model))
                 .collect()
         };
         let mut out = scan(m);
+        let mut add = |k: String| {
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        };
         // The rows of a bulk write are the records: a masked field sent in clear in any row counts
         // as changed in the call, so a right guess is not told from a wrong one (K63, D103).
-        if let Some(Value::List(rows)) = m.get("rows")
-            && (c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert"))
-        {
-            for r in rows {
-                if let Value::Map(r) = r {
-                    for k in scan(r) {
-                        if !out.contains(&k) {
-                            out.push(k);
-                        }
+        if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") {
+            if let Some(Value::List(rows)) = m.get("rows") {
+                for r in rows {
+                    if let Value::Map(r) = r {
+                        scan(r).into_iter().for_each(&mut add);
+                    }
+                }
+            }
+            // The same for `csv`: a cell is never a token the vault restores (only a whole input
+            // value is), so a filled cell of a masked column is a value sent in clear. A file
+            // that does not parse is refused by the command itself.
+            if let Some(Value::Text(t)) = m.get("csv")
+                && let Ok(table) = crate::csv::parse(t.as_bytes(), crate::csv::MAX_ROWS)
+            {
+                for (i, h) in table.headers.iter().enumerate() {
+                    let filled = table
+                        .rows
+                        .iter()
+                        .any(|r| r.get(i).is_some_and(|v| !v.is_empty()));
+                    if filled && hidden(h) {
+                        add(format!("{}.{h}", c.model));
                     }
                 }
             }
@@ -2293,6 +2336,27 @@ pub trait Authenticator: Send + Sync {
     fn accounts(&self) -> Option<&dyn AccountsApi> {
         None
     }
+    /// Service accounts and their keys (D102), for authenticators that support them.
+    fn services(&self) -> Option<&dyn ServiceApi> {
+        None
+    }
+    /// Whether `key` is the key of a service account, live or not: a lookup with no effect. The
+    /// REST layer asks it for a token that is no person's or agent's, to answer 403 where a
+    /// service key is at a door that is not for it and 401 where nothing is known.
+    fn is_service_key(&self, _key: &str) -> bool {
+        false
+    }
+    /// Turn a service key into the principal of its account, at a door that says what contract it
+    /// serves (D102). `resolve` and `resolve_with_audience` never return a service principal, so
+    /// a route that has not asked for one cannot be reached with a key. The default knows no
+    /// service key.
+    fn resolve_service(
+        &self,
+        _key: &str,
+        _door: ServiceUse<'_>,
+    ) -> Result<Principal, ServiceError> {
+        Err(ServiceError::Unknown)
+    }
     /// Passkeys (WebAuthn, D65), for authenticators that support them.
     fn passkeys(&self) -> Option<&dyn PasskeyApi> {
         None
@@ -2300,6 +2364,11 @@ pub trait Authenticator: Send + Sync {
     /// Sign-in with an external identity provider (Microsoft Entra, D91, ratified by OR-38), for
     /// authenticators that support it.
     fn sso(&self) -> Option<&dyn SsoApi> {
+        None
+    }
+    /// The first administrator of a new instance, made in the browser with a set-up code (D96,
+    /// PROPOSED), for authenticators that support it. `None`: the set-up routes do not exist.
+    fn setup(&self) -> Option<&dyn SetupApi> {
         None
     }
     /// Resolve a bearer token and say which audience (resource) it was issued for. Tokens from
@@ -2704,13 +2773,19 @@ mod engine;
 pub mod errors;
 mod guards;
 pub mod import_map;
+pub mod indexes;
 pub mod inline_pdf;
 pub mod json;
 mod kinds;
 mod observe;
+mod paging;
 pub mod pay;
+pub mod plans;
 pub mod public;
+pub mod pushdown;
 pub mod query;
+pub mod service;
+pub mod setup;
 pub mod sign;
 pub mod sso;
 pub mod store;
@@ -2727,6 +2802,8 @@ pub use public::{
     Adjust, Lookup, PublicApi, PublicFilter, PublicRead, PublicReceipt, PublicRecord, PublicSpec,
     PublicSubmit, Receipt, Submission, SubmitError,
 };
+pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
+pub use setup::{SetupApi, SetupError, SetupRequest, SetupStatus};
 pub use sign::{Client as SignClient, DoorError, SignForm, SignService};
 pub use sso::{
     AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoIdentity, SsoLeg,
@@ -2764,6 +2841,8 @@ mod assert_lang_tests;
 #[cfg(test)]
 mod bulk_write_tests;
 #[cfg(test)]
+mod collation_tests;
+#[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
 mod guard_tests;
@@ -2773,6 +2852,8 @@ mod hints_tests;
 mod implied_tests;
 #[cfg(test)]
 mod import_map_tests;
+#[cfg(test)]
+mod indexes_tests;
 #[cfg(test)]
 mod keyexpr_parity;
 #[cfg(test)]
@@ -2788,7 +2869,13 @@ mod observe_tests;
 #[cfg(test)]
 mod one_way_tests;
 #[cfg(test)]
+mod paging_tests;
+#[cfg(test)]
 mod pattern_fixture_tests;
+#[cfg(test)]
+mod plans_tests;
+#[cfg(test)]
+mod pushdown_tests;
 #[cfg(test)]
 mod read_only_tests;
 #[cfg(test)]
