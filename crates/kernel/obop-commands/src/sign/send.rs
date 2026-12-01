@@ -78,6 +78,7 @@ pub(super) fn approver_actor(input: &Value) -> Option<Actor> {
         groups,
         caller: id.clone(),
         agent: false,
+        bulk_limit: None,
     })
 }
 

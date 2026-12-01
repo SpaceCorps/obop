@@ -5,8 +5,9 @@
 use crate::fault::{self, Fault};
 use crate::{
     ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
-    HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, guarded,
+    HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, J, LockGuard, Op, Page,
+    PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, Sealer, Swap, TextAnswer,
+    TextAsk, Track, Tracking, WriteCtx, guarded,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -1130,6 +1131,18 @@ impl Backend for Flaky {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.gate(true)?;
         self.inner.drop_unique_index(name)
+    }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
     }
     fn kind(&self) -> &'static str {
         self.inner.kind()

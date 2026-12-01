@@ -36,7 +36,7 @@ fn url_of(db: Option<String>, default: &str) -> String {
 }
 
 /// Handle `update` and the platform release commands; `None` for anything else.
-pub fn dispatch(args: &[String]) -> Option<ExitCode> {
+pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     let first = args.first()?.as_str();
     let second = args.get(1).map(String::as_str);
     let mine = first == "update"
@@ -50,7 +50,7 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
     }
     let mut rest: Vec<String> = args[1..].to_vec();
     let r = if first == "update" {
-        update(&mut rest)
+        update(&mut rest, build)
     } else {
         rest.remove(0);
         platform(second.unwrap_or(""), &mut rest)
@@ -58,7 +58,7 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
     Some(r.map_or_else(|c| c, |()| ExitCode::SUCCESS))
 }
 
-fn app_for(url: &str) -> Result<App, ExitCode> {
+fn app_for(url: &str, build: &crate::Build) -> Result<App, ExitCode> {
     let o = Opts {
         db: Some(url.to_string()),
         token: None,
@@ -67,11 +67,12 @@ fn app_for(url: &str) -> Result<App, ExitCode> {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: build.clone(),
     };
     crate::open_app(&o)
 }
 
-fn update(args: &mut Vec<String>) -> Exit {
+fn update(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let url = url_of(crate::ops::take_flag(args, "--db"), "sqlite://obop.db");
     let sub = if args.is_empty() {
         return Err(usage());
@@ -84,7 +85,7 @@ fn update(args: &mut Vec<String>) -> Exit {
     if !args.is_empty() {
         return Err(usage());
     }
-    let app = app_for(&url)?;
+    let app = app_for(&url, build)?;
     let up = &app.updater;
     match sub.as_str() {
         "check" => {
@@ -402,6 +403,51 @@ mod private_file_tests {
         #[cfg(not(unix))]
         assert!(super::PRIVATE_FILE_WARNING.is_some_and(|w| !w.contains("  ")));
         assert!(super::create_private_file(&p).is_err(), "never overwritten");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod build_tests {
+    use obop_native::{Ctx, NATIVE_API_VERSION, NativeModule};
+    use obop_registry::{Module, ModuleMeta};
+
+    /// A module with no model: enough to show in the list of an app's modules.
+    struct Tiny;
+
+    impl NativeModule for Tiny {
+        fn native_api(&self) -> u32 {
+            NATIVE_API_VERSION
+        }
+        fn module(&self) -> Module {
+            Module {
+                id: "tiny".into(),
+                name: "Tiny".into(),
+                description: "A module of a test build".into(),
+                meta: ModuleMeta::customer("Example", "LicenseRef-Example", "A test module"),
+                ..Module::default()
+            }
+        }
+        fn register(&self, _: &Ctx) {}
+    }
+
+    /// `obop update ...` opens its app from the build it is given (D98 C2): a customer's modules
+    /// are in it, as in `serve`; with the stock build they are not.
+    #[test]
+    fn update_opens_the_app_of_the_build() {
+        let dir = std::env::temp_dir().join(format!("obop-update-build-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let url = format!("sqlite://{}", dir.join("u.db").display());
+        let build = crate::Build::stock().module(Tiny);
+        let app = super::app_for(&url, &build).unwrap_or_else(|_| panic!("the app did not open"));
+        assert!(app.modules.iter().any(|m| m.id == "tiny"));
+        drop(app);
+        let url = format!("sqlite://{}", dir.join("s.db").display());
+        let app = super::app_for(&url, &crate::Build::stock())
+            .unwrap_or_else(|_| panic!("the stock app did not open"));
+        assert!(!app.modules.iter().any(|m| m.id == "tiny"));
+        drop(app);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

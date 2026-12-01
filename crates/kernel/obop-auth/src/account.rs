@@ -344,6 +344,12 @@ impl Auth {
         }
         let cutoff = self.now().saturating_sub(86_400);
         for (id, t) in self.backend.list("auth_token").unwrap_or_default() {
+            // A service key (D102) is never purged here: its row is what makes a revoked or ended
+            // key stay refused, listed as such, and impossible to import again by its hash. It goes
+            // with nothing but its account's own retirement rules.
+            if t.get("kind").and_then(J::as_str) == Some("service") {
+                continue;
+            }
             let ended = t
                 .get("expires_at")
                 .and_then(J::as_u64)

@@ -15,7 +15,10 @@ use obop_types::DataClass;
 use std::collections::BTreeMap;
 
 /// Answer fields that a command shows once and never stores, by command id.
-pub const SHOWN_ONCE: &[(&str, &[&str])] = &[("sign_link.create", &["link"])];
+pub const SHOWN_ONCE: &[(&str, &[&str])] = &[
+    ("sign_link.create", &["link"]),
+    ("service_key.issue", &["key"]),
+];
 
 fn is_secret(f: &FieldDef) -> bool {
     f.class == Some(DataClass::Secret)

@@ -6,9 +6,11 @@ use obop_values::{MAX_PRECISION, MAX_SCALE};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub mod customer;
 pub mod expr;
 pub mod ext;
 pub mod guard;
+pub mod index;
 pub mod labels;
 pub mod limits;
 pub mod model_rules;
@@ -633,9 +635,10 @@ pub const RESERVED_MODELS: [&str; 5] = [
 /// some of these tables. Neither sees a name built at run time, and N17 lists the other gaps.
 /// (`obop_record` and `obop_record_change` are the SQL tables of the SQLite and PostgreSQL stores:
 /// not models, listed because the name is the program's.)
-pub const INTERNAL_TABLES: [&str; 60] = [
+pub const INTERNAL_TABLES: [&str; 61] = [
     "auth_mfa_token",
     "auth_passkey",
+    "auth_service",
     "auth_sso_link",
     "auth_sso_provider",
     "auth_token",
@@ -818,6 +821,32 @@ pub struct ModuleMeta {
     pub dependencies: Vec<(String, String)>,
     /// `[module] home` and `launcher` (D95).
     pub ui: ModuleUi,
+    /// Who wrote a module that is compiled into the binary (D98); not declared for a package.
+    pub origin: Origin,
+}
+
+/// Who wrote a module that is compiled into the binary (D98 Decision 5).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Origin {
+    /// Not said: a package, or a `ModuleMeta` built by hand.
+    #[default]
+    Undeclared,
+    /// A module of obop's own crates: author SpaceCorps, licence Apache-2.0 (`first_party`).
+    FirstParty,
+    /// A module of a customer's own crate, compiled into the customer's build
+    /// (`ModuleMeta::customer`, `obop-native`). It names its own author and licence.
+    Customer,
+}
+
+impl Origin {
+    /// The word `modules list` and the `--version` of a customer build print.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Undeclared => "undeclared",
+            Self::FirstParty => "first-party",
+            Self::Customer => "customer",
+        }
+    }
 }
 
 impl ModuleMeta {
@@ -854,6 +883,7 @@ impl ModuleMeta {
                 .map(|d| (d.to_string(), format!("^{major}.{minor}")))
                 .collect(),
             ui: ModuleUi::default(),
+            origin: Origin::FirstParty,
         }
     }
 }
@@ -888,6 +918,8 @@ pub struct Violation {
 /// group and a data class; personal data cannot be classed `none`; surfaces are all or none.
 pub fn check_module(m: &Module) -> Vec<Violation> {
     let mut v = check_basics(m, true);
+    // What a customer module may say about its author and licence (D98 Decision 5).
+    v.extend(customer::check_meta(m));
     // Rules (D56 to D58). Effects on models outside the module cannot be resolved here; the
     // install checks them against the dependencies (`check_module_in`).
     v.extend(rules::check_rules(m, &|_| None, false));
@@ -945,6 +977,8 @@ fn reserved_field_problem(name: &str) -> Option<String> {
 /// (a module being installed or upgraded); `false` for one that is only being registered again.
 fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
     let mut v = Vec::new();
+    // Declared indexes and their caps (D78).
+    index::check(m, &mut v);
     let mut bad = |path: String, problem: &str| {
         v.push(Violation {
             path,

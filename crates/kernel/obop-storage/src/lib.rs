@@ -475,6 +475,35 @@ pub trait Backend: Send + Sync {
     fn drop_unique_index(&self, _name: &str) -> Result<()> {
         Ok(())
     }
+
+    // ---- indexes of the record table (D78) ---------------------------------------------------
+
+    /// Every index of the record table as the catalogue has it (valid, building, scans, size).
+    /// Backends that keep no such indexes have none.
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        Ok(Vec::new())
+    }
+    /// Build `spec` on a dedicated direct session, one statement (`CREATE INDEX CONCURRENTLY`),
+    /// under the cross-process lock `obop.indexes`. `owner_db` demands the owner's address
+    /// (`OBOP_DATABASE_OWNER_URL`). The default builds nothing.
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (spec, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// Drop the index `name` (an `obop_ix_` name) concurrently, as [`Backend::index_build`] builds.
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (name, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// `ANALYZE` of the record table, once per pass of index builds.
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        let _ = owner_db;
+        Ok(())
+    }
     /// Short name for logs: `memory`, `sqlite` or `postgres`.
     fn kind(&self) -> &'static str;
 
@@ -913,7 +942,9 @@ pub mod fault;
 mod golden_tests;
 mod guard;
 pub mod history;
+pub mod index;
 pub mod keyexpr;
+pub mod keyset;
 pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
@@ -922,6 +953,9 @@ mod pg;
 mod pg_hist;
 #[cfg(test)]
 mod pg_hist_tests;
+mod pg_index;
+#[cfg(test)]
+mod pg_index_tests;
 #[cfg(test)]
 mod pg_lookup_tests;
 #[cfg(test)]
@@ -960,6 +994,10 @@ pub use ctx::{ACTOR_PUBLIC, ACTOR_SYSTEM, ActionRun, Via, WriteCtx};
 pub use guard::guarded;
 pub use history::{
     Backfilled, ChangeCursor, ChangePage, ChangeQuery, HistoryQuery, HistoryStats, PartitionEnsured,
+};
+pub use index::{
+    DesiredIndex, Health, IndexFound, IndexOutcome, IndexReport, IndexRow, IndexSpec, Origin,
+    SpecCol, SpecCond, SpecKind, SpecLit, SpecOp, classify,
 };
 pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
