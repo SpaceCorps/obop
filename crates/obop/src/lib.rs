@@ -4,9 +4,10 @@
 //!
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
-//! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError` and
-//! `app::App`; the native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the
-//! crate `obop-native`, and the version number counts the breaking changes of both.
+//! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError`,
+//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`; the native module
+//! API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate `obop-native`, and the
+//! version number counts the breaking changes of both.
 
 #[cfg(test)]
 mod account_tests;
@@ -184,6 +185,9 @@ use app::{App, DevAuth};
 pub use build::{Build, BuildError};
 use obop_auth::Auth;
 use obop_commands::{Authenticator, Principal, Surface, Value, Vault, errors, names};
+/// The settings that [`Build::module_sql`] takes (D99), so that a customer's binary needs no
+/// internal crate to give them in code.
+pub use obop_storage::modsql::ModuleSqlConfig;
 use std::io::BufRead;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -209,6 +213,9 @@ const USAGE: &str = "usage: obop <command>
                                                 data migrations included; `modules plan ID` shows the changes first
   modules rollback ID                           put a package back to the version before its last update, when the data allows
   modules market                                list the marketplace; install with `modules install-from ID`
+  modules sql provision [--dry-run]             module SQL (D99): with the owner role (--db URL) and the login role named by OBOP_DB_MODULE_ROLE,
+                                                make the group role, schema and grants of every module of the build that declares
+                                                SQL; --dry-run prints the statements and connects to nothing
   sequences backfill [MODEL [FIELD]]            number the records that were created before their sequence field existed
   admin create USER [--groups a,b | --all-groups]
                                                 create a user; the password is read from stdin
@@ -644,6 +651,7 @@ pub fn run(build: Build) -> ExitCode {
                 .map_err(|e| fail(&e))
         }),
         ["modules", "list"] => modules_list(&opts),
+        ["modules", "sql", "provision"] => modules_sql_provision(&opts, has("--dry-run")),
         ["modules", "tree"] => modules_tree(&opts, None),
         ["modules", "tree", id] => modules_tree(&opts, Some(id)),
         ["modules", "plan", target] => modules_plan(&opts, target),
@@ -1006,7 +1014,7 @@ fn principal(app: &App, o: &Opts) -> Result<Principal, ExitCode> {
 /// database. A build that is refused ends the command as the open of a database does: the line
 /// `error: ...` and status 2.
 fn memory_app(build: &Build) -> Result<App, ExitCode> {
-    App::with_build(obop_commands::Store::new(), build).map_err(|e| {
+    App::inspect(build).map_err(|e| {
         eprintln!("error: {e}");
         ExitCode::from(2)
     })
@@ -1092,6 +1100,68 @@ fn modules_check_files_for(build: &Build, files: &[&str], complete: bool, catalo
     } else {
         Ok(())
     }
+}
+
+/// `obop modules sql provision` (D99, S1): the roles, schemas and grants of the modules of this
+/// build that declare SQL, made with the owner role (`--db`) for the module login role that
+/// `OBOP_DB_MODULE_ROLE` names. The login role is made by the operator beforehand. `--dry-run`
+/// prints the statements and connects to nothing, for an operator who runs them by hand.
+fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
+    use obop_storage::modsql::{
+        check_login_role, check_module_id, provision, provision_sql_repeatable,
+    };
+    let ids = o.build.sql_module_ids();
+    if ids.is_empty() {
+        println!("no module of this build declares SQL of its own: nothing to provision");
+        return Ok(());
+    }
+    let login = std::env::var("OBOP_DB_MODULE_ROLE")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| {
+            fail("error: OBOP_DB_MODULE_ROLE names the login role of the module pool (the user of OBOP_MODULE_DATABASE_URL); set it")
+        })?;
+    check_login_role(&login).map_err(|e| fail(&format!("error: OBOP_DB_MODULE_ROLE: {e}")))?;
+    for id in &ids {
+        check_module_id(id).map_err(|e| fail(&format!("error: module {id}: {e}")))?;
+    }
+    if dry_run {
+        println!(
+            "-- Run as the owner role of the database. The login role {login} must exist already."
+        );
+        println!(
+            "-- It can be run again: a group that exists is kept. It does not check the result; the module pool does that at start-up."
+        );
+        println!("BEGIN;");
+        for id in &ids {
+            for s in
+                provision_sql_repeatable(&login, id).map_err(|e| fail(&format!("error: {e}")))?
+            {
+                println!("{s};");
+            }
+        }
+        println!("COMMIT;");
+        return Ok(());
+    }
+    let Some(url) = o.db.as_deref() else {
+        return Err(fail(
+            "error: give the address of the database as its owner role with --db URL",
+        ));
+    };
+    if !(url.starts_with("postgres://") || url.starts_with("postgresql://")) {
+        return Err(fail(
+            "error: module SQL needs PostgreSQL: --db must be a postgres:// address",
+        ));
+    }
+    let lines = provision(url, &login, &ids).map_err(|e| fail(&format!("error: {e}")))?;
+    for l in lines {
+        println!("{l}");
+    }
+    println!(
+        "done: the login role {login} reaches the schemas of these modules only; put its address in OBOP_MODULE_DATABASE_URL"
+    );
+    Ok(())
 }
 
 fn modules_list(o: &Opts) -> Exit {

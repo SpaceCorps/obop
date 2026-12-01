@@ -1528,6 +1528,7 @@ dependencies = [
  "obop-commands",
  "obop-connectors",
  "obop-registry",
+ "obop-storage",
  "obop-types",
 ]
 
