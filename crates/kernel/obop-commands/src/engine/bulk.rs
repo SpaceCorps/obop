@@ -788,9 +788,50 @@ pub(super) fn purge_expired(eng: &Engine) {
         return;
     }
     let now = now_secs(eng);
-    for (id, rec) in eng.backend().list(IDEMPOTENCY_TABLE).unwrap_or_default() {
-        if rec.get("expires_at").and_then(J::as_u64).unwrap_or(0) <= now {
-            let _ = eng.backend().delete(IDEMPOTENCY_TABLE, &id);
+    let expired = |rec: &Fields| rec.get("expires_at").and_then(J::as_u64).unwrap_or(0) <= now;
+    // D76 Q9: the expired answers are asked for by their expiry, a batch at a time, not read with
+    // every answer of the last day: the whole numbers at most now, the oldest first (an index of
+    // the field gives that order), and the values that are no whole number that fits. The
+    // database's form is a superset (a value out of range is a candidate); each candidate is
+    // checked again with `expired` before it is deleted. A pass that deletes nothing ends the
+    // sweep, so a candidate that is not expired can never keep it going.
+    let specs = i64::try_from(now).ok().and_then(|bound| {
+        use obop_storage::spec::QuerySpec;
+        let limit = Some(PURGE_BATCH as u64);
+        Some(vec![
+            QuerySpec::int_at_most(IDEMPOTENCY_TABLE, "expires_at", bound, limit).ok()?,
+            QuerySpec::int_unset(IDEMPOTENCY_TABLE, "expires_at", limit).ok()?,
+        ])
+    });
+    loop {
+        let (rows, complete) = crate::pushdown::lookup::candidates(
+            &eng.pushdown,
+            eng.backend(),
+            IDEMPOTENCY_TABLE,
+            specs.clone(),
+            PURGE_BATCH,
+            &expired,
+        )
+        .unwrap_or_default();
+        let asked = rows.len();
+        let mut deleted = 0;
+        for (id, rec) in rows {
+            if expired(&rec)
+                && eng
+                    .backend()
+                    .delete(IDEMPOTENCY_TABLE, &id)
+                    .unwrap_or(false)
+            {
+                deleted += 1;
+            }
+        }
+        // `complete`: the whole-model read handed over every expired answer, so a second pass
+        // would only read the model again to find none.
+        if complete || asked < PURGE_BATCH || deleted == 0 {
+            break;
         }
     }
 }
+
+/// Answers forgotten per statement of the sweep of expired idempotency answers.
+const PURGE_BATCH: usize = 500;

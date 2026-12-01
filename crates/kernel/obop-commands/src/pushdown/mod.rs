@@ -45,6 +45,7 @@
 //! `OBOP_QUERY_STRICT` (`1` makes a data exception, a disagreement of the gate and a missing
 //! collation an error).
 
+pub(crate) mod lookup;
 pub(crate) mod lower;
 pub(crate) mod rule;
 
@@ -416,6 +417,8 @@ static COLLATION_MISSING: AtomicU64 = AtomicU64::new(0);
 static SHADOW_SAME: AtomicU64 = AtomicU64::new(0);
 static SHADOW_DIFFERENT: AtomicU64 = AtomicU64::new(0);
 static SHADOW_FAILED: AtomicU64 = AtomicU64::new(0);
+static LOOKUP_PUSH: AtomicU64 = AtomicU64::new(0);
+static LOOKUP_ORACLE: AtomicU64 = AtomicU64::new(0);
 
 /// The counters of the pushdown since the process started (for `/metrics`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -440,6 +443,11 @@ pub struct Metrics {
     pub shadow_failed: u64,
     /// Data exceptions of the database (each one fell back or, when strict, failed).
     pub data_exceptions: u64,
+    /// Lookups by value (D76 Q9: the public site, a receipt, the sequence backfill, the sweep of
+    /// idempotency answers) answered by the database, or by the whole-model read although the
+    /// switch was on.
+    pub lookup_push: u64,
+    pub lookup_oracle: u64,
 }
 
 pub fn metrics() -> Metrics {
@@ -455,6 +463,8 @@ pub fn metrics() -> Metrics {
         shadow_different: SHADOW_DIFFERENT.load(Relaxed),
         shadow_failed: SHADOW_FAILED.load(Relaxed),
         data_exceptions: obop_storage::pg_query_data_exceptions(),
+        lookup_push: LOOKUP_PUSH.load(Relaxed),
+        lookup_oracle: LOOKUP_ORACLE.load(Relaxed),
     }
 }
 

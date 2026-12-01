@@ -960,6 +960,8 @@ mod pg_index;
 #[cfg(test)]
 mod pg_index_tests;
 #[cfg(test)]
+mod pg_lookup_tests;
+#[cfg(test)]
 mod pg_pool_tests;
 mod pg_query;
 #[cfg(test)]
