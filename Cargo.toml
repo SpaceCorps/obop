@@ -36,6 +36,7 @@ obop-site = { path = "crates/kernel/obop-site" }
 obop-http = { path = "crates/kernel/obop-http" }
 obop-mcp = { path = "crates/kernel/obop-mcp" }
 obop-sie = { path = "crates/kernel/obop-sie" }
+obop-native = { path = "crates/kernel/obop-native" }
 base = { path = "crates/modules/base" }
 invoicing = { path = "crates/modules/invoicing" }
 sales = { path = "crates/modules/sales" }

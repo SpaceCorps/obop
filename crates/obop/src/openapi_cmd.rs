@@ -8,10 +8,11 @@
 //! are sorted, nothing carries a time or a host name, and the text ends with one newline.
 
 use super::{Exit, fail};
-use crate::app::App;
+use crate::Build;
 use obop_auth::Auth;
 use obop_commands::{Authenticator, Principal, Surface};
 use serde_json::Value as J;
+use std::process::ExitCode;
 use std::sync::Arc;
 
 /// The address that `servers` and `x-mcp` name in the exported document. A placeholder (the
@@ -32,10 +33,10 @@ fn sorted(v: J) -> J {
     }
 }
 
-/// The document as the value an instance serves at `/api/openapi.json` to an account that holds
-/// every group.
-pub fn value() -> J {
-    let app = App::new();
+/// The document as the value an instance of `build` serves at `/api/openapi.json` to an account
+/// that holds every group. A build that is refused (a native module that clashes) is an error.
+pub fn value_for(build: &Build) -> Result<J, ExitCode> {
+    let app = crate::memory_app(build)?;
     // The account commands (`user_account`, D69) exist on an instance with real sign-in, as served.
     let auth: Arc<dyn Authenticator> = Arc::new(Auth::new(app.store.backend()));
     app.register_accounts(auth);
@@ -44,22 +45,44 @@ pub fn value() -> J {
     let caller = Principal::user("openapi-export", &groups);
     let modules = app.dispatcher.meta(Surface::Rest, &caller);
     let mut doc = obop_http::openapi::instance(BASE_URL, &modules);
+    // The approvals inbox (D97): its five commands, as the caller's catalogue holds them.
+    let plans: Vec<String> = app
+        .dispatcher
+        .visible(Surface::Rest, &caller)
+        .into_iter()
+        .filter_map(|id| id.strip_prefix("plan.").map(String::from))
+        .collect();
+    let plans: Vec<&str> = plans.iter().map(String::as_str).collect();
+    obop_http::openapi::describe_plans(&mut doc, &plans);
     let others = app.dispatcher.commands_outside_meta(Surface::Rest, &caller);
     obop_http::openapi::describe_commands(&mut doc, &others);
     obop_http::openapi::describe_oauth(&mut doc, BASE_URL);
-    doc
+    Ok(doc)
+}
+
+/// The document of the stock build.
+#[cfg(test)]
+pub fn value() -> J {
+    value_for(&Build::stock()).unwrap_or_else(|_| unreachable!("the stock build is not refused"))
 }
 
 /// The exported text: two-space indent, sorted keys, LF line ends, one trailing newline.
-pub fn document() -> String {
-    let mut text = serde_json::to_string_pretty(&sorted(value())).expect("a JSON value serialises");
+pub fn document_for(build: &Build) -> Result<String, ExitCode> {
+    let mut text =
+        serde_json::to_string_pretty(&sorted(value_for(build)?)).expect("a JSON value serialises");
     text.push('\n');
-    text
+    Ok(text)
+}
+
+/// The text of the stock build.
+#[cfg(test)]
+pub fn document() -> String {
+    document_for(&Build::stock()).unwrap_or_else(|_| unreachable!("the stock build is not refused"))
 }
 
 /// `obop openapi [--out FILE]`: print the document, or write it to FILE.
-pub fn run(out: Option<&str>) -> Exit {
-    let text = document();
+pub fn run(build: &Build, out: Option<&str>) -> Exit {
+    let text = document_for(build)?;
     match out {
         Some(path) => std::fs::write(path, text.as_bytes())
             .map_err(|e| fail(&format!("cannot write {path}: {e}"))),
