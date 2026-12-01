@@ -32,3 +32,42 @@ it("focuses the element drawn in place of an opener that is gone", async () => {
   giveFocusBack(old);
   expect(document.activeElement).toBe(now);
 });
+
+it("tries again on the opener's own page and stops when that page is closed", async () => {
+  // The opener lives in a frame. Its page is closed (the frame is removed) before the tries again
+  // are due: they end with the page instead of running against a document that is gone (the
+  // timer that once fired after a test environment was torn down: "document is not defined").
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const inner = frame.contentDocument!;
+  const opener = inner.createElement("button");
+  opener.textContent = "Reject";
+  opener.disabled = true;
+  inner.body.append(opener);
+  let tries = 0;
+  const focus = opener.focus.bind(opener);
+  opener.focus = (o) => {
+    tries++;
+    focus(o);
+  };
+  giveFocusBack(opener);
+  expect(tries).toBe(1);
+  frame.remove();
+  await wait(350);
+  expect(tries).toBe(1);
+});
+
+it("tries again on the opener's page while it is open", async () => {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const inner = frame.contentDocument!;
+  const opener = inner.createElement("button");
+  opener.textContent = "Reject";
+  opener.disabled = true;
+  inner.body.append(opener);
+  giveFocusBack(opener);
+  expect(inner.activeElement).toBe(inner.body);
+  opener.disabled = false;
+  await wait(350);
+  expect(inner.activeElement).toBe(opener);
+});

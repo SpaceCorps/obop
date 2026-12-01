@@ -79,26 +79,31 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
  */
 export function giveFocusBack(opener: HTMLElement | null) {
   if (!opener) return;
+  // The opener's own page. The tries again run on its window, so they end with it: a page that is
+  // closed (a frame that is removed, a test environment that is torn down) clears them instead of
+  // running them against a document that is gone.
+  const doc = opener.ownerDocument;
+  const view = doc.defaultView;
   const name = (e: Element) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? "";
   const tag = opener.tagName;
   const label = name(opener);
   const back = () => {
     const el = opener.isConnected
       ? opener
-      : [...document.querySelectorAll<HTMLElement>(tag)].find(
+      : [...doc.querySelectorAll<HTMLElement>(tag)].find(
           (e) => name(e) === label && !e.closest("[hidden], [inert]"),
         );
     el?.focus?.({ preventScroll: true });
-    return !!el && document.activeElement === el;
+    return !!el && doc.activeElement === el;
   };
-  if (back()) return;
+  if (back() || !view) return;
   // Only when nothing else took the focus meanwhile (another dialog, a field the work opened).
   const later = () => {
-    const a = document.activeElement;
-    if (!a || a === document.body) back();
+    const a = doc.activeElement;
+    if (!a || a === doc.body) back();
   };
-  requestAnimationFrame(later);
-  setTimeout(later, 300);
+  view.requestAnimationFrame(later);
+  view.setTimeout(later, 300);
 }
 
 /** Arrow-key roving between the enabled buttons of a group (tabs, radio groups, menus). */
