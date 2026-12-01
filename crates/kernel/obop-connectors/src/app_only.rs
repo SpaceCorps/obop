@@ -269,22 +269,26 @@ impl Runtime {
         let _in_process = gate.turn.lock().unwrap_or_else(|e| e.into_inner());
         // A fetch that failed while this caller waited for its turn answers this caller too: the
         // sign-in service is not asked again, once for each caller, for a request that fails.
-        if gate.failures.load(Ordering::SeqCst) != failures_seen
-            && let Some(e) = gate.last.lock().unwrap_or_else(|e| e.into_inner()).clone()
-        {
-            return Err(e);
-        }
+        // The stored token is read first: a later caller may have stored a good one since.
+        let mut failed_meanwhile = gate.failures.load(Ordering::SeqCst) != failures_seen;
         let lease_key = format!("connectors.token:{}", conn.id);
         let mine = random_hex(12);
         let started = Instant::now();
         loop {
             // Another thread or process may have stored a token while this one waited.
             let fresh = Connection::load(&*self.backend, &conn.id)?;
+            if fresh.is_connected()
+                && let Some(t) = usable(self, &fresh.oauth_tokens, &s, stale, now())
+            {
+                return Ok(t.access_token);
+            }
+            if std::mem::take(&mut failed_meanwhile)
+                && let Some(e) = gate.last.lock().unwrap_or_else(|e| e.into_inner()).clone()
+            {
+                return Err(e);
+            }
             if !fresh.is_connected() {
                 return Err(format!("the connection is {}, not connected", fresh.state).into());
-            }
-            if let Some(t) = usable(self, &fresh.oauth_tokens, &s, stale, now()) {
-                return Ok(t.access_token);
             }
             if self
                 .backend

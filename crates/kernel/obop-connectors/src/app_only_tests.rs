@@ -728,6 +728,60 @@ fn eight_threads_whose_sign_in_is_refused_make_one_failing_request() {
 }
 
 #[test]
+fn a_caller_that_waited_across_a_failure_takes_the_token_stored_after_it() {
+    // B waits for its turn. Meanwhile a fetch fails, and then a later caller stores a good token
+    // before B gets its turn (the mutex is not fair). B takes that token, not the old failure.
+    let r = rig();
+    let gate = r.rt.renewals.of("c1");
+    let turn = gate.turn.lock().unwrap();
+    let rt = r.rt.clone();
+    let url = r.url("/v1.0/users");
+    let waiter = std::thread::spawn(move || {
+        let mut s = rt.session("c1", "graph.read").expect("the session opens");
+        let reply = s.call(CallRequest::get(url));
+        s.finish(1);
+        reply.map(|x| x.status).map_err(|e| e.reason().to_string())
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    *gate.last.lock().unwrap() = Some(TokenError::Other("the sign-in failed".into()));
+    gate.failures.fetch_add(1, Ordering::SeqCst);
+    let c = Connection::load(&*r.b, "c1").unwrap();
+    let v = json!({
+        "access_token": jwt(TENANT, now() + 3600, 7), "refresh_token": null,
+        "expires_at": now() + 3600, "scope": "x", "binding": r.settings().bind,
+    });
+    r.rt.store_tokens_text(&c, &v.to_string()).unwrap();
+    drop(turn);
+    assert_eq!(waiter.join().unwrap(), Ok(200));
+    assert!(r.token_requests().is_empty(), "the waiter fetched again");
+    let api = r.api_requests();
+    let bearer = header(&api[0], "authorization").unwrap();
+    assert_eq!(jti_of(bearer.strip_prefix("Bearer ").unwrap()), 7);
+}
+
+#[test]
+fn a_caller_that_waited_across_a_failure_and_finds_no_token_gets_that_failure() {
+    let r = rig();
+    let gate = r.rt.renewals.of("c1");
+    let turn = gate.turn.lock().unwrap();
+    let rt = r.rt.clone();
+    let url = r.url("/v1.0/users");
+    let waiter = std::thread::spawn(move || {
+        let mut s = rt.session("c1", "graph.read").expect("the session opens");
+        let reply = s.call(CallRequest::get(url));
+        s.finish(1);
+        reply.map(|x| x.status).map_err(|e| e.reason().to_string())
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    *gate.last.lock().unwrap() = Some(TokenError::Other("the sign-in failed".into()));
+    gate.failures.fetch_add(1, Ordering::SeqCst);
+    drop(turn);
+    let reason = waiter.join().unwrap().unwrap_err();
+    assert!(reason.contains("the sign-in failed"), "{reason}");
+    assert!(r.token_requests().is_empty(), "the waiter fetched again");
+}
+
+#[test]
 fn a_lease_that_is_never_released_ends_by_its_expiry() {
     let r = rig();
     // A process that died while it was fetching: its lease is still there, and ends in 400 ms.
