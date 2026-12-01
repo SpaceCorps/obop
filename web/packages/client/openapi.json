@@ -5281,6 +5281,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -5297,6 +5298,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -5318,7 +5320,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -5374,6 +5376,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -5428,6 +5431,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -6304,6 +6308,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -6320,6 +6325,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -6341,7 +6347,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -6397,6 +6403,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -6451,6 +6458,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -7435,6 +7443,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -7451,6 +7460,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -7472,7 +7482,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -7528,6 +7538,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -7582,6 +7593,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -8300,6 +8312,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -8316,6 +8329,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -8337,7 +8351,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -8393,6 +8407,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -8447,6 +8462,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -8959,6 +8975,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -8975,6 +8992,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -8996,7 +9014,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -9052,6 +9070,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -9106,6 +9125,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -9872,6 +9892,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -9888,6 +9909,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -9909,7 +9931,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -9965,6 +9987,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -10019,6 +10042,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -12579,6 +12603,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -12595,6 +12620,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -12616,7 +12642,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -12672,6 +12698,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -12726,6 +12753,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -13869,6 +13897,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -13885,6 +13914,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -13906,7 +13936,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -13962,6 +13992,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -14016,6 +14047,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -16019,6 +16051,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -16035,6 +16068,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -16056,7 +16090,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -16112,6 +16146,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -16166,6 +16201,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -17375,6 +17411,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -17391,6 +17428,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -17412,7 +17450,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -17468,6 +17506,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -17522,6 +17561,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -18760,6 +18800,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -18776,6 +18817,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -18797,7 +18839,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -18853,6 +18895,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -18907,6 +18950,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -19571,6 +19615,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -19587,6 +19632,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -19608,7 +19654,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -19664,6 +19710,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -19718,6 +19765,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -20570,6 +20618,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -20586,6 +20635,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -20607,7 +20657,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -20663,6 +20713,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -20717,6 +20768,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -22396,6 +22448,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -22412,6 +22465,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -22433,7 +22487,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -22489,6 +22543,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -22543,6 +22598,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -23540,6 +23596,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -23556,6 +23613,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -23577,7 +23635,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -23633,6 +23691,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -23687,6 +23746,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -25174,6 +25234,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -25190,6 +25251,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -25211,7 +25273,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -25267,6 +25329,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -25321,6 +25384,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -26432,6 +26496,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -26448,6 +26513,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -26469,7 +26535,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -26525,6 +26591,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -26579,6 +26646,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -27354,6 +27422,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -27370,6 +27439,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -27391,7 +27461,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -27447,6 +27517,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -27501,6 +27572,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -28012,6 +28084,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -28028,6 +28101,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -28049,7 +28123,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -28105,6 +28179,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -28159,6 +28234,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -29016,6 +29092,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -29032,6 +29109,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -29053,7 +29131,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -29109,6 +29187,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -29163,6 +29242,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -30310,6 +30390,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -30326,6 +30407,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -30347,7 +30429,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -30403,6 +30485,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -30457,6 +30540,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -31899,6 +31983,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -31915,6 +32000,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -31936,7 +32022,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -31992,6 +32078,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -32046,6 +32133,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -33054,6 +33142,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -33070,6 +33159,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -33091,7 +33181,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -33147,6 +33237,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -33201,6 +33292,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -33733,6 +33825,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -33749,6 +33842,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -33770,7 +33864,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -33826,6 +33920,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -33880,6 +33975,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -34975,6 +35071,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -34991,6 +35088,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -35012,7 +35110,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -35068,6 +35166,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -35122,6 +35221,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -35624,6 +35724,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -35640,6 +35741,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -35661,7 +35763,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -35717,6 +35819,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -35771,6 +35874,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
@@ -37013,6 +37117,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f",
                               "type": "string"
                             },
                             {
@@ -37029,6 +37134,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -37050,7 +37156,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -37106,6 +37212,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -37160,6 +37267,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f",
                           "type": "string"
                         }
                       },
