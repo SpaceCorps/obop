@@ -38,9 +38,10 @@
 //! grouping, never a silent truncation. The filter is evaluated in the same pass.
 
 use crate::Value;
-use crate::collate::TextOrder;
+use crate::collate::{DbRules, DbText, TextOrder};
 use crate::query::{Key, Query, stored_instant};
 use obop_registry::{FieldKind, ModelDef};
+use obop_storage::TextAsk;
 use obop_storage::{Backend, Fields};
 use obop_values::datetime::{bucket_label, parse_date};
 use obop_values::{Bucket, Decimal, Round, Zone, Zones};
@@ -369,24 +370,67 @@ impl Aggregate {
         model: &str,
         visible: &dyn Fn(&Fields) -> bool,
     ) -> Result<(Vec<Value>, usize), String> {
-        self.run_with(q, &mut |v| backend.scan(model, v), visible)
+        self.run_with(q, &mut |v| backend.scan(model, v), visible, None)
     }
 
     /// `run` over any source of records: the streaming scan of a backend, or rows already loaded
-    /// (when computed fields had to be evaluated first).
+    /// (when computed fields had to be evaluated first). With `db`, text follows the database's
+    /// text rules (D76 Decision 5): the conditions the database checked are not evaluated again,
+    /// a text range or `contains` it did not check takes its answers (the visible records are
+    /// then read into memory first, to ask about them in one read), and text groups are ordered
+    /// as its collation orders them.
     pub(crate) fn run_with(
         &self,
         q: &Query,
         scan: &mut dyn FnMut(&mut Visit<'_>) -> obop_storage::Result<()>,
         visible: &dyn Fn(&Fields) -> bool,
+        db: Option<&DbRules<'_>>,
+    ) -> Result<(Vec<Value>, usize), String> {
+        if let Some(rules) = db
+            && q.needs_text_answers(rules)
+        {
+            let mut rows: Vec<(String, Fields)> = Vec::new();
+            scan(&mut |id, f| {
+                if visible(f) {
+                    rows.push((id.to_string(), f.clone()));
+                }
+                Ok(true)
+            })?;
+            let text = q.db_text(&rows, rules, false)?;
+            return self.run_in(
+                q,
+                &mut |v| {
+                    for (id, f) in &rows {
+                        if !v(id, f)? {
+                            break;
+                        }
+                    }
+                    Ok(())
+                },
+                &|_| true,
+                Some(rules),
+                Some(&text),
+            );
+        }
+        self.run_in(q, scan, visible, db, None)
+    }
+
+    fn run_in(
+        &self,
+        q: &Query,
+        scan: &mut dyn FnMut(&mut Visit<'_>) -> obop_storage::Result<()>,
+        visible: &dyn Fn(&Fields) -> bool,
+        db: Option<&DbRules<'_>>,
+        text: Option<&DbText>,
     ) -> Result<(Vec<Value>, usize), String> {
         let mut groups: BTreeMap<GKey, Acc> = BTreeMap::new();
         let mut total = 0usize;
         let measured: Vec<&Measure> = self.measures.iter().filter(|m| m.f != Agg::Count).collect();
+        let skip = |i: usize| db.is_some_and(|d| d.skips(i));
         scan(&mut |id, f| {
             // Row-level access (D58): a record the caller may not see is not counted, summed or
             // grouped, so an aggregate never reveals what a list would hide.
-            if !visible(f) || !q.matches(id, f) {
+            if !visible(f) || !q.matches_with(id, f, text, &skip) {
                 return Ok(true);
             }
             total += 1;
@@ -419,9 +463,38 @@ impl Aggregate {
             }
             Ok(true)
         })?;
-        let order = TextOrder::new(q.lang());
         let mut entries: Vec<(GKey, Acc)> = groups.into_iter().collect();
-        entries.sort_by(|(a, _), (b, _)| self.cmp_keys(&order, a, b));
+        match db {
+            None => {
+                let order = TextOrder::new(q.lang());
+                let ruled = |k: &FieldKind| matches!(k, FieldKind::Text);
+                entries.sort_by(|(a, _), (b, _)| {
+                    self.cmp_keys(&|x, y| order.compare(x, y), &ruled, a, b)
+                });
+            }
+            Some(rules) => {
+                // The text groups in the order of the database's collation.
+                let ruled = |k: &FieldKind| matches!(k, FieldKind::Text | FieldKind::LongText);
+                let mut strings = std::collections::BTreeSet::new();
+                for (key, _) in &entries {
+                    for (g, part) in self.group_by.iter().zip(key) {
+                        if let (true, Some(Key::Str(s))) = (ruled(&g.kind), part) {
+                            strings.insert(s.clone());
+                        }
+                    }
+                }
+                let ask = TextAsk {
+                    coll: None,
+                    rank: strings.into_iter().collect(),
+                    contains: Vec::new(),
+                };
+                let answer = rules.ask(ask.clone())?;
+                let text = DbText::new(ask, &[], answer)?;
+                entries.sort_by(|(a, _), (b, _)| {
+                    self.cmp_keys(&|x, y| text.compare(x, y), &ruled, a, b)
+                });
+            }
+        }
         let mut out = Vec::with_capacity(entries.len());
         for (key, acc) in entries {
             let mut k = BTreeMap::new();
@@ -456,15 +529,19 @@ impl Aggregate {
         Ok((out, total))
     }
 
-    fn cmp_keys(&self, order: &TextOrder, a: &GKey, b: &GKey) -> Ordering {
+    fn cmp_keys(
+        &self,
+        text: &dyn Fn(&str, &str) -> Ordering,
+        ruled: &dyn Fn(&FieldKind) -> bool,
+        a: &GKey,
+        b: &GKey,
+    ) -> Ordering {
         for (g, (x, y)) in self.group_by.iter().zip(a.iter().zip(b)) {
             let o = match (x, y) {
                 (None, None) => Ordering::Equal,
                 (None, Some(_)) => Ordering::Greater,
                 (Some(_), None) => Ordering::Less,
-                (Some(Key::Str(x)), Some(Key::Str(y))) if matches!(g.kind, FieldKind::Text) => {
-                    order.compare(x, y)
-                }
+                (Some(Key::Str(x)), Some(Key::Str(y))) if ruled(&g.kind) => text(x, y),
                 (Some(x), Some(y)) => x.cmp(y),
             };
             if o != Ordering::Equal {
@@ -609,7 +686,10 @@ mod tests {
             row("d", Some("2026-03-29T01:30:00Z")),
             row("e", None),
         ];
-        let (groups, total) = q.run_aggregate_rows(&rows, &|_| true).unwrap().unwrap();
+        let (groups, total) = q
+            .run_aggregate_rows(&rows, &|_| true, None)
+            .unwrap()
+            .unwrap();
         assert_eq!(total, 5);
         let summary: Vec<(Value, Value)> = groups
             .into_iter()

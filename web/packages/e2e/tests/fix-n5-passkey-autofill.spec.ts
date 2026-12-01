@@ -101,20 +101,40 @@ test.describe("passkey autofill and username-first (E7c)", () => {
   }) => {
     test.setTimeout(90_000);
     await virtualAuthenticator(page, true);
-    // Record what the page asks the browser for, before any script of the page runs.
+    // Record what the page asks the browser for, before any script of the page runs. While the
+    // sessionStorage flag "hold-autofill" is set, an offer of conditional mediation is held until
+    // the test calls release(). The virtual authenticator answers an offer at once and the page
+    // signs in, so without the hold the sign-in form can be gone before the test looks at it.
     await page.addInitScript(() => {
-      const w = window as unknown as { asked: string[] };
+      const w = window as unknown as { asked: string[]; release: () => void };
       w.asked = [];
+      let open: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      w.release = () => {
+        sessionStorage.removeItem("hold-autofill");
+        open();
+      };
       const get = navigator.credentials.get.bind(navigator.credentials);
-      navigator.credentials.get = (o?: CredentialRequestOptions) => {
+      navigator.credentials.get = async (o?: CredentialRequestOptions) => {
         w.asked.push(o?.mediation ?? "modal");
+        if (o?.mediation === "conditional" && sessionStorage.getItem("hold-autofill") === "1") {
+          await gate;
+        }
         return get(o);
       };
     });
     await passkeyAlone(page, "tess");
+    await page.evaluate(() => sessionStorage.setItem("hold-autofill", "1"));
     await page.goto(`${origin()}/`);
     await expect(page.getByLabel("Username")).toHaveAttribute("autocomplete", "username webauthn");
-    // The offer waits for the person; the virtual authenticator picks its one key for them.
+    // The offer is held while the field is looked at. Now the person picks: the virtual
+    // authenticator picks its one key for them.
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { asked: string[] }).asked))
+      .toContain("conditional");
+    await page.evaluate(() => (window as unknown as { release: () => void }).release());
     await expect(page.locator(".topbar")).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.getItem("obop-user"))).toBe(users.tess.name);
     expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toContain(

@@ -11,6 +11,7 @@
 //! - Loopback, private, link-local, carrier-grade NAT, documentation, multicast, reserved and
 //!   cloud-metadata ranges (IPv4 and IPv6, including IPv4-mapped and NAT64 forms) are refused.
 //! - Redirects are never followed: a 3xx is an error, so a redirect cannot lead to another host.
+//!   The one 3xx that is not a redirect, 304 Not Modified, is handed to the caller.
 //! - Timeouts and size caps on both directions; no URL query, header or body is ever put in an
 //!   error or a log line.
 
@@ -244,6 +245,19 @@ impl Default for ClientConfig {
             hosts_refresh: Duration::from_secs(5),
         }
     }
+}
+
+/// The longest a call may be given when its caller asks for more than the client's own time.
+pub const CALL_TIMEOUT_CEILING: Duration = Duration::from_secs(60);
+/// The largest response a call may be given room for when its caller asks for more than the
+/// client's own cap.
+pub const CALL_RESPONSE_CEILING: usize = 16 * 1024 * 1024;
+
+/// Limits for one call, opt in: `None` keeps the client's own (see [`Client::send_with`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CallLimits {
+    pub timeout: Option<Duration>,
+    pub max_response: Option<usize>,
 }
 
 pub struct Request<'a> {
@@ -505,17 +519,44 @@ impl Client {
     }
 
     pub fn send(&self, req: Request) -> Result<Response, NetError> {
-        self.send_timed(req, self.cfg.timeout)
+        self.send_timed(req, self.cfg.timeout, self.cfg.max_response)
+    }
+
+    /// Like [`Client::send`] with limits that the caller asked for, one call at a time. A limit
+    /// the caller leaves out is the client's own; a limit it names is cut to
+    /// [`CALL_TIMEOUT_CEILING`] and [`CALL_RESPONSE_CEILING`], so that nothing a module asks for
+    /// can hold a thread for longer than a minute or a response of more than 16 MiB in memory.
+    /// The client's own limits (20 seconds, 2 MiB) are what every other caller still gets.
+    pub fn send_with(&self, req: Request, limits: CallLimits) -> Result<Response, NetError> {
+        let (timeout, max_response) = self.effective(limits);
+        self.send_timed(req, timeout, max_response)
+    }
+
+    /// The time and the response size a call with `limits` gets.
+    pub fn effective(&self, limits: CallLimits) -> (Duration, usize) {
+        (
+            limits
+                .timeout
+                .map_or(self.cfg.timeout, |t| t.min(CALL_TIMEOUT_CEILING)),
+            limits
+                .max_response
+                .map_or(self.cfg.max_response, |m| m.min(CALL_RESPONSE_CEILING)),
+        )
     }
 
     /// Like [`Client::send`] with a limit of its own for the whole call, never longer than the
     /// client's (a caller that must not hold a thread for twenty seconds). The resolution of the
     /// host name is not part of the limit.
     pub fn send_within(&self, req: Request, limit: Duration) -> Result<Response, NetError> {
-        self.send_timed(req, limit.min(self.cfg.timeout))
+        self.send_timed(req, limit.min(self.cfg.timeout), self.cfg.max_response)
     }
 
-    fn send_timed(&self, req: Request, timeout: Duration) -> Result<Response, NetError> {
+    fn send_timed(
+        &self,
+        req: Request,
+        timeout: Duration,
+        max_response: usize,
+    ) -> Result<Response, NetError> {
         if req
             .body
             .as_ref()
@@ -551,7 +592,9 @@ impl Client {
             .map_err(|_| NetError::BadUrl("request could not be built"))?;
         let mut resp = agent.run(request).map_err(map_err)?;
         let status = resp.status().as_u16();
-        if (300..400).contains(&status) {
+        // 304 is not a redirect: it names no other place, and only a request that asked a
+        // question with `If-None-Match` or `If-Modified-Since` meets it. Its caller reads it.
+        if (300..400).contains(&status) && status != 304 {
             return Err(NetError::Redirect(status));
         }
         let headers = resp
@@ -562,7 +605,7 @@ impl Client {
         let body = resp
             .body_mut()
             .with_config()
-            .limit(self.cfg.max_response as u64)
+            .limit(max_response as u64)
             .read_to_vec()
             .map_err(|e| match e {
                 ureq::Error::BodyExceedsLimit(_) => NetError::TooLarge("the response"),
@@ -1047,6 +1090,26 @@ mod tests {
         let r = short.send_within(req(), Duration::from_secs(30));
         assert!(matches!(r, Err(NetError::Timeout)), "{r:?}");
         assert!(began.elapsed() < Duration::from_millis(2000));
+    }
+
+    #[test]
+    fn a_304_is_an_answer_not_a_redirect() {
+        let s = serve(|_| {
+            "HTTP/1.1 304 Not Modified\r\netag: \"v1\"\r\nconnection: close\r\n\r\n".into()
+        });
+        let c = local();
+        let allowed = vec!["127.0.0.1".to_string()];
+        let r = c
+            .send(Request {
+                method: "GET",
+                url: &format!("http://127.0.0.1:{}/photo", s.port),
+                headers: vec![("if-none-match".into(), "\"v1\"".into())],
+                body: None,
+                allowed_hosts: &allowed,
+            })
+            .unwrap();
+        assert_eq!((r.status, r.header("etag")), (304, Some("\"v1\"")));
+        assert!(r.body.is_empty());
     }
 
     #[test]

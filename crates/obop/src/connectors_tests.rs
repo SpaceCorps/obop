@@ -878,6 +878,7 @@ async fn the_purge_command_applies_retention_to_a_real_database() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     assert!(crate::connectors_purge(&opts).is_ok());
     let b = Store::open(&url).unwrap().backend();
