@@ -539,7 +539,8 @@ fn a_drill_restores_the_module_tables_into_a_provisioned_scratch_database_and_em
         scratch.count("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'mod_notes' AND c.relkind IN ('r','p','v','m','S')"),
         0
     );
-    assert!(run(Some(scratch.restore_side(&migrations()))).passed());
+    let again = run(Some(scratch.restore_side(&migrations())));
+    assert!(again.passed(), "{}", again.render());
     // Without the module steps the restore refuses, and the drill says so and fails.
     let r = run(None);
     assert!(!r.passed());
