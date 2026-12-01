@@ -333,6 +333,32 @@ impl Backend for Flaky {
         }
         self.inner.export(batch, sink)
     }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&obop_storage::ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<obop_storage::ModuleExported> {
+        if modules.is_none() {
+            // Through `export`, so that a failure this double was told to inject still happens.
+            self.export(batch, sink)?;
+            return Ok(obop_storage::ModuleExported::default());
+        }
+        self.inner.export_all(batch, modules, sink)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<obop_storage::ModuleTable>> {
+        self.inner.module_tables(schema)
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        self.inner.module_wipe(schema)
+    }
+    fn module_load(
+        &self,
+        job: &obop_storage::ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<obop_storage::Chunk>>,
+    ) -> Result<Vec<obop_storage::TableFacts>> {
+        self.inner.module_load(job, next)
+    }
     fn total(&self) -> Result<usize> {
         self.inner.total()
     }

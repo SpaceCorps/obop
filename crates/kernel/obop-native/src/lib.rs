@@ -31,6 +31,7 @@ use std::sync::Arc;
 /// A module's own SQL (D99): the handle that runs its static statements on the module pool as its
 /// own database role, and the two types a statement's parameters and rows are made of. A module
 /// that declares SQL ([`NativeModule::declares_sql`]) finds its handle in [`Ctx::sql`].
+pub use obop_storage::TableClass;
 pub use obop_storage::modsql::{ModuleSql, Row, ToSql};
 
 /// A module's SQL migration steps (D99, S2): what `NativeModule::migrations` returns. A step is
@@ -102,6 +103,17 @@ pub trait NativeModule: Send + Sync + 'static {
     ///
     /// [`declares_sql`]: NativeModule::declares_sql
     fn migrations(&self) -> Vec<ModuleMigration> {
+        Vec::new()
+    }
+
+    /// What the module says about the tables of its schema, for backup and restore (D99, S3a):
+    /// `(table, class)` with the bare table name. A table that is not listed is
+    /// [`TableClass::Authoritative`]: its rows are the only copy and are in every backup. A table
+    /// the module lists as [`TableClass::Derived`] (a job of the module rebuilds it) or
+    /// [`TableClass::Cache`] (it may start empty) is left out of a backup and is empty after a
+    /// restore. Declaring a table `Derived` or `Cache` is the module author's promise that nothing
+    /// is lost without it. Default: none, so every table is `Authoritative`.
+    fn sql_table_classes(&self) -> Vec<(&'static str, TableClass)> {
         Vec::new()
     }
 

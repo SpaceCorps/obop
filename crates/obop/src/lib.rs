@@ -280,7 +280,10 @@ const USAGE: &str = "usage: obop <command>
                                                 restore into an empty database (--force replaces what is there); a sealed backup
                                                 needs its key (exit 3, restore_key_required, and nothing is written, not even the
                                                 target database, without it); exit 5, restore_files_failed: the records are in, an
-                                                uploaded file could not be written, run it again with --force
+                                                uploaded file could not be written, run it again with --force; exit 6,
+                                                restore_modules_failed: the records are in, a module's tables are not (D99), run it
+                                                again with --force, which wipes the module's schema and writes it again. A backup of
+                                                module tables needs the module schemas and roles made first (obop modules sql provision)
   backup run [--db URL] [--out DIR] [--copy-to DIR]... [--copy-delete] [--keep-daily N] [--keep-weekly N] [--keep-monthly N]
       [--max-age-days N] [--reason scheduled|manual] [--plain]
                                                 the whole scheduled job once (cron, or a platform's job): back up, read the backup
@@ -866,10 +869,18 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     })?;
     app.set_zones_from_env()
         .map_err(|e| fail(&format!("error: {e}")))?;
-    app.updater.set_backup(backup_cli::backup_fn(url.clone()));
-    // A module update that rewrites records is preceded by a verified backup (D73).
-    let gate = backup_cli::GateSettings::from_env(app.store.backend_kind())
+    // The modules that own SQL, with the module pool, so that the backups taken from here hold
+    // their rows (D99, S3a).
+    let modules = o
+        .build
+        .module_backup(app.store.backend_kind(), true)
         .map_err(|e| fail(&format!("error: {e}")))?;
+    app.updater
+        .set_backup(backup_cli::backup_fn(url.clone(), modules.clone()));
+    // A module update that rewrites records is preceded by a verified backup (D73).
+    let mut gate = backup_cli::GateSettings::from_env(app.store.backend_kind())
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    gate.modules = modules;
     app.installer.set_gate(Arc::new(backup_cli::ModuleGate::new(
         store_backend_for_gate(&app),
         app.store.blobs(),
@@ -1633,7 +1644,16 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
         Err(e) => eprintln!("mileage: the routes of private trips were not removed: {e}"),
     }
     // Scheduled backups with an off-host copy and retention, when OBOP_BACKUP_SCHEDULE is set.
-    backup_cli::start_scheduler(scheduler, app.store.backend(), app.store.blobs());
+    let scheduled_modules = o
+        .build
+        .module_backup(app.store.backend_kind(), true)
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    backup_cli::start_scheduler(
+        scheduler,
+        app.store.backend(),
+        app.store.blobs(),
+        scheduled_modules,
+    );
     // Uploads that no record ever claimed, and bytes without metadata, are removed after a day.
     let blobs = app.store.blobs();
     std::thread::spawn(move || {

@@ -1,0 +1,579 @@
+//! Module tables in a backup (D99, S3a): what the export reads from a module's schema and how the
+//! rows go back.
+//!
+//! **Export.** The records are read in one repeatable-read transaction on the main connection. At
+//! its start it calls `pg_export_snapshot()`. After the records, for each module that owns SQL, a
+//! connection of the module pool begins its own `REPEATABLE READ READ ONLY` transaction, runs
+//! `SET TRANSACTION SNAPSHOT` with that name and then `SET LOCAL ROLE <group>`. So the module rows
+//! are read at the same instant as the records and only with the module's own role: no role of
+//! obop's holds a grant on a module table. While the module connection streams, the main
+//! transaction is kept alive with a trivial query, so its idle limit does not end the snapshot.
+//!
+//! **Rows are opaque text.** Each row of a table is the text of its whole-row value (`t::text`),
+//! read with fixed output settings (`DateStyle`, `IntervalStyle`, `TimeZone`, `extra_float_digits`,
+//! `bytea_output`, see [`TEXT_SETTINGS`]). It is written as the pseudo-row `{"m":
+//! "sql.<schema>.<table>", "i": "<n>", "d": {"row": "<text>"}}`. The text goes back through the
+//! table's own row type (`'<text>'::schema.table`), so each column is read by the input function of
+//! its own type and a number, a timestamp, a byte string, an array or a JSON value comes back as it
+//! was. No row passes through a JSON number in obop's code. A sequence is the pseudo-row
+//! `sql.<schema>.$seq` with the sequence's name as id and `{"last": n, "called": bool}`.
+//!
+//! **Digest.** For every table that is exported the export computes, in the same snapshot, the
+//! row count and an md5 digest `md5(string_agg(md5(t::text), '' ORDER BY md5(t::text)))`: the same
+//! rows give the same digest in any order. The restore computes the same on what it wrote and
+//! refuses (rolls the module's rows back) when a count or a digest differs.
+//!
+//! **Restore.** Done on the connection of the owner role, in the order D99 decides: the records
+//! (the caller, one transaction), then per module the schema (the module's steps 1 to k replayed
+//! without the statements that write rows, [`Backend::module_ddl_step`]) and the rows
+//! ([`Backend::module_load`], one transaction), then the grants of the module's group role (the
+//! last call of the caller). `module_load` defers every foreign key for its transaction (a
+//! foreign key that is not deferrable is made so inside it and made what it was before it ends),
+//! switches off the module's own triggers for it, and checks the constraints before it commits.
+//!
+//! Not built here (S3b): chunked transactions per table and a restore that resumes after a kill.
+//! A failure rolls the rows back; the schema that was replayed stays until the same restore is run
+//! again with `--force`, which wipes the module's schema first.
+
+use crate::modddl::check_schema;
+use crate::modsql::ModuleSqlPool;
+use crate::pgpool::{Class, PErr, PR};
+use crate::{Fields, Result, Row as Rec};
+use postgres::{Client, Transaction};
+use serde_json::{Value as J, json};
+
+/// The prefix of the model names of a backup's pseudo-rows for module tables. No record can have
+/// a model of this name.
+pub const MODEL_PREFIX: &str = "sql.";
+
+/// The table name of the pseudo-rows that carry a schema's sequences.
+pub const SEQUENCE: &str = "$seq";
+
+/// The session settings under which a row is turned into text and read back. A row's text depends
+/// on them (a date, an interval, a number, a byte string), so the export and the restore set the
+/// same ones.
+pub const TEXT_SETTINGS: &str = "SET LOCAL DateStyle = 'ISO, MDY'; SET LOCAL IntervalStyle = 'postgres'; \
+     SET LOCAL TimeZone = 'UTC'; SET LOCAL extra_float_digits = 3; SET LOCAL bytea_output = 'hex'";
+
+/// The model name of the pseudo-rows of one table.
+pub fn pseudo_model(schema: &str, table: &str) -> String {
+    format!("{MODEL_PREFIX}{schema}.{table}")
+}
+
+/// Whether `model` is the name of a pseudo-row of a module table: not a record.
+pub fn is_pseudo(model: &str) -> bool {
+    model.starts_with(MODEL_PREFIX)
+}
+
+/// `(schema, table)` of a pseudo-row's model name (`table` is [`SEQUENCE`] for sequences).
+pub fn split_pseudo(model: &str) -> Option<(&str, &str)> {
+    model.strip_prefix(MODEL_PREFIX)?.split_once('.')
+}
+
+/// What a module says about one of its tables (D99, decision 12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TableClass {
+    /// The rows are the only copy: a calculation that cannot be redone, an append-only history, a
+    /// hand-entered layer. They are in every backup. This is what a table is unless the module
+    /// says otherwise.
+    Authoritative,
+    /// A job of the module rebuilds the rows. A backup does not hold them; a restore makes the
+    /// table empty and says so.
+    Derived,
+    /// The rows may be missing: a restore starts the table empty.
+    Cache,
+}
+
+impl TableClass {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TableClass::Authoritative => "authoritative",
+            TableClass::Derived => "derived",
+            TableClass::Cache => "cache",
+        }
+    }
+}
+
+/// What a backup reads of one module: its id and the tables it does not carry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModuleExportSpec {
+    pub module: String,
+    /// Tables the module declared `Derived` or `Cache`, by bare name.
+    pub skip: Vec<String>,
+}
+
+/// What an export of module rows needs: the module pool and, per module, what to leave out.
+#[derive(Clone)]
+pub struct ModuleExport {
+    pub pool: ModuleSqlPool,
+    pub modules: Vec<ModuleExportSpec>,
+}
+
+impl std::fmt::Debug for ModuleExport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModuleExport")
+            .field("modules", &self.modules)
+            .finish()
+    }
+}
+
+/// The count and the digest of the rows of one table (see the module text).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableFacts {
+    pub schema: String,
+    pub table: String,
+    pub rows: u64,
+    pub md5: String,
+}
+
+/// What an export wrote besides the records.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModuleExported {
+    /// One entry for each table whose rows are in the backup, in the order written.
+    pub tables: Vec<TableFacts>,
+    /// `schema.table` of each table that is not in the backup because its module declared it
+    /// `Derived` or `Cache`.
+    pub left_out: Vec<String>,
+    /// How many sequences were written.
+    pub sequences: usize,
+}
+
+/// What the restore asks of the database for one module (see the module text).
+#[derive(Debug, Clone)]
+pub struct ModuleLoad {
+    pub schema: String,
+    /// What the backup says each table held. Every table in it is counted and digested after the
+    /// load.
+    pub expect: Vec<TableFacts>,
+}
+
+/// One piece of a module's rows for the restore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Chunk {
+    /// Rows of a table, each the text of a whole row.
+    Rows { table: String, rows: Vec<String> },
+    /// A sequence's position.
+    Sequence {
+        name: String,
+        last: i64,
+        called: bool,
+    },
+}
+
+/// One table of a module's schema, as the catalogue lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModuleTable {
+    pub name: String,
+    /// `r` table, `p` partitioned table, `v` view, `m` materialized view, `S` sequence,
+    /// `f` foreign table.
+    pub kind: char,
+    /// A partition of another table of the schema (its rows are read through the parent).
+    pub partition: bool,
+}
+
+pub(crate) fn unsupported<T>() -> Result<T> {
+    Err(
+        "module tables in a backup need PostgreSQL (D44, D99); this database is not PostgreSQL"
+            .into(),
+    )
+}
+
+/// A name that may go between double quotes without more care: what a module schema, a table or a
+/// sequence of a module is called (the lint of S2 makes modules write names like these; a name
+/// that is not is refused here rather than quoted).
+fn plain(name: &str) -> Result<&str> {
+    let ok = !name.is_empty()
+        && name.len() <= 63
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if ok {
+        Ok(name)
+    } else {
+        Err(format!(
+            "the name {name:?} cannot be put into a backup: use lowercase letters, digits and underscores"
+        ))
+    }
+}
+
+fn qname(schema: &str, table: &str) -> String {
+    format!("\"{schema}\".\"{table}\"")
+}
+
+/// The statement that counts and digests one table's rows. `ONLY`: an inheritance child's rows
+/// are its own table's, and a partitioned table is read whole through its parent.
+fn facts_sql(schema: &str, table: &str, kind: char) -> String {
+    let only = if kind == 'p' { "" } else { "ONLY " };
+    format!(
+        "SELECT count(*)::bigint, coalesce(md5(string_agg(h, '' ORDER BY h COLLATE \"C\")), md5('')) \
+         FROM (SELECT md5(t::text) AS h FROM {only}{} t) q",
+        qname(schema, table)
+    )
+}
+
+fn tables_of(c: &mut impl postgres::GenericClient, schema: &str) -> PR<Vec<ModuleTable>> {
+    let rows = c.query(
+        "SELECT c.relname::text, c.relkind::text, c.relispartition \
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE n.nspname = $1 AND c.relkind IN ('r','p','v','m','S','f') ORDER BY c.relname",
+        &[&schema],
+    )?;
+    Ok(rows
+        .iter()
+        .map(|r| ModuleTable {
+            name: r.get(0),
+            kind: r.get::<_, String>(1).chars().next().unwrap_or('r'),
+            partition: r.get(2),
+        })
+        .collect())
+}
+
+/// The module tables of every `mod_*` schema that hold the tables of a database: what the export
+/// of a backup that was given no module pool refuses on.
+pub(crate) fn schemas_with_tables(tx: &mut Transaction<'_>) -> PR<Vec<String>> {
+    let rows = tx.query(
+        "SELECT DISTINCT n.nspname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE n.nspname LIKE 'mod\\_%' AND c.relkind IN ('r','p') ORDER BY 1",
+        &[],
+    )?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// Write the rows of the modules into `sink`, from `snapshot` (a name that `pg_export_snapshot()`
+/// gave, on the open transaction `main`). Returns what was written.
+pub(crate) fn export(
+    main: &mut Transaction<'_>,
+    snapshot: &str,
+    spec: &ModuleExport,
+    batch: usize,
+    sink: &mut crate::RowSink<'_>,
+) -> Result<ModuleExported> {
+    let mut out = ModuleExported::default();
+    let limit = batch.max(1) as i32;
+    for m in &spec.modules {
+        let handle = spec.pool.handle(&m.module).ok_or_else(|| {
+            format!(
+                "module {}: it is not one of the modules the module pool was opened for",
+                m.module
+            )
+        })?;
+        let schema = handle.schema().to_string();
+        check_schema(&schema)?;
+        let part = handle.snapshot_read(snapshot, |tx| {
+            tx.batch_execute(TEXT_SETTINGS)?;
+            let tables = tables_of(tx, &schema)?;
+            let mut part = ModuleExported::default();
+            for t in &tables {
+                if t.partition || !matches!(t.kind, 'r' | 'p') {
+                    continue;
+                }
+                if m.skip.iter().any(|s| *s == t.name) {
+                    part.left_out.push(format!("{schema}.{}", t.name));
+                    continue;
+                }
+                plain(&t.name)?;
+                let r = tx.query_one(&facts_sql(&schema, &t.name, t.kind), &[])?;
+                let facts = TableFacts {
+                    schema: schema.clone(),
+                    table: t.name.clone(),
+                    rows: r.get::<_, i64>(0) as u64,
+                    md5: r.get(1),
+                };
+                let only = if t.kind == 'p' { "" } else { "ONLY " };
+                let stmt = tx.prepare(&format!(
+                    "SELECT t::text FROM {only}{} t",
+                    qname(&schema, &t.name)
+                ))?;
+                let portal = tx.bind(&stmt, &[])?;
+                let model = pseudo_model(&schema, &t.name);
+                let mut n = 0u64;
+                loop {
+                    let rows = tx.query_portal(&portal, limit)?;
+                    if rows.is_empty() {
+                        break;
+                    }
+                    let mut lines: Vec<Rec> = Vec::with_capacity(rows.len());
+                    for r in &rows {
+                        n += 1;
+                        let mut f = Fields::new();
+                        f.insert("row".into(), J::String(r.get::<_, String>(0)));
+                        lines.push((model.clone(), n.to_string(), f));
+                    }
+                    sink(&lines).map_err(PErr::Msg)?;
+                    // The main transaction is idle while this one reads: a query now and then
+                    // keeps its idle limit from ending the snapshot.
+                    main.batch_execute("SELECT 1")?;
+                }
+                if n != facts.rows {
+                    return Err(format!(
+                        "{schema}.{}: the snapshot gave {} rows to count and {n} to read",
+                        t.name, facts.rows
+                    )
+                    .into());
+                }
+                part.tables.push(facts);
+            }
+            // A sequence's position is not part of a snapshot: it is read now, at or after the
+            // rows, so it is never behind a value a row holds.
+            for t in tables.iter().filter(|t| t.kind == 'S') {
+                plain(&t.name)?;
+                let r = tx.query_one(
+                    &format!(
+                        "SELECT last_value, is_called FROM {}",
+                        qname(&schema, &t.name)
+                    ),
+                    &[],
+                )?;
+                let mut f = Fields::new();
+                f.insert("last".into(), json!(r.get::<_, i64>(0)));
+                f.insert("called".into(), json!(r.get::<_, bool>(1)));
+                sink(&[(pseudo_model(&schema, SEQUENCE), t.name.clone(), f)]).map_err(PErr::Msg)?;
+                part.sequences += 1;
+            }
+            Ok(part)
+        })?;
+        out.tables.extend(part.tables);
+        out.left_out.extend(part.left_out);
+        out.sequences += part.sequences;
+    }
+    Ok(out)
+}
+
+pub(crate) fn tables(c: &mut Client, schema: &str) -> PR<Vec<ModuleTable>> {
+    check_schema(schema)?;
+    tables_of(c, schema)
+}
+
+/// Drop what a module's schema holds (its tables, views, sequences, functions and types), keeping
+/// the schema, its owner and its grants. In one transaction.
+pub(crate) fn wipe(c: &mut Client, schema: &str) -> PR<()> {
+    check_schema(schema)?;
+    let mut tx = c.transaction()?;
+    tx.batch_execute("SET LOCAL lock_timeout = 5000; SET LOCAL search_path = pg_catalog, pg_temp")?;
+    let ns = schema.to_string();
+    // Views first (they depend on tables), then tables, sequences, routines and types. CASCADE
+    // covers what depends on them; a dependent object outside the schema is not expected (the lint
+    // refuses a reference out of the schema) and would be dropped with its dependency.
+    let kinds = [
+        ("v", "VIEW"),
+        ("m", "MATERIALIZED VIEW"),
+        ("f", "FOREIGN TABLE"),
+        ("r", "TABLE"),
+        ("p", "TABLE"),
+        ("S", "SEQUENCE"),
+    ];
+    for (k, word) in kinds {
+        let names: Vec<String> = tx
+            .query(
+                "SELECT format('%I.%I', n.nspname, c.relname) FROM pg_class c \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE n.nspname = $1 AND c.relkind::text = $2 AND NOT c.relispartition ORDER BY c.oid DESC",
+                &[&ns, &k],
+            )?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        for n in names {
+            tx.batch_execute(&format!("DROP {word} IF EXISTS {n} CASCADE"))?;
+        }
+    }
+    let routines: Vec<(String, String)> = tx
+        .query(
+            "SELECT p.oid::regprocedure::text, CASE p.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END \
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+             WHERE n.nspname = $1 AND p.prokind IN ('f','p') ORDER BY p.oid DESC",
+            &[&ns],
+        )?
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    for (r, word) in routines {
+        tx.batch_execute(&format!("DROP {word} IF EXISTS {r} CASCADE"))?;
+    }
+    let types: Vec<String> = tx
+        .query(
+            "SELECT format('%I.%I', n.nspname, t.typname) FROM pg_type t \
+             JOIN pg_namespace n ON n.oid = t.typnamespace \
+             WHERE n.nspname = $1 AND t.typtype IN ('e','d','r','m','c') AND t.typelem = 0 \
+               AND (t.typtype <> 'c' OR NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind <> 'c')) \
+             ORDER BY t.oid DESC",
+            &[&ns],
+        )?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    for t in types {
+        tx.batch_execute(&format!("DROP TYPE IF EXISTS {t} CASCADE"))?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// The statement that reads one chunk of rows of `table` into itself: the column list excludes
+/// generated columns, and an identity column is given its value.
+fn insert_sql(tx: &mut Transaction<'_>, schema: &str, table: &str) -> PR<String> {
+    let cols: Vec<String> = tx
+        .query_one(
+            "SELECT array_agg(quote_ident(a.attname) ORDER BY a.attnum)              FROM pg_attribute a WHERE a.attrelid = ($1::text || '.' || $2::text)::regclass                AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''",
+            &[&format!("\"{schema}\""), &format!("\"{table}\"")],
+        )?
+        .try_get::<_, Option<Vec<String>>>(0)?
+        .ok_or_else(|| PErr::Msg(format!("{schema}.{table} has no columns to load")))?;
+    let list = cols.join(", ");
+    let picks = cols
+        .iter()
+        .map(|c| format!("(v).{c}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let q = qname(schema, table);
+    Ok(format!(
+        "INSERT INTO {q} ({list}) OVERRIDING SYSTEM VALUE          SELECT {picks} FROM (SELECT u.x::{q} AS v FROM unnest($1::text[]) AS u(x) OFFSET 0) q"
+    ))
+}
+
+/// Load the rows of one module's schema in ONE transaction (see the module text). Returns what the
+/// tables hold afterwards.
+pub(crate) fn load(
+    c: &mut Client,
+    job: &ModuleLoad,
+    next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+) -> PR<Vec<TableFacts>> {
+    let schema = job.schema.as_str();
+    check_schema(schema)?;
+    let mut tx = c.transaction()?;
+    tx.batch_execute("SET LOCAL lock_timeout = 10000; SET LOCAL statement_timeout = 0")?;
+    tx.batch_execute(TEXT_SETTINGS)?;
+    let tables = tables_of(&mut tx, schema)?;
+    let data: Vec<&ModuleTable> = tables
+        .iter()
+        .filter(|t| matches!(t.kind, 'r' | 'p') && !t.partition)
+        .collect();
+    // Foreign keys: every one is deferred for this transaction. One that is not deferrable is
+    // made so, and made what it was before once the constraints have been checked.
+    tx.batch_execute("SET LOCAL search_path = pg_catalog, pg_temp")?;
+    let fks: Vec<(String, String)> = tx
+        .query(
+            "SELECT format('ALTER TABLE %s ALTER CONSTRAINT %I DEFERRABLE INITIALLY DEFERRED', c.conrelid::regclass, c.conname), \
+                    format('ALTER TABLE %s ALTER CONSTRAINT %I NOT DEFERRABLE', c.conrelid::regclass, c.conname) \
+             FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace \
+             WHERE n.nspname = $1 AND c.contype = 'f' AND NOT c.condeferrable AND c.conparentid = 0 \
+             ORDER BY c.oid",
+            &[&schema],
+        )?
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    for (defer, _) in &fks {
+        tx.batch_execute(defer)?;
+    }
+    tx.batch_execute("SET CONSTRAINTS ALL DEFERRED")?;
+    // The module's own triggers are off while its rows go in (they would write what the rows
+    // already say), and each goes back to the state it had.
+    let triggers: Vec<(String, String, String)> = tx
+        .query(
+            "SELECT c.oid::regclass::text, format('%I', t.tgname), t.tgenabled::text \
+             FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname = $1 AND NOT t.tgisinternal AND t.tgparentid = 0 ORDER BY t.oid",
+            &[&schema],
+        )?
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    for (rel, trg, _) in &triggers {
+        tx.batch_execute(&format!("ALTER TABLE {rel} DISABLE TRIGGER {trg}"))?;
+    }
+    tx.batch_execute(&format!("SET LOCAL search_path = \"{schema}\", pg_temp"))?;
+    let mut inserts: std::collections::BTreeMap<String, String> = Default::default();
+    let mut loaded = std::collections::BTreeSet::new();
+    while let Some(chunk) = next().map_err(PErr::Msg)? {
+        match chunk {
+            Chunk::Rows { table, rows } => {
+                plain(&table)?;
+                if !data.iter().any(|t| t.name == table) {
+                    return Err(PErr::Msg(format!(
+                        "the backup has rows for {schema}.{table}, and the schema this build makes has no such table"
+                    )));
+                }
+                if !inserts.contains_key(&table) {
+                    let sql = insert_sql(&mut tx, schema, &table)?;
+                    inserts.insert(table.clone(), sql);
+                }
+                loaded.insert(table.clone());
+                tx.execute(&inserts[&table], &[&rows])?;
+            }
+            Chunk::Sequence { name, last, called } => {
+                plain(&name)?;
+                if !tables.iter().any(|t| t.kind == 'S' && t.name == name) {
+                    return Err(PErr::Msg(format!(
+                        "the backup has the sequence {schema}.{name}, and the schema this build makes has none"
+                    )));
+                }
+                tx.execute(
+                    "SELECT setval($1::text::regclass, $2, $3)",
+                    &[&qname(schema, &name), &last, &called],
+                )?;
+            }
+        }
+    }
+    // The tables that were not asked about in the backup (their module said Derived or Cache) stay
+    // empty; their materialized views are refreshed from what is there.
+    tx.batch_execute("SET LOCAL search_path = pg_catalog, pg_temp")?;
+    let mviews: Vec<String> = tx
+        .query(
+            "SELECT format('%I.%I', n.nspname, c.relname) FROM pg_class c \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname = $1 AND c.relkind = 'm' AND c.relispopulated ORDER BY c.oid",
+            &[&schema],
+        )?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    tx.batch_execute("SET CONSTRAINTS ALL IMMEDIATE")?;
+    for (_, undefer) in fks.iter().rev() {
+        tx.batch_execute(undefer)?;
+    }
+    for (rel, trg, state) in &triggers {
+        let how = match state.as_str() {
+            "O" => "ENABLE",
+            "A" => "ENABLE ALWAYS",
+            "R" => "ENABLE REPLICA",
+            _ => continue,
+        };
+        tx.batch_execute(&format!("ALTER TABLE {rel} {how} TRIGGER {trg}"))?;
+    }
+    for mv in &mviews {
+        tx.batch_execute(&format!("REFRESH MATERIALIZED VIEW {mv}"))?;
+    }
+    // What the tables hold now, against what the backup says they held.
+    let mut got = Vec::new();
+    for want in &job.expect {
+        plain(&want.table)?;
+        let kind = data
+            .iter()
+            .find(|t| t.name == want.table)
+            .map(|t| t.kind)
+            .ok_or_else(|| {
+                PErr::Msg(format!(
+                    "the backup holds {}.{}, and the schema this build makes has no such table",
+                    want.schema, want.table
+                ))
+            })?;
+        let r = tx.query_one(&facts_sql(schema, &want.table, kind), &[])?;
+        let facts = TableFacts {
+            schema: schema.to_string(),
+            table: want.table.clone(),
+            rows: r.get::<_, i64>(0) as u64,
+            md5: r.get(1),
+        };
+        if facts != *want {
+            return Err(PErr::Msg(format!(
+                "{schema}.{}: after the load the table holds {} rows with digest {}, and the backup says {} rows with digest {}",
+                want.table, facts.rows, facts.md5, want.rows, want.md5
+            )));
+        }
+        got.push(facts);
+    }
+    tx.commit()?;
+    Ok(got)
+}

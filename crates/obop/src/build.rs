@@ -177,6 +177,66 @@ impl Build {
         Ok(out)
     }
 
+    /// The modules of this build that own SQL, with their steps and the class each declared for its
+    /// tables, for backup and restore (D99, S3a). Needs no database.
+    pub(crate) fn module_defs(&self) -> Result<Vec<obop_ops::modbackup::ModuleDef>, BuildError> {
+        Ok(self
+            .module_steps()?
+            .into_iter()
+            .map(|steps| {
+                let classes = self
+                    .modules
+                    .iter()
+                    .find(|m| m.module().id == steps.module)
+                    .map(|m| {
+                        m.sql_table_classes()
+                            .into_iter()
+                            .map(|(t, c)| (t.to_string(), c))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                obop_ops::modbackup::ModuleDef { steps, classes }
+            })
+            .collect())
+    }
+
+    /// What `obop backup` and `obop restore` need to know of this build's modules (D99, S3a):
+    /// `None` when no module owns SQL or the database is not PostgreSQL (nothing to back up).
+    /// With `pool`, the module pool is opened too (a backup reads the modules' rows with it); a
+    /// restore does not need it and never opens it, because the address in
+    /// `OBOP_MODULE_DATABASE_URL` names the instance's own database, which a restore into another
+    /// database must not touch.
+    pub(crate) fn module_backup(
+        &self,
+        backend_kind: &str,
+        pool: bool,
+    ) -> Result<Option<obop_ops::modbackup::ModuleBackup>, String> {
+        if backend_kind != "postgres" {
+            return Ok(None);
+        }
+        let defs = self.module_defs().map_err(|e| e.to_string())?;
+        if defs.is_empty() {
+            return Ok(None);
+        }
+        let ids: Vec<String> = defs.iter().map(|d| d.steps.module.clone()).collect();
+        let mut mb = obop_ops::modbackup::ModuleBackup::new(defs, module_login_from_env());
+        if pool {
+            let cfg = match &self.module_sql {
+                Some(c) => c.clone(),
+                None => ModuleSqlConfig::from_env()?.ok_or_else(|| {
+                    format!(
+                        "module {}: owns SQL of its own, and OBOP_MODULE_DATABASE_URL is not set: a backup reads its tables with the module login role (docs/DEPLOY.md, \"Module SQL\")",
+                        ids.join(", ")
+                    )
+                })?,
+            };
+            let pool = ModuleSqlPool::open(&cfg, &ids)
+                .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
+            mb = mb.with_pool(pool);
+        }
+        Ok(Some(mb))
+    }
+
     /// A migrator for `backend` that also runs the SQL steps of this build's modules, with the
     /// module login role of `OBOP_DB_MODULE_ROLE` (its group roles receive the grants after each
     /// step).

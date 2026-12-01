@@ -97,6 +97,10 @@ pub struct Statement {
     pub text: String,
     pub line: usize,
     pub class: ddl::Class,
+    /// The statement writes rows (`INSERT`, `UPDATE`, `DELETE`, a `WITH` that leads to one of them,
+    /// or `REFRESH MATERIALIZED VIEW`) and changes no object. A restore replays a step without
+    /// these: the rows come from the backup (D99, S3a).
+    pub writes_rows: bool,
 }
 
 // ---- tokens ----------------------------------------------------------------------------------
@@ -1086,10 +1090,15 @@ pub fn lint(sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
         }
         let end = g.last().map_or(0, |x| x.end);
         let start = g[0].start;
+        let writes_rows = matches!(
+            main_verb(g),
+            Some("insert" | "update" | "delete" | "refresh")
+        );
         out.push(Statement {
             text: sql[start..end].to_string(),
             line,
             class: ddl::Class::None,
+            writes_rows,
         });
     }
     if !problems.is_empty() {

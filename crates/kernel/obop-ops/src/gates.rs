@@ -31,6 +31,7 @@ use crate::backup::{self, Keys};
 use crate::catalog::{BackupRecord, Catalog};
 use crate::doctor::{Check, Level, human};
 use crate::drill::{self, Scratch};
+use crate::modbackup::ModuleBackup;
 use crate::pgadmin::ServerInfo;
 use crate::schedule::{self, Clock, Settings};
 use obop_keys::KeyRing;
@@ -119,6 +120,9 @@ pub struct Gate {
     pub module_steps: Vec<obop_migrate::ModuleSteps>,
     /// The module login role (`OBOP_DB_MODULE_ROLE`), whose group roles receive the grants.
     pub module_login: Option<String>,
+    /// The modules that own SQL, with the module pool, so that the backup before the run holds
+    /// their rows (D99, S3a).
+    pub module_backup: Option<ModuleBackup>,
 }
 
 fn add(v: &mut Vec<Check>, name: &'static str, level: Level, detail: impl Into<String>) {
@@ -391,7 +395,8 @@ impl Gate {
     /// sealed) authenticated, and recorded. The backup of an earlier attempt that failed is used
     /// again instead (see [`reuse_pre_migration`]).
     fn take_backup(&self, dir: &Path) -> Result<BackupRef, String> {
-        let settings = Settings::new(dir, self.options.keys.clone());
+        let mut settings = Settings::new(dir, self.options.keys.clone());
+        settings.modules = self.module_backup.clone();
         let stored = self.migrator().status()?.stored.unwrap_or(0);
         if let Some(b) = reuse_pre_migration(&self.backend, &settings, stored, &*self.clock) {
             return Ok(BackupRef {
@@ -940,7 +945,7 @@ impl Gate {
                 if plan.module_steps.is_empty() {
                     String::new()
                 } else {
-                    "\nnote: the backup holds records and the ledger, not the tables of a module's schema (that waits for D99 S3a): a rollback returns the module's version, and the restore point brings the tables back too".to_string()
+                    "\nnote: the backup holds the module tables that are Authoritative (D99, S3a); a rollback puts them back from it, and the restore point is the other way to the same state".to_string()
                 },
             )),
         }
@@ -955,6 +960,8 @@ pub struct AutoBackup {
     /// About how many bytes the backup will take (the database file, or the size PostgreSQL
     /// reports), to check the volume has room before writing.
     pub need_bytes: Option<u64>,
+    /// The modules that own SQL, with the module pool (D99, S3a).
+    pub modules: Option<ModuleBackup>,
 }
 
 /// The backup a server takes before it migrates itself at start, as a hook for
@@ -978,7 +985,8 @@ pub fn auto_backup_hook(
             );
             return Ok(None);
         };
-        let settings = Settings::new(dir, cfg.keys.clone());
+        let mut settings = Settings::new(dir, cfg.keys.clone());
+        settings.modules = cfg.modules.clone();
         if let Some(b) = reuse_pre_migration(&backend, &settings, p.stored, &*clock) {
             say(&format!(
                 "backup before migrating: {} (verified; taken by an earlier attempt of this migration and used again)",
@@ -1124,13 +1132,17 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
     let scratch = o.scratch.open(o.avoid.as_deref())?;
     let engine = scratch.backend.kind().to_string();
     let latest = obop_migrate::steps().len() as u64;
-    backup::restore_sealed(
+    // The records only: the rehearsal makes the modules' schemas itself, from their steps (the
+    // rows of a module's tables are not part of what it rehearses; D99 S2, item (k)).
+    backup::restore_with_modules(
         &scratch.backend,
         None,
+        Some(&ModuleBackup::records_only()),
         latest,
         &o.backup,
         backup::RestoreOptions::default(),
         &o.keys,
+        Vec::new(),
         &mut |_| {},
     )?;
     let m = match &o.steps {
@@ -1334,6 +1346,7 @@ pub struct RolledBack {
 pub fn rollback(
     backend: &Arc<dyn Backend>,
     blobs: Option<&dyn Blobs>,
+    modules: Option<&ModuleBackup>,
     ring: &KeyRing,
     backup_file: &Path,
     keys: &Keys,
@@ -1403,9 +1416,10 @@ pub fn rollback(
             f,
         ));
     }
-    let r = backup::restore_with_rows(
+    let r = backup::restore_with_modules(
         backend,
         blobs,
+        modules,
         latest,
         backup_file,
         backup::RestoreOptions {

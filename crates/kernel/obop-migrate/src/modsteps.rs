@@ -139,6 +139,17 @@ impl SqlStep {
         ledger::sha256_hex(text.as_bytes())
     }
 
+    /// The statements that make or change objects, as the database gets them (`{schema}`
+    /// replaced), without those that only write rows: what a restore replays, because the rows
+    /// come from the backup (D99, S3a).
+    pub fn schema_texts(&self) -> Vec<String> {
+        self.statements
+            .iter()
+            .filter(|s| !s.writes_rows)
+            .map(|s| s.text.replace("{schema}", &self.schema))
+            .collect()
+    }
+
     /// The statements as the database gets them: `{schema}` replaced.
     pub fn texts(&self) -> Vec<String> {
         self.statements

@@ -112,6 +112,7 @@ fn options(c: &Created, k: Keys) -> Options {
         plane: "main".into(),
         now: NOW,
         migrate: false,
+        modules: None,
     }
 }
 

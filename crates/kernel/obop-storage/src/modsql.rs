@@ -737,6 +737,38 @@ impl ModuleSql {
         self.run(|c| Ok((c.query(sql, params)?, true)))
     }
 
+    /// One read-only transaction at the instant of an exported snapshot (`pg_export_snapshot()` of
+    /// the backup's main connection), as the module's group role (D99, S3a). The module's rows are
+    /// read here for a backup: the group already has `SELECT` on them and nothing of obop's does.
+    /// The statement limit is an hour, because a backup reads a whole table, and a transaction idle
+    /// for ten minutes is ended.
+    pub(crate) fn snapshot_read<T>(
+        &self,
+        snapshot: &str,
+        f: impl FnOnce(&mut postgres::Transaction<'_>) -> crate::pgpool::PR<T>,
+    ) -> Result<T, String> {
+        // The name comes from the server; refuse anything that is not the shape of one rather than
+        // put it into a statement.
+        if snapshot.is_empty()
+            || snapshot.len() > 64
+            || !snapshot.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+        {
+            return Err("the snapshot name is not one the server gives".into());
+        }
+        let prelude = format!(
+            "SET LOCAL ROLE {}; SET LOCAL search_path = {}, pg_temp; SET LOCAL statement_timeout = 3600000;              SET LOCAL idle_in_transaction_session_timeout = 600000; SET LOCAL lock_timeout = {}",
+            q(&self.group),
+            q(&self.schema),
+            self.pool.cfg.lock_timeout_ms
+        );
+        self.pool.pool.snapshot(Class::Batch, |tx| {
+            // The first statement after BEGIN: it names the instant this transaction reads at.
+            tx.batch_execute(&format!("SET TRANSACTION SNAPSHOT '{snapshot}'"))?;
+            tx.batch_execute(&prelude)?;
+            f(tx)
+        })
+    }
+
     /// The transaction every call is. The role, the search path and the two time limits are
     /// `SET LOCAL`, so they end with it and a pooler that moves a client between server
     /// connections cannot carry them to another caller.

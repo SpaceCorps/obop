@@ -49,6 +49,7 @@ fn the_backup_before_a_module_upgrade_is_not_taken_when_the_schema_version_canno
             strict: true,
             dir: Some(dir.0.clone()),
             keys: Keys::none(),
+            modules: None,
         },
     );
     let what = GateRequest {
