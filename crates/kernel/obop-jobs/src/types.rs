@@ -255,8 +255,9 @@ pub enum RetryClass {
 pub enum Outcome {
     /// The work is finished.
     Done,
-    /// Progress was made and more remains: back to the queue after `after`, with a new payload
-    /// (the next cursor) when one is given. The failure count restarts.
+    /// Progress was made and more remains: back to the queue after `after` (at most 7 days, as
+    /// for `Blocked`), with a new payload (the next cursor) when one is given. The failure count
+    /// restarts.
     More {
         payload: Option<Value>,
         after: Duration,
