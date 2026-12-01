@@ -488,7 +488,11 @@ export function PeopleSection({
           caption={t("People")}
           dense
           stack
-          className={microsoftShown ? "people-table has-microsoft" : "people-table"}
+          className={
+            microsoftShown
+              ? "people-table stack-md has-microsoft"
+              : "people-table stack-md"
+          }
         >
           <thead>
             <tr>

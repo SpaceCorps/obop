@@ -4,7 +4,7 @@
 // Reset two-factor from the More menu. Every name here is invented (example.test).
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import { PeopleSection } from "./People.tsx";
 import { AccessPicker } from "./AccessPicker.tsx";
@@ -216,6 +216,13 @@ beforeEach(async () => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+});
+
+// A dialog that closes hands the focus back and tries again after 300 ms (giveFocusBack in the ui
+// kit). The last test of the file must not end before that timer: it then ran after the page was
+// gone ("document is not defined", an unhandled error that failed the run in CI).
+afterAll(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 400));
 });
 
 afterEach(async () => {

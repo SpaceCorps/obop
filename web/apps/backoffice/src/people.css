@@ -9,6 +9,13 @@
 .people-table .access-cell {
   max-width: 22rem;
 }
+/* Between a tablet and a laptop the cell gives way, so the buttons of the last column stay in the
+   box (a 980 px window cut the More button by 12 px). */
+@media (max-width: 70rem) {
+  .people-table .access-cell {
+    max-width: 16rem;
+  }
+}
 .access-chips {
   display: flex;
   flex-wrap: wrap;
@@ -117,10 +124,10 @@
   white-space: nowrap;
 }
 /* A very long user name breaks inside its cell instead of widening the table past its box. The
-   cell has a width limit and breaks only past it: `anywhere` would let the column shrink to one
+   cell has a width limit and breaks only past 12 rem: `anywhere` would let the column shrink to one
    letter, so a short name broke inside its word at 768 px. */
 .people-table td:first-child {
-  max-width: 16rem;
+  max-width: 12rem;
   overflow-wrap: break-word;
 }
 .group-picker {
@@ -170,13 +177,16 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
-@media (max-width: 40rem) {
+/* Up to 60 rem, not 40: six columns and two buttons do not fit a tablet as columns (the table
+   scrolled sideways and cut the Access button). The table opts in with the ui kit's stack-md. */
+@media (max-width: 60rem) {
   /* A person is one stacked row (Table stack): the name with the status badge at the end of its
-     line, the role under it, two-factor and sessions under their column names, the actions last.
+     line, the access under it, two-factor and sessions under their column names, the actions last.
      The selectors carry a third class or pseudo-class to beat the ui kit's stacked cell rule. */
   .table.people-table > tbody > tr > td:first-child {
     order: -2;
     flex: 1 1 auto;
+    max-width: none;
     font-weight: var(--weight-semibold);
   }
   .table.people-table > tbody > tr > td:nth-child(5) {
