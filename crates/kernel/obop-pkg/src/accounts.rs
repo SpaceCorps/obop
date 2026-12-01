@@ -131,7 +131,7 @@ pub(crate) fn text<'a>(x: &'a BTreeMap<String, Value>, k: &str) -> Option<&'a st
     }
 }
 
-fn groups_of(x: &BTreeMap<String, Value>) -> Result<Vec<String>, String> {
+pub(crate) fn groups_of(x: &BTreeMap<String, Value>) -> Result<Vec<String>, String> {
     match x.get("groups") {
         None | Some(Value::Null) => Ok(Vec::new()),
         Some(Value::Text(t)) => Ok(t.split(',').map(|g| g.trim().to_string()).collect()),
@@ -376,6 +376,7 @@ pub fn register_accounts(d: &Arc<Dispatcher>, auth: Arc<dyn Authenticator>) {
         }),
     );
     crate::sso::register(d, auth.clone());
+    crate::service_accounts::register_service_accounts(d, auth.clone());
     for (cmd, disabled) in [("disable", true), ("enable", false)] {
         reg(
             cmd,

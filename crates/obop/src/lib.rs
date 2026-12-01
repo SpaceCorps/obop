@@ -125,6 +125,8 @@ mod public_site_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
+mod service_tests;
+#[cfg(test)]
 mod settings_cmd_tests;
 #[cfg(test)]
 mod setup_tests;
@@ -236,6 +238,11 @@ const USAGE: &str = "usage: obop <command>
   admin reset-mfa USER --db URL                break-glass: remove USER's two-factor (app and passkeys) and sessions (needs database
                                                 access; writes an audit record); see docs/DEPLOY.md
   agent-token USER --scopes a,b [--label TEXT]  issue a scoped agent token (shown once)
+  service-key hash                              D102: read a key of an outside caller from stdin and print its hash, in the form
+                                                `service_key.import` takes, so a key can move to a service account without anyone
+                                                seeing it (no database; a key under 32 characters or with fewer than 12 different
+                                                ones is refused). Service accounts and keys are the commands service_account.* and
+                                                service_key.* (`obop call service_key issue account=NAME days=90`)
   platform serve [--addr A] [--static DIR]      the control plane: sign up and get your own instance
       --provisioner local|sliplane|fake         (default local: child processes on this machine)
       --instance-static DIR                     backoffice build served by local instances
@@ -675,6 +682,7 @@ pub fn run(build: Build) -> ExitCode {
         ["admin", "import", file] => accounts_cmd::import(&opts, file, has("--dry-run"), out_file),
         ["admin", "create", user] => admin_create(&opts, user, groups, has("--all-groups")),
         ["agent-token", user] => agent_token(&opts, user, scopes, label),
+        ["service-key", "hash"] => service_key_hash(),
         ["serve"] => serve(&opts, addr, static_dir),
         ["platform", "serve"] => {
             platform_serve(&opts, addr, static_dir, provisioner, instance_static)
@@ -1285,6 +1293,38 @@ fn admin_create(o: &Opts, user: &str, groups: Option<&str>, all: bool) -> Exit {
         }
     );
     Ok(())
+}
+
+/// `obop service-key hash` (D102): read a key from standard input and print the line that
+/// `service_key.import` takes. The key is never printed, stored or sent anywhere; no database is
+/// opened. A key that is too short or too dull is refused, which is the check a bare hash cannot
+/// have.
+fn service_key_hash() -> Exit {
+    use std::io::IsTerminal;
+    let line = service_key_line(&mut std::io::stdin().lock(), std::io::stdin().is_terminal())
+        .map_err(|e| fail(&e))?;
+    println!("{line}");
+    Ok(())
+}
+
+/// The line `obop service-key hash` prints for the key on the first line of `input`. A key typed
+/// at a terminal would be echoed on the screen and stay in its scrollback, which is what this tool
+/// exists to avoid, so a terminal is refused: the key is piped in.
+pub(crate) fn service_key_line(
+    input: &mut impl std::io::BufRead,
+    is_terminal: bool,
+) -> Result<String, String> {
+    if is_terminal {
+        return Err(concat!(
+            "the key is read from standard input and is not typed at a terminal, where it would be ",
+            "shown and kept in the scrollback; pipe it in, for example ",
+            "`printf '%s\n' \"$OLD_KEY\" | obop service-key hash`"
+        )
+        .into());
+    }
+    let mut key = String::new();
+    input.read_line(&mut key).map_err(|e| e.to_string())?;
+    obop_auth::service::hash_key_for_import(&key)
 }
 
 /// `obop admin reset-mfa USER`: the operator's way back in when a user lost both the device and
@@ -3384,11 +3424,10 @@ mod tests {
     #[test]
     fn every_linked_module_passes_the_gate() {
         let app = App::new();
-        assert!(
-            app.modules
-                .iter()
-                .all(|m| obop_registry::check_module(m).is_empty())
-        );
+        for m in &app.modules {
+            let found = obop_registry::check_module(m);
+            assert!(found.is_empty(), "{}: {found:?}", m.id);
+        }
         // Effects reach across modules (a confirmed order creates an invoice): checked against
         // all the linked modules together, where an unknown model is an error.
         let all: Vec<std::sync::Arc<obop_registry::ModelDef>> = app

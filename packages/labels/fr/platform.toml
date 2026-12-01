@@ -883,6 +883,166 @@ description = "Quand l'enregistrement a été importé"
 label = "Importé par"
 description = "Qui l'a importé"
 
+[labels.fr.model.service_account]
+name = "Compte de service"
+description = "Un appelant automatique avec des groupes de permissions et des clés qui expirent, sans mot de passe ni connexion. Seuls les administrateurs le modifient ; un agent ne peut que proposer une modification"
+
+[labels.fr.model.service_account.field.description]
+label = "Description"
+description = "À quoi sert le compte, sur une ligne"
+
+[labels.fr.model.service_account.field.groups]
+label = "Groupes"
+description = "Les groupes de permissions du compte, séparés par des virgules. Jamais de groupes de la plateforme ni de groupes nommés admin"
+
+[labels.fr.model.service_account.field.per_minute]
+label = "Appels par minute"
+description = "Combien d'appels par minute le compte peut faire, de 1 à 100000"
+
+[labels.fr.model.service_account.field.bulk_per_minute]
+label = "Appels en masse par minute"
+description = "Combien d'appels bulk_create par minute ; 0 n'en autorise aucun"
+
+[labels.fr.model.service_account.field.uploads_per_10_minutes]
+label = "Téléversements en dix minutes"
+description = "Combien de téléversements en dix minutes ; 0 n'en autorise aucun"
+
+[labels.fr.model.service_account.field.disabled]
+label = "Désactivé"
+description = "Si ses clés sont arrêtées jusqu'à son activation"
+
+[labels.fr.model.service_account.field.retired]
+label = "Retiré"
+description = "S'il a été retiré définitivement, toutes ses clés étant révoquées"
+
+[labels.fr.model.service_account.field.live_keys]
+label = "Clés valides"
+description = "Combien de clés fonctionnent maintenant, 2 au plus"
+
+[labels.fr.model.service_account.field.last_used_at]
+label = "Dernière utilisation"
+description = "Quand une clé a été utilisée pour la dernière fois, en secondes depuis 1970"
+
+[labels.fr.model.service_account.field.made_at]
+label = "Créé"
+description = "Quand il a été créé, en secondes depuis 1970"
+
+[labels.fr.model.service_account.field.made_by]
+label = "Créé par"
+description = "Qui l'a créé"
+
+[labels.fr.model.service_account.field.previous_groups]
+label = "Groupes précédents"
+description = "Résultat de set_groups : les groupes qu'il avait avant"
+
+[labels.fr.model.service_account.field.note]
+label = "Note"
+description = "Entrée de retire : une courte raison pour le journal de sécurité, sans secrets"
+
+[labels.fr.model.service_account.field.revoked_keys]
+label = "Clés révoquées"
+description = "Résultat de retire : combien de clés ont été révoquées"
+
+[labels.fr.model.service_account.action.add]
+label = "Ajouter"
+description = "Créer un compte de service. Donner : id, description, groups et éventuellement les limites"
+
+[labels.fr.model.service_account.action.set_groups]
+label = "Définir les groupes"
+description = "Remplacer les groupes. Donner : id et groups"
+
+[labels.fr.model.service_account.action.set_limits]
+label = "Définir les limites"
+description = "Modifier les limites. Donner : id et l'une des trois"
+
+[labels.fr.model.service_account.action.disable]
+label = "Désactiver"
+description = "Arrêter ses clés jusqu'à son activation. Donner : id"
+
+[labels.fr.model.service_account.action.enable]
+label = "Activer"
+description = "Faire refonctionner ses clés. Donner : id"
+
+[labels.fr.model.service_account.action.retire]
+label = "Retirer"
+description = "Le désactiver définitivement et révoquer chaque clé. Donner : id et éventuellement note"
+
+[labels.fr.model.service_key]
+name = "Clé de service"
+description = "Une clé d'un compte de service : elle expire à une date, deux au plus fonctionnent à la fois, et seule une empreinte est conservée. Seuls les administrateurs la modifient ; un agent ne peut que proposer une modification"
+
+[labels.fr.model.service_key.field.account]
+label = "Compte"
+description = "Le compte de service auquel appartient la clé"
+
+[labels.fr.model.service_key.field.label]
+label = "Libellé"
+description = "À quoi sert la clé, sur une ligne, sans secrets"
+
+[labels.fr.model.service_key.field.days]
+label = "Jours"
+description = "Entrée de issue et import : combien de jours la clé fonctionne, de 1 à 180"
+
+[labels.fr.model.service_key.field.contracts]
+label = "Contrats"
+description = "Les contrats auxquels la clé est limitée, séparés par des virgules ; vide pour une clé qui appelle des commandes"
+
+[labels.fr.model.service_key.field.hash]
+label = "Empreinte de la clé"
+description = "Entrée de import : la ligne de l'outil d'empreinte pour la clé existante, jamais la clé"
+
+[labels.fr.model.service_key.field.unchecked]
+label = "Non vérifié"
+description = "Entrée de import : true pour une empreinte brute que personne n'a vérifiée"
+
+[labels.fr.model.service_key.field.key]
+label = "Clé"
+description = "Résultat de issue : montrée une fois à la personne qui approuve, jamais stockée"
+
+[labels.fr.model.service_key.field.imported]
+label = "Importée"
+description = "S'il a été importé par son empreinte"
+
+[labels.fr.model.service_key.field.status]
+label = "Statut"
+description = "live (valide), ended (expirée) ou revoked (révoquée)"
+
+[labels.fr.model.service_key.field.expires_at]
+label = "Fin"
+description = "Quand elle expire, en secondes depuis 1970"
+
+[labels.fr.model.service_key.field.days_left]
+label = "Jours restants"
+description = "Jours avant son expiration"
+
+[labels.fr.model.service_key.field.expiring_soon]
+label = "Bientôt expirée"
+description = "Si elle expire dans les 14 jours"
+
+[labels.fr.model.service_key.field.last_used_at]
+label = "Dernière utilisation"
+description = "Quand elle a été utilisée pour la dernière fois, à cinq minutes près, en secondes depuis 1970"
+
+[labels.fr.model.service_key.field.made_at]
+label = "Créé"
+description = "Quand il a été créé, en secondes depuis 1970"
+
+[labels.fr.model.service_key.field.made_by]
+label = "Créé par"
+description = "Qui l'a créé"
+
+[labels.fr.model.service_key.action.issue]
+label = "Émettre"
+description = "Créer une clé qui expire dans days jours, de 1 à 180. Donner : account, days et éventuellement label et contracts. La réponse montre la clé une seule fois"
+
+[labels.fr.model.service_key.action.import]
+label = "Importer"
+description = "Reprendre une clé existante par son empreinte. Donner : account, hash, days et éventuellement label et contracts"
+
+[labels.fr.model.service_key.action.revoke]
+label = "Révoquer"
+description = "Mettre fin définitivement à une clé. Donner : account et id"
+
 [labels.fr.model.plan]
 name = "Demande d'approbation"
 description = "Une demande faite par un agent qui attend une personne, ou qui a été tranchée : qui a proposé quelle commande sur quel enregistrement, quand, et ce qu'il en est advenu. Une personne voit les demandes qu'elle pourrait trancher et celles de ses propres agents ; un agent ne voit que les siennes, avec get"

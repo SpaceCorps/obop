@@ -883,6 +883,166 @@ description = "Kiedy rekord został zaimportowany"
 label = "Zaimportował"
 description = "Kto go zaimportował"
 
+[labels.pl.model.service_account]
+name = "Konto usługi"
+description = "Wywołujący maszynowy z grupami uprawnień i kluczami, które wygasają, bez hasła i logowania. Zmieniają go tylko administratorzy; agent może tylko zaproponować zmianę"
+
+[labels.pl.model.service_account.field.description]
+label = "Opis"
+description = "Do czego służy konto, w jednym wierszu"
+
+[labels.pl.model.service_account.field.groups]
+label = "Grupy"
+description = "Grupy uprawnień konta, oddzielone przecinkami. Nigdy grupy platformy ani grupy o nazwie admin"
+
+[labels.pl.model.service_account.field.per_minute]
+label = "Wywołania na minutę"
+description = "Ile wywołań na minutę może wykonać konto, od 1 do 100000"
+
+[labels.pl.model.service_account.field.bulk_per_minute]
+label = "Wywołania zbiorcze na minutę"
+description = "Ile wywołań bulk_create na minutę; 0 nie pozwala na żadne"
+
+[labels.pl.model.service_account.field.uploads_per_10_minutes]
+label = "Przesyłania w ciągu dziesięciu minut"
+description = "Ile przesłań w ciągu dziesięciu minut; 0 nie pozwala na żadne"
+
+[labels.pl.model.service_account.field.disabled]
+label = "Wyłączone"
+description = "Czy jego klucze są wstrzymane do czasu włączenia"
+
+[labels.pl.model.service_account.field.retired]
+label = "Wycofane"
+description = "Czy zostało wycofane na stałe, z unieważnieniem wszystkich kluczy"
+
+[labels.pl.model.service_account.field.live_keys]
+label = "Działające klucze"
+description = "Ile kluczy działa teraz, najwyżej 2"
+
+[labels.pl.model.service_account.field.last_used_at]
+label = "Ostatnio użyto"
+description = "Kiedy ostatnio użyto klucza, w sekundach od 1970"
+
+[labels.pl.model.service_account.field.made_at]
+label = "Utworzono"
+description = "Kiedy je utworzono, w sekundach od 1970"
+
+[labels.pl.model.service_account.field.made_by]
+label = "Utworzył"
+description = "Kto je utworzył"
+
+[labels.pl.model.service_account.field.previous_groups]
+label = "Poprzednie grupy"
+description = "Wynik set_groups: grupy, które miało wcześniej"
+
+[labels.pl.model.service_account.field.note]
+label = "Notatka"
+description = "Dane wejściowe retire: krótki powód do dziennika bezpieczeństwa, bez tajnych danych"
+
+[labels.pl.model.service_account.field.revoked_keys]
+label = "Unieważnione klucze"
+description = "Wynik retire: ile kluczy unieważniono"
+
+[labels.pl.model.service_account.action.add]
+label = "Dodaj"
+description = "Utwórz konto usługi. Podaj: id, description, groups i opcjonalnie limity"
+
+[labels.pl.model.service_account.action.set_groups]
+label = "Ustaw grupy"
+description = "Zastąp grupy. Podaj: id i groups"
+
+[labels.pl.model.service_account.action.set_limits]
+label = "Ustaw limity"
+description = "Zmień limity. Podaj: id i dowolny z trzech"
+
+[labels.pl.model.service_account.action.disable]
+label = "Wyłącz"
+description = "Wstrzymaj jego klucze do czasu włączenia. Podaj: id"
+
+[labels.pl.model.service_account.action.enable]
+label = "Włącz"
+description = "Przywróć działanie jego kluczy. Podaj: id"
+
+[labels.pl.model.service_account.action.retire]
+label = "Wycofaj"
+description = "Wyłącz je na stałe i unieważnij każdy klucz. Podaj: id i opcjonalnie note"
+
+[labels.pl.model.service_key]
+name = "Klucz usługi"
+description = "Klucz konta usługi: wygasa w określonym dniu, jednocześnie działają najwyżej dwa, a przechowywany jest tylko skrót. Zmieniają go tylko administratorzy; agent może tylko zaproponować zmianę"
+
+[labels.pl.model.service_key.field.account]
+label = "Konto"
+description = "Konto usługi, do którego należy klucz"
+
+[labels.pl.model.service_key.field.label]
+label = "Etykieta"
+description = "Do czego służy klucz, w jednym wierszu, bez tajnych danych"
+
+[labels.pl.model.service_key.field.days]
+label = "Dni"
+description = "Dane wejściowe issue i import: ile dni działa klucz, od 1 do 180"
+
+[labels.pl.model.service_key.field.contracts]
+label = "Kontrakty"
+description = "Kontrakty, do których ograniczono klucz, oddzielone przecinkami; puste dla klucza wywołującego polecenia"
+
+[labels.pl.model.service_key.field.hash]
+label = "Skrót klucza"
+description = "Dane wejściowe import: wiersz narzędzia skrótu dla istniejącego klucza, nigdy sam klucz"
+
+[labels.pl.model.service_key.field.unchecked]
+label = "Niesprawdzony"
+description = "Dane wejściowe import: true dla gołego skrótu, którego nikt nie sprawdził"
+
+[labels.pl.model.service_key.field.key]
+label = "Klucz"
+description = "Wynik issue: pokazany raz osobie zatwierdzającej, nigdy nie zapisywany"
+
+[labels.pl.model.service_key.field.imported]
+label = "Zaimportowany"
+description = "Czy zaimportowano go przez skrót"
+
+[labels.pl.model.service_key.field.status]
+label = "Stan"
+description = "live (działa), ended (wygasł) lub revoked (unieważniony)"
+
+[labels.pl.model.service_key.field.expires_at]
+label = "Wygasa"
+description = "Kiedy wygasa, w sekundach od 1970"
+
+[labels.pl.model.service_key.field.days_left]
+label = "Pozostałe dni"
+description = "Dni do wygaśnięcia"
+
+[labels.pl.model.service_key.field.expiring_soon]
+label = "Wkrótce wygasa"
+description = "Czy wygasa w ciągu 14 dni"
+
+[labels.pl.model.service_key.field.last_used_at]
+label = "Ostatnio użyto"
+description = "Kiedy ostatnio go użyto, z dokładnością do pięciu minut, w sekundach od 1970"
+
+[labels.pl.model.service_key.field.made_at]
+label = "Utworzono"
+description = "Kiedy je utworzono, w sekundach od 1970"
+
+[labels.pl.model.service_key.field.made_by]
+label = "Utworzył"
+description = "Kto je utworzył"
+
+[labels.pl.model.service_key.action.issue]
+label = "Wystaw"
+description = "Utwórz klucz, który wygasa za days dni, od 1 do 180. Podaj: account, days i opcjonalnie label i contracts. Odpowiedź pokazuje klucz raz"
+
+[labels.pl.model.service_key.action.import]
+label = "Importuj"
+description = "Przejmij istniejący klucz przez jego skrót. Podaj: account, hash, days i opcjonalnie label i contracts"
+
+[labels.pl.model.service_key.action.revoke]
+label = "Unieważnij"
+description = "Zakończ klucz na stałe. Podaj: account i id"
+
 [labels.pl.model.plan]
 name = "Prośba o zatwierdzenie"
 description = "Prośba agenta, która czeka na osobę albo została rozstrzygnięta: kto zaproponował które polecenie dla którego rekordu, kiedy i co się z nią stało. Osoba widzi prośby, które mogłaby rozstrzygnąć, oraz prośby własnych agentów; agent widzi tylko swoje, przez get"

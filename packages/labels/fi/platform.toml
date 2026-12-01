@@ -883,6 +883,166 @@ description = "Milloin tietue tuotiin"
 label = "Tuoja"
 description = "Kuka tuonnin teki"
 
+[labels.fi.model.service_account]
+name = "Palvelutili"
+description = "Koneellinen kutsuja, jolla on käyttöoikeusryhmiä ja päättyviä avaimia, mutta ei salasanaa eikä kirjautumista. Vain ylläpitäjät muuttavat sitä; agentti voi vain ehdottaa muutosta"
+
+[labels.fi.model.service_account.field.description]
+label = "Kuvaus"
+description = "Mihin tili on tarkoitettu, yhdellä rivillä"
+
+[labels.fi.model.service_account.field.groups]
+label = "Ryhmät"
+description = "Tilin käyttöoikeusryhmät pilkuilla erotettuina. Ei koskaan alustan ryhmiä tai admin-nimisiä ryhmiä"
+
+[labels.fi.model.service_account.field.per_minute]
+label = "Kutsuja minuutissa"
+description = "Kuinka monta kutsua minuutissa tili saa tehdä, 1–100000"
+
+[labels.fi.model.service_account.field.bulk_per_minute]
+label = "Massakutsuja minuutissa"
+description = "Kuinka monta bulk_create-kutsua minuutissa; 0 ei salli yhtään"
+
+[labels.fi.model.service_account.field.uploads_per_10_minutes]
+label = "Lähetyksiä kymmenessä minuutissa"
+description = "Kuinka monta lähetystä kymmenessä minuutissa; 0 ei salli yhtään"
+
+[labels.fi.model.service_account.field.disabled]
+label = "Pois käytöstä"
+description = "Onko sen avaimet pysäytetty, kunnes se otetaan käyttöön"
+
+[labels.fi.model.service_account.field.retired]
+label = "Poistettu pysyvästi"
+description = "Onko se poistettu pysyvästi ja kaikki avaimet peruutettu"
+
+[labels.fi.model.service_account.field.live_keys]
+label = "Toimivat avaimet"
+description = "Kuinka monta avainta toimii nyt, enintään 2"
+
+[labels.fi.model.service_account.field.last_used_at]
+label = "Viimeksi käytetty"
+description = "Milloin avainta käytettiin viimeksi, sekunteina vuodesta 1970"
+
+[labels.fi.model.service_account.field.made_at]
+label = "Luotu"
+description = "Milloin se luotiin, sekunteina vuodesta 1970"
+
+[labels.fi.model.service_account.field.made_by]
+label = "Luonut"
+description = "Kuka sen loi"
+
+[labels.fi.model.service_account.field.previous_groups]
+label = "Aiemmat ryhmät"
+description = "set_groupsin tulos: ryhmät, jotka sillä oli aiemmin"
+
+[labels.fi.model.service_account.field.note]
+label = "Muistiinpano"
+description = "retiren syöte: lyhyt syy turvalokiin, ei salaisuuksia"
+
+[labels.fi.model.service_account.field.revoked_keys]
+label = "Peruutetut avaimet"
+description = "retiren tulos: kuinka monta avainta peruutettiin"
+
+[labels.fi.model.service_account.action.add]
+label = "Lisää"
+description = "Luo palvelutili. Anna: id, description, groups ja halutessasi rajat"
+
+[labels.fi.model.service_account.action.set_groups]
+label = "Aseta ryhmät"
+description = "Korvaa ryhmät. Anna: id ja groups"
+
+[labels.fi.model.service_account.action.set_limits]
+label = "Aseta rajat"
+description = "Muuta rajoja. Anna: id ja mikä tahansa kolmesta"
+
+[labels.fi.model.service_account.action.disable]
+label = "Poista käytöstä"
+description = "Pysäytä sen avaimet, kunnes se otetaan käyttöön. Anna: id"
+
+[labels.fi.model.service_account.action.enable]
+label = "Ota käyttöön"
+description = "Anna sen avainten toimia taas. Anna: id"
+
+[labels.fi.model.service_account.action.retire]
+label = "Poista pysyvästi"
+description = "Poista se pysyvästi käytöstä ja peruuta kaikki avaimet. Anna: id ja halutessasi note"
+
+[labels.fi.model.service_key]
+name = "Palveluavain"
+description = "Palvelutilin avain: se päättyy tiettynä päivänä, enintään kaksi toimii samaan aikaan, ja vain tiiviste säilytetään. Vain ylläpitäjät muuttavat sitä; agentti voi vain ehdottaa muutosta"
+
+[labels.fi.model.service_key.field.account]
+label = "Tili"
+description = "Palvelutili, jolle avain kuuluu"
+
+[labels.fi.model.service_key.field.label]
+label = "Nimike"
+description = "Mihin avain on tarkoitettu, yhdellä rivillä, ei salaisuuksia"
+
+[labels.fi.model.service_key.field.days]
+label = "Päivät"
+description = "issuen ja importin syöte: kuinka monta päivää avain toimii, 1–180"
+
+[labels.fi.model.service_key.field.contracts]
+label = "Sopimukset"
+description = "Sopimukset, joihin avain on rajattu, pilkuilla erotettuina; tyhjä avaimelle, joka kutsuu komentoja"
+
+[labels.fi.model.service_key.field.hash]
+label = "Avaimen tiiviste"
+description = "importin syöte: tiivistetyökalun rivi olemassa olevalle avaimelle, ei koskaan itse avain"
+
+[labels.fi.model.service_key.field.unchecked]
+label = "Tarkistamaton"
+description = "importin syöte: true pelkälle tiivisteelle, jota kukaan ei tarkistanut"
+
+[labels.fi.model.service_key.field.key]
+label = "Avain"
+description = "issuen tulos: näytetään kerran hyväksyjälle, ei koskaan tallenneta"
+
+[labels.fi.model.service_key.field.imported]
+label = "Tuotu"
+description = "Onko se tuotu tiivisteensä perusteella"
+
+[labels.fi.model.service_key.field.status]
+label = "Tila"
+description = "live (toimii), ended (päättynyt) tai revoked (peruutettu)"
+
+[labels.fi.model.service_key.field.expires_at]
+label = "Päättyy"
+description = "Milloin se päättyy, sekunteina vuodesta 1970"
+
+[labels.fi.model.service_key.field.days_left]
+label = "Päiviä jäljellä"
+description = "Päiviä sen päättymiseen"
+
+[labels.fi.model.service_key.field.expiring_soon]
+label = "Päättyy pian"
+description = "Päättyykö se 14 päivän sisällä"
+
+[labels.fi.model.service_key.field.last_used_at]
+label = "Viimeksi käytetty"
+description = "Milloin sitä käytettiin viimeksi, viiden minuutin tarkkuudella, sekunteina vuodesta 1970"
+
+[labels.fi.model.service_key.field.made_at]
+label = "Luotu"
+description = "Milloin se luotiin, sekunteina vuodesta 1970"
+
+[labels.fi.model.service_key.field.made_by]
+label = "Luonut"
+description = "Kuka sen loi"
+
+[labels.fi.model.service_key.action.issue]
+label = "Myönnä"
+description = "Tee avain, joka päättyy days päivän kuluttua, 1–180. Anna: account, days ja halutessasi label ja contracts. Vastaus näyttää avaimen kerran"
+
+[labels.fi.model.service_key.action.import]
+label = "Tuo"
+description = "Ota olemassa oleva avain haltuun sen tiivisteen perusteella. Anna: account, hash, days ja halutessasi label ja contracts"
+
+[labels.fi.model.service_key.action.revoke]
+label = "Peruuta"
+description = "Lopeta avain pysyvästi. Anna: account ja id"
+
 [labels.fi.model.plan]
 name = "Hyväksyntäpyyntö"
 description = "Agentin tekemä pyyntö, joka odottaa henkilöä tai joka on ratkaistu: kuka ehdotti mitä komentoa mihin tietueeseen, milloin ja mitä sille tapahtui. Henkilö näkee pyynnöt, jotka hän voisi ratkaista, ja omien agenttiensa pyynnöt; agentti näkee vain omansa, get-komennolla"

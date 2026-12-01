@@ -23,6 +23,7 @@ import {
 } from "./SecurityAccount.tsx";
 import type { App } from "./Chrome.tsx";
 import { PeopleSection } from "./People.tsx";
+import { ServiceAccountsSection } from "./ServiceAccounts.tsx";
 import { MicrosoftSignInSection } from "./SsoAdmin.tsx";
 import { EVENT_KINDS } from "./securityEvents.ts";
 
@@ -103,6 +104,7 @@ export function SecurityTab({
             refreshKey={ssoKey}
             onChanged={() => setSsoKey((k) => k + 1)}
           />
+          <ServiceAccountsSection token={token} notify={notify} />
           <PolicySection
             token={token}
             settings={settings}

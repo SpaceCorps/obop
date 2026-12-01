@@ -465,6 +465,7 @@ function customizeHits(): Hit[] {
   });
   return [
     at("cz-people", t("People"), "user_account"),
+    at("cz-service-accounts", t("Service accounts"), "service_account"),
     at("cz-devices", t("Devices"), "device"),
     at("cz-log", t("Security log"), "security_event"),
     at("cz-security", t("Security"), "security"),
