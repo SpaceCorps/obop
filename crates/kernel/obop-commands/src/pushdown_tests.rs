@@ -1336,8 +1336,8 @@ fn finish_bounds() {
 }
 
 /// The shadow and collation counters are process-wide: the tests that read them take turns, so
-/// another test's increment cannot satisfy their assertions.
-static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// another test's increment cannot satisfy their assertions (the lookup tests of D76 Q9 too).
+pub(crate) static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
 fn shadow_mode_counts_a_mismatch() {

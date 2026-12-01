@@ -211,6 +211,10 @@ fn who() -> Principal {
 #[test]
 fn find_by_reads_the_records_with_the_slug_and_no_others() {
     let Some(r) = rig() else { return };
+    // The shadow counters are process-wide: take turns with the other tests that read them.
+    let _turn = crate::pushdown_tests::COUNTERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let mut docs: Vec<(String, J)> = (0..SIZE)
         .map(|i| {
             (
@@ -329,6 +333,10 @@ fn lines_of(rec: &Receipt) -> Vec<(String, Vec<String>)> {
 #[test]
 fn a_receipt_reads_the_order_and_its_lines_and_no_others() {
     let Some(r) = rig() else { return };
+    // The shadow counters are process-wide: take turns with the other tests that read them.
+    let _turn = crate::pushdown_tests::COUNTERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let orders: Vec<(String, J)> = (0..SIZE)
         .map(|i| {
             (
@@ -622,6 +630,10 @@ fn run_sweep(r: &Rig, mode: Mode) -> Reads {
 #[test]
 fn a_backlog_of_expired_answers_is_one_whole_model_read_off_and_paged_on() {
     let Some(r) = rig() else { return };
+    // The shadow counters are process-wide: take turns with the other tests that read them.
+    let _turn = crate::pushdown_tests::COUNTERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let table = crate::engine::bulk::IDEMPOTENCY_TABLE;
     let now = r.d_now();
     let live = (now as u64) + 100_000;

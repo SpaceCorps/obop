@@ -227,8 +227,82 @@ pub(crate) fn text_is(
     field: &str,
     value: &str,
 ) -> Result<Rows, String> {
+    text_is_by(settings, backend, model, field, value, &|a, b| a == b)
+}
+
+/// [`text_is`] where the whole-model read compares each stored text with `value` by `same`.
+///
+/// The token lookup of a receipt passes a constant-time compare: with the switch off, in shadow
+/// mode, and on a store that does not answer, the whole-model read then compares every stored
+/// token the same way, without stopping at the first difference, as it did before Q9. `same`
+/// must mean what `==` means; only how long it takes may differ.
+pub(crate) fn text_is_by(
+    settings: &Settings,
+    backend: &dyn Backend,
+    model: &str,
+    field: &str,
+    value: &str,
+    same: &dyn Fn(&str, &str) -> bool,
+) -> Result<Rows, String> {
     let spec = QuerySpec::text_in(model, field, &[value.to_string()], None).ok();
     rows(settings, backend, model, spec, None, &|f| {
-        f.get(field).and_then(serde_json::Value::as_str) == Some(value)
+        f.get(field)
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|t| same(t, value))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn fields(v: serde_json::Value) -> Fields {
+        match v {
+            serde_json::Value::Object(m) => m,
+            _ => panic!("an object"),
+        }
+    }
+
+    // The whole-model read compares every stored text by the compare it is given, also the ones
+    // after the match: with the switch off, in shadow mode, and on a store that does not answer
+    // (memory). The token lookup relies on it for its constant-time compare.
+    #[test]
+    fn the_whole_model_read_compares_every_stored_text_by_the_given_compare() {
+        let store = obop_storage::open("memory:").unwrap();
+        let ops: Vec<obop_storage::Op> = [
+            ("a", serde_json::json!({"t": "one"})),
+            ("b", serde_json::json!({"t": "two"})),
+            ("c", serde_json::json!({"t": "three"})),
+            ("d", serde_json::json!({"t": 4})),
+            ("e", serde_json::json!({})),
+        ]
+        .into_iter()
+        .map(|(id, f)| obop_storage::Op::Insert {
+            model: "m".into(),
+            id: id.into(),
+            fields: fields(f),
+        })
+        .collect();
+        store.apply(&ops).unwrap();
+        for mode in [super::super::Mode::Off, super::super::Mode::Shadow, super::super::Mode::On] {
+            let settings = Settings::new();
+            settings.set_mode(mode);
+            settings.set_shadow_percent(100);
+            let seen = Cell::new(Vec::<String>::new());
+            let rows = text_is_by(&settings, &*store, "m", "t", "two", &|a, b| {
+                let mut v = seen.take();
+                v.push(a.to_string());
+                seen.set(v);
+                a == b
+            })
+            .unwrap();
+            assert_eq!(
+                rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(),
+                ["b"],
+                "{mode:?}"
+            );
+            assert_eq!(seen.take(), ["one", "two", "three"], "{mode:?}");
+        }
+    }
 }

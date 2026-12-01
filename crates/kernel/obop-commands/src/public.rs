@@ -637,13 +637,17 @@ impl PublicApi {
         // D76 Q9: the database finds the record that holds this token (an exact match of a
         // 256-bit random text, served by the index of the field when it has one), and the match
         // is checked again here in constant time, so no record is read but the one that matches.
+        // Where the whole model is read instead (the switch off, shadow mode, a store that does
+        // not answer), every stored token is compared the same way, without stopping at the
+        // first difference.
         let mut found = None;
-        for (id, rec) in crate::pushdown::lookup::text_is(
+        for (id, rec) in crate::pushdown::lookup::text_is_by(
             self.d.query_pushdown(),
             &*self.store.backend,
             model,
             tf,
             token,
+            &|t, v| ct_eq(t.as_bytes(), v.as_bytes()),
         )? {
             if rec
                 .get(tf)
