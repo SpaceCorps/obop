@@ -709,6 +709,42 @@ async fn the_paths_a_tree_does_not_own_go_upstream_and_never_to_the_command_rout
 }
 
 #[tokio::test]
+async fn the_preflight_and_the_405_of_a_route_that_can_be_either_say_who_answered() {
+    let up = start_upstream();
+    let g = build(vec![ext(&up.origin)]).unwrap();
+    // `/parties` has routes an upstream service can answer: its preflight and its 405 are the
+    // instance's own answers, and they say so.
+    let got = call(
+        &g.r,
+        "OPTIONS",
+        "/api/ext/parties",
+        &[
+            ("origin", "https://app.example.com"),
+            ("access-control-request-method", "GET"),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(got.status, 204, "{}", got.text);
+    assert_eq!(served_by(&got), "local");
+    let got = call(
+        &g.r,
+        "DELETE",
+        "/api/ext/parties",
+        &[("x-api-key", "k")],
+        None,
+    )
+    .await;
+    assert_eq!(got.status, 405, "{}", got.text);
+    assert_eq!(served_by(&got), "local");
+    // `/plain` can never be forwarded, so its answers do not carry the header.
+    let got = call(&g.r, "DELETE", "/api/ext/plain", &[("x-api-key", "k")], None).await;
+    assert_eq!(got.status, 405, "{}", got.text);
+    assert!(!got.has("x-obop-served-by"));
+    assert_eq!(up.hits(), 0);
+}
+
+#[tokio::test]
 async fn a_path_that_could_leave_the_tree_is_refused_and_the_host_is_never_the_requests() {
     let up = start_upstream();
     let g = build(vec![ext(&up.origin)]).unwrap();

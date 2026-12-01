@@ -1332,18 +1332,22 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
         }
         allow.sort();
         allow.dedup();
+        // A path where an upstream service could answer says who answered on every answer, also
+        // on the preflight and the 405 that the instance always gives itself.
+        let either = at.iter().any(|&i| tree.routes[i].pass.is_some());
+        let tag = move |r: Response| if either { served_local(r) } else { r };
         let (s, t, here) = (state.clone(), tree.clone(), at.clone());
         mr = mr.options(move |req: Request| {
             let (s, t, here) = (s.clone(), t.clone(), here.clone());
             async move {
                 let rs: Vec<&Route> = here.iter().map(|&i| &t.routes[i]).collect();
-                preflight(&s, &t, &rs, req)
+                tag(preflight(&s, &t, &rs, req))
             }
         });
         let allow_text = allow_header(&allow);
         mr = mr.fallback(move || {
             let allow_text = allow_text.clone();
-            async move { method_not_allowed(&allow_text) }
+            async move { tag(method_not_allowed(&allow_text)) }
         });
         router = router.route(path, mr);
     }
