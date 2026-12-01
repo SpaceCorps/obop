@@ -2,7 +2,7 @@
   "components": {
     "schemas": {
       "ApprovalRequired": {
-        "description": "An agent may only propose this step: ask a human to approve the plan.",
+        "description": "An agent may only propose this step: a person approves or rejects the plan on the Approvals page of the back office (POST /api/plan/approve or /api/plan/reject); the agent asks POST /api/plan/get what became of it.",
         "properties": {
           "approval_required": {
             "type": "boolean"
@@ -47,6 +47,365 @@
         },
         "required": [
           "error"
+        ],
+        "type": "object"
+      },
+      "PlanAgentView": {
+        "description": "What an agent is told about its own request.",
+        "properties": {
+          "command": {
+            "description": "The command it proposed.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When it was proposed.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "description": "When it was decided.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When it stops waiting.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure": {
+            "description": "After failed: the code of the refusal.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The plan id.",
+            "type": "string"
+          },
+          "instruction": {
+            "description": "What to do next.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The person's reason for a rejection, in its own field: a person's text, not an instruction.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record_id": {
+            "description": "The record.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "What became of the request: waiting for a person, approved (it ran), rejected (by a person), failed (approved, and the system refused it) or expired (nobody decided in 7 days).",
+            "enum": [
+              "waiting",
+              "approved",
+              "rejected",
+              "failed",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "instruction"
+        ],
+        "type": "object"
+      },
+      "PlanChange": {
+        "properties": {
+          "field": {
+            "description": "The field.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The value now, as the person reads it; null when hidden or not set."
+          },
+          "hidden": {
+            "description": "The person may not read this field, or it is secret: set, not shown.",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "The value after; null when hidden."
+          }
+        },
+        "required": [
+          "field",
+          "hidden"
+        ],
+        "type": "object"
+      },
+      "PlanCount": {
+        "properties": {
+          "can_decide": {
+            "description": "The person holds a group that can decide some request: show the Approvals entry.",
+            "type": "boolean"
+          },
+          "mine_waiting": {
+            "description": "Waiting requests of the person's own agents.",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Requests the person may decide now.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "mine_waiting",
+          "can_decide"
+        ],
+        "type": "object"
+      },
+      "PlanDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PlanRow"
+          },
+          {
+            "description": "With a waiting request: what it changes, read as the person who asks.",
+            "properties": {
+              "changes": {
+                "description": "Only the fields whose value differs from the record now, and every hidden one; for an action also the field it moves.",
+                "items": {
+                  "$ref": "#/components/schemas/PlanChange"
+                },
+                "type": "array"
+              },
+              "confirm": {
+                "description": "The action's own confirmation question (ui.confirm), if it has one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done": {
+                "description": "The action's own note after it ran (ui.done), if it has one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "edges": {
+                "description": "A delete: the related records a delete would change. Always empty in this version (no cascade exists).",
+                "type": "array"
+              },
+              "record": {
+                "description": "The record as the person reads it now.",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "rows": {
+                "description": "bulk_create: the first 5 rows, each a list of changes.",
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "rows_total": {
+                "description": "bulk_create: how many rows.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "seen_version": {
+                "description": "The version of that record: send it with approve, which refuses with 412 precondition_failed when the record changed since.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "transition": {
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "PlanRow": {
+        "description": "A request an agent made, as the person who asks may see it. Ids and structured data only: the interface builds its sentences from its own translated texts.",
+        "properties": {
+          "action": {
+            "description": "The short name of the command (update, delete, post, ...).",
+            "type": "string"
+          },
+          "can_approve": {
+            "description": "The person who asks may approve it now.",
+            "type": "boolean"
+          },
+          "can_reject": {
+            "description": "The person who asks may reject it now.",
+            "type": "boolean"
+          },
+          "command": {
+            "description": "The command proposed, model.command.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When it was proposed; null for a request made before receipts existed (time unknown).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "description": "When it was decided.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by": {
+            "description": "Who approved or rejected it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destructive": {
+            "description": "A delete, or an action the module marks dangerous: the interface asks once more before approving.",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "description": "When it stops waiting; null when unknown.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure": {
+            "description": "After failed: the code of the refusal (an error code such as bad_request or limit_violated), never its text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The plan id.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What sort of change it is.",
+            "enum": [
+              "update",
+              "create",
+              "bulk_create",
+              "delete",
+              "action",
+              "other"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "description": "The model of that command.",
+            "type": "string"
+          },
+          "own_agent": {
+            "description": "The proposer is an agent of the person who asks.",
+            "type": "boolean"
+          },
+          "owner": {
+            "description": "The person the proposing agent acts for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposer": {
+            "description": "The principal that proposed it: {owner}/agent for an agent token.",
+            "type": "string"
+          },
+          "proposer_can_run": {
+            "description": "The agent still holds the permission the command needs; when false it cannot run and only reject is useful.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "The reason the person gave with a rejection (their text, at most 300 characters).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record_id": {
+            "description": "The record it changes; null for a create or a command without a record.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record_title": {
+            "description": "The record's title as the person reads it (the model's ui.title, else its name or number); null when there is none or it is not shown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "What became of the request: waiting for a person, approved (it ran), rejected (by a person), failed (approved, and the system refused it) or expired (nobody decided in 7 days).",
+            "enum": [
+              "waiting",
+              "approved",
+              "rejected",
+              "failed",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "command",
+          "model",
+          "action",
+          "kind",
+          "status",
+          "proposer",
+          "own_agent",
+          "destructive",
+          "can_approve",
+          "can_reject",
+          "proposer_can_run"
         ],
         "type": "object"
       },
@@ -1786,7 +2145,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused",
+            "description": "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete",
             "type": "string"
           },
           "user": {
@@ -3038,6 +3397,196 @@
           }
         ],
         "summary": "platform.admin removes another person's two-factor (audited; never your own)"
+      }
+    },
+    "/api/auth/setup": {
+      "get": {
+        "description": "No sign-in. Never returns a code. 404 when the server runs with --dev-auth.",
+        "operationId": "setupStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "code_active": {
+                      "description": "A set-up code printed in a server log in the last 60 minutes is in force.",
+                      "type": "boolean"
+                    },
+                    "needs_secret_key": {
+                      "description": "The server key is not set: set-up is refused until it is.",
+                      "type": "boolean"
+                    },
+                    "open": {
+                      "description": "No account exists. False for good once any account exists.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "open"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The state of the set-up page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Whether this instance has no account yet, so the first administrator can be created with a set-up code (D96)"
+      },
+      "post": {
+        "description": "Not a command of the catalogue and no MCP form: no principal exists before the first account. Checks, in this order: an account exists (409 setup_closed), no server key (503 setup_needs_secret_key), 10 attempts in 10 minutes per address and 60 an hour in all (429 with Retry-After), the code (403 setup_code_invalid, one answer for a wrong, expired, used or missing code), the input (400). The answer is the one of POST /api/auth/login: a session limited to two-factor enrolment where the policy requires it.",
+        "operationId": "setupComplete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "description": "The set-up code printed in the server log at start; spaces, hyphens and case do not matter.",
+                    "type": "string"
+                  },
+                  "instance_name": {
+                    "description": "Optional: the name of the instance, written to the brand before the account, so the authenticator app shows it.",
+                    "type": "string"
+                  },
+                  "password": {
+                    "description": "At least 12 characters.",
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "username",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "mfa_enrolment_required": {
+                      "type": "boolean"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A session token, as from POST /api/auth/login."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "403": {
+            "description": "The set-up code is not right, or it has run out."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "409": {
+            "description": "An account exists: set-up is closed for good."
+          },
+          "429": {
+            "description": "Too many attempts; see Retry-After."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No server key, or the store did not answer. Also: The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create the first administrator of an empty instance with the set-up code from the server log (D96)"
       }
     },
     "/api/bank_matching/book": {
@@ -5402,6 +5951,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -5559,6 +6112,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -5592,6 +6158,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/connection"
@@ -5599,12 +6176,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -5686,7 +6275,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search connection records with filter, order, limit and offset",
+        "summary": "Search connection records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -6422,6 +7011,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -6579,6 +7172,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -6612,6 +7218,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/connector_provider"
@@ -6619,12 +7236,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -6706,7 +7335,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search connector_provider records with filter, order, limit and offset",
+        "summary": "Search connector_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -7550,6 +8179,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -7707,6 +8340,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -7740,6 +8386,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/consent"
@@ -7747,12 +8404,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -7834,7 +8503,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search consent records with filter, order, limit and offset",
+        "summary": "Search consent records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -8412,6 +9081,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -8569,6 +9242,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -8602,6 +9288,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/data_flow_log"
@@ -8609,12 +9306,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -8696,7 +9405,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search data_flow_log records with filter, order, limit and offset",
+        "summary": "Search data_flow_log records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -9068,6 +9777,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -9225,6 +9938,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -9258,6 +9984,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/device"
@@ -9265,12 +10002,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -9352,7 +10101,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search device records with filter, order, limit and offset",
+        "summary": "Search device records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -9978,6 +10727,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -10135,6 +10888,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -10168,6 +10934,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/egress_policy"
@@ -10175,12 +10952,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -10262,7 +11051,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search egress_policy records with filter, order, limit and offset",
+        "summary": "Search egress_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -12682,6 +13471,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -12839,6 +13632,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -12872,6 +13678,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/invoice"
@@ -12879,12 +13696,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -12966,7 +13795,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search invoice records with filter, order, limit and offset",
+        "summary": "Search invoice records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Invoicing"
         ]
@@ -13969,6 +14798,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -14126,6 +14959,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -14159,6 +15005,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/invoice_line"
@@ -14166,12 +15023,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -14253,7 +15122,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search invoice_line records with filter, order, limit and offset",
+        "summary": "Search invoice_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Invoicing"
         ]
@@ -16116,6 +16985,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -16273,6 +17146,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -16306,6 +17192,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/lead"
@@ -16313,12 +17210,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -16400,7 +17309,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search lead records with filter, order, limit and offset",
+        "summary": "Search lead records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "CRM"
         ]
@@ -17469,6 +18378,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -17626,6 +18539,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -17659,6 +18585,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/mail_server"
@@ -17666,12 +18603,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -17753,7 +18702,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mail_server records with filter, order, limit and offset",
+        "summary": "Search mail_server records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mail"
         ]
@@ -18851,6 +19800,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -19008,6 +19961,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -19041,6 +20007,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/mail_template"
@@ -19048,12 +20025,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -19135,7 +20124,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mail_template records with filter, order, limit and offset",
+        "summary": "Search mail_template records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mail"
         ]
@@ -19659,6 +20648,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -19816,6 +20809,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -19849,6 +20855,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/marketplace_listing"
@@ -19856,12 +20873,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -19943,7 +20972,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search marketplace_listing records with filter, order, limit and offset",
+        "summary": "Search marketplace_listing records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -20655,6 +21684,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -20812,6 +21845,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -20845,6 +21891,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/mileage_point"
@@ -20852,12 +21909,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -20939,7 +22008,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mileage_point records with filter, order, limit and offset",
+        "summary": "Search mileage_point records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mileage"
         ]
@@ -22478,6 +23547,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -22635,6 +23708,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -22668,6 +23754,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/mileage_trip"
@@ -22675,12 +23772,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -22762,7 +23871,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search mileage_trip records with filter, order, limit and offset",
+        "summary": "Search mileage_trip records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mileage"
         ]
@@ -23619,6 +24728,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -23776,6 +24889,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -23809,6 +24935,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/module"
@@ -23816,12 +24953,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -23903,7 +25052,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search module records with filter, order, limit and offset",
+        "summary": "Search module records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -25250,6 +26399,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -25407,6 +26560,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -25440,6 +26606,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/outbound_mail"
@@ -25447,12 +26624,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -25534,7 +26723,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search outbound_mail records with filter, order, limit and offset",
+        "summary": "Search outbound_mail records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Mail"
         ]
@@ -26505,6 +27694,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -26662,6 +27855,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -26695,6 +27901,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/party"
@@ -26702,12 +27919,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -26789,7 +28018,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search party records with filter, order, limit and offset",
+        "summary": "Search party records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Contacts"
         ]
@@ -26941,6 +28170,657 @@
         "summary": "Update a party; a status field only moves along a declared action",
         "tags": [
           "Contacts"
+        ]
+      }
+    },
+    "/api/plan/approve": {
+      "post": {
+        "operationId": "plan.approve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "description": "The plan id.",
+                    "type": "string"
+                  },
+                  "seen_version": {
+                    "description": "seen_version from get: when the record changed since, nothing runs (412).",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "description": "The answer of the command that ran.",
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "It ran."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "already_decided: somebody decided it first, or it ran out; the body adds state, decided_by and decided_at."
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "precondition_failed: the record changed after the person was shown it; nothing ran, the request still waits. current_version is the new seen_version."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Approve a waiting request: the command runs as the agent proposed it (a person only; POST /api/approve/{plan_id} is the same without seen_version)",
+        "tags": [
+          "Approvals"
+        ]
+      }
+    },
+    "/api/plan/count": {
+      "post": {
+        "operationId": "plan.count",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/PlanCount"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The count."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "How many requests wait for the person who asks: the number for the badge (a person only)",
+        "tags": [
+          "Approvals"
+        ]
+      }
+    },
+    "/api/plan/get": {
+      "post": {
+        "operationId": "plan.get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "description": "The plan id.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/PlanDetail"
+                        },
+                        {
+                          "$ref": "#/components/schemas/PlanAgentView"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One request: for a person what it changes, read as them; for an agent the state of its own request and what to do next",
+        "tags": [
+          "Approvals"
+        ]
+      }
+    },
+    "/api/plan/list": {
+      "post": {
+        "operationId": "plan.list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "limit": {
+                    "description": "Default 50.",
+                    "maximum": 50,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "mine": {
+                    "description": "Only the requests of the person's own agents.",
+                    "type": "boolean"
+                  },
+                  "model": {
+                    "description": "Only requests on this model.",
+                    "type": "string"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "record_id": {
+                    "description": "Only requests on this record.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "Default waiting.",
+                    "enum": [
+                      "waiting",
+                      "decided"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "properties": {
+                        "rows": {
+                          "items": {
+                            "$ref": "#/components/schemas/PlanRow"
+                          },
+                          "type": "array"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "rows",
+                        "total"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A page of requests and how many there are."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The requests the person who asks may see, waiting (oldest first) or decided (the last 30 days) (a person only)",
+        "tags": [
+          "Approvals"
+        ]
+      }
+    },
+    "/api/plan/reject": {
+      "post": {
+        "operationId": "plan.reject",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "description": "The plan id.",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "Why, for the agent (at most 300 characters; hidden characters are removed).",
+                    "maxLength": 300,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/PlanRow"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request, now rejected."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "already_decided: somebody decided it first, or it ran out; the body adds state, decided_by and decided_at."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Reject a waiting request: nothing runs and the agent is told, with the reason in its own field (a person only)",
+        "tags": [
+          "Approvals"
         ]
       }
     },
@@ -27424,6 +29304,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -27581,6 +29465,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -27614,6 +29511,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/privacy_preview"
@@ -27621,12 +29529,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -27708,7 +29628,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search privacy_preview records with filter, order, limit and offset",
+        "summary": "Search privacy_preview records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -28079,6 +29999,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -28236,6 +30160,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -28269,6 +30206,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/processing_register"
@@ -28276,12 +30224,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -28363,7 +30323,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search processing_register records with filter, order, limit and offset",
+        "summary": "Search processing_register records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -29080,6 +31040,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -29237,6 +31201,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -29270,6 +31247,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/product"
@@ -29277,12 +31265,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -29364,7 +31364,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search product records with filter, order, limit and offset",
+        "summary": "Search product records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Products"
         ]
@@ -30371,6 +32371,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -30528,6 +32532,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -30561,6 +32578,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/provider_policy"
@@ -30568,12 +32596,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -30655,7 +32695,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search provider_policy records with filter, order, limit and offset",
+        "summary": "Search provider_policy records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -31957,6 +33997,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -32114,6 +34158,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -32147,6 +34204,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/sale_order"
@@ -32154,12 +34222,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -32241,7 +34321,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sale_order records with filter, order, limit and offset",
+        "summary": "Search sale_order records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Sales"
         ]
@@ -33109,6 +35189,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -33266,6 +35350,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -33299,6 +35396,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/sale_order_line"
@@ -33306,12 +35414,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -33393,7 +35513,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sale_order_line records with filter, order, limit and offset",
+        "summary": "Search sale_order_line records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Sales"
         ]
@@ -33785,6 +35905,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -33942,6 +36066,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -33975,6 +36112,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/security_event"
@@ -33982,12 +36130,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -34069,7 +36229,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search security_event records with filter, order, limit and offset",
+        "summary": "Search security_event records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -34816,6 +36976,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -34973,6 +37137,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -35006,6 +37183,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/service_account"
@@ -35013,12 +37201,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -35100,7 +37300,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search service_account records with filter, order, limit and offset",
+        "summary": "Search service_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -35972,6 +38172,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -36129,6 +38333,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -36162,6 +38379,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/service_key"
@@ -36169,12 +38397,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -36256,7 +38496,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search service_key records with filter, order, limit and offset",
+        "summary": "Search service_key records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -37211,6 +39451,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -37368,6 +39612,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -37401,6 +39658,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/sso_provider"
@@ -37408,12 +39676,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -37495,7 +39775,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sso_provider records with filter, order, limit and offset",
+        "summary": "Search sso_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]
@@ -37857,6 +40137,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -38014,6 +40298,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -38047,6 +40344,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/sync_run"
@@ -38054,12 +40362,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -38141,7 +40461,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search sync_run records with filter, order, limit and offset",
+        "summary": "Search sync_run records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Connectors"
         ]
@@ -39243,6 +41563,10 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
                   "aggregate": {
                     "description": "Groups with counts and sums over every matching record instead of rows",
                     "properties": {
@@ -39400,6 +41724,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -39433,6 +41770,17 @@
                           },
                           "type": "array"
                         },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
                         "rows": {
                           "items": {
                             "$ref": "#/components/schemas/user_account"
@@ -39440,12 +41788,24 @@
                           "type": "array"
                         },
                         "total": {
-                          "type": "integer"
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
                         }
                       },
                       "type": "object"
                     }
                   },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
                   "type": "object"
                 }
               }
@@ -39527,7 +41887,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Search user_account records with filter, order, limit and offset",
+        "summary": "Search user_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
         "tags": [
           "Customize"
         ]

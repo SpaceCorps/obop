@@ -34,6 +34,8 @@ mod dependency_tests;
 #[cfg(test)]
 mod guard_tests;
 #[cfg(test)]
+mod index_tests;
+#[cfg(test)]
 mod ledger_tests;
 #[cfg(test)]
 mod limits_tests;

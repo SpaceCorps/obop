@@ -693,6 +693,7 @@ fn a_refused_token_lookup_is_not_a_token_that_is_not_valid() {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin/".into(),
+        build: crate::Build::stock(),
     };
     assert!(crate::principal(&app, &opts(&token)).is_ok());
     // The store refuses the read of the token: not "no valid token" (exit 1), the word (exit 75).
