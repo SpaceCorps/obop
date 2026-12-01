@@ -28,6 +28,7 @@ pub mod oauth;
 pub mod openapi;
 pub mod ops;
 pub(crate) mod passkeys;
+pub mod passthrough;
 pub mod payments;
 pub mod public;
 pub mod routes;
@@ -51,6 +52,8 @@ mod auth_platform_login_tests;
 mod brand_scan_tests;
 #[cfg(test)]
 mod error_tests;
+#[cfg(test)]
+mod passthrough_tests;
 #[cfg(test)]
 mod platform_health_tests;
 #[cfg(test)]
@@ -992,15 +995,46 @@ mod log_capture {
         static LOGGED: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     }
 
-    /// Keeps the line when this thread collects, and says so.
+    /// The lines of every thread, for a test whose server logs from the threads of `blocking`.
+    static EVERYWHERE: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+
+    /// Keeps the line when this thread collects, and says so; else when a test collects from
+    /// every thread.
     pub(super) fn take(line: &str) -> bool {
-        LOGGED.with(|l| match l.borrow_mut().as_mut() {
+        let mine = LOGGED.with(|l| match l.borrow_mut().as_mut() {
             Some(lines) => {
                 lines.push(line.to_string());
                 true
             }
             None => false,
-        })
+        });
+        if mine {
+            return true;
+        }
+        match EVERYWHERE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            Some(lines) => {
+                lines.push(line.to_string());
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Runs `f` and returns, with its result, the lines any thread gave to `log_line` meanwhile
+    /// (those of tests running at the same time too). Not for two tests at once.
+    pub(crate) fn captured_everywhere<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+        *EVERYWHERE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
+        let out = f();
+        let lines = EVERYWHERE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .unwrap_or_default();
+        (out, lines)
     }
 
     /// Runs `f` and returns, with its result, the lines it gave to `log_line` on this thread.
