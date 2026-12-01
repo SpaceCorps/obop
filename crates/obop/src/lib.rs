@@ -111,6 +111,8 @@ mod ops;
 #[cfg(test)]
 mod passkey_tests;
 #[cfg(test)]
+mod passthrough_tests;
+#[cfg(test)]
 mod payments_tests;
 #[cfg(test)]
 mod people_collab_hints_tests;

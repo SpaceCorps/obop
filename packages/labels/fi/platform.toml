@@ -1066,3 +1066,59 @@ description = "Hyväksy odottava pyyntö: komento suoritetaan niin kuin agentti 
 [labels.fi.model.plan.action.reject]
 label = "Hylkää"
 description = "Hylkää odottava pyyntö: mitään ei suoriteta ja agentille kerrotaan. Anna id ja halutessasi syy (enintään 300 merkkiä). Vain henkilölle"
+
+[labels.fi.model.route_owner]
+name = "Reitin omistaja"
+description = "Kuka vastaa reittiin, johon ylävirran palvelu voi vastata: instanssi (local) vai ylävirran palvelu. Vaihto tulee voimaan seuraavasta pyynnöstä. Reitin saa vaihtaa vain operaattori, jolla itsellään on routes.operator, ja vain henkilö"
+
+[labels.fi.model.route_owner.field.owner]
+label = "Omistaja"
+description = "local tai upstream. Setin syöte: kuka vastaa reittiin tästä lähtien"
+
+[labels.fi.model.route_owner.field.tree]
+label = "Reittipuu"
+description = "Sen reittipuun etuliite, johon reitti kuuluu"
+
+[labels.fi.model.route_owner.field.kind]
+label = "Laji"
+description = "route, tai fallback puun poluille, joita mikään reitti ei omista"
+
+[labels.fi.model.route_owner.field.source]
+label = "Lähde"
+description = "record kun operaattori asetti omistajan, start kun se on koonnin ilmoittama omistaja"
+
+[labels.fi.model.route_owner.field.start]
+label = "Alkuomistaja"
+description = "Koonnin ilmoittama omistaja"
+
+[labels.fi.model.route_owner.field.relay_writes]
+label = "Välittää kirjoitukset"
+description = "Välittääkö reitti muun menetelmän kuin GET ja HEAD, kun ylävirran palvelu omistaa sen"
+
+[labels.fi.model.route_owner.field.writes]
+label = "Kirjoittaa"
+description = "Vastaako reitti muuhun menetelmään kuin GET ja HEAD"
+
+[labels.fi.model.route_owner.field.breaker]
+label = "Katkaisin"
+description = "Puun ylävirran palvelun katkaisin siten kuin palvelin sen viimeksi ilmoitti: closed, open tai half_open, tai unknown ennen ensimmäistä pyyntöä"
+
+[labels.fi.model.route_owner.field.breaker_since]
+label = "Katkaisin alkaen"
+description = "Milloin katkaisin viimeksi vaihtoi tilaa, sekunteina vuodesta 1970"
+
+[labels.fi.model.route_owner.field.changed_at]
+label = "Muutettu"
+description = "Milloin operaattori viimeksi asetti omistajan, sekunteina vuodesta 1970"
+
+[labels.fi.model.route_owner.field.changed_by]
+label = "Muuttaja"
+description = "Kuka asetti omistajan viimeksi"
+
+[labels.fi.model.route_owner.field.previous]
+label = "Edellinen"
+description = "Setin tulos: omistaja ennen"
+
+[labels.fi.model.route_owner.action.set]
+label = "Aseta omistaja"
+description = "Kerro, kuka vastaa reittiin seuraavasta pyynnöstä: anna id (reitin tunnus, tai PUU:fallback puun poluille, joita mikään reitti ei omista) ja owner (local tai upstream). Vain henkilö, jolla on routes.operator, saa ajaa tämän"
