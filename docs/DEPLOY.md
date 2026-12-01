@@ -80,7 +80,7 @@ Command line flags win over variables. Secrets are set as secret environment var
 | `OBOP_ALLOWED_ORIGINS` | Comma-separated browser origins allowed to call `/mcp`. |
 | `OBOP_ZONE` | The platform time zone, any IANA name (`Europe/Berlin`, default `UTC`): the zone of `$today` in action effects and of the day, week, month and year buckets of filters and aggregates that name no zone of their own (D72). A name the bundled database does not know stops the server at start, and stops every other `obop` command that opens the database (`call`, `import`, `commands`, `mcp` and so on) with the same message. The database is compiled into the binary (never read from the host), so every instance of one release answers alike; `GET /api/meta` shows the zone and `tzdb_version`. A new database arrives with a release. |
 | `OBOP_DEFAULT_LANGUAGE` | The language of the instance for the screens that come before anyone is signed in (sign-in, second factor, two-factor enrolment, a forced password change), where the instance settings cannot be read yet. One of `en`, `de`, `fr`, `pl`, `fi`, `sv`, `es` (a tag such as `sv-SE` names its language). Unset or empty: none, and the browser's language decides as before. `obop serve --static` (also under `--admin-prefix`) then adds `<meta name="obop-default-language" content="sv">` to the back office page when it serves it; the tag holds the language code and nothing else. An instance with a brand also gets a second tag, `obop-brand`, which is public by design (see "Instance branding"); no other setting is public. The page is always sent with `Cache-Control: no-cache`. After sign-in the language an administrator sets under Customize (`settings.language`) wins, and the variable is the default for everyone while that setting is empty; a person's own saved choice and `?lang=` win over both. Any other value stops the server at start with a message that names the variable. The control plane does not read it: it does not serve the back office. A shell (`index.html`) larger than 4 MiB is served as it is, without the tag, and the server warns about it at start-up. |
-| `OBOP_BULK_PER_MINUTE` | `bulk_create` calls (and `obop import`) a person may start per minute, counted across all processes, dry runs included (default 12; `0` turns the limit off). A call takes at most 1,000 rows and 1 MiB, so the default is at most 12,000 rows a minute per person (D70). Over the limit the call is refused with HTTP 429, the code `rate_limited` and `Retry-After: 60`, and nothing is changed; a repeat of a call that was already answered (same idempotency key and rows) is answered from storage and does not count. |
+| `OBOP_BULK_PER_MINUTE` | `bulk_create`, `bulk_upsert` and `bulk_delete` calls (and `obop import`, `obop upsert`, `obop bulk-delete`) a person may start per minute, counted across all processes, dry runs included (default 12; `0` turns the limit off). A call takes at most 1,000 rows and 1 MiB, so the default is at most 12,000 rows a minute per person (D70). Over the limit the call is refused with HTTP 429, the code `rate_limited` and `Retry-After: 60`, and nothing is changed; a repeat of a call that was already answered (same idempotency key and rows) is answered from storage and does not count. |
 | `OBOP_MCP_RATE_PER_MINUTE` | Requests per token per minute on `/mcp`, counted across all processes (default 600; `0` is off). |
 | `OBOP_TRUST_PROXY`, `OBOP_PUBLIC_SITE`, `OBOP_ADMIN_PREFIX` | Public site settings (`--trust-proxy`, `--public-site`, `--admin-prefix`). Behind a proxy set `OBOP_TRUST_PROXY=1`, or every visitor shares the proxy's address in the rate limits. The server itself ends a request whose head has not arrived within 30 seconds, or whose body sends nothing for 30 seconds (fixed, not configurable; it serves HTTP/1.1 only). |
 | `OBOP_MARKETPLACE_URL` | An extra module catalogue. Default: none (the bundled catalogue only). |
@@ -1043,6 +1043,42 @@ The checkbox "Microsoft only" in the back office:
 - Only the public cloud (`login.microsoftonline.com`) is supported; Azure Government and the 21Vianet cloud are not.
 - The flow cookies are not `__Host-` prefixed, so a sibling sub-domain that can set cookies for the host could toss one (ISSUES N11).
 - Not tried against a real tenant, a real directory, Safari, Firefox or a phone. The six translations of the button and its messages are machine-drafted.
+
+## Service accounts and their keys (D102, PROPOSED)
+
+A service account is a caller that is a machine: a build job, a partner's server, a dashboard that reads on a schedule. It has permission groups and keys that end. It has no password, no second factor, no passkey, no Microsoft binding and no session, so it has nothing to sign in with and nothing a stranger can lock out. Its id in the logs is `service:<name>`.
+
+**Make one** (an administrator; in the back office under Customize, Security, Service accounts; or as commands on any surface):
+
+```sh
+obop call service_account add id=report description="The nightly report" groups=reports.read --token $ADMIN_TOKEN
+obop call service_key issue account=report days=90 label="nightly job" --token $ADMIN_TOKEN
+```
+
+The answer of `service_key issue` holds the key, once. Only its SHA-256 is stored. A key is `obop_svc_` and 64 hexadecimal digits. The caller sends it as `Authorization: Bearer <key>` on the REST command route (`POST /api/{model}/{command}`), where it calls commands as the account, with the account's groups, read again at every request.
+
+**Rules.**
+
+- A key must end: `days` is required, 1 to 180. There is no key for ever.
+- An account has at most two keys that work, so a key can be replaced without a gap: make the second, move the caller, revoke the first (`service_key revoke account=report id=KEYID`). A third is refused until one ends or is revoked.
+- A key with `contracts` (for example `reports@1`) works only on the routes of those contracts, which module route trees add (D102 part 2, not built), and is refused with 403 on the command route. A key with none works on the command route and nowhere else.
+- A service account may not hold `platform.admin`, any group of the platform (`platform.*`) or a group named `*.admin` or `*_admin`. A command that needs approval is refused for a service: approval is for a person to decide on what an agent proposed.
+- A service key is answered 403 (code `service_account`) on `/api/auth/*` (which includes the grants of the OAuth consent, `/api/auth/oauth/grants`), the approval route, the file routes and the drive routes. A key that is known and live is checked at those routes as at any other: the call counts against the account's calls a minute, and a refusal is a line `service_key_refused` (an ended or revoked key there is answered 401, as on the command route). `/mcp` and the endpoints of the OAuth flow itself never ask: they answer 401 to a service key, live or not, as to any token they do not know, and they neither count the call nor write a line. A key that nobody knows is answered 401 and leaves no line.
+- Each account has its own limits: calls a minute (default 600), bulk calls a minute (default 12) and uploads in ten minutes (default 40; **no route a service key may call takes an upload today**, because the file and drive routes answer a service key 403, so this limit is held for code that runs in the instance as the account and for the routes of D102 part 2, and limits no request that arrives over HTTP now); `service_account set_limits id=report per_minute=1200`. A call over the first is answered 429 with `Retry-After`. If the store cannot count, the call is let through.
+- `service_account disable` stops every key until `enable`; `retire` revokes every key for good and cannot be undone (the record stays so the log has a name). Each request is checked when it arrives, so a key that was revoked, disabled or retired, or an account whose groups changed, is refused or limited from the next request on. One exception: a streamed search (NDJSON) is checked when it starts and reads its later pages as the same caller, so a stream that is already running is not cut and ends at its last page. A caller that must be stopped at once is stopped by the revoke for every new request; restart the server to end the streams that are open.
+
+**Move a key that outside callers already hold, without anyone seeing it.** On a machine you trust, pipe the key into the hash tool (it reads standard input, prints only the hash, opens no database; it refuses a key under 32 characters or with fewer than 12 different characters, and it refuses to run with a terminal as its input, because a key typed there is shown and stays in the scrollback):
+
+```sh
+printf '%s
+' "$OLD_KEY" | obop service-key hash
+# obop-key-hash-v1:<64 hex>:<8 hex>
+obop call service_key import account=report days=90 contracts=reports@1 hash='obop-key-hash-v1:...' --token $ADMIN_TOKEN
+```
+
+The imported key works exactly like an issued one, in whatever format it had, and ends in at most 180 days like every key; the list shows the days left and marks a key that ends within 14 days. A bare 64-digit SHA-256 is accepted only with `unchecked=true`: nobody checked its key. The hash of a key that is already stored is refused. No e-mail is sent before a key ends: look at the list, or at `obop call service_key list`.
+
+**What is logged** (Security log, with the account as the user and the administrator as the actor): `service_account_created`, `service_account_groups`, `service_account_limits`, `service_account_disabled`, `service_account_enabled`, `service_account_retired`, `service_key_issued`, `service_key_imported`, `service_key_revoked`, `service_key_used` (the first use of a key, then at most once an hour) and `service_key_refused` (a known key that was refused, at most once an hour per reason). The log names the key id and label, never the key or its hash. A key nobody knows leaves no line. The log line of a command names the account. The record history (D75) is not used for a service yet: whether a record a service wrote carries `service:<name>` as its actor is not built and not tested. Backups and restores carry the accounts and the keys (the tables `auth_service` and `auth_token`).
 
 ## Import map (source keys of imported records)
 

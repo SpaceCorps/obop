@@ -7,6 +7,7 @@ import {
   ConfirmDialog,
   Dialog,
   IconButton,
+  Input,
   Skeleton,
   inSentence,
   Textarea,
@@ -19,6 +20,7 @@ import { useData } from "../data.tsx";
 import { optionLabel } from "../format.ts";
 import { PHONE_QUERY, SHEET_QUERY, useMedia, useScrollLock } from "../media.ts";
 import { serverMessage } from "../serverMessage.ts";
+import { copyText } from "../signLinks.ts";
 import {
   REASON_MAX,
   planApprove,
@@ -78,6 +80,8 @@ export function PlanPanel({
   const [note, setNote] = useState<Note | null>(null);
   // Set when the plan turned out to be decided by somebody else (409): no button is offered.
   const [closed, setClosed] = useState(false);
+  // A key that the server showed in the answer of an approval: shown once, then gone.
+  const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState<Act | "reload" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -232,6 +236,14 @@ export function PlanPanel({
       if (r.ok) {
         plansChanged();
         d.notify(shown.done ? t("Approved. {done}", { done: shown.done }) : t("Approved."));
+        // The key of an approved service key is in this answer and nowhere else (D102): it is held
+        // in the state of this panel until the person has it, and the list opens after that.
+        const key =
+          shown.model === "service_key" ? (r.value as { key?: unknown } | null)?.key : null;
+        if (typeof key === "string" && key) {
+          setSecret(key);
+          return;
+        }
         onDecided();
         return;
       }
@@ -411,13 +423,27 @@ export function PlanPanel({
         {confirming && plan && (
           <ConfirmDialog
             title={confirmQuestion(plan, names, record)}
-            confirmLabel={plan.kind === "delete" ? t("Delete for good") : approveLabel(plan, names)}
+            confirmLabel={
+              plan.kind === "delete" || plan.kind === "bulk_delete"
+                ? t("Delete for good")
+                : approveLabel(plan, names)
+            }
             busy={busy === "approve"}
             onConfirm={() => void approve(true)}
             onClose={() => setConfirming(false)}
           >
             <p>{thingOf(plan, names)}</p>
           </ConfirmDialog>
+        )}
+        {secret !== null && (
+          <ShownKey
+            secret={secret}
+            notify={d.notify}
+            onDone={() => {
+              setSecret(null);
+              onDecided();
+            }}
+          />
         )}
         {rejecting && plan && (
           <RejectDialog
@@ -527,6 +553,48 @@ function WhatChanges({ plan, names, record }: { plan: PlanDetail; names: Names; 
       </div>
     );
   };
+  if (plan.kind === "bulk_delete") {
+    // The records that go, as the person reads them now: each field's value is `from`.
+    const total = plan.rows_total ?? rows.length;
+    return (
+      <>
+        <p className="appr-delete">
+          {t(
+            "{count, plural, one {# record will be deleted for good. It is:} other {# records will be deleted for good. The first ones:}}",
+            { count: total },
+          )}
+        </p>
+        {rows.map((r, i) =>
+          Array.isArray(r) ? (
+            <dl key={i} className="appr-changes appr-bulk-row">
+              {r.map((c) => {
+                const f: ReturnType<Names["fieldOf"]> =
+                  c.field === OTHER_FIELDS
+                    ? { title: t("Other fields") }
+                    : names.fieldOf(plan.model, c.field);
+                return (
+                  <div key={c.field} className="appr-change" data-field={c.field}>
+                    <dt>{f.title}</dt>
+                    <dd>
+                      {c.hidden ? (
+                        <span className="appr-hidden">{t("Set, not shown to you")}</span>
+                      ) : (
+                        <span className="appr-from">{valueText(c.from, f.meta, refText)}</span>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          ) : (
+            <p key={i} className="hint">
+              {t("This row is not shown.")}
+            </p>
+          ),
+        )}
+      </>
+    );
+  }
   if (plan.kind === "bulk_create") {
     const total = plan.rows_total ?? rows.length;
     if (unseen(plan))
@@ -641,6 +709,56 @@ export function RejectDialog({
             : undefined
         }
       />
+    </Dialog>
+  );
+}
+
+/**
+ * The key a person approved, shown once (D102). It is held in the state of the panel that shows it
+ * and nowhere else: not in storage, the address, the console or a notification.
+ */
+function ShownKey({
+  secret,
+  notify,
+  onDone,
+}: {
+  secret: string;
+  notify: (message: string, tone?: "error") => void;
+  onDone: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  async function copy() {
+    const field = box.current?.querySelector<HTMLInputElement>("input") ?? null;
+    if (await copyText(secret, field)) notify(t("Copied"));
+    else notify(t("Could not copy. Select the key and copy it yourself."), "error");
+  }
+  return (
+    <Dialog
+      role="alertdialog"
+      size="sm"
+      title={t("Shown once")}
+      onClose={() => {}}
+      footer={
+        <>
+          <Button onClick={() => void copy()}>{t("Copy")}</Button>
+          <Button data-autofocus variant="primary" onClick={onDone} data-testid="plan-key-done">
+            {t("Done")}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack" ref={box}>
+        <p>{t("This is the only time the key is shown. Store it like a password.")}</p>
+        <Input
+          label={t("Service key")}
+          value={secret}
+          readOnly
+          spellCheck={false}
+          autoComplete="off"
+          data-testid="service-key"
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      </div>
     </Dialog>
   );
 }

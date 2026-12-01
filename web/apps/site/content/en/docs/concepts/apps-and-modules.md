@@ -11,7 +11,7 @@ A module is described by models. A model has fields, and fields have a kind, a d
 
 From that description obop generates, for every model:
 
-- seven commands: `get`, `list`, `search`, `create`, `bulk_create`, `update` and `delete` (for the model `lead`: `lead.get`, `lead.list` and so on);
+- nine commands: `get`, `list`, `search`, `create`, `bulk_create`, `update`, `delete`, `bulk_upsert` and `bulk_delete` (for the model `lead`: `lead.get`, `lead.list` and so on);
 - one command per action, for example `lead.qualify`;
 - the same commands as REST endpoints, MCP tools and CLI commands;
 - screens: list, board, form, status bar and buttons.

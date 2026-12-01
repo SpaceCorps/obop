@@ -357,6 +357,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connection/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 connection records in one call, by id or by a unique key (agents only propose) */
+        post: operations["connection.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connection/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 connection records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["connection.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connection/connect": {
         parameters: {
             query?: never;
@@ -675,6 +709,40 @@ export interface paths {
         put?: never;
         /** Create up to 1000 consent records in one call; all or nothing unless mode is partial */
         post: operations["consent.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consent/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 consent records in one call, by id or by a unique key (agents only propose) */
+        post: operations["consent.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consent/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 consent records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["consent.bulk_upsert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1257,6 +1325,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invoice/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 invoice records in one call, by id or by a unique key (agents only propose) */
+        post: operations["invoice.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoice/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 invoice records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["invoice.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invoice/cancel": {
         parameters: {
             query?: never;
@@ -1424,6 +1526,40 @@ export interface paths {
         put?: never;
         /** Create up to 1000 invoice_line records in one call; all or nothing unless mode is partial */
         post: operations["invoice_line.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoice_line/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 invoice_line records in one call, by id or by a unique key (agents only propose) */
+        post: operations["invoice_line.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoice_line/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 invoice_line records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["invoice_line.bulk_upsert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1617,6 +1753,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lead/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 lead records in one call, by id or by a unique key (agents only propose) */
+        post: operations["lead.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lead/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 lead records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["lead.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lead/create": {
         parameters: {
             query?: never;
@@ -1804,6 +1974,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mail_server/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 mail_server records in one call, by id or by a unique key (agents only propose) */
+        post: operations["mail_server.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mail_server/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 mail_server records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["mail_server.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mail_server/create": {
         parameters: {
             query?: never;
@@ -1937,6 +2141,40 @@ export interface paths {
         put?: never;
         /** Create up to 1000 mail_template records in one call; all or nothing unless mode is partial */
         post: operations["mail_template.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mail_template/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 mail_template records in one call, by id or by a unique key (agents only propose) */
+        post: operations["mail_template.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mail_template/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 mail_template records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["mail_template.bulk_upsert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2150,6 +2388,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mileage_point/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 mileage_point records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["mileage_point.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mileage_point/create": {
         parameters: {
             query?: never;
@@ -2229,6 +2484,23 @@ export interface paths {
         put?: never;
         /** Create up to 1000 mileage_trip records in one call; all or nothing unless mode is partial */
         post: operations["mileage_trip.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mileage_trip/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 mileage_trip records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["mileage_trip.bulk_upsert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2636,6 +2908,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/outbound_mail/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 outbound_mail records in one call, by id or by a unique key (agents only propose) */
+        post: operations["outbound_mail.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/outbound_mail/cancel": {
         parameters: {
             query?: never;
@@ -2789,6 +3078,40 @@ export interface paths {
         put?: never;
         /** Create up to 1000 party records in one call; all or nothing unless mode is partial */
         post: operations["party.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/party/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 party records in one call, by id or by a unique key (agents only propose) */
+        post: operations["party.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/party/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 party records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["party.bulk_upsert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3172,6 +3495,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/product/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 product records in one call, by id or by a unique key (agents only propose) */
+        post: operations["product.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 product records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["product.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/product/create": {
         parameters: {
             query?: never;
@@ -3291,6 +3648,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/provider_policy/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 provider_policy records in one call, by id or by a unique key (agents only propose) */
+        post: operations["provider_policy.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/provider_policy/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 provider_policy records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["provider_policy.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/provider_policy/create": {
         parameters: {
             query?: never;
@@ -3404,6 +3795,40 @@ export interface paths {
         put?: never;
         /** Create up to 1000 sale_order records in one call; all or nothing unless mode is partial */
         post: operations["sale_order.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sale_order/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 sale_order records in one call, by id or by a unique key (agents only propose) */
+        post: operations["sale_order.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sale_order/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 sale_order records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["sale_order.bulk_upsert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3580,6 +4005,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sale_order_line/bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete up to 1000 sale_order_line records in one call, by id or by a unique key (agents only propose) */
+        post: operations["sale_order_line.bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sale_order_line/bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create or update up to 1000 sale_order_line records in one call, by id or by a unique key; all or nothing unless mode is partial */
+        post: operations["sale_order_line.bulk_upsert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sale_order_line/create": {
         parameters: {
             query?: never;
@@ -3727,6 +4186,288 @@ export interface paths {
         put?: never;
         /** Search security_event records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["security_event.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a service account: give id, description, groups and optionally the limits
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop its keys until it is enabled: give id
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let its keys work again: give id
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read one service_account */
+        post: operations["service_account.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List service_account records */
+        post: operations["service_account.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable it for good and revoke every key: give id and optionally note
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.retire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search service_account records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
+        post: operations["service_account.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/set_groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the groups: give id and groups
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.set_groups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_account/set_limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the limits: give id and any of the three
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_account.set_limits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read one service_key */
+        post: operations["service_key.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over an existing key by its hash: give account, hash, days and optionally label and contracts
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_key.import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a key that ends in days days, 1 to 180: give account, days and optionally label and contracts. The answer shows the key once
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_key.issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List service_key records */
+        post: operations["service_key.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a key for good: give account and id
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["service_key.revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service_key/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search service_key records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
+        post: operations["service_key.search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4306,9 +5047,9 @@ export interface components {
             edges?: unknown[];
             /** @description The record as the person reads it now. */
             record?: Record<string, never> | null;
-            /** @description bulk_create: the first 5 rows, each a list of changes. */
+            /** @description bulk_create: the first 5 rows, each a list of changes. bulk_delete: the first 5 records that go, each a list of its fields with from the value now and to null, or null for a record the person may not read. */
             rows?: unknown[] | null;
-            /** @description bulk_create: how many rows. */
+            /** @description bulk_create and bulk_delete: how many rows. */
             rows_total?: number | null;
             /** @description The version of that record: send it with approve, which refuses with 412 precondition_failed when the record changed since. */
             seen_version?: number | null;
@@ -4340,7 +5081,7 @@ export interface components {
             decided_at?: string | null;
             /** @description Who approved or rejected it. */
             decided_by?: string | null;
-            /** @description A delete, or an action the module marks dangerous: the interface asks once more before approving. */
+            /** @description A delete (of one record or many), or an action the module marks dangerous: the interface asks once more before approving. */
             destructive: boolean;
             /**
              * Format: date-time
@@ -4355,7 +5096,7 @@ export interface components {
              * @description What sort of change it is.
              * @enum {string}
              */
-            kind: "update" | "create" | "bulk_create" | "delete" | "action" | "other";
+            kind: "update" | "create" | "bulk_create" | "delete" | "bulk_delete" | "action" | "other";
             /** @description The model of that command. */
             model: string;
             /** @description The proposer is an agent of the person who asks. */
@@ -5287,10 +6028,74 @@ export interface components {
             at?: string;
             /** @description A short note without any code or secret (personal data: agents see it masked) */
             detail?: string;
-            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, setup_open, setup_refused, setup_complete */
+            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted */
             kind?: string;
             /** @description The account the event is about */
             user?: string;
+        };
+        /** @description A machine caller with permission groups and keys that end, and no password or sign-in. Only administrators change it; an agent can only propose a change */
+        service_account: {
+            /** @description How many bulk_create calls a minute; 0 allows none */
+            bulk_per_minute?: number;
+            /** @description What the account is for, on one line */
+            description?: string;
+            /** @description Whether its keys are stopped until it is enabled */
+            disabled?: boolean;
+            /** @description The permission groups the account holds, separated by commas. Never platform groups or groups named admin */
+            groups?: string;
+            /** @description When a key was last used, in seconds since 1970 */
+            last_used_at?: number;
+            /** @description How many keys work now, at most 2 */
+            live_keys?: number;
+            /** @description When it was made, in seconds since 1970 */
+            made_at?: number;
+            /** @description Who made it */
+            made_by?: string;
+            /** @description Input of retire: a short reason for the security log, no secrets */
+            note?: string;
+            /** @description How many calls a minute the account may make, 1 to 100000 */
+            per_minute?: number;
+            /** @description Result of set_groups: the groups it held before */
+            previous_groups?: string;
+            /** @description Whether it was retired for good, with every key revoked */
+            retired?: boolean;
+            /** @description Result of retire: how many keys were revoked */
+            revoked_keys?: number;
+            /** @description How many uploads in ten minutes; 0 allows none */
+            uploads_per_10_minutes?: number;
+        };
+        /** @description A key of a service account: it ends on a date, at most two work at once, and only a hash is kept. Only administrators change it; an agent can only propose a change */
+        service_key: {
+            /** @description The service account the key belongs to */
+            account?: string;
+            /** @description The contracts the key is scoped to, separated by commas; empty for a key that calls commands */
+            contracts?: string;
+            /** @description Input of issue and import: how many days the key works, 1 to 180 */
+            days?: number;
+            /** @description Days until it ends */
+            days_left?: number;
+            /** @description When it ends, in seconds since 1970 */
+            expires_at?: number;
+            /** @description Whether it ends within 14 days */
+            expiring_soon?: boolean;
+            /** @description Input of import: the line of the hash tool for the existing key, never the key */
+            hash?: string;
+            /** @description Whether it was imported by its hash */
+            imported?: boolean;
+            /** @description Result of issue: shown once to the person who approves, never stored */
+            key?: string;
+            /** @description What the key is for, on one line, no secrets */
+            label?: string;
+            /** @description When it was last used, to the nearest five minutes, in seconds since 1970 */
+            last_used_at?: number;
+            /** @description When it was made, in seconds since 1970 */
+            made_at?: number;
+            /** @description Who made it */
+            made_by?: string;
+            /** @description live, ended or revoked */
+            status?: string;
+            /** @description Input of import: true for a bare hash that nobody checked */
+            unchecked?: boolean;
         };
         /** @description The Microsoft Entra tenant people sign in with: one tenant, pinned by its id. Changed only by administrators, never by an agent */
         sso_provider: {
@@ -6645,6 +7450,271 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "connection.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "connection.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of connection (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Non-secret settings as a JSON object */
+                        config?: string;
+                        /** @description Credentials as a JSON object; write-only, stored encrypted, never returned */
+                        credentials?: string;
+                        /** @description Whether credentials are set, with at most the last four characters */
+                        credentials_hint?: string;
+                        /** @description Fields that may leave or be accepted, as a JSON object of model to field names; empty means nothing */
+                        field_allowlist?: string;
+                        id?: string;
+                        /** @description Summary of the last failure, without payloads */
+                        last_error?: string;
+                        /** @description When the connection last ran */
+                        last_sync_at?: string;
+                        /** @description A name that tells you what the connection is for */
+                        name?: string;
+                        /** @description OAuth tokens; write-only, stored encrypted, never returned */
+                        oauth_tokens?: string;
+                        /** @description Permission groups the owner held when the connection was last changed */
+                        owner_groups?: string;
+                        /**
+                         * @description Whether the connection belongs to the instance or to one person
+                         * @enum {string}
+                         */
+                        owner_scope?: "instance" | "user";
+                        /** @description The person who owns the connection (personal data: agents see it masked) */
+                        owner_user?: string;
+                        /** @description Treatment overrides by class or field and impact-assessment acknowledgements, as JSON */
+                        policy?: string;
+                        /**
+                         * @description Id of the provider from the catalogue
+                         * @enum {string}
+                         */
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                        /** @description Most flows per hour */
+                        rate_limit_per_hour?: number;
+                        /** @description Output of the last command (test, sync, authorisation link); never stored */
+                        result?: string;
+                        /** @description Days flow logs and runs are kept */
+                        retention_days?: number;
+                        /**
+                         * @description Where the connection is: draft, connected, paused, error or revoked (moves only through the model's actions)
+                         * @enum {string}
+                         */
+                        state?: "draft" | "connected" | "paused" | "error" | "revoked";
+                        /** @description Most records per day */
+                        volume_cap_per_day?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -8312,6 +9382,263 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "consent.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "consent.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of consent (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Data classes that may flow under this record, computed from the connection */
+                        classes?: string;
+                        /** @description The connection this basis is for */
+                        connection?: string;
+                        /** @description Models and fields that may flow, computed from the connection */
+                        fields_summary?: string;
+                        /** @description Who recorded it (personal data: agents see it masked) */
+                        given_by?: string;
+                        id?: string;
+                        /**
+                         * @description consent, contract, legitimate interest or legal obligation
+                         * @enum {string}
+                         */
+                        legal_basis?: "consent" | "contract" | "legitimate_interest" | "legal_obligation";
+                        /** @description Explanation; for legitimate interest the balancing test */
+                        note?: string;
+                        /** @description Owner of the connection (personal data: agents see it masked) */
+                        owner_user?: string;
+                        /** @description The purpose the data is processed for */
+                        purpose?: string;
+                        /** @description When it was recorded */
+                        recorded_at?: string;
+                        /**
+                         * @description active, withdrawn, or superseded by a newer record (moves only through the model's actions)
+                         * @enum {string}
+                         */
+                        state?: "active" | "withdrawn" | "superseded";
+                        /** @description Id of the party when the subject is a party (personal data: agents see it masked) */
+                        subject?: string;
+                        /**
+                         * @description Whose basis it is: a user, a party or the instance
+                         * @enum {string}
+                         */
+                        subject_kind?: "user" | "party" | "instance";
+                        /** @description When it was withdrawn, if it was */
+                        withdrawn_at?: string;
+                        /** @description Who withdrew it (personal data: agents see it masked) */
+                        withdrawn_by?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -11286,6 +12613,251 @@ export interface operations {
             };
         };
     };
+    "invoice.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "invoice.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of invoice (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description ISO 4217 currency code */
+                        currency?: string;
+                        /**
+                         * Format: date
+                         * @description Date the payment is due (YYYY-MM-DD); not before the issue date
+                         */
+                        due_date?: string;
+                        id?: string;
+                        /**
+                         * Format: date
+                         * @description Date the invoice is issued (YYYY-MM-DD)
+                         */
+                        issue_date?: string;
+                        /** @description Our reference printed on the invoice (Var referens), free text */
+                        our_reference?: string;
+                        /** @description Customer party id */
+                        party_id?: string;
+                        /** @description Source sale order id */
+                        sale_order_id?: string;
+                        /**
+                         * @description Lifecycle: draft, posted or cancelled (moves only through the model's actions)
+                         * @enum {string}
+                         */
+                        state?: "draft" | "posted" | "cancelled";
+                        /** @description The customer's reference printed on the invoice (Er referens), free text */
+                        their_reference?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "invoice.cancel": {
         parameters: {
             query?: never;
@@ -12146,6 +13718,236 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "invoice_line.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "invoice_line.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of invoice_line (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description What is invoiced */
+                        description?: string;
+                        id?: string;
+                        /** @description The invoice the line belongs to */
+                        invoice_id?: string;
+                        /** @description The product invoiced */
+                        product_id?: string;
+                        /** @description Quantity invoiced */
+                        quantity?: number;
+                        /** @description Price of one unit in minor currency units */
+                        unit_price_minor?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -13115,6 +14917,248 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "lead.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "lead.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of lead (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Email of the contact person (personal data: agents see it masked) */
+                        contact_email?: string;
+                        /** @description Name of the contact person (personal data: agents see it masked) */
+                        contact_name?: string;
+                        /**
+                         * Format: date
+                         * @description Day the deal is expected to close (YYYY-MM-DD)
+                         */
+                        expected_close?: string;
+                        /** @description Expected revenue in minor units */
+                        expected_revenue_minor?: number;
+                        id?: string;
+                        /** @description Why the opportunity was lost */
+                        lost_reason?: string;
+                        /** @description The customer: the contact record that a quotation made from the lead is for */
+                        party_id?: string;
+                        /**
+                         * @description Pipeline stage: new, qualified, won or lost (moves only through the model's actions)
+                         * @enum {string}
+                         */
+                        stage?: "new" | "qualified" | "won" | "lost";
+                        /** @description Short description of the opportunity */
+                        title?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -14204,6 +16248,281 @@ export interface operations {
             };
         };
     };
+    "mail_server.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "mail_server.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of mail_server (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description SMTP: the relay may be on the business's own network (a private address such as 10.0.0.5), and security none is accepted there; off by default, set only by a person (docs/spec/mail.md 6) */
+                        allow_private_network?: boolean;
+                        /** @description Provider: the Connectors connection that sends */
+                        connection?: string;
+                        /** @description Mail may go out through this server */
+                        enabled?: boolean;
+                        /** @description Text added under every message, such as the company's details or how to stop these messages (personal data: agents see it masked) */
+                        footer?: string;
+                        /** @description Sender address of every message from this server (personal data: agents see it masked) */
+                        from_address?: string;
+                        /** @description Sender name shown to the recipient (personal data: agents see it masked) */
+                        from_name?: string;
+                        /** @description SMTP: host name of the relay */
+                        host?: string;
+                        id?: string;
+                        /** @description Used for every message kind no other server lists */
+                        is_default?: boolean;
+                        /**
+                         * @description smtp (a relay) or provider (an API through a Connectors connection)
+                         * @enum {string}
+                         */
+                        kind?: "smtp" | "provider";
+                        /** @description Message kinds this server sends, comma separated (such as invoice, password_reset); empty means any */
+                        kinds?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the last test message was sent (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        last_test_at?: string;
+                        /**
+                         * @description How the last test ended: sent, temporary (not sent; the server could not be reached or asked to try later) or permanent (not sent; refused)
+                         * @enum {string}
+                         */
+                        last_test_outcome?: "sent" | "temporary" | "permanent";
+                        /** @description What the server answered to the last test message (personal data: agents see it masked) */
+                        last_test_result?: string;
+                        /** @description A name that tells the servers apart */
+                        name?: string;
+                        /** @description SMTP: password; write-only, stored encrypted, never returned */
+                        password?: string;
+                        /** @description SMTP: whether a password is stored */
+                        password_set?: boolean;
+                        /** @description SMTP: port (587 for STARTTLS, 465 for TLS) */
+                        port?: number;
+                        /** @description Where replies go; empty means the sender address (personal data: agents see it masked) */
+                        reply_to?: string;
+                        /**
+                         * @description SMTP: starttls, tls or none (none sends no password)
+                         * @enum {string}
+                         */
+                        security?: "starttls" | "tls" | "none";
+                        /** @description Input of test_send: the address the test message goes to; never stored (personal data: agents see it masked) */
+                        test_recipient?: string;
+                        /** @description SMTP: user name; empty means no authentication (personal data: agents see it masked) */
+                        username?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "mail_server.create": {
         parameters: {
             query?: never;
@@ -14971,6 +17290,237 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "mail_template.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "mail_template.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of mail_template (unique fields: key) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Text, with placeholders (a name in double braces) */
+                        body?: string;
+                        id?: string;
+                        /** @description The message kind the template is for, such as invoice or password_reset (unique) */
+                        key?: string;
+                        /**
+                         * @description Language of the text
+                         * @enum {string}
+                         */
+                        language?: "en" | "de" | "fr" | "pl" | "fi" | "sv" | "es";
+                        /** @description Subject line, with placeholders (a name in double braces) */
+                        subject?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -16114,6 +18664,151 @@ export interface operations {
             };
         };
     };
+    "mileage_point.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of mileage_point (unique fields: seq) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /**
+                         * @description Radius of the horizontal accuracy in metres, when the phone said (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 8 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.33
+                         */
+                        accuracy_m?: string;
+                        /** @description Login of the driver of the trip; set by the server from the trip (personal data: agents see it masked) */
+                        driver?: string;
+                        id?: string;
+                        /**
+                         * @description Latitude in degrees (WGS84), at most 7 decimals (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 10 digits, 7 after the point; answers always carry exactly 7 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.3333333
+                         */
+                        lat?: string;
+                        /**
+                         * @description Longitude in degrees (WGS84), at most 7 decimals (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 10 digits, 7 after the point; answers always carry exactly 7 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.3333333
+                         */
+                        lon?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the phone recorded the position (personal data of a sensitive class: not given to agents at all) (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        recorded_at?: string;
+                        /** @description Position of the point in the trip, counted by the device; unique within the trip (unique) */
+                        seq?: number;
+                        /**
+                         * @description Speed over ground in metres per second, when the phone said (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 7 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.33
+                         */
+                        speed_mps?: string;
+                        /** @description The trip the point belongs to (its server id) */
+                        trip?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "mileage_point.create": {
         parameters: {
             query?: never;
@@ -16632,6 +19327,190 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "mileage_trip.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of mileage_trip (unique fields: client_trip_id) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Identifier the app made when the driver pressed Start (a random UUID, version 4: not a version 7, which carries the time); unique per driver, and how the app finds its trip again (unique) */
+                        client_trip_id?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the trip was confirmed, set by confirm; the month of this instant in the platform zone is the month the trip counts in (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        confirmed_at?: string;
+                        /** @description Why the driver discards the trip; written before discard (personal data: agents see it masked) */
+                        discard_reason?: string;
+                        /**
+                         * @description Distance in metres, computed by the server from the accepted points when the trip ends; never taken from the client (an exact decimal as a string, never a JSON number: at most 12 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused)
+                         * @example 12.33
+                         */
+                        distance_m?: string;
+                        /** @description Login of the person who recorded the trip; set by the server to the caller (personal data: agents see it masked) */
+                        driver?: string;
+                        /**
+                         * @description Latitude of the last accepted fix, set by the server; the app may stop before the final upload, so the end is not what the app reported (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 10 digits, 7 after the point; answers always carry exactly 7 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.3333333
+                         */
+                        end_lat?: string;
+                        /**
+                         * @description Longitude of the last accepted fix, set by the server (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 10 digits, 7 after the point; answers always carry exactly 7 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.3333333
+                         */
+                        end_lon?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the driver pressed Stop; taken from the last accepted fix when the app sent none (personal data of a sensitive class: not given to agents at all) (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        ended_at?: string;
+                        /** @description How many points the device sent for this trip; the driver sets it before ending the trip */
+                        expected_points?: number;
+                        id?: string;
+                        /** @description Flags the validator set when the trip ended: seq_gap, speed_jump, low_accuracy, before_start and reanchor with their counts; empty when the track was clean */
+                        integrity?: string;
+                        /** @description The sequence number of the last point the device recorded; the driver sets it before ending the trip */
+                        last_seq?: number;
+                        /**
+                         * @description What the trip was for: business, private or commute (personal data: agents see it masked)
+                         * @enum {string}
+                         */
+                        purpose?: "business" | "private" | "commute";
+                        /** @description Why the reviewer rejects the trip; written while the trip is in review, before reject; cleared when the driver submits again (personal data: agents see it masked) */
+                        reject_reason?: string;
+                        /** @description Login of the reviewer who confirmed or rejected the trip, or of the person who approved an agent's proposal to do so (personal data: agents see it masked) */
+                        reviewed_by?: string;
+                        /**
+                         * @description Latitude of the first accepted fix, set by the server (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 10 digits, 7 after the point; answers always carry exactly 7 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.3333333
+                         */
+                        start_lat?: string;
+                        /**
+                         * @description Longitude of the first accepted fix, set by the server (personal data of a sensitive class: not given to agents at all) (an exact decimal as a string, never a JSON number: at most 10 digits, 7 after the point; answers always carry exactly 7 fractional digits and input with more is refused, except in bulk_create and obop import, which round with half_even)
+                         * @example 12.3333333
+                         */
+                        start_lon?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the driver pressed Start, by the phone's clock (personal data of a sensitive class: not given to agents at all) (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        started_at?: string;
+                        /**
+                         * @description Lifecycle: recording, ended, in_review, confirmed, rejected or discarded; it moves only through the actions (moves only through the model's actions)
+                         * @enum {string}
+                         */
+                        state?: "recording" | "ended" | "in_review" | "confirmed" | "rejected" | "discarded";
+                        /** @description The vehicle the trip was made with, as the driver names it (a plate or a name) (personal data: agents see it masked) */
+                        vehicle?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -18660,6 +21539,113 @@ export interface operations {
             };
         };
     };
+    "outbound_mail.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "outbound_mail.cancel": {
         parameters: {
             query?: never;
@@ -19393,6 +22379,234 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "party.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "party.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of party (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Work email address (personal data: agents see it masked) */
+                        email?: string;
+                        id?: string;
+                        /** @description Display name (personal data: agents see it masked) */
+                        name?: string;
+                        /** @description Free-text internal notes (personal data: agents see it masked) */
+                        notes?: string;
+                        /** @description Tax identifier of a natural person (personal data of a sensitive class: not given to agents at all) */
+                        tax_id?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -21389,6 +24603,234 @@ export interface operations {
             };
         };
     };
+    "product.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "product.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of product (unique fields: sku) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Unit cost in minor currency units */
+                        cost_minor?: number;
+                        id?: string;
+                        /** @description List price in minor currency units */
+                        list_price_minor?: number;
+                        /** @description Product name */
+                        name?: string;
+                        /** @description Stock keeping unit; no two products share one (unique) */
+                        sku?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "product.create": {
         parameters: {
             query?: never;
@@ -22011,6 +25453,260 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "provider_policy.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "provider_policy.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of provider_policy (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Permission group that may use it; empty means connectors.user */
+                        allowed_group?: string;
+                        /** @description Policy JSON that new connections of this provider start with */
+                        default_policy?: string;
+                        /** @description A data processing agreement with the provider is in place */
+                        dpa_recorded?: boolean;
+                        /** @description Where the agreement is kept or its reference */
+                        dpa_reference?: string;
+                        /** @description The provider may be connected at all */
+                        enabled?: boolean;
+                        id?: string;
+                        /**
+                         * @description Legal basis recorded for connections of this provider
+                         * @enum {string}
+                         */
+                        legal_basis?: "consent" | "contract" | "legitimate_interest" | "legal_obligation";
+                        /** @description Text shown to people when they are asked for consent */
+                        legal_basis_text?: string;
+                        /** @description OAuth client id you registered with the provider */
+                        oauth_client_id?: string;
+                        /** @description OAuth client secret; write-only, stored encrypted */
+                        oauth_client_secret?: string;
+                        /**
+                         * @description Id of the provider this policy is for
+                         * @enum {string}
+                         */
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                        /** @description People with connectors.user may connect their own accounts */
+                        users_may_use?: boolean;
+                        /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
+                        workspace_id?: string;
+                        /** @description Google Drive: the name of that drive, for display */
+                        workspace_name?: string;
+                        /** @description Google Drive: permission group that may create folders, Docs and uploads there; empty means platform.admin */
+                        write_group?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -22713,6 +26409,237 @@ export interface operations {
                             total?: number;
                             /** @description With dry_run: rows that would be created */
                             valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "sale_order.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "sale_order.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of sale_order (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description ISO 4217 currency code */
+                        currency?: string;
+                        id?: string;
+                        /** @description The CRM lead the quotation was made for; its customer unless one is given */
+                        lead_id?: string;
+                        /** @description Customer party id */
+                        party_id?: string;
+                        /**
+                         * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
+                         * @enum {string}
+                         */
+                        state?: "draft" | "confirmed" | "cancelled";
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
                         };
                     };
                 };
@@ -23657,6 +27584,236 @@ export interface operations {
             };
         };
     };
+    "sale_order_line.bulk_delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    ids?: string[];
+                    /** @description id (the default) or the list of field names of one unique rule */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    /** @description Instead of ids: one object per record with the fields of the key */
+                    rows?: Record<string, never>[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            batch_id?: string;
+                            deleted?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The id deleted by each row, or null */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            /** @description Rows whose record does not exist or that the caller may not see */
+                            missing?: number;
+                            mode?: string;
+                            ok?: boolean;
+                            outcomes?: ("deleted" | "missing" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "sale_order_line.bulk_upsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @description id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of sale_order_line (unique fields: none) */
+                    key?: "id" | string[];
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description What is sold, as it appears on the invoice */
+                        description?: string;
+                        id?: string;
+                        /** @description The sale order the line belongs to */
+                        order_id?: string;
+                        /** @description The product sold */
+                        product_id?: string;
+                        /** @description Quantity sold */
+                        quantity?: number;
+                        /** @description Price of one unit in minor currency units */
+                        unit_price_minor?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            /** @description Names the call in the history entries and the security log */
+                            batch_id?: string;
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                code?: string;
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            errors_truncated?: boolean;
+                            failed?: number;
+                            /** @description The record of each row, in order (not with dry_run) */
+                            ids?: (string | null)[];
+                            /** @description The key the call used: id or the list of fields */
+                            key?: unknown;
+                            mode?: string;
+                            ok?: boolean;
+                            /** @description One per row, in order */
+                            outcomes?: ("created" | "updated" | "unchanged" | "failed")[];
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description Rows that changed nothing: no write, no history and no audit entry */
+                            unchanged?: number;
+                            updated?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "sale_order_line.create": {
         parameters: {
             query?: never;
@@ -24435,6 +28592,1294 @@ export interface operations {
                             /** @description With updated_since, on the last page: the instant to continue from */
                             next_since?: string;
                             rows?: components["schemas"]["security_event"][];
+                            total?: number | null;
+                            total_is_estimate?: boolean;
+                        };
+                    };
+                    "application/x-ndjson": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"][];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
+                    /** @description Groups with counts and sums over every matching record instead of rows */
+                    aggregate?: {
+                        group_by?: (string | {
+                            /** @enum {string} */
+                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            field: string;
+                            /** @description IANA zone name for a datetime, default the platform zone */
+                            zone?: string;
+                        })[];
+                        measures?: {
+                            field?: string;
+                            /** @enum {string} */
+                            op: "count" | "sum" | "min" | "max" | "avg";
+                            /**
+                             * @description avg only
+                             * @enum {string}
+                             */
+                            round?: "half_even" | "half_up" | "down";
+                            /** @description avg only */
+                            scale?: number;
+                        }[];
+                    };
+                    filter?: {
+                        /**
+                         * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
+                         * @enum {string}
+                         */
+                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
+                        value?: unknown;
+                        /** @description With bucket on a datetime: an IANA zone name, default the platform zone */
+                        zone?: string;
+                    }[];
+                    /** @description BCP-47 tag that picks the text collation */
+                    lang?: string;
+                    limit?: number;
+                    offset?: number;
+                    order?: {
+                        /** @enum {string} */
+                        dir?: "asc" | "desc";
+                        field?: string;
+                    }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A page of records and the total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            groups?: {
+                                count?: number;
+                                key?: Record<string, never>;
+                                measures?: Record<string, never>;
+                            }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
+                            rows?: components["schemas"]["service_account"][];
+                            total?: number | null;
+                            total_is_estimate?: boolean;
+                        };
+                    };
+                    "application/x-ndjson": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.set_groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_account.set_limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_account"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"][];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["service_key"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "service_key.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
+                    /** @description Groups with counts and sums over every matching record instead of rows */
+                    aggregate?: {
+                        group_by?: (string | {
+                            /** @enum {string} */
+                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            field: string;
+                            /** @description IANA zone name for a datetime, default the platform zone */
+                            zone?: string;
+                        })[];
+                        measures?: {
+                            field?: string;
+                            /** @enum {string} */
+                            op: "count" | "sum" | "min" | "max" | "avg";
+                            /**
+                             * @description avg only
+                             * @enum {string}
+                             */
+                            round?: "half_even" | "half_up" | "down";
+                            /** @description avg only */
+                            scale?: number;
+                        }[];
+                    };
+                    filter?: {
+                        /**
+                         * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
+                         * @enum {string}
+                         */
+                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
+                        value?: unknown;
+                        /** @description With bucket on a datetime: an IANA zone name, default the platform zone */
+                        zone?: string;
+                    }[];
+                    /** @description BCP-47 tag that picks the text collation */
+                    lang?: string;
+                    limit?: number;
+                    offset?: number;
+                    order?: {
+                        /** @enum {string} */
+                        dir?: "asc" | "desc";
+                        field?: string;
+                    }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A page of records and the total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            groups?: {
+                                count?: number;
+                                key?: Record<string, never>;
+                                measures?: Record<string, never>;
+                            }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
+                            rows?: components["schemas"]["service_key"][];
                             total?: number | null;
                             total_is_estimate?: boolean;
                         };

@@ -9,9 +9,9 @@ use obop_registry::labels::{LangLabels, ModelShape, Shape, Translations, check_l
 use obop_registry::rules::{MAX_ASSERT_KEY, MAX_EFFECTS, SeqFormat, assert_key_ok};
 use obop_registry::{
     Access, Assertion, Bound, CommandDef, Computed, Effect, EffectKind, FieldDef, FieldKind,
-    GENERATED_COMMANDS, History, Limits, Lit, Locator, MATURITIES, MODULE_CATEGORIES, ModelDef,
-    ModelExt, Module, ModuleMeta, Reset, SequenceSpec, ShowsOption, Src, Target, Unique,
-    check_installed_module, check_module, intern,
+    GENERATED_COMMANDS, History, LATER_GENERATED, Limits, Lit, Locator, MATURITIES,
+    MODULE_CATEGORIES, ModelDef, ModelExt, Module, ModuleMeta, Reset, SequenceSpec, ShowsOption,
+    Src, Target, Unique, check_installed_module, check_module, intern,
 };
 use obop_types::DataClass;
 use serde::Deserialize;
@@ -1107,13 +1107,15 @@ impl Manifest {
             }
             let mut actions = std::collections::HashSet::new();
             for a in &m.action {
-                let generated = GENERATED_COMMANDS.contains(&a.name.as_str())
-                    && !(installed && a.name == "history");
+                let later = LATER_GENERATED.contains(&a.name.as_str());
+                let generated =
+                    GENERATED_COMMANDS.contains(&a.name.as_str()) && !(installed && later);
                 if !ident_ok(&a.name) || generated {
-                    let hint = if a.name == "history" {
+                    let hint = if later {
                         format!(
-                            " (it is the generated command that reads the change history of a record; call the action `{}` instead)",
-                            obop_registry::rename_hint("history")
+                            " (it is a generated command: {}; call the action `{}` instead)",
+                            obop_registry::generated_what(&a.name),
+                            obop_registry::rename_hint(&a.name)
                         )
                     } else {
                         String::new()
@@ -2875,7 +2877,7 @@ write_group = "fleet.manager"
     fn valid_manifest_becomes_a_module_that_passes_the_gate() {
         let m = Manifest::parse(FLEET).unwrap();
         let module = m.to_module().unwrap();
-        assert_eq!(module.models[0].all_commands().len(), 8);
+        assert_eq!(module.models[0].all_commands().len(), 10);
         assert_eq!(m.groups(), ["fleet.manager", "fleet.user"]);
     }
 
@@ -3109,10 +3111,37 @@ write_group = "fleet.manager"
             "bulk_create",
             "update",
             "delete",
+            "bulk_upsert",
+            "bulk_delete",
             "history",
         ] {
             let bad = FLEET.replace("name = \"dispatch\"", &format!("name = \"{name}\""));
             assert!(err(&bad).contains("bad action name"), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_install_gate_refuses_the_two_names_with_a_hint() {
+        for (name, hint) in [
+            ("bulk_upsert", "upsert_many"),
+            ("bulk_delete", "delete_many"),
+        ] {
+            let text = FLEET.replace("name = \"dispatch\"", &format!("name = \"{name}\""));
+            let e = err(&text);
+            assert!(e.contains(&format!("bad action name \"{name}\"")), "{e}");
+            assert!(e.contains(&format!("`{hint}`")), "{e}");
+            assert!(e.contains("generated command"), "{e}");
+            // A package that is installed already is read, and its action stays an action.
+            let m = Manifest::parse_installed(&text).unwrap();
+            let module = m.to_module_installed().unwrap();
+            let all = module.models[0].all_commands();
+            assert_eq!(all.iter().filter(|c| c.name == name).count(), 1, "{name}");
+            assert!(
+                module.models[0].commands.iter().any(|c| c.name == name),
+                "{name}"
+            );
+            // Only for an installed package.
+            assert!(m.to_module().is_err());
         }
     }
 
@@ -3157,8 +3186,8 @@ write_group = "fleet.manager"
         );
         assert_eq!(
             module.models[0].all_commands().len(),
-            8,
-            "its own, not a ninth"
+            10,
+            "the seven generated, the two bulk writes and its own, and not a second history"
         );
         // Only that name is let through, and only for an installed package; `to_module` still
         // refuses the module built from it.
@@ -3224,7 +3253,7 @@ history_retention_days = 90",
         assert_eq!((h.off_reason, h.retention_days), (None, Some(90)));
         // Nothing enables a model's history from a manifest: the model has no `history` command.
         assert!(!h.enabled && !full.models[0].history_on());
-        assert_eq!(full.models[0].all_commands().len(), 8);
+        assert_eq!(full.models[0].all_commands().len(), 10);
         // `none` with a reason, on a model that has no sensitive field and no state field moved by
         // an action (FLEET has both an action and a state, so take the action away).
         let simple = Manifest::parse(&with_history(

@@ -938,17 +938,20 @@ impl Dispatcher {
             "create" => "create",
             "bulk_create" => "bulk_create",
             "delete" => "delete",
+            "bulk_delete" => "bulk_delete",
             _ if c.is_some_and(|c| c.transition.is_some()) => "action",
             _ => "other",
         }
     }
 
-    /// A delete, and an action that declares `ui.danger` (D95).
+    /// A delete (one record or many, D103), and an action that declares `ui.danger` (D95).
     fn destructive(&self, command: &str) -> bool {
         let Some((model, short)) = command.split_once('.') else {
             return false;
         };
-        short == "delete" || self.action_ui(model, short).is_some_and(|u| u.danger)
+        short == "delete"
+            || short == "bulk_delete"
+            || self.action_ui(model, short).is_some_and(|u| u.danger)
     }
 
     fn action_ui(
@@ -1088,6 +1091,50 @@ impl Dispatcher {
                         .saturating_sub(1),
                 );
             }
+        } else if short == "bulk_delete" {
+            // What goes (D103): how many rows, and the first 5 records as the person reads them
+            // now, each a list of its fields with `from` the value and `to` null. A record named
+            // by id that they cannot read (or that is gone) is null; a row named by its key shows
+            // the key it gives.
+            let given: &[Value] = match (input.get("ids"), input.get("rows")) {
+                (Some(Value::List(l)), _) | (_, Some(Value::List(l))) => l,
+                _ => &[],
+            };
+            rows_total = J::from(given.len());
+            rows = J::Array(
+                given
+                    .iter()
+                    .take(5)
+                    .map(|g| {
+                        let id = match g {
+                            Value::Text(t) => t.to_string(),
+                            Value::Int(i) => i.to_string(),
+                            _ => String::new(),
+                        };
+                        let (fields, of_record) = match g {
+                            Value::Map(key) => (key.clone(), false),
+                            _ if id.is_empty() => return J::Null,
+                            _ => match look.read(model, &id) {
+                                Read::Yes(Value::Map(rec)) => (rec, true),
+                                _ => return J::Null,
+                            },
+                        };
+                        let mut cells = Vec::new();
+                        let mut other = false;
+                        for (k, v) in &fields {
+                            if self.declared(model, k) {
+                                cells.push(self.change(p, model, k, v.clone(), Value::Null));
+                            } else if !of_record {
+                                other = true;
+                            }
+                        }
+                        if other {
+                            cells.push(other_fields());
+                        }
+                        J::Array(cells)
+                    })
+                    .collect(),
+            );
         } else if short != "delete" {
             let transition = reg.as_ref().and_then(|c| c.transition);
             let mut other = false;
