@@ -426,16 +426,16 @@ impl<'a> Look<'a> {
 
     /// Whether the proposer of a plan can still run `group`: [`Dispatcher::proposer_now`], with
     /// the owner's account read once per request.
-    fn proposer_runs(&mut self, stored: &Principal, group: &str) -> bool {
+    fn proposer_runs(&mut self, stored: &Principal, c: &Registered) -> bool {
         let d = self.d;
         let (Some(source), Some(owner)) = (d.proposer_source.get(), owner_of(&stored.id)) else {
-            return stored.allows(group);
+            return c.permits(stored);
         };
         self.owners
             .entry(owner.to_string())
             .or_insert_with(|| source(owner))
             .as_ref()
-            .is_some_and(|now| narrowed(stored, now).allows(group))
+            .is_some_and(|now| c.permits(&narrowed(stored, now)))
     }
 
     /// The record `model:id` as this person reads it, through the generated `get` and so through
@@ -512,6 +512,9 @@ struct Rights {
     decider: bool,
     /// The agent that proposed it still holds the command's group: it can run.
     runs: bool,
+    /// The person may approve the command itself: for a command that writes a read-only model
+    /// (D103, P2) they hold its write group by name.
+    approves: bool,
     owner: bool,
 }
 
@@ -520,7 +523,7 @@ impl Rights {
         self.decider || self.owner
     }
     fn can_approve(&self) -> bool {
-        self.decider && self.runs
+        self.decider && self.runs && self.approves
     }
 }
 
@@ -602,6 +605,7 @@ impl Dispatcher {
                         actor: false,
                         writes: matches!(c, "approve" | "reject"),
                         generated: false,
+                        direct_group: None,
                         native: true,
                         person_only: c != "get",
                         handler: Box::new(|_| {
@@ -869,13 +873,20 @@ impl Dispatcher {
         let command = it.command().to_string();
         let target = it.target();
         let decider = look.could_decide(&command, target.as_deref());
-        let runs = match (&it.pending, self.registered(&command)) {
-            (Some(p), Some(c)) => look.proposer_runs(&p.principal, c.permission_group),
+        let reg = self.registered(&command);
+        let runs = match (&it.pending, &reg) {
+            (Some(p), Some(c)) => look.proposer_runs(&p.principal, c),
             _ => false,
         };
+        // A plan that writes a read-only model (D103, P2) is approved by a direct holder of its
+        // write group only: the administrator may reject it, and is not offered to approve it.
+        let approves = reg
+            .as_ref()
+            .is_some_and(|c| c.direct_group.is_none_or(|g| look.p.holds_directly(g)));
         Rights {
             decider,
             runs,
+            approves,
             owner: look.is_owner(it.proposer()),
         }
     }
@@ -1478,6 +1489,13 @@ impl Dispatcher {
         let Some(proposer) = proposer.filter(|_| approver.allows(c.permission_group)) else {
             return Err(CallError::Forbidden(plan.id.clone()));
         };
+        // The one who approves a write to a read-only model holds its write group by name too,
+        // and so does the agent that proposed it, as its owner's account is now (D103, P2).
+        for who in [approver, &proposer] {
+            if let Some(why) = c.read_only_refusal(who) {
+                return Err(CallError::Handler(why));
+            }
+        }
         // They approve what they saw: the record is read again, as the person, under the lock.
         // (The generated `get` takes no lock of its own.)
         if let (Some(want), Some(id)) = (seen_version, target_of(&plan.input)) {
@@ -1506,6 +1524,22 @@ impl Dispatcher {
             let v = (g.guard)(&proposer, &input).map_err(|m| crate::refusal(m, &input))?;
             if v.requires.iter().any(|r| !approver.allows(r)) {
                 return Err(CallError::Forbidden(plan.id.clone()));
+            }
+            // An effect that writes a read-only model (D103, P2) is approved by a direct holder
+            // of its write group only, as a direct write of the model is; refused before the plan
+            // is spent, so it waits for another approver.
+            if let Some((model, group)) = v
+                .requires_direct
+                .iter()
+                .find(|(_, g)| !approver.holds_directly(g))
+            {
+                return Err(CallError::Handler(errors::coded(
+                    errors::code::DENIED,
+                    &format!(
+                        "{} also changes {model} records, and {model} is read-only: its records are written by the module that owns them, not by hand ({group} is not held by name)",
+                        plan.id
+                    ),
+                )));
             }
             pre = v.pre;
             if let Some(i) = v.input {

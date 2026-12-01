@@ -201,7 +201,7 @@ pub(crate) fn follow_owner(
         if moved.is_empty() {
             continue;
         }
-        if !cx.actor.holds(m.write_group) {
+        if !cx.actor.may_write(m) {
             return Err(format!(
                 "changing {}.{} also gives {} {} record(s) of it to the new value, which needs the {} group; nothing was changed",
                 def.name,

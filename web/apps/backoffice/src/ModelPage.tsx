@@ -567,7 +567,9 @@ export function ModelPage({
                 ? canImport
                   ? t("Create the first one, or bring them in from a spreadsheet.")
                   : t("Create the first one to get started.")
-                : t("Records you create show up here.")
+                : model.read_only
+                  ? t("The app that owns these records has not published any yet.")
+                  : t("Records you create show up here.")
           }
           action={
             model.can_create
@@ -670,6 +672,13 @@ export function ModelPage({
             </>
           }
         />
+        {model.read_only && (
+          <p className="notice-bar" role="note" data-testid="read-only-note">
+            {t(
+              "Read-only: these records are kept up to date by the app that owns them, so they cannot be created, changed or deleted here.",
+            )}
+          </p>
+        )}
         {denied.length > 0 && (
           <p className="notice-bar">
             {t("Withheld from you: {fields}", {

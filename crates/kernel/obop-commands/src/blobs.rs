@@ -211,6 +211,11 @@ impl BlobService {
         if !p.allows(def.write_group) || !p.allows(f.permission_group) {
             return Err(BlobError::Forbidden);
         }
+        // A read-only model's files are the publisher's: an upload is a write to the model, and
+        // an administrator does not hold its write group by being one (D103, P2).
+        if def.ext.read_only && !p.holds_directly(def.write_group) {
+            return Err(BlobError::Forbidden);
+        }
         self.rate(&p.id, p.service.map(|l| l.uploads_per_10_minutes as usize))?;
         let max = f.kind.max_bytes().unwrap_or(0);
         let media_err = |e: MediaError| match e {
