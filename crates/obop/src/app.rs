@@ -168,6 +168,10 @@ impl App {
         }
         self.dispatcher
             .reserve_model_names(std::slice::from_ref(&tree.prefix));
+        // The routes an upstream service can answer (D102 R3): known in every process of the build,
+        // so `route_owner.set` can flip one from the command line as well as from the server.
+        self.dispatcher
+            .add_route_targets(obop_http::routes::targets_of(&tree));
         self.route_trees
             .lock()
             .unwrap_or_else(|e| e.into_inner())

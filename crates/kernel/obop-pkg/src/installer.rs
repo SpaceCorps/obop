@@ -2059,6 +2059,25 @@ impl Installer {
                 s.reason
             ));
         }
+        // A read-only model (D103, P2) is written by the account that holds its write group by
+        // name and by nobody by hand, the administrator included. An installation or an upgrade
+        // that brings one says so, so that it is read before it is confirmed.
+        for st in plan.work() {
+            let read_only: Vec<String> = st
+                .manifest
+                .model
+                .iter()
+                .filter(|m| m.read_only)
+                .map(|m| format!("{} (written only by a holder of {})", m.name, m.write_group))
+                .collect();
+            if !read_only.is_empty() {
+                out.push_str(&format!(
+                    "  read-only models of {}: {}\n",
+                    st.id,
+                    read_only.join(", ")
+                ));
+            }
+        }
         for st in plan.work().filter(|s| s.action == StepAction::Upgrade) {
             if !st.manifest.module.changelog.trim().is_empty() {
                 out.push_str(&format!("  notes for {} {}:\n", st.id, st.version));
@@ -2713,6 +2732,7 @@ pub fn admin_module() -> Module {
             crate::accounts::user_account_model(),
             crate::service_accounts::service_account_model(),
             crate::service_accounts::service_key_model(),
+            crate::route_owner::route_owner_model(),
             crate::sso::sso_provider_model(),
             // The instance branding (docs/spec/branding.md): `get`, `configure` and `clear`, bound
             // by `crate::brand::register`; no list, so it is not in `/api/meta`.
@@ -2903,6 +2923,7 @@ pub fn register_admin(d: &Dispatcher, inst: &Arc<Installer>) {
     d.install_brand(inst.backend.clone());
     let m = admin_module();
     crate::brand::register(d, &inst.backend, &m);
+    crate::route_owner::register(d, &inst.backend, &m);
     d.register_plans(&m);
     let i = inst.clone();
     d.register(&m, "module", "list", Box::new(move |_| Ok(i.module_rows())));

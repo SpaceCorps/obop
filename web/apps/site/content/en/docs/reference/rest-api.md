@@ -127,6 +127,8 @@ The answer has `created`, `updated`, `unchanged` and `failed` counts, `outcomes`
 
 Every row gets the checks of the single command, and the guards of the model's `create`, `update` and `delete` run for every row, so a bulk call is refused exactly where the single write is. A model whose single command is wrapped or handled by its own module refuses the bulk command, and the refusal says to use the single one. History and the security log get one entry for every record that changed, with field names and never values. The rate limit is the one of `bulk_create`.
 
+A model that its package marks `read_only = true` refuses all six writing commands (`create`, `bulk_create`, `update`, `delete`, `bulk_upsert`, `bulk_delete`) and its actions to everyone except an account that holds the model's write group by name, the publisher that keeps it up to date. An administrator is refused with `403` and `{"error":"...","code":"denied","hint":"..."}`; `/api/meta` says `read_only: true` for the model and leaves out the writes the caller may not make, and the OpenAPI document does not list them for that caller.
+
 Each workflow action is one more command: `lead.qualify`, `invoice.post`. Input is `{"id"}`, plus any `required` fields it needs.
 
 ## Filters, order and paging

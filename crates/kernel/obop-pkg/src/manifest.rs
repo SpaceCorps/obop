@@ -169,6 +169,12 @@ pub struct ModelM {
     pub rule: Vec<RuleM>,
     /// `[model.no_overlap]` (D88 amendment): no two records of one key with overlapping times.
     pub no_overlap: Option<NoOverlapM>,
+    /// D103 (P2): the records are written by the module's publisher, a principal that holds the
+    /// `write_group` by name, and by nobody by hand; the instance administrator does not hold the
+    /// group by being an administrator. Reading is unchanged. Not with an action, a public
+    /// submission or a write group the administrator holds (the gate refuses those).
+    #[serde(default)]
+    pub read_only: bool,
     /// `[[model.index]]` (D78): declared indexes. A `unique` one is turned into the D57 `unique`
     /// and `unique_with` of its first field when the manifest is read, and is not kept here.
     #[serde(default)]
@@ -1073,6 +1079,16 @@ impl Manifest {
                 return Err(format!("model {} is declared twice", m.name));
             }
             Self::validate_history(m)?;
+            if m.read_only
+                && m.public
+                    .as_ref()
+                    .is_some_and(|p| p.submit || !p.server_adjust.is_empty())
+            {
+                return Err(format!(
+                    "{}: a read-only model cannot take public submissions or server_adjust: an anonymous visitor would write it",
+                    m.name
+                ));
+            }
             for g in [&m.read_group, &m.write_group]
                 .into_iter()
                 .chain(m.field.iter().filter_map(|f| f.group.as_ref()))
@@ -2705,6 +2721,7 @@ impl Manifest {
                     guard,
                     rules,
                     no_overlap,
+                    read_only: m.read_only,
                     indexes: Self::declared_indexes(m)?,
                     ..ModelExt::default()
                 },
@@ -3319,6 +3336,66 @@ history_retention_days = 5",
             let e = Manifest::parse(&with_history(keys)).unwrap_err();
             assert!(e.contains(wants), "{keys}: {e}");
         }
+    }
+
+    /// D103 (P2): `read_only` reaches the registry, and the gate refuses what would leave a hand
+    /// way round it.
+    #[test]
+    fn the_read_only_key_reaches_the_registry_and_the_gate_refuses_what_defeats_it() {
+        let text_without_action = |keys: &str| {
+            let t = with_history(keys);
+            let cut = t.find("  [[model.action]]").unwrap();
+            t[..cut].to_string()
+        };
+        let no_action = |keys: &str| Manifest::parse(&text_without_action(keys)).unwrap();
+        // Off by default, and `false` says the same.
+        let plain = Manifest::parse(FLEET).unwrap().to_module().unwrap();
+        assert!(!plain.models[0].ext.read_only);
+        let off = no_action("read_only = false").to_module().unwrap();
+        assert!(!off.models[0].ext.read_only);
+        // On: the model carries it, and its commands are the generated ones.
+        let on = no_action("read_only = true").to_module().unwrap();
+        assert!(on.models[0].ext.read_only);
+        assert_eq!(on.models[0].write_group, "fleet.manager");
+        // A model with an action is refused: a record that actions govern is written by people.
+        let e = Manifest::parse(&with_history("read_only = true"))
+            .unwrap()
+            .to_module()
+            .unwrap_err();
+        assert!(e.contains("fleet_vehicle.read_only"), "{e}");
+        assert!(e.contains("cannot have an action"), "{e}");
+        // So is a write group that the administrator, or everybody, holds.
+        for group in ["platform.admin", "*"] {
+            let t = no_action("read_only = true").text.replace(
+                "write_group = \"fleet.manager\"",
+                &format!("write_group = \"{group}\""),
+            );
+            let e = Manifest::parse(&t).and_then(|m| m.to_module()).unwrap_err();
+            assert!(
+                e.contains("write_group") || e.contains("must look like module.role"),
+                "{group}: {e}"
+            );
+        }
+        // A public submission is an anonymous write.
+        let t = text_without_action(
+            "read_only = true
+[model.public]
+submit = true
+submit_fields = [\"plate\"]",
+        );
+        let e = Manifest::parse(&t).unwrap_err();
+        assert!(e.contains("cannot take public submissions"), "{e}");
+        // So is a counter that the server adjusts for an anonymous order.
+        let t = text_without_action(
+            "read_only = true
+[model.public]
+server_adjust = [\"mileage\"]",
+        );
+        let e = Manifest::parse(&t).unwrap_err();
+        assert!(e.contains("server_adjust"), "{e}");
+        // The key is a boolean.
+        let e = Manifest::parse(&with_history("read_only = \"yes\"")).unwrap_err();
+        assert!(e.contains("invalid obop.toml"), "{e}");
     }
 
     #[test]

@@ -12,6 +12,7 @@ pub mod manifest;
 pub mod marketplace;
 pub mod migrate;
 pub mod resolve;
+mod route_owner;
 pub mod semver;
 pub mod service_accounts;
 pub mod spdx;

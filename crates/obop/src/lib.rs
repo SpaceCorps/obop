@@ -111,6 +111,8 @@ mod ops;
 #[cfg(test)]
 mod passkey_tests;
 #[cfg(test)]
+mod passthrough_tests;
+#[cfg(test)]
 mod payments_tests;
 #[cfg(test)]
 mod people_collab_hints_tests;
@@ -125,6 +127,8 @@ mod pos_cash;
 mod pos_cash_tests;
 #[cfg(test)]
 mod public_site_tests;
+#[cfg(test)]
+mod read_only_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]

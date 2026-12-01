@@ -223,6 +223,8 @@ pub fn contents(module: &Module) -> Value {
             ("personal_fields", Value::Int(pf)),
             ("read_group", text(m.read_group)),
             ("write_group", text(m.write_group)),
+            // D103 (P2): written by the publisher that holds the write group by name, never by hand.
+            ("read_only", Value::Bool(m.ext.read_only)),
             (
                 "actions",
                 Value::List(

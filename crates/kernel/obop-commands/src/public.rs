@@ -105,6 +105,11 @@ impl PublicSpec {
         {
             return Err(format!("{at}.public: declares nothing public"));
         }
+        if def.ext.read_only && (self.submit.is_some() || !self.server_adjust.is_empty()) {
+            return Err(format!(
+                "{at}.public: a read-only model cannot take public submissions or server_adjust: an anonymous visitor would write it, and only its publisher may"
+            ));
+        }
         for n in &self.server_adjust {
             if !matches!(field(n)?.kind, FieldKind::Number) {
                 return Err(format!(
