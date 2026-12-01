@@ -448,7 +448,11 @@ async fn a_call_the_breaker_refuses_at_send_is_not_counted_as_forwarded() {
     assert_eq!(admit, passthrough::Admit::Go { probe: true });
     let r = send(s.clone(), rt.clone()).await.unwrap();
     assert_eq!(code(&r), "breaker");
-    assert_eq!(total(&s), sent, "a call refused while the probe is out is not counted");
+    assert_eq!(
+        total(&s),
+        sent,
+        "a call refused while the probe is out is not counted"
+    );
     assert_eq!(up.hits.load(Ordering::SeqCst), hits, "nothing was sent");
 }
 

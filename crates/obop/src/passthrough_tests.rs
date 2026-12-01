@@ -738,7 +738,14 @@ async fn the_preflight_and_the_405_of_a_route_that_can_be_either_say_who_answere
     assert_eq!(got.status, 405, "{}", got.text);
     assert_eq!(served_by(&got), "local");
     // `/plain` can never be forwarded, so its answers do not carry the header.
-    let got = call(&g.r, "DELETE", "/api/ext/plain", &[("x-api-key", "k")], None).await;
+    let got = call(
+        &g.r,
+        "DELETE",
+        "/api/ext/plain",
+        &[("x-api-key", "k")],
+        None,
+    )
+    .await;
     assert_eq!(got.status, 405, "{}", got.text);
     assert!(!got.has("x-obop-served-by"));
     assert_eq!(up.hits(), 0);
