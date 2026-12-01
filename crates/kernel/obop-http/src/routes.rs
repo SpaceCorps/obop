@@ -38,7 +38,7 @@ use std::sync::Arc;
 /// build may not shadow either (Decision 12). A test (`every_first_segment_the_router_mounts_is_
 /// reserved`) reads the routes in the source of this crate and fails when one has a segment that
 /// this list does not know, so the list cannot fall behind the router.
-pub const OBOP_FIRST_SEGMENTS: [&str; 14] = [
+pub const OBOP_FIRST_SEGMENTS: [&str; 15] = [
     "approve",
     "auth",
     "blobs",
@@ -50,6 +50,7 @@ pub const OBOP_FIRST_SEGMENTS: [&str; 14] = [
     "meta",
     "oauth",
     "openapi.json",
+    "plan",
     "platform",
     "releases",
     "sign",
