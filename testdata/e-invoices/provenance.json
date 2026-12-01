@@ -1,0 +1,53 @@
+{
+  "about": "Where every e-invoice sample used by obop's tests comes from (docs/LOCALIZATION.md 1.6, provenance manifest). Checked by crates/kernel/obop-edi/tests/samples.rs: every .xml under testdata/e-invoices is listed here with its SHA-256.",
+  "sets": [
+    {
+      "id": "own",
+      "name": "obop's own fictitious e-invoices",
+      "authority": "obop contributors",
+      "url": "https://github.com/SpaceCorps/obop",
+      "licence": "Apache-2.0",
+      "tag": null,
+      "commit": null,
+      "retrieved": "2026-11-24",
+      "mode": "own",
+      "dir": "own",
+      "fictitious": true,
+      "selection": "Written for obop. Every company, person, VAT id and amount is invented and marked FAKE TEST DATA in the file; expected.json says what a reader must return for each file.",
+      "files": [
+        {
+          "path": "01-valid-cii-one-line.xml",
+          "sha256": "ba89a0b16b0bea982e4a6d3d63cc39939c8918173f9ef7c431c53b7b9110146d"
+        },
+        {
+          "path": "03-valid-cii-two-vat-rates.xml",
+          "sha256": "1639968096b92e770905d7af8702dadfd9d3fd0c3696305ad8cd598504258b61"
+        },
+        {
+          "path": "04-valid-cii-credit-note.xml",
+          "sha256": "eaa6847f244c606d92bc2b8c142102006cf0155c064988a235cc5355d0c7ebb9"
+        },
+        {
+          "path": "05-error-wrong-total.xml",
+          "sha256": "cecdea1884148b62b5aa80979614807dce27d9e8cdb309f3390edc21256ef58e"
+        },
+        {
+          "path": "06-error-no-due-date-no-terms.xml",
+          "sha256": "ce9653ef00b820b6d707afc287317c3336becc4a6b18c322fcdc18d2d5235f46"
+        },
+        {
+          "path": "07-duplicate-of-01.xml",
+          "sha256": "ba89a0b16b0bea982e4a6d3d63cc39939c8918173f9ef7c431c53b7b9110146d"
+        },
+        {
+          "path": "08-not-an-einvoice.xml",
+          "sha256": "b2525e1fcb11b53c9a1baccb86f0d522fc9f0f0815b3d70d77a779e2919a9445"
+        },
+        {
+          "path": "09-broken-xml.xml",
+          "sha256": "2ecfb0aec391bc34e56a1c09a4242e4017339c014a1abd329f7b17cab240c69c"
+        }
+      ]
+    }
+  ]
+}
