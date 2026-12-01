@@ -1412,6 +1412,8 @@ version = "0.2.2"
 dependencies = [
  "obop-values",
  "roxmltree",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
