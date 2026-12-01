@@ -624,7 +624,7 @@ pub(crate) fn pushed_list(
             // The rest is the oracle's own path over the candidates, under the call's text rules.
             let db = plan.rules(backend);
             // The paths of the call are read into the candidates, as the oracle reads them.
-            crate::engine::paths::fill(q, &reads, &look, actor, &mut rows);
+            crate::engine::paths::fill(q, &reads, &look, actor, &mut rows)?;
             let needs_early =
                 has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
             let (mut page, total) = if needs_early {
@@ -734,7 +734,7 @@ pub(crate) fn aggregate(
             took(Strategy::Oracle);
             return Ok(None);
         }
-        crate::engine::paths::fill(q, &reads, &look, actor, &mut rows);
+        crate::engine::paths::fill(q, &reads, &look, actor, &mut rows)?;
         Computer::new(&reads, &look, rows.len() > 16)
             .seeing(actor)
             .fill_all(def, &mut rows);

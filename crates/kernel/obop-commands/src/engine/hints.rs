@@ -297,7 +297,11 @@ fn copied(
         _ => return Ok(None),
     };
     if src.computed.is_some() {
-        Computer::new(cx.reads, cx.look, false).fill(&target, id, &mut rec);
+        // The total a caller copies counts the children the caller may read, as its own read of
+        // the record does.
+        Computer::new(cx.reads, cx.look, false)
+            .seeing(cx.actor)
+            .fill(&target, id, &mut rec);
     }
     Ok(rec.get(field).filter(|v| !v.is_null()).cloned())
 }

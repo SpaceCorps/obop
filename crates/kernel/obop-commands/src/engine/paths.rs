@@ -13,7 +13,7 @@
 
 use super::Actor;
 use super::access::Gate;
-use super::unit::Reads;
+use super::unit::{R, Reads};
 use crate::query::{PathInfo, Query};
 use obop_registry::ModelDef;
 use obop_storage::Fields;
@@ -37,33 +37,38 @@ fn follow(
     look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
     gate: &Gate<'_>,
     seen: &mut HashMap<(String, String), Option<Fields>>,
-) -> Option<(String, Fields)> {
+) -> R<Option<(String, Fields)>> {
     let mut at: Option<(String, Fields)> = None;
     for hop in &info.hops {
         let rec = match &at {
             Some((_, f)) => f,
             None => row,
         };
-        let id = reference(rec, hop.via)?.to_string();
+        let Some(id) = reference(rec, hop.via).map(str::to_string) else {
+            return Ok(None);
+        };
         let key = (hop.model.to_string(), id.clone());
         let next = match seen.get(&key) {
             Some(v) => v.clone(),
             None => {
-                let target = look(hop.model);
-                let v = target.and_then(|def| {
-                    reads
-                        .get(hop.model, &id)
-                        .ok()
-                        .flatten()
-                        .filter(|rec| gate.visible(&def, rec))
-                });
+                // A failed read is an error of the call, not a hidden record: the answer would
+                // be wrong, not shorter.
+                let v = match look(hop.model) {
+                    Some(def) => reads
+                        .get(hop.model, &id)?
+                        .filter(|rec| gate.visible(&def, rec)),
+                    None => None,
+                };
                 seen.insert(key, v.clone());
                 v
             }
-        }?;
+        };
+        let Some(next) = next else {
+            return Ok(None);
+        };
         at = Some((id, next));
     }
-    at
+    Ok(at)
 }
 
 /// Put the value of every path of `q` into each row, under the path's text. A path that is empty
@@ -74,26 +79,34 @@ pub(crate) fn fill(
     look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
     actor: &Actor,
     rows: &mut [(String, Fields)],
-) {
+) -> R<()> {
     if !q.has_paths() {
-        return;
+        return Ok(());
     }
     let gate = Gate::new(reads, look, actor);
     let mut seen: HashMap<(String, String), Option<Fields>> = HashMap::new();
     for (name, info) in q.paths() {
         for (_, row) in rows.iter_mut() {
-            let value = follow(info, row, reads, look, &gate, &mut seen).and_then(|(id, rec)| {
+            let value = follow(info, row, reads, look, &gate, &mut seen)?.and_then(|(id, rec)| {
                 if info.leaf == "id" {
                     Some(J::String(id))
                 } else {
                     rec.get(&info.leaf).filter(|v| !v.is_null()).cloned()
                 }
             });
-            if let Some(v) = value {
-                row.insert(name.clone(), v);
+            match value {
+                Some(v) => {
+                    row.insert(name.clone(), v);
+                }
+                // An empty path leaves nothing under its name, even when a stored record has a
+                // key of that spelling: the join returns NULL there.
+                None => {
+                    row.remove(name);
+                }
             }
         }
     }
+    Ok(())
 }
 
 /// Take the values of paths out of the rows (`fill` put them there for the evaluator).
@@ -215,7 +228,7 @@ mod tests {
         );
         let value = |who: &Actor, id: &str, path: &str| {
             let mut rows: Vec<(String, Fields)> = reads.all("t_node").unwrap();
-            fill(&q, &reads, &lookup, who, &mut rows);
+            fill(&q, &reads, &lookup, who, &mut rows).unwrap();
             let row = rows.iter().find(|(i, _)| i == id).unwrap();
             row.1.get(path).cloned()
         };
@@ -243,7 +256,7 @@ mod tests {
         assert_eq!(value(&root, "n6", "up_id.label"), None);
         // `strip` takes the paths out of a row and leaves the fields.
         let mut rows = reads.all("t_node").unwrap();
-        fill(&q, &reads, &lookup, &root, &mut rows);
+        fill(&q, &reads, &lookup, &root, &mut rows).unwrap();
         assert!(rows.iter().any(|(_, f)| f.keys().any(|k| k.contains('.'))));
         strip(&mut rows);
         assert!(rows.iter().all(|(_, f)| f.keys().all(|k| !k.contains('.'))));
@@ -276,7 +289,7 @@ mod tests {
         let reads = Plain(&*b);
         let q = query(&def, &["up_id.label"]);
         let mut rows = reads.all("t_node").unwrap();
-        fill(&q, &reads, &lookup, &actor("ann", false), &mut rows);
+        fill(&q, &reads, &lookup, &actor("ann", false), &mut rows).unwrap();
         let get = |id: &str| {
             rows.iter()
                 .find(|(i, _)| i == id)
@@ -290,5 +303,84 @@ mod tests {
         // A reference that is not text names nothing.
         assert_eq!(get("b"), None);
         assert_eq!(get("a"), None);
+    }
+
+    #[test]
+    fn a_stored_key_spelled_like_a_path_is_not_read_as_its_value() {
+        let def = node();
+        let lookup = |n: &str| (n == "t_node").then(node);
+        let b = obop_storage::open("memory:").unwrap();
+        b.insert(
+            "t_node",
+            "n2",
+            &rec(&[("owner", "bob".into()), ("label", "hidden".into())]),
+        )
+        .unwrap();
+        b.insert(
+            "t_node",
+            "n3",
+            &rec(&[
+                ("owner", "ann".into()),
+                ("up_id", "n2".into()),
+                ("up_id.label", "STALE".into()),
+            ]),
+        )
+        .unwrap();
+        let reads = Plain(&*b);
+        let q = query(&def, &["up_id.label"]);
+        let mut rows = reads.all("t_node").unwrap();
+        fill(&q, &reads, &lookup, &actor("ann", false), &mut rows).unwrap();
+        let row = rows.iter().find(|(i, _)| i == "n3").unwrap();
+        // The target is hidden from ann, so the path is empty, whatever the record stores.
+        assert_eq!(row.1.get("up_id.label"), None);
+    }
+
+    /// Reads that fail for one record, as a full pool or a transient fault would.
+    struct Failing<'a>(Plain<'a>, &'a str);
+    impl Reads for Failing<'_> {
+        fn get(&self, model: &str, id: &str) -> R<Option<Fields>> {
+            if id == self.1 {
+                return Err("store fault".into());
+            }
+            self.0.get(model, id)
+        }
+        fn find(&self, model: &str, field: &str, value: &J) -> R<Vec<(String, Fields)>> {
+            self.0.find(model, field, value)
+        }
+        fn find_unique(
+            &self,
+            model: &str,
+            fields: &[&str],
+            values: &[J],
+        ) -> R<Vec<(String, Fields)>> {
+            self.0.find_unique(model, fields, values)
+        }
+        fn all(&self, model: &str) -> R<Vec<(String, Fields)>> {
+            self.0.all(model)
+        }
+    }
+
+    #[test]
+    fn a_failed_read_of_a_hop_is_an_error_and_not_a_hidden_record() {
+        let def = node();
+        let lookup = |n: &str| (n == "t_node").then(node);
+        let b = obop_storage::open("memory:").unwrap();
+        b.insert(
+            "t_node",
+            "n1",
+            &rec(&[("owner", "ann".into()), ("label", "root".into())]),
+        )
+        .unwrap();
+        b.insert(
+            "t_node",
+            "n4",
+            &rec(&[("owner", "ann".into()), ("up_id", "n1".into())]),
+        )
+        .unwrap();
+        let reads = Failing(Plain(&*b), "n1");
+        let q = query(&def, &["up_id.label"]);
+        let mut rows = Plain(&*b).all("t_node").unwrap();
+        let err = fill(&q, &reads, &lookup, &actor("ann", false), &mut rows).unwrap_err();
+        assert!(err.contains("store fault"), "{err}");
     }
 }

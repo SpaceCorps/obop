@@ -349,7 +349,7 @@ pub(crate) fn oracle_query(
     let mut rows = reads.all(def.name)?;
     Gate::new(&reads, &look, actor).retain(def, &mut rows);
     // A path is read into the rows first (D105 Decision 6) and taken out of the page after.
-    super::paths::fill(q, &reads, &look, actor, &mut rows);
+    super::paths::fill(q, &reads, &look, actor, &mut rows)?;
     let has_computed = def.computed_fields().next().is_some();
     let needs_early = has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
     let (mut page, total) = if needs_early {
@@ -429,7 +429,7 @@ pub(crate) fn oracle_aggregate(
         // first.
         let mut rows = reads.all(def.name)?;
         gate.retain(def, &mut rows);
-        super::paths::fill(q, &reads, &look, actor, &mut rows);
+        super::paths::fill(q, &reads, &look, actor, &mut rows)?;
         Computer::new(&reads, &look, rows.len() > 16)
             .seeing(actor)
             .fill_all(def, &mut rows);

@@ -640,3 +640,92 @@ fn the_gate_checks_every_hint() {
             .any(|x| x.problem.contains("home must be")),
     );
 }
+
+/// A copied child total is the one the caller's own read shows (D105 Decision 8): a `fill_from`
+/// of a computed total over children counts only the children the caller may read.
+#[test]
+fn fill_from_a_child_total_counts_only_the_children_the_caller_may_read() {
+    let p = format!("hc{}", &uuid::Uuid::now_v7().simple().to_string()[22..]);
+    let f = |name: &'static str| F::new(name, "d", DataClass::None, false, U);
+    let model = |name: &'static str, fields: Vec<F>, own: Option<&'static str>| ModelDef {
+        name,
+        description: "d",
+        read_group: U,
+        write_group: U,
+        access: own.map(|o| obop_registry::Access {
+            own: Some(o),
+            ..Default::default()
+        }),
+        fields,
+        commands: vec![],
+        ext: Default::default(),
+    };
+    let n = |s: &str| intern(&format!("{p}_{s}"));
+    let module = Module {
+        id: p.clone(),
+        name: "H".into(),
+        models: vec![
+            model(
+                n("proj"),
+                vec![
+                    f("name"),
+                    f("n").kind(FieldKind::Number).computed("count(lines)"),
+                ],
+                None,
+            ),
+            // Each line is read by the person who owns it.
+            model(
+                n("proj_line"),
+                vec![
+                    f("proj_id").reference(&format!("{p}_proj")),
+                    f("owner").default_value("$user"),
+                ],
+                Some("owner"),
+            ),
+            model(
+                n("task"),
+                vec![
+                    f("title"),
+                    f("proj_id").reference(&format!("{p}_proj")),
+                    f("seen").kind(FieldKind::Number).fill_from("proj_id.n"),
+                ],
+                None,
+            ),
+        ],
+        network_destinations: vec![],
+        description: String::new(),
+        translations: Default::default(),
+        meta: Default::default(),
+    };
+    let v = obop_registry::check_module(&module);
+    assert!(v.is_empty(), "{v:?}");
+    let store = Store::open("memory:").unwrap();
+    let d = Arc::new(Dispatcher::new());
+    d.set_clock(Arc::new(|| NOW));
+    d.register_crud(&module, &store);
+    let rig = Rig {
+        d,
+        p: p.clone(),
+        who: Principal::user(&format!("ann-{p}"), &[U]),
+    };
+    let bob = Principal::user(&format!("bob-{p}"), &[U]);
+    let proj = rig.create("proj", vec![("name", t("P"))]);
+    let line = |who: &Principal| {
+        rig.call_as(
+            who,
+            Surface::Rest,
+            "proj_line",
+            "create",
+            m(vec![("proj_id", t(&proj))]),
+        )
+        .unwrap();
+    };
+    line(&rig.who);
+    line(&bob);
+    line(&bob);
+    // Ann reads one line of three, so she reads a total of 1 ...
+    assert_eq!(get(&rig.read("proj", &proj), "n"), &Value::Int(1));
+    // ... and the total that her create copies is the same 1, not the 3 that bob's lines add.
+    let task = rig.create("task", vec![("title", t("T")), ("proj_id", t(&proj))]);
+    assert_eq!(get(&rig.read("task", &task), "seen"), &Value::Int(1));
+}
