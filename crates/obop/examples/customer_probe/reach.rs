@@ -1,7 +1,8 @@
 //! What the probe module serves and reaches besides its model, for the tests of the `Build` hooks
 //! (D102 R1 and R3, D101 N1): one route tree with one route, and one native provider. Written as a
-//! customer's crate would write them: against `obop-http` and `obop-connectors` only. The example
-//! binary (`main.rs`) and the integration test `tests/native_build.rs` both include this file.
+//! customer's crate would write them: against `obop-http`, `obop-connectors` and `obop-types`
+//! (for `DataClass`) only. The example binary (`main.rs`) and the integration test
+//! `tests/native_build_hooks.rs` both include this file.
 
 use obop_connectors::Provider;
 use obop_connectors::session::SessionPurpose;
