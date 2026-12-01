@@ -450,6 +450,35 @@ pub struct Dispatcher {
     /// The ids of the modules that the package installer registered (`as_package`): nothing else
     /// may register under them (K57), since the package's uninstall removes all that the id holds.
     packages: std::sync::RwLock<HashSet<String>>,
+    /// Names no model may take because a route tree is served at `/api/<name>/` (D102 R1): the
+    /// installer refuses a package that declares one (`reserve_model_names`).
+    reserved_names: std::sync::RwLock<std::collections::BTreeSet<String>>,
+}
+
+/// What the route trees (D102 R1) need to know about a command before they bind a route to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandFacts {
+    pub id: String,
+    pub model: &'static str,
+    pub permission_group: &'static str,
+    /// The command is on the REST surface.
+    pub rest: bool,
+    /// An agent may only propose it; a service is refused it (D102 Decision 9).
+    pub needs_approval: bool,
+    /// The command changes records.
+    pub writes: bool,
+    /// The answer is a list of rows: a plain list (`list`) or, with `envelope`, `{rows, total}`
+    /// (`search`).
+    pub lists: bool,
+    /// The list is wrapped as `{rows, total}`.
+    pub envelope: bool,
+    /// The answer is the report of a bulk command (`bulk_create`, `bulk_upsert`, `bulk_delete`),
+    /// not a record of the model, so no field of the model can be picked from it.
+    pub report: bool,
+    /// The names a record of the command's model can carry in an answer (its fields, `id` and the
+    /// system fields), sorted. `None` when no model definition is registered for the command's
+    /// model: the shape of its answer is then the command's own and cannot be checked.
+    pub output_fields: Option<Vec<String>>,
 }
 
 thread_local! {
@@ -1663,6 +1692,52 @@ impl Dispatcher {
             .map(|m| m.module.clone())
     }
 
+    /// Keep `names` for route trees (D102 R1): no package may declare a model of that name from
+    /// now on, as the model route `/api/{model}/{command}` would never be reached for it. The
+    /// installer asks [`Dispatcher::model_name_reserved`].
+    pub fn reserve_model_names(&self, names: &[String]) {
+        self.reserved_names
+            .write()
+            .unwrap()
+            .extend(names.iter().cloned());
+    }
+
+    /// Whether a route tree holds `name` (see [`Dispatcher::reserve_model_names`]).
+    pub fn model_name_reserved(&self, name: &str) -> bool {
+        self.reserved_names.read().unwrap().contains(name)
+    }
+
+    /// What a route needs to know about the command `id`; `None` when no such command is
+    /// registered.
+    pub fn command_facts(&self, id: &str) -> Option<CommandFacts> {
+        self.sync();
+        let c = self.commands.read().unwrap().get(id).cloned()?;
+        let output_fields = self.models.read().unwrap().get(c.model).map(|m| {
+            let mut v: Vec<String> = m
+                .fields
+                .iter()
+                .map(|f| f.name.to_string())
+                .chain(std::iter::once("id".to_string()))
+                .chain(obop_registry::SYSTEM_FIELDS.iter().map(|s| s.to_string()))
+                .collect();
+            v.sort();
+            v.dedup();
+            v
+        });
+        Some(CommandFacts {
+            id: c.id.clone(),
+            model: c.model,
+            permission_group: c.permission_group,
+            rest: on_surface(c.surfaces, Surface::Rest),
+            needs_approval: c.needs_approval,
+            writes: c.writes,
+            lists: id.ends_with(".list") || id.ends_with(".search"),
+            envelope: c.envelope && id.ends_with(".search"),
+            report: c.envelope && !id.ends_with(".search"),
+            output_fields,
+        })
+    }
+
     /// Whether any command of `model` is registered.
     pub fn has_model(&self, model: &str) -> bool {
         self.commands
@@ -2873,6 +2948,8 @@ mod keyexpr_parity;
 mod kinds_tests;
 #[cfg(test)]
 mod limits_tests;
+#[cfg(test)]
+mod lookup_tests;
 #[cfg(test)]
 mod mask_restore_tests;
 #[cfg(test)]
