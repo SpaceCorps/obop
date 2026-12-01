@@ -430,6 +430,14 @@ fn one(
                         .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
                 }
             }
+            other => {
+                return Err(format!(
+                    "step {:04} ({}) is of a kind this build cannot replay ({})",
+                    step.version,
+                    step.name,
+                    other.as_str()
+                ));
+            }
         }
     }
     // The rows.

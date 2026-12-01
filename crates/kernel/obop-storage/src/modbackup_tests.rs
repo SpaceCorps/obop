@@ -56,7 +56,6 @@ INSERT INTO mod_notes.lines (item_id, qty) SELECT 1 + (g % 3), g FROM generate_s
 /// its tables made (as the administrator of the test server, who stands for the owner role).
 struct World {
     db: Option<TestDb>,
-    login: String,
     login_url: String,
     group: String,
 }
@@ -75,7 +74,6 @@ impl World {
         provision(db.url(), &login, &["notes".to_string()]).unwrap();
         let w = World {
             db: Some(db),
-            login,
             login_url,
             group,
         };

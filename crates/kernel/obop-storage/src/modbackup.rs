@@ -37,7 +37,7 @@
 
 use crate::modddl::check_schema;
 use crate::modsql::ModuleSqlPool;
-use crate::pgpool::{Class, PErr, PR};
+use crate::pgpool::{PErr, PR};
 use crate::{Fields, Result, Row as Rec};
 use postgres::{Client, Transaction};
 use serde_json::{Value as J, json};
@@ -267,7 +267,7 @@ pub(crate) fn export(
                 if t.partition || !matches!(t.kind, 'r' | 'p') {
                     continue;
                 }
-                if m.skip.iter().any(|s| *s == t.name) {
+                if m.skip.contains(&t.name) {
                     part.left_out.push(format!("{schema}.{}", t.name));
                     continue;
                 }
