@@ -154,6 +154,7 @@ describe("the words", () => {
     expect(approveLabel(row({ kind: "create" }), names)).toBe("Approve and create");
     expect(approveLabel(row({ kind: "bulk_create" }), names)).toBe("Approve and create");
     expect(approveLabel(row({ kind: "delete" }), names)).toBe("Approve and delete");
+    expect(approveLabel(row({ kind: "bulk_delete" }), names)).toBe("Approve and delete");
     expect(approveLabel(row({ kind: "action", command: "invoice.post" }), names)).toBe(
       "Approve and post",
     );
@@ -166,6 +167,7 @@ describe("the words", () => {
       "create",
       "bulk_create",
       "delete",
+      "bulk_delete",
       "action",
       "other",
     ];
@@ -180,6 +182,9 @@ describe("the words", () => {
     expect(thingOf(row({ kind: "create", record_id: null, record_title: null }), names)).toBe(
       "Create invoice",
     );
+    expect(
+      thingOf(row({ kind: "bulk_delete", record_id: null, record_title: null }), names),
+    ).toBe("Delete invoice records in bulk");
     // An action whose label names the model already does not name it twice.
     const approveInvoice: Names = { ...names, action: () => "Approve invoice" };
     expect(thingOf(row({ kind: "action", command: "invoice.approve" }), approveInvoice)).toBe(

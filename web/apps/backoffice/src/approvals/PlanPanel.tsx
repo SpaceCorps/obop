@@ -411,7 +411,11 @@ export function PlanPanel({
         {confirming && plan && (
           <ConfirmDialog
             title={confirmQuestion(plan, names, record)}
-            confirmLabel={plan.kind === "delete" ? t("Delete for good") : approveLabel(plan, names)}
+            confirmLabel={
+              plan.kind === "delete" || plan.kind === "bulk_delete"
+                ? t("Delete for good")
+                : approveLabel(plan, names)
+            }
             busy={busy === "approve"}
             onConfirm={() => void approve(true)}
             onClose={() => setConfirming(false)}
@@ -527,6 +531,48 @@ function WhatChanges({ plan, names, record }: { plan: PlanDetail; names: Names; 
       </div>
     );
   };
+  if (plan.kind === "bulk_delete") {
+    // The records that go, as the person reads them now: each field's value is `from`.
+    const total = plan.rows_total ?? rows.length;
+    return (
+      <>
+        <p className="appr-delete">
+          {t(
+            "{count, plural, one {# record will be deleted for good. It is:} other {# records will be deleted for good. The first ones:}}",
+            { count: total },
+          )}
+        </p>
+        {rows.map((r, i) =>
+          Array.isArray(r) ? (
+            <dl key={i} className="appr-changes appr-bulk-row">
+              {r.map((c) => {
+                const f: ReturnType<Names["fieldOf"]> =
+                  c.field === OTHER_FIELDS
+                    ? { title: t("Other fields") }
+                    : names.fieldOf(plan.model, c.field);
+                return (
+                  <div key={c.field} className="appr-change" data-field={c.field}>
+                    <dt>{f.title}</dt>
+                    <dd>
+                      {c.hidden ? (
+                        <span className="appr-hidden">{t("Set, not shown to you")}</span>
+                      ) : (
+                        <span className="appr-from">{valueText(c.from, f.meta, refText)}</span>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          ) : (
+            <p key={i} className="hint">
+              {t("This row is not shown.")}
+            </p>
+          ),
+        )}
+      </>
+    );
+  }
   if (plan.kind === "bulk_create") {
     const total = plan.rows_total ?? rows.length;
     if (unseen(plan))

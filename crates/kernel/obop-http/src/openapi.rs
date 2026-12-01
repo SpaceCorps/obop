@@ -642,7 +642,7 @@ pub fn describe_plans(doc: &mut J, commands: &[&str]) {
             "command": t("The command proposed, model.command."),
             "model": t("The model of that command."),
             "action": t("The short name of the command (update, delete, post, ...)."),
-            "kind": {"type": "string", "enum": ["update", "create", "bulk_create", "delete", "action", "other"], "description": "What sort of change it is."},
+            "kind": {"type": "string", "enum": ["update", "create", "bulk_create", "delete", "bulk_delete", "action", "other"], "description": "What sort of change it is."},
             "record_id": tn("The record it changes; null for a create or a command without a record."),
             "record_title": tn("The record's title as the person reads it (the model's ui.title, else its name or number); null when there is none or it is not shown."),
             "proposer": t("The principal that proposed it: {owner}/agent for an agent token."),
@@ -655,7 +655,7 @@ pub fn describe_plans(doc: &mut J, commands: &[&str]) {
             "decided_at": time("When it was decided."),
             "reason": tn("The reason the person gave with a rejection (their text, at most 300 characters)."),
             "failure": tn("After failed: the code of the refusal (an error code such as bad_request or limit_violated), never its text."),
-            "destructive": {"type": "boolean", "description": "A delete, or an action the module marks dangerous: the interface asks once more before approving."},
+            "destructive": {"type": "boolean", "description": "A delete (of one record or many), or an action the module marks dangerous: the interface asks once more before approving."},
             "can_approve": {"type": "boolean", "description": "The person who asks may approve it now."},
             "can_reject": {"type": "boolean", "description": "The person who asks may reject it now."},
             "proposer_can_run": {"type": "boolean", "description": "The agent still holds the permission the command needs; when false it cannot run and only reject is useful."}
@@ -669,8 +669,8 @@ pub fn describe_plans(doc: &mut J, commands: &[&str]) {
     }});
     let detail = json!({"allOf": [{"$ref": "#/components/schemas/PlanRow"}, {"type": "object", "description": "With a waiting request: what it changes, read as the person who asks.", "properties": {
         "changes": {"type": "array", "items": {"$ref": "#/components/schemas/PlanChange"}, "description": "Only the fields whose value differs from the record now, and every hidden one; for an action also the field it moves."},
-        "rows": {"type": ["array", "null"], "description": "bulk_create: the first 5 rows, each a list of changes."},
-        "rows_total": {"type": ["integer", "null"], "description": "bulk_create: how many rows."},
+        "rows": {"type": ["array", "null"], "description": "bulk_create: the first 5 rows, each a list of changes. bulk_delete: the first 5 records that go, each a list of its fields with from the value now and to null, or null for a record the person may not read."},
+        "rows_total": {"type": ["integer", "null"], "description": "bulk_create and bulk_delete: how many rows."},
         "record": {"type": ["object", "null"], "description": "The record as the person reads it now."},
         "seen_version": {"type": ["integer", "null"], "description": "The version of that record: send it with approve, which refuses with 412 precondition_failed when the record changed since."},
         "transition": {"type": ["object", "null"], "properties": {"field": {"type": "string"}, "from": {"type": ["string", "null"]}, "to": {"type": "string"}}},

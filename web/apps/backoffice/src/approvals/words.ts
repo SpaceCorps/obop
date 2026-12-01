@@ -59,6 +59,8 @@ export function thingOf(row: PlanRow, n: Names): string {
       return t("Create {model}", { model });
     case "bulk_create":
       return t("Create {model} records in bulk", { model });
+    case "bulk_delete":
+      return t("Delete {model} records in bulk", { model });
     case "delete":
       return record
         ? t("Delete {model} “{record}”", { model, record })
@@ -91,6 +93,7 @@ export function approveLabel(row: PlanRow, n: Names): string {
     case "bulk_create":
       return t("Approve and create");
     case "delete":
+    case "bulk_delete":
       return t("Approve and delete");
     case "update":
       return t("Approve and save");
