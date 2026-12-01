@@ -4,12 +4,13 @@
 //! field: the plan of a model of 30,000 records, once the index of the field's slot exists, reads
 //! the index and not the model.
 //!
-//! The index in these tests is made by hand, in the shape D78's builder makes for a declared
-//! index (`(model, expr, id)`, the expression from `keyexpr::field_expr`), because this package
-//! does not build indexes. The tests return early, saying so, when
-//! `OBOP_TEST_POSTGRES_URL` is not set.
+//! The index in these tests is the one D78's builder makes for a declared `index = true` on the
+//! field (`IndexSpec::create_sql`: `(model, expr, id)`, the expression from
+//! `keyexpr::field_expr`); this package builds no index of its own. The tests return early,
+//! saying so, when `OBOP_TEST_POSTGRES_URL` is not set.
 
-use crate::keyexpr::{self, Slot};
+use crate::index::{IndexSpec, SpecCol, SpecKind};
+use crate::keyexpr::Slot;
 use crate::pg_query::boxed;
 use crate::pg_sql::{self, DocLayout};
 use crate::spec::QuerySpec;
@@ -268,16 +269,23 @@ fn analyse(db: &TestDb) {
     client(db).batch_execute("ANALYZE obop_record").unwrap();
 }
 
-fn index_on(db: &TestDb, name: &str, model: &str, slot: Slot, field: &str) {
-    // The shape of a declared index of D78 (`index = true`): `(model, expr, id)`.
-    let expr = keyexpr::field_expr(slot, field, None).unwrap();
-    let id = keyexpr::id_expr(None).unwrap();
-    let _ = model;
+/// Builds the index D78 makes for a declared `index = true` on `field` (one ascending column read
+/// as `slot`), with D78's own statement, and returns its name.
+fn index_on(db: &TestDb, model: &str, slot: Slot, field: &str) -> String {
+    let spec = IndexSpec {
+        model: Some(model.to_string()),
+        kind: SpecKind::Btree,
+        cols: vec![SpecCol {
+            field: field.to_string(),
+            slot,
+            desc: false,
+        }],
+        filter: Vec::new(),
+    };
     client(db)
-        .batch_execute(&format!(
-            "CREATE INDEX {name} ON obop_record (model, {expr}, {id})"
-        ))
+        .batch_execute(&spec.create_sql().unwrap())
         .unwrap();
+    spec.name()
 }
 
 #[test]
@@ -301,12 +309,12 @@ fn a_lookup_by_text_is_served_by_the_index_of_the_field() {
         reads_the_model(&before),
         "without an index the model is read: {before}"
     );
-    index_on(&db, "obop_test_page_slug", "page", Slot::Str, "slug");
+    let index = index_on(&db, "page", Slot::Str, "slug");
     analyse(&db);
     let after = plan(&db, &spec);
     assert_eq!(
         index_names(&after),
-        vec!["obop_test_page_slug".to_string()],
+        vec![index],
         "one index scan and nothing else: {after}"
     );
     assert!(!reads_the_model(&after), "{after}");
@@ -338,17 +346,11 @@ fn a_lookup_of_unnumbered_records_is_served_by_the_index_of_the_field() {
     analyse(&db);
     let states = strings(&["done"]);
     let spec = QuerySpec::text_unset("invoice", "number", Some(("state", &states))).unwrap();
-    index_on(
-        &db,
-        "obop_test_invoice_number",
-        "invoice",
-        Slot::Str,
-        "number",
-    );
+    let index = index_on(&db, "invoice", Slot::Str, "number");
     analyse(&db);
     let p = plan(&db, &spec);
     assert!(
-        index_names(&p).contains(&"obop_test_invoice_number".to_string()),
+        index_names(&p).contains(&index),
         "the index of the field is read: {p}"
     );
     assert!(!reads_the_model(&p), "{p}");
@@ -376,17 +378,11 @@ fn a_lookup_of_expired_answers_is_served_by_the_index_of_the_field() {
     );
     analyse(&db);
     let spec = QuerySpec::int_at_most("answers", "expires_at", 5_000, Some(500)).unwrap();
-    index_on(
-        &db,
-        "obop_test_answers_expiry",
-        "answers",
-        Slot::Int,
-        "expires_at",
-    );
+    let index = index_on(&db, "answers", Slot::Int, "expires_at");
     analyse(&db);
     let p = plan(&db, &spec);
     assert!(
-        index_names(&p).contains(&"obop_test_answers_expiry".to_string()),
+        index_names(&p).contains(&index),
         "the index of the field is read: {p}"
     );
     assert!(!reads_the_model(&p), "{p}");
@@ -414,17 +410,11 @@ fn a_lookup_of_answers_without_an_expiry_is_served_by_the_index_of_the_field() {
     );
     analyse(&db);
     let spec = QuerySpec::int_unset("answers", "expires_at", Some(500)).unwrap();
-    index_on(
-        &db,
-        "obop_test_answers_expiry",
-        "answers",
-        Slot::Int,
-        "expires_at",
-    );
+    let index = index_on(&db, "answers", Slot::Int, "expires_at");
     analyse(&db);
     let p = plan(&db, &spec);
     assert!(
-        index_names(&p).contains(&"obop_test_answers_expiry".to_string()),
+        index_names(&p).contains(&index),
         "the index of the field is read: {p}"
     );
     assert!(!reads_the_model(&p), "{p}");
