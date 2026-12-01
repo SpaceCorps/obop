@@ -5,7 +5,7 @@
 
 use crate::HttpState;
 use crate::passkeys::tests::Nobody;
-use crate::passthrough::{self, BreakerConfig, Rt, Target, Upstream};
+use crate::passthrough::{self, BreakerConfig, Gates, Rt, Target, Upstream};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use obop_commands::route_owner;
@@ -124,9 +124,35 @@ fn state() -> Arc<HttpState> {
     )
 }
 
+/// The egress gates as the connectors' runtime hands them over: the policy in this server's store,
+/// and `OBOP_CONNECTORS_ALLOW_LOOPBACK` as given (a test cannot set the environment of its process
+/// safely, so it passes what the runtime would have read).
+fn gates(s: &HttpState, allow_loopback: bool) -> Gates {
+    Gates {
+        policy: s.shared.backend.clone(),
+        allow_loopback,
+    }
+}
+
+/// A pass-through with loopback allowed, as every test of the stand-in on a loopback port needs.
+fn rt_open(s: &HttpState, prefix: &str, up: &Upstream) -> Result<Arc<Rt>, String> {
+    Rt::new(prefix, up, &gates(s, true))
+}
+
+/// Save the operator's egress policy, as `egress_policy` holds it.
+fn set_policy(s: &HttpState, fields: serde_json::Value) {
+    use obop_connectors::model::{EGRESS_POLICY, INSTANCE};
+    let b = &s.shared.backend;
+    let f = fields.as_object().unwrap();
+    if b.get(EGRESS_POLICY, INSTANCE).unwrap().is_some() {
+        b.update(EGRESS_POLICY, INSTANCE, f).unwrap();
+    } else {
+        b.insert(EGRESS_POLICY, INSTANCE, f).unwrap();
+    }
+}
+
 fn quick(origin: &str) -> Upstream {
     Upstream::new(origin)
-        .allow_loopback()
         .timeout(Duration::from_millis(400))
         .breaker(BreakerConfig {
             window: 4,
@@ -217,7 +243,7 @@ async fn a_post_is_sent_once_and_never_retried_after_a_timeout() {
     let up = upstream();
     up.delay_ms.store(1200, Ordering::SeqCst);
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
     let r = go(&s, &rt, "POST", "/budget", r#"{"v":1}"#, true).await;
     assert_eq!(r.status(), StatusCode::GATEWAY_TIMEOUT);
     // Wait for the stand-in to finish its slow answer, and for any retry to show.
@@ -235,7 +261,7 @@ async fn the_breaker_opens_answers_503_stops_the_calls_and_closes_after_a_probe(
     let up = upstream();
     up.status.store(500, Ordering::SeqCst);
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
     for _ in 0..2 {
         let r = go(&s, &rt, "GET", "/kpi", "", false).await;
         assert_eq!(
@@ -281,7 +307,7 @@ async fn a_caller_s_own_bad_request_does_not_count_against_the_upstream() {
     let up = upstream();
     up.status.store(404, Ordering::SeqCst);
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
     for _ in 0..6 {
         let r = go(&s, &rt, "GET", "/nothing", "", false).await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
@@ -303,7 +329,7 @@ async fn the_limits_hold_a_big_request_is_413_and_a_big_answer_is_502() {
     let up = upstream();
     up.body_len.store(100, Ordering::SeqCst);
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin).limits(16, 50)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin).limits(16, 50)).unwrap();
     let r = go(&s, &rt, "PUT", "/x", &"a".repeat(100), true).await;
     assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(up.hits.load(Ordering::SeqCst), 0, "nothing was sent");
@@ -320,7 +346,7 @@ async fn a_conditional_get_answered_304_is_relayed_and_is_not_a_failure() {
     up.status.store(304, Ordering::SeqCst);
     up.body_len.store(0, Ordering::SeqCst);
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
     // More revalidations than the window holds: a failure each would have opened the breaker.
     for _ in 0..8 {
         let r = go(&s, &rt, "GET", "/kpi", "", false).await;
@@ -341,7 +367,7 @@ async fn a_conditional_get_answered_304_is_relayed_and_is_not_a_failure() {
 async fn the_route_s_own_body_limit_holds_when_the_upstream_service_owns_it() {
     let up = upstream();
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
     let mut t = target(true);
     t.body_limit = 16;
     let r = go_with(&s, &rt, t, "POST", "/x", &"a".repeat(17)).await;
@@ -352,7 +378,7 @@ async fn the_route_s_own_body_limit_holds_when_the_upstream_service_owns_it() {
     let r = go_with(&s, &rt, t, "POST", "/x", &"a".repeat(16)).await;
     assert_eq!(r.status(), StatusCode::OK);
     // The tree's limit is the ceiling even for a route that asks for more.
-    let rt = Rt::new("ext", &quick(&up.origin).limits(8, 50)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin).limits(8, 50)).unwrap();
     let mut t = target(true);
     t.body_limit = 1 << 20;
     let r = go_with(&s, &rt, t, "POST", "/x", &"a".repeat(9)).await;
@@ -363,7 +389,7 @@ async fn the_route_s_own_body_limit_holds_when_the_upstream_service_owns_it() {
 async fn a_body_that_never_arrives_gives_the_place_back() {
     let up = upstream();
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin).max_in_flight(1)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin).max_in_flight(1)).unwrap();
     let (parts, _) = Request::builder()
         .method("POST")
         .uri(format!("/api/{}{}", "ext", "/x"))
@@ -394,7 +420,7 @@ async fn a_body_that_never_arrives_gives_the_place_back() {
 async fn a_refused_call_is_not_counted_as_forwarded_and_a_sent_one_is() {
     let up = upstream();
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
     let total = |s: &HttpState| {
         let day = crate::routes::day_of(crate::routes::now_secs());
         s.shared
@@ -418,7 +444,7 @@ async fn a_call_the_breaker_refuses_at_send_is_not_counted_as_forwarded() {
     let up = upstream();
     up.status.store(500, Ordering::SeqCst);
     let s = state();
-    let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
     let total = |s: &HttpState| {
         let day = crate::routes::day_of(crate::routes::now_secs());
         s.shared
@@ -460,8 +486,8 @@ async fn a_call_the_breaker_refuses_at_send_is_not_counted_as_forwarded() {
 async fn an_upstream_address_that_is_not_public_is_never_called() {
     let s = state();
     // Literal addresses: private, link-local, cloud metadata, loopback and unique-local. The
-    // pass-through is built with `allow_loopback` off, so none of them is reached, and the caller
-    // is told only that the service could not be reached (never the address).
+    // operator has not set `OBOP_CONNECTORS_ALLOW_LOOPBACK`, so none of them is reached, and the
+    // caller is told only that the service could not be reached (never the address).
     for origin in [
         "https://169.254.169.254",
         "https://10.0.0.5",
@@ -473,6 +499,7 @@ async fn an_upstream_address_that_is_not_public_is_never_called() {
         let rt = Rt::new(
             "ext",
             &Upstream::new(origin).timeout(Duration::from_secs(2)),
+            &gates(&s, false),
         )
         .unwrap();
         let started = std::time::Instant::now();
@@ -492,7 +519,8 @@ async fn calls_on_their_way_are_capped_and_the_rest_are_told_to_wait() {
     let up = upstream();
     up.delay_ms.store(600, Ordering::SeqCst);
     let s = state();
-    let rt = Rt::new(
+    let rt = rt_open(
+        &s,
         "ext",
         &quick(&up.origin)
             .max_in_flight(1)
@@ -510,6 +538,183 @@ async fn calls_on_their_way_are_capped_and_the_rest_are_told_to_wait() {
     assert_eq!(up.hits.load(Ordering::SeqCst), 1);
 }
 
+// ---- the egress gates (D102 Decision 18) ------------------------------------------------------
+
+/// The calls of the route `r1` counted as forwarded today.
+fn forwarded(s: &HttpState) -> u64 {
+    let day = crate::routes::day_of(crate::routes::now_secs());
+    s.shared
+        .backend
+        .counter_get(&format!("routes.calls:{day}:r1:upstream"))
+        .unwrap_or(0)
+}
+
+/// A refusal of the gates: made here, before anything is sent, in the API's JSON shape.
+async fn refused_by_the_gates(r: axum::response::Response, status: StatusCode, want: &str) {
+    assert_eq!(r.status(), status);
+    assert_eq!(
+        code(&r),
+        "local",
+        "the instance refused it, not the upstream"
+    );
+    let body = text(r).await;
+    assert!(body.contains(want), "{body}");
+    assert!(
+        !body.contains("127.0.0.1"),
+        "the address is never told: {body}"
+    );
+}
+
+#[tokio::test]
+async fn an_upstream_host_outside_the_operators_allow_list_is_refused_and_the_breaker_does_not_count_it()
+ {
+    let up = upstream();
+    let s = state();
+    // The operator keeps a list, and the fixed origin's host is not on it.
+    set_policy(
+        &s,
+        serde_json::json!({"host_allowlist": "up.example.com, *.example.org"}),
+    );
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
+    // More refusals than the breaker's window needs to open: none of them is a failure.
+    for _ in 0..6 {
+        let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+        refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+        let r = go(&s, &rt, "POST", "/budget", r#"{"v":1}"#, true).await;
+        refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+    }
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0, "nothing was sent");
+    assert_eq!(
+        forwarded(&s),
+        0,
+        "a refusal of the gates is not a forwarded call"
+    );
+    let v = rt.view();
+    assert_eq!(
+        (v.state, v.calls, v.failures),
+        ("closed", 0, 0),
+        "the breaker counts it neither as a failure nor as a success"
+    );
+    assert_eq!(
+        breaker_state(&s, "ext"),
+        "",
+        "no change of state was reported"
+    );
+    // The host on the list: the same call goes.
+    set_policy(&s, serde_json::json!({"host_allowlist": "127.0.0.1"}));
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
+    let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(code(&r), "upstream");
+    assert_eq!(up.hits.load(Ordering::SeqCst), 1);
+    assert_eq!(forwarded(&s), 1);
+}
+
+/// The list is read at every request: a host the operator takes off the list is refused on the
+/// next call, with no restart.
+#[tokio::test]
+async fn the_operators_list_is_read_at_every_request() {
+    let up = upstream();
+    let s = state();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
+    assert_eq!(go(&s, &rt, "GET", "/a", "", false).await.status(), 200);
+    set_policy(&s, serde_json::json!({"host_allowlist": "up.example.com"}));
+    let r = go(&s, &rt, "GET", "/a", "", false).await;
+    refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+    assert_eq!(up.hits.load(Ordering::SeqCst), 1);
+}
+
+/// The client checks the operator's list again when it sends (its own copy, the one the
+/// connectors' client keeps). `send` is called directly, past the early check, so the second
+/// check is what refuses: nothing is sent, nothing is counted, and a probe is handed back.
+#[tokio::test]
+async fn the_client_checks_the_list_again_when_it_sends() {
+    let up = upstream();
+    let s = state();
+    set_policy(&s, serde_json::json!({"host_allowlist": "up.example.com"}));
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
+    let send = |s: Arc<HttpState>, rt: Arc<Rt>| {
+        tokio::task::spawn_blocking(move || rt.send(&s, "r1", "GET", "/kpi", Vec::new(), None))
+    };
+    let r = send(s.clone(), rt.clone()).await.unwrap();
+    refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    assert_eq!(forwarded(&s), 0);
+    assert_eq!(rt.view().calls, 0);
+}
+
+#[tokio::test]
+async fn loopback_is_refused_unless_the_operator_allows_it() {
+    let up = upstream();
+    let s = state();
+    // `OBOP_CONNECTORS_ALLOW_LOOPBACK` not set: the tree still starts (its local routes are
+    // served), and every forwarded call to plain http on loopback is refused before it is sent.
+    let rt = Rt::new("ext", &quick(&up.origin), &gates(&s, false)).unwrap();
+    for _ in 0..4 {
+        let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+        refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+    }
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    assert_eq!(forwarded(&s), 0);
+    assert_eq!(rt.view().calls, 0, "not counted by the breaker");
+    // The client refuses it too, past the early check.
+    let rt2 = rt.clone();
+    let s2 = s.clone();
+    let r =
+        tokio::task::spawn_blocking(move || rt2.send(&s2, "r1", "GET", "/kpi", Vec::new(), None))
+            .await
+            .unwrap();
+    refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    // With the setting, the same origin is called.
+    let rt = Rt::new("ext", &quick(&up.origin), &gates(&s, true)).unwrap();
+    assert_eq!(go(&s, &rt, "GET", "/kpi", "", false).await.status(), 200);
+    assert_eq!(up.hits.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn the_egress_switch_off_refuses_every_forwarded_call() {
+    let up = upstream();
+    let s = state();
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
+    set_policy(&s, serde_json::json!({"flows_enabled": false}));
+    for _ in 0..6 {
+        let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+        refused_by_the_gates(r, StatusCode::SERVICE_UNAVAILABLE, "egress_off").await;
+        let r = go(&s, &rt, "POST", "/budget", r#"{"v":1}"#, true).await;
+        refused_by_the_gates(r, StatusCode::SERVICE_UNAVAILABLE, "egress_off").await;
+    }
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0, "nothing left");
+    assert_eq!(forwarded(&s), 0);
+    assert_eq!(rt.view().calls, 0, "not counted by the breaker");
+    // The switch is read at every request: on again, the next call goes.
+    set_policy(&s, serde_json::json!({"flows_enabled": true}));
+    assert_eq!(go(&s, &rt, "GET", "/kpi", "", false).await.status(), 200);
+    assert_eq!(up.hits.load(Ordering::SeqCst), 1);
+}
+
+/// A store that cannot read the operator's policy is a 503, never a yes: nothing is sent.
+#[tokio::test]
+async fn a_policy_that_cannot_be_read_lets_nothing_out() {
+    let up = upstream();
+    let s = state();
+    let flaky = obop_storage::testing::Flaky::new(s.shared.backend.clone());
+    let g = Gates {
+        policy: flaky.clone(),
+        allow_loopback: true,
+    };
+    let rt = Rt::new("ext", &quick(&up.origin), &g).unwrap();
+    flaky.refuse_model(
+        obop_connectors::model::EGRESS_POLICY,
+        obop_storage::testing::Mode::Reads,
+    );
+    let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+    assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code(&r), "local");
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    assert_eq!(rt.view().calls, 0);
+}
+
 /// The key, the body and the address of the upstream service are in no line of the log, through a
 /// success, a timeout, the answers that open the breaker and the refusals after it.
 #[test]
@@ -519,7 +724,7 @@ fn keys_and_bodies_are_never_logged() {
         rt_.block_on(async {
             let up = upstream();
             let s = state();
-            let rt = Rt::new("ext", &quick(&up.origin)).unwrap();
+            let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
             let secret_path = "/SECRETPATH?token=SECRETQUERY";
             let r = go(&s, &rt, "POST", secret_path, r#"{"p":"SECRETBODY"}"#, true).await;
             assert_eq!(r.status(), StatusCode::OK);
