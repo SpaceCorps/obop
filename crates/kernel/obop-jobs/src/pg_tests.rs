@@ -184,6 +184,68 @@ fn a_restricted_role_can_run_the_guard_and_nothing_more() {
     assert_eq!(j.payload, json!({"secret": "data"}));
 }
 
+/// D100 Decision 6 gives the guard's grant so that a module's own SQL role can run the guard. D99
+/// (module-owned SQL, S1) refuses that today: the grant is a privilege outside the module's own
+/// schema, so the start-up check of the module pool finds it and the pool does not open. This test
+/// pins the conflict until the owner rules on Q210; when the check learns to allow exactly this
+/// grant, the refusal below turns into an open pool and this test says so.
+#[test]
+fn the_guard_grant_on_a_module_group_stops_the_module_pool() {
+    use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, group_role_of, provision};
+    /// The group belongs to the server, not to the test database: it goes after the database,
+    /// also when the test fails.
+    struct World {
+        db: Option<TestDb>,
+        group: String,
+    }
+    impl Drop for World {
+        fn drop(&mut self) {
+            let admin = self.db.as_ref().map(|d| d.admin_url().to_string());
+            self.db.take();
+            if let Some(url) = admin
+                && let Ok(mut c) = obop_storage::tls::connect(&url)
+            {
+                let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{}\"", self.group));
+            }
+        }
+    }
+    let Some(mut db) = TestDb::new() else { return };
+    let login_url = db
+        .role(
+            "modsql",
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        )
+        .unwrap();
+    let login = db.role_name("modsql");
+    let group = group_role_of(&login, "notes").unwrap();
+    let w = World {
+        db: Some(db),
+        group: group.clone(),
+    };
+    let db = w.db.as_ref().unwrap();
+    let clock = Arc::new(ManualClock::new(START));
+    let s = store(db, &clock);
+    provision(db.url(), &login, &["notes".to_string()]).unwrap();
+    let modules = ["notes".to_string()];
+    let cfg = ModuleSqlConfig::new(&login_url);
+    ModuleSqlPool::open(&cfg, &modules).expect("as provisioned the module pool opens");
+
+    s.grant(&group, Grants::Guard).unwrap();
+    let e = ModuleSqlPool::open(&cfg, &modules).unwrap_err();
+    assert!(
+        e.contains(&group) && e.contains("obop_jobs.job") && e.contains("outside its own schema"),
+        "the check names the group and the job table: {e}"
+    );
+
+    // Taken back, the pool opens again: nothing else of the guard's grant is in the way.
+    db.connect()
+        .batch_execute(&format!(
+            "REVOKE SELECT (id, fence, state), UPDATE (guard) ON obop_jobs.job FROM \"{group}\";              REVOKE USAGE ON SCHEMA obop_jobs FROM \"{group}\""
+        ))
+        .unwrap();
+    ModuleSqlPool::open(&cfg, &modules).expect("without the guard's grant the pool opens");
+}
+
 #[test]
 fn the_runtime_grant_lets_a_role_run_the_store() {
     let Some(mut db) = TestDb::new() else { return };

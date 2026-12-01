@@ -4,9 +4,10 @@
 //!
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
-//! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError` and
-//! `app::App`; the native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the
-//! crate `obop-native`, and the version number counts the breaking changes of both.
+//! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError`,
+//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`; the native module
+//! API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate `obop-native`, and the
+//! version number counts the breaking changes of both.
 
 #[cfg(test)]
 mod account_tests;
@@ -176,6 +177,9 @@ mod upload_cmd_tests;
 
 use app::{App, DevAuth};
 pub use build::{Build, BuildError};
+/// The settings that [`Build::module_sql`] takes (D99), so that a customer's binary needs no
+/// internal crate to give them in code.
+pub use obop_storage::modsql::ModuleSqlConfig;
 use obop_auth::Auth;
 use obop_commands::{Authenticator, Principal, Surface, Value, Vault, errors, names};
 use std::io::BufRead;
