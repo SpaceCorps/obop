@@ -446,12 +446,21 @@ pub fn run(o: &Options) -> Result<Report, String> {
     let latest = obop_migrate::steps().len() as u64;
     let restore_started = Instant::now();
     // What the restore will fill: noted before it runs, so that a restore that fails half way
-    // still has its module schemas emptied again.
+    // still has its module schemas emptied again. Only a schema that holds nothing now is noted:
+    // a schema of a lent database that already holds tables is not the drill's to empty (the
+    // restore refuses it, as it refuses a target with records), and a scratch database that is
+    // not PostgreSQL has no module schema at all.
     if let Some(mb) = &o.modules {
         scratch.module_schemas = mb
             .modules()
             .iter()
             .map(|d| d.steps.schema.clone())
+            .filter(|schema| {
+                scratch
+                    .backend
+                    .module_tables(schema)
+                    .is_ok_and(|held| held.is_empty())
+            })
             .collect();
     }
     let restored = backup::restore_with_modules(

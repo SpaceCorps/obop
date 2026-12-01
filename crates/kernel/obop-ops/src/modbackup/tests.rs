@@ -131,18 +131,34 @@ impl World {
         let mut c = self.admin();
         c.batch_execute(
             "SET DateStyle = 'ISO, MDY'; SET IntervalStyle = 'postgres'; SET TimeZone = 'UTC'; \
-             SET extra_float_digits = 3; SET bytea_output = 'hex'",
+             SET extra_float_digits = 3; SET bytea_output = 'hex'; SET lc_monetary = 'C'",
         )
         .unwrap();
         let r = c
-            .query_one(
-                &format!(
-                    "SELECT count(*), coalesce(md5(string_agg(md5(t::text), '' ORDER BY md5(t::text) COLLATE \"C\")), md5('')) FROM ONLY mod_notes.{table} t"
-                ),
+            .query(
+                &format!("SELECT md5(t::text) FROM ONLY mod_notes.{table} t"),
                 &[],
             )
             .unwrap();
-        (r.get(0), r.get(1))
+        // The digest of the backup, computed here in the test's own way: the row digests by
+        // bucket (their first three hex digits), each bucket's sorted digests hashed, then the
+        // bucket digests in bucket order.
+        let mut buckets: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for row in &r {
+            let h: String = row.get(0);
+            buckets.entry(h[..3].to_string()).or_default().push(h);
+        }
+        let mut all = String::new();
+        for (_, mut hs) in buckets {
+            hs.sort();
+            let b: String = c
+                .query_one("SELECT md5($1::text)", &[&hs.concat()])
+                .unwrap()
+                .get(0);
+            all.push_str(&b);
+        }
+        let digest: String = c.query_one("SELECT md5($1::text)", &[&all]).unwrap().get(0);
+        (r.len() as i64, digest)
     }
 }
 
@@ -670,4 +686,104 @@ fn the_digest_of_a_table_changes_when_one_row_changes_and_the_others_do_not() {
     )
     .unwrap();
     assert_eq!(w2.facts("notice").1, na.md5);
+}
+
+fn drill_into(
+    backup: &std::path::Path,
+    scratch: crate::drill::Scratch,
+    modules: Option<ModuleBackup>,
+) -> crate::drill::Report {
+    crate::drill::run(&crate::drill::Options {
+        backup: backup.to_path_buf(),
+        keys: Keys::none(),
+        ring: KeyRing::default(),
+        scratch,
+        avoid: None,
+        plane: "main".into(),
+        now: T0 + 60,
+        migrate: false,
+        modules,
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_drill_into_a_lent_database_whose_module_schema_holds_tables_refuses_and_leaves_them() {
+    let Some(w) = World::new(true) else { return };
+    let src = source(&w);
+    let dir = Dir::new();
+    let c = backup_of(&src, Some(&w.backup_side(&migrations())), &dir).unwrap();
+    // The lent database has no record, and its module schema holds a table with rows that are
+    // not the drill's.
+    let Some(scratch) = World::new(true) else {
+        return;
+    };
+    scratch
+        .admin()
+        .batch_execute(
+            "CREATE TABLE mod_notes.note (id int); INSERT INTO mod_notes.note SELECT generate_series(1, 5)",
+        )
+        .unwrap();
+    let r = drill_into(
+        &c.data_path,
+        crate::drill::Scratch::Url {
+            url: scratch.db().url().to_string(),
+            keep: false,
+        },
+        Some(scratch.restore_side(&migrations())),
+    );
+    assert!(!r.passed(), "{}", r.render());
+    let restore = r
+        .record
+        .checks
+        .iter()
+        .find(|c| c.name == "restore")
+        .unwrap();
+    assert!(
+        !restore.ok && restore.detail.contains("is not empty"),
+        "{}",
+        r.render()
+    );
+    // The refused drill did not touch them.
+    assert_eq!(scratch.count("SELECT count(*) FROM mod_notes.note"), 5);
+}
+
+#[test]
+fn a_drill_on_the_default_scratch_with_module_sql_in_the_build_passes_a_backup_without_module_rows()
+{
+    // No server needed: the instance is SQLite, the build has a module that owns SQL, and the
+    // backup holds no module rows (a SQLite instance cannot have any).
+    let dir = Dir::new();
+    let b = obop_storage::open("memory:").unwrap();
+    for i in 0..15 {
+        b.insert("party", &format!("p{i}"), &Fields::new()).unwrap();
+    }
+    let c = backup_of(&b, None, &dir).unwrap();
+    let modules = || Some(ModuleBackup::new(defs(&migrations()), None));
+    let r = drill_into(&c.data_path, crate::drill::Scratch::TempSqlite, modules());
+    assert!(r.passed(), "{}", r.render());
+    assert!(
+        !r.record.checks.iter().any(|c| c.name == "module_rows"),
+        "{}",
+        r.render()
+    );
+    // A restore of such a backup into SQLite with the module in the build is a plain restore.
+    let dst = obop_storage::open("memory:").unwrap();
+    let mb = ModuleBackup::new(defs(&migrations()), None);
+    let got = restore(&dst, Some(&mb), &c.data_path, false).unwrap();
+    assert!(got.modules.is_empty());
+    assert_eq!(dst.total().unwrap(), 15);
+    // With --force too (the module part asks nothing of a target that is not PostgreSQL).
+    restore(&dst, Some(&mb), &c.data_path, true).unwrap();
+    // A backup that holds module rows does not go into SQLite, and says why, before it writes.
+    let Some(w) = World::new(true) else { return };
+    let src = source(&w);
+    let dir2 = Dir::new();
+    let c2 = backup_of(&src, Some(&w.backup_side(&migrations())), &dir2).unwrap();
+    let sqlite = obop_storage::open("memory:").unwrap();
+    let e = restore(&sqlite, Some(&mb), &c2.data_path, false).unwrap_err();
+    assert!(e.contains("only be restored into PostgreSQL"), "{e}");
+    assert_eq!(sqlite.total().unwrap(), 0, "nothing was written");
+    let r = drill_into(&c2.data_path, crate::drill::Scratch::TempSqlite, modules());
+    assert!(!r.passed(), "{}", r.render());
 }

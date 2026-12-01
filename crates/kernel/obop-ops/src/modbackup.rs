@@ -250,6 +250,25 @@ pub(crate) fn preflight(
     if modules.is_some_and(|m| m.records_only) {
         return Ok(());
     }
+    // Module tables live in PostgreSQL only. A target of another kind takes a backup that holds
+    // none (the modules of the build have nothing to restore), and refuses one that holds some.
+    if backend.kind() != "postgres" {
+        if mm.is_empty() {
+            return Ok(());
+        }
+        return Err(format!(
+            "the backup holds module SQL ({}), and module tables can only be restored into PostgreSQL; this target is {} (D44, D99)",
+            mm.order
+                .iter()
+                .chain(mm.versions.keys())
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", "),
+            backend.kind()
+        ));
+    }
     let Some(mb) = modules else {
         if !mm.is_empty() {
             return Err(format!(
@@ -335,7 +354,9 @@ pub(crate) fn restore(
         }
         return Ok(done);
     }
-    if let Some(mb) = modules {
+    // A target that is not PostgreSQL got past the preflight only with a backup that holds no
+    // module SQL: there is nothing to restore, and its modules' schemas cannot be asked about.
+    if let Some(mb) = modules.filter(|_| backend.kind() == "postgres") {
         // The modules whose rows are in the stream go first, in its order; then the others.
         let mut order: Vec<&ModuleDef> = Vec::new();
         for id in &mm.order {
