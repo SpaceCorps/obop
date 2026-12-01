@@ -21,6 +21,8 @@ export type FieldSpec = {
   round?: "half_even" | "half_up" | "down";
   options?: string[];
   to?: string;
+  /** No two records have the same value: the key of a `bulk_upsert`. */
+  unique?: boolean;
   class?: string;
   personal?: boolean;
   description?: string;
@@ -46,6 +48,11 @@ export type ModuleSpec = {
   title: string;
   fields: FieldSpec[];
   actions?: ActionSpec[];
+  /**
+   * `read_only = true` (D103, P2): only an account that holds the write group (`<id>.manager`) by
+   * name writes the records. Not with actions.
+   */
+  readOnly?: boolean;
   /** `[labels.<lang>...]` tables, written for the module id the test was given. */
   labels?: (id: string) => string;
 };
@@ -70,6 +77,7 @@ export function manifest(m: ModuleSpec): string {
     `read_group = ${q(`${m.id}.user`)}`,
     `write_group = ${q(`${m.id}.manager`)}`,
   ];
+  if (m.readOnly) lines.push("read_only = true");
   for (const f of m.fields) {
     lines.push(
       "",
@@ -80,6 +88,7 @@ export function manifest(m: ModuleSpec): string {
     );
     if (f.personal) lines.push("  personal_data = true");
     if (f.required) lines.push("  required = true");
+    if (f.unique) lines.push("  unique = true");
     if (f.kind && f.kind !== "text") lines.push(`  kind = ${q(f.kind)}`);
     if (f.kind === "select") lines.push(`  options = [${(f.options ?? []).map(q).join(", ")}]`);
     if (f.kind === "ref") lines.push(`  to = ${q(f.to ?? "")}`);

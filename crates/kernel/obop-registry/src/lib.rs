@@ -1050,6 +1050,7 @@ fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
             );
         }
         check_history_setting(model, &mp, &mut bad);
+        check_read_only(model, &mp, &mut bad);
         for f in &model.fields {
             let fp = format!("{mp}.{}", f.name);
             if f.description.trim().is_empty() {
@@ -1160,6 +1161,32 @@ fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
         }
     }
     v
+}
+
+/// A read-only model (D103, P2) is written by one holder of its write group, the publisher, and
+/// by nobody by hand. That holds only when the write group is a group an account is given by
+/// name, and when no action of the model is a hand-run way to change its records: a governed
+/// record is written by people, so the gate refuses the key on a model that has an action.
+fn check_read_only(model: &ModelDef, mp: &str, bad: &mut impl FnMut(String, &str)) {
+    if !model.ext.read_only {
+        return;
+    }
+    let path = format!("{mp}.read_only");
+    if matches!(model.write_group.trim(), "*" | "platform.admin") {
+        bad(
+            path.clone(),
+            "a read-only model needs a write_group that accounts hold by name: the instance administrator group and `*` are held by everybody who administers or signs in, so nobody would be refused",
+        );
+    }
+    if let Some(a) = model.commands.first() {
+        bad(
+            path,
+            &format!(
+                "a read-only model cannot have an action ({} is one): a record that an action governs is written by people, and a read-only record by its publisher only",
+                a.name
+            ),
+        );
+    }
 }
 
 /// The history setting of a model (D75): turning it off needs a reason, and is refused where the

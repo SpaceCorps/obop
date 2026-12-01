@@ -128,6 +128,8 @@ mod pos_cash_tests;
 #[cfg(test)]
 mod public_site_tests;
 #[cfg(test)]
+mod read_only_tests;
+#[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
 mod routes_tests;

@@ -5220,7 +5220,7 @@ export interface components {
              * @description Id of the provider from the catalogue
              * @enum {string}
              */
-            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
             /** @description Most flows per hour */
             rate_limit_per_hour?: number;
             /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -5243,7 +5243,7 @@ export interface components {
              * @description How the connection authenticates
              * @enum {string}
              */
-            auth_kind?: "api_key" | "bearer_token" | "basic" | "oauth2" | "webhook_in" | "webhook_out" | "none";
+            auth_kind?: "api_key" | "bearer_token" | "basic" | "oauth2" | "oauth2_app" | "webhook_in" | "webhook_out" | "none";
             /**
              * @description Kind of service
              * @enum {string}
@@ -6045,7 +6045,7 @@ export interface components {
              * @description Id of the provider this policy is for
              * @enum {string}
              */
-            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
             /** @description People with connectors.user may connect their own accounts */
             users_may_use?: boolean;
             /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -7503,7 +7503,7 @@ export interface operations {
                          * @description Id of the provider from the catalogue
                          * @enum {string}
                          */
-                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description Most flows per hour */
                         rate_limit_per_hour?: number;
                         /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -7758,7 +7758,7 @@ export interface operations {
                          * @description Id of the provider from the catalogue
                          * @enum {string}
                          */
-                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description Most flows per hour */
                         rate_limit_per_hour?: number;
                         /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -7984,7 +7984,7 @@ export interface operations {
                      * @description Id of the provider from the catalogue
                      * @enum {string}
                      */
-                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description Most flows per hour */
                     rate_limit_per_hour?: number;
                     /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -9021,7 +9021,7 @@ export interface operations {
                      * @description Id of the provider from the catalogue
                      * @enum {string}
                      */
-                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description Most flows per hour */
                     rate_limit_per_hour?: number;
                     /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -25511,7 +25511,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -25755,7 +25755,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -25892,7 +25892,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -26372,7 +26372,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */

@@ -105,6 +105,11 @@ impl PublicSpec {
         {
             return Err(format!("{at}.public: declares nothing public"));
         }
+        if def.ext.read_only && (self.submit.is_some() || !self.server_adjust.is_empty()) {
+            return Err(format!(
+                "{at}.public: a read-only model cannot take public submissions or server_adjust: an anonymous visitor would write it, and only its publisher may"
+            ));
+        }
         for n in &self.server_adjust {
             if !matches!(field(n)?.kind, FieldKind::Number) {
                 return Err(format!(
@@ -576,10 +581,15 @@ impl PublicApi {
             return Err(format!("unknown field {model}.{field}"));
         }
         let mut gone = false;
-        for (id, rec) in self.store.backend.list(model)? {
-            if rec.get(field).and_then(J::as_str) != Some(value) {
-                continue;
-            }
+        // D76 Q9: only the records that hold this value are read, not the whole model.
+        let same = crate::pushdown::lookup::text_is(
+            self.d.query_pushdown(),
+            &*self.store.backend,
+            model,
+            field,
+            value,
+        )?;
+        for (id, rec) in same {
             if spec.published(&rec) {
                 return Ok(Lookup::Found(self.project(&spec, &id, &rec, true)));
             }
@@ -629,9 +639,21 @@ impl PublicApi {
         if token.len() < 32 || token.len() > 128 {
             return Ok(None);
         }
+        // D76 Q9: the database finds the record that holds this token (an exact match of a
+        // 256-bit random text, served by the index of the field when it has one), and the match
+        // is checked again here in constant time, so no record is read but the one that matches.
+        // Where the whole model is read instead (the switch off, shadow mode, a store that does
+        // not answer), every stored token is compared the same way, without stopping at the
+        // first difference.
         let mut found = None;
-        for (id, rec) in self.store.backend.list(model)? {
-            // Compare every candidate the same way, without stopping at the first difference.
+        for (id, rec) in crate::pushdown::lookup::text_is_by(
+            self.d.query_pushdown(),
+            &*self.store.backend,
+            model,
+            tf,
+            token,
+            &|t, v| ct_eq(t.as_bytes(), v.as_bytes()),
+        )? {
             if rec
                 .get(tf)
                 .and_then(J::as_str)
@@ -672,14 +694,18 @@ impl PublicApi {
             if !points_here {
                 continue;
             }
-            let rows = self
-                .store
-                .backend
-                .list(&cs.model)?
-                .into_iter()
-                .filter(|(_, c)| c.get(pf).and_then(J::as_str) == Some(id.as_str()))
-                .map(|(cid, c)| pick(&cid, &c, &cr.fields))
-                .collect();
+            // The child records that point at this one: a lookup by the reference, not a read of
+            // the whole child model.
+            let rows = crate::pushdown::lookup::text_is(
+                self.d.query_pushdown(),
+                &*self.store.backend,
+                &cs.model,
+                pf,
+                &id,
+            )?
+            .into_iter()
+            .map(|(cid, c)| pick(&cid, &c, &cr.fields))
+            .collect();
             children.push((cs.model.clone(), rows));
         }
         Ok(Some(Receipt {

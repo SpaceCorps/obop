@@ -336,6 +336,11 @@ const OWNED_HEADERS: [&str; 8] = [
 /// The hosts a session of `provider` on `conn` may reach: the provider's exact names, and the one
 /// host the connection pinned when the provider lets it ([`HostPin`]).
 pub fn session_hosts(conn: &Connection, provider: &Provider) -> Result<Vec<String>, Refusal> {
+    // An app-only connection is for one tenant, and a value that is not one GUID is refused here:
+    // at the open, at every check, and in the connection's test (D101, N2).
+    if provider.app_only.is_some() {
+        crate::app_only::pin_tenant(conn.cfg("tenant_id")).map_err(Refusal::TenantNotPinned)?;
+    }
     let mut hosts: Vec<String> = provider
         .allowed_hosts
         .iter()
@@ -534,6 +539,7 @@ impl Runtime {
         &self,
         conn: &Connection,
         provider: &Provider,
+        stale: Option<&str>,
     ) -> Result<Vec<(String, String)>, AuthFailure> {
         match provider.auth_kind {
             "none" => Ok(vec![]),
@@ -569,6 +575,16 @@ impl Runtime {
                 format!(
                     "Bearer {}",
                     self.access_token_typed(conn).map_err(AuthFailure::token)?
+                ),
+            )]),
+            // The application signs in as itself (D101, N2). `stale` is the token a call was just
+            // refused with: a new one is fetched, once, however many sessions were refused.
+            "oauth2_app" => Ok(vec![(
+                "authorization".into(),
+                format!(
+                    "Bearer {}",
+                    self.app_token(conn, provider, stale)
+                        .map_err(AuthFailure::token)?
                 ),
             )]),
             _ => Err(AuthFailure::permanent(
@@ -835,68 +851,112 @@ impl Session {
         // Everything that reads or writes the store is done before the request leaves, and none
         // of it is held: the request waits on the network with no connection, lock or
         // transaction of the store in hand.
-        let mut headers = req.headers;
+        let mut req = req;
         // An OAuth token is read again for every call: another session, or this one a call ago,
-        // may have refreshed it, and a refresh token that rotates is spent by the first use.
-        let oauth = self.provider.auth_kind == "oauth2";
-        if oauth {
-            self.reload_tokens()?;
+        // may have refreshed it, and a refresh token that rotates is spent by the first use. The
+        // token of an application that signs in as itself is read again for the same reason.
+        let app_only = self.provider.auth_kind == "oauth2_app";
+        let oauth = app_only || self.provider.auth_kind == "oauth2";
+        if app_only && let Err(e) = self.rt.client.check_shape(&req.url, &self.hosts) {
+            // A token is not asked for, from the sign-in service, for a call that could never be
+            // sent: the address is judged before the credential is made (D101, N2).
+            return Err(failed(
+                FailureKind::Request,
+                RetryClass::Permanent,
+                &clean(&e.to_string(), &self.secrets()),
+            ));
         }
-        match self.rt.session_auth(&self.conn, &self.provider) {
-            Ok(h) => {
-                if oauth {
-                    // The call may have refreshed the token and stored the new pair.
-                    self.reload_tokens()?;
-                }
-                self.remember(&h);
-                headers.extend(h);
+        // The token a 401 refused: the repeat does not use it again (D101, N2).
+        let mut stale: Option<String> = None;
+        loop {
+            let repeat_possible = app_only && stale.is_none();
+            if oauth {
+                self.reload_tokens()?;
             }
-            Err(AuthFailure::Busy) => return Err(SessionError::Refused(Refusal::StoreBusy)),
-            Err(AuthFailure::Failed {
-                kind,
-                class,
-                reason,
-                status,
-                retry_after,
-            }) => {
-                return Err(SessionError::Failed(Failure {
+            let auth = match self
+                .rt
+                .session_auth(&self.conn, &self.provider, stale.as_deref())
+            {
+                Ok(h) => {
+                    if oauth {
+                        // The call may have refreshed the token and stored the new pair.
+                        self.reload_tokens()?;
+                    }
+                    self.remember(&h);
+                    h
+                }
+                Err(AuthFailure::Busy) => return Err(SessionError::Refused(Refusal::StoreBusy)),
+                Err(AuthFailure::Failed {
                     kind,
                     class,
-                    reason: clean(&reason, &self.secrets()),
-                    retry_after,
+                    reason,
                     status,
-                }));
-            }
-        }
-        self.calls += 1;
-        let sent = self.rt.client.send_with(
-            Request {
-                method: req.method,
-                url: &req.url,
-                headers,
-                body: req.body,
-                allowed_hosts: &self.hosts,
-            },
-            req.limits,
-        );
-        match sent {
-            Ok(r) => {
-                self.bytes += r.body.len() as u64;
-                Ok(r)
-            }
-            Err(e) => {
-                use crate::net::NetError::*;
-                let (kind, class) = match &e {
-                    Timeout | Transport(_) | Resolve(_) => {
-                        (FailureKind::Network, RetryClass::Retriable)
+                    retry_after,
+                }) => {
+                    return Err(SessionError::Failed(Failure {
+                        kind,
+                        class,
+                        reason: clean(&reason, &self.secrets()),
+                        retry_after,
+                        status,
+                    }));
+                }
+            };
+            let used = auth
+                .iter()
+                .find(|(k, _)| k == "authorization")
+                .and_then(|(_, v)| v.strip_prefix("Bearer "))
+                .map(str::to_string);
+            let mut headers = req.headers.clone();
+            headers.extend(auth);
+            // The body is kept for the one repeat that a 401 may cause.
+            let body = if repeat_possible {
+                req.body.clone()
+            } else {
+                req.body.take()
+            };
+            self.calls += 1;
+            let sent = self.rt.client.send_with(
+                Request {
+                    method: req.method,
+                    url: &req.url,
+                    headers,
+                    body,
+                    allowed_hosts: &self.hosts,
+                },
+                req.limits,
+            );
+            match sent {
+                Ok(r) => {
+                    self.bytes += r.body.len() as u64;
+                    if r.status == 401
+                        && repeat_possible
+                        && used.is_some()
+                        && self.calls < self.limits.max_calls
+                        && self.bytes < self.limits.max_bytes
+                    {
+                        // The token was refused: it may have been revoked or have ended early.
+                        // One new token, one repeat; a second 401 is the module's to read.
+                        stale = used;
+                        continue;
                     }
-                    BadUrl(_) | HostNotAllowed(_) | BlockedAddress(_) | Redirect(_) => {
-                        (FailureKind::Request, RetryClass::Permanent)
-                    }
-                    TooLarge(_) => (FailureKind::Limit, RetryClass::Permanent),
-                };
-                // Cleaned like every other reason: the text of a network error is the transport's.
-                Err(failed(kind, class, &clean(&e.to_string(), &self.secrets())))
+                    return Ok(r);
+                }
+                Err(e) => {
+                    use crate::net::NetError::*;
+                    let (kind, class) = match &e {
+                        Timeout | Transport(_) | Resolve(_) => {
+                            (FailureKind::Network, RetryClass::Retriable)
+                        }
+                        BadUrl(_) | HostNotAllowed(_) | BlockedAddress(_) | Redirect(_) => {
+                            (FailureKind::Request, RetryClass::Permanent)
+                        }
+                        TooLarge(_) => (FailureKind::Limit, RetryClass::Permanent),
+                    };
+                    // Cleaned like every other reason: the text of a network error is the
+                    // transport's.
+                    return Err(failed(kind, class, &clean(&e.to_string(), &self.secrets())));
+                }
             }
         }
     }

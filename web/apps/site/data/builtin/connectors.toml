@@ -64,7 +64,16 @@ name = "auth_kind"
 description = "How the connection authenticates"
 class = "none"
 kind = "select"
-options = ["api_key", "bearer_token", "basic", "oauth2", "webhook_in", "webhook_out", "none"]
+options = [
+  "api_key",
+  "bearer_token",
+  "basic",
+  "oauth2",
+  "oauth2_app",
+  "webhook_in",
+  "webhook_out",
+  "none",
+]
 
 [[model.field]]
 name = "direction"
@@ -205,6 +214,7 @@ options = [
   "sendgrid",
   "mailgun",
   "microsoft_graph_mail",
+  "microsoft_graph_app",
   "gmail_send",
   "zapier",
   "make",
@@ -318,6 +328,7 @@ options = [
   "sendgrid",
   "mailgun",
   "microsoft_graph_mail",
+  "microsoft_graph_app",
   "gmail_send",
   "zapier",
   "make",
