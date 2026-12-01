@@ -184,8 +184,25 @@ fn make_app() -> (App, Arc<Auth>) {
 }
 
 fn build(trees: Vec<RouteTree>) -> Result<Rig, RouteError> {
+    build_with(trees, true)
+}
+
+/// The rig, with the connectors' runtime over the app's store as `obop serve` sets it before the
+/// trees (D102 Decision 18). `allow_loopback` is what the runtime would have read from
+/// `OBOP_CONNECTORS_ALLOW_LOOPBACK`: a test cannot set the environment of its process safely. The
+/// stand-in upstream service is plain http on loopback, so the tests that reach it pass `true`.
+fn build_with(trees: Vec<RouteTree>, allow_loopback: bool) -> Result<Rig, RouteError> {
     let (app, auth) = make_app();
     let state = HttpState::with_mcp(app.dispatcher.clone(), auth, McpConfig::default());
+    state.set_connectors(obop_connectors::Runtime::new(
+        app.store.backend(),
+        app.dispatcher.clone(),
+        obop_connectors::secretbox::SecretBox::for_tests(),
+        obop_connectors::runtime::Config {
+            allow_loopback,
+            public_url: None,
+        },
+    ));
     state.set_route_trees(trees)?;
     let r = obop_http::router(state.clone(), None);
     Ok(Rig { r, state })
@@ -203,7 +220,6 @@ fn ext(origin: &str) -> RouteTree {
         .reader(obop_http::routes::KeyReader::header("x-api-key"))
         .upstream(
             Upstream::new(origin)
-                .allow_loopback()
                 .timeout(Duration::from_secs(5))
                 .fallback(Fallback::new("ext@1").allow_header("x-actor-email")),
         )
@@ -805,6 +821,119 @@ async fn a_redirect_of_the_upstream_is_a_502_and_is_never_followed() {
     assert_eq!(evil.hits(), 0);
 }
 
+// ---- the egress gates (D102 Decision 18) ----------------------------------------------------
+
+async fn set_egress(g: &Rig, root: &str, policy: J) {
+    let (s, b) = post(&g.r, Some(root), "/api/egress_policy/update", policy).await;
+    assert_eq!(s, 200, "{b}");
+}
+
+/// The operator's egress policy, saved with its own command, holds for a forwarded call on the
+/// next request: the switch off stops it, and a host allow-list without the upstream's host
+/// refuses it. Neither is a failure of the upstream service, and neither is a forwarded call.
+#[tokio::test]
+async fn a_forwarded_call_goes_through_the_operators_egress_policy() {
+    let up = start_upstream();
+    let g = build(vec![ext(&up.origin)]).unwrap();
+    let root = token(&g.r, "root").await;
+    let get = |g: &Rig| {
+        let r = g.r.clone();
+        async move {
+            call(
+                &r,
+                "GET",
+                "/api/ext/anything",
+                &[("x-api-key", "legacy-key")],
+                None,
+            )
+            .await
+        }
+    };
+    let got = get(&g).await;
+    assert_eq!(got.status, 200, "{}", got.text);
+    assert_eq!(up.hits(), 1);
+
+    set_egress(&g, &root, json!({"flows_enabled": false})).await;
+    let got = get(&g).await;
+    assert_eq!(got.status, 503, "{}", got.text);
+    assert_eq!(got.json()["code"], "egress_off");
+    assert_eq!(served_by(&got), "local");
+    assert_eq!(up.hits(), 1, "nothing left");
+
+    set_egress(
+        &g,
+        &root,
+        json!({"flows_enabled": true, "host_allowlist": "up.example.com"}),
+    )
+    .await;
+    let got = get(&g).await;
+    assert_eq!(got.status, 502, "{}", got.text);
+    assert_eq!(got.json()["code"], "upstream_not_allowed");
+    assert_eq!(served_by(&got), "local");
+    assert!(!got.text.contains("127.0.0.1"), "{}", got.text);
+    assert_eq!(up.hits(), 1);
+
+    // Counted once (the call that went), and the breaker saw one success and nothing else.
+    let day = {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        obop_commands::audit::rfc3339(now)[..10].replace('-', "")
+    };
+    assert_eq!(
+        g.state
+            .route_calls("ext:fallback", &day, "upstream", Some("relayed")),
+        1
+    );
+    let v = g.state.upstream_breaker("ext").unwrap();
+    assert_eq!((v.state, v.calls, v.failures), ("closed", 1, 0));
+}
+
+/// Without `OBOP_CONNECTORS_ALLOW_LOOPBACK` the tree starts and its local routes answer, and a
+/// forwarded call to the stand-in on loopback is refused before it is sent.
+#[tokio::test]
+async fn loopback_is_refused_for_a_forwarded_call_unless_the_operator_allows_it() {
+    let up = start_upstream();
+    let g = build_with(vec![ext(&up.origin)], false).unwrap();
+    let root = token(&g.r, "root").await;
+    let key = contract_key(&g, &root, "reports").await;
+    let local = call(
+        &g.r,
+        "GET",
+        "/api/ext/parties",
+        &[("x-api-key", &key)],
+        None,
+    )
+    .await;
+    assert_eq!(local.status, 200, "{}", local.text);
+    assert_eq!(served_by(&local), "local");
+    let got = call(
+        &g.r,
+        "GET",
+        "/api/ext/anything",
+        &[("x-api-key", "legacy-key")],
+        None,
+    )
+    .await;
+    assert_eq!(got.status, 502, "{}", got.text);
+    assert_eq!(got.json()["code"], "upstream_not_allowed");
+    assert_eq!(served_by(&got), "local");
+    assert_eq!(up.hits(), 0);
+}
+
+/// The egress gates are the connectors' runtime's: a tree with an upstream service and no runtime
+/// to take them from stops the start.
+#[test]
+fn a_tree_with_an_upstream_service_needs_the_connectors_gates() {
+    let (app, auth) = make_app();
+    let state = HttpState::with_mcp(app.dispatcher.clone(), auth, McpConfig::default());
+    let e = state
+        .set_route_trees(vec![ext("http://127.0.0.1:9")])
+        .unwrap_err();
+    assert!(e.0.contains("set_connectors"), "{}", e.0);
+}
+
 // ---- the tree's checks ---------------------------------------------------------------------
 
 #[test]
@@ -819,7 +948,7 @@ fn a_tree_that_hands_routes_to_an_upstream_is_checked_at_start() {
     assert!(refusal(t).contains("the tree has none"));
     // An upstream service and nothing handed to it.
     let t = RouteTree::new("ext", "ext")
-        .upstream(Upstream::new(origin).allow_loopback())
+        .upstream(Upstream::new(origin))
         .route(
             Route::new(
                 "ext.plain",
@@ -877,24 +1006,17 @@ fn a_tree_that_hands_routes_to_an_upstream_is_checked_at_start() {
     }
     // A fallback with a bad contract.
     let mut t = ext(origin);
-    t.upstream = Some(
-        Upstream::new(origin)
-            .allow_loopback()
-            .fallback(Fallback::new("nope")),
-    );
+    t.upstream = Some(Upstream::new(origin).fallback(Fallback::new("nope")));
     assert!(refusal(t).contains("not a contract"));
     // Limits and breaker.
     for u in [
         Upstream::new(origin)
-            .allow_loopback()
             .limits(0, 10)
             .fallback(Fallback::new("a@1")),
         Upstream::new(origin)
-            .allow_loopback()
             .max_in_flight(0)
             .fallback(Fallback::new("a@1")),
         Upstream::new(origin)
-            .allow_loopback()
             .breaker(BreakerConfig {
                 window: 4,
                 min_calls: 9,
@@ -950,7 +1072,6 @@ async fn obops_own_upstream_refusals_take_the_trees_shape_and_the_upstreams_answ
     let mut t = ext(&closed).error_shape(customer_shape(seen.clone()));
     t.upstream = Some(
         Upstream::new(&closed)
-            .allow_loopback()
             .timeout(Duration::from_secs(5))
             .breaker(BreakerConfig {
                 window: 2,
@@ -984,6 +1105,105 @@ async fn obops_own_upstream_refusals_take_the_trees_shape_and_the_upstreams_answ
             "unavailable 503 upstream_breaker_open the upstream service is not answering, and calls to it are stopped for a while @ext.list",
         ]
     );
+}
+
+/// The refusals of the egress gates (Decision 18) are obop's own: under a tree with an error shape
+/// they take the shape, told the kind, the status and the code word and never the upstream's host;
+/// without one they are the API's JSON shape, as before. Nothing is sent either way.
+#[tokio::test]
+async fn the_refusals_of_the_egress_gates_take_the_trees_shape_or_stay_obops() {
+    use crate::route_shape_tests::{CUSTOMER, Seen, customer_shape};
+    for shaped in [false, true] {
+        let up = start_upstream();
+        let seen: Seen = Arc::default();
+        let tree = |seen: &Seen| {
+            let t = ext(&up.origin);
+            if shaped {
+                t.error_shape(customer_shape(seen.clone()))
+            } else {
+                t
+            }
+        };
+        let check = |what: &str, got: &Got, status: u16, kind: &str, code: &str| {
+            assert_eq!(got.status, status, "{what}: {}", got.text);
+            if shaped {
+                assert_eq!(got.header("content-type"), CUSTOMER, "{what}");
+                assert_eq!(got.json()["hint"], kind, "{what}: {}", got.text);
+                assert_eq!(got.json()["details"], code, "{what}: {}", got.text);
+            } else {
+                assert_eq!(got.json()["code"], code, "{what}: {}", got.text);
+            }
+            assert_eq!(got.header("cache-control"), "no-store", "{what}");
+            assert_eq!(served_by(got), "local", "{what}");
+            assert!(!got.text.contains("127.0.0.1"), "{what}: {}", got.text);
+        };
+        let get = |r: axum::Router| async move {
+            call(
+                &r,
+                "GET",
+                "/api/ext/anything",
+                &[("x-api-key", "legacy-key")],
+                None,
+            )
+            .await
+        };
+
+        let g = build(vec![tree(&seen)]).unwrap();
+        let root = token(&g.r, "root").await;
+        set_egress(&g, &root, json!({"flows_enabled": false})).await;
+        check(
+            "off",
+            &get(g.r.clone()).await,
+            503,
+            "unavailable",
+            "egress_off",
+        );
+        set_egress(
+            &g,
+            &root,
+            json!({"flows_enabled": true, "host_allowlist": "up.example.com"}),
+        )
+        .await;
+        check(
+            "list",
+            &get(g.r.clone()).await,
+            502,
+            "upstream",
+            "upstream_not_allowed",
+        );
+
+        // Plain http on loopback without the operator's setting.
+        let g = build_with(vec![tree(&seen)], false).unwrap();
+        check(
+            "loopback",
+            &get(g.r.clone()).await,
+            502,
+            "upstream",
+            "upstream_not_allowed",
+        );
+        assert_eq!(up.hits(), 0, "nothing left");
+
+        let told = seen.lock().unwrap().clone();
+        if shaped {
+            assert_eq!(told.len(), 3, "{told:?}");
+            assert!(
+                told[0].starts_with(
+                    "unavailable 503 egress_off outbound calls are switched off for this instance"
+                ),
+                "{told:?}"
+            );
+            for line in &told[1..] {
+                assert!(
+                    line.starts_with("upstream 502 upstream_not_allowed the operator does not let the instance call the upstream service"),
+                    "{told:?}"
+                );
+            }
+            assert!(told.iter().all(|l| !l.contains("127.0.0.1")), "{told:?}");
+            assert!(told.iter().all(|l| !l.contains("legacy-key")), "{told:?}");
+        } else {
+            assert!(told.is_empty(), "{told:?}");
+        }
+    }
 }
 
 /// An upstream service that takes every connection and never answers.
@@ -1047,7 +1267,6 @@ async fn every_refusal_of_a_forwarded_call_takes_the_trees_shape_or_stays_obops(
         let mut t = ext(&silent);
         t.upstream = Some(
             Upstream::new(&silent)
-                .allow_loopback()
                 .timeout(Duration::from_millis(600))
                 .limits(64, 1 << 20)
                 .max_in_flight(1)
