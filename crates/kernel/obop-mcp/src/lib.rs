@@ -435,6 +435,7 @@ pub fn meta_json(d: &Dispatcher, surface: Surface, p: &Principal) -> J {
                     let mut o = json!({
                         "name": x.name,
                         "description": x.description,
+                        "read_only": x.read_only,
                         "can_create": x.can_create,
                         "can_bulk_create": x.can_bulk_create,
                         "can_bulk_upsert": x.can_bulk_upsert,

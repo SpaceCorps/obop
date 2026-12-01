@@ -158,6 +158,17 @@ impl Principal {
         let held = self.groups.contains(group) || self.groups.contains(ADMIN_GROUP);
         held && self.scopes.as_ref().is_none_or(|s| s.contains(group))
     }
+
+    /// Whether the group is held by name (D103, P2), and usable: not through the instance
+    /// administrator group, and, if scoped, allowed by the scope. This is what writing a read-only
+    /// model asks for: an administrator does not write it by being an administrator, and an
+    /// administrator's agent does not either. `*` is not a group anyone holds by name.
+    pub fn holds_directly(&self, group: &str) -> bool {
+        !self.mfa_limited
+            && group != ANY_GROUP
+            && self.groups.contains(group)
+            && self.scopes.as_ref().is_none_or(|s| s.contains(group))
+    }
 }
 
 /// Who is approving, under the prefix every handler already ignores and `call` strips from what
@@ -174,6 +185,13 @@ fn stamp_approver(input: &mut Value, approver: &Principal) {
         m.insert(
             format!("{prefix}_groups"),
             Value::List(a.groups.iter().map(|g| Value::text(g)).collect()),
+        );
+        // The groups the approver holds by name (D103, P2): the run of the plan writes a
+        // read-only model only when both the proposer and the approver hold its write group by
+        // name (`Actor::from_input`).
+        m.insert(
+            format!("{prefix}_direct"),
+            Value::List(a.direct.iter().map(|g| Value::text(g)).collect()),
         );
     }
 }
@@ -254,6 +272,10 @@ pub struct Verdict {
     /// Groups of the transitions this call implicitly runs. The caller already holds them (the
     /// guard checked); a human approving a proposal must hold them too.
     pub requires: Vec<&'static str>,
+    /// The read-only models (D103, P2) the effects of this call write, as `(model, write group)`.
+    /// The caller holds each write group by name (the guard checked); a human approving a
+    /// proposal must hold it by name too, as for a direct write of the model.
+    pub requires_direct: Vec<(&'static str, &'static str)>,
     /// An agent may only propose this call, although the command itself needs no approval.
     pub approval: bool,
     /// Transition actions to run before the command, so an implicit transition does everything
@@ -322,6 +344,9 @@ struct Registered {
     /// generated `update` and the generic handler of an action share a unit of work
     /// (`engine::implied`); a handler written by hand reads and writes the store itself.
     generated: bool,
+    /// The command writes a read-only model (D103, P2): besides its own group, the caller must
+    /// hold this group, the model's write group, by name. `None` for every other command.
+    direct_group: Option<&'static str>,
     /// One of the commands of the model `plan` (D97): run by the dispatcher, not by `handler`,
     /// and left out of the metadata of the models.
     native: bool,
@@ -329,6 +354,30 @@ struct Registered {
     /// command that does not exist, and the catalogue does not show it.
     person_only: bool,
     handler: Handler,
+}
+
+impl Registered {
+    /// Whether `p` may call the command: its group, and for a command that writes a read-only
+    /// model also the write group of the model by name (an administrator does not hold it).
+    fn permits(&self, p: &Principal) -> bool {
+        p.allows(self.permission_group) && self.direct_group.is_none_or(|g| p.holds_directly(g))
+    }
+
+    /// The refusal of a caller that holds the command's group and not the model's write group by
+    /// name, for a command of a read-only model; `None` when the caller may go on.
+    fn read_only_refusal(&self, p: &Principal) -> Option<String> {
+        let g = self.direct_group?;
+        if p.holds_directly(g) {
+            return None;
+        }
+        Some(errors::coded(
+            errors::code::DENIED,
+            &format!(
+                "{} is read-only: its records are written by the module that owns them, not by hand ({} is not held by name)",
+                self.model, g
+            ),
+        ))
+    }
 }
 
 /// Commands can be registered and removed while the server runs (module install and uninstall),
@@ -598,6 +647,10 @@ pub struct ModelInfo {
     pub fields: Vec<FieldInfo>,
     /// Commands beyond get, list, create and update that this principal may call.
     pub actions: Vec<CommandInfo>,
+    /// The model is read-only (D103, P2): only its publisher, a direct holder of its write group,
+    /// writes it. Said to every caller who may list it, also to one who cannot write it (which is
+    /// everyone but the publisher), so the interface can say why nothing is offered.
+    pub read_only: bool,
     pub can_create: bool,
     /// The caller may create many records at once (D70).
     pub can_bulk_create: bool,
@@ -757,9 +810,7 @@ impl Dispatcher {
         let cmds = self.commands.read().unwrap();
         let never = self.never.read().unwrap();
         let visible = |c: &Registered| {
-            on_surface(c.surfaces, surface)
-                && p.allows(c.permission_group)
-                && (!c.person_only || p.is_person())
+            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
         };
         // A command of group `*` that the kind of token can never use is left out, as from the
         // catalogues (L17).
@@ -803,9 +854,7 @@ impl Dispatcher {
         let models = self.models.read().unwrap();
         let order = self.order.read().unwrap();
         let visible = |c: &Registered| {
-            on_surface(c.surfaces, surface)
-                && p.allows(c.permission_group)
-                && (!c.person_only || p.is_person())
+            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
         };
         // Whether the caller may see the target of a `shows_option_of` (K27).
         let sees_target = |s: &obop_registry::ShowsOption| {
@@ -1047,6 +1096,7 @@ impl Dispatcher {
                         })
                         .collect(),
                     actions,
+                    read_only: m.def.ext.read_only,
                     can_create: can("create"),
                     can_bulk_create: can("bulk_create"),
                     // A bulk write runs the guards of the single commands per row, so a model whose
@@ -1248,6 +1298,11 @@ impl Dispatcher {
                 actor,
                 writes: !matches!(command, "get" | "list" | "search"),
                 generated,
+                // Everything of a read-only model that is not a read is held to the publisher:
+                // the generated writing commands and every action (D103, P2).
+                direct_group: (m.ext.read_only
+                    && !matches!(command, "get" | "list" | "search" | "history"))
+                .then_some(m.write_group),
                 native: false,
                 person_only: false,
                 handler,
@@ -1284,6 +1339,7 @@ impl Dispatcher {
                 let seen = v.input.take();
                 let second = guard(p, seen.as_ref().unwrap_or(input))?;
                 v.requires.extend(second.requires);
+                v.requires_direct.extend(second.requires_direct);
                 v.approval |= second.approval;
                 v.pre.extend(second.pre);
                 v.input = second.input.or(seen);
@@ -1317,6 +1373,7 @@ impl Dispatcher {
                 let seen = v.input.take();
                 let next = (second.guard)(p, seen.as_ref().unwrap_or(input))?;
                 v.requires.extend(next.requires);
+                v.requires_direct.extend(next.requires_direct);
                 v.approval |= next.approval;
                 v.pre.extend(next.pre);
                 v.input = next.input.or(seen);
@@ -1698,7 +1755,7 @@ impl Dispatcher {
             .iter()
             .filter(|(id, c)| {
                 on_surface(c.surfaces, surface)
-                    && p.allows(c.permission_group)
+                    && c.permits(p)
                     && (!c.person_only || p.is_person())
                     && devices::usable(id, p)
             })
@@ -1735,6 +1792,12 @@ impl Dispatcher {
         // mobile app's token is refused whatever its groups is answered the same (L20).
         if !p.allows(c.permission_group) || devices::refused(id, p) {
             return Err(CallError::Forbidden(id.into()));
+        }
+        // A read-only model is written by its publisher, not by the person who holds the group
+        // only by being an administrator (D103, P2). The caller may know the model: it holds the
+        // command's group, so the refusal can say why.
+        if let Some(why) = c.read_only_refusal(p) {
+            return Err(CallError::Handler(why));
         }
         // The plans (D97): run here, never proposed, never a plan themselves.
         if c.native {
@@ -2903,6 +2966,8 @@ mod pattern_fixture_tests;
 mod plans_tests;
 #[cfg(test)]
 mod pushdown_tests;
+#[cfg(test)]
+mod read_only_tests;
 #[cfg(test)]
 mod shows_option_tests;
 #[cfg(test)]

@@ -27,6 +27,11 @@ pub struct ModelExt {
     pub rules: Vec<crate::model_rules::ModelRule>,
     /// `[model.no_overlap]` (D88 amendment): no two records of one key with overlapping times.
     pub no_overlap: Option<crate::model_rules::NoOverlap>,
+    /// `read_only = true` (D103, P2): the records are written by the owning module's publisher and
+    /// by nobody else. Only a direct holder of the model's write group, a principal that holds the
+    /// group by name, may call a command that writes the model. The instance administrator does
+    /// not hold the group by being an administrator. Reading is unchanged.
+    pub read_only: bool,
 }
 
 /// Record history of one model (D75). A model that does not turn it off keeps the full history,
@@ -43,6 +48,15 @@ pub struct History {
     pub off_reason: Option<&'static str>,
     /// Days to keep history entries; `None` keeps them for ever.
     pub retention_days: Option<u32>,
+}
+
+impl crate::ModelDef {
+    /// `read_only = true` (D103, P2): the records are written by a direct holder of the model's
+    /// write group only. See [`ModelExt::read_only`].
+    pub fn read_only(mut self) -> Self {
+        self.ext.read_only = true;
+        self
+    }
 }
 
 // ---- declared indexes (D78) ----------------------------------------------------------------

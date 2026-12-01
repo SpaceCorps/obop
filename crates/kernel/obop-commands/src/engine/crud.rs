@@ -589,7 +589,7 @@ pub(crate) fn create_all_checked(
         if !eng.effects_may_write(def.name) {
             return Err(format!("{} is changed by its own commands only", def.name));
         }
-        if !actor.holds(def.write_group) {
+        if !actor.may_write(&def) {
             return Err(format!(
                 "creating a {} needs the {} group",
                 def.name, def.write_group
