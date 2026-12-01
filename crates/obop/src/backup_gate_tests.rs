@@ -87,3 +87,38 @@ fn a_scheduled_backup_waits_when_the_schema_version_cannot_be_read() {
         "a database never migrated"
     );
 }
+
+/// The stable exit statuses of the backup family (D73, D99 S3a): each code has its own number, and
+/// none of them is a number cli 2.4 (OR-27) keeps for a proposed class (6 is `conflict`).
+#[test]
+fn each_restore_failure_code_has_its_own_exit_status_and_none_is_a_class_number() {
+    use crate::backup_cli::{
+        EXIT_FILES_FAILED, EXIT_KEY_REQUIRED, EXIT_MODULES_FAILED, EXIT_NOT_SEALED, exit_for,
+    };
+    use std::process::ExitCode;
+    let cases = [
+        (obop_ops::backup::KEY_REQUIRED, EXIT_KEY_REQUIRED, 3),
+        (obop_ops::backup::NOT_SEALED, EXIT_NOT_SEALED, 4),
+        (obop_ops::backup::FILES_FAILED, EXIT_FILES_FAILED, 5),
+        (obop_ops::modbackup::MODULES_FAILED, EXIT_MODULES_FAILED, 8),
+    ];
+    for (code, exit, n) in cases {
+        assert_eq!(exit, n, "{code}");
+        assert_eq!(exit_for(Some(code)), ExitCode::from(n), "{code}");
+        // The classes of cli 2.4 (OR-27), built or proposed.
+        assert!(
+            ![0u8, 1, 2, 6, 7, 9, 10, 11, 12, 13, 14, 75, 130].contains(&n),
+            "{code} exits {n}, a number of a class"
+        );
+    }
+    // A message that starts with the code is mapped by the code.
+    let e = format!(
+        "{}: the 3 records are restored, but module notes could not be",
+        obop_ops::modbackup::MODULES_FAILED
+    );
+    assert_eq!(
+        crate::backup_cli::exit_for(obop_ops::backup::error_code(&e)),
+        ExitCode::from(8)
+    );
+    assert_eq!(exit_for(None), ExitCode::FAILURE);
+}

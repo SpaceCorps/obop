@@ -26,7 +26,9 @@ pub const EXIT_NOT_SEALED: u8 = 4;
 pub const EXIT_FILES_FAILED: u8 = 5;
 /// A restore whose records are in but whose module tables (D99, S3a) were not all put back
 /// (`restore_modules_failed`; run it again with `--force`, which wipes the module's schema).
-pub const EXIT_MODULES_FAILED: u8 = 6;
+/// Not 6: OR-27 keeps 6 for the proposed class `conflict` of cli 2.4, and 8 is the first status
+/// that no class of it names.
+pub const EXIT_MODULES_FAILED: u8 = 8;
 
 /// The keys of this process for backups: `OBOP_BACKUP_KEY`, else the server key from the
 /// environment (never a key generated into the database; see `Keys::from_env`).

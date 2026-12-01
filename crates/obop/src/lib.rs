@@ -280,7 +280,7 @@ const USAGE: &str = "usage: obop <command>
                                                 restore into an empty database (--force replaces what is there); a sealed backup
                                                 needs its key (exit 3, restore_key_required, and nothing is written, not even the
                                                 target database, without it); exit 5, restore_files_failed: the records are in, an
-                                                uploaded file could not be written, run it again with --force; exit 6,
+                                                uploaded file could not be written, run it again with --force; exit 8,
                                                 restore_modules_failed: the records are in, a module's tables are not (D99), run it
                                                 again with --force, which wipes the module's schema and writes it again. A backup of
                                                 module tables needs the module schemas and roles made first (obop modules sql provision)
