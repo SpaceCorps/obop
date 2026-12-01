@@ -1,7 +1,7 @@
 //! A customer's binary in miniature (D98, C2): the stock obop plus one native module. The test
 //! `tests/native_build.rs` starts this program and checks what the command line, MCP and the
 //! other surfaces say about the module. It is not part of the release build (`cargo build` does
-//! not build examples) and not an example for a customer to copy; C4 adds the fixture for that.
+//! not build examples) and not an example for a customer to copy; the fixture in `examples/native-build` is that (D98 C4).
 //!
 //! Four environment variables let the test make the module different on purpose: `PROBE_LICENCE`
 //! changes its licence, `PROBE_API` the native API it says it was written for, `PROBE_GROUP`

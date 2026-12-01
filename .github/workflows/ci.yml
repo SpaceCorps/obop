@@ -36,6 +36,14 @@ jobs:
       - run: cargo test --locked
       - name: Install gate over every linked module
         run: cargo run --locked -q -- modules check
+      # D98 C4: the test kit is a feature of the library that only dev-dependencies turn on. The
+      # normal and build graph of the binary must not have it (`dev` is left out on purpose).
+      - name: The test kit is not in the release build
+        run: |
+          if cargo tree -p obop --locked -e normal,build -f '{f}' | grep -qw testkit; then
+            echo "the testkit feature of obop is on in the normal build graph" >&2
+            exit 1
+          fi
       # D98 C4: a customer's workspace outside this one, built against the library the way a
       # customer builds (its own lock file, its own binary), with the test kit. It shares this job's
       # target folder, so the obop crates are not compiled twice.

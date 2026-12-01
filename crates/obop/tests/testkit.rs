@@ -215,13 +215,12 @@ fn in_each_store_runs_the_test_over_memory_sqlite_and_postgres_when_asked_for() 
         );
     });
     let mut want = vec!["memory:".to_string(), "sqlite::memory:".to_string()];
-    if testkit::postgres_url().is_some() {
-        want.push("postgres".into());
+    if let Some(url) = testkit::postgres_url() {
+        want.push(url.split("://").next().unwrap().to_string());
     }
-    // The in-memory URL is shown whole (it has no scheme separator); the others by scheme.
+    // The in-memory URLs are shown whole (they have no scheme separator); PostgreSQL by scheme.
     let shown: Vec<String> = seen.into_inner().unwrap();
-    assert_eq!(shown.len(), want.len(), "{shown:?}");
-    assert_eq!(shown[0], "memory:");
+    assert_eq!(shown, want);
 }
 
 fn uuid_like() -> String {
@@ -500,4 +499,54 @@ fn scan_sources_finds_the_name_of_a_table_of_obop_and_nothing_else() {
 fn the_kit_source_scan_finds_nothing_in_the_sources_of_the_example_module() {
     let probe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/customer_probe");
     testkit::assert_sources_clean(&probe);
+}
+
+#[test]
+fn scan_sources_fails_on_a_directory_that_it_cannot_scan() {
+    // A path that is not there is a finding, so a typo never passes having scanned nothing.
+    let missing = std::env::temp_dir().join(format!("obop-testkit-missing-{}", uuid_like()));
+    let findings = testkit::scan_sources(&missing);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(findings[0].contains("cannot be read"), "{findings:?}");
+    assert!(std::panic::catch_unwind(|| testkit::assert_sources_clean(&missing)).is_err());
+    // A directory with no Rust file in it is one too.
+    let empty = temp_dir("scan-empty");
+    std::fs::write(empty.join("notes.txt"), "auth_user").unwrap();
+    let findings = testkit::scan_sources(&empty);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(findings[0].contains("no .rs file"), "{findings:?}");
+    // So is a file that is not text.
+    std::fs::write(empty.join("bad.rs"), [0xff, 0xfe, 0x00]).unwrap();
+    let findings = testkit::scan_sources(&empty);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(
+        findings[0].contains("bad.rs: cannot be read"),
+        "{findings:?}"
+    );
+    std::fs::remove_dir_all(&empty).unwrap();
+}
+
+#[test]
+fn scan_sources_sees_a_name_after_a_quote_character_and_ignores_an_everyday_word() {
+    let dir = temp_dir("scan-lexer");
+    std::fs::write(
+        dir.join("a.rs"),
+        concat!(
+            "fn a(s: &Store) { let q = '\"'; s.get(\"auth_user\", q); }\n",
+            "fn b() -> &'static str { r#\"auth_token\"# }\n",
+            "fn c() -> &'static str { \"device\" }\n",
+        ),
+    )
+    .unwrap();
+    let findings = testkit::scan_sources(&dir);
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    assert!(
+        findings[0].ends_with("a.rs:1: \"auth_user\""),
+        "{findings:?}"
+    );
+    assert!(
+        findings[1].ends_with("a.rs:2: \"auth_token\""),
+        "{findings:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

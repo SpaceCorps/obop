@@ -146,7 +146,7 @@ How the kit reads each surface: the command line prints `catalog(Cli)`, `GET /ap
 
 Route parity takes the routes from you: a list of `RouteBinding::new("GET /visits", "site_visit.list")`. obop declares no module routes in this version, so the kit cannot read them from the app. Keep the list next to the routes it describes.
 
-`assert_sources_clean` is a textual scan: it reads string literals, skips comments, and does not see a name built at run time. A customer module reaches its data through its models. A literal like `"auth_user"` handed to the store reaches the accounts without a command, a group or the audit trail.
+`assert_sources_clean` is a textual scan: it reads string literals (plain, raw and byte strings), skips comments and character literals, and does not see a name built at run time, or a string that goes on over more than one line. It fails when the directory is missing, has no `.rs` file or has a file it cannot read, so a wrong path never passes. It leaves out `device`, the one reserved name that is an everyday word (a field or a label of that name is common); every other table and reserved model name of obop is found. A customer module reaches its data through its models. A literal like `"auth_user"` handed to the store reaches the accounts without a command, a group or the audit trail.
 
 A minimal test file for a customer build:
 

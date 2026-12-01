@@ -113,7 +113,11 @@ struct Seen {
     cli: BTreeSet<String>,
     rest: BTreeSet<String>,
     mcp: BTreeSet<String>,
+    /// What the OpenAPI document describes, plus the commands refused for everyone (see `seen`).
     openapi: BTreeSet<String>,
+    /// Commands its module refuses for everyone that the OpenAPI document describes anyway. The
+    /// document must leave them out (D95), so each one is a finding of its own.
+    refused_described: BTreeSet<String>,
 }
 
 impl Seen {
@@ -138,18 +142,22 @@ fn seen(app: &App, who: &Principal) -> Result<Seen, String> {
     let rest = ids(Surface::Rest);
     // A command that its module refuses for everyone (`refuse_always`) answers with its refusal on
     // the command line, in REST and in MCP, and the OpenAPI document leaves it out on purpose
-    // (D95), so it counts as described there.
+    // (D95). So the document is not asked to show it (it counts as described there), and a
+    // document that does show it is a finding of its own: it must be absent.
     let mut openapi = openapi_commands(d, who);
-    openapi.extend(
-        d.refused_for_everyone()
-            .into_iter()
-            .filter(|id| rest.contains(id)),
-    );
+    let refused: BTreeSet<String> = d
+        .refused_for_everyone()
+        .into_iter()
+        .filter(|id| rest.contains(id))
+        .collect();
+    let refused_described: BTreeSet<String> = refused.intersection(&openapi).cloned().collect();
+    openapi.extend(refused);
     Ok(Seen {
         cli: ids(Surface::Cli),
         rest,
         mcp: mcp_tools(d, who)?,
         openapi,
+        refused_described,
     })
 }
 
@@ -281,6 +289,12 @@ fn parity<'a>(app: &App, modules: impl Iterator<Item = &'a Module>) -> Vec<Strin
         match seen(app, &who) {
             Err(e) => findings.push(format!("module {}: {e}", m.id)),
             Ok(s) => {
+                for id in of_module(&s.refused_described) {
+                    findings.push(format!(
+                        "module {}: {id} is refused for everyone, so the OpenAPI document must leave it out, and it describes it",
+                        m.id
+                    ));
+                }
                 for id in commands.keys() {
                     let on: Vec<&str> = s
                         .all()
@@ -475,11 +489,15 @@ pub fn check_all_modules(app: &App) -> Gate {
 // ---- the source scan ------------------------------------------------------------------------
 
 /// Names that a customer's code has no reason to spell: the tables obop keeps for itself (the
-/// accounts, the keys, the sessions, the security log ...) and the model names it reserves.
+/// accounts, the keys, the sessions, the security log ...) and the model names it reserves. A
+/// reserved name that a built-in module owns and that is an everyday word (`device`, the devices
+/// of mobile apps) is left out: a field or a label of that name is common, and a customer
+/// reaches that model through its commands like any other.
 fn reserved_names() -> BTreeSet<&'static str> {
     obop_registry::INTERNAL_TABLES
         .iter()
         .chain(obop_registry::RESERVED_MODELS.iter())
+        .filter(|n| !obop_registry::OWNED_RESERVED.iter().any(|(_, o)| o == *n))
         .copied()
         .collect()
 }
@@ -490,22 +508,31 @@ fn reserved_names() -> BTreeSet<&'static str> {
 /// without going through a command, a group or the audit trail. The scan is textual: it reads
 /// string literals and skips comments, it does not see a name built at run time, and a name in
 /// test code is found too (a test has no reason to name the table either). Returns one line per
-/// finding, `file:line: "name"`; empty when there is none.
+/// finding, `file:line: "name"`; empty when there is none. A directory that is missing or cannot
+/// be read, a directory with no `.rs` file and a file that cannot be read are findings too, so
+/// that a wrong path never passes having scanned nothing.
 pub fn scan_sources(dir: &Path) -> Vec<String> {
     let names = reserved_names();
     let mut findings = Vec::new();
     let mut files = Vec::new();
-    collect(dir, &mut files);
+    collect(dir, &mut files, &mut findings);
     files.sort();
+    if files.is_empty() && findings.is_empty() {
+        findings.push(format!("{}: no .rs file found to scan", dir.display()));
+    }
     for file in files {
-        let Ok(text) = std::fs::read_to_string(&file) else {
-            continue;
-        };
         let shown = file
             .strip_prefix(dir)
             .unwrap_or(&file)
             .display()
             .to_string();
+        let text = match std::fs::read_to_string(&file) {
+            Ok(t) => t,
+            Err(e) => {
+                findings.push(format!("{shown}: cannot be read ({e})"));
+                continue;
+            }
+        };
         let mut in_block = false;
         for (n, line) in text.lines().enumerate() {
             for lit in literals(line, &mut in_block) {
@@ -529,25 +556,32 @@ pub fn assert_sources_clean(dir: &Path) {
     );
 }
 
-fn collect(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+fn collect(dir: &Path, out: &mut Vec<std::path::PathBuf>, problems: &mut Vec<String>) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) => {
+            problems.push(format!("{}: cannot be read ({e})", dir.display()));
+            return;
+        }
     };
     for e in entries.flatten() {
         let path = e.path();
         if path.is_dir() {
-            collect(&path, out);
+            collect(&path, out, problems);
         } else if path.extension().is_some_and(|x| x == "rs") {
             out.push(path);
         }
     }
 }
 
-/// The contents of the plain string literals of one line of Rust, outside comments. `in_block`
-/// carries an open `/* ... */` from line to line. Escapes are not interpreted (a name has none),
-/// raw strings are read as plain ones, and a literal that goes on to the next line is not seen.
+/// The contents of the string literals of one line of Rust, outside comments. `in_block` carries
+/// an open `/* ... */` from line to line. Escapes are not interpreted (a name has none). A
+/// character literal (`'"'`) is skipped, so its quote does not open a string, and a raw string
+/// (`r#"..."#`) is read up to its own closing quote, so quotes inside it do not split it. A string
+/// or raw string that goes on to the next line is not seen.
 fn literals(line: &str, in_block: &mut bool) -> Vec<String> {
     let b: Vec<char> = line.chars().collect();
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
     let mut out = Vec::new();
     let mut i = 0;
     while i < b.len() {
@@ -564,6 +598,38 @@ fn literals(line: &str, in_block: &mut bool) -> Vec<String> {
             '/' if b.get(i + 1) == Some(&'*') => {
                 *in_block = true;
                 i += 2;
+            }
+            // A character literal: `'x'` or `'\x'` (any escape). Anything else with a `'` is a
+            // lifetime or a label and has no closing quote.
+            '\'' => {
+                if b.get(i + 1) == Some(&'\\') {
+                    match b[i + 2..].iter().position(|c| *c == '\'') {
+                        Some(n) => i += n + 3,
+                        None => i += 1,
+                    }
+                } else if b.get(i + 2) == Some(&'\'') {
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+            }
+            // A raw string: `r"..."`, `r#"..."#`, `br#"..."#`. The `r` must start a token.
+            'r' if (i == 0
+                || !ident(b[i - 1])
+                || (b[i - 1] == 'b' && (i < 2 || !ident(b[i - 2]))))
+                && raw_start(&b, i).is_some() =>
+            {
+                let (hashes, from) = raw_start(&b, i).unwrap_or((0, i + 1));
+                let close: Vec<char> = std::iter::once('"')
+                    .chain(std::iter::repeat_n('#', hashes))
+                    .collect();
+                match (from..b.len()).find(|&j| b[j..].starts_with(&close)) {
+                    Some(j) => {
+                        out.push(b[from..j].iter().collect());
+                        i = j + close.len();
+                    }
+                    None => break,
+                }
             }
             '"' => {
                 let mut j = i + 1;
@@ -586,6 +652,16 @@ fn literals(line: &str, in_block: &mut bool) -> Vec<String> {
         }
     }
     out
+}
+
+/// For an `r` at `i`: the number of `#` after it and the index where the raw string's text starts,
+/// when `r#*"` follows; `None` when the `r` is not the start of a raw string.
+fn raw_start(b: &[char], i: usize) -> Option<(usize, usize)> {
+    let mut j = i + 1;
+    while b.get(j) == Some(&'#') {
+        j += 1;
+    }
+    (b.get(j) == Some(&'"')).then_some((j - i - 1, j + 1))
 }
 
 // The kit's own tests are in `tests/testkit.rs`, which links the library as a customer's crate
@@ -618,5 +694,27 @@ mod scan_tests {
     #[test]
     fn an_escaped_quote_does_not_end_the_literal() {
         assert_eq!(lits(r#"let a = "a\"b";"#), ["a\"b"]);
+    }
+
+    #[test]
+    fn a_character_literal_with_a_quote_does_not_open_a_string() {
+        assert_eq!(
+            lits(r#"let q = '"'; s.get("auth_user", q);"#),
+            ["auth_user"]
+        );
+        assert_eq!(lits(r#"let q = '\''; f("x")"#), ["x"]);
+        assert_eq!(lits(r#"fn f<'a>(x: &'a str) { g("y") }"#), ["y"]);
+    }
+
+    #[test]
+    fn a_raw_string_is_read_whole_and_its_inner_quotes_do_not_split_it() {
+        assert_eq!(
+            lits(r##"let a = r#"x "auth_user" y"#;"##),
+            [r#"x "auth_user" y"#]
+        );
+        assert_eq!(lits(r#"let a = r"auth_user";"#), ["auth_user"]);
+        assert_eq!(lits(r##"let a = br#"auth_user"#;"##), ["auth_user"]);
+        // A name that ends in `r` is not a raw string prefix.
+        assert_eq!(lits(r#"fn bar("auth_user")"#), ["auth_user"]);
     }
 }

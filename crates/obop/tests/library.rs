@@ -94,6 +94,15 @@ fn the_library_exports_only_run_build_and_app() {
             "pub fn run(build: Build) -> ExitCode {"
         ]
     );
+    // The test kit is behind its feature (D98 C4): the line before the module is the attribute, so
+    // a release build and the stock image do not carry it.
+    let lines: Vec<&str> = lib.lines().collect();
+    let at = lines.iter().position(|l| *l == "pub mod testkit;").unwrap();
+    assert_eq!(
+        lines[at - 1],
+        "#[cfg(feature = \"testkit\")]",
+        "`pub mod testkit;` is not behind its feature"
+    );
     // No other re-export hides an item behind a private module, and no macro leaves the crate.
     assert_eq!(
         lib.lines().filter(|l| l.starts_with("pub use ")).count(),
@@ -114,4 +123,34 @@ fn the_library_exports_only_run_build_and_app() {
         public_items("build.rs"),
         ["pub struct Build {", "pub struct BuildError(String);"]
     );
+}
+
+/// The test kit does not reach a release build or the stock image (D98 Decision 7): it is not a
+/// default feature, and neither the Dockerfile nor the release workflow asks for it or for all
+/// features. The CI job `rust` adds the check on the resolved graph (`cargo tree -e normal,build`),
+/// which a test of text cannot do.
+#[test]
+fn the_test_kit_is_not_a_default_feature_and_no_release_build_asks_for_it() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+    let manifest = read("crates/obop/Cargo.toml");
+    let features = manifest
+        .split("[features]")
+        .nth(1)
+        .and_then(|rest| rest.split("\n[").next())
+        .unwrap();
+    assert!(features.contains("testkit = []"), "{features}");
+    assert!(
+        !features.lines().any(|l| {
+            let l = l.trim_start();
+            !l.starts_with('#') && l.starts_with("default") && l.contains("testkit")
+        }),
+        "testkit is a default feature"
+    );
+    for file in ["Dockerfile", ".github/workflows/release.yml"] {
+        let text = read(file);
+        for word in ["testkit", "--all-features"] {
+            assert!(!text.contains(word), "{file} names {word}");
+        }
+    }
 }
