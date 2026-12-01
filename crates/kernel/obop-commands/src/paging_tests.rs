@@ -304,6 +304,86 @@ fn cursor_roundtrip() {
     assert_eq!(field(&last, "next"), &Value::Null);
 }
 
+/// `search_rows` and `list_rows` (a computed model's reads) answer what the generated reads
+/// answer over the same rows: the same pages, the same cursors' chain, the same groups, with the
+/// paging switch off and on.
+#[test]
+fn computed_rows_page_like_the_generated_search() {
+    for paging in [false, true] {
+        let r = memory(40);
+        r.d.query_pushdown().set_paging(paging);
+        let who = admin();
+        let def = r.d.model_def(&format!("{}_item", r.p)).unwrap();
+        let rows = r.store.backend().list(def.name).unwrap();
+        let computed = |input: Vec<(&str, Value)>| {
+            let mut input = input;
+            input.push(("_caller", t("root")));
+            r.d.search_rows(&r.store, &def, &m(input), rows.clone())
+        };
+        for base in [
+            vec![("order", order(&[("n", false), ("title", true)]))],
+            vec![
+                ("order", order(&[("d", true)])),
+                (
+                    "filter",
+                    Value::List(vec![m(vec![
+                        ("field", t("st")),
+                        ("op", t("ne")),
+                        ("value", t("done")),
+                    ])]),
+                ),
+            ],
+        ] {
+            let mut after: Option<String> = None;
+            let mut got = Vec::new();
+            for _ in 0..100 {
+                let mut input = base.clone();
+                input.push(("limit", Value::Int(6)));
+                if let Some(a) = &after {
+                    input.push(("after", Value::Text(a.clone())));
+                }
+                let mine = computed(input.clone()).unwrap();
+                let theirs = r.search(&who, input).unwrap();
+                assert_eq!(ids(&mine), ids(&theirs), "paging {paging}");
+                assert_eq!(field(&mine, "total"), field(&theirs, "total"));
+                assert_eq!(next(&mine).is_some(), next(&theirs).is_some());
+                got.extend(ids(&mine));
+                match next(&mine) {
+                    Some(n) => after = Some(n),
+                    None => break,
+                }
+            }
+            assert_eq!(got, whole(&r, &who, &base), "paging {paging}");
+        }
+        // A made-up cursor is refused, as on the generated search.
+        let e = computed(vec![("limit", Value::Int(6)), ("after", t("made-up"))]).unwrap_err();
+        assert!(e.starts_with(errors::code::CURSOR_INVALID), "{e}");
+        // The groups of an aggregate are the generated search's.
+        let agg = vec![(
+            "aggregate",
+            m(vec![
+                ("group_by", Value::List(vec![t("st")])),
+                ("measures", Value::List(vec![m(vec![("op", t("count"))])])),
+            ]),
+        )];
+        assert_eq!(computed(agg.clone()).unwrap(), r.search(&who, agg).unwrap());
+        // `list_rows` refuses search's arguments and answers the generated list's array.
+        let mut list_in = vec![("order", order(&[("n", false)])), ("limit", Value::Int(5))];
+        let listed =
+            r.d.list_rows(&r.store, &def, &m(list_in.clone()), rows.clone())
+                .unwrap();
+        assert_eq!(
+            Value::List(listed),
+            r.call(&who, "item", "list", m(list_in.clone())).unwrap()
+        );
+        list_in.push(("total", t("none")));
+        let e =
+            r.d.list_rows(&r.store, &def, &m(list_in), rows.clone())
+                .unwrap_err();
+        assert!(e.starts_with(errors::code::USE_SEARCH), "{e}");
+    }
+}
+
 #[test]
 fn cursor_expires_after_24h_410() {
     let r = memory(10);

@@ -78,6 +78,23 @@ pub(crate) fn prepare(
     actor: &Actor,
     search: bool,
 ) -> Result<Prepared, String> {
+    prepare_counted(eng, def, q, input, actor, search, &|| {
+        eng.backend().count(def.name)
+    })
+}
+
+/// [`prepare`] with the number of candidate rows given by `count` (asked only when the switch
+/// is on and the call has no limit): a computed model counts the rows its module computed, not
+/// records of the store.
+pub(crate) fn prepare_counted(
+    eng: &Engine,
+    def: &ModelDef,
+    q: &mut Query,
+    input: &Value,
+    actor: &Actor,
+    search: bool,
+    count: &dyn Fn() -> Result<usize, String>,
+) -> Result<Prepared, String> {
     if !search {
         refuse_for_list(input)?;
     }
@@ -109,7 +126,7 @@ pub(crate) fn prepare(
         }
         if q.limit.is_none()
             && let Some(cap) = eng.pushdown.candidate_cap()
-            && eng.backend().count(def.name)? as u64 > cap
+            && count()? as u64 > cap
         {
             return Err(coded(
                 code::LIMIT_REQUIRED,

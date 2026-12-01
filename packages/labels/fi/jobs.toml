@@ -1,7 +1,7 @@
 # Machine-drafted labels of the built-in Jobs module (D100, J2).
 
 [labels.fi.module]
-name = "Tehtävät"
+name = "Työjonot"
 description = "Jonossa ja aikataulun mukaan tehtävä työ: aikavyöhykkeessä luetut aikataulut, jotka lisäävät tehtävän jonoon jokaisella ajankohdalla, täsmälleen kerran riippumatta siitä, kuinka moni prosessi ajaa ajastinta."
 summary = "Taustatyön aikataulut: cron tai joka N. minuutti, nimetyssä aikavyöhykkeessä, ohitettujen ajojen säännöllä."
 

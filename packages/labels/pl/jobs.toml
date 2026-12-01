@@ -1,7 +1,7 @@
 # Machine-drafted labels of the built-in Jobs module (D100, J2).
 
 [labels.pl.module]
-name = "Zadania"
+name = "Prace w tle"
 description = "Prace w kolejce i według harmonogramu: harmonogramy w strefie czasowej, które przy każdym terminie dodają zadanie do kolejki, dokładnie raz, bez względu na to, ile procesów uruchamia planistę."
 summary = "Harmonogramy prac w tle: cron lub co N minut, w nazwanej strefie czasowej, z regułą dla pominiętych uruchomień."
 

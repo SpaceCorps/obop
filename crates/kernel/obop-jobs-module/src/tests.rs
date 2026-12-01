@@ -91,9 +91,9 @@ fn without_a_job_store_the_reads_are_empty_and_the_writes_say_so() {
         call("schedule.search", json!({})).unwrap().value.to_json()["total"],
         0
     );
-    assert!(
-        handler_message(call("schedule.get", json!({"id": "a"})).unwrap_err())
-            .contains("no schedule")
+    assert_eq!(
+        handler_message(call("schedule.get", json!({"id": "a"})).unwrap_err()),
+        "record_not_found: no schedule a"
     );
     for (id, input) in [
         (
@@ -241,11 +241,20 @@ fn pause_resume_delete_and_the_security_log() {
     let gone = r.ok("schedule.delete", json!({"id": "feed"}));
     assert_eq!(gone["id"], "feed");
     assert!(r.jobstore.schedule("feed").unwrap().is_none());
-    // Unknown schedule.
-    let e = r
-        .run(&admin(), "schedule.pause", json!({"id": "feed"}))
-        .unwrap_err();
-    assert!(handler_message(e).contains("no such"));
+    // An unknown schedule is `record_not_found`, as for any model, and not the store's words.
+    for id in [
+        "schedule.get",
+        "schedule.pause",
+        "schedule.resume",
+        "schedule.delete",
+    ] {
+        let e = r.run(&admin(), id, json!({"id": "feed"})).unwrap_err();
+        assert_eq!(
+            handler_message(e),
+            "record_not_found: no schedule feed",
+            "{id}"
+        );
+    }
 
     // The log orders by the second and then at random, so compare the set of events.
     let mut kinds: Vec<_> = r
@@ -264,12 +273,158 @@ fn pause_resume_delete_and_the_security_log() {
             want("schedule_resumed"),
         ]
     );
-    let paused: Vec<_> = r
-        .events()
-        .into_iter()
-        .filter(|(kind, ..)| kind == "schedule_paused")
-        .collect();
-    assert!(paused[0].3.contains("the provider asked us to stop"));
+    // Each event names the timetable (D100 Decision 8); pause adds its reason.
+    let detail = |k: &str| {
+        r.events()
+            .into_iter()
+            .find(|(kind, ..)| kind == k)
+            .map(|e| e.3)
+            .unwrap()
+    };
+    assert_eq!(detail("schedule_created"), "* * * * * in UTC on queue q");
+    assert_eq!(
+        detail("schedule_paused"),
+        "* * * * * in UTC; reason: the provider asked us to stop"
+    );
+    assert_eq!(detail("schedule_resumed"), "* * * * * in UTC");
+    assert_eq!(detail("schedule_deleted"), "* * * * * in UTC");
+}
+
+/// `search` pages like the generated one (D78): `next` while rows remain, `after` continues
+/// from it, a cursor of another request or a made-up one is refused, and `aggregate` answers
+/// groups. `list` refuses `search`'s arguments. The same with the paging switch on and off.
+#[test]
+fn search_pages_by_cursor_and_aggregates_like_every_model() {
+    for paging in [false, true] {
+        let r = rig();
+        r.d.query_pushdown().set_paging(paging);
+        for (name, queue) in [
+            ("a", "q1"),
+            ("b", "q2"),
+            ("c", "q1"),
+            ("d", "q1"),
+            ("e", "q2"),
+        ] {
+            r.ok(
+                "schedule.create",
+                json!({"name": name, "queue": queue, "kind": "k", "timetable": "@daily"}),
+            );
+        }
+        let order = json!([{"field": "name"}]);
+        let mut seen = Vec::new();
+        let mut after: Option<String> = None;
+        let mut pages = 0;
+        loop {
+            let mut input = json!({"limit": 2, "order": order});
+            if let Some(a) = &after {
+                input["after"] = json!(a);
+            }
+            let page = r.ok("schedule.search", input);
+            pages += 1;
+            for row in page["rows"].as_array().unwrap() {
+                seen.push(row["id"].as_str().unwrap().to_string());
+            }
+            if pages == 1 {
+                assert_eq!(page["total"], 5, "paging {paging}");
+            }
+            match page["next"].as_str() {
+                Some(n) => after = Some(n.to_string()),
+                None => {
+                    assert!(page["next"].is_null(), "paging {paging}: {page}");
+                    break;
+                }
+            }
+            assert!(pages < 10, "paging {paging}: the pages do not end");
+        }
+        assert_eq!(seen, ["a", "b", "c", "d", "e"], "paging {paging}");
+        assert_eq!(pages, 3, "paging {paging}");
+
+        // A made-up cursor and a cursor of another request are refused, not read as page one.
+        let bad = r
+            .run(
+                &admin(),
+                "schedule.search",
+                json!({"limit": 2, "order": order, "after": "made-up"}),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(bad).starts_with("cursor_invalid"),
+            "paging {paging}"
+        );
+        let first = r.ok("schedule.search", json!({"limit": 2, "order": order}));
+        let other = r
+            .run(
+                &admin(),
+                "schedule.search",
+                json!({
+                    "limit": 2,
+                    "order": [{"field": "queue"}],
+                    "after": first["next"],
+                }),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(other).starts_with("cursor_invalid"),
+            "paging {paging}"
+        );
+        // Another caller cannot continue someone else's cursor.
+        let bo = Principal::user("bo", &[ADMIN]);
+        let theirs = r
+            .run(
+                &bo,
+                "schedule.search",
+                json!({"limit": 2, "order": order, "after": first["next"]}),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(theirs).starts_with("cursor_invalid"),
+            "paging {paging}"
+        );
+
+        // aggregate answers groups and no rows.
+        let groups = r.ok(
+            "schedule.search",
+            json!({"aggregate": {"group_by": ["queue"], "measures": [{"op": "count"}]}}),
+        );
+        assert_eq!(groups["rows"], json!([]), "paging {paging}");
+        assert_eq!(groups["total"], 5, "paging {paging}");
+        assert_eq!(
+            groups["groups"].as_array().unwrap().len(),
+            2,
+            "paging {paging}: {groups}"
+        );
+
+        // list answers a plain array and has none of search's arguments.
+        let e = r
+            .run(&admin(), "schedule.list", json!({"after": first["next"]}))
+            .unwrap_err();
+        assert!(
+            handler_message(e).starts_with("use_search"),
+            "paging {paging}"
+        );
+        let e = r
+            .run(
+                &admin(),
+                "schedule.list",
+                json!({"aggregate": {"measures": [{"op": "count"}]}}),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(e).contains("only available on search"),
+            "paging {paging}"
+        );
+        let listed = r.ok(
+            "schedule.list",
+            json!({"limit": 2, "offset": 1, "order": order}),
+        );
+        assert_eq!(
+            listed,
+            json!([
+                r.ok("schedule.get", json!({"id": "b"})),
+                r.ok("schedule.get", json!({"id": "c"})),
+            ])
+        );
+    }
 }
 
 #[test]

@@ -1,7 +1,7 @@
 # Machine-drafted labels of the built-in Jobs module (D100, J2).
 
 [labels.es.module]
-name = "Tareas"
+name = "Colas de trabajo"
 description = "Trabajo en cola y programado: programaciones en una zona horaria que ponen una tarea en una cola en cada momento previsto, exactamente una vez, sin importar cuántos procesos ejecuten un planificador."
 summary = "Programaciones del trabajo en segundo plano: cron o cada N minutos, en una zona horaria, con regla para ejecuciones perdidas."
 

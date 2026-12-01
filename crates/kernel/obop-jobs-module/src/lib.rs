@@ -12,11 +12,13 @@
 //! there is no such schedule, and the writes say the store is not started.
 //!
 //! `schedule` is a computed model: the rows are read from the job store, not from the record
-//! store, so a change to a schedule is not a record write. Each command that changes one writes
+//! store, so a change to a schedule is not a record write. `list` and `search` still follow every
+//! rule of the generated reads (`Dispatcher::list_rows` and `search_rows`): filter, order,
+//! `limit` and `offset`, the cursor paging of D78 (`after`, `next`, `total`) and `aggregate`. A
+//! schedule that does not exist is `record_not_found`, as for any model. Each command that changes one writes
 //! an event to the security log (`schedule_created`, `schedule_paused`, `schedule_resumed` and
 //! `schedule_deleted`) with who asked, the schedule's id and its timetable.
 
-use obop_commands::query::Query;
 use obop_commands::{Actor, Dispatcher, Store, Value, audit};
 use obop_jobs::{JobError, JobStore, Missed, NewSchedule, Schedule};
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module, ModuleMeta};
@@ -243,8 +245,9 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
         .expect("declared")
         .clone();
 
-    // Reads: computed from the job store.
-    let (j, dd) = (jobs.clone(), def.clone());
+    // Reads: computed from the job store, with the paging, cursor and aggregate rules of the
+    // generated reads (D78, D76).
+    let j = jobs.clone();
     d.register(
         &m,
         SCHEDULE,
@@ -257,44 +260,34 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
             };
             match found {
                 Some(s) => Ok(row(&s)),
-                None => Err(format!("no schedule {id}")),
+                None => Err(no_schedule(&id)),
             }
         }),
     );
-    let (j, d2) = (jobs.clone(), def.clone());
-    d.register(
+    let (j, dd, st, w) = (jobs.clone(), def.clone(), store.clone(), Arc::downgrade(d));
+    d.register_with_actor(
         &m,
         SCHEDULE,
         "list",
         Box::new(move |input| {
-            let q = Query::parse(&d2, input, &|_| true)?;
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let rows = j
                 .current()
                 .map_or(Ok(Vec::new()), |store| rows_of(&*store))?;
-            let (page, _) = q.apply(rows);
-            Ok(Value::List(
-                page.iter().map(|(i, f)| with_id(i, f)).collect(),
-            ))
+            Ok(Value::List(d.list_rows(&st, &dd, input, rows)?))
         }),
     );
-    let j = jobs.clone();
-    d.register(
+    let (j, dd, st, w) = (jobs.clone(), def.clone(), store.clone(), Arc::downgrade(d));
+    d.register_with_actor(
         &m,
         SCHEDULE,
         "search",
         Box::new(move |input| {
-            let q = Query::parse(&dd, input, &|_| true)?;
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let rows = j
                 .current()
                 .map_or(Ok(Vec::new()), |store| rows_of(&*store))?;
-            let (page, total) = q.apply(rows);
-            Ok(Value::map([
-                (
-                    "rows",
-                    Value::List(page.iter().map(|(i, f)| with_id(i, f)).collect()),
-                ),
-                ("total", Value::Int(total as i64)),
-            ]))
+            d.search_rows(&st, &dd, input, rows)
         }),
     );
 
@@ -348,10 +341,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
                 &made.id,
                 "schedule_created",
                 &who.caller,
-                &format!(
-                    "{} in {} on queue {}",
-                    made.timetable, made.zone, made.queue
-                ),
+                &format!("{} on queue {}", timetable_of(&made), made.queue),
             );
             Ok(row(&made))
         }),
@@ -370,16 +360,17 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
             let store = j.get()?;
             store
                 .pause_schedule(id, &who.caller, reason)
-                .map_err(failed)?;
+                .map_err(|e| not_found_or(e, id))?;
+            let s = read_one(&*store, id)?;
             audit::record_event(
                 &*b,
                 now_secs(),
                 id,
                 "schedule_paused",
                 &who.caller,
-                &format!("reason: {reason}"),
+                &format!("{}; reason: {reason}", timetable_of(&s)),
             );
-            read_one(&*store, id)
+            Ok(row(&s))
         }),
     );
 
@@ -392,9 +383,17 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
             let who = Actor::from_input(input);
             let id = txt(map(input)?, "id");
             let store = j.get()?;
-            store.resume_schedule(id).map_err(failed)?;
-            audit::record_event(&*b, now_secs(), id, "schedule_resumed", &who.caller, "");
-            read_one(&*store, id)
+            store.resume_schedule(id).map_err(|e| not_found_or(e, id))?;
+            let s = read_one(&*store, id)?;
+            audit::record_event(
+                &*b,
+                now_secs(),
+                id,
+                "schedule_resumed",
+                &who.caller,
+                &timetable_of(&s),
+            );
+            Ok(row(&s))
         }),
     );
 
@@ -408,26 +407,44 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
             let id = txt(map(input)?, "id");
             let store = j.get()?;
             let old = store.schedule(id).map_err(failed)?;
-            store.delete_schedule(id).map_err(failed)?;
+            store.delete_schedule(id).map_err(|e| not_found_or(e, id))?;
             audit::record_event(
                 &*b,
                 now_secs(),
                 id,
                 "schedule_deleted",
                 &who.caller,
-                &old.map(|s| format!("{} in {}", s.timetable, s.zone))
-                    .unwrap_or_default(),
+                &old.map(|s| timetable_of(&s)).unwrap_or_default(),
             );
             Ok(Value::map([("id", Value::text(id))]))
         }),
     );
 }
 
-fn read_one(store: &dyn JobStore, id: &str) -> Result<Value, String> {
-    match store.schedule(id).map_err(failed)? {
-        Some(s) => Ok(row(&s)),
-        None => Err(format!("no schedule {id}")),
+fn read_one(store: &dyn JobStore, id: &str) -> Result<Schedule, String> {
+    store
+        .schedule(id)
+        .map_err(failed)?
+        .ok_or_else(|| no_schedule(id))
+}
+
+/// The refusal for a schedule that does not exist: `record_not_found`, as for a record of any
+/// other model (L30).
+fn no_schedule(id: &str) -> String {
+    obop_commands::errors::no_record(SCHEDULE, id)
+}
+
+/// A store's error, with "no such schedule" answered as [`no_schedule`].
+fn not_found_or(e: JobError, id: &str) -> String {
+    match e {
+        JobError::NotFound => no_schedule(id),
+        e => failed(e),
     }
+}
+
+/// The timetable of a schedule as the security log names it: `@daily in Europe/Stockholm`.
+fn timetable_of(s: &Schedule) -> String {
+    format!("{} in {}", s.timetable, s.zone)
 }
 
 fn rows_of(store: &dyn JobStore) -> Result<Vec<(String, Fields)>, String> {
@@ -437,12 +454,6 @@ fn rows_of(store: &dyn JobStore) -> Result<Vec<(String, Fields)>, String> {
         .iter()
         .map(|s| (s.id.clone(), fields_of(s)))
         .collect())
-}
-
-fn with_id(id: &str, f: &Fields) -> Value {
-    let mut o = f.clone();
-    o.insert("id".into(), J::from(id));
-    Value::from_json(&J::Object(o))
 }
 
 #[cfg(test)]
