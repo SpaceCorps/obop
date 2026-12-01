@@ -7,6 +7,7 @@ import {
   ConfirmDialog,
   Dialog,
   IconButton,
+  Input,
   Skeleton,
   inSentence,
   Textarea,
@@ -19,6 +20,7 @@ import { useData } from "../data.tsx";
 import { optionLabel } from "../format.ts";
 import { PHONE_QUERY, SHEET_QUERY, useMedia, useScrollLock } from "../media.ts";
 import { serverMessage } from "../serverMessage.ts";
+import { copyText } from "../signLinks.ts";
 import {
   REASON_MAX,
   planApprove,
@@ -78,6 +80,8 @@ export function PlanPanel({
   const [note, setNote] = useState<Note | null>(null);
   // Set when the plan turned out to be decided by somebody else (409): no button is offered.
   const [closed, setClosed] = useState(false);
+  // A key that the server showed in the answer of an approval: shown once, then gone.
+  const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState<Act | "reload" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -232,6 +236,14 @@ export function PlanPanel({
       if (r.ok) {
         plansChanged();
         d.notify(shown.done ? t("Approved. {done}", { done: shown.done }) : t("Approved."));
+        // The key of an approved service key is in this answer and nowhere else (D102): it is held
+        // in the state of this panel until the person has it, and the list opens after that.
+        const key =
+          shown.model === "service_key" ? (r.value as { key?: unknown } | null)?.key : null;
+        if (typeof key === "string" && key) {
+          setSecret(key);
+          return;
+        }
         onDecided();
         return;
       }
@@ -418,6 +430,16 @@ export function PlanPanel({
           >
             <p>{thingOf(plan, names)}</p>
           </ConfirmDialog>
+        )}
+        {secret !== null && (
+          <ShownKey
+            secret={secret}
+            notify={d.notify}
+            onDone={() => {
+              setSecret(null);
+              onDecided();
+            }}
+          />
         )}
         {rejecting && plan && (
           <RejectDialog
@@ -641,6 +663,56 @@ export function RejectDialog({
             : undefined
         }
       />
+    </Dialog>
+  );
+}
+
+/**
+ * The key a person approved, shown once (D102). It is held in the state of the panel that shows it
+ * and nowhere else: not in storage, the address, the console or a notification.
+ */
+function ShownKey({
+  secret,
+  notify,
+  onDone,
+}: {
+  secret: string;
+  notify: (message: string, tone?: "error") => void;
+  onDone: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  async function copy() {
+    const field = box.current?.querySelector<HTMLInputElement>("input") ?? null;
+    if (await copyText(secret, field)) notify(t("Copied"));
+    else notify(t("Could not copy. Select the key and copy it yourself."), "error");
+  }
+  return (
+    <Dialog
+      role="alertdialog"
+      size="sm"
+      title={t("Shown once")}
+      onClose={() => {}}
+      footer={
+        <>
+          <Button onClick={() => void copy()}>{t("Copy")}</Button>
+          <Button data-autofocus variant="primary" onClick={onDone} data-testid="plan-key-done">
+            {t("Done")}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack" ref={box}>
+        <p>{t("This is the only time the key is shown. Store it like a password.")}</p>
+        <Input
+          label={t("Service key")}
+          value={secret}
+          readOnly
+          spellCheck={false}
+          autoComplete="off"
+          data-testid="service-key"
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      </div>
     </Dialog>
   );
 }

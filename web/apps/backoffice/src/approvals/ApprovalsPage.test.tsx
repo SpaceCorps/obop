@@ -730,6 +730,42 @@ describe("approve", () => {
     expect(notify).toHaveBeenCalledWith("Approved. The invoice is posted.");
   });
 
+  it("shows the key of an approved service key once, and goes back to the list after Done", async () => {
+    const KEY = "obop_svc_one-time-key-for-the-test";
+    plans.set(
+      "p-key",
+      detail({
+        ...row({
+          id: "p-key",
+          command: "service_key.issue",
+          model: "service_key",
+          action: "issue",
+          kind: "action",
+          record_id: null,
+          record_title: "",
+        }),
+        changes: [],
+        seen_version: null,
+      }),
+    );
+    server.approve = () => ok({ id: "k-1", key: KEY });
+    await mount("#/approvals?id=p-key");
+    await click(document.querySelector("[data-testid=plan-approve]"));
+    expect(sent("approve")).toHaveLength(1);
+    // The key is on the screen, in a dialog, and the list has not opened yet.
+    const input = document.querySelector<HTMLInputElement>("[data-testid=service-key]");
+    expect(input?.value).toBe(KEY);
+    expect(flat(document.querySelector('[role="alertdialog"]'))).toContain("Shown once");
+    expect(panel()).not.toBeNull();
+    // It is in no notification.
+    expect(JSON.stringify(notify.mock.calls)).not.toContain(KEY);
+    await click(document.querySelector("[data-testid=plan-key-done]"));
+    expect(document.querySelector("[data-testid=service-key]")).toBeNull();
+    expect(routeNow()).toBe("#/approvals");
+    expect(panel()).toBeNull();
+    expect(document.body.textContent).not.toContain(KEY);
+  });
+
   it("asks again before a destructive plan, focus on Cancel; Cancel sends nothing", async () => {
     await mount("#/approvals?id=p-delete");
     expect(flat(panel())).toContain("This deletes “INV-0007” for good.");
