@@ -28,6 +28,8 @@ pub struct App {
     pub load_failures: Vec<(String, String)>,
     /// The native modules of the build, for their demo data.
     native: Vec<Arc<dyn NativeModule>>,
+    /// The SQL handles of the modules that declare SQL (D99, S1); empty in an inspected app.
+    sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
     /// The module route trees a build declared (D102 R1), served by `obop serve` once checked.
     route_trees: std::sync::Mutex<Vec<obop_http::routes::RouteTree>>,
 }
@@ -61,7 +63,29 @@ impl App {
     /// An app over `store` with the native modules of `build` registered after the built-in
     /// ones and before the installer of packages (D98 C2). Nothing is global: another app made in
     /// the same process from another build shares nothing with this one.
+    ///
+    /// A module that declares SQL (D99) needs a PostgreSQL database and the module login role:
+    /// this refuses a SQLite or memory store with the module's name, opens the module SQL pool and
+    /// checks its roles before any module is registered.
     pub fn with_build(store: Store, build: &Build) -> Result<Self, BuildError> {
+        build.check()?;
+        let sql = build.open_module_sql(&store)?;
+        Self::assemble(store, build, sql)
+    }
+
+    /// An app over an in-memory store that is only looked at: `modules check`, `modules labels`,
+    /// `openapi`. It opens no database, so a module that declares SQL is not refused and finds no
+    /// handle in its context; the registry it describes is the same.
+    pub(crate) fn inspect(build: &Build) -> Result<Self, BuildError> {
+        build.check()?;
+        Self::assemble(Store::new(), build, std::collections::BTreeMap::new())
+    }
+
+    fn assemble(
+        store: Store,
+        build: &Build,
+        sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
+    ) -> Result<Self, BuildError> {
         let d = Arc::new(Dispatcher::new());
         // Several server processes may share one database (B1): the write lock, proposed plans,
         // sessions and rate limits go through the storage backend.
@@ -118,7 +142,7 @@ impl App {
         // The native modules of a customer build: after the built-in ones and before the
         // installer, so that its clash and dependency checks cover them (D98 Decision 4).
         let ctx = Ctx::new(d.clone(), store.clone(), connectors.clone());
-        build.register_native(&ctx, &mut modules)?;
+        build.register_native(&ctx, &mut modules, &sql)?;
         let market = marketplace();
         let installer = Installer::new(store.clone(), &d, modules.clone(), market.clone());
         obop_pkg::register_admin(&d, &installer);
@@ -151,6 +175,7 @@ impl App {
             mail,
             load_failures,
             native: build.native().to_vec(),
+            sql,
             route_trees: std::sync::Mutex::default(),
         })
     }
@@ -206,7 +231,14 @@ impl App {
                 self.connectors.clone(),
             );
             for m in &self.native {
-                m.seed_demo(&ctx);
+                // Each module is seeded with its own context, as it was registered with.
+                let own = Ctx::new(
+                    ctx.dispatcher.clone(),
+                    ctx.store.clone(),
+                    ctx.connectors.clone(),
+                )
+                .with_sql(self.sql.get(&m.module().id).cloned());
+                m.seed_demo(&own);
             }
         }
         // The seeds write straight to the store, so number what has a sequence field (SO-00001).
