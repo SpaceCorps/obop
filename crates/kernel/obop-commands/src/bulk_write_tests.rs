@@ -1660,6 +1660,12 @@ fn an_agent_only_proposes_bulk_delete() {
 #[test]
 fn a_person_sees_what_a_proposed_bulk_delete_deletes_and_is_asked_once_more() {
     each_rig(|r| {
+        // The inbox's own commands (`plan.get`), as a server registers them.
+        r.d.register_plans(&obop_registry::Module {
+            id: format!("{}p", r.p),
+            models: vec![crate::plans::model_def()],
+            ..obop_registry::Module::default()
+        });
         let a = r.item("A");
         let b = r.item("B");
         let plan = match r.call(
