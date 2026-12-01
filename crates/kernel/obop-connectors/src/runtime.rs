@@ -1873,6 +1873,15 @@ impl Runtime {
                     }
                     return;
                 }
+                // A bulk upsert or delete (D103) is one event per record it changed.
+                if let Some(events) = bulk_write_events(command, out) {
+                    if let Ok(t) = tx.lock() {
+                        for e in events {
+                            let _ = t.send(e);
+                        }
+                    }
+                    return;
+                }
                 if let Some(Value::Text(id)) = event_id(input, out) {
                     let _ = tx.lock().map(|t| t.send((command.to_string(), id.clone())));
                 }
@@ -1898,6 +1907,36 @@ impl Runtime {
             }
         });
     }
+}
+
+/// The events of a bulk upsert or bulk delete (D103): `model.create`, `model.update` or
+/// `model.delete` with the id, one for each record the call changed, in row order. A row that
+/// changed nothing, was missing or failed is no event. `None` for any other command.
+fn bulk_write_events(command: &str, out: &Value) -> Option<Vec<(String, String)>> {
+    let model = command
+        .strip_suffix(".bulk_upsert")
+        .or_else(|| command.strip_suffix(".bulk_delete"))?;
+    let mut events = Vec::new();
+    if let Value::Map(m) = out
+        && let (Some(Value::List(ids)), Some(Value::List(how))) = (m.get("ids"), m.get("outcomes"))
+        // A dry run changed nothing, and a replayed answer changed nothing this time: its events
+        // were sent when the call first ran.
+        && m.get("dry_run") != Some(&Value::Bool(true))
+        && m.get("replayed") != Some(&Value::Bool(true))
+    {
+        for (id, how) in ids.iter().zip(how) {
+            let kind = match how {
+                Value::Text(h) if h == "created" => "create",
+                Value::Text(h) if h == "updated" => "update",
+                Value::Text(h) if h == "deleted" => "delete",
+                _ => continue,
+            };
+            if let Value::Text(id) = id {
+                events.push((format!("{model}.{kind}"), id.clone()));
+            }
+        }
+    }
+    Some(events)
 }
 
 /// The id a command's event is about: the one it answered, else the one it was given.
@@ -1949,6 +1988,72 @@ pub fn rows_to_csv(rows: &[Map<String, J>], fields: &[String]) -> String {
 impl From<Refusal> for String {
     fn from(r: Refusal) -> String {
         r.to_string()
+    }
+}
+
+#[cfg(test)]
+mod bulk_event_tests {
+    use super::*;
+
+    fn list(items: &[&str]) -> Value {
+        Value::List(
+            items
+                .iter()
+                .map(|i| {
+                    if *i == "null" {
+                        Value::Null
+                    } else {
+                        Value::text(i)
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn the_connectors_get_one_event_per_record_a_bulk_call_changed() {
+        let out = Value::map([
+            ("ids", list(&["a", "b", "c", "null", "d"])),
+            (
+                "outcomes",
+                list(&["created", "updated", "unchanged", "failed", "created"]),
+            ),
+        ]);
+        assert_eq!(
+            bulk_write_events("deal.bulk_upsert", &out).unwrap(),
+            [
+                ("deal.create".to_string(), "a".to_string()),
+                ("deal.update".to_string(), "b".to_string()),
+                ("deal.create".to_string(), "d".to_string()),
+            ]
+        );
+        let out = Value::map([
+            ("ids", list(&["a", "null", "c"])),
+            ("outcomes", list(&["deleted", "missing", "deleted"])),
+        ]);
+        assert_eq!(
+            bulk_write_events("deal.bulk_delete", &out).unwrap(),
+            [
+                ("deal.delete".to_string(), "a".to_string()),
+                ("deal.delete".to_string(), "c".to_string()),
+            ]
+        );
+        // A dry run and a replayed answer are no event; another command is not a bulk write.
+        for flag in ["dry_run", "replayed"] {
+            let Value::Map(mut m) = out.clone() else {
+                unreachable!()
+            };
+            m.insert(flag.to_string(), Value::Bool(true));
+            assert_eq!(
+                bulk_write_events("deal.bulk_delete", &Value::Map(m)).unwrap(),
+                [],
+                "{flag}"
+            );
+        }
+        let dry = Value::map([("outcomes", list(&["created"]))]);
+        assert_eq!(bulk_write_events("deal.bulk_upsert", &dry).unwrap(), []);
+        assert!(bulk_write_events("deal.bulk_create", &out).is_none());
+        assert!(bulk_write_events("deal.update", &out).is_none());
     }
 }
 

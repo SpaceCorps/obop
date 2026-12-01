@@ -47,7 +47,7 @@ pub(crate) fn for_observers(
     let mut out = out.clone();
     if let Value::Map(m) = &mut input {
         strip_map(m, &secret);
-        if command.ends_with(".bulk_create") {
+        if command.ends_with(".bulk_create") || command.ends_with(".bulk_upsert") {
             if let Some(Value::List(rows)) = m.get_mut("rows") {
                 for r in rows {
                     if let Value::Map(r) = r {
