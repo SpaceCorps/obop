@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Badge, Table, fmt, t } from "@obop/ui";
+import { sentText } from "../approvals/sent.ts";
 import { useData, useRows } from "../data.tsx";
 import { serverMessage } from "../serverMessage.ts";
 import { Button, Dialog, Notice } from "../ui.tsx";
@@ -67,14 +68,7 @@ export function ConnectionDetail({ id, onClose }: { id: string; onClose: () => v
     if (r.kind === "approval")
       return setMessage({
         tone: "info",
-        text: () =>
-          t(
-            "Approval needed: {action} was proposed as plan {plan}. Nothing changes until a human approves it.",
-            {
-              action: label,
-              plan: r.planId.slice(0, 8),
-            },
-          ),
+        text: sentText,
       });
     if (r.kind === "error")
       return setMessage({ tone: "danger", text: () => serverMessage(r.message) });
@@ -292,7 +286,7 @@ export function ConnectionDetail({ id, onClose }: { id: string; onClose: () => v
           {myRuns.length === 0 ? (
             <p className="hint">{t("Nothing has run yet.")}</p>
           ) : (
-            <Table dense caption={t("Recent runs")}>
+            <Table dense stack caption={t("Recent runs")}>
               <thead>
                 <tr>
                   <th scope="col">{t("Started")}</th>
@@ -303,12 +297,12 @@ export function ConnectionDetail({ id, onClose }: { id: string; onClose: () => v
               <tbody>
                 {myRuns.map((r) => (
                   <tr key={r.id}>
-                    <td>{when(r.started_at)}</td>
-                    <td>
+                    <td className="cell-main">{when(r.started_at)}</td>
+                    <td data-label={t("Status")}>
                       {r.status}
                       {r.error_summary && <span className="hint block">{r.error_summary}</span>}
                     </td>
-                    <td>{fmt.integer(Number(r.records))}</td>
+                    <td data-label={t("Records")}>{fmt.integer(Number(r.records))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -321,7 +315,7 @@ export function ConnectionDetail({ id, onClose }: { id: string; onClose: () => v
           {myFlows.length === 0 ? (
             <p className="hint">{t("No data has flowed yet.")}</p>
           ) : (
-            <Table dense caption={t("Recent data flows")}>
+            <Table dense stack caption={t("Recent data flows")}>
               <thead>
                 <tr>
                   <th scope="col">{t("When")}</th>
@@ -332,12 +326,12 @@ export function ConnectionDetail({ id, onClose }: { id: string; onClose: () => v
               <tbody>
                 {myFlows.map((f) => (
                   <tr key={f.id}>
-                    <td>{when(f.at)}</td>
-                    <td>
+                    <td className="cell-main">{when(f.at)}</td>
+                    <td data-label={t("Outcome")}>
                       {f.outcome}
                       {f.reason && <span className="hint block">{f.reason}</span>}
                     </td>
-                    <td>{f.fields_sent || "—"}</td>
+                    <td data-label={t("Fields")}>{f.fields_sent || "—"}</td>
                   </tr>
                 ))}
               </tbody>

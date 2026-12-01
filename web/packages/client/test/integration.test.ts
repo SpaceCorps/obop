@@ -3,6 +3,11 @@
 // the binary (the e2e job of CI builds it; locally `cargo build`), so `vp test` on its own skips it:
 //
 //   OBOP_BIN=/path/to/obop vp test integration
+//
+// OBOP_CLIENT_TEST_DB replaces the SQLite database with another one, for example an empty
+// PostgreSQL database, to run the same calls with the query pushdown of D76 switched on
+// (OBOP_QUERY_PUSHDOWN=on, which the server reads from the environment it inherits). Such a
+// database gets the demo records through `--demo`, which an empty SQLite database gets anyway.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
@@ -55,7 +60,8 @@ describe.skipIf(!binary)("against a running instance", () => {
         "--addr",
         `127.0.0.1:${port}`,
         "--db",
-        `sqlite://${join(dir, "client.sqlite")}`,
+        process.env.OBOP_CLIENT_TEST_DB || `sqlite://${join(dir, "client.sqlite")}`,
+        ...(process.env.OBOP_CLIENT_TEST_DB ? ["--demo"] : []),
       ],
       {
         stdio: ["ignore", "ignore", "pipe"],
