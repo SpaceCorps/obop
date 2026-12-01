@@ -11,6 +11,8 @@ fn run(args: &[&str]) -> Output {
 }
 
 fn run_env(env: &[(&str, &str)], args: &[&str]) -> Output {
+    // Shown when a test fails: which command it was.
+    eprintln!("$ obop {}", args.join(" "));
     Command::new(env!("CARGO_BIN_EXE_obop"))
         .env_remove("OBOP_DATABASE_URL")
         .env_remove("OBOP_SECRET_KEY")
@@ -143,9 +145,10 @@ fn convert_both_ways(url: &str) {
     }
     let pkg = dir.s("tl.toml");
     std::fs::write(&pkg, typed_package()).unwrap();
-    ok(&run(&[
-        "modules", "install", &pkg, "--gates", "relaxed", "--db", url,
-    ]));
+    ok(&run_env(
+        &[("OBOP_MIGRATION_GATES", "relaxed")],
+        &["modules", "install", &pkg, "--db", url],
+    ));
     // It waits for its conversion: the records stay documents.
     let t = ok(&run(&["storage", "layout", "status", "--db", url]));
     assert!(t.contains("tl_item") && t.contains("pending"), "{t}");
