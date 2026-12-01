@@ -4,7 +4,7 @@
 
 use super::*;
 use obop_commands::errors;
-use obop_commands::{CallError, Principal, Surface, Value, Vault};
+use obop_commands::{CallError, Principal, ServiceLimits, Surface, Value, Vault};
 use obop_storage::testing::{Flaky, TestDb};
 use obop_values::Instant;
 use serde_json::{Value as J, json};
@@ -3098,6 +3098,53 @@ fn a_reviewer_reads_the_distance_not_the_start_and_end_and_an_admin_read_is_logg
                 .any(|e| e.2.contains("mileage_trip.update returned")),
             "{events:?}"
         );
+    });
+}
+
+#[test]
+fn a_service_account_reads_the_positions_under_the_rules_of_a_user() {
+    each_rig(|r| {
+        let ann = driver("ann");
+        let id = r.in_review(&ann);
+        let positions = ["start_lat", "start_lon", "end_lat", "end_lon"];
+        // A service with the reviewer group is a reviewer: the distance, no positions.
+        let reviewing = Principal::service(
+            "svc-review",
+            &[DRIVER, REVIEWER],
+            ServiceLimits::default(),
+        );
+        let seen = r.ok(&reviewing, "mileage_trip.get", json!({"id": id}));
+        let listed = r.ok(&reviewing, "mileage_trip.list", json!({}));
+        let searched = r.ok(&reviewing, "mileage_trip.search", json!({}));
+        assert_eq!(seen["distance_m"], "200.15");
+        for answer in [&seen, &listed, &searched] {
+            let text = answer.to_string();
+            for f in positions {
+                assert!(!text.contains(f), "{f} reached a service reviewer: {text}");
+            }
+        }
+        let refused = r.refused(
+            &reviewing,
+            "mileage_trip.search",
+            json!({"filter": [{"field": "start_lat", "op": "gt", "value": "52"}]}),
+        );
+        assert!(refused.contains("start or end position"), "{refused}");
+        assert!(r.events(audit::KIND).is_empty(), "nothing was read in the clear");
+        // A service with the administrator group reads them, and the read is logged for the
+        // driver under the service's own name, as it is for a person.
+        let admin_svc =
+            Principal::service("svc-admin", &[DRIVER, ADMIN], ServiceLimits::default());
+        let got = r.ok(&admin_svc, "mileage_trip.get", json!({"id": id}));
+        assert_eq!(got["end_lat"], "52.0020000");
+        let events = r.events(audit::KIND);
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].0, "ann");
+        assert_eq!(events[0].1, "svc-admin");
+        assert!(events[0].2.contains("start and end of trip"), "{events:?}");
+        // A plain driver service sees only its own trips, so the driver's are not listed.
+        let plain = Principal::service("svc-plain", &[DRIVER], ServiceLimits::default());
+        let none = r.ok(&plain, "mileage_trip.list", json!({}));
+        assert!(!none.to_string().contains(&id), "{none}");
     });
 }
 
