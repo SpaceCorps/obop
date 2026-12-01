@@ -194,6 +194,10 @@ fn precheck_connect(rt: &Runtime, c: &Connection, p: &Provider) -> Result<(), St
     if let Some(label) = rt.missing_setting(c, p)? {
         return Err(format!("{label} is missing"));
     }
+    if p.app_only.is_some() {
+        obop_connectors::app_only::pin_tenant(c.cfg("tenant_id"))
+            .map_err(|e| format!("Tenant ID: {e}"))?;
+    }
     // A native provider (D101) has no model on an allowlist: no record of the instance goes
     // through it, and what a session may carry is what the provider declares for each purpose.
     if p.engine == obop_connectors::Engine::Native {

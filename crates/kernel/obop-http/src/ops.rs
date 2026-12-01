@@ -700,6 +700,14 @@ fn render_query_pushdown(t: &mut String) {
     }
     let _ = writeln!(
         t,
+        "# HELP obop_query_lookup_total Lookups by value that used to read a whole model (the public site, a receipt, the sequence backfill, the sweep of idempotency answers) while OBOP_QUERY_PUSHDOWN was on: push (one query in the database) or oracle (the whole-model read, because the store does not answer)."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_lookup_total counter");
+    for (name, n) in [("push", m.lookup_push), ("oracle", m.lookup_oracle)] {
+        let _ = writeln!(t, "obop_query_lookup_total{{path=\"{name}\"}} {n}");
+    }
+    let _ = writeln!(
+        t,
         "# HELP obop_query_shadow_total Shadow comparisons of the pushed answer with the in-memory one: same, different (logged by model and id, never by value) or failed."
     );
     let _ = writeln!(t, "# TYPE obop_query_shadow_total counter");

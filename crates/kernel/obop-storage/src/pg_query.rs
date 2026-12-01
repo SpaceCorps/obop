@@ -67,7 +67,7 @@ impl State {
 }
 
 /// The parameters as the driver takes them.
-fn boxed(params: &[Param]) -> Vec<Box<dyn ToSql + Sync>> {
+pub(crate) fn boxed(params: &[Param]) -> Vec<Box<dyn ToSql + Sync>> {
     params
         .iter()
         .map(|p| -> Box<dyn ToSql + Sync> {

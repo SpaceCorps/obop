@@ -293,9 +293,21 @@ fn token_request(
     Ok(Tokens {
         access_token: access.into(),
         refresh_token: v["refresh_token"].as_str().map(String::from),
-        expires_at: now() + v["expires_in"].as_u64().unwrap_or(3600),
+        expires_at: now() + expires_in_of(&v),
         scope: v["scope"].as_str().unwrap_or(&cfg.scopes).into(),
     })
+}
+
+/// Seconds the token lives, as the endpoint said: a number, or a number in text (the older
+/// endpoints of one large provider send text). A missing or unreadable value is an hour, as it
+/// always was.
+fn expires_in_of(v: &J) -> u64 {
+    match &v["expires_in"] {
+        J::Number(n) => n.as_u64(),
+        J::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+    .unwrap_or(3600)
 }
 
 pub fn exchange_code(
@@ -354,9 +366,41 @@ pub fn refresh_typed(
     Ok(t)
 }
 
+/// The client credentials grant (RFC 6749 4.4): the application signs in as itself, with no
+/// person and no refresh token (D101, N2). `cfg.token_url` is the token endpoint, `cfg.scopes` the
+/// scope asked for. The answer carries no refresh token: when the access token is about to end,
+/// the caller asks again.
+pub fn client_credentials(
+    client: &Client,
+    cfg: &OAuthConfig,
+    hosts: &[String],
+) -> Result<Tokens, TokenError> {
+    let t = token_request(
+        client,
+        cfg,
+        &[
+            ("grant_type", "client_credentials"),
+            ("client_id", &cfg.client_id),
+            ("client_secret", &cfg.client_secret),
+            ("scope", &cfg.scopes),
+        ],
+        hosts,
+    )?;
+    if t.access_token.trim().is_empty() {
+        return Err("the token endpoint sent an empty access token".into());
+    }
+    Ok(Tokens {
+        refresh_token: None,
+        ..t
+    })
+}
+
+/// How many seconds before its end an access token is renewed.
+pub const RENEW_MARGIN_SECS: u64 = 60;
+
 /// Whether an access token should be refreshed now.
 pub fn needs_refresh(t: &Tokens, at: u64) -> bool {
-    t.expires_at <= at + 60
+    t.expires_at <= at + RENEW_MARGIN_SECS
 }
 
 /// Remove flows that were never completed.

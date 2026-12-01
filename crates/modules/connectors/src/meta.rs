@@ -60,11 +60,12 @@ pub const ENGINES: [&str; 8] = [
     "native",
     "none",
 ];
-pub const AUTH_KINDS: [&str; 7] = [
+pub const AUTH_KINDS: [&str; 8] = [
     "api_key",
     "bearer_token",
     "basic",
     "oauth2",
+    "oauth2_app",
     "webhook_in",
     "webhook_out",
     "none",

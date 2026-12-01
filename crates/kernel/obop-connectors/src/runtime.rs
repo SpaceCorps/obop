@@ -79,6 +79,8 @@ pub struct Runtime {
     pub queue: Queue,
     pub cfg: Config,
     providers: Vec<Provider>,
+    /// One mutex per connection for the renewal of an app-only token (D101, N2).
+    pub(crate) renewals: crate::app_only::Renewals,
     /// The worker thread of [`Runtime::start`] runs in this process: it finishes erasures and
     /// delivers events, so a call that erases a party leaves the work to it.
     started: AtomicBool,
@@ -166,6 +168,7 @@ impl Runtime {
             queue,
             cfg,
             providers,
+            renewals: Default::default(),
             started: AtomicBool::new(false),
         })
     }
@@ -1421,7 +1424,13 @@ impl Runtime {
     /// while the store refuses (also in a request that has met a refusal already), a lasting
     /// refusal makes the request a partial one, and a connection that is gone is an error.
     pub fn store_tokens(&self, c: &Connection, t: &Tokens) -> Result<(), String> {
-        let sealed = self.secrets.seal(PURPOSE_OAUTH, &t.to_json().to_string());
+        self.store_tokens_text(c, &t.to_json().to_string())
+    }
+
+    /// As [`Runtime::store_tokens`], for the JSON text of the tokens (an app-only token carries
+    /// what it is bound to, D101 N2).
+    pub(crate) fn store_tokens_text(&self, c: &Connection, tokens: &str) -> Result<(), String> {
+        let sealed = self.secrets.seal(PURPOSE_OAUTH, tokens);
         let mut f = Fields::new();
         f.insert("oauth_tokens".into(), sealed.into());
         // What the provider did cannot be taken back.
@@ -1588,6 +1597,16 @@ impl Runtime {
                 );
                 if p.auth_kind == "oauth2" && c.oauth_tokens.is_empty() {
                     return Err("the connection is not authorised yet".into());
+                }
+                if p.app_only.is_some() {
+                    crate::app_only::pin_tenant(c.cfg("tenant_id")).map_err(|e| e.to_string())?;
+                    if str_of(&creds, "client_secret").is_empty() {
+                        return Err("the client secret is missing".into());
+                    }
+                    notes.push(
+                        "the tenant is one GUID and the client secret is sealed in the connection; no token was requested"
+                            .into(),
+                    );
                 }
                 notes.push(format!(
                     "{} session purpose(s) are declared; a native module of this build runs them",

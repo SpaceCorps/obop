@@ -112,6 +112,8 @@ pub enum Refusal {
     /// The hosts of the session could not be settled (a pinned host that is not one the provider
     /// allows, or none).
     HostNotPinned(String),
+    /// The tenant of an app-only connection is not one GUID (D101, N2). The value is not repeated.
+    TenantNotPinned(crate::app_only::TenantError),
     /// The policy, the connection's consents or the provider's record could not be read because
     /// the store was busy (D74). Not a refusal of the data flow: try again.
     StoreBusy,
@@ -172,6 +174,9 @@ impl std::fmt::Display for Refusal {
                 write!(f, "an outbound session may not carry personal data")
             }
             Self::HostNotPinned(why) => write!(f, "the host of the session is not settled: {why}"),
+            Self::TenantNotPinned(why) => {
+                write!(f, "the tenant of the connection is not settled: {why}")
+            }
         }
     }
 }
