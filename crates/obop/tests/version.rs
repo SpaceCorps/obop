@@ -89,3 +89,14 @@ fn the_commit_is_the_one_the_build_found_and_in_a_checkout_it_is_head() {
         other => panic!("OBOP_BUILD_COMMIT_SOURCE is {other:?}"),
     }
 }
+
+/// D98 C2: the stock build lists no customer module and gives no identity, so `--version` is the
+/// one line it always was, byte for byte. A customer build adds lines after it
+/// (`tests/native_build.rs`).
+#[test]
+fn the_stock_version_line_is_unchanged() {
+    assert_eq!(
+        version(&["--version"]),
+        format!("obop {} ({BAKED})\n", env!("CARGO_PKG_VERSION"))
+    );
+}

@@ -90,7 +90,12 @@ enum Limit {
 
 /// Where the brand is read or written: the path from `crates/` (a prefix when it ends with `/`),
 /// why, and what the file may do.
-const ALLOWED: [(&str, &str, Limit); 21] = [
+const ALLOWED: [(&str, &str, Limit); 22] = [
+    (
+        "kernel/obop-auth/src/setup.rs",
+        "the first-administrator set-up page (D96) writes the name of the instance with `brand::apply`, as the actor `setup`, before the account, and checks it first with a dry run (`Action`, `Failure`, `Refused`); it acts on the row as `obop admin brand configure` does",
+        Limit::Any,
+    ),
     (
         "kernel/obop-commands/src/brand/",
         "the module itself: the reader, `strict()`, `apply` and the read of `get`",
@@ -843,6 +848,10 @@ fn the_scan_sees_the_ways_a_file_can_read_the_row_and_leaves_the_allowed_files_a
         (
             "kernel/obop-auth/src/mfa.rs",
             "fn f(b: &dyn Backend) { let _ = obop_commands::brand::strict(b); }",
+        ),
+        (
+            "kernel/obop-auth/src/setup.rs",
+            "fn f(b: &dyn Backend) { let _ = obop_commands::brand::apply(b, None, \"setup\", &a, true); }",
         ),
         (
             "kernel/obop-http/src/mfa.rs",
@@ -3731,7 +3740,7 @@ const WORD_CRATES: [&str; 4] = [
     "modules/mileage/",
 ];
 
-const WORD_ALLOWED: [LiteralRow; 3] = [
+const WORD_ALLOWED: [LiteralRow; 4] = [
     (
         "kernel/obop-commands/src/brand/reader.rs",
         "note",
@@ -3755,6 +3764,14 @@ const WORD_ALLOWED: [LiteralRow; 3] = [
         1,
         "admin",
         "the line the process writes to its own stderr (S1e) when an enrolment was refused because the store could not be read for the branding; it names the command an operator runs (`obop admin brand status`) and carries the store's text with its control characters blanked. It is an operator's text: the person who enrols is answered with the fixed message of `UNREADABLE`, which names no product",
+    ),
+    (
+        "kernel/obop-commands/src/pushdown/mod.rs",
+        "parse",
+        None,
+        2,
+        "admin",
+        "the value `obop` of the setting `OBOP_QUERY_COLLATION` (D76, the text rules of the query pushdown) and the error the process gives at its start when the setting holds something else. An operator sets it and reads the error in the log of the process; no request answers with it",
     ),
 ];
 

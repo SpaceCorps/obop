@@ -10,6 +10,14 @@ pub const NAME: &str = "obop";
 /// the OpenAPI document, the MCP server info and `obop --version` all report this string.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The version of the native module API (D98 Decision 6): an integer that counts the breaking
+/// changes of what `obop-native` and the library `obop` export for a customer's crates. A public
+/// item removed, renamed or changed in signature, a changed meaning of a trait method, a changed
+/// order or timing of the registration calls, or a changed rule that the test kit asserts bumps
+/// it; an addition does not. A customer module states the number it was written for, and a build
+/// refuses a module that states another one.
+pub const NATIVE_API_VERSION: u32 = 1;
+
 /// Data classes of CONVENTIONS.md section 5, plus `None` for an explicit non-personal marker (D41).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DataClass {

@@ -23,7 +23,9 @@
 //! *Single flight, with no connection of the store held.* The renewal of a token is a call to the
 //! outside, so nothing of the store is held while it runs (not `Backend::lock`, which on
 //! PostgreSQL holds a pooled connection for as long as its guard lives). In one process a mutex
-//! per connection lets one thread fetch while the rest wait and then read the token it stored.
+//! per connection lets one thread fetch while the rest wait and then read the token it stored; if
+//! that fetch fails, the callers that waited for it get the same failure and send no request of
+//! their own.
 //! Between processes a short-lived value (a lease of [`LEASE_TTL`]) says "a process is fetching":
 //! a caller that does not get it waits and reads the stored token; if the holder died, the lease
 //! ends by its own expiry. Two processes may, rarely, both fetch; the result is two valid tokens
@@ -41,6 +43,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64URL;
 use serde_json::{Value as J, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -167,12 +170,24 @@ fn binding(tenant: &str, client_id: &str, scope: &str) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A mutex for each connection: in one process, one thread fetches while the others wait.
+/// The gate of one connection: in one process, one thread fetches while the others wait. When
+/// that fetch fails, the callers that were waiting for it get the same failure and do not each
+/// send a failing request of their own.
 #[derive(Default)]
-pub struct Renewals(Mutex<HashMap<String, Arc<Mutex<()>>>>);
+struct Gate {
+    turn: Mutex<()>,
+    /// How many fetches under this gate have failed.
+    failures: AtomicU64,
+    /// The last failure, kept for the callers that queued while it happened.
+    last: Mutex<Option<TokenError>>,
+}
+
+/// A gate for each connection.
+#[derive(Default)]
+pub struct Renewals(Mutex<HashMap<String, Arc<Gate>>>);
 
 impl Renewals {
-    fn of(&self, connection: &str) -> Arc<Mutex<()>> {
+    fn of(&self, connection: &str) -> Arc<Gate> {
         self.0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -250,18 +265,30 @@ impl Runtime {
         }
         // In this process: one at a time. No connection of the store is held while this waits.
         let gate = self.renewals.of(&conn.id);
-        let _in_process = gate.lock().unwrap_or_else(|e| e.into_inner());
+        let failures_seen = gate.failures.load(Ordering::SeqCst);
+        let _in_process = gate.turn.lock().unwrap_or_else(|e| e.into_inner());
+        // A fetch that failed while this caller waited for its turn answers this caller too: the
+        // sign-in service is not asked again, once for each caller, for a request that fails.
+        // The stored token is read first: a later caller may have stored a good one since.
+        let mut failed_meanwhile = gate.failures.load(Ordering::SeqCst) != failures_seen;
         let lease_key = format!("connectors.token:{}", conn.id);
         let mine = random_hex(12);
         let started = Instant::now();
         loop {
             // Another thread or process may have stored a token while this one waited.
             let fresh = Connection::load(&*self.backend, &conn.id)?;
+            if fresh.is_connected()
+                && let Some(t) = usable(self, &fresh.oauth_tokens, &s, stale, now())
+            {
+                return Ok(t.access_token);
+            }
+            if std::mem::take(&mut failed_meanwhile)
+                && let Some(e) = gate.last.lock().unwrap_or_else(|e| e.into_inner()).clone()
+            {
+                return Err(e);
+            }
             if !fresh.is_connected() {
                 return Err(format!("the connection is {}, not connected", fresh.state).into());
-            }
-            if let Some(t) = usable(self, &fresh.oauth_tokens, &s, stale, now()) {
-                return Ok(t.access_token);
             }
             if self
                 .backend
@@ -281,6 +308,10 @@ impl Runtime {
                 if self.backend.kv_get(&lease_key).ok().flatten().as_deref() == Some(mine.as_str())
                 {
                     let _ = self.backend.kv_delete(&lease_key);
+                }
+                if let Err(e) = &result {
+                    *gate.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.clone());
+                    gate.failures.fetch_add(1, Ordering::SeqCst);
                 }
                 return result;
             }

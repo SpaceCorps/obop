@@ -250,6 +250,14 @@ fn reserved_model_refusal(model: &str) -> String {
     )
 }
 
+/// Why a package is not registered: it declares a model named like the prefix of a module's route
+/// tree (D102 R1), so `/api/{model}/{command}` would never be reached for it.
+fn route_prefix_refusal(model: &str) -> String {
+    format!(
+        "it declares a model named `{model}`, which is the prefix a module serves its routes under (`/api/{model}/...`), so it is not registered. Its records are untouched. {REGISTER_REMEDY}"
+    )
+}
+
 /// Why a package is not registered: it declares a model that another module has registered.
 fn owned_model_refusal(model: &str, owner: &str) -> String {
     format!(
@@ -332,6 +340,16 @@ impl Installer {
             made: std::time::Instant::now(),
             gate: Mutex::new(None),
         })
+    }
+
+    /// Whether no package may declare a model of this name: the set taken at start, and the names
+    /// a route tree serves at `/api/<name>/` (D102 R1), which the dispatcher learns later.
+    fn is_reserved(&self, name: &str) -> bool {
+        self.reserved.contains(name)
+            || self
+                .dispatcher
+                .upgrade()
+                .is_some_and(|d| d.model_name_reserved(name))
     }
 
     /// Install the gate that runs before an update with data steps.
@@ -643,12 +661,12 @@ impl Installer {
             Some(IdConflict::Registered) => return Err(registered_id_refusal(&module.id)),
             None => {}
         }
-        if let Some(x) = module
-            .models
-            .iter()
-            .find(|x| self.reserved.contains(x.name))
-        {
-            return Err(reserved_model_refusal(x.name));
+        if let Some(x) = module.models.iter().find(|x| self.is_reserved(x.name)) {
+            return Err(if self.reserved.contains(x.name) {
+                reserved_model_refusal(x.name)
+            } else {
+                route_prefix_refusal(x.name)
+            });
         }
         // The set above was taken when the installer was made. The dispatcher knows the rest: a
         // model that another module has registered since (a built-in one bound late, or another
@@ -801,7 +819,7 @@ impl Installer {
                     .as_ref()
                     .and_then(|d| d.model_owner(m.name.as_str()))
                     .is_some_and(|owner| owner != s.id);
-                if self.reserved.contains(m.name.as_str()) || held_by_another {
+                if self.is_reserved(m.name.as_str()) || held_by_another {
                     plan.blockers.push(resolve::Blocker {
                         module: s.id.clone(),
                         kind: "conflict",
@@ -1578,7 +1596,7 @@ impl Installer {
         };
         if let Some(s) = inverse
             .iter()
-            .find(|s| self.reserved.contains(&s.model) || !declares(&s.model))
+            .find(|s| self.is_reserved(&s.model) || !declares(&s.model))
         {
             return Err(Failure::Refused(format!(
                 "the way back stored for {id} has a data step on the model `{}`, which is not a model of {id}, so nothing was changed. The record was not written by this version of obop; restore the backup taken before the update instead",
@@ -2041,6 +2059,25 @@ impl Installer {
                 s.reason
             ));
         }
+        // A read-only model (D103, P2) is written by the account that holds its write group by
+        // name and by nobody by hand, the administrator included. An installation or an upgrade
+        // that brings one says so, so that it is read before it is confirmed.
+        for st in plan.work() {
+            let read_only: Vec<String> = st
+                .manifest
+                .model
+                .iter()
+                .filter(|m| m.read_only)
+                .map(|m| format!("{} (written only by a holder of {})", m.name, m.write_group))
+                .collect();
+            if !read_only.is_empty() {
+                out.push_str(&format!(
+                    "  read-only models of {}: {}\n",
+                    st.id,
+                    read_only.join(", ")
+                ));
+            }
+        }
         for st in plan.work().filter(|s| s.action == StepAction::Upgrade) {
             if !st.manifest.module.changelog.trim().is_empty() {
                 out.push_str(&format!("  notes for {} {}:\n", st.id, st.version));
@@ -2302,6 +2339,7 @@ impl Installer {
                         .map(|(a, b)| (a.clone(), b.clone()))
                         .collect(),
                     ui: Default::default(),
+                    origin: Default::default(),
                 };
                 // For a listing, "update available" compares the installed version to the
                 // offered one, which is this listing.
@@ -2692,6 +2730,9 @@ pub fn admin_module() -> Module {
                 ext: Default::default(),
             },
             crate::accounts::user_account_model(),
+            crate::service_accounts::service_account_model(),
+            crate::service_accounts::service_key_model(),
+            crate::route_owner::route_owner_model(),
             crate::sso::sso_provider_model(),
             // The instance branding (docs/spec/branding.md): `get`, `configure` and `clear`, bound
             // by `crate::brand::register`; no list, so it is not in `/api/meta`.
@@ -2824,7 +2865,7 @@ pub fn admin_module() -> Module {
                     f("user", "The account the event is about"),
                     f(
                         "kind",
-                        "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped",
+                        "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted",
                     ),
                     f(
                         "actor",
@@ -2850,6 +2891,9 @@ pub fn admin_module() -> Module {
             // Written by bulk_create when a call gives a source key; get and search are bound by
             // `register_admin`.
             obop_commands::import_map::model_def(),
+            // The approvals inbox (D97): the five commands run in the dispatcher, bound by
+            // `register_admin`.
+            obop_commands::plans::model_def(),
         ],
         network_destinations: vec![],
         description: String::new(),
@@ -2879,6 +2923,8 @@ pub fn register_admin(d: &Dispatcher, inst: &Arc<Installer>) {
     d.install_brand(inst.backend.clone());
     let m = admin_module();
     crate::brand::register(d, &inst.backend, &m);
+    crate::route_owner::register(d, &inst.backend, &m);
+    d.register_plans(&m);
     let i = inst.clone();
     d.register(&m, "module", "list", Box::new(move |_| Ok(i.module_rows())));
     let i = inst.clone();
@@ -3606,8 +3652,16 @@ mod tests {
         ));
         assert_eq!(
             d.visible(Surface::Rest, &user),
-            ["instance_brand.get", "setting.get"],
-            "only what everyone may read: the branding and the settings"
+            [
+                "instance_brand.get",
+                "plan.approve",
+                "plan.count",
+                "plan.get",
+                "plan.list",
+                "plan.reject",
+                "setting.get"
+            ],
+            "only what everyone may read: the branding, the settings and the approvals inbox of D97 (which shows a person only the plans they could decide)"
         );
     }
 
