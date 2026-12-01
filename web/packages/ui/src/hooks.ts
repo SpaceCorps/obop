@@ -79,9 +79,11 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
  */
 export function giveFocusBack(opener: HTMLElement | null) {
   if (!opener) return;
-  // The opener's own page. The tries again run on its window, so they end with it: a page that is
-  // closed (a frame that is removed, a test environment that is torn down) clears them instead of
-  // running them against a document that is gone.
+  // The opener's own page. The tries again read its document, never the global `document`: a test
+  // environment that is torn down deletes the global, and a try still due then threw "document is
+  // not defined". They are set on its window: a frame that is removed closes that window and clears
+  // them. (Under Vitest's jsdom the window is Node's global, so a teardown does not clear them; they
+  // run against the closed document without an error.)
   const doc = opener.ownerDocument;
   const view = doc.defaultView;
   const name = (e: Element) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? "";
