@@ -1005,6 +1005,7 @@ impl Principal {
             scopes: Some(Default::default()),
             mfa_limited: false,
             device: None,
+            service: None,
         }
     }
 }

@@ -43,6 +43,7 @@ rest_pull = "REST-Abruf"
 csv_export = "CSV-Export"
 browse = "Lesen auf Abruf"
 mail = "E-Mail senden"
+native = "Nativ (Baustein des Builds)"
 none = "Keine"
 
 [labels.de.model.connector_provider.field.auth_kind]
@@ -450,6 +451,7 @@ event = "Ereignis"
 pull = "Abruf"
 webhook = "Webhook"
 test = "Testen"
+session = "Sitzung"
 
 [labels.de.model.sync_run.field.started_at]
 label = "Gestartet am"

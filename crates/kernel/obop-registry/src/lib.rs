@@ -10,6 +10,7 @@ pub mod customer;
 pub mod expr;
 pub mod ext;
 pub mod guard;
+pub mod index;
 pub mod labels;
 pub mod limits;
 pub mod model_rules;
@@ -634,9 +635,10 @@ pub const RESERVED_MODELS: [&str; 5] = [
 /// some of these tables. Neither sees a name built at run time, and N17 lists the other gaps.
 /// (`obop_record` and `obop_record_change` are the SQL tables of the SQLite and PostgreSQL stores:
 /// not models, listed because the name is the program's.)
-pub const INTERNAL_TABLES: [&str; 60] = [
+pub const INTERNAL_TABLES: [&str; 61] = [
     "auth_mfa_token",
     "auth_passkey",
+    "auth_service",
     "auth_sso_link",
     "auth_sso_provider",
     "auth_token",
@@ -975,6 +977,8 @@ fn reserved_field_problem(name: &str) -> Option<String> {
 /// (a module being installed or upgraded); `false` for one that is only being registered again.
 fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
     let mut v = Vec::new();
+    // Declared indexes and their caps (D78).
+    index::check(m, &mut v);
     let mut bad = |path: String, problem: &str| {
         v.push(Violation {
             path,

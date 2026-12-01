@@ -3967,3 +3967,138 @@ fn the_provider_is_picked_from_the_catalogue_and_a_wrong_one_names_the_choices()
         json!({"provider": "webhook_out"}),
     );
 }
+
+// ---- a provider that a build contributes (D101) -------------------------------------------------
+
+fn native_provider() -> obop_connectors::catalog::Provider {
+    use obop_connectors::session::SessionPurpose;
+    use obop_types::DataClass as C;
+    let mut p = obop_connectors::catalog::Provider::native(
+        "docstore",
+        "A document service",
+        vec!["files.example.test"],
+    );
+    p.direction = "inbound";
+    p.auth_kind = "api_key";
+    p.purpose = "Read the notices of the operator";
+    p.max_classes = vec![C::None, C::PublicDirectory];
+    p.config = vec![obop_connectors::catalog::ConfigField {
+        key: "api_key",
+        label: "API key",
+        secret: true,
+        required: true,
+        help: "The key of the document service.",
+    }];
+    p.sessions = vec![
+        SessionPurpose::inbound(
+            "notices.read",
+            "Read the notices of the operator",
+            &[C::PublicDirectory],
+            true,
+        ),
+        SessionPurpose::inbound(
+            "health.check",
+            "Check that the provider answers",
+            &[C::None],
+            false,
+        ),
+    ];
+    p
+}
+
+fn env_native() -> Env {
+    let s = Store::new();
+    let d = Arc::new(Dispatcher::new());
+    base::register(&d, &s);
+    let rt = Runtime::with_extra_providers(
+        s.backend(),
+        d.clone(),
+        SecretBox::for_tests(),
+        Config {
+            allow_loopback: true,
+            public_url: None,
+        },
+        vec![native_provider()],
+    )
+    .unwrap();
+    register(&d, &s, &rt);
+    Env { d, s, rt }
+}
+
+#[test]
+fn a_native_provider_connects_with_a_consent_and_no_allowlist() {
+    let e = env_native();
+    // The catalogue shows it, with the engine word.
+    let v = ok(&e, &admin(), "connector_provider.list", json!({}));
+    let row = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "docstore")
+        .expect("the contributed provider is in the catalogue");
+    assert_eq!(row["engine"], "native");
+    enable(&e, "docstore", false);
+    let c = ok(
+        &e,
+        &admin(),
+        "connection.create",
+        json!({"name": "Notices", "provider": "docstore", "config": "{}",
+               "credentials": json!({"api_key": "k_test_0123456789"}).to_string()}),
+    );
+    assert_clean(&c);
+    let id = c["id"].as_str().unwrap().to_string();
+    // No basis, no connection; and the empty allowlist that stops every other provider does not
+    // stop this one, which carries no record of the instance.
+    assert!(err(&e, &admin(), "connection.connect", json!({"id": id})).contains("legal basis"));
+    ok(
+        &e,
+        &admin(),
+        "consent.create",
+        json!({"connection": id, "purpose": "Show the operator's notices to its people", "legal_basis": "legitimate_interest",
+               "note": "The notices are the operator's own and are shown to its own people."}),
+    );
+    ok(&e, &admin(), "connection.connect", json!({"id": id}));
+    // The session opens through the runtime that the module holds.
+    let s = e.rt.session(&id, "notices.read").expect("a session opens");
+    s.finish(0);
+}
+
+#[test]
+fn a_consent_for_a_native_provider_records_the_classes_and_purposes_of_its_sessions() {
+    let e = env_native();
+    enable(&e, "docstore", false);
+    let c = ok(
+        &e,
+        &admin(),
+        "connection.create",
+        json!({"name": "Notices", "provider": "docstore", "config": "{}",
+               "credentials": json!({"api_key": "k_test_0123456789"}).to_string()}),
+    );
+    let id = c["id"].as_str().unwrap().to_string();
+    let k = ok(
+        &e,
+        &admin(),
+        "consent.create",
+        json!({"connection": id, "purpose": "Show the operator's notices to its people", "legal_basis": "legitimate_interest",
+               "note": "The notices are the operator's own and are shown to its own people."}),
+    );
+    assert_eq!(k["classes"], "none,public_directory");
+    let summary = k["fields_summary"].as_str().unwrap();
+    assert!(
+        summary.contains("notices.read") && summary.contains("health.check"),
+        "{summary}"
+    );
+    // A consent that does not cover the class stops the connection from starting.
+    let kid = k["id"].as_str().unwrap().to_string();
+    e.rt.backend
+        .update(
+            "consent",
+            &kid,
+            json!({"classes": "none"}).as_object().unwrap(),
+        )
+        .unwrap();
+    assert!(
+        err(&e, &admin(), "connection.connect", json!({"id": id}))
+            .contains("does not cover the data classes public_directory")
+    );
+}

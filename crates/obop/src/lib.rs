@@ -111,6 +111,12 @@ mod passkey_tests;
 mod payments_tests;
 #[cfg(test)]
 mod people_collab_hints_tests;
+#[cfg(test)]
+mod plans_cli_tests;
+#[cfg(test)]
+mod plans_http_tests;
+#[cfg(test)]
+mod plans_mail_tests;
 mod pos_cash;
 #[cfg(test)]
 mod pos_cash_tests;
@@ -119,7 +125,11 @@ mod public_site_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
+mod service_tests;
+#[cfg(test)]
 mod settings_cmd_tests;
+#[cfg(test)]
+mod setup_tests;
 #[cfg(test)]
 mod shell_pin_tests;
 #[cfg(test)]
@@ -231,6 +241,11 @@ const USAGE: &str = "usage: obop <command>
   admin reset-mfa USER --db URL                break-glass: remove USER's two-factor (app and passkeys) and sessions (needs database
                                                 access; writes an audit record); see docs/DEPLOY.md
   agent-token USER --scopes a,b [--label TEXT]  issue a scoped agent token (shown once)
+  service-key hash                              D102: read a key of an outside caller from stdin and print its hash, in the form
+                                                `service_key.import` takes, so a key can move to a service account without anyone
+                                                seeing it (no database; a key under 32 characters or with fewer than 12 different
+                                                ones is refused). Service accounts and keys are the commands service_account.* and
+                                                service_key.* (`obop call service_key issue account=NAME days=90`)
   platform serve [--addr A] [--static DIR]      the control plane: sign up and get your own instance
       --provisioner local|sliplane|fake         (default local: child processes on this machine)
       --instance-static DIR                     backoffice build served by local instances
@@ -321,6 +336,11 @@ const USAGE: &str = "usage: obop <command>
                                                 --record-from adds that check and records it
   storage prune-indexes [--db URL] [--yes]     list the unique indexes (obop_uq_*) that no installed model declares, and
                                                 drop them with --yes (each logged as storage_index_dropped)
+  storage indexes [--db URL] [--json]          the declared and automatic indexes: wanted, valid, invalid, building, missing, orphan, unmanaged
+  storage index build [--db URL] [--owner-db]  build the missing or invalid ones, one concurrent statement each (OBOP_INDEX_BUILD=on does it
+                                                on a timer); --owner-db uses OBOP_DATABASE_OWNER_URL, for a role that does not own the table
+  storage index prune [--db URL] [--owner-db] [--yes]
+                                                list the obop_ix_ indexes that no installed model wants, and drop them with --yes
   storage check [--db URL] [--plane NAME] [--strict]
                                                 WAL archiving, TLS and durability settings of the PostgreSQL host; age of the last
                                                 verified backup, its off-host copy and its drill; the storage-encryption attestation
@@ -405,7 +425,14 @@ const USAGE: &str = "usage: obop <command>
                                                 copy: obop openapi --out web/packages/client/openapi.json
   call [--token TOKEN] <model> <command> [k=v...]
                                                 values are text, converted by field type; for list and search
-                                                filter, order and aggregate are JSON text (in single quotes)
+                                                filter, order and aggregate are JSON text (in single quotes);
+                                                search also takes after (the next of the previous page, with the same
+                                                filter and order), total=exact|estimate|none and updated_since
+  call [--token TOKEN] --all <model> search [k=v...]
+                                                every matching row, one JSON object per line, read page by page by the
+                                                cursor (limit is the page size, default 1000); the last line is
+                                                _stream_end N (with denied, and next_since for updated_since), and
+                                                output without it was cut or failed
   upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size
@@ -528,6 +555,7 @@ pub fn run(build: Build) -> ExitCode {
                 | "--allow-broken-chain"
                 | "--default-account-types"
                 | "--allow-straight-line"
+                | "--all"
         )
     });
     let has = |f: &str| flags.contains(&f);
@@ -658,6 +686,7 @@ pub fn run(build: Build) -> ExitCode {
         ["admin", "import", file] => accounts_cmd::import(&opts, file, has("--dry-run"), out_file),
         ["admin", "create", user] => admin_create(&opts, user, groups, has("--all-groups")),
         ["agent-token", user] => agent_token(&opts, user, scopes, label),
+        ["service-key", "hash"] => service_key_hash(),
         ["serve"] => serve(&opts, addr, static_dir),
         ["platform", "serve"] => {
             platform_serve(&opts, addr, static_dir, provisioner, instance_static)
@@ -768,6 +797,7 @@ pub fn run(build: Build) -> ExitCode {
         ["mcp"] => mcp(&opts),
         ["commands"] => commands(&opts),
         ["openapi"] => openapi_cmd::run(&opts.build, out_file),
+        ["call", model, "search", kv @ ..] if has("--all") => call_all(&opts, model, kv),
         ["call", model, command, kv @ ..] => call(&opts, model, command, kv),
         ["upload", file] => {
             let url = up_url.map(String::from).or_else(|| {
@@ -887,7 +917,13 @@ fn authenticator(app: &App, o: &Opts) -> Arc<dyn Authenticator> {
             groups => Arc::new(app::DevAuthPlus(groups)),
         }
     } else {
-        let auth: Arc<dyn Authenticator> = Arc::new(Auth::new(app.store.backend()));
+        let a = Auth::new(app.store.backend());
+        // The set-up page (D96): the first administrator gets what `obop admin create NAME
+        // --all-groups` gives, and nothing is turned on if that list has no administrator group.
+        if let Err(e) = a.enable_setup(app.all_groups()) {
+            eprintln!("the set-up page is off: {e}");
+        }
+        let auth: Arc<dyn Authenticator> = Arc::new(a);
         // The account administration commands (D69) run as the identity provider the instance
         // serves with.
         app.register_accounts(auth.clone());
@@ -1309,8 +1345,10 @@ fn admin_create(o: &Opts, user: &str, groups: Option<&str>, all: bool) -> Exit {
         .lock()
         .read_line(&mut pw)
         .map_err(|e| fail(&e.to_string()))?;
+    // The lock of the set-up page, so the two cannot both make a first account, and a line in the
+    // security log (D96).
     Auth::new(app.store.backend())
-        .create_user(user, pw.trim_end_matches(['\r', '\n']), &groups)
+        .create_user_from_cli(user, pw.trim_end_matches(['\r', '\n']), &groups)
         .map_err(|e| fail(&e))?;
     println!(
         "created {user} with groups: {}",
@@ -1321,6 +1359,38 @@ fn admin_create(o: &Opts, user: &str, groups: Option<&str>, all: bool) -> Exit {
         }
     );
     Ok(())
+}
+
+/// `obop service-key hash` (D102): read a key from standard input and print the line that
+/// `service_key.import` takes. The key is never printed, stored or sent anywhere; no database is
+/// opened. A key that is too short or too dull is refused, which is the check a bare hash cannot
+/// have.
+fn service_key_hash() -> Exit {
+    use std::io::IsTerminal;
+    let line = service_key_line(&mut std::io::stdin().lock(), std::io::stdin().is_terminal())
+        .map_err(|e| fail(&e))?;
+    println!("{line}");
+    Ok(())
+}
+
+/// The line `obop service-key hash` prints for the key on the first line of `input`. A key typed
+/// at a terminal would be echoed on the screen and stay in its scrollback, which is what this tool
+/// exists to avoid, so a terminal is refused: the key is piped in.
+pub(crate) fn service_key_line(
+    input: &mut impl std::io::BufRead,
+    is_terminal: bool,
+) -> Result<String, String> {
+    if is_terminal {
+        return Err(concat!(
+            "the key is read from standard input and is not typed at a terminal, where it would be ",
+            "shown and kept in the scrollback; pipe it in, for example ",
+            "`printf '%s\n' \"$OLD_KEY\" | obop service-key hash`"
+        )
+        .into());
+    }
+    let mut key = String::new();
+    input.read_line(&mut key).map_err(|e| e.to_string())?;
+    obop_auth::service::hash_key_for_import(&key)
 }
 
 /// `obop admin reset-mfa USER`: the operator's way back in when a user lost both the device and
@@ -1454,10 +1524,110 @@ fn call_json(
 ) -> Result<(serde_json::Value, Vec<String>), ExitCode> {
     let app = open_app(o)?;
     let p = principal(&app, o)?;
+    call_in(&app, &p, model, command, kv)
+}
+
+/// `obop call MODEL search [k=v...] --all` (D78 Decision 12): every row that matches, one JSON
+/// object per line, read page by page by the cursor with the row rules of every page, and a last
+/// line that says how many rows there were and what was withheld (`{"_stream_end": N, "denied":
+/// [..]}`, plus `"next_since"` for an `updated_since` read: the watermark to start the next one
+/// from). `limit` is the size of a page (1 to 5000, default 1000); the order is the id unless an
+/// order is given. A page that fails ends the command with its error on stderr and a non-zero
+/// exit, and no last line: output without `_stream_end` is incomplete (REST says the same in a
+/// `_stream_error` line that carries a `resume` cursor; the command line leaves the cursor out).
+fn call_all(o: &Opts, model: &str, kv: &[&str]) -> Exit {
+    let read = read_all(o, model, kv, &mut |row| {
+        println!("{}", serde_json::to_string(row).unwrap());
+    })?;
+    let mut end = serde_json::json!({"_stream_end": read.sent, "denied": read.denied});
+    if let (Some(t), Some(m)) = (read.next_since, end.as_object_mut()) {
+        m.insert("next_since".into(), serde_json::json!(t));
+    }
+    println!("{end}");
+    Ok(())
+}
+
+/// What `read_all` read.
+struct Read {
+    /// How many rows were handed over.
+    sent: usize,
+    /// The fields withheld from the caller on any page, each once.
+    denied: Vec<String>,
+    /// The watermark of an `updated_since` read, from its last page.
+    next_since: Option<String>,
+}
+
+/// Every row of `search` over `kv`, page by page by the cursor, each handed to `each` as it is
+/// read, and what was read. A page is a full call: the row rules run on every page.
+fn read_all(
+    o: &Opts,
+    model: &str,
+    kv: &[&str],
+    each: &mut dyn FnMut(&serde_json::Value),
+) -> Result<Read, ExitCode> {
+    let app = open_app(o)?;
+    let p = principal(&app, o)?;
+    let mut base: Vec<String> = kv
+        .iter()
+        .filter(|a| {
+            !["after=", "offset=", "total=", "aggregate="]
+                .iter()
+                .any(|k| a.starts_with(k))
+        })
+        .map(|a| a.to_string())
+        .collect();
+    let has = |base: &[String], k: &str| base.iter().any(|a| a.starts_with(k));
+    if !has(&base, "limit=") {
+        base.push("limit=1000".into());
+    }
+    if !has(&base, "order=") && !has(&base, "updated_since=") {
+        base.push("order=[{\"field\":\"id\"}]".into());
+    }
+    base.push("total=none".into());
+    let mut after: Option<String> = None;
+    let mut sent = 0usize;
+    let mut denied: Vec<String> = Vec::new();
+    loop {
+        let mut args = base.clone();
+        if let Some(a) = &after {
+            args.push(format!("after={a}"));
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (value, page_denied) = call_in(&app, &p, model, "search", &refs)?;
+        for d in page_denied {
+            if !denied.contains(&d) {
+                denied.push(d);
+            }
+        }
+        for row in value["rows"].as_array().into_iter().flatten() {
+            each(row);
+            sent += 1;
+        }
+        match value["next"].as_str() {
+            Some(n) => after = Some(n.to_string()),
+            None => {
+                return Ok(Read {
+                    sent,
+                    denied,
+                    next_since: value["next_since"].as_str().map(String::from),
+                });
+            }
+        }
+    }
+}
+
+/// One call of `obop call` against an app that is already open.
+fn call_in(
+    app: &App,
+    p: &Principal,
+    model: &str,
+    command: &str,
+    kv: &[&str],
+) -> Result<(serde_json::Value, Vec<String>), ExitCode> {
     let id = names::from_cli(&[model, command]).ok_or(ExitCode::from(2))?;
     // Command-line values are all text; give number, money and bool fields their JSON types so
     // typed fields (D47) validate the same way as over REST. Anything else stays a string.
-    let meta = app.dispatcher.meta(Surface::Cli, &p);
+    let meta = app.dispatcher.meta(Surface::Cli, p);
     let kind_of = |field: &str| cli_kind(&app.dispatcher, &meta, model, field);
     let input = Value::Map(
         kv.iter()
@@ -1488,7 +1658,7 @@ fn call_json(
             })
             .collect(),
     );
-    dispatch_call(&app, &p, &id, &input).map_err(|(line, status)| {
+    dispatch_call(app, p, &id, &input).map_err(|(line, status)| {
         eprintln!("{line}");
         ExitCode::from(status)
     })
@@ -1523,6 +1693,27 @@ fn is_loopback(addr: &str) -> bool {
         .is_some_and(|(host, _)| matches!(host, "127.0.0.1" | "localhost" | "[::1]"))
 }
 
+/// At the start of `obop serve` with no account: make a set-up code and print it with the two ways
+/// to make the first administrator (D96). The code is printed here and nowhere else.
+fn announce_setup(auth: &Auth) {
+    const SHELL: &str = "From a shell: obop admin create NAME --all-groups";
+    match auth.open_setup() {
+        Ok(obop_auth::SetupOpened::Closed) => {}
+        Ok(obop_auth::SetupOpened::Code(code)) => {
+            eprintln!("Set-up code: {code}");
+            eprintln!(
+                "No users yet. Open this instance in a browser and enter the set-up code to create the first administrator. The code works once and for 60 minutes; restart the server to get a new one. {SHELL}"
+            );
+        }
+        Ok(obop_auth::SetupOpened::NeedsSecretKey) => eprintln!(
+            "No users yet, and OBOP_SECRET_KEY is not set, so the set-up page cannot create the first administrator: set it and restart the server to get a set-up code. {SHELL} (or try --dev-auth on localhost)"
+        ),
+        Err(e) => eprintln!(
+            "could not tell whether any account exists ({e}); no set-up code was made. {SHELL}"
+        ),
+    }
+}
+
 fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
     let addr = addr.unwrap_or("127.0.0.1:8080");
     // The fixed dev tokens are public knowledge: they never leave this machine.
@@ -1545,6 +1736,10 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
     // So is a bad OBOP_DEFAULT_LANGUAGE, the language of the screens before sign-in.
     let default_language =
         obop_http::shell::from_env().map_err(|e| fail(&format!("error: {e}")))?;
+    // So is OBOP_INDEX_BUILD (D78): `on` builds the declared and automatic indexes on a timer.
+    let index_build =
+        obop_ops::indexes::build_enabled_from(std::env::var("OBOP_INDEX_BUILD").ok().as_deref())
+            .map_err(|e| fail(&format!("error: {e}")))?;
     let app = open_app(o)?;
     // With `sign` installed and no OBOP_PUBLIC_URL the signer page may refuse every post behind
     // a TLS proxy (docs/ISSUES.md O29).
@@ -1556,10 +1751,9 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
         eprintln!("{note}");
     }
     let auth = authenticator(&app, o);
-    if !o.dev_auth && Auth::new(app.store.backend()).user_count() == 0 {
-        eprintln!(
-            "no users yet: create one with `obop admin create NAME --all-groups` (or try --dev-auth on localhost)"
-        );
+    // No code where the routes are off (`--dev-auth`, or a set-up that could not be turned on).
+    if auth.setup().is_some() {
+        announce_setup(&Auth::new(app.store.backend()));
     }
     // The agent tokens of accounts bound to Microsoft end within 90 days (N18); a binding made by
     // an older build left them without an end. A store that refuses this stops the start, as a
@@ -1632,6 +1826,15 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
     }
     // Scheduled backups with an off-host copy and retention, when OBOP_BACKUP_SCHEDULE is set.
     backup_cli::start_scheduler(scheduler, app.store.backend(), app.store.blobs());
+    // The indexes the models want, at start and every 30 s, when OBOP_INDEX_BUILD=on (default
+    // off). A role that does not own the records table is told `needs_owner` and the worker ends.
+    if index_build {
+        let d = app.dispatcher.clone();
+        obop_ops::indexes::spawn_worker(
+            app.store.backend(),
+            std::sync::Arc::new(move || d.desired_indexes()),
+        );
+    }
     // Uploads that no record ever claimed, and bytes without metadata, are removed after a day.
     let blobs = app.store.blobs();
     std::thread::spawn(move || {
@@ -3287,11 +3490,10 @@ mod tests {
     #[test]
     fn every_linked_module_passes_the_gate() {
         let app = App::new();
-        assert!(
-            app.modules
-                .iter()
-                .all(|m| obop_registry::check_module(m).is_empty())
-        );
+        for m in &app.modules {
+            let found = obop_registry::check_module(m);
+            assert!(found.is_empty(), "{}: {found:?}", m.id);
+        }
         // Effects reach across modules (a confirmed order creates an invoice): checked against
         // all the linked modules together, where an unknown model is an error.
         let all: Vec<std::sync::Arc<obop_registry::ModelDef>> = app

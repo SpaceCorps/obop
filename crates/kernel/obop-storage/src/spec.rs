@@ -340,31 +340,26 @@ pub struct OrderKey {
     pub nulls_first: bool,
 }
 
-/// How the number of matching records is reported (D78 Decision 7; only `Exact` and `Skip` are
-/// answered in this version).
+/// How the number of matching records is reported (D78 Decision 7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Total {
     /// Count them.
     #[default]
     Exact,
-    /// Count up to this many, then stop (D78).
+    /// Count up to this many; when more match, the planner's estimate (never below the count
+    /// reached), flagged by [`Page::total_is_estimate`] (D78).
     Capped(u64),
-    /// The planner's estimate (D78).
+    /// The planner's estimate only (D78), flagged by [`Page::total_is_estimate`].
     Estimate,
     /// Do not count.
     Skip,
 }
 
-/// Where the next page of a keyset pagination starts (D78). In the form from the first version so
-/// that the shape of [`QuerySpec`] does not change when keyset paging is built; no backend
-/// answers a spec that has one yet.
+/// Where the next page of a keyset pagination starts (D78): [`crate::keyset::Bound`]. A spec that
+/// has one is answered as the arms of [`crate::keyset::arms`], one statement each, in one
+/// snapshot.
 pub mod keyset {
-    /// The key values of the last row of a page and its id.
-    #[derive(Clone, Debug, PartialEq, Eq)]
-    pub struct Bound {
-        pub keys: Vec<Option<super::Val>>,
-        pub id: String,
-    }
+    pub use crate::keyset::*;
 }
 
 /// A query for the database: the records of `model` that meet `filter`, in `order` (insertion
@@ -378,6 +373,9 @@ pub struct QuerySpec {
     pub limit: Option<u64>,
     pub offset: u64,
     pub after: Option<keyset::Bound>,
+    /// With an empty `order`, order by the record id (byte order) instead of insertion order: the
+    /// default order of a call that pages (D78 Decision 7).
+    pub id_order: bool,
     pub total: Total,
     /// At most this many rows in all (the candidate cap of D76): when more match, the page says
     /// `overflow` and holds this many. `None` is unbounded.
@@ -397,6 +395,7 @@ impl QuerySpec {
             limit: None,
             offset: 0,
             after: None,
+            id_order: false,
             total: Total::Exact,
             cap: None,
             strict: false,
