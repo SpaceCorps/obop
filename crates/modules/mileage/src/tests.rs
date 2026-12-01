@@ -3108,11 +3108,8 @@ fn a_service_account_reads_the_positions_under_the_rules_of_a_user() {
         let id = r.in_review(&ann);
         let positions = ["start_lat", "start_lon", "end_lat", "end_lon"];
         // A service with the reviewer group is a reviewer: the distance, no positions.
-        let reviewing = Principal::service(
-            "svc-review",
-            &[DRIVER, REVIEWER],
-            ServiceLimits::default(),
-        );
+        let reviewing =
+            Principal::service("svc-review", &[DRIVER, REVIEWER], ServiceLimits::default());
         let seen = r.ok(&reviewing, "mileage_trip.get", json!({"id": id}));
         let listed = r.ok(&reviewing, "mileage_trip.list", json!({}));
         let searched = r.ok(&reviewing, "mileage_trip.search", json!({}));
@@ -3129,11 +3126,13 @@ fn a_service_account_reads_the_positions_under_the_rules_of_a_user() {
             json!({"filter": [{"field": "start_lat", "op": "gt", "value": "52"}]}),
         );
         assert!(refused.contains("start or end position"), "{refused}");
-        assert!(r.events(audit::KIND).is_empty(), "nothing was read in the clear");
+        assert!(
+            r.events(audit::KIND).is_empty(),
+            "nothing was read in the clear"
+        );
         // A service with the administrator group reads them, and the read is logged for the
         // driver under the service's own name, as it is for a person.
-        let admin_svc =
-            Principal::service("svc-admin", &[DRIVER, ADMIN], ServiceLimits::default());
+        let admin_svc = Principal::service("svc-admin", &[DRIVER, ADMIN], ServiceLimits::default());
         let got = r.ok(&admin_svc, "mileage_trip.get", json!({"id": id}));
         assert_eq!(got["end_lat"], "52.0020000");
         let events = r.events(audit::KIND);
