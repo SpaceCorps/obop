@@ -205,6 +205,32 @@ fn a_key_needs_an_expiry_and_never_outlives_the_cap() {
 }
 
 #[test]
+fn the_purge_of_ended_sign_ins_keeps_the_rows_of_service_keys() {
+    let r = rig();
+    account(&r, "report", &[]);
+    // One key revoked at once (it would have lasted 180 days), one that simply ends.
+    let revoked = issue(&r, "report", 180);
+    let id = r.a.list_keys(&root(), Some("report")).unwrap()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    r.a.revoke_key(&root(), "report", &id).unwrap();
+    let _short = issue(&r, "report", 30);
+    // More than a day after both ended, the purge of ended sign-ins runs.
+    r.a.set_clock_for_test(T0 + 40 * DAY);
+    r.a.purge_tokens();
+    let rows = r.a.list_keys(&root(), Some("report")).unwrap();
+    let mut status: Vec<_> = rows.iter().map(|k| k["status"].as_str().unwrap()).collect();
+    status.sort();
+    assert_eq!(status, ["ended", "revoked"], "{rows:?}");
+    assert_eq!(core(&r.a, &revoked), Err(ServiceError::Unknown));
+    // The hash of the revoked key is still stored, so it cannot be brought back by an import.
+    let again = hash_key_for_import(&revoked).unwrap();
+    let e = r.a.import_key(&root(), "report", &again, &plain(30), false);
+    assert!(e.is_err(), "a revoked key was imported again: {e:?}");
+}
+
+#[test]
 fn a_third_live_key_is_refused_until_one_ends() {
     let r = rig();
     account(&r, "report", &[]);
