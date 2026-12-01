@@ -593,6 +593,7 @@
               "csv_export",
               "browse",
               "mail",
+              "native",
               "none"
             ],
             "type": "string"
@@ -2227,7 +2228,8 @@
               "event",
               "pull",
               "webhook",
-              "test"
+              "test",
+              "session"
             ],
             "type": "string"
           },

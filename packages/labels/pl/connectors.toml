@@ -43,6 +43,7 @@ rest_pull = "Pobieranie przez REST"
 csv_export = "Eksport CSV"
 browse = "Odczyt na żądanie"
 mail = "Wysyłka e-maili"
+native = "Natywny (moduł builda)"
 none = "Brak"
 
 [labels.pl.model.connector_provider.field.auth_kind]
@@ -450,6 +451,7 @@ event = "Zdarzenie"
 pull = "Pobieranie"
 webhook = "Webhook"
 test = "Testuj"
+session = "Sesja"
 
 [labels.pl.model.sync_run.field.started_at]
 label = "Rozpoczęto"
