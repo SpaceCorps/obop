@@ -932,6 +932,37 @@ fn check_statement_kind(c: &mut Ctx, t: &[Tok]) -> bool {
         };
         c.add(line, rule, format!("{what}: {why}"));
     }
+    // `CREATE TABLE ... AS <query>` makes a table and fills it in one statement. A restore
+    // replays the statements that make objects and then loads the backup's rows (D99, S3a), so
+    // such a table would hold the rows of the replay and then the backup's on top. An `AS` at the
+    // top level of a CREATE TABLE is only ever that form (a generated column's `AS` is inside the
+    // column list).
+    if ok && first == "create" {
+        let i = rest(1);
+        if word(t, i, "table") {
+            let mut depth = 0i32;
+            let ctas = t.iter().skip(i + 1).any(|x| match &x.t {
+                T::Sym('(') => {
+                    depth += 1;
+                    false
+                }
+                T::Sym(')') => {
+                    depth -= 1;
+                    false
+                }
+                T::Word(w) => depth == 0 && w == "as",
+                _ => false,
+            });
+            if ctas {
+                c.add(
+                    line,
+                    "create-table-as",
+                    "CREATE TABLE ... AS copies rows, which a restore cannot replay: make the table with CREATE TABLE and fill it with INSERT ... SELECT",
+                );
+                return false;
+            }
+        }
+    }
     ok
 }
 
