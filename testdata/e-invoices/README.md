@@ -4,7 +4,7 @@ Test data for reading EN 16931 e-invoices (XRechnung). `provenance.json` names e
 
 | Folder | Set | Licence | Committed? |
 |---|---|---|---|
-| `own/` | obop's own invoices, all **fictitious**: German XRechnung, valid and broken | Apache-2.0 | yes |
+| `own/` | obop's own invoices, all **fictitious**: German XRechnung in CII and UBL, valid and broken | Apache-2.0 | yes |
 
 ## Changing a set
 
