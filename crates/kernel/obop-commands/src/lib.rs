@@ -80,7 +80,7 @@ pub struct Principal {
 pub struct ServiceLimits {
     /// Calls a minute, counted when the key is resolved.
     pub per_minute: u32,
-    /// Calls of `bulk_create` a minute.
+    /// Bulk calls a minute (`bulk_create`, `bulk_upsert` and `bulk_delete`, one count).
     pub bulk_per_minute: u32,
     /// Uploads in ten minutes.
     pub uploads_per_10_minutes: u32,
@@ -598,6 +598,10 @@ pub struct ModelInfo {
     pub can_create: bool,
     /// The caller may create many records at once (D70).
     pub can_bulk_create: bool,
+    /// The caller may create or update many records at once, by id or by a unique key (D103).
+    pub can_bulk_upsert: bool,
+    /// The caller may delete many records at once (D103).
+    pub can_bulk_delete: bool,
     pub can_update: bool,
     pub can_delete: bool,
     pub labels: Texts,
@@ -1042,6 +1046,10 @@ impl Dispatcher {
                     actions,
                     can_create: can("create"),
                     can_bulk_create: can("bulk_create"),
+                    // A bulk write runs the guards of the single commands per row, so a model whose
+                    // single commands are all refused for everyone offers it to nobody.
+                    can_bulk_upsert: can("bulk_upsert") && (can("create") || can("update")),
+                    can_bulk_delete: can("bulk_delete") && can("delete"),
                     can_update: can("update"),
                     can_delete: can("delete"),
                     access: m
@@ -1229,8 +1237,11 @@ impl Dispatcher {
                 permission_group: c.permission_group,
                 surfaces: c.surfaces,
                 transition: c.transition,
-                // `search` returns {rows, total} and `bulk_create` a report: only rows are shaped.
-                envelope: matches!(command, "search" | "bulk_create"),
+                // `search` returns {rows, total} and the bulk commands a report: only rows are shaped.
+                envelope: matches!(
+                    command,
+                    "search" | "bulk_create" | "bulk_upsert" | "bulk_delete"
+                ),
                 actor,
                 writes: !matches!(command, "get" | "list" | "search"),
                 generated,
@@ -1952,6 +1963,41 @@ impl Dispatcher {
         engine::implied::ask(steps, || (c.handler)(&input))
     }
 
+    /// For `bulk_upsert` and `bulk_delete`: the guards of the model's `create`, `update` and
+    /// `delete`, the caller, and which of those commands the bulk path cannot stand in for (a
+    /// wrapper, a screen or a handler of the module's own), for the length of the call
+    /// (`engine::replay`).
+    fn replay_scope(&self, c: &Registered, p: &Principal) -> Option<engine::replay::Scope> {
+        if !c.generated || !(c.id.ends_with(".bulk_upsert") || c.id.ends_with(".bulk_delete")) {
+            return None;
+        }
+        let mut guards = HashMap::new();
+        let mut wrapped = Vec::new();
+        for cmd in ["create", "update", "delete"] {
+            let id = format!("{}.{cmd}", c.model);
+            if let Some(g) = self.guards.read().unwrap().get(&id) {
+                guards.insert(cmd, g.clone());
+            }
+            let own = self
+                .commands
+                .read()
+                .unwrap()
+                .get(&id)
+                .is_some_and(|r| !r.generated);
+            if own
+                || self.around.read().unwrap().contains_key(&id)
+                || self.screens.read().unwrap().contains_key(&id)
+            {
+                wrapped.push(cmd);
+            }
+        }
+        Some(engine::replay::enter(engine::replay::Replay {
+            principal: p.clone(),
+            guards,
+            wrapped,
+        }))
+    }
+
     fn run(
         &self,
         c: &Registered,
@@ -1981,6 +2027,8 @@ impl Dispatcher {
         // One scope per run of a command, also when it implies nothing: a command that a wrapper
         // calls through the dispatcher must not see the actions or the unit of the call around it.
         let _scope = engine::implied::open(steps);
+        // A bulk write runs the guards of the single commands for each of its rows (D103).
+        let _replay = self.replay_scope(c, p);
         Self::stamp_caller(c, p, &mut input);
         let sent = asked.as_ref().unwrap_or(&input);
         let out = self.invoke(c, p, &input).map_err(|m| refusal(m, sent))?;
@@ -2047,18 +2095,55 @@ impl Dispatcher {
         let Some(meta) = models.get(c.model) else {
             return Vec::new();
         };
-        m.iter()
-            .filter(|(k, v)| {
-                let Some(f) = meta.fields.iter().find(|f| f.name == k.as_str()) else {
-                    return false;
-                };
+        let hidden = |k: &str| {
+            meta.fields.iter().find(|f| f.name == k).is_some_and(|f| {
                 let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                let hidden = !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
-                let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
-                hidden && !token
+                !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
             })
-            .map(|(k, _)| format!("{}.{k}", c.model))
-            .collect()
+        };
+        let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {
+            row.iter()
+                .filter(|(k, v)| {
+                    let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
+                    hidden(k) && !token
+                })
+                .map(|(k, _)| format!("{}.{k}", c.model))
+                .collect()
+        };
+        let mut out = scan(m);
+        let mut add = |k: String| {
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        };
+        // The rows of a bulk write are the records: a masked field sent in clear in any row counts
+        // as changed in the call, so a right guess is not told from a wrong one (K63, D103).
+        if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") {
+            if let Some(Value::List(rows)) = m.get("rows") {
+                for r in rows {
+                    if let Value::Map(r) = r {
+                        scan(r).into_iter().for_each(&mut add);
+                    }
+                }
+            }
+            // The same for `csv`: a cell is never a token the vault restores (only a whole input
+            // value is), so a filled cell of a masked column is a value sent in clear. A file
+            // that does not parse is refused by the command itself.
+            if let Some(Value::Text(t)) = m.get("csv")
+                && let Ok(table) = crate::csv::parse(t.as_bytes(), crate::csv::MAX_ROWS)
+            {
+                for (i, h) in table.headers.iter().enumerate() {
+                    let filled = table
+                        .rows
+                        .iter()
+                        .any(|r| r.get(i).is_some_and(|v| !v.is_empty()));
+                    if filled && hidden(h) {
+                        add(format!("{}.{h}", c.model));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// O37: the first field of a writing command's input that an agent is shown in clear and that
@@ -2098,7 +2183,9 @@ impl Dispatcher {
             return Some(hit);
         }
         match m.get("rows") {
-            Some(Value::List(rows)) if c.id.ends_with(".bulk_create") => {
+            Some(Value::List(rows))
+                if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") =>
+            {
                 rows.iter().find_map(|r| match r {
                     Value::Map(r) => check(r),
                     _ => None,
@@ -2772,6 +2859,8 @@ pub mod names {
 mod action_rules_tests;
 #[cfg(test)]
 mod assert_lang_tests;
+#[cfg(test)]
+mod bulk_write_tests;
 #[cfg(test)]
 mod collation_tests;
 #[cfg(test)]

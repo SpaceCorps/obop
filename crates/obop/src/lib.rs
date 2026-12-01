@@ -45,8 +45,11 @@ mod build;
 mod build_commit;
 #[cfg(test)]
 mod build_commit_tests;
+mod bulk_cmd;
 #[cfg(test)]
 mod bulk_tests;
+#[cfg(test)]
+mod bulk_write_tests;
 mod company_settings;
 #[cfg(test)]
 mod connectors_tests;
@@ -414,6 +417,19 @@ const USAGE: &str = "usage: obop <command>
                                                 with --source-system S --source-table T --source-ids FILE (one source id per data row,
                                                 one per line) the records are also entered in the import map, so a re-run reports
                                                 `already imported` and creates nothing; --on-existing error refuses such rows instead
+  upsert MODEL FILE [--by id|F1,F2] [--token TOKEN] [--mode partial] [--dry-run] [--key KEY]
+                                                create or update many records of MODEL from a CSV file (header = field names; with
+                                                --by id the column id) or a .json list of objects, through bulk_upsert (at most 1000
+                                                rows). --by id (the default): each row names a record that exists, an unknown id is
+                                                refused; --by F1,F2 (the fields of one unique rule): a row whose key is stored updates
+                                                that record, any other row creates one. Every row gets the checks and guards of create
+                                                or update; a row that changes nothing writes no history and no audit entry. --mode
+                                                partial, --dry-run and --key work as for import
+  bulk-delete MODEL FILE [--by id|F1,F2] [--token TOKEN] [--mode partial] [--dry-run] [--key KEY]
+                                                delete many records of MODEL through bulk_delete (at most 1000): FILE has one record id
+                                                a line, or is a .json list of ids or (with --by F1,F2) of objects with the key fields.
+                                                A record that is not there, or that you may not see, is counted as missing. An agent
+                                                token only proposes the call
   import-map search --source-system S --source-table T --source-id ID [--model M] [--token TOKEN]
                                                 the record a source key became (JSON; check `total`); needs api.import_map_read
   import-map get MODEL ID [--token TOKEN]       the source keys of a record (JSON list; empty when none or not readable)
@@ -517,6 +533,7 @@ pub fn run(build: Build) -> ExitCode {
     let (note, args) = take_opt(&args, "--note");
     let (mode, args) = take_opt(&args, "--mode");
     let (idem_key, args) = take_opt(&args, "--key");
+    let (by_key, args) = take_opt(&args, "--by");
     let (src_system, args) = take_opt(&args, "--source-system");
     let (src_table, args) = take_opt(&args, "--source-table");
     let (src_ids, args) = take_opt(&args, "--source-ids");
@@ -757,6 +774,28 @@ pub fn run(build: Build) -> ExitCode {
                 post: has("--post"),
                 default_account_types: has("--default-account-types"),
                 account_types: oas_types,
+            },
+        ),
+        ["upsert", model, file] => bulk_cmd::upsert(
+            &opts,
+            &bulk_cmd::Args {
+                model,
+                file,
+                by: by_key,
+                mode,
+                dry_run: has("--dry-run"),
+                key: idem_key,
+            },
+        ),
+        ["bulk-delete", model, file] => bulk_cmd::delete(
+            &opts,
+            &bulk_cmd::Args {
+                model,
+                file,
+                by: by_key,
+                mode,
+                dry_run: has("--dry-run"),
+                key: idem_key,
             },
         ),
         ["import", model, file] => import_cmd::run(
