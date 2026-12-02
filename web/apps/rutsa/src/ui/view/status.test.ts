@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { en } from "../i18n/en.ts";
+import { en } from "../../i18n/en.ts";
 import { bannerShown, bannerText, problemsOf, settingsFor, type Problem } from "./status.ts";
 
 describe("what keeps the phone from recording well", () => {

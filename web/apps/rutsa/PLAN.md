@@ -237,6 +237,21 @@ Checkpoint: the APK builds and installs, a route gives a trip with the expected 
 
 ### F. Documentation
 
+The architecture pass (asked for on 2026-12-03, before the documentation; no change of behaviour
+or look; the copies of `mileage-app` stay copies, variant A, their differences named in the spec):
+
+- [x] F0a layers and folders: `ui/` split into `components/` (drawn from what they are given,
+      never `native/`), `view/` (pure, what the screens show), `hooks/` (`hooks.ts` split into
+      `store`, `trips`, `phone`, `recording`; `useKeyboardShown` out of `App.tsx`), `system/`
+      (`announce`, `os-text`, `foreground`) and `record/`; `ui/permission-step.ts` is
+      `core/permission-flow.ts` with `LocationAccess` (`native/` no longer reaches `ui/`);
+      `StatusBanner` and `TripNameInput` get their actions as props; `src/layers.test.ts` holds
+      the layers
+- [ ] F0b `ui/look.ts`: the colours and sizes of Rutsa in one place
+- [ ] F0c the large files cut: `RecordPanel` (state and actions apart from the controls), the
+      parts of the trip form that Manual add and the trip's screen share, the routes out of
+      `App.tsx`
+
 - [ ] F1 `docs(rutsa): the local prototype`: `docs/spec/rutsa.md` 1.1 describes two products
       (Rutsa, local, no sign-in; companies on obop use the `mileage` module with the obop phone
       app); phase 1 becomes the local prototype (the calendar reminder moves to stage 3); 5.5
@@ -980,3 +995,7 @@ size="big"`), so one more recent trip fits; the small button (Pause, Stop while 
   header in the flow (the space under the title is the content's padding), so the other apps look
   as before; only a floating header keeps that space. Item 3 (a gap in a recording) moved to stage
   2 (above). The rest of the review is answered in F (the spec, the pull request).
+- 2026-12-03: an architecture pass before the documentation (F0a to F0c in F). The copies of
+  `mileage-app` stay copies (variant A): mileage-app is not changed by this pull request, a
+  shared package would have to change its behaviour, and the differences of each copy go into the
+  spec instead. F0a is done: the folders of `ui/`, `core/permission-flow.ts`, the layer test.

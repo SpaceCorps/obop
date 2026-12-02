@@ -1,10 +1,10 @@
 import { useTheme } from "@obop/ui-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
-import { recordingHealth, type Readiness } from "../core/liveness.ts";
-import { phoneTimeZone } from "../core/present.ts";
-import type { TripRepository } from "../core/repository.ts";
-import { LANGUAGE, t } from "../i18n/index.ts";
+import { recordingHealth, type Readiness } from "../../core/liveness.ts";
+import { phoneTimeZone } from "../../core/present.ts";
+import type { TripRepository } from "../../core/repository.ts";
+import { LANGUAGE, t } from "../../i18n/index.ts";
 import {
   CannotRecord,
   ensureRecording,
@@ -12,18 +12,21 @@ import {
   restartTrip,
   resumeTrip,
   stopTrip,
-} from "../native/actions.ts";
-import { startWhenReady } from "../native/start.ts";
-import { announce } from "./announce.ts";
-import { lastEndedTrip } from "./home.ts";
-import { useNow, useProgress, useRegistered, useTrips, type Check } from "./hooks.ts";
-import { buttonsFor, warningOf, type Warning } from "./recording-view.ts";
-import { RecordWidget } from "./RecordWidget.tsx";
-import { ROUND_SIZE, RoundButton } from "./RoundButton.tsx";
-import { ROUND_ICON_SIZE, RoundIconButton } from "./RoundIconButton.tsx";
-import type { Nav } from "./router.ts";
-import { TripNameInput } from "./TripNameInput.tsx";
-import { widgetValues } from "./widget-values.ts";
+  updateTripDetails,
+} from "../../native/actions.ts";
+import { startWhenReady } from "../../native/start.ts";
+import { announce } from "../system/announce.ts";
+import { lastEndedTrip } from "../view/home.ts";
+import { useNow } from "../hooks/phone.ts";
+import { useRegistered, type Check } from "../hooks/recording.ts";
+import { useProgress, useTrips } from "../hooks/trips.ts";
+import { buttonsFor, warningOf, type Warning } from "../view/recording-view.ts";
+import { RecordWidget } from "../components/RecordWidget.tsx";
+import { ROUND_SIZE, RoundButton } from "../components/RoundButton.tsx";
+import { ROUND_ICON_SIZE, RoundIconButton } from "../components/RoundIconButton.tsx";
+import type { Nav } from "../view/router.ts";
+import { TripNameInput } from "../components/TripNameInput.tsx";
+import { widgetValues } from "../view/widget-values.ts";
 
 export type Blocked = Exclude<Readiness, "ready">;
 
@@ -331,7 +334,22 @@ export function useRecordPanel({
         return { elapsed, km };
       })()}
       // The name is typed in place here too; a tap elsewhere on the card opens the trip.
-      nameSlot={widgetTrip === null ? undefined : <TripNameInput trip={widgetTrip} />}
+      nameSlot={
+        widgetTrip === null ? undefined : (
+          <TripNameInput
+            trip={widgetTrip}
+            // Stored at once, with the other details as they are.
+            onSave={(name) =>
+              void updateTripDetails(widgetTrip.id, {
+                name,
+                from: widgetTrip.from,
+                to: widgetTrip.to,
+                note: widgetTrip.note,
+              }).catch(() => undefined)
+            }
+          />
+        )
+      }
       onPress={() => widgetTrip && nav.push({ name: "trip", id: widgetTrip.id })}
       controls={
         // Pause (Stop while paused) over Restart, small and round, as high as the round

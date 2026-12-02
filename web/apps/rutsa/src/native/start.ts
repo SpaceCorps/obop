@@ -1,6 +1,6 @@
 import type { Trip } from "../core/types.ts";
 import { DISCLOSURE_ACCEPTED, NOTIFICATIONS_ASKED } from "../core/settings.ts";
-import { firstStep, notificationsStep } from "../ui/permission-step.ts";
+import { firstStep, notificationsStep } from "../core/permission-flow.ts";
 import { CannotRecord, startTrip } from "./actions.ts";
 import { locationAccess, notificationsAllowed, requestNotifications } from "./permissions.ts";
 import { getSettings } from "./store.ts";

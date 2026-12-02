@@ -58,7 +58,7 @@ export interface TripProgress {
   /**
    * The time of the segments that have ended, in milliseconds. The time of the trip is this plus,
    * while it records, the time since the start of its open segment (`elapsedMs` of
-   * `ui/recording-view.ts`): the clock stands while the trip is paused.
+   * `ui/view/recording-view.ts`): the clock stands while the trip is paused.
    */
   closedMs: number;
   /** The km so far: the same count Stop makes. */

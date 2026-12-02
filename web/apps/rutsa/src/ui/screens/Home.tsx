@@ -4,16 +4,17 @@ import { View } from "react-native";
 import { formatKm, phoneTimeZone, totals } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp, type MessageKey } from "../../i18n/index.ts";
-import { useNow, useTrips } from "../hooks.ts";
-import { tOs } from "../os-text.ts";
-import type { Blocked } from "../RecordPanel.tsx";
-import type { Warning } from "../recording-view.ts";
-import { RecentTrips } from "../RecentTrips.tsx";
-import type { Nav } from "../router.ts";
-import { GROUP_INSET, GROUP_RADIUS } from "../Group.tsx";
-import { HEADER_BUTTON, ScreenHeader } from "../ScreenHeader.tsx";
-import { SectionHeader } from "../SectionHeader.tsx";
-import { recentLine, recentTrips } from "../trips-list.ts";
+import { useNow } from "../hooks/phone.ts";
+import { useTrips } from "../hooks/trips.ts";
+import { tOs } from "../system/os-text.ts";
+import type { Blocked } from "../record/RecordPanel.tsx";
+import type { Warning } from "../view/recording-view.ts";
+import { RecentTrips } from "../components/RecentTrips.tsx";
+import type { Nav } from "../view/router.ts";
+import { GROUP_INSET, GROUP_RADIUS } from "../components/Group.tsx";
+import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { SectionHeader } from "../components/SectionHeader.tsx";
+import { recentLine, recentTrips } from "../view/trips-list.ts";
 
 // Read once in this start of the app: the note comes back only with another replaced file.
 let restoredNoteRead = false;

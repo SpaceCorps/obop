@@ -1,5 +1,5 @@
-import { formatClock, formatKm } from "../core/present.ts";
-import type { Trip } from "../core/types.ts";
+import { formatClock, formatKm } from "../../core/present.ts";
+import type { Trip } from "../../core/types.ts";
 import { tripDurationMs } from "./home.ts";
 import { elapsedMs, formatElapsed } from "./recording-view.ts";
 

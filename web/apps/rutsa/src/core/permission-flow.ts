@@ -1,8 +1,23 @@
-import type { CannotRecord } from "../core/recording.ts";
-import type { LocationAccess } from "../native/permissions.ts";
+import type { CannotRecord } from "./recording.ts";
 
 /**
- * The steps of the way to a recording (`screens/Permissions.tsx`), as data, so the order is tested.
+ * What the app can do about the location permission now; `native/permissions.ts` reads it from the
+ * system.
+ */
+export type LocationAccess =
+  | "granted"
+  /** Allowed, but only "Approximate": a trip cannot be measured with it. Only the settings can change it. */
+  | "approximate"
+  /** Not asked yet, or refused once: the system dialog can be shown. */
+  | "ask"
+  /** Refused with "don't ask again": only the system settings can change it. */
+  | "blocked"
+  /** iOS: Location Services are switched off for the whole phone (the app's own status then reads "denied"). */
+  | "services_off";
+
+/**
+ * The steps of the way to a recording (`ui/screens/Permissions.tsx`), as data, so the order is
+ * tested.
  *
  * After `mileage-app` (`src/ui/permission-step.ts`), with what US-18 adds: a return from the
  * settings checks again and goes on by itself (`stepOnReturn`).

@@ -1,5 +1,5 @@
-import { cleanText } from "../core/details.ts";
-import type { Trip } from "../core/types.ts";
+import { cleanText } from "../../core/details.ts";
+import type { Trip } from "../../core/types.ts";
 
 /**
  * What a trip is called on a line of the screen, from what the driver typed: its name, else

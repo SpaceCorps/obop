@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import type { LocationAccess } from "../native/permissions.ts";
+import type { LocationAccess } from "./permission-flow.ts";
 import {
   firstStep,
   notificationsStep,
@@ -8,7 +8,7 @@ import {
   stepOnReturn,
   waitsForFix,
   type Step,
-} from "./permission-step.ts";
+} from "./permission-flow.ts";
 
 const ALL: LocationAccess[] = ["granted", "approximate", "ask", "blocked", "services_off"];
 

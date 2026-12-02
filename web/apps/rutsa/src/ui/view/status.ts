@@ -1,5 +1,5 @@
-import type { Readiness } from "../core/liveness.ts";
-import type { MessageKey } from "../i18n/index.ts";
+import type { Readiness } from "../../core/liveness.ts";
+import type { MessageKey } from "../../i18n/index.ts";
 
 /**
  * What the status banner at the top of the screens says (`StatusBanner.tsx`): what keeps the phone

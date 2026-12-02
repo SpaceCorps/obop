@@ -3,14 +3,15 @@ import { View } from "react-native";
 import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp } from "../../i18n/index.ts";
-import { useNow, useTrips } from "../hooks.ts";
-import { Group } from "../Group.tsx";
-import { Icon } from "../icons.tsx";
-import { ListRow } from "../ListRow.tsx";
-import type { Nav } from "../router.ts";
-import { HEADER_BUTTON, ScreenHeader } from "../ScreenHeader.tsx";
-import { SectionHeader } from "../SectionHeader.tsx";
-import { tripSections, type ListWords } from "../trips-list.ts";
+import { useNow } from "../hooks/phone.ts";
+import { useTrips } from "../hooks/trips.ts";
+import { Group } from "../components/Group.tsx";
+import { Icon } from "../components/icons.tsx";
+import { ListRow } from "../components/ListRow.tsx";
+import type { Nav } from "../view/router.ts";
+import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { SectionHeader } from "../components/SectionHeader.tsx";
+import { tripSections, type ListWords } from "../view/trips-list.ts";
 
 /**
  * The trips on this phone that ended, called History (D5), a tab of the switcher, by the day of

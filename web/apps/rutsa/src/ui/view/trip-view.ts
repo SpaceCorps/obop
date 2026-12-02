@@ -1,5 +1,5 @@
-import { dayKey, formatClock, formatDay } from "../core/present.ts";
-import type { Trip } from "../core/types.ts";
+import { dayKey, formatClock, formatDay } from "../../core/present.ts";
+import type { Trip } from "../../core/types.ts";
 
 /**
  * The date and the times of a trip on its screen (D6), in the time zone given. Pure, so it is

@@ -1,10 +1,10 @@
 import { useTheme } from "@obop/ui-native";
 import { View } from "react-native";
-import { t } from "../i18n/index.ts";
+import { t } from "../../i18n/index.ts";
 import { Group } from "./Group.tsx";
 import { ListRow } from "./ListRow.tsx";
 import { SectionHeader } from "./SectionHeader.tsx";
-import type { TripLine } from "./trips-list.ts";
+import type { TripLine } from "../view/trips-list.ts";
 
 /**
  * The recent trips of the home screen: the header "Recent trips" with "Show more" at its right

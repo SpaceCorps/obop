@@ -1,6 +1,6 @@
-import type { Health, Readiness } from "../core/liveness.ts";
-import type { SignalNote } from "../core/signal.ts";
-import type { Trip } from "../core/types.ts";
+import type { Health, Readiness } from "../../core/liveness.ts";
+import type { SignalNote } from "../../core/signal.ts";
+import type { Trip } from "../../core/types.ts";
 
 /**
  * What the home screen shows of a recording (D4): the buttons for the state of the trip, the one

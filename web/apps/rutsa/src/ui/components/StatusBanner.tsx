@@ -1,12 +1,11 @@
 import { Text, useTheme, type Insets } from "@obop/ui-native";
 import { Pressable, View } from "react-native";
-import { t } from "../i18n/index.ts";
-import { openLocationSettings, openSettings } from "../native/permissions.ts";
-import { bannerText, settingsFor, type Problem } from "./status.ts";
+import { t } from "../../i18n/index.ts";
+import { bannerText, settingsFor, type Problem } from "../view/status.ts";
 
 /**
  * The status banner at the top of the screens: one short line that says what is off
- * (`bannerText` of `ui/status.ts`), Open settings, and a close button at the right, in the middle
+ * (`bannerText` of `ui/view/status.ts`), Open settings, and a close button at the right, in the middle
  * of the banner's height; as low as one line of text allows. It takes the space of the system bar
  * at the top (`insets.top`); the screen under it gets none (`App.tsx`). Built here from the parts
  * of `@obop/ui-native`, whose `Banner` has a title and no close button.
@@ -14,10 +13,13 @@ import { bannerText, settingsFor, type Problem } from "./status.ts";
 export function StatusBanner({
   problems,
   insets,
+  onOpenSettings,
   onClose,
 }: {
   problems: readonly Problem[];
   insets: Insets;
+  /** Opens the settings the problems need (`settingsFor`): those of location, or the app's. */
+  onOpenSettings: (which: ReturnType<typeof settingsFor>) => void;
   onClose: () => void;
 }) {
   const theme = useTheme();
@@ -50,7 +52,7 @@ export function StatusBanner({
       <Pressable
         accessibilityRole="button"
         hitSlop={12}
-        onPress={() => void (settings === "location" ? openLocationSettings() : openSettings())}
+        onPress={() => onOpenSettings(settings)}
         testID="status-settings"
       >
         <Text variant="label" color={sig.ink}>

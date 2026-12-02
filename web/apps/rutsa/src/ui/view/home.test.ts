@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import type { Trip } from "../core/types.ts";
+import type { Trip } from "../../core/types.ts";
 import { lastEndedTrip, tripDurationMs, whenText } from "./home.ts";
 
 const STOCKHOLM = "Europe/Stockholm";

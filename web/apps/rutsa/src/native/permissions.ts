@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 import { Linking, PermissionsAndroid, Platform } from "react-native";
 import { readiness, reportedAccuracy, type Readiness } from "../core/liveness.ts";
+import type { LocationAccess } from "../core/permission-flow.ts";
 
 /**
  * The location and notification permissions as the screens need them (docs/spec/rutsa.md, BR-36): what
@@ -8,18 +9,6 @@ import { readiness, reportedAccuracy, type Readiness } from "../core/liveness.ts
  *
  * After `mileage-app` (`src/native/permissions.ts`).
  */
-
-/** What the app can do about the location permission now. */
-export type LocationAccess =
-  | "granted"
-  /** Allowed, but only "Approximate": a trip cannot be measured with it. Only the settings can change it. */
-  | "approximate"
-  /** Not asked yet, or refused once: the system dialog can be shown. */
-  | "ask"
-  /** Refused with "don't ask again": only the system settings can change it. */
-  | "blocked"
-  /** iOS: Location Services are switched off for the whole phone (the app's own status then reads "denied"). */
-  | "services_off";
 
 function access(r: Location.LocationPermissionResponse): LocationAccess {
   if (r.granted) {

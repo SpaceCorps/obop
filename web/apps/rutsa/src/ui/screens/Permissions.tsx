@@ -10,22 +10,22 @@ import {
   openLocationSettings,
   openSettings,
   requestLocation,
-  type LocationAccess,
 } from "../../native/permissions.ts";
 import { notificationsAtStart } from "../../native/start.ts";
 import { getSettings, getStore } from "../../native/store.ts";
-import { onReturnFromAway } from "../foreground.ts";
-import { tOs } from "../os-text.ts";
+import { onReturnFromAway } from "../system/foreground.ts";
+import { tOs } from "../system/os-text.ts";
 import {
   firstStep,
   stepAfterAccess,
   stepAfterRefusal,
   stepOnReturn,
   waitsForFix,
+  type LocationAccess,
   type Step,
-} from "../permission-step.ts";
-import type { Nav, Route } from "../router.ts";
-import { HEADER_BUTTON, ScreenHeader } from "../ScreenHeader.tsx";
+} from "../../core/permission-flow.ts";
+import type { Nav, Route } from "../view/router.ts";
+import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
 
 type Next = Extract<Route, { name: "permissions" }>["next"];
 

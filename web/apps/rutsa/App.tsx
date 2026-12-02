@@ -1,15 +1,26 @@
 import { InsetsProvider, Screen, Text, ThemeProvider, useInsets } from "@obop/ui-native";
 import { StatusBar } from "expo-status-bar";
 import { memo, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, View } from "react-native";
+import { BackHandler, LayoutAnimation, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { TripRepository } from "./src/core/repository.ts";
 import { t } from "./src/i18n/index.ts";
-import { useRecordPanel } from "./src/ui/RecordPanel.tsx";
-import { StatusBanner } from "./src/ui/StatusBanner.tsx";
-import { TabBar, TAB_BAR_ROOM } from "./src/ui/TabBar.tsx";
-import { usePhoneStatus, useRecordingCheck, useStore, useTrips } from "./src/ui/hooks.ts";
-import { backPress, current, reduce, type Nav, type Route, type Tab } from "./src/ui/router.ts";
+import { openLocationSettings, openSettings } from "./src/native/permissions.ts";
+import { useRecordPanel } from "./src/ui/record/RecordPanel.tsx";
+import { StatusBanner } from "./src/ui/components/StatusBanner.tsx";
+import { TabBar, TAB_BAR_ROOM } from "./src/ui/components/TabBar.tsx";
+import { useKeyboardShown, usePhoneStatus } from "./src/ui/hooks/phone.ts";
+import { useRecordingCheck } from "./src/ui/hooks/recording.ts";
+import { useStore } from "./src/ui/hooks/store.ts";
+import { useTrips } from "./src/ui/hooks/trips.ts";
+import {
+  backPress,
+  current,
+  reduce,
+  type Nav,
+  type Route,
+  type Tab,
+} from "./src/ui/view/router.ts";
 import { AddTrip as AddTripScreen } from "./src/ui/screens/AddTrip.tsx";
 import { Failed } from "./src/ui/screens/Failed.tsx";
 import { Home } from "./src/ui/screens/Home.tsx";
@@ -17,8 +28,8 @@ import { Permissions as PermissionsScreen } from "./src/ui/screens/Permissions.t
 import { Profile as ProfileScreen } from "./src/ui/screens/Profile.tsx";
 import { TripDetail as TripDetailScreen } from "./src/ui/screens/TripDetail.tsx";
 import { Trips as TripsScreen } from "./src/ui/screens/Trips.tsx";
-import { bannerShown, problemsOf, type Problem } from "./src/ui/status.ts";
-import { useThemeChoice } from "./src/ui/theme-choice.ts";
+import { bannerShown, problemsOf, type Problem } from "./src/ui/view/status.ts";
+import { useThemeChoice } from "./src/ui/hooks/theme-choice.ts";
 
 // The screens are drawn again only when what they are given changes: the record widget above them
 // (`useRecordPanel`) draws `Routes` again every second while a trip records.
@@ -43,14 +54,14 @@ function Loading() {
 }
 
 // The problems the driver closed in the status banner: they stay closed until the next start of
-// the app, and a new one shows the banner again (`ui/status.ts`).
+// the app, and a new one shows the banner again (`ui/view/status.ts`).
 const closedProblems = new Set<Problem>();
 
 /**
  * The screens, once the trips could be opened: the three tabs of the switcher at the bottom
  * (History, Record in the middle, the home screen, D4, and Profile), the switcher holding the
  * record widget, where a trip is recorded, on all three (`useRecordPanel`), a small stack
- * (`ui/router.ts`) of the screens pushed over them without the switcher (a trip, Manual add, the
+ * (`ui/view/router.ts`) of the screens pushed over them without the switcher (a trip, Manual add, the
  * permissions), the back button of Android, the check of a recording (C5), which runs here
  * whatever screen is open, and the status banner above every screen but the one of the
  * permissions, which says the same in full. While a trip is open the home screen says what keeps
@@ -151,7 +162,16 @@ function Routes({
 
   return (
     <View style={{ flex: 1 }}>
-      {banner ? <StatusBanner problems={problems} insets={insets} onClose={closeBanner} /> : null}
+      {banner ? (
+        <StatusBanner
+          problems={problems}
+          insets={insets}
+          onOpenSettings={(which) =>
+            void (which === "location" ? openLocationSettings() : openSettings())
+          }
+          onClose={closeBanner}
+        />
+      ) : null}
       <InsetsProvider insets={shown}>
         {/* The tabs stay mounted under the screens over them, hidden while one is open, as in a
             navigation stack: coming back to them (from a trip, or from the permissions after
@@ -195,20 +215,6 @@ function Routes({
       </InsetsProvider>
     </View>
   );
-}
-
-/** Whether the keyboard is up. */
-function useKeyboardShown(): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const up = Keyboard.addListener("keyboardDidShow", () => setShown(true));
-    const down = Keyboard.addListener("keyboardDidHide", () => setShown(false));
-    return () => {
-      up.remove();
-      down.remove();
-    };
-  }, []);
-  return shown;
 }
 
 /** The trips are opened first: Loading while they open, the screen of the failure if they cannot. */

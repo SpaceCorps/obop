@@ -1,9 +1,9 @@
 import { Fade, Text, useTheme } from "@obop/ui-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { t, type MessageKey } from "../i18n/index.ts";
+import { t, type MessageKey } from "../../i18n/index.ts";
 import { Icon, type IconName } from "./icons.tsx";
-import { TABS, type Tab } from "./router.ts";
+import { TABS, type Tab } from "../view/router.ts";
 
 /** The height of the row of tabs, with the padding of the switcher round it. */
 const BAR = 56;

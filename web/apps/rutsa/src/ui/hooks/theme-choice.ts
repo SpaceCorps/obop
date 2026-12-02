@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { THEME, themeChoiceOf, type ThemeChoice } from "../core/settings.ts";
-import { getSettings } from "../native/store.ts";
+import { THEME, themeChoiceOf, type ThemeChoice } from "../../core/settings.ts";
+import { getSettings } from "../../native/store.ts";
 
 /**
  * The look the driver chose (in Profile, stage 2; nothing chooses it in stage 1): one value for the

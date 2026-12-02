@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { tOn, type MessageKey } from "../i18n/index.ts";
+import { tOn, type MessageKey } from "../../i18n/index.ts";
 
 /**
  * A sentence of the catalogue for the system the app runs on (`tOn` chooses the `.ios` version

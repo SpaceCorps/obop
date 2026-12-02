@@ -459,6 +459,14 @@ The duration with seconds:
 - [ ] A trip records with a warning banner on Record: fewer recent rows, nothing hidden under the switcher
 - [x] 2026-11-25 `smoke` (by the agent, an enlarged screenshot) The grey "0" and "00" and the typed black "45" stand on one line, the colons with them (the fields had a line height that Android gives to typed text only, which put it lower)
 
+## The architecture pass (2026-12-03)
+
+Files moved and cut, nothing meant to change: a smoke round after each step.
+
+- [x] 2026-12-03 `smoke` (by the agent, screenshots and dumps) F0a: Record, History, Profile, a trip with Edit and Delete trip, Manual add open and look as before; Start, Pause, Resume, Stop
+- [x] 2026-12-03 `smoke` (by the agent) F0a: "Smoke" typed in the record widget of a paused trip is kept, also after a force stop and a new start of the app; the test trip deleted after
+- [ ] F0a: the status banner's Open settings opens the location settings or the app's (`onOpenSettings`)
+
 ## The review of the pull request (2026-12-02)
 
 `vp run android:prebuild` first (the release manifest is written there), then a release build.

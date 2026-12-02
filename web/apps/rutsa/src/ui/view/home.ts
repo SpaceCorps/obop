@@ -1,5 +1,5 @@
-import { dayBefore, dayKey, formatClock, formatShortDate } from "../core/present.ts";
-import type { Trip } from "../core/types.ts";
+import { dayBefore, dayKey, formatClock, formatShortDate } from "../../core/present.ts";
+import type { Trip } from "../../core/types.ts";
 
 /**
  * What the home screen shows besides the totals (`totals` of `core/present.ts`): the last trip and

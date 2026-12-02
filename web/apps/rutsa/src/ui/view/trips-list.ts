@@ -6,8 +6,8 @@ import {
   formatDay,
   formatKm,
   formatShortDate,
-} from "../core/present.ts";
-import type { Trip } from "../core/types.ts";
+} from "../../core/present.ts";
+import type { Trip } from "../../core/types.ts";
 import { tripTitle } from "./trip-label.ts";
 
 /**

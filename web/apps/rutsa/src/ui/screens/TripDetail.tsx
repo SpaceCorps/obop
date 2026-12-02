@@ -6,20 +6,21 @@ import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp } from "../../i18n/index.ts";
 import { deleteTrip, updateTripDetails } from "../../native/actions.ts";
-import { CurrentWidget } from "../CurrentWidget.tsx";
-import { DetailRow } from "../DetailRow.tsx";
-import { Group, GROUP_INSET, GROUP_RADIUS } from "../Group.tsx";
-import { DELETE_RED } from "../RoundButton.tsx";
-import { Icon } from "../icons.tsx";
-import { InlineText } from "../InlineText.tsx";
-import { HEADER_BUTTON, ScreenHeader } from "../ScreenHeader.tsx";
-import { TripNameInput } from "../TripNameInput.tsx";
-import { useSquare } from "../square.ts";
-import { useNow, useProgress, useTrips } from "../hooks.ts";
-import type { Nav } from "../router.ts";
-import { tripName, typedName } from "../trip-label.ts";
-import { tripDate, tripTimes } from "../trip-view.ts";
-import { widgetValues } from "../widget-values.ts";
+import { CurrentWidget } from "../components/CurrentWidget.tsx";
+import { DetailRow } from "../components/DetailRow.tsx";
+import { Group, GROUP_INSET, GROUP_RADIUS } from "../components/Group.tsx";
+import { DELETE_RED } from "../components/RoundButton.tsx";
+import { Icon } from "../components/icons.tsx";
+import { InlineText } from "../components/InlineText.tsx";
+import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { TripNameInput } from "../components/TripNameInput.tsx";
+import { useSquare } from "../hooks/square.ts";
+import { useNow } from "../hooks/phone.ts";
+import { useProgress, useTrips } from "../hooks/trips.ts";
+import type { Nav } from "../view/router.ts";
+import { tripName, typedName } from "../view/trip-label.ts";
+import { tripDate, tripTimes } from "../view/trip-view.ts";
+import { widgetValues } from "../view/widget-values.ts";
 
 /**
  * One trip (D6), the open one too. On top the current widget of the home screen, in the same place

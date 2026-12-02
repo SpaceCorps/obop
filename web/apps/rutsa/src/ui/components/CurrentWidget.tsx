@@ -1,12 +1,12 @@
 import { Text, useTheme } from "@obop/ui-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import type { Trip } from "../core/types.ts";
-import { t } from "../i18n/index.ts";
+import type { Trip } from "../../core/types.ts";
+import { t } from "../../i18n/index.ts";
 import { GROUP_INSET, GROUP_RADIUS } from "./Group.tsx";
 import { PulsingDot } from "./RecordWidget.tsx";
 import { RECORD_RED } from "./RoundButton.tsx";
-import { tripName } from "./trip-label.ts";
+import { tripName } from "../view/trip-label.ts";
 
 /**
  * The dots of the states but Recording (the red of recording), brighter than the soft colours of the
