@@ -32,9 +32,25 @@
 //! `X-Obop-Served-By: breaker`. Each change of state is written to the shared store under
 //! `routes.breaker:<prefix>`, where `route_owner.list` shows it from any process.
 //!
-//! **Not here.** The pass-through takes the connectors' client (`obop_connectors::net::Client`: https
-//! only, the host pinned, every resolved address checked to be public, no redirect, a deadline), which
-//! buffers an answer up to its limit; a streaming client belongs to the egress gates of D101.
+//! **The egress gates (D102 Decision 18).** A forwarded call goes out through the egress gates of
+//! D101 that apply to a call which carries no record of the instance. They are asked at every
+//! request, before the breaker and before a body is read: the switch of the operator's egress
+//! policy (off: 503 `egress_off`), the operator's host allow-list (the fixed origin's host is not on
+//! it: 502 `upstream_not_allowed`) and `OBOP_CONNECTORS_ALLOW_LOOPBACK`, read by the connectors'
+//! runtime from the environment and not by the build (without it, plain http to a loopback origin
+//! is 502 `upstream_not_allowed`, and an https origin whose address is loopback is refused by the
+//! client as every address that is not public is). The policy is read from the store at each
+//! request; a store that refuses the read is a 503 and never a yes. A refusal of the gates is made
+//! before anything is sent: it is not a forwarded call, it is not counted, and the breaker counts it
+//! neither as a failure nor as a success (Q215). The call itself goes through the one hardened
+//! client of the connectors (`obop_connectors::net::Client`: https only, the host pinned and on the
+//! operator's list, every resolved address checked to be public, no redirect, a deadline), which
+//! checks the list and the loopback rule again when it sends.
+//!
+//! **Not here.** The client buffers an answer up to its limit; a streaming pass-through is not
+//! built. The gates of a data flow that do not apply to a call that carries no record of the
+//! instance (consent, classes, the agreement, EU only, a connection's caps) are not asked, and a
+//! forwarded call writes no line in the data flow log: it has no connection.
 
 use super::{HttpState, api_error, blocking};
 use crate::routes::{CorsMode, Route, RouteTree, count, header_ok};
@@ -45,7 +61,9 @@ use axum::{
     response::Response,
 };
 use obop_commands::route_owner;
-use obop_connectors::net::{Client, ClientConfig, NetError, Request as NetRequest};
+use obop_connectors::model::InstancePolicy;
+use obop_connectors::net::{Client, ClientConfig, NetError, Request as NetRequest, host_matches};
+use obop_storage::Backend;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -171,6 +189,8 @@ impl Fallback {
 #[derive(Debug, Clone)]
 pub struct Upstream {
     /// `https://host[:port][/base]`, no credentials, no query. A request's path is appended to it.
+    /// Plain http is accepted here only for a literal loopback address, and a call to it is sent
+    /// only when the operator sets `OBOP_CONNECTORS_ALLOW_LOOPBACK` (tests and local development).
     pub origin: String,
     /// The whole call, connect and answer.
     pub timeout: Duration,
@@ -179,8 +199,6 @@ pub struct Upstream {
     /// How many calls may be on their way at once; more are answered 503.
     pub max_in_flight: usize,
     pub breaker: BreakerConfig,
-    /// Plain http to a literal loopback address (tests and local development only).
-    pub allow_loopback: bool,
     pub fallback: Option<Fallback>,
 }
 
@@ -193,7 +211,6 @@ impl Upstream {
             response_limit: LIMIT_DEFAULT,
             max_in_flight: 64,
             breaker: BreakerConfig::default(),
-            allow_loopback: false,
             fallback: None,
         }
     }
@@ -216,11 +233,6 @@ impl Upstream {
 
     pub fn breaker(mut self, b: BreakerConfig) -> Self {
         self.breaker = b;
-        self
-    }
-
-    pub fn allow_loopback(mut self) -> Self {
-        self.allow_loopback = true;
         self
     }
 
@@ -282,9 +294,14 @@ impl Upstream {
             .ok_or("the origin has no host")?
             .trim_matches(['[', ']'])
             .to_ascii_lowercase();
+        // Plain http only for a literal loopback address: whether a call to it may go is the
+        // operator's setting, asked at every call (the gates), not the build's.
+        let loopback = host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
         match u.scheme() {
             "https" => {}
-            "http" if self.allow_loopback => {}
+            "http" if loopback => {}
             _ => return Err("the origin is https".into()),
         }
         Ok((u, host))
@@ -455,6 +472,15 @@ impl Breaker {
         }
     }
 
+    /// A call that was let through and then refused by the egress gates before anything was sent:
+    /// it says nothing about the upstream service. A probe is handed back, so the next call is it.
+    pub(crate) fn forget(&self, probe: bool) {
+        let mut i = self.lock();
+        if probe && matches!(i.st, St::Half { .. }) {
+            i.st = St::Half { probe: None };
+        }
+    }
+
     pub(crate) fn view(&self) -> BreakerView {
         let i = self.lock();
         BreakerView {
@@ -470,12 +496,58 @@ fn secs_left(d: Duration) -> u64 {
     d.as_secs() + u64::from(d.subsec_nanos() > 0)
 }
 
+// ---- the egress gates ------------------------------------------------------------------------
+
+/// Where the egress gates of D101 that apply to a forwarded call are read (D102 Decision 18): the
+/// store that holds the operator's egress policy (its switch and its host allow-list), and
+/// `OBOP_CONNECTORS_ALLOW_LOOPBACK` as the connectors' runtime read it. `HttpState::set_route_trees`
+/// takes both from the runtime given to `set_connectors`; nothing of a build sets them.
+#[derive(Clone)]
+pub(crate) struct Gates {
+    pub policy: Arc<dyn Backend>,
+    pub allow_loopback: bool,
+}
+
+impl Gates {
+    pub(crate) fn of(rt: &obop_connectors::Runtime) -> Self {
+        Self {
+            policy: rt.backend.clone(),
+            allow_loopback: rt.cfg.allow_loopback,
+        }
+    }
+}
+
+fn not_allowed() -> Response {
+    served(
+        api_error(
+            StatusCode::BAD_GATEWAY,
+            "the operator does not let the instance call the upstream service",
+            "upstream_not_allowed",
+            "The host of the upstream service is not on the operator's host allow-list, or it is a loopback address and OBOP_CONNECTORS_ALLOW_LOOPBACK is not set.",
+        ),
+        "local",
+    )
+}
+
+fn egress_off() -> Response {
+    served(
+        api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "outbound calls are switched off for this instance",
+            "egress_off",
+            "The operator's egress policy stops every outbound call, and a forwarded call is one.",
+        ),
+        "local",
+    )
+}
+
 // ---- the runtime of one tree's upstream service ----------------------------------------------
 
 /// What a server process keeps for the upstream service of one tree.
 pub(crate) struct Rt {
     prefix: String,
     cfg: Upstream,
+    gates: Gates,
     client: Client,
     host: String,
     /// The origin without a trailing slash: `https://host[:port][/base]`.
@@ -494,21 +566,30 @@ impl Drop for Permit {
 }
 
 impl Rt {
-    pub(crate) fn new(prefix: &str, up: &Upstream) -> Result<Arc<Rt>, String> {
+    pub(crate) fn new(prefix: &str, up: &Upstream, gates: &Gates) -> Result<Arc<Rt>, String> {
         up.check()?;
         let (u, host) = up.parts()?;
         let base = u.as_str().trim_end_matches('/').to_string();
+        // The connectors' hardened client, with the tree's own limits, the operator's loopback
+        // setting, and the operator's host allow-list followed from the store as the connectors'
+        // own client follows it (read again after a few seconds; a list that cannot be read lets
+        // nothing out).
         let client = Client::new(ClientConfig {
-            allow_loopback: up.allow_loopback,
+            allow_loopback: gates.allow_loopback,
             timeout: up.timeout,
             max_request: up.request_limit,
             max_response: up.response_limit,
             instance_hosts: Vec::new(),
             ..ClientConfig::default()
         });
+        let source = gates.policy.clone();
+        client.follow_instance_hosts(Arc::new(move || {
+            InstancePolicy::try_load(&*source).map(|p| p.hosts)
+        }));
         Ok(Arc::new(Rt {
             prefix: prefix.to_string(),
             cfg: up.clone(),
+            gates: gates.clone(),
             client,
             host,
             base,
@@ -544,8 +625,40 @@ impl Rt {
         self.breaker.view()
     }
 
+    /// The egress gates of a forwarded call, asked before the breaker and before a body is read:
+    /// `None` lets it go, `Some` is the answer of the refusal. Blocking: the operator's policy is
+    /// read from the store, at every request.
+    pub(crate) fn refusal(&self) -> Option<Response> {
+        let policy = match InstancePolicy::try_load(&*self.gates.policy) {
+            Ok(p) => p,
+            // A policy that cannot be read is never a yes.
+            Err(why) => return Some(served(super::unavailable(&why), "local")),
+        };
+        if !policy.flows_enabled {
+            return Some(egress_off());
+        }
+        // The list as it is now; the client checks its own copy again when it sends.
+        if !policy.hosts.is_empty() && !policy.hosts.iter().any(|p| host_matches(&self.host, p)) {
+            return Some(not_allowed());
+        }
+        // The scheme and the loopback setting, and the client's copy of the list.
+        match self
+            .client
+            .check_shape(&self.base, std::slice::from_ref(&self.host))
+        {
+            Ok(_) => None,
+            // The client's copy of the list could not be read: never a yes.
+            Err(NetError::Transport(_)) => Some(served(
+                super::unavailable("the operator's host allow-list could not be read"),
+                "local",
+            )),
+            Err(_) => Some(not_allowed()),
+        }
+    }
+
     /// Send one call, once. Blocking. The call is counted as forwarded for the route `route` only
-    /// when the breaker lets it go: a refusal made here is not a forwarded call.
+    /// when the breaker lets it go and the client does not refuse it before sending: a refusal made
+    /// here is not a forwarded call.
     pub(crate) fn send(
         &self,
         state: &HttpState,
@@ -563,7 +676,6 @@ impl Rt {
             Admit::Go { probe } => probe,
             Admit::Refused { retry_after } => return breaker_refusal(retry_after),
         };
-        count(state, route, route_owner::UPSTREAM, WHO);
         let url = format!("{}{}", self.base, target);
         let allowed = [self.host.clone()];
         let sent = self.client.send(NetRequest {
@@ -573,6 +685,13 @@ impl Rt {
             body,
             allowed_hosts: &allowed,
         });
+        // The client checks the operator's list and the loopback rule again; a refusal there (the
+        // list changed since `refusal`) is a refusal of the gates: nothing was sent.
+        if matches!(sent, Err(NetError::HostNotAllowed(_) | NetError::BadUrl(_))) {
+            self.breaker.forget(probe);
+            return not_allowed();
+        }
+        count(state, route, route_owner::UPSTREAM, WHO);
         let (resp, ok) = match sent {
             Ok(r) => {
                 let ok = r.status < 500;
@@ -863,6 +982,14 @@ pub(crate) async fn serve(
             .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
         return served(r, "local");
     };
+    // The egress gates, before the breaker and before a body is read (D102 Decision 18).
+    let refused = {
+        let rt = rt.clone();
+        blocking(move || rt.refusal()).await
+    };
+    if let Some(r) = refused {
+        return r;
+    }
     // An open breaker is answered before a body is read.
     if let Some(wait) = rt.breaker.would_refuse() {
         return breaker_refusal(wait);
@@ -992,6 +1119,24 @@ mod tests {
     }
 
     #[test]
+    fn a_probe_the_gates_refuse_is_handed_back_and_counts_nothing() {
+        let b = Breaker::new(cfg(4, 2, 50, 100));
+        b.record(false, false);
+        assert_eq!(b.record(false, false).unwrap().state, "open");
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(b.admit().0, Admit::Go { probe: true });
+        // The gates refused it before anything was sent: the next call is the probe.
+        b.forget(true);
+        assert_eq!(b.view().state, "half_open");
+        assert_eq!(b.would_refuse(), None);
+        assert_eq!(b.admit().0, Admit::Go { probe: true });
+        assert_eq!(b.record(true, true).unwrap().state, "closed");
+        // A call that was not a probe: nothing changes, nothing is counted.
+        b.forget(false);
+        assert_eq!((b.view().state, b.view().calls), ("closed", 0));
+    }
+
+    #[test]
     fn a_call_that_ends_after_the_breaker_opened_says_nothing() {
         let b = Breaker::new(cfg(4, 2, 50, 60_000));
         b.record(false, false);
@@ -1092,12 +1237,12 @@ mod tests {
         ] {
             assert!(Upstream::new(bad).check().is_err(), "{bad}");
         }
-        assert!(
-            Upstream::new("http://127.0.0.1:9")
-                .allow_loopback()
-                .check()
-                .is_ok()
-        );
+        // Plain http only to a literal loopback address; whether a call goes is the operator's
+        // setting, asked at each call.
+        assert!(Upstream::new("http://127.0.0.1:9").check().is_ok());
+        assert!(Upstream::new("http://[::1]:9").check().is_ok());
+        assert!(Upstream::new("http://localhost:9").check().is_err());
+        assert!(Upstream::new("http://10.0.0.5:9").check().is_err());
         assert!(
             Upstream::new("https://up.example.com")
                 .limits(0, 1)
