@@ -13,6 +13,11 @@ use crate::plan::{
     Next, Running, check_lease, check_limit, check_name, check_new, check_outcome, check_owner,
     clean_text, settle,
 };
+use crate::schedule::{
+    Fire, FireOutcome, MAX_FIRE_BATCH, Missed, NEVER_MS, NewSchedule, Schedule, add_note,
+    check_schedule, first_slot, plan_fire, slot_key,
+};
+use crate::timetable::{Timetable, Zone};
 use crate::types::{
     Backoff, Claim, Enqueued, Job, JobError, Ms, NewJob, Outcome, QueueStats, Run, Settled, State,
 };
@@ -65,6 +70,37 @@ CREATE TABLE IF NOT EXISTS obop_jobs_job_run (
     error       TEXT NOT NULL DEFAULT '',
     next_run_ms INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (job_id, attempt)
+);
+CREATE TABLE IF NOT EXISTS obop_jobs_schedule (
+    id            TEXT PRIMARY KEY,
+    queue         TEXT NOT NULL,
+    kind          TEXT NOT NULL,
+    payload       TEXT NOT NULL,
+    timetable     TEXT NOT NULL,
+    zone          TEXT NOT NULL,
+    missed        TEXT NOT NULL CHECK (missed IN ('skip', 'catch_up')),
+    grace_ms      INTEGER NOT NULL,
+    anchor_ms     INTEGER NOT NULL,
+    next_slot_ms  INTEGER NOT NULL,
+    last_slot_ms  INTEGER NOT NULL DEFAULT 0,
+    paused        INTEGER NOT NULL DEFAULT 0,
+    paused_by     TEXT NOT NULL DEFAULT '',
+    paused_reason TEXT NOT NULL DEFAULT '',
+    paused_ms     INTEGER NOT NULL DEFAULT 0,
+    declared      INTEGER NOT NULL DEFAULT 0,
+    created_ms    INTEGER NOT NULL,
+    updated_ms    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS obop_jobs_schedule_due ON obop_jobs_schedule (next_slot_ms) WHERE paused = 0;
+CREATE TABLE IF NOT EXISTS obop_jobs_schedule_fire (
+    schedule_id TEXT NOT NULL REFERENCES obop_jobs_schedule (id) ON DELETE CASCADE,
+    slot_ms     INTEGER NOT NULL,
+    fired_ms    INTEGER NOT NULL,
+    outcome     TEXT NOT NULL CHECK (outcome IN ('enqueued', 'skipped')),
+    job_id      TEXT NOT NULL DEFAULT '',
+    missed      INTEGER NOT NULL DEFAULT 0,
+    note        TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (schedule_id, slot_ms)
 );";
 
 const COLS: &str = "id, queue, kind, idem_key, payload, state, priority, run_at_ms, attempts, \
@@ -123,6 +159,112 @@ fn job_of(r: &Row<'_>) -> Result<Job, JobError> {
     })
 }
 
+/// Insert a job, or find the one its idempotency key already names.
+fn enqueue_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    job: &NewJob,
+    payload: &str,
+    run_at: i64,
+    now: Ms,
+) -> Result<Enqueued, JobError> {
+    let n = tx
+        .execute(
+            "INSERT INTO obop_jobs_job (id, queue, kind, idem_key, payload, state, \
+               priority, run_at_ms, max_attempts, backoff_base_ms, backoff_factor, \
+               backoff_max_ms, created_ms, updated_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, 'queued', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12) \
+             ON CONFLICT (queue, idem_key) WHERE idem_key IS NOT NULL DO NOTHING",
+            params![
+                id,
+                job.queue,
+                job.kind,
+                job.key,
+                payload,
+                job.priority,
+                run_at,
+                job.max_attempts,
+                i(job.backoff.base_ms),
+                job.backoff.factor,
+                i(job.backoff.max_ms),
+                i(now),
+            ],
+        )
+        .map_err(unavailable)?;
+    if n == 1 {
+        return Ok(Enqueued {
+            id: id.to_string(),
+            created: true,
+        });
+    }
+    let existing: String = tx
+        .query_row(
+            "SELECT id FROM obop_jobs_job WHERE queue = ?1 AND idem_key = ?2",
+            params![job.queue, job.key],
+            |r| r.get(0),
+        )
+        .map_err(unavailable)?;
+    Ok(Enqueued {
+        id: existing,
+        created: false,
+    })
+}
+
+const SCHEDULE_COLS: &str = "id, queue, kind, payload, timetable, zone, missed, grace_ms, \
+    anchor_ms, next_slot_ms, last_slot_ms, paused, paused_by, paused_reason, paused_ms, declared, \
+    created_ms, updated_ms";
+
+fn schedule_of(r: &Row<'_>) -> Result<Schedule, JobError> {
+    let payload: String = r.get(3).map_err(unavailable)?;
+    let missed: String = r.get(6).map_err(unavailable)?;
+    let n = |idx: usize| -> Result<i64, JobError> { r.get(idx).map_err(unavailable) };
+    let t = |idx: usize| -> Result<String, JobError> { r.get(idx).map_err(unavailable) };
+    Ok(Schedule {
+        id: t(0)?,
+        queue: t(1)?,
+        kind: t(2)?,
+        payload: serde_json::from_str(&payload)
+            .map_err(|e| JobError::Unavailable(format!("a stored payload is not JSON: {e}")))?,
+        timetable: t(4)?,
+        zone: t(5)?,
+        missed: Missed::parse(&missed)?,
+        grace_ms: u(n(7)?),
+        anchor_ms: u(n(8)?),
+        next_slot_ms: u(n(9)?),
+        last_slot_ms: u(n(10)?),
+        paused: n(11)? != 0,
+        paused_by: t(12)?,
+        paused_reason: t(13)?,
+        paused_ms: u(n(14)?),
+        declared: n(15)? != 0,
+        created_ms: u(n(16)?),
+        updated_ms: u(n(17)?),
+    })
+}
+
+fn fire_of(r: &Row<'_>) -> Result<Fire, JobError> {
+    let outcome: String = r.get(3).map_err(unavailable)?;
+    let n = |idx: usize| -> Result<i64, JobError> { r.get(idx).map_err(unavailable) };
+    let t = |idx: usize| -> Result<String, JobError> { r.get(idx).map_err(unavailable) };
+    Ok(Fire {
+        schedule_id: t(0)?,
+        slot_ms: u(n(1)?),
+        fired_ms: u(n(2)?),
+        outcome: FireOutcome::parse(&outcome)?,
+        job_id: t(4)?,
+        missed: u32::try_from(n(5)?).unwrap_or(0),
+        note: t(6)?,
+    })
+}
+
+fn load_schedule(tx: &rusqlite::Transaction<'_>, id: &str) -> Result<Option<Schedule>, JobError> {
+    let sql = format!("SELECT {SCHEDULE_COLS} FROM obop_jobs_schedule WHERE id = ?1");
+    tx.query_row(&sql, params![id], |r| Ok(schedule_of(r)))
+        .optional()
+        .map_err(unavailable)?
+        .transpose()
+}
+
 impl SqliteJobs {
     /// Open the store on a file (made when missing) or `:memory:`, and make the tables.
     pub fn open(path: &str) -> Result<SqliteJobs, JobError> {
@@ -146,6 +288,77 @@ impl SqliteJobs {
         Ok(SqliteJobs {
             conn: Mutex::new(conn),
             opts,
+        })
+    }
+
+    /// `create_schedule` and `declare_schedule`.
+    fn put_schedule(&self, schedule: NewSchedule, declare: bool) -> Result<Schedule, JobError> {
+        let prep = check_schedule(&schedule)?;
+        let now = self.now();
+        let (text, zone) = (
+            prep.timetable.as_str().to_string(),
+            prep.zone.name().to_string(),
+        );
+        self.write(|tx| {
+            match load_schedule(tx, &schedule.id)? {
+                None => {
+                    let first = first_slot(&prep.timetable, &prep.zone, now, now)?;
+                    tx.execute(
+                        "INSERT INTO obop_jobs_schedule (id, queue, kind, payload, timetable, zone, \
+                           missed, grace_ms, anchor_ms, next_slot_ms, declared, created_ms, updated_ms) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?9, ?9)",
+                        params![
+                            schedule.id,
+                            schedule.queue,
+                            schedule.kind,
+                            prep.payload_text,
+                            text,
+                            zone,
+                            schedule.missed.as_str(),
+                            i(schedule.grace_ms),
+                            i(now),
+                            i(first),
+                            declare,
+                        ],
+                    )
+                    .map_err(unavailable)?;
+                }
+                Some(_) if !declare => {
+                    return Err(JobError::Invalid(format!(
+                        "a schedule named {} exists",
+                        schedule.id
+                    )));
+                }
+                Some(old) => {
+                    let moved = old.timetable != text || old.zone != zone;
+                    let (anchor, next) = if moved {
+                        (now, first_slot(&prep.timetable, &prep.zone, now, now)?)
+                    } else {
+                        (old.anchor_ms, old.next_slot_ms)
+                    };
+                    tx.execute(
+                        "UPDATE obop_jobs_schedule SET queue = ?2, kind = ?3, payload = ?4, \
+                           timetable = ?5, zone = ?6, missed = ?7, grace_ms = ?8, anchor_ms = ?9, \
+                           next_slot_ms = ?10, declared = 1, updated_ms = ?11 WHERE id = ?1",
+                        params![
+                            schedule.id,
+                            schedule.queue,
+                            schedule.kind,
+                            prep.payload_text,
+                            text,
+                            zone,
+                            schedule.missed.as_str(),
+                            i(schedule.grace_ms),
+                            i(anchor),
+                            i(next),
+                            i(now),
+                        ],
+                    )
+                    .map_err(unavailable)?;
+                }
+            }
+            load_schedule(tx, &schedule.id)?
+                .ok_or_else(|| JobError::Unavailable("the schedule vanished".into()))
         })
     }
 
@@ -179,45 +392,7 @@ impl JobStore for SqliteJobs {
         let now = self.now();
         let id = uuid::Uuid::now_v7().to_string();
         let run_at = i(job.run_at_ms.unwrap_or(now));
-        self.write(|tx| {
-            let n = tx
-                .execute(
-                    "INSERT INTO obop_jobs_job (id, queue, kind, idem_key, payload, state, \
-                       priority, run_at_ms, max_attempts, backoff_base_ms, backoff_factor, \
-                       backoff_max_ms, created_ms, updated_ms) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, 'queued', ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12) \
-                     ON CONFLICT (queue, idem_key) WHERE idem_key IS NOT NULL DO NOTHING",
-                    params![
-                        id,
-                        job.queue,
-                        job.kind,
-                        job.key,
-                        payload,
-                        job.priority,
-                        run_at,
-                        job.max_attempts,
-                        i(job.backoff.base_ms),
-                        job.backoff.factor,
-                        i(job.backoff.max_ms),
-                        i(now),
-                    ],
-                )
-                .map_err(unavailable)?;
-            if n == 1 {
-                return Ok(Enqueued { id, created: true });
-            }
-            let existing: String = tx
-                .query_row(
-                    "SELECT id FROM obop_jobs_job WHERE queue = ?1 AND idem_key = ?2",
-                    params![job.queue, job.key],
-                    |r| r.get(0),
-                )
-                .map_err(unavailable)?;
-            Ok(Enqueued {
-                id: existing,
-                created: false,
-            })
-        })
+        self.write(|tx| enqueue_in(tx, &id, &job, &payload, run_at, now))
     }
 
     fn claim(
@@ -628,6 +803,200 @@ impl JobStore for SqliteJobs {
                 entry.pause_reason = if paused { reason } else { String::new() };
             }
             Ok(by_name.into_values().collect())
+        })
+    }
+
+    fn create_schedule(&self, schedule: NewSchedule) -> Result<Schedule, JobError> {
+        self.put_schedule(schedule, false)
+    }
+
+    fn declare_schedule(&self, schedule: NewSchedule) -> Result<Schedule, JobError> {
+        self.put_schedule(schedule, true)
+    }
+
+    fn schedule(&self, id: &str) -> Result<Option<Schedule>, JobError> {
+        self.write(|tx| load_schedule(tx, id))
+    }
+
+    fn schedules(&self) -> Result<Vec<Schedule>, JobError> {
+        let sql = format!("SELECT {SCHEDULE_COLS} FROM obop_jobs_schedule ORDER BY id");
+        self.read(|conn| {
+            let mut st = conn.prepare(&sql).map_err(unavailable)?;
+            let rows = st
+                .query_map([], |r| Ok(schedule_of(r)))
+                .map_err(unavailable)?;
+            let mut v = Vec::new();
+            for row in rows {
+                v.push(row.map_err(unavailable)??);
+            }
+            Ok(v)
+        })
+    }
+
+    fn pause_schedule(&self, id: &str, by: &str, reason: &str) -> Result<(), JobError> {
+        let (by, reason) = (clean_text(by), clean_text(reason));
+        let now = self.now();
+        let n = self.write(|tx| {
+            tx.execute(
+                "UPDATE obop_jobs_schedule SET paused = 1, paused_by = ?2, paused_reason = ?3, \
+                   paused_ms = ?4, updated_ms = ?4 WHERE id = ?1",
+                params![id, by, reason, i(now)],
+            )
+            .map_err(unavailable)
+        })?;
+        if n == 1 {
+            Ok(())
+        } else {
+            Err(JobError::NotFound)
+        }
+    }
+
+    fn resume_schedule(&self, id: &str) -> Result<(), JobError> {
+        let now = self.now();
+        self.write(|tx| {
+            let Some(s) = load_schedule(tx, id)? else {
+                return Err(JobError::NotFound);
+            };
+            if !s.paused {
+                return Ok(());
+            }
+            let (tt, zone) = (Timetable::parse(&s.timetable)?, Zone::get(&s.zone)?);
+            // Slots that passed while it was paused are not caught up.
+            let next = first_slot(&tt, &zone, s.anchor_ms, now)?;
+            tx.execute(
+                "UPDATE obop_jobs_schedule SET paused = 0, paused_by = '', paused_reason = '', \
+                   next_slot_ms = ?2, updated_ms = ?3 WHERE id = ?1",
+                params![id, i(next), i(now)],
+            )
+            .map_err(unavailable)
+            .map(|_| ())
+        })
+    }
+
+    fn delete_schedule(&self, id: &str) -> Result<(), JobError> {
+        let n = self.write(|tx| {
+            tx.execute("DELETE FROM obop_jobs_schedule WHERE id = ?1", params![id])
+                .map_err(unavailable)
+        })?;
+        if n == 1 {
+            Ok(())
+        } else {
+            Err(JobError::NotFound)
+        }
+    }
+
+    fn fire_due(&self, limit: usize) -> Result<Vec<Fire>, JobError> {
+        if !(1..=MAX_FIRE_BATCH).contains(&limit) {
+            return Err(JobError::Invalid(
+                "a scheduler step takes 1 to 1,000 schedules".into(),
+            ));
+        }
+        let now = self.now();
+        let sql = format!(
+            "SELECT {SCHEDULE_COLS} FROM obop_jobs_schedule \
+             WHERE paused = 0 AND next_slot_ms <= ?1 ORDER BY next_slot_ms, id LIMIT ?2"
+        );
+        self.write(|tx| {
+            let due: Vec<Schedule> = {
+                let mut st = tx.prepare(&sql).map_err(unavailable)?;
+                let rows = st
+                    .query_map(params![i(now), limit as i64], |r| Ok(schedule_of(r)))
+                    .map_err(unavailable)?;
+                let mut v = Vec::new();
+                for row in rows {
+                    v.push(row.map_err(unavailable)??);
+                }
+                v
+            };
+            let mut out = Vec::new();
+            for s in due {
+                let plan = match plan_fire(&s, now) {
+                    Ok(p) => p,
+                    Err(why) => {
+                        // A schedule that cannot be read must not stop the others.
+                        let why = clean_text(&format!("the scheduler paused it: {why}"));
+                        tx.execute(
+                            "UPDATE obop_jobs_schedule SET paused = 1, paused_by = 'scheduler', \
+                               paused_reason = ?2, paused_ms = ?3, updated_ms = ?3 WHERE id = ?1",
+                            params![s.id, why, i(now)],
+                        )
+                        .map_err(unavailable)?;
+                        continue;
+                    }
+                };
+                let mut note = plan.note.clone();
+                // The fire row is the guard of the slot: whoever inserts it handles the slot.
+                let first = tx
+                    .execute(
+                        "INSERT INTO obop_jobs_schedule_fire \
+                           (schedule_id, slot_ms, fired_ms, outcome, job_id, missed, note) \
+                         VALUES (?1, ?2, ?3, 'skipped', '', ?4, ?5) \
+                         ON CONFLICT (schedule_id, slot_ms) DO NOTHING",
+                        params![s.id, i(plan.slot_ms), i(now), plan.missed, note],
+                    )
+                    .map_err(unavailable)?
+                    == 1;
+                let mut job_id = String::new();
+                let mut outcome = FireOutcome::Skipped;
+                if first && plan.enqueue {
+                    let mut job = NewJob::new(&s.queue, &s.kind, s.payload.clone())
+                        .key(&slot_key(&s.id, plan.slot_ms));
+                    job.run_at_ms = Some(now);
+                    let payload = check_new(&job)?;
+                    let id = uuid::Uuid::now_v7().to_string();
+                    let made = enqueue_in(tx, &id, &job, &payload, i(now), now)?;
+                    if !made.created {
+                        note = clean_text(&add_note(&note, "the job of this slot already existed"));
+                    }
+                    job_id = made.id;
+                    outcome = FireOutcome::Enqueued;
+                    tx.execute(
+                        "UPDATE obop_jobs_schedule_fire SET outcome = 'enqueued', job_id = ?3, \
+                           note = ?4 WHERE schedule_id = ?1 AND slot_ms = ?2",
+                        params![s.id, i(plan.slot_ms), job_id, note],
+                    )
+                    .map_err(unavailable)?;
+                }
+                tx.execute(
+                    "UPDATE obop_jobs_schedule SET next_slot_ms = ?2, last_slot_ms = ?3, \
+                       updated_ms = ?4 WHERE id = ?1",
+                    params![s.id, i(plan.next_ms.min(NEVER_MS)), i(plan.slot_ms), i(now)],
+                )
+                .map_err(unavailable)?;
+                if first {
+                    out.push(Fire {
+                        schedule_id: s.id.clone(),
+                        slot_ms: plan.slot_ms,
+                        fired_ms: now,
+                        outcome,
+                        job_id,
+                        missed: plan.missed,
+                        note,
+                    });
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    fn fires(&self, id: &str, limit: usize) -> Result<Vec<Fire>, JobError> {
+        let limit = check_limit(limit)?;
+        self.read(|conn| {
+            let mut st = conn
+                .prepare(
+                    "SELECT schedule_id, slot_ms, fired_ms, outcome, job_id, missed, note \
+                     FROM obop_jobs_schedule_fire WHERE schedule_id = ?1 \
+                     ORDER BY slot_ms DESC LIMIT ?2",
+                )
+                .map_err(unavailable)?;
+            let rows = st
+                .query_map(params![id, limit as i64], |r| Ok(fire_of(r)))
+                .map_err(unavailable)?;
+            let mut v = Vec::new();
+            for row in rows {
+                v.push(row.map_err(unavailable)??);
+            }
+            Ok(v)
         })
     }
 }
