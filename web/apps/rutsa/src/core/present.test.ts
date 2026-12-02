@@ -1,16 +1,13 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
   byDay,
-  dayAfter,
   dayBefore,
   dayKey,
-  durationParts,
   formatClock,
   formatDay,
   formatKm,
   formatShortDate,
   momentOf,
-  monthKey,
   phoneTimeZone,
   totals,
 } from "./present.ts";
@@ -47,11 +44,6 @@ describe("days and months in the phone's time zone", () => {
     expect(dayKey(at("2026-11-17T23:30:00Z"), "UTC")).toBe("2026-11-17");
     // Summer: Stockholm is UTC+2.
     expect(dayKey(at("2026-07-01T22:30:00Z"), STOCKHOLM)).toBe("2026-07-02");
-  });
-
-  test("the month follows the day", () => {
-    expect(monthKey(at("2026-10-31T23:30:00Z"), STOCKHOLM)).toBe("2026-11");
-    expect(monthKey(at("2026-10-31T23:30:00Z"), "UTC")).toBe("2026-10");
   });
 });
 
@@ -122,15 +114,6 @@ describe("numbers and times for the screen", () => {
     expect(formatClock(at("2026-11-18T16:30:00Z"), "sv", STOCKHOLM)).toBe("17:30");
   });
 
-  test("a duration in hours and minutes, rounded to the minute", () => {
-    const start = at("2026-11-18T08:00:00Z");
-    expect(durationParts(start, start)).toEqual({ hours: 0, minutes: 0 });
-    expect(durationParts(start, start + 42 * MIN)).toEqual({ hours: 0, minutes: 42 });
-    expect(durationParts(start, start + 65 * MIN)).toEqual({ hours: 1, minutes: 5 });
-    expect(durationParts(start, start + 29_000)).toEqual({ hours: 0, minutes: 0 });
-    expect(durationParts(start, start + 31_000)).toEqual({ hours: 0, minutes: 1 });
-  });
-
   test("a day without its year, in the time zone given", () => {
     expect(formatShortDate(at("2026-11-18T08:00:00Z"), "en", STOCKHOLM)).toBe("Nov 18");
     // 00:30 on 1 December in Stockholm, still November in UTC.
@@ -151,13 +134,6 @@ describe("numbers and times for the screen", () => {
     expect(dayBefore("2028-03-01")).toBe("2028-02-29");
   });
 
-  test("the day after, across a month, a year and a leap day", () => {
-    expect(dayAfter("2026-11-24")).toBe("2026-11-25");
-    expect(dayAfter("2026-11-30")).toBe("2026-12-01");
-    expect(dayAfter("2026-12-31")).toBe("2027-01-01");
-    expect(dayAfter("2028-02-28")).toBe("2028-02-29");
-  });
-
   test("a clock time typed in Stockholm is its moment in UTC, in winter and in summer", () => {
     expect(momentOf("2026-11-24", 8, 30, STOCKHOLM)).toBe(at("2026-11-24T07:30:00Z"));
     expect(momentOf("2026-07-01", 8, 30, STOCKHOLM)).toBe(at("2026-07-01T06:30:00Z"));
@@ -174,10 +150,5 @@ describe("numbers and times for the screen", () => {
     const zone = phoneTimeZone();
     expect(zone.length).toBeGreaterThan(0);
     expect(() => dayKey(Date.now(), zone)).not.toThrow();
-  });
-
-  test("an end before the start is no negative duration", () => {
-    const start = at("2026-11-18T08:00:00Z");
-    expect(durationParts(start, start - 5 * MIN)).toEqual({ hours: 0, minutes: 0 });
   });
 });

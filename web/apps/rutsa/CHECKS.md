@@ -472,6 +472,8 @@ Files moved and cut, nothing meant to change: a smoke round after each step.
 - [x] 2026-12-03 `smoke` (by the agent) F0c: Manual add: Save with nothing says the km and From and To under their places; 30 in the minutes (0:30:00, Time follows), 12.4 km, Office, Client; the date picker (dark, Nov 27) and the start picker (dark, 06:05); a time that overlaps a trip says so under Time; Save stores "Office → Client, 06:05–06:35 · Added by hand, 12.4 km" (deleted after)
 - [x] 2026-12-03 `smoke` (by the agent) F0c: a trip's Edit: "Cafe" in From, Cancel: "Not given" again; From and a note, Done: kept; more in the note, Cancel: the stored note again; Delete trip asks and deletes
 
+- [x] 2026-12-03 `smoke` (by the agent) F0d: a trip records, Home, positions fed while the app is in the background, back: the time and the km at once (1.0 km); Stop: Today, This month and Recent trips at once; the test trip deleted after
+
 ## The review of the pull request (2026-12-02)
 
 `vp run android:prebuild` first (the release manifest is written there), then a release build.

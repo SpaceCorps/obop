@@ -74,9 +74,10 @@ const position = {
 async function loadTask() {
   await import("./task.ts");
   const { onChange } = await import("./bus.ts");
-  const changes = { count: 0 };
-  onChange(() => {
+  const changes = { count: 0, kinds: [] as string[] };
+  onChange((kind) => {
     changes.count += 1;
+    changes.kinds.push(kind);
   });
   const task = manager.defined[0];
   if (task === undefined) throw new Error("no task was defined");
@@ -115,7 +116,8 @@ describe("the background location task", () => {
     const { run, changes } = await loadTask();
     await run({ data: { locations: [position, position] } });
     expect(store.appended).toEqual([{ id: "trip-1", count: 2 }]);
-    expect(changes.count).toBe(1);
+    // Positions, not trips: the lists of trips do not read again for them.
+    expect(changes.kinds).toEqual(["fixes"]);
     expect(location.stopped).toEqual([]);
   });
 

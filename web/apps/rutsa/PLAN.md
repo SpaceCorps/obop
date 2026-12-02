@@ -259,6 +259,16 @@ or look; the copies of `mileage-app` stay copies, variant A, their differences n
       `KmInput`, `DateRow` and `StartPicker` of Manual add; `DeleteTripButton`), and
       `ui/view/manual-text.ts` the words of a problem and the clock time as typed (tested); the
       routes are `ui/Routes.tsx`, and `App.tsx` keeps the providers, Loading and the failure
+- [x] F0d a look over the logic (2026-12-03): the bus says what changed (`trips` or `fixes`), so a
+      list of trips is no longer read again for each position stored (up to six readers every 2 to
+      5 seconds of a drive); the clocks, the polls and the count of the open trip rest while the
+      app is in the background and read at once on the return (`useActive`); Home's clock is for
+      the day (30 s), no longer every second; code no screen used went (`durationText`,
+      `monthKey`, `dayAfter`, `durationParts`, `whenText`, `THEME_CHOICES`). For later (the spec,
+      F1): the number of a deleted untitled trip is given again (a counter in `meta`); the count of
+      an open trip reads all its positions (sums in SQL or a running total); the time of the last
+      trip without its pauses read from its positions (kept at Stop); positions never purged;
+      `segment_started_at` computed for every listed trip
 
 - [ ] F1 `docs(rutsa): the local prototype`: `docs/spec/rutsa.md` 1.1 describes two products
       (Rutsa, local, no sign-in; companies on obop use the `mileage` module with the obop phone

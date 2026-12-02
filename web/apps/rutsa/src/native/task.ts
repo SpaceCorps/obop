@@ -32,7 +32,7 @@ TaskManager.defineTask<LocationTaskData>(LOCATION_TASK, async ({ data, error }) 
     if (stopUpdates) {
       await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
     }
-    if (stored > 0) emitChange();
+    if (stored > 0) emitChange("fixes");
   } catch (e) {
     console.warn(
       `location task could not store a fix: ${e instanceof Error ? e.message : "error"}`,

@@ -2,7 +2,6 @@ import { describe, expect, test } from "vite-plus/test";
 import {
   checkManual,
   durationFromParts,
-  durationText,
   FAST_KMH,
   MAX_KM,
   parseDuration,
@@ -161,12 +160,6 @@ describe("a trip added by hand", () => {
     expect((fast.speedKmh ?? 0) > FAST_KMH).toBe(true);
     expect(check({}).speedKmh).toBeCloseTo(12.4 / 0.75, 5);
     expect(check({ km: "x" }).speedKmh).toBeNull();
-  });
-
-  test("a duration is kept as hours, minutes and seconds", () => {
-    expect(durationText(0)).toBe("0:00:00");
-    expect(durationText(4530)).toBe("1:15:30");
-    expect(durationText(23 * 3600 + 59 * 60 + 59)).toBe("23:59:59");
   });
 
   test("a duration is read with its seconds, or without them", () => {

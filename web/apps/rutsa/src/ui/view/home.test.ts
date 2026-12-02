@@ -1,10 +1,8 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { Trip } from "../../core/types.ts";
-import { lastEndedTrip, tripDurationMs, whenText } from "./home.ts";
+import { lastEndedTrip, tripDurationMs } from "./home.ts";
 
-const STOCKHOLM = "Europe/Stockholm";
 const at = (iso: string) => Date.parse(iso);
-const WORDS = { today: "Today", yesterday: "Yesterday" };
 
 let next = 0;
 const trip = (
@@ -69,32 +67,5 @@ describe("how long the last trip took", () => {
     const manual = trip("2026-11-18T08:00:00Z", "ended", "manual");
     expect(tripDurationMs(manual, 0)).toBe(600_000);
     expect(tripDurationMs(manual, null)).toBe(600_000);
-  });
-});
-
-describe("when it was", () => {
-  const now = at("2026-11-18T12:00:00Z");
-
-  test("today and yesterday by the phone's day, with the clock", () => {
-    expect(whenText(at("2026-11-18T13:05:00Z"), now, "en", STOCKHOLM, WORDS)).toBe("Today 14:05");
-    expect(whenText(at("2026-11-17T07:30:00Z"), now, "en", STOCKHOLM, WORDS)).toBe(
-      "Yesterday 08:30",
-    );
-  });
-
-  test("an older day without its year", () => {
-    expect(whenText(at("2026-11-10T07:30:00Z"), now, "en", STOCKHOLM, WORDS)).toBe("Nov 10 08:30");
-  });
-
-  test("half past midnight in Stockholm is today there, though yesterday in UTC", () => {
-    expect(whenText(at("2026-11-17T23:30:00Z"), now, "en", STOCKHOLM, WORDS)).toBe("Today 00:30");
-    expect(whenText(at("2026-11-17T23:30:00Z"), now, "en", "UTC", WORDS)).toBe("Yesterday 23:30");
-  });
-
-  test("yesterday across the start of a month", () => {
-    const first = at("2026-12-01T10:00:00Z");
-    expect(whenText(at("2026-11-30T10:00:00Z"), first, "en", STOCKHOLM, WORDS)).toBe(
-      "Yesterday 11:00",
-    );
   });
 });

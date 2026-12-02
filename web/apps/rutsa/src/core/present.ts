@@ -35,11 +35,6 @@ export function dayKey(ms: number, timeZone: string): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-/** The month of a moment in a time zone, as `YYYY-MM`. */
-export function monthKey(ms: number, timeZone: string): string {
-  return dayKey(ms, timeZone).slice(0, 7);
-}
-
 /** The distance of a trip for the sums: a trip still recording has none yet and counts 0. */
 const metres = (trip: Trip): number => trip.distanceM ?? 0;
 
@@ -133,12 +128,6 @@ export function dayBefore(day: string): string {
   return new Date(Date.UTC(year, month - 1, date - 1)).toISOString().slice(0, 10);
 }
 
-/** The day after a `YYYY-MM-DD` key. */
-export function dayAfter(day: string): string {
-  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
-}
-
 const clockFormats = new Map<string, Intl.DateTimeFormat>();
 
 /** The wall clock of a moment in a time zone, written as if it were UTC (to read its offset). */
@@ -190,16 +179,4 @@ export function phoneTimeZone(): string {
   } catch {
     return "UTC";
   }
-}
-
-/**
- * How long a trip took, rounded to the minute, in hours and minutes; the screen puts the words
- * around them. A trip still recording passes the current time as its end.
- */
-export function durationParts(
-  startedAt: number,
-  endedAt: number,
-): { hours: number; minutes: number } {
-  const total = Math.max(0, Math.round((endedAt - startedAt) / 60_000));
-  return { hours: Math.floor(total / 60), minutes: total % 60 };
 }

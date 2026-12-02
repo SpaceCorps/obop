@@ -82,8 +82,9 @@ export function Home({
   restart: () => void;
 }) {
   const theme = useTheme();
-  const { trips, active } = useTrips(store);
-  const now = useNow(active ? 1000 : 30_000);
+  const { trips } = useTrips(store);
+  // For the day: Today, This month and Recent trips change with it, not by the second.
+  const now = useNow(30_000);
   const [restoredRead, setRestoredRead] = useState(restoredNoteRead);
   const zone = phoneTimeZone();
   const sum = totals(trips, now, zone);

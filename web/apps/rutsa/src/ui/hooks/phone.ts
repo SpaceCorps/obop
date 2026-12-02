@@ -4,21 +4,43 @@ import { locationReadiness, notificationsAllowed } from "../../native/permission
 import { onForeground } from "../system/foreground.ts";
 import type { PhoneStatus } from "../view/status.ts";
 
-/** A clock that ticks while mounted, every second by default. */
+/**
+ * Whether the app is in front. In the background (the screen off during a drive, another app)
+ * nothing is shown, so the clocks, the polls and the reads of the screens rest there, and read again
+ * on the return; the location task records on, without them.
+ */
+export function useActive(): boolean {
+  const [active, setActive] = useState(AppState.currentState !== "background");
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) =>
+      setActive(state !== "background"),
+    );
+    return () => subscription.remove();
+  }, []);
+  return active;
+}
+
+/**
+ * A clock that ticks while mounted and the app is in front, every second by default; on the return
+ * to the front it is set at once.
+ */
 export function useNow(intervalMs = 1000): number {
+  const active = useActive();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(id);
-  }, [intervalMs]);
+  }, [intervalMs, active]);
   return now;
 }
 
 /**
  * What the phone says about recording (`ui/view/status.ts`): the readiness of the location and
  * whether notifications are allowed. Read now, on every return to the front (back from the
- * settings), and every 15 s, since location can be switched in the quick settings without leaving
- * the app. `null` until the first answer.
+ * settings), and every 15 s while the app is in front, since location can be switched in the
+ * quick settings without leaving the app. `null` until the first answer.
  */
 export function usePhoneStatus(): PhoneStatus | null {
   const [status, setStatus] = useState<PhoneStatus | null>(null);
@@ -37,7 +59,9 @@ export function usePhoneStatus(): PhoneStatus | null {
       );
     };
     const stop = onForeground(AppState, read);
-    const timer = setInterval(read, 15_000);
+    const timer = setInterval(() => {
+      if (AppState.currentState !== "background") read();
+    }, 15_000);
     return () => {
       alive = false;
       stop();

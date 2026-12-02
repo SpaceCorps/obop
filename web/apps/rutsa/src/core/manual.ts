@@ -109,12 +109,6 @@ export function durationFromParts(hours: string, minutes: string, seconds: strin
   return `${part(hours)}:${part(minutes).padStart(2, "0")}:${part(seconds).padStart(2, "0")}`;
 }
 
-/** `4530` seconds as `1:15:30`, the form the duration is kept in. */
-export function durationText(seconds: number): string {
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${Math.floor(seconds / 3600)}:${two(Math.floor((seconds % 3600) / 60))}:${two(seconds % 60)}`;
-}
-
 /** `12.4` or `12,4` as a number, else `null`. */
 function parseKm(text: string): number | null {
   const km = text.trim().replace(",", ".");

@@ -24,7 +24,6 @@ export const SETTING_KEYS = [DISCLOSURE_ACCEPTED, NOTIFICATIONS_ASKED, THEME] as
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 export type ThemeChoice = "system" | "light" | "dark";
-export const THEME_CHOICES: readonly ThemeChoice[] = ["system", "light", "dark"];
 
 /** The look from its stored value: the one of the system unless light or dark was chosen. */
 export function themeChoiceOf(value: string | null): ThemeChoice {

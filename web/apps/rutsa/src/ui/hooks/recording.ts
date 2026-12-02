@@ -4,20 +4,22 @@ import type { Ensured } from "../../core/recording.ts";
 import { ensureRecording } from "../../native/actions.ts";
 import { isRecording } from "../../native/recorder.ts";
 import { onForeground } from "../system/foreground.ts";
+import { useActive } from "./phone.ts";
 import { settleRegistered } from "../view/recording-view.ts";
 
 /**
  * Whether the location updates are registered with the system, asked every 5 s while `asking`
- * (a trip records): `false` then means that the trip records nothing, said only after the
- * answers were `false` for `STUCK_AFTER_MS` (`settleRegistered`), so a moment without updates
- * (Stop, before the trips are read again) shows nothing. `null` before that, and while not
- * asking.
+ * (a trip records) and the app is in front: `false` then means that the trip records nothing, said
+ * only after the answers were `false` for `STUCK_AFTER_MS` (`settleRegistered`), so a moment
+ * without updates (Stop, before the trips are read again) shows nothing. `null` before that, and
+ * while not asking.
  */
 export function useRegistered(asking: boolean): boolean | null {
+  const active = useActive();
   const [registered, setRegistered] = useState<boolean | null>(null);
   useEffect(() => {
     setRegistered(null);
-    if (!asking) return;
+    if (!asking || !active) return;
     let alive = true;
     let falseSince: number | null = null;
     const ask = () => {
@@ -37,7 +39,7 @@ export function useRegistered(asking: boolean): boolean | null {
       alive = false;
       clearInterval(timer);
     };
-  }, [asking]);
+  }, [asking, active]);
   return registered;
 }
 
