@@ -1,0 +1,34 @@
+# English names and plurals of the built-in Jobs module that differ from the ones derived from
+# the identifiers (D52, D95).
+
+[labels.en.model.schedule]
+name = "Schedule"
+plural = "Schedules"
+
+[labels.en.model.schedule.field.name]
+label = "Name"
+
+[labels.en.model.schedule.field.grace_seconds]
+label = "Grace period (seconds)"
+
+[labels.en.model.schedule.field.missed]
+label = "Missed runs"
+
+[labels.en.model.schedule.field.missed.options]
+skip = "Skip"
+catch_up = "Catch up once"
+
+[labels.en.model.schedule.field.next_slot]
+label = "Next slot"
+
+[labels.en.model.schedule.field.last_slot]
+label = "Last slot"
+
+[labels.en.model.schedule.field.declared]
+label = "Declared in code"
+
+[labels.en.model.schedule.action.pause]
+label = "Pause"
+
+[labels.en.model.schedule.action.resume]
+label = "Resume"

@@ -1,0 +1,91 @@
+# Machine-drafted labels of the built-in Jobs module (D100, J2).
+
+[labels.fr.module]
+name = "Travaux"
+description = "Travail en file et planifié : des planifications dans un fuseau horaire qui placent une tâche dans une file à chaque échéance, une seule fois, quel que soit le nombre de processus qui exécutent un planificateur."
+summary = "Planifications du travail en arrière-plan : cron ou toutes les N minutes, dans un fuseau horaire, avec règle pour les exécutions manquées."
+
+[labels.fr.model.schedule]
+name = "Planification"
+plural = "Planifications"
+description = "Une planification qui place une tâche dans une file à chaque échéance : cinq champs cron ou @every, lus dans un fuseau horaire nommé. L'identifiant d'un enregistrement est son nom"
+
+[labels.fr.model.schedule.field.name]
+label = "Nom"
+description = "Le nom de la planification : 1 à 64 caractères parmi a-z 0-9 _ . : -"
+
+[labels.fr.model.schedule.field.queue]
+label = "File d'attente"
+description = "La file où vont les tâches"
+
+[labels.fr.model.schedule.field.kind]
+label = "Type"
+description = "Le type des tâches"
+
+[labels.fr.model.schedule.field.timetable]
+label = "Calendrier"
+description = "Cinq champs cron (minute heure jour mois jour de la semaine), un raccourci (@hourly, @daily, @weekly, @monthly, @yearly) ou @every suivi d'une durée comme 90s, 5m ou 1h30m"
+
+[labels.fr.model.schedule.field.zone]
+label = "Fuseau horaire"
+description = "Le fuseau IANA dans lequel un calendrier cron est lu, par exemple Europe/Stockholm ; celui de l'instance si rien n'est indiqué"
+
+[labels.fr.model.schedule.field.missed]
+label = "Exécutions manquées"
+description = "Ce qu'il advient des échéances arrivées quand rien ne tournait : skip les abandonne (la dernière s'exécute encore si son retard ne dépasse pas le délai de grâce), catch_up s'exécute une fois pour la dernière"
+
+[labels.fr.model.schedule.field.missed.options]
+skip = "Abandonner"
+catch_up = "Rattraper une fois"
+
+[labels.fr.model.schedule.field.grace_seconds]
+label = "Délai de grâce"
+description = "Avec skip, le retard maximal de la dernière échéance pour qu'elle s'exécute encore, en secondes (60 par défaut, 86400 au plus)"
+
+[labels.fr.model.schedule.field.payload]
+label = "Charge utile"
+description = "La charge utile de chaque tâche en texte JSON (par défaut un objet vide) ; des identifiants et des curseurs, jamais de données personnelles"
+
+[labels.fr.model.schedule.field.next_slot]
+label = "Prochaine échéance"
+description = "La prochaine échéance qui n'a pas encore été traitée"
+
+[labels.fr.model.schedule.field.last_slot]
+label = "Dernière échéance"
+description = "La dernière échéance qui a été traitée"
+
+[labels.fr.model.schedule.field.paused]
+label = "En pause"
+description = "Une planification en pause ne s'exécute pas"
+
+[labels.fr.model.schedule.field.paused_by]
+label = "Mise en pause par"
+description = "Qui l'a mise en pause"
+
+[labels.fr.model.schedule.field.paused_reason]
+label = "Motif de la pause"
+description = "Pourquoi elle a été mise en pause"
+
+[labels.fr.model.schedule.field.reason]
+label = "Motif"
+description = "Saisie de pause : pourquoi la planification est mise en pause ; enregistré comme motif de la pause"
+
+[labels.fr.model.schedule.field.declared]
+label = "Déclarée dans le code"
+description = "Créée par du code qui déclare ses planifications, pas par une commande ; une suppression ne dure que jusqu'à ce que le code la déclare de nouveau"
+
+[labels.fr.model.schedule.field.recorded_at]
+label = "Créée le"
+description = "Quand elle a été créée"
+
+[labels.fr.model.schedule.field.modified_at]
+label = "Modifiée le"
+description = "Quand elle a été modifiée pour la dernière fois"
+
+[labels.fr.model.schedule.action.pause]
+label = "Mettre en pause"
+description = "Arrêter une planification ; le motif est conservé. Les échéances qui passent entre-temps ne sont pas rattrapées"
+
+[labels.fr.model.schedule.action.resume]
+label = "Reprendre"
+description = "Relancer une planification en pause à partir de sa prochaine échéance après maintenant"

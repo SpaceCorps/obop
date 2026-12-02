@@ -1631,6 +1631,71 @@ fn the_database_rules_are_not_obop_rules() {
         after.shadow_different > before.shadow_different,
         "{before:?} {after:?}"
     );
+    // The rows of a computed model (`list_rows`, `search_rows`) are in memory too, and follow
+    // the database's rules when the switch is on, as the generated reads do; off, obop's own.
+    let def = rig.d.model_def(&format!("{}_c5", rig.p)).unwrap();
+    let rows = rig.store.backend.list(def.name).unwrap();
+    let mut with_caller = q.input.clone();
+    with_caller.insert("_caller".into(), t("root"));
+    let from_rows = |mode: Mode| -> Vec<String> {
+        rig.d.query_pushdown().set_mode(mode);
+        let out = rig.d.list_rows(
+            &rig.store,
+            &def,
+            &Value::Map(with_caller.clone()),
+            rows.clone(),
+        );
+        rig.d.query_pushdown().set_mode(Mode::Off);
+        out.unwrap()
+            .iter()
+            .map(|r| match r {
+                Value::Map(m) => match m.get("label") {
+                    Some(Value::Text(s)) => s.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            })
+            .collect()
+    };
+    assert_eq!(
+        from_rows(Mode::On),
+        [
+            "Apple", "Item 1", "Zebra", "_x", "apple", "item 10", "item 2"
+        ],
+        "list_rows under the database's byte order"
+    );
+    assert_eq!(
+        from_rows(Mode::Off),
+        [
+            "_x", "Apple", "apple", "Item 1", "item 2", "item 10", "Zebra"
+        ],
+        "list_rows with the switch off keeps obop's own order"
+    );
+    let mut search = with_caller.clone();
+    search.insert("limit".into(), Value::Int(3));
+    rig.d.query_pushdown().set_mode(Mode::On);
+    let found = rig
+        .d
+        .search_rows(&rig.store, &def, &Value::Map(search), rows.clone());
+    rig.d.query_pushdown().set_mode(Mode::Off);
+    let Ok(Value::Map(found)) = found else {
+        panic!("search_rows: {found:?}");
+    };
+    let Some(Value::List(page)) = found.get("rows") else {
+        panic!("no rows: {found:?}");
+    };
+    let page: Vec<_> = page
+        .iter()
+        .map(|r| match r {
+            Value::Map(m) => m.get("label").cloned(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        page,
+        [t("Apple"), t("Item 1"), t("Zebra")].map(Some),
+        "search_rows pages under the database's byte order"
+    );
     // A collation the database does not have: obop's own rules, counted; strict, an error.
     rig.d.query_pushdown().set_text_rules(TextRules::Database(
         CollName::new("no_such_collation_x7").unwrap(),
