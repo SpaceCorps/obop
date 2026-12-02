@@ -388,6 +388,7 @@ impl Shared {
         } else {
             guarded(|| self.store.claim(&queues, owner, self.cfg.lease, 1))
         };
+        let mut late = None;
         let mut g = lock(&self.gate);
         g.busy = false;
         let out = match got {
@@ -399,20 +400,26 @@ impl Shared {
                     Arc::new(AtomicBool::new(false)),
                 );
                 let mut inner = lock(&self.inner);
-                *inner.per_queue.entry(claim.job.queue.clone()).or_default() += 1;
-                inner.running.insert(
-                    (claim.job.id.clone(), claim.fence),
-                    Slot {
-                        claim: claim.clone(),
-                        lost: lost.clone(),
-                        released: released.clone(),
-                    },
-                );
-                Ok(Some(Taken {
-                    claim,
-                    lost,
-                    released,
-                }))
+                // Read under this lock: shutdown sets the stop and then takes it.
+                if self.stopping() {
+                    late = Some(claim);
+                    Ok(None)
+                } else {
+                    *inner.per_queue.entry(claim.job.queue.clone()).or_default() += 1;
+                    inner.running.insert(
+                        (claim.job.id.clone(), claim.fence),
+                        Slot {
+                            claim: claim.clone(),
+                            lost: lost.clone(),
+                            released: released.clone(),
+                        },
+                    );
+                    Ok(Some(Taken {
+                        claim,
+                        lost,
+                        released,
+                    }))
+                }
             }
             Ok(_) => {
                 g.next_poll = Instant::now() + self.cfg.poll;
@@ -423,34 +430,34 @@ impl Shared {
                 Err(e)
             }
         };
-        // Only after the claim is in the table of running jobs, so shutdown sees one of the two.
+        self.gate_cv.notify_all();
+        drop(g);
+        if let Some(claim) = late {
+            self.give_back_unstarted(&claim);
+        }
+        // Only after the claim is in the table of running jobs, or given back: shutdown waits
+        // for the one or the other.
         lock(&self.inner).claiming = false;
         self.changed.notify_all();
-        self.gate_cv.notify_all();
         out
     }
 
-    /// The claim of `t` came back after the stop began: no handler is started, and the job is
-    /// due again at once with no failure counted.
-    fn give_back_unstarted(&self, t: &Taken) {
-        // Shutdown may have given the lease back already (its deadline had passed).
-        if !t.released.swap(true, Ordering::SeqCst) {
-            match guarded(|| self.store.complete(&t.claim, released_at_shutdown())) {
-                Ok(_) => lock(&self.inner).unstarted_released += 1,
-                Err(e) => {
-                    lock(&self.inner).unstarted_left += 1;
-                    self.log(&format!(
-                        "job {}: the lease could not be given back ({e}); it runs out by itself",
-                        t.claim.job.id
-                    ));
-                }
+    /// A claim that came back after the stop began: no handler is started, and the job is due
+    /// again at once with no failure counted. It is never in the table of running jobs.
+    fn give_back_unstarted(&self, claim: &Claim) {
+        match guarded(|| self.store.complete(claim, released_at_shutdown())) {
+            Ok(_) => lock(&self.inner).unstarted_released += 1,
+            Err(e) => {
+                lock(&self.inner).unstarted_left += 1;
+                self.log(&format!(
+                    "job {}: the lease could not be given back ({e}); it runs out by itself",
+                    claim.job.id
+                ));
             }
         }
-        self.finish(&t.claim, false);
     }
 
-    /// Take the claim out of the table of running jobs; `ran` says a handler had it.
-    fn finish(&self, claim: &Claim, ran: bool) {
+    fn finish(&self, claim: &Claim) {
         let mut inner = lock(&self.inner);
         if inner
             .running
@@ -463,7 +470,7 @@ impl Shared {
                     inner.per_queue.remove(&claim.job.queue);
                 }
             }
-            if ran && self.stopping() {
+            if self.stopping() {
                 inner.finished_while_draining += 1;
             }
         }
@@ -513,7 +520,7 @@ impl Shared {
         } else {
             self.settle(&claim, outcome);
         }
-        self.finish(&claim, true);
+        self.finish(&claim);
     }
 
     /// The settle, tried again when the store does not answer. A `LeaseLost` is final.
@@ -586,11 +593,7 @@ fn worker(sh: Arc<Shared>, n: usize) {
         match sh.claim_one(&owner) {
             Ok(Some(t)) => {
                 failures = 0;
-                if sh.stopping() {
-                    sh.give_back_unstarted(&t);
-                } else {
-                    sh.run(t.claim, &t.lost, &t.released);
-                }
+                sh.run(t.claim, &t.lost, &t.released);
             }
             Ok(None) => {}
             Err(e) => {
