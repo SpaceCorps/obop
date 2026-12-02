@@ -22,6 +22,8 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
         [
             // D99, S1: a module's own SQL.
             "pub use obop_storage::modsql::{ModuleSql, Row, ToSql};",
+            // D99, S2: a module's SQL migration steps.
+            "pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};",
             "pub use obop_types::NATIVE_API_VERSION;",
             "pub trait NativeModule: Send + Sync + 'static {",
             "pub struct Ctx {",
@@ -31,7 +33,7 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
 }
 
 #[test]
-fn the_trait_has_five_methods_and_only_the_last_two_have_a_default() {
+fn the_trait_has_six_methods_and_only_the_last_three_have_a_default() {
     let src = source();
     let methods: Vec<&str> = src
         .lines()
@@ -47,6 +49,8 @@ fn the_trait_has_five_methods_and_only_the_last_two_have_a_default() {
             // Added with D99, S1: a default, so a module written before it compiles unchanged and
             // the native API number does not move.
             "fn declares_sql(&self) -> bool {",
+            // Added with D99, S2: a default too.
+            "fn migrations(&self) -> Vec<ModuleMigration> {",
             "fn seed_demo(&self, _ctx: &Ctx) {}",
         ]
     );
@@ -57,6 +61,36 @@ fn the_number_starts_at_one() {
     // The first version of the API. A change of this value is a bump: see the doc comment of the
     // constant, and the record D98, Decision 6.
     assert_eq!(obop_native::NATIVE_API_VERSION, 1);
+}
+
+/// A public function of an `impl` block, by its first line: `pub fn`, and also `pub const fn`,
+/// `pub async fn` and the like.
+fn is_public_method(line: &str) -> bool {
+    line.strip_prefix("    pub ")
+        .and_then(|rest| rest.split_once('('))
+        .is_some_and(|(head, _)| head.split_whitespace().any(|w| w == "fn"))
+}
+
+#[test]
+fn the_scan_of_the_build_sees_every_kind_of_public_method() {
+    for line in [
+        "    pub fn a(self) -> Self {",
+        "    pub const fn b() -> Self {",
+        "    pub async fn c(&self) {",
+        "    pub const async fn d() {}",
+        "    pub fn e<T: Fn(u32)>(t: T) {",
+    ] {
+        assert!(is_public_method(line), "{line}");
+    }
+    for line in [
+        "    pub(crate) fn f(&self) {",
+        "    fn g(&self) {",
+        "pub fn h() {",
+        "        pub fn nested() {}",
+        "    pub field: Option<Box<dyn Fn(u32)>>,",
+    ] {
+        assert!(!is_public_method(line), "{line}");
+    }
 }
 
 /// The builder of a customer build is part of the native API (D98 Decision 6): every public
@@ -71,7 +105,7 @@ fn the_public_methods_of_the_build_are_part_of_the_native_api() {
     let methods: Vec<&str> = src
         .lines()
         .take_while(|l| !l.starts_with("#[cfg(test)]"))
-        .filter(|l| l.starts_with("    pub fn "))
+        .filter(|l| is_public_method(l))
         .map(str::trim)
         .collect();
     assert_eq!(

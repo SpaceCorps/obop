@@ -21,7 +21,7 @@
 //! role could read an obop table, create an object, or become another role.
 //!
 //! Nothing here runs a module's statement with obop's own credentials, and nothing here makes a
-//! table: creating tables is a migration step of a later package (S2).
+//! table: creating tables is a migration step of the module (D99, S2).
 
 use crate::pgpool::{Class, PErr, PgPool, PgPoolConfig, Pooler, number, tune};
 use crate::tls::PgConnector;
@@ -180,6 +180,18 @@ pub fn group_role_of(login_role: &str, module_id: &str) -> Result<String, String
         ));
     }
     Ok(name)
+}
+
+/// What a migration step of a module re-grants its group role when it has run (D99, S2): the
+/// same DML as `provision` gave on the schema's tables and sequences, for the objects that the
+/// role that ran the step made (the default privileges of `provision` cover only the role that ran
+/// `provision`).
+pub(crate) fn grants_after_step(schema: &str, group: &str) -> Result<Vec<String>, String> {
+    let (s, g) = (q(schema), q(group));
+    Ok(vec![
+        format!("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {s} TO {g}"),
+        format!("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA {s} TO {g}"),
+    ])
 }
 
 /// What a role's name looks like in a message.

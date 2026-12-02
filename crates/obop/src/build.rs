@@ -25,6 +25,14 @@ use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+/// The module login role the operator named (`OBOP_DB_MODULE_ROLE`), if any.
+pub(crate) fn module_login_from_env() -> Option<String> {
+    std::env::var("OBOP_DB_MODULE_ROLE")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
 /// The environment variable that names the optional modules an instance switches on (D98 C3):
 /// ids separated by commas. It is read when an app is made (so a change needs a restart) and
 /// nowhere else.
@@ -213,6 +221,9 @@ impl Build {
                 .collect();
             let why = if always.contains(name) || built_in.iter().any(|b| b == name) {
                 "that module is not optional and is always on"
+            } else if built_in.is_empty() {
+                // `obop migrate` has no list of obop's own modules to tell the two apart.
+                "no optional module of this build has that id"
             } else {
                 "no module of this build has that id"
             };
@@ -351,7 +362,89 @@ impl Build {
             .collect())
     }
 
-    /// The checks that need no app: the identity, and the native API each module states.
+    /// The SQL migration steps of every module of this build (D99, S2), on or off, linted and
+    /// numbered, each with whether its module is optional. A module that returns steps without
+    /// declaring SQL is refused, and so is a step the lint refuses: the text names the module, the
+    /// step, the line and the rule. Needs no database and does not read the list of optional
+    /// modules, so a step is refused whether or not its module is switched on (D98 C3).
+    fn linted_steps(&self) -> Result<Vec<(bool, obop_migrate::ModuleSteps)>, BuildError> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        for e in &self.modules {
+            let m = &e.module;
+            let migrations = m.migrations();
+            let id = m.module().id;
+            if migrations.is_empty() {
+                continue;
+            }
+            if !m.declares_sql() {
+                return Err(BuildError::new(format!(
+                    "module {id}: lists SQL migration steps, but declares_sql() is false: a module that owns SQL says so"
+                )));
+            }
+            if !seen.insert(id.clone()) {
+                return Err(BuildError::new(format!(
+                    "module {id}: two modules of the build have this id"
+                )));
+            }
+            let steps = obop_migrate::ModuleSteps::new(&id, &migrations).map_err(|err| {
+                BuildError::new(format!(
+                    "module {id}: SQL migration steps refused:
+{err}"
+                ))
+            })?;
+            out.push((e.optional, steps));
+        }
+        Ok(out)
+    }
+
+    /// The SQL migration steps that `obop migrate` runs and that a start waits for: those of the
+    /// modules that are on. An optional module that the instance does not name has no migration
+    /// step (D98 C3): nothing of its schema is made or changed while it is off, and no step of it
+    /// holds a start back. As in `sql_module_ids_on`, a list that cannot be read counts as naming
+    /// nothing here; the app refuses it, and `obop migrate`, which makes no app, asks
+    /// [`Build::check_optional_list`] first.
+    pub(crate) fn module_steps(&self) -> Result<Vec<obop_migrate::ModuleSteps>, BuildError> {
+        let linted = self.linted_steps()?;
+        // Only a build with an optional module that has steps needs the list.
+        let on = if linted.iter().any(|(optional, _)| *optional) {
+            self.switched_on(&[]).unwrap_or_default()
+        } else {
+            BTreeSet::new()
+        };
+        Ok(linted
+            .into_iter()
+            .filter(|(optional, s)| !optional || on.contains(&s.module))
+            .map(|(_, s)| s)
+            .collect())
+    }
+
+    /// Refuse a list of optional modules that names something else, for a command that makes no
+    /// app (`obop migrate`): a typo must not leave a module's steps out without a word. A build
+    /// with no optional module does not read the list here, so the stock `obop migrate` is as it
+    /// was.
+    pub(crate) fn check_optional_list(&self) -> Result<(), BuildError> {
+        if self.modules.iter().any(|e| e.optional) {
+            self.switched_on(&[])?;
+        }
+        Ok(())
+    }
+
+    /// A migrator for `backend` that also runs the SQL steps of this build's modules, with the
+    /// module login role of `OBOP_DB_MODULE_ROLE` (its group roles receive the grants after each
+    /// step).
+    pub(crate) fn migrator(
+        &self,
+        backend: Arc<dyn obop_storage::Backend>,
+        ring: obop_keys::KeyRing,
+    ) -> Result<obop_migrate::Migrator, BuildError> {
+        Ok(obop_migrate::Migrator::new(backend, ring)
+            .with_module_steps(self.module_steps()?)
+            .with_module_login(module_login_from_env()))
+    }
+
+    /// The checks that need no app: the identity, the native API each module states, and the SQL
+    /// steps of the modules.
     pub(crate) fn check(&self) -> Result<(), BuildError> {
         if let Some((name, revision)) = &self.identity {
             for (what, text, min) in [("name", name, 1), ("revision", revision, 0)] {
@@ -370,6 +463,7 @@ impl Build {
                 }
             }
         }
+        self.linted_steps()?;
         for e in &self.modules {
             let m = &e.module;
             let wrote = m.native_api();

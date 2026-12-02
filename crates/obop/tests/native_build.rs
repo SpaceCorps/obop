@@ -996,6 +996,209 @@ fn the_provision_command_prints_its_statements_and_connects_to_nothing_with_dry_
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// ---- module SQL migration steps (D99, S2) ------------------------------------------------------
+
+#[test]
+fn a_module_that_lists_steps_without_declaring_sql_is_refused() {
+    let mut p = Probe::new();
+    p.migrations = probe::probe_steps();
+    let text = refused(&Build::stock().module(p));
+    assert!(
+        text.contains("module probe: lists SQL migration steps, but declares_sql() is false"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_step_the_lint_refuses_stops_the_build_and_names_the_module_the_step_and_the_rule() {
+    let mut p = Probe::new();
+    p.sql = true;
+    p.migrations = probe::probe_steps();
+    p.migrations[1] = obop_native::ModuleMigration::sql(
+        "let everyone read",
+        "CREATE TABLE {schema}.other (id int);\nGRANT SELECT ON {schema}.note TO PUBLIC;",
+    );
+    let text = refused(&Build::stock().module(p));
+    assert!(
+        text.contains("module probe: SQL migration steps refused")
+            && text.contains("migration 0002 (let everyone read): line 2 [grant]"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_refusal_of_a_step_ends_a_customer_binary_and_modules_check_names_it() {
+    let dir = scratch("steps-lint");
+    let r = run_in(&dir, &["modules", "check"], &[("PROBE_STEPS", "grant")], "");
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(
+        r.err
+            .contains("migration 0002 (let everyone read): line 1 [grant]"),
+        "{}",
+        r.err
+    );
+    let r = run_in(
+        &dir,
+        &["modules", "check"],
+        &[("PROBE_STEPS", "undeclared")],
+        "",
+    );
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(r.err.contains("declares_sql() is false"), "{}", r.err);
+    // Clean steps are accepted where no database is opened.
+    let r = run_in(&dir, &["modules", "check"], &[("PROBE_STEPS", "ok")], "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+const SECRET: &str = "abababababababababababababababababababababababababababababababab";
+
+/// The whole road of a module's tables through a real binary and a real PostgreSQL database:
+/// provision, a server that waits for the steps, the plan, the run with the gates, the status.
+#[test]
+fn module_steps_run_through_migrate_and_the_server_waits_for_them() {
+    if std::env::var("OBOP_MODULE_DATABASE_URL").is_ok() {
+        eprintln!("skipped: OBOP_MODULE_DATABASE_URL is set in this environment");
+        return;
+    }
+    let Some(mut db) = obop_storage::testing::TestDb::new() else {
+        return;
+    };
+    let login_url = db
+        .role(
+            "modsql",
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        )
+        .unwrap();
+    let login = db.role_name("modsql");
+    let group = obop_storage::modsql::group_role_of(&login, "probe").unwrap();
+    let dir = scratch("steps-run");
+    let owner = db.url().to_string();
+    let env = [
+        ("PROBE_STEPS", "ok"),
+        ("OBOP_DB_MODULE_ROLE", login.as_str()),
+        ("OBOP_MODULE_DATABASE_URL", login_url.as_str()),
+        ("OBOP_SECRET_KEY", SECRET),
+    ];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--db", &owner],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    // A server (here: any command that opens the app) does not run the steps, with the
+    // --auto-migrate that a hosted instance uses too.
+    for extra in [&[][..], &["--auto-migrate"][..]] {
+        let mut args = vec!["modules", "list", "--db", owner.as_str()];
+        args.extend_from_slice(extra);
+        let r = run_in(&dir, &args, &env, "");
+        assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+        assert!(
+            r.err.contains("`obop serve` never runs them") && r.err.contains("obop migrate run"),
+            "{}",
+            r.err
+        );
+    }
+    // The plan lists the steps with their cost, and run takes them with the gates relaxed (a
+    // development database: no backup directory here).
+    let r = run_in(
+        &dir,
+        &["migrate", "plan", "--db", &owner, "--dry-run"],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("module probe sql step 0001: create the note table")
+            && r.out.contains("note (0 rows)")
+            && r.out
+                .contains("module probe sql step 0002: add a pinned flag"),
+        "{}",
+        r.out
+    );
+    let r = run_in(
+        &dir,
+        &["migrate", "run", "--db", &owner, "--gates", "relaxed"],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("ran module probe sql step 0001: create the note table")
+            && r.out
+                .contains("ran module probe sql step 0002: add a pinned flag"),
+        "{}",
+        r.out
+    );
+    let mut admin = db.connect();
+    let n: i64 = admin
+        .query_one("SELECT count(*) FROM mod_probe.note WHERE NOT pinned", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 1, "the tables are there and the second step ran");
+    // The group role of the module can use them (the grants ran with the step).
+    admin
+        .batch_execute(&format!("SET ROLE \"{group}\""))
+        .unwrap();
+    admin
+        .batch_execute("INSERT INTO mod_probe.note (title) VALUES ('second')")
+        .unwrap();
+    admin.batch_execute("RESET ROLE").unwrap();
+    // Status and verify say so, the app opens, and a second run has nothing to do.
+    let r = run_in(&dir, &["migrate", "status", "--db", &owner], &env, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("module probe: sql step 2 of 2; up to date")
+            && r.out.contains("sql/probe/0002 applied"),
+        "{}",
+        r.out
+    );
+    let r = run_in(&dir, &["migrate", "verify", "--db", &owner], &env, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["modules", "list", "--db", &owner], &env, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(
+        &dir,
+        &["migrate", "run", "--db", &owner, "--gates", "relaxed"],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        !r.out.contains("sql step"),
+        "nothing left to run: {}",
+        r.out
+    );
+    // A build without the steps leaves the module's version ahead of it: not served.
+    let r = run_in(
+        &dir,
+        &["modules", "list", "--db", &owner],
+        &[
+            ("OBOP_DB_MODULE_ROLE", login.as_str()),
+            ("OBOP_MODULE_DATABASE_URL", login_url.as_str()),
+            ("PROBE_SQL", "1"),
+            ("OBOP_SECRET_KEY", SECRET),
+        ],
+        "",
+    );
+    assert_eq!(
+        r.code, 0,
+        "a build that lists no steps ignores the module's version record"
+    );
+    drop(admin);
+    drop(db);
+    if let Ok(mut c) = postgres::Client::connect(
+        &std::env::var("OBOP_TEST_POSTGRES_URL").unwrap(),
+        postgres::NoTls,
+    ) {
+        let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{group}\""));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// `storage prune-indexes`, which can drop indexes with `--yes`, is given the build. The stock
 /// binary is the control: on the same database it sees the customer's unique index as an orphan.
 #[test]
@@ -1411,6 +1614,241 @@ fn the_unique_indexes_of_a_module_that_is_off_are_not_orphans() {
         .orphaned_unique_indexes(&*stock.store.backend())
         .unwrap();
     assert_eq!(orphans.len(), 1, "{orphans:?}");
+}
+
+/// The D78 indexes of a module that is off stay: `obop storage index prune --yes` does not drop
+/// them and `obop storage indexes` does not call them orphans. The stock build, which does not
+/// know the module at all, is the control. PostgreSQL only: nothing else builds these indexes.
+#[test]
+fn the_declared_indexes_of_a_module_that_is_off_are_not_orphans() {
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        return;
+    };
+    let dir = scratch("optional-ix");
+    let owner = db.url().to_string();
+    let run = |list: &str, args: &[&str]| {
+        let env = [
+            ("PROBE_OPTIONAL", "1"),
+            ("PROBE_INDEX", "1"),
+            ("OBOP_SECRET_KEY", SECRET),
+            ("OBOP_OPTIONAL_MODULES", list),
+        ];
+        let mut a = args.to_vec();
+        a.extend(["--db", owner.as_str()]);
+        let r = run_in(&dir, &a, &env, "");
+        assert_eq!(r.code, 0, "{list:?} {args:?}: {}{}", r.out, r.err);
+        r.out
+    };
+    run("probe", &["modules", "list"]);
+    let built = run("probe", &["storage", "index", "build"]);
+    assert!(built.contains("built obop_ix_probe_note_"), "{built}");
+    let count = || -> i64 {
+        db.connect()
+            .query_one(
+                "SELECT count(*) FROM pg_indexes WHERE starts_with(indexname, 'obop_ix_probe_note_')",
+                &[],
+            )
+            .unwrap()
+            .get(0)
+    };
+    assert_eq!(count(), 1);
+
+    let report = run("", &["storage", "indexes", "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(report["orphan"], serde_json::json!([]), "{report}");
+    let pruned = run("", &["storage", "index", "prune", "--yes"]);
+    assert!(pruned.contains("no orphaned index"), "{pruned}");
+    assert_eq!(count(), 1, "the index of the module that is off is kept");
+
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+    let r = run_bin(
+        &stock,
+        &dir,
+        &["storage", "index", "prune", "--db", &owner],
+        &[("OBOP_SECRET_KEY", SECRET)],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("would drop obop_ix_probe_note_"),
+        "{}",
+        r.out
+    );
+    drop(db);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A module that is off has no migration step (D98 C3, with D99 S2): `obop migrate` does not list
+/// it and no start waits for it. Its steps are still read by the lint. Runs without PostgreSQL:
+/// nothing here runs a step.
+#[test]
+fn an_optional_module_that_is_off_has_no_migration_step() {
+    let dir = scratch("optional-no-step");
+    let db = "sqlite://nostep.db";
+    let run = |list: &str, steps: &str, args: &[&str]| {
+        run_in(
+            &dir,
+            args,
+            &[
+                ("PROBE_OPTIONAL", "1"),
+                ("PROBE_STEPS", steps),
+                ("OBOP_OPTIONAL_MODULES", list),
+            ],
+            "",
+        )
+    };
+    let r = run("", "ok", &["modules", "list", "--db", db]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run("", "ok", &["migrate", "status", "--db", db]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(!r.out.contains("module probe"), "{}", r.out);
+    let r = run("probe", "ok", &["migrate", "status", "--db", db]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("module probe: sql step 0 of 2; 2 step(s) pending"),
+        "{}",
+        r.out
+    );
+    // A step the lint refuses ends the start whether or not its module is on.
+    let r = run("", "grant", &["modules", "check"]);
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(r.err.contains("line 1 [grant]"), "{}", r.err);
+    // A list that names something else ends every `obop migrate` command that reads steps, as it
+    // ends a start, so a typo never leaves a module's steps out without a word.
+    for args in [
+        &["migrate", "status"][..],
+        &["migrate", "verify"],
+        &["migrate", "plan"],
+        &["migrate", "run"],
+        &["migrate", "rehearse", "--from", "none.backup"],
+    ] {
+        let mut a = args.to_vec();
+        a.extend(["--db", db]);
+        let r = run("probe,nosuch", "ok", &a);
+        assert_eq!(r.code, 2, "{args:?}: {}{}", r.out, r.err);
+        assert!(
+            r.err
+                .contains("error: OBOP_OPTIONAL_MODULES names \"nosuch\""),
+            "{args:?}: {}",
+            r.err
+        );
+    }
+    // The stock build has no optional module and its `migrate` does not read the list.
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+    let r = run_bin(
+        &stock,
+        &dir,
+        &["migrate", "status", "--db", db],
+        &[("OBOP_OPTIONAL_MODULES", "probe")],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The migration half of the restart test (D98 C3; D99, S2), through the real binary and a real
+/// PostgreSQL database. Switched on, the module's pending steps hold the start back until `obop
+/// migrate run`; switched off again, what they made stays and nothing asks for it.
+#[test]
+fn switching_a_module_on_needs_a_restart_and_a_migration() {
+    if std::env::var("OBOP_MODULE_DATABASE_URL").is_ok() {
+        eprintln!("skipped: OBOP_MODULE_DATABASE_URL is set in this environment");
+        return;
+    }
+    let Some(mut db) = obop_storage::testing::TestDb::new() else {
+        return;
+    };
+    let login_url = db
+        .role(
+            "modsql",
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        )
+        .unwrap();
+    let login = db.role_name("modsql");
+    let group = obop_storage::modsql::group_role_of(&login, "probe").unwrap();
+    let dir = scratch("optional-steps");
+    let owner = db.url().to_string();
+    let run = |list: &str, args: &[&str]| {
+        let env = [
+            ("PROBE_OPTIONAL", "1"),
+            ("PROBE_STEPS", "ok"),
+            ("OBOP_DB_MODULE_ROLE", login.as_str()),
+            ("OBOP_MODULE_DATABASE_URL", login_url.as_str()),
+            ("OBOP_SECRET_KEY", SECRET),
+            ("OBOP_OPTIONAL_MODULES", list),
+        ];
+        let mut a = args.to_vec();
+        a.extend(["--db", owner.as_str()]);
+        run_in(&dir, &a, &env, "")
+    };
+    let ok = |list: &str, args: &[&str]| {
+        let r = run(list, args);
+        assert_eq!(r.code, 0, "{list:?} {args:?}: {}{}", r.out, r.err);
+        r.out
+    };
+    const RUN: &[&str] = &["migrate", "run", "--gates", "relaxed"];
+    let mut admin = db.connect();
+
+    // The roles can be made while the module is off, and then nothing of its schema changes.
+    ok("", &["modules", "sql", "provision"]);
+    ok("", &["modules", "list"]);
+    ok("", &["modules", "list", "--auto-migrate"]);
+    assert!(!ok("", &["migrate", "status"]).contains("module probe"));
+    assert!(!ok("", RUN).contains("sql step"));
+    let made: bool = admin
+        .query_one("SELECT to_regclass('mod_probe.note') IS NOT NULL", &[])
+        .unwrap()
+        .get(0);
+    assert!(!made, "a module that is off had a step run");
+
+    // Switched on: a restart alone is not enough.
+    let r = run("probe", &["modules", "list"]);
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("`obop serve` never runs them") && r.err.contains("obop migrate run"),
+        "{}",
+        r.err
+    );
+    assert!(
+        ok("probe", &["migrate", "status"])
+            .contains("module probe: sql step 0 of 2; 2 step(s) pending")
+    );
+    let ran = ok("probe", RUN);
+    assert!(
+        ran.contains("ran module probe sql step 0001: create the note table")
+            && ran.contains("ran module probe sql step 0002: add a pinned flag"),
+        "{ran}"
+    );
+    ok("probe", &["modules", "list"]);
+    admin
+        .batch_execute("INSERT INTO mod_probe.note (title) VALUES ('kept')")
+        .unwrap();
+
+    // Off again: the start waits for nothing, nothing is wrong with the ledger and the rows stay.
+    ok("", &["modules", "list"]);
+    ok("", &["migrate", "verify"]);
+    assert!(!ok("", &["migrate", "status"]).contains("module probe:"));
+    assert!(!ok("", RUN).contains("sql step"));
+
+    // On again: its steps have run, so the restart is enough.
+    ok("probe", &["modules", "list"]);
+    assert!(!ok("probe", RUN).contains("sql step"));
+    let rows: i64 = admin
+        .query_one("SELECT count(*) FROM mod_probe.note", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(rows, 2);
+
+    drop(admin);
+    drop(db);
+    if let Ok(mut c) = postgres::Client::connect(
+        &std::env::var("OBOP_TEST_POSTGRES_URL").unwrap(),
+        postgres::NoTls,
+    ) {
+        let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{group}\""));
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
