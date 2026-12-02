@@ -20,7 +20,7 @@ use super::{
     AuthRejection, HttpState, api_error, api_not_found_response, blocking, request_language,
     respond, unavailable,
 };
-use crate::passthrough::{self, Fallback, Owner, Pass, Rt, SERVED_BY, Upstream};
+use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Rt, SERVED_BY, Upstream};
 use axum::{
     Router,
     body::Body,
@@ -1180,7 +1180,9 @@ impl HttpState {
     /// Serve these route trees (D102 R1). Check them first, with [`validate`], against the
     /// dispatcher this server runs, and keep each prefix from being taken by a model later. Call
     /// once, before `router`; the error stops the start. The trees' prefixes are then the paths
-    /// under which the instance's own CORS layer (D68) steps aside for the tree's own.
+    /// under which the instance's own CORS layer (D68) steps aside for the tree's own. A tree with
+    /// an upstream service (R3) needs the connectors' runtime first (`set_connectors`): its egress
+    /// gates are what a forwarded call goes through (Decision 18).
     pub fn set_route_trees(self: &Arc<Self>, trees: Vec<RouteTree>) -> Result<(), RouteError> {
         validate(&trees, &self.dispatcher)?;
         let trees: Vec<Arc<RouteTree>> = trees.into_iter().map(Arc::new).collect();
@@ -1201,7 +1203,15 @@ impl HttpState {
         let mut upstreams = BTreeMap::new();
         for t in &trees {
             if let Some(u) = &t.upstream {
-                let rt = Rt::new(&t.prefix, u).map_err(|e| {
+                // A forwarded call goes through the connectors' egress gates (D102 Decision 18):
+                // the operator's policy and loopback setting are those of the connectors' runtime.
+                let gates = self.connectors.get().map(|c| Gates::of(c)).ok_or_else(|| {
+                    RouteError(format!(
+                        "route tree {:?}: an upstream service needs the connectors' egress gates: call set_connectors before set_route_trees",
+                        t.prefix
+                    ))
+                })?;
+                let rt = Rt::new(&t.prefix, u, &gates).map_err(|e| {
                     RouteError(format!(
                         "route tree {:?}: the upstream service: {e}",
                         t.prefix

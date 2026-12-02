@@ -1818,6 +1818,9 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
         }
     }
     let state = obop_http::HttpState::from_env(app.dispatcher.clone(), auth);
+    // The connectors first: a tree's upstream service calls out through their egress gates (D102
+    // Decision 18), and `set_route_trees` takes them from here.
+    state.set_connectors(app.connectors.clone());
     // The route trees a build declared (D102 R1): a mistake in one stops the start.
     let trees = app.route_trees();
     if !trees.is_empty() {
@@ -1830,7 +1833,6 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
             state.route_tree_paths().join(" ")
         );
     }
-    state.set_connectors(app.connectors.clone());
     state.set_payments(app.payments.clone());
     match obop_blob_gdrive::DriveBrowser::from_env() {
         Ok(env) => {
