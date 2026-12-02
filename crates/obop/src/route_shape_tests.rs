@@ -155,6 +155,19 @@ fn tree() -> RouteTree {
         )
         .route(
             Route::new(
+                "par.headed",
+                "parties@1",
+                Verb::Get,
+                "/headed",
+                "party.search",
+                "base.user",
+            )
+            .bind(Bind::header("limit", "x-limit").int())
+            .allow_header("x-limit")
+            .render(Render::Raw),
+        )
+        .route(
+            Route::new(
                 "par.crm",
                 "parties@1",
                 Verb::Get,
@@ -276,11 +289,8 @@ async fn ask(g: &Rig, kind: RefusalKind) -> Got {
         }
         RefusalKind::Forbidden => call(&g.r, "GET", "/api/par/crm", &mine, None).await,
         RefusalKind::BadRequest => {
-            let mut h = mine.to_vec();
-            h.push(("x-limit", HEADER_MARK));
-            // `par.counted` reads x-limit, but its rate is spent by now, so the list is asked.
             let q = format!("/api/par/parties?limit={QUERY_MARK}");
-            call(&g.r, "GET", &q, &h, None).await
+            call(&g.r, "GET", &q, &mine, None).await
         }
         RefusalKind::TooLarge => {
             let big = format!(r#"{{"title":"{}"}}"#, BODY_MARK.repeat(40));
@@ -416,6 +426,20 @@ async fn quoted_body(g: &Rig) -> Got {
     .await
 }
 
+/// A refusal of a header the route reads: the value of `x-limit` is the mark and is not a number,
+/// so the route refuses it, and the refusal may name the header but never its value.
+async fn bad_header(g: &Rig) -> Got {
+    let key = bearer(&g.key);
+    call(
+        &g.r,
+        "GET",
+        "/api/par/headed",
+        &[("authorization", key.as_str()), ("x-limit", HEADER_MARK)],
+        None,
+    )
+    .await
+}
+
 /// The key, a header value and the body never reach the shape function, and so never its answer:
 /// not as the caller sent them and not as the command quotes them in its own text.
 #[tokio::test]
@@ -444,6 +468,18 @@ async fn the_key_never_reaches_the_shape_or_its_body() {
     assert_eq!(quoted.status, 404, "{}", quoted.text);
     assert_eq!(quoted.json()["source"], "par.fetch", "{}", quoted.text);
     answers.push(("the quoted body".into(), quoted));
+    // A header value the route reads and refuses: the refusal names the header, not its value.
+    let headed = bad_header(&g).await;
+    assert_eq!(headed.status, 400, "{}", headed.text);
+    assert_eq!(headed.json()["source"], "par.headed", "{}", headed.text);
+    assert!(
+        headed.json()["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("x-limit")),
+        "the refusal came from the header: {}",
+        headed.text
+    );
+    answers.push(("the bad header".into(), headed));
     for (what, got) in &answers {
         for s in &secrets {
             assert!(!got.text.contains(s.as_str()), "{what}: {}", got.text);

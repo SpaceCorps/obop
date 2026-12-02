@@ -2901,6 +2901,20 @@ mod tests {
         );
     }
 
+    /// Without a shape the same answer is obop's own: the 500 and its JSON with the code word. A
+    /// tree that passed `validate` cannot give it (a render is checked against the command's
+    /// facts at start), so no request through the router reaches it; it is the guard against a
+    /// command that answers otherwise than it declared.
+    #[tokio::test]
+    async fn an_answer_the_route_cannot_render_stays_obops_500_without_a_shape() {
+        let r = Route::new("t.x", "t@1", Verb::Get, "/x", "party.get", "base.user")
+            .render(Render::Record(vec![Out::same("id")]));
+        let resp = super::render(&r, json!([1, 2]));
+        assert_eq!(resp.status(), 500);
+        let j: J = serde_json::from_str(&body_text(resp).await).unwrap();
+        assert_eq!(j["code"], "route_shape");
+    }
+
     #[tokio::test]
     async fn a_refusal_a_shape_answers_with_a_2xx_still_failed_for_the_storage_fault_layer() {
         use obop_commands::errors::{Applied, applied};
