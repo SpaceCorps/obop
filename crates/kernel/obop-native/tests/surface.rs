@@ -58,3 +58,34 @@ fn the_number_starts_at_one() {
     // constant, and the record D98, Decision 6.
     assert_eq!(obop_native::NATIVE_API_VERSION, 1);
 }
+
+/// The builder of a customer build is part of the native API (D98 Decision 6): every public
+/// method of `obop::Build` is listed here by its signature. A new one is an edit of this list on
+/// purpose; a removed one, or a changed signature or meaning, bumps `NATIVE_API_VERSION`.
+/// `with_optional_modules` (D98 C3) is in the list by the owner's ruling of 2026-12-02 (OR-47).
+/// The file is read from the sibling crate, because `obop-native` cannot depend on `obop`.
+#[test]
+fn the_public_methods_of_the_build_are_part_of_the_native_api() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../obop/src/build.rs");
+    let src = std::fs::read_to_string(&path).unwrap();
+    let methods: Vec<&str> = src
+        .lines()
+        .take_while(|l| !l.starts_with("#[cfg(test)]"))
+        .filter(|l| l.starts_with("    pub fn "))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "pub fn stock() -> Self {",
+            "pub fn module(mut self, module: impl NativeModule) -> Self {",
+            "pub fn optional(mut self, module: impl NativeModule) -> Self {",
+            "pub fn with_optional_modules(mut self, list: &str) -> Self {",
+            "pub fn identity(mut self, name: &str, revision: &str) -> Self {",
+            "pub fn module_sql(mut self, config: ModuleSqlConfig) -> Self {",
+            "pub fn route_tree(mut self, tree: RouteTree) -> Self {",
+            "pub fn provider(mut self, provider: Provider) -> Self {",
+            "pub fn is_stock(&self) -> bool {",
+        ]
+    );
+}
