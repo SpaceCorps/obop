@@ -1137,7 +1137,7 @@ fn an_optional_module_is_off_unless_the_instance_names_it() {
         "probe , ",
     ] {
         let app = make(&optional(list)).unwrap();
-        assert_eq!(ids(&app).len(), 10, "{list:?}");
+        assert_eq!(ids(&app).len(), STOCK_IDS.len() + 1, "{list:?}");
         assert_eq!(
             ids(&app).last().map(String::as_str),
             Some("probe"),
@@ -1329,7 +1329,7 @@ fn switching_a_module_on_needs_a_restart() {
     let before = App::with_build(store.clone(), &optional("")).unwrap();
     let after = App::with_build(store.clone(), &optional("probe")).unwrap();
     assert_eq!(ids(&before), STOCK_IDS);
-    assert_eq!(ids(&after).len(), 10);
+    assert_eq!(ids(&after).len(), STOCK_IDS.len() + 1);
     assert_eq!(ids(&before), STOCK_IDS, "an app made earlier is unchanged");
     // No command of the app switches a module: the list has no other way in.
     let admin = Principal::user("root", &[ADMIN_GROUP]);
@@ -1457,7 +1457,8 @@ fn a_dependency_on_an_unlisted_module_is_refused_at_start() {
             .with_optional_modules(list)
     };
     // Both off, both on, and the one that needs nothing on alone are all fine.
-    for (list, count) in [("", 9), ("probe,second", 11), ("probe", 10)] {
+    let stock = STOCK_IDS.len();
+    for (list, count) in [("", stock), ("probe,second", stock + 2), ("probe", stock + 1)] {
         assert_eq!(ids(&make(&build(list)).unwrap()).len(), count, "{list:?}");
     }
     // The one that needs `probe` without it is refused, and the line says what to do.
