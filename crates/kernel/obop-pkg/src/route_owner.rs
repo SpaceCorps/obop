@@ -228,7 +228,8 @@ fn operators_only() -> Box<Around> {
 }
 
 /// Bind the handlers and the guard. Called by `register_admin`; `m` is the built-in module that
-/// holds the model. The targets are the ones a build declares later (`App::declare_route_tree`).
+/// holds the model. The targets are the ones a build declares later (`Build::route_tree`, which
+/// reaches `App::declare_route_tree` when an app is made).
 pub(crate) fn register(d: &Dispatcher, backend: &Arc<dyn Backend>, m: &Module) {
     let (b, cell) = (backend.clone(), d.route_target_cell());
     d.register(
