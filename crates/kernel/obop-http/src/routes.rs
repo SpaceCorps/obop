@@ -1321,7 +1321,7 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             document::check_route(r).map_err(|e| RouteError(at(&e)))?;
             if r.render == Render::Document && !facts.document {
                 return bad(at(&format!(
-                    "Render::Document needs a command registered with `register_document`, and {:?} is not one",
+                    "Render::Document needs a command registered with `register_document` or `register_document_read`, and {:?} is not one",
                     r.command
                 )));
             }

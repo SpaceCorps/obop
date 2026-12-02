@@ -20,9 +20,10 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-// The routes are POST routes in these tests. A command that a module writes by hand counts as one
-// that changes records (`command_facts` reads only the names get, list and search as reads), so the
-// check at start refuses a GET route to it; that is a gap of its own (see the PR), not of RT1.
+// The routes are POST routes in these tests, except `rtd.getdoc`. A command that a module writes
+// by hand counts as one that changes records (`command_facts` reads only the names get, list and
+// search as reads), so the check at start refuses a GET route to it, unless the module registers it
+// with `register_document_read` (a handler that only reads): see the tests of GET below.
 const MODEL: &str = "rtd_account";
 const GROUP: &str = "base.user";
 const CONTRACT: &str = "rtd@1";
@@ -63,6 +64,7 @@ fn the_module() -> Module {
             "empty",
             "plain",
             "typed",
+            "getdoc",
         ]
         .into_iter()
         .map(|c| CommandDef::new(c, "a command of the test", GROUP))
@@ -190,6 +192,20 @@ fn register(app: &App) {
             ])))
         }),
     );
+    d.register_document_read(
+        &module,
+        MODEL,
+        "getdoc",
+        Box::new(|_| {
+            Ok(Document::new(
+                200,
+                "{\"ok\":true}
+",
+            )
+            .header("x-empty", "")
+            .into_value())
+        }),
+    );
     d.register_document(
         &module,
         MODEL,
@@ -269,6 +285,27 @@ fn tree() -> RouteTree {
                 .cache("private, max-age=60"),
         )
         .route(route("rtd.empty", "/empty", "rtd_account.empty"))
+        .route(
+            Route::new(
+                "rtd.getdoc",
+                CONTRACT,
+                Verb::Get,
+                "/getdoc",
+                "rtd_account.getdoc",
+                GROUP,
+            )
+            .render(Render::Document),
+        )
+        .route(
+            route("rtd.soft", "/soft", "rtd_account.refuse")
+                .bind(Bind::query("id", "id"))
+                .bind(Bind::query("code", "code"))
+                .cache("public, max-age=600")
+                .on_error(
+                    ErrorMap::new("SOFT", 200, "{\"ok\":false}")
+                        .header("cache-control", "public, max-age=600"),
+                ),
+        )
         .route(route("rtd.typed", "/typed", "rtd_account.typed").bind(Bind::query("ct", "ct")))
         .route(
             Route::new(
@@ -350,6 +387,18 @@ impl Rig {
                 ]),
             )
             .unwrap()
+    }
+
+    /// A real GET, for the routes that are GET routes (`get` below sends POST).
+    async fn read(&self, path: &str) -> Got {
+        call(
+            &self.r,
+            "GET",
+            path,
+            &[("authorization", &bearer(&self.key))],
+            None,
+        )
+        .await
     }
 
     async fn get(&self, path: &str) -> Got {
@@ -680,6 +729,62 @@ fn a_command_cache_rule_holds_for_a_success_and_never_for_an_error() {
 }
 
 #[test]
+fn a_document_route_may_be_a_get_route_when_its_command_only_reads() {
+    each_store(|rt, store| {
+        let g = rig_over(store, vec![tree()], rt).unwrap();
+        rt.block_on(async {
+            let got = g.read("/api/rtd/getdoc").await;
+            assert_eq!(got.status, 200);
+            assert_eq!(
+                got.text,
+                "{\"ok\":true}
+"
+            );
+            // A header with no value is sent as it is.
+            assert!(got.has("x-empty"));
+            assert_eq!(got.header("x-empty"), "");
+            assert_eq!(got.header("x-obop-contract"), CONTRACT);
+        });
+        // A document command that is not registered as a read still counts as one that changes
+        // records, so a GET route to it does not start (the rule for every command by name).
+        let got = rig_over(
+            Store::open("memory:").unwrap(),
+            vec![
+                RouteTree::new("rtd", "rtd")
+                    .reader(KeyReader::bearer())
+                    .route(
+                        Route::new(
+                            "rtd.g",
+                            CONTRACT,
+                            Verb::Get,
+                            "/g",
+                            "rtd_account.empty",
+                            GROUP,
+                        )
+                        .render(Render::Document),
+                    ),
+            ],
+            rt,
+        );
+        let why = got.err().expect("a GET to a writing command is refused").0;
+        assert!(why.contains("changes records"), "{why}");
+    });
+}
+
+#[test]
+fn a_mapped_refusal_with_a_2xx_is_never_stored_by_a_shared_cache() {
+    each_store(|rt, store| {
+        let g = rig_over(store, vec![tree()], rt).unwrap();
+        rt.block_on(async {
+            let got = g.get("/api/rtd/soft?code=SOFT&id=1").await;
+            assert_eq!(got.status, 200);
+            assert_eq!(got.text, "{\"ok\":false}");
+            assert_eq!(got.header("cache-control"), "no-store");
+        });
+    });
+}
+
+#[test]
 fn a_204_has_no_body_and_no_content_type() {
     each_store(|rt, store| {
         let g = rig_over(store, vec![tree()], rt).unwrap();
@@ -816,5 +921,23 @@ fn the_output_gate_gives_a_document_to_a_person_and_never_to_an_agent() {
         // any other: its keys that the model does not declare are withheld.
         let v = call(&person, "rtd_account.bad_doc").unwrap();
         assert_eq!(v, Value::map([]));
+        // A map of the document's own four keys that breaks a rule (a header it may not set) is
+        // left whole, so that the route can name the rule in its log: it is never sent.
+        let bad_header = Value::map([("name", Value::text("set-cookie"))]);
+        let mut vault = obop_commands::Vault::new();
+        let v = g
+            .app
+            .dispatcher
+            .call(
+                obop_commands::Surface::Cli,
+                &person,
+                &mut vault,
+                "rtd_account.badheader",
+                &bad_header,
+            )
+            .unwrap()
+            .value;
+        let why = Document::from_value(&v).unwrap_err().0;
+        assert!(why.contains("set-cookie"), "{why}");
     });
 }

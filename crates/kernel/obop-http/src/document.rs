@@ -187,11 +187,18 @@ pub(crate) fn answer(route: &Route, value: &Value) -> Response {
     match Document::from_value(value) {
         Ok(d) => respond(&d),
         Err(e) => {
+            // An empty map is what the output gate leaves of an answer with a key a document does
+            // not have (or of a command that answered nothing): the key itself is gone by now.
+            let why = if matches!(value, Value::Map(m) if m.is_empty()) {
+                "the answer is empty: the command answered nothing, or a key outside status, body, content_type and headers (withheld by the output gate)"
+            } else {
+                e.0.as_str()
+            };
             log_line(&format!(
                 "route {}: the answer of {} is not a document: {}",
                 log_safe(&route.id),
                 log_safe(&route.command),
-                log_safe(&e.0)
+                log_safe(why)
             ));
             shape_error()
         }
@@ -225,7 +232,15 @@ pub(crate) fn refusal(route: &Route, e: &CallError, input: &Value) -> Option<Res
         .or_else(|| route.errors.iter().find(|m| m.code == ANY));
     let map = found?;
     match map.document(message).checked() {
-        Ok(d) => Some(respond(&d)),
+        Ok(d) => {
+            // A refusal is never stored by a shared cache, also when the route's map answers it
+            // with a 2xx (the route's public cache rule is for its successes), and whatever the
+            // map's own `cache-control` says.
+            let mut r = respond(&d);
+            r.headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            Some(r)
+        }
         Err(why) => {
             // The map was checked at start with a sample text; only a body grown past the limit
             // can fail here, and then the caller gets obop's own answer.
@@ -317,5 +332,67 @@ mod tests {
         // The body is parsed by nobody, but with a JSON type it stays JSON whatever the message.
         let parsed: serde_json::Value = serde_json::from_str(&m.document("a\"b").body).unwrap();
         assert_eq!(parsed["m"], "a\"b");
+    }
+
+    fn a_route() -> Route {
+        Route::new("t.r", "t@1", crate::routes::Verb::Post, "/x", "m.c", "g")
+            .render(Render::Document)
+    }
+
+    #[test]
+    fn the_log_line_of_a_document_that_is_refused_names_the_rule_and_never_a_value() {
+        use crate::log_capture::captured;
+        let cases = [
+            (
+                Document::new(200, "{}")
+                    .header("set-cookie", "sid=SECRET1")
+                    .into_value(),
+                "set-cookie",
+            ),
+            (
+                Document::new(200, "{}")
+                    .header(
+                        "x-a",
+                        "a
+
+SECRET2",
+                    )
+                    .into_value(),
+                "x-a",
+            ),
+            (
+                Document::new(200, "{}")
+                    .content_type("text/html")
+                    .into_value(),
+                "content_type",
+            ),
+        ];
+        for (value, rule) in cases {
+            let (r, lines) = captured(|| answer(&a_route(), &value));
+            assert_eq!(r.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(lines.len(), 1, "{lines:?}");
+            assert!(
+                lines[0].contains("t.r") && lines[0].contains(rule),
+                "{lines:?}"
+            );
+            assert!(!lines[0].contains("SECRET"), "{lines:?}");
+            assert!(!lines[0].contains("is missing"), "{lines:?}");
+        }
+        // An empty map is what the output gate leaves of a key a document does not have: the line
+        // says so, and does not claim that `status` is missing.
+        let (_, lines) = captured(|| answer(&a_route(), &Value::map([])));
+        assert!(lines[0].contains("output gate"), "{lines:?}");
+    }
+
+    #[test]
+    fn a_mapped_refusal_is_never_stored_by_a_cache_also_with_a_2xx_status() {
+        let route = a_route().on_error(
+            ErrorMap::new("SOFT", 200, "{\"ok\":false}")
+                .header("cache-control", "public, max-age=600"),
+        );
+        let e = CallError::Handler("SOFT: nothing".into());
+        let r = refusal(&route, &e, &Value::map([])).expect("the map answers");
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
     }
 }

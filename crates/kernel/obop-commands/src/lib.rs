@@ -328,6 +328,9 @@ struct Kind {
     actor: bool,
     generated: bool,
     document: bool,
+    /// The handler only reads, whatever the command is named (a document command that a GET route
+    /// calls). The default is the rule of the name: only `get`, `list` and `search` read.
+    reads: bool,
 }
 
 impl Kind {
@@ -336,6 +339,7 @@ impl Kind {
         actor: false,
         generated: false,
         document: false,
+        reads: false,
     };
 }
 
@@ -504,7 +508,8 @@ pub struct CommandFacts {
     /// system fields), sorted. `None` when no model definition is registered for the command's
     /// model: the shape of its answer is then the command's own and cannot be checked.
     pub output_fields: Option<Vec<String>>,
-    /// The handler answers as a document (`Dispatcher::register_document`).
+    /// The handler answers as a document (`Dispatcher::register_document` or
+    /// `register_document_read`).
     pub document: bool,
 }
 
@@ -1229,9 +1234,11 @@ impl Dispatcher {
     /// body is text that the handler wrote and obop cannot read into, so the output gate that
     /// withholds every key a model does not declare is not applied to it, for a person or a
     /// service (whose reading is by the command's group, as for every command). An agent is still
-    /// shaped by the model's fields, so what it is given is nothing of the map. A handler that
-    /// answers something that is not a document is shaped like any other, so nothing it wrote
-    /// outside the model gets out. A route with `Render::Document` needs such a command.
+    /// shaped by the model's fields, so what it is given is nothing of the map. A map whose
+    /// keys are all among the document's four is left whole even when a rule is broken (the route
+    /// refuses it and logs the rule); a map with any other key is shaped like any answer, so
+    /// nothing a handler wrote outside the model gets out. A route with `Render::Document` needs
+    /// such a command.
     pub fn register_document(&self, module: &Module, model: &str, command: &str, handler: Handler) {
         self.register_inner(
             module,
@@ -1240,6 +1247,32 @@ impl Dispatcher {
             handler,
             Kind {
                 document: true,
+                ..Kind::HAND
+            },
+        );
+    }
+
+    /// Like `register_document`, for a handler that only reads: it changes no record, so a route
+    /// with the method GET (which also answers HEAD) may call it, whatever the command is named. A
+    /// hand-written command counts as one that changes records unless it is named `get`, `list` or
+    /// `search`, and the check at start of a route refuses GET for such a command. The caller of
+    /// this function says the handler does not write; obop does not enforce it, as it does not for
+    /// the commands with those three names.
+    pub fn register_document_read(
+        &self,
+        module: &Module,
+        model: &str,
+        command: &str,
+        handler: Handler,
+    ) {
+        self.register_inner(
+            module,
+            model,
+            command,
+            handler,
+            Kind {
+                document: true,
+                reads: true,
                 ..Kind::HAND
             },
         );
@@ -1284,6 +1317,7 @@ impl Dispatcher {
                 actor: true,
                 generated: true,
                 document: false,
+                reads: false,
             },
         );
     }
@@ -1300,6 +1334,7 @@ impl Dispatcher {
             actor,
             generated,
             document,
+            reads,
         } = kind;
         self.claim(&module.id);
         // The generated `create` and `update` are what lets an effect write the model.
@@ -1367,7 +1402,7 @@ impl Dispatcher {
                     "search" | "bulk_create" | "bulk_upsert" | "bulk_delete"
                 ),
                 actor,
-                writes: !matches!(command, "get" | "list" | "search"),
+                writes: !reads && !matches!(command, "get" | "list" | "search"),
                 generated,
                 document,
                 // Everything of a read-only model that is not a read is held to the publisher:
@@ -2233,10 +2268,15 @@ impl Dispatcher {
             }
             // A document is opaque text and a status: the output gate has no field to look at, and
             // the command's own group already decided who may call it. An agent is shaped as
-            // always, and so is a map that is not a document.
+            // always.
+            //
+            // A map whose keys are only the document's own is left whole, valid or not: a route
+            // that finds it wrong refuses it and logs the rule it breaks (a header, a content
+            // type, a line break). Shaped away, the route would see an empty map and could name
+            // only "`status` is missing". A map with any other key is shaped like any answer.
             out if c.document
                 && p.kind != PrincipalKind::Agent
-                && document::Document::from_value(&out).is_ok() =>
+                && document::looks_like_document(&out) =>
             {
                 out
             }

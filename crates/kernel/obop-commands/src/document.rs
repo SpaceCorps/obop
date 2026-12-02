@@ -197,6 +197,14 @@ impl Document {
     }
 }
 
+/// Is `v` a map of the document's own keys, and only those (and at least one)? Such a map is the
+/// command's attempt at a document: the dispatcher leaves it whole for a person or a service, and
+/// the route that reads it refuses it with the rule it breaks. It says nothing of whether the map
+/// is valid: that is [`Document::from_value`].
+pub fn looks_like_document(v: &Value) -> bool {
+    matches!(v, Value::Map(m) if !m.is_empty() && m.keys().all(|k| KEYS.contains(&k.as_str())))
+}
+
 /// A key or name of the command's own, made safe to put in a message.
 fn printable(s: &str) -> String {
     let t: String = s
@@ -235,10 +243,10 @@ pub fn header_name_ok(name: &str) -> bool {
 
 /// A header value: one line of visible ASCII, spaces and tabs, no control character (so no CR, LF
 /// or NUL that could end the line and start another header or a second response), and not longer
-/// than [`HEADER_VALUE_MAX`]. An empty value is allowed.
+/// than [`HEADER_VALUE_MAX`]. An empty value is allowed (a header with no value is legal HTTP, and
+/// an outside contract may send one).
 pub fn header_value_ok(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= HEADER_VALUE_MAX
+    value.len() <= HEADER_VALUE_MAX
         && value
             .bytes()
             .all(|b| b == b'\t' || (0x20..=0x7e).contains(&b))

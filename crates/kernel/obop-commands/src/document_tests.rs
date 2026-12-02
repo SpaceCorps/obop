@@ -2,7 +2,9 @@
 //! of the tests are the acceptance tests of the record.
 
 use crate::Value;
-use crate::document::{Document, HEADERS_MAX, refused_header};
+use crate::document::{
+    Document, HEADER_VALUE_MAX, HEADERS_MAX, header_value_ok, looks_like_document, refused_header,
+};
 
 fn map(pairs: Vec<(&str, Value)>) -> Value {
     Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
@@ -253,4 +255,32 @@ fn a_content_type_is_data_text_and_never_a_page() {
             "{bad:?}"
         );
     }
+}
+
+#[test]
+fn an_empty_header_value_is_allowed_and_a_map_of_the_four_keys_looks_like_a_document() {
+    // A header with no value is legal HTTP, and an outside contract may send one.
+    let d = Document::new(200, "x")
+        .header("x-empty", "")
+        .checked()
+        .unwrap();
+    assert_eq!(d.headers, vec![("x-empty".to_string(), String::new())]);
+    assert!(header_value_ok(""));
+    assert!(!header_value_ok(&"a".repeat(HEADER_VALUE_MAX + 1)));
+    assert!(header_value_ok(&"a".repeat(HEADER_VALUE_MAX)));
+    // The dispatcher leaves a map of the four keys whole, valid or not (the route names the rule),
+    // and shapes every other map.
+    let bad = Document::new(200, "x")
+        .header("set-cookie", "a=b")
+        .into_value();
+    assert!(looks_like_document(&bad));
+    assert!(Document::from_value(&bad).is_err());
+    assert!(looks_like_document(&Document::new(200, "").into_value()));
+    assert!(!looks_like_document(&map(vec![])));
+    assert!(!looks_like_document(&map(vec![
+        ("status", Value::Int(200)),
+        ("body", Value::text("x")),
+        ("name", Value::text("y")),
+    ])));
+    assert!(!looks_like_document(&Value::text("x")));
 }
