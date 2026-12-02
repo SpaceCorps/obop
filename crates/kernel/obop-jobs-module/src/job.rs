@@ -131,7 +131,7 @@ fn rows_of(store: &dyn JobStore) -> Result<Vec<(String, Fields)>, String> {
 fn read_one(store: &dyn JobStore, id: &str) -> Result<Value, String> {
     match store.get(id).map_err(failed)? {
         Some(j) => Ok(with_id(&j.id, &fields_of(&j))),
-        None => Err(obop_commands::errors::no_record(JOB, &id)),
+        None => Err(obop_commands::errors::no_record(JOB, id)),
     }
 }
 
