@@ -34,12 +34,16 @@ use std::time::Instant;
 
 pub mod ddl;
 pub mod ledger;
+pub mod modsteps;
 pub mod plan;
+pub mod sqllint;
 mod steps;
 
 pub use ddl::Class as DdlClass;
 pub use ledger::{Class, Entry, Status as EntryStatus};
+pub use modsteps::{ModuleMigration, ModuleStatus, ModuleSteps, PlanModuleStep, SqlStep};
 pub use plan::{Plan, PlanStep};
+pub use sqllint::{Problem, SqlKind};
 
 pub const META_MODEL: &str = "obop_meta";
 pub const META_ID: &str = "schema";
@@ -233,6 +237,8 @@ impl Status {
 pub struct RunReport {
     /// `(version, name, what it did)` for each step that ran (or would run).
     pub applied: Vec<(u32, &'static str, String)>,
+    /// `(module, version, name, what it did)` for each SQL step of a native module (D99, S2).
+    pub module_applied: Vec<(String, u32, &'static str, String)>,
     pub dry_run: bool,
 }
 
@@ -243,6 +249,8 @@ pub struct Pending {
     pub stored: u32,
     /// The steps that will run: `(version, name)`.
     pub steps: Vec<(u32, &'static str)>,
+    /// The SQL steps of native modules that will run: `(module, version, name)`.
+    pub module_steps: Vec<(String, u32, &'static str)>,
 }
 
 /// The work a run does once it knows steps will run and nothing else stops it, under the lock and
@@ -262,6 +270,10 @@ pub struct RunOptions {
     pub window: bool,
     /// Called under the lock once steps are certain to run (see [`Before`]).
     pub before: Option<Before>,
+    /// The run is a rehearsal on a copy of the records that holds no module tables: the module's
+    /// schema is made first and the steps its version says have run are replayed without a ledger
+    /// row (see `modsteps`).
+    pub rehearsal: bool,
 }
 
 impl std::fmt::Debug for RunOptions {
@@ -272,6 +284,7 @@ impl std::fmt::Debug for RunOptions {
             .field("restore_point", &self.restore_point)
             .field("window", &self.window)
             .field("before", &self.before.as_ref().map(|_| "<fn>"))
+            .field("rehearsal", &self.rehearsal)
             .finish()
     }
 }
@@ -279,6 +292,8 @@ impl std::fmt::Debug for RunOptions {
 /// A step whose definition is no longer the one that ran.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Drift {
+    /// `core`, or the id of the module whose SQL step changed.
+    pub module: String,
     pub version: u32,
     pub name: String,
     pub recorded: String,
@@ -288,8 +303,13 @@ pub struct Drift {
 impl Drift {
     pub fn message(&self) -> String {
         format!(
-            "migration step {} ({}) was changed after it ran on this database (the ledger holds checksum {}, this build computes {}). An applied step is never edited: use the obop version that wrote the database, restore a backup, or put the step back as it was and add a new step",
+            "migration step {}{} ({}) was changed after it ran on this database (the ledger holds checksum {}, this build computes {}). An applied step is never edited: use the obop version that wrote the database, restore a backup, or put the step back as it was and add a new step",
             self.version,
+            if self.module == "core" {
+                String::new()
+            } else {
+                format!(" of module {}", self.module)
+            },
             self.name,
             &self.recorded[..self.recorded.len().min(12)],
             &self.current[..self.current.len().min(12)]
@@ -318,6 +338,12 @@ pub struct Migrator {
     steps: Vec<Step>,
     actor: String,
     window_rows: u64,
+    /// The SQL steps of native modules, run after obop's own (D99, S2; see `modsteps`).
+    modules: Vec<ModuleSteps>,
+    /// The module login role, whose group roles receive grants after each module step.
+    module_login: Option<String>,
+    /// The limits and retries of module DDL.
+    policy: ddl::Policy,
 }
 
 fn now_secs() -> u64 {
@@ -344,6 +370,9 @@ impl Migrator {
             steps,
             actor: "operator".into(),
             window_rows: ddl::WINDOW_ROWS,
+            modules: Vec::new(),
+            module_login: None,
+            policy: ddl::Policy::default(),
         }
     }
 
@@ -460,6 +489,7 @@ impl Migrator {
             ) && row.checksum != s.checksum()
             {
                 out.push(Drift {
+                    module: "core".into(),
                     version: s.version,
                     name: s.name.to_string(),
                     recorded: row.checksum.clone(),
@@ -467,6 +497,7 @@ impl Migrator {
                 });
             }
         }
+        out.extend(self.module_drift()?);
         Ok(out)
     }
 
@@ -521,6 +552,7 @@ impl Migrator {
                 ));
             }
         }
+        self.module_verify(&mut v)?;
         for r in rows.iter().filter(|r| r.status == ledger::Status::Failed) {
             v.notes.push(format!(
                 "step {} ({}) failed {} time(s) for one reason, last at {}: {}",
@@ -602,12 +634,14 @@ impl Migrator {
             });
         }
         let core = obop_types::CORE_VERSION.to_string();
+        let module_steps = self.module_plan()?;
         Ok(Plan {
-            id: Plan::digest(current, self.latest(), &core, &steps),
+            id: Plan::digest(current, self.latest(), &core, &steps, &module_steps),
             from: current,
             to: self.latest(),
             core_version: core,
             steps,
+            module_steps,
             created_at: now_secs(),
         })
     }
@@ -791,6 +825,23 @@ impl Migrator {
                     s.version, s.name, self.window_rows
                 ));
             }
+            if let Some(s) = plan.module_steps.iter().find(|s| s.needs_window) {
+                return Err(format!(
+                    "module {} sql step {:04} ({}) holds a long lock on a table of more than {} rows; run it in a maintenance window with --window",
+                    s.module, s.version, s.name, self.window_rows
+                ));
+            }
+        }
+        if !opts.rehearsal
+            && let Some(p) = self.module_problems()?.first()
+        {
+            return Err(p.clone());
+        }
+        if let Some(st) = self.module_status()?.iter().find(|st| st.ahead) {
+            return Err(format!(
+                "module {} is at sql step {}, newer than this build ({}); run a newer build, or restore a backup taken before the upgrade",
+                st.module, st.stored, st.latest
+            ));
         }
         // Now it is certain that steps will run and nothing else stops them: the backup of a
         // server that migrates itself is taken here, under the lock, once, and only if needed.
@@ -802,10 +853,12 @@ impl Migrator {
                 .filter(|s| s.version > current)
                 .map(|s| (s.version, s.name))
                 .collect();
-            if !pending.is_empty() {
+            let module_steps = self.module_pending()?;
+            if !pending.is_empty() || !module_steps.is_empty() {
                 let id = before(&Pending {
                     stored: current,
                     steps: pending,
+                    module_steps,
                 })?;
                 let mut o = opts.clone();
                 o.backup_id = id.or_else(|| opts.backup_id.clone());
@@ -887,6 +940,7 @@ impl Migrator {
                 }
             }
         }
+        self.run_modules(opts, &mut report)?;
         Ok(report)
     }
 
@@ -914,6 +968,38 @@ impl Migrator {
         }
         if let Some(d) = self.drift()?.first() {
             return Err(d.message());
+        }
+        if let Some(m) = self.modules.first()
+            && self.backend.kind() != "postgres"
+        {
+            return Err(format!(
+                "module {}: declares SQL of its own, and module SQL needs PostgreSQL (D99); this instance's database is {}. Give the instance a postgres:// address (OBOP_DATABASE_URL), or take the module out of the build",
+                m.module,
+                self.backend.kind()
+            ));
+        }
+        let modules = self.module_status()?;
+        if let Some(m) = modules.iter().find(|m| m.ahead) {
+            return Err(format!(
+                "module {} is at sql step {}, newer than this build ({}). Run a newer build, or restore a backup taken before the upgrade.",
+                m.module, m.stored, m.latest
+            ));
+        }
+        let module_pending: usize = modules.iter().map(|m| m.pending.len()).sum();
+        if module_pending > 0 {
+            // D99 Decision 11: a server never runs module SQL, whatever `auto` says. The steps
+            // make tables with the owner role's rights and need the gates of D73.
+            return Err(format!(
+                "{module_pending} SQL migration step(s) of native modules have not run ({}). `obop serve` never runs them: read the plan with
+                   obop migrate plan --db {db_hint}
+                 and run them as the owner role with `obop migrate run --db {db_hint}`; on PostgreSQL that is the gated procedure of docs/DEPLOY.md (a verified backup, `obop migrate rehearse`, then `obop migrate run --backup FILE --rehearsal RECEIPT --disk-ok`).",
+                modules
+                    .iter()
+                    .filter(|m| !m.pending.is_empty())
+                    .map(|m| format!("module {} is at sql step {} of {}", m.module, m.stored, m.latest))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ));
         }
         if st.pending.is_empty() {
             // A database from before the ledger, or restored from a backup of one: record the
@@ -1033,6 +1119,10 @@ impl Migrator {
 #[cfg(test)]
 mod ledger_tests;
 #[cfg(test)]
+mod modsteps_tests;
+#[cfg(test)]
 mod review_tests;
+#[cfg(test)]
+mod sqllint_tests;
 #[cfg(test)]
 mod tests;
