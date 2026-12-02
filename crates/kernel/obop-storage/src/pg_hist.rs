@@ -373,6 +373,12 @@ impl State {
         self
     }
 
+    /// A tick of the clock that tests stamp with instead of the database's, if one is set, so
+    /// that `Backend::clock_micros` stays on the time line of the stamps.
+    pub(crate) fn test_tick(&self) -> Option<i64> {
+        self.clock.as_ref().map(Clock::tick)
+    }
+
     /// Does the part exist? Looks again, at most once a second, while it did not.
     pub(crate) fn require(&self, c: &mut Client) -> Result<()> {
         if self.ready.load(Ordering::Acquire) {

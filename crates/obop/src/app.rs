@@ -22,8 +22,36 @@ pub struct App {
     pub payments: Arc<obop_payments::Payments>,
     /// Outbound mail (docs/spec/mail.md): servers, templates, the queue and its worker.
     pub mail: Arc<obop_mail::Mail>,
+    /// The job store behind the `schedule` commands (D100, J2). Nothing attaches one in `obop
+    /// serve` yet: the server starts the job runner in J3, which also decides how the job
+    /// schema is created on a customer database. Until then the commands answer that the store
+    /// is not started.
+    pub jobs: Arc<obop_jobs_module::Jobs>,
+    /// Installed modules that could not be loaded at start, with the reason. The registry is
+    /// incomplete while there are any, so a command that drops what the registry no longer wants
+    /// (`obop storage index prune`) refuses to run.
+    pub load_failures: Vec<(String, String)>,
     /// The native modules of the build, for their demo data.
     native: Vec<Arc<dyn NativeModule>>,
+    /// The SQL handles of the modules that declare SQL (D99, S1); empty in an inspected app.
+    sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
+    /// The module route trees a build declared (D102 R1), served by `obop serve` once checked.
+    route_trees: std::sync::Mutex<Vec<obop_http::routes::RouteTree>>,
+}
+
+/// Keep a tree's prefix from every model and make its pass-through targets known (D102 R1, R3).
+fn declare_tree(d: &Dispatcher, tree: &obop_http::routes::RouteTree) -> Result<(), String> {
+    if d.has_model(&tree.prefix) {
+        return Err(format!(
+            "route tree {:?}: a model has this name, so the model route would never be reached for it",
+            tree.prefix
+        ));
+    }
+    d.reserve_model_names(std::slice::from_ref(&tree.prefix));
+    // The routes an upstream service can answer (D102 R3): known in every process of the build,
+    // so `route_owner.set` can flip one from the command line as well as from the server.
+    d.add_route_targets(obop_http::routes::targets_of(tree));
+    Ok(())
 }
 
 /// The bundled catalog, plus a remote one when `OBOP_MARKETPLACE_URL` is set.
@@ -55,7 +83,29 @@ impl App {
     /// An app over `store` with the native modules of `build` registered after the built-in
     /// ones and before the installer of packages (D98 C2). Nothing is global: another app made in
     /// the same process from another build shares nothing with this one.
+    ///
+    /// A module that declares SQL (D99) needs a PostgreSQL database and the module login role:
+    /// this refuses a SQLite or memory store with the module's name, opens the module SQL pool and
+    /// checks its roles before any module is registered.
     pub fn with_build(store: Store, build: &Build) -> Result<Self, BuildError> {
+        build.check()?;
+        let sql = build.open_module_sql(&store)?;
+        Self::assemble(store, build, sql)
+    }
+
+    /// An app over an in-memory store that is only looked at: `modules check`, `modules labels`,
+    /// `openapi`. It opens no database, so a module that declares SQL is not refused and finds no
+    /// handle in its context; the registry it describes is the same.
+    pub(crate) fn inspect(build: &Build) -> Result<Self, BuildError> {
+        build.check()?;
+        Self::assemble(Store::new(), build, std::collections::BTreeMap::new())
+    }
+
+    fn assemble(
+        store: Store,
+        build: &Build,
+        sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
+    ) -> Result<Self, BuildError> {
         let d = Arc::new(Dispatcher::new());
         // Several server processes may share one database (B1): the write lock, proposed plans,
         // sessions and rate limits go through the storage backend.
@@ -70,15 +120,31 @@ impl App {
         mileage::register(&d, &store);
         let secrets =
             SecretBox::open_for(&store.backend()).map_err(|e| BuildError::new(e.to_string()))?;
-        let connectors = Connectors::new(
-            store.backend(),
-            d.clone(),
-            secrets,
-            ConnectorConfig::from_env(),
-        );
+        // The providers a build adds join the catalogue here, before any module is bound to the
+        // runtime (D101 N1): the connectors module offers them and native modules get this runtime
+        // in `Ctx::connectors`. A provider that breaks a rule refuses the build, by name.
+        let connectors = if build.providers().is_empty() {
+            Connectors::new(
+                store.backend(),
+                d.clone(),
+                secrets,
+                ConnectorConfig::from_env(),
+            )
+        } else {
+            Connectors::with_extra_providers(
+                store.backend(),
+                d.clone(),
+                secrets,
+                ConnectorConfig::from_env(),
+                build.providers().to_vec(),
+            )
+            .map_err(|e| BuildError::new(format!("a provider of the build: {e}")))?
+        };
         ::connectors::register(&d, &store, &connectors);
         let mail = obop_mail::Mail::new(connectors.clone(), obop_mail::Config::from_env());
         mail.register(&d, &store);
+        let jobs = obop_jobs_module::Jobs::new();
+        obop_jobs_module::register(&d, &store, &jobs);
         crate::sie::command::register(&d, &store);
         crate::vat::register(&d, &store);
         crate::invoice_posting::register(&d, &store);
@@ -98,6 +164,10 @@ impl App {
             obop_payments::Config::from_env(),
         );
         payments.install();
+        // The module record lists the providers the runtime has, as the commands that
+        // `::connectors::register` bound offer them (the same list for the stock build).
+        let mut connectors_module = ::connectors::module();
+        ::connectors::meta::offer_providers(&mut connectors_module, connectors.providers());
         let mut modules = vec![
             base::module(),
             product::module(),
@@ -105,18 +175,26 @@ impl App {
             sales::module(),
             invoicing::module(),
             mileage::module(),
-            ::connectors::module(),
+            connectors_module,
             obop_mail::module(),
+            obop_jobs_module::module(),
             obop_pkg::admin_module(),
         ];
         // The native modules of a customer build: after the built-in ones and before the
         // installer, so that its clash and dependency checks cover them (D98 Decision 4).
         let ctx = Ctx::new(d.clone(), store.clone(), connectors.clone());
-        build.register_native(&ctx, &mut modules)?;
+        build.register_native(&ctx, &mut modules, &sql)?;
+        // The route trees of the build (D102 R1, R3), declared before the installer so that no
+        // package takes a tree's prefix as a model name. `obop serve` checks them in full.
+        build.check_tree_owners(&modules)?;
+        for tree in build.route_trees() {
+            declare_tree(&d, tree).map_err(BuildError::new)?;
+        }
         let market = marketplace();
         let installer = Installer::new(store.clone(), &d, modules.clone(), market.clone());
         obop_pkg::register_admin(&d, &installer);
-        for (id, why) in installer.load_installed() {
+        let load_failures = installer.load_installed();
+        for (id, why) in &load_failures {
             eprintln!("could not load installed module {id}: {why}");
         }
         // Updating the instance from inside it (D63): the release feed, the compatibility of the
@@ -142,8 +220,36 @@ impl App {
             connectors,
             payments,
             mail,
+            jobs,
+            load_failures,
             native: build.native().to_vec(),
+            sql,
+            route_trees: std::sync::Mutex::new(build.route_trees().to_vec()),
         })
+    }
+
+    /// Declare the routes a module serves under a prefix it owns (D102 R1, Decision 12). The
+    /// prefix is kept from every model at once, so no package installed later can take it; the
+    /// tree is checked in full, against the commands and groups of this app, when the server
+    /// starts (`HttpState::set_route_trees`), and a mistake there stops the start.
+    ///
+    /// A customer's build declares its trees with `Build::route_tree`, which comes here for each
+    /// one when the app is made; this method is for a tree an app is given later (tests).
+    pub fn declare_route_tree(&self, tree: obop_http::routes::RouteTree) -> Result<(), String> {
+        declare_tree(&self.dispatcher, &tree)?;
+        self.route_trees
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(tree);
+        Ok(())
+    }
+
+    /// The route trees declared so far.
+    pub fn route_trees(&self) -> Vec<obop_http::routes::RouteTree> {
+        self.route_trees
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Fake demo records so every surface has something to show. Does nothing if the database
@@ -165,7 +271,14 @@ impl App {
                 self.connectors.clone(),
             );
             for m in &self.native {
-                m.seed_demo(&ctx);
+                // Each module is seeded with its own context, as it was registered with.
+                let own = Ctx::new(
+                    ctx.dispatcher.clone(),
+                    ctx.store.clone(),
+                    ctx.connectors.clone(),
+                )
+                .with_sql(self.sql.get(&m.module().id).cloned());
+                m.seed_demo(&own);
             }
         }
         // The seeds write straight to the store, so number what has a sequence field (SO-00001).
@@ -188,6 +301,7 @@ pub(crate) fn dev_principal(token: &str) -> Option<Principal> {
         "invoicing.manager",
         "connectors.user",
         "connectors.admin",
+        "jobs.admin",
         "mileage.driver",
         "mileage.reviewer",
         "mileage.admin",

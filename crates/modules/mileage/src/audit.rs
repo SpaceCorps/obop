@@ -205,8 +205,11 @@ fn trip_reads(d: &Dispatcher, db: Arc<dyn Backend>, clock: Clock) {
                 }
                 let who = policy::Who::of(p);
                 // An agent's token never receives a position (its class is withheld from agents
-                // and the answer says so, D40), so only a person's read is shaped here.
-                if who.plain_driver() || p.kind != PrincipalKind::User {
+                // and the answer says so, D40), so only a read by a person or by a service
+                // account is shaped here. A service reads under the rules of a user (D102): its
+                // groups decide, so a service with the reviewer group gets no positions and a
+                // service with the administrator group is logged like a person.
+                if who.plain_driver() || p.kind == PrincipalKind::Agent {
                     return Ok(out);
                 }
                 // driver -> trips whose start or end the answer carries

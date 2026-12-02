@@ -401,6 +401,143 @@ impl QuerySpec {
             strict: false,
         }
     }
+
+    // ---- lookups by value (D76 Q9) -----------------------------------------------------------
+    //
+    // The few specs the command layer builds for itself, outside `list` and `search`: a lookup
+    // by value that used to read the whole model. They read the field through the same slot as
+    // the query pushdown (`Slot::Str`, `Slot::Int`), so an index of D78 on that field has the
+    // text of the expression and serves them. In insertion order, as `Backend::list` is.
+
+    /// The records of `model` whose field `field` holds, as a JSON string, one of `values`, at
+    /// most `limit` of them. A value with a NUL matches nothing (PostgreSQL cannot hold one).
+    pub fn text_in(
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: Option<u64>,
+    ) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        let field = Ident::new(field)?;
+        let values: Vec<String> = values
+            .iter()
+            .filter(|v| !v.contains('\0'))
+            .cloned()
+            .collect();
+        spec.filter = if values.is_empty() || limit == Some(0) {
+            Pred::False
+        } else {
+            Pred::In {
+                col: Col::Field {
+                    slot: Slot::Str,
+                    field,
+                },
+                vals: Vals::Text(values),
+            }
+        };
+        spec.limit = limit;
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
+
+    /// The records of `model` whose `field` is not a non-empty JSON string (missing, null, empty
+    /// or of another type), and, when `state_in` names a field and its allowed values, whose
+    /// state field holds one of them as a JSON string.
+    pub fn text_unset(
+        model: &str,
+        field: &str,
+        state_in: Option<(&str, &[String])>,
+    ) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        let col = Col::Field {
+            slot: Slot::Str,
+            field: Ident::new(field)?,
+        };
+        let mut parts = vec![Pred::or(vec![
+            Pred::IsNull {
+                col: col.clone(),
+                null: true,
+            },
+            Pred::Cmp {
+                col,
+                op: CmpOp::Eq,
+                val: Val::Text(String::new()),
+            },
+        ])];
+        if let Some((state, allowed)) = state_in {
+            let allowed: Vec<String> = allowed
+                .iter()
+                .filter(|v| !v.contains('\0'))
+                .cloned()
+                .collect();
+            parts.push(if allowed.is_empty() {
+                Pred::False
+            } else {
+                Pred::In {
+                    col: Col::Field {
+                        slot: Slot::Str,
+                        field: Ident::new(state)?,
+                    },
+                    vals: Vals::Text(allowed),
+                }
+            });
+        }
+        spec.filter = Pred::and(parts);
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
+
+    /// The records of `model` whose `field` is a whole number at most `bound`, the smallest
+    /// first (the id ends the order). Two statements ask for the candidates of "an unsigned
+    /// integer, or else 0, at most `bound`": this one, and [`QuerySpec::int_unset`] for the
+    /// values that are no whole number that fits. They are two because one statement with
+    /// "at most `bound` or unset" is not served by an index when the planner has no statistics
+    /// (a partial index has none for it): it walks the model in insertion order and stops at
+    /// `limit` matches. This one asks for the field's own order, which the index of the field
+    /// gives, and the range is read from the index.
+    pub fn int_at_most(
+        model: &str,
+        field: &str,
+        bound: i64,
+        limit: Option<u64>,
+    ) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        let col = Col::Field {
+            slot: Slot::Int,
+            field: Ident::new(field)?,
+        };
+        spec.filter = Pred::Cmp {
+            col: col.clone(),
+            op: CmpOp::Lte,
+            val: Val::Int(bound),
+        };
+        spec.order = vec![OrderKey {
+            col: OrderCol::Col(col),
+            desc: false,
+            nulls_first: false,
+        }];
+        spec.limit = limit;
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
+
+    /// The records of `model` whose `field` is not a whole number that fits (missing, null,
+    /// another type, a fraction, out of range), in insertion order. With
+    /// [`QuerySpec::int_at_most`] these are the candidates of "an unsigned integer, or else 0,
+    /// at most `bound`"; the caller checks each candidate again with the exact test.
+    pub fn int_unset(model: &str, field: &str, limit: Option<u64>) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        spec.filter = Pred::IsNull {
+            col: Col::Field {
+                slot: Slot::Int,
+                field: Ident::new(field)?,
+            },
+            null: true,
+        };
+        spec.limit = limit;
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
 }
 
 /// The answer to a [`QuerySpec`].

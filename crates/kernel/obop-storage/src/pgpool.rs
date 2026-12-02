@@ -107,7 +107,7 @@ impl Default for PgPoolConfig {
     }
 }
 
-fn number(
+pub(crate) fn number(
     get: &dyn Fn(&str) -> Option<String>,
     name: &str,
     default: u64,

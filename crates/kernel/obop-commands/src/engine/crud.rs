@@ -94,6 +94,21 @@ fn check_json(
             if unchanged {
                 Ok(())
             } else {
+                // A btree row above 2,704 bytes makes an INSERT fail (D78), so a value of an
+                // indexed field is refused above 1,000 bytes before it reaches the database.
+                if s.len() > obop_registry::index::INDEXED_TEXT_MAX_BYTES
+                    && lookup(model).is_some_and(|d| crate::indexes::text_is_indexed(&d, f))
+                {
+                    let size = if say_value {
+                        format!("; this value has {} bytes", s.len())
+                    } else {
+                        String::new()
+                    };
+                    return Err(format!(
+                        "{model}.{name} is indexed and holds at most {} bytes{size}",
+                        obop_registry::index::INDEXED_TEXT_MAX_BYTES
+                    ));
+                }
                 kinds::check_text_limits(model, f, s, say_value)
             }
         }
@@ -275,6 +290,53 @@ fn check_with(
                 };
                 check_json(reads, &gate, lookup, def.name, f, v, held)?
             }
+        }
+    }
+    check_index_rows(lookup, def, fields, stored, say_value)
+}
+
+/// The text values that one index row holds together are at most 1,000 bytes each (checked per
+/// field) and 2,000 bytes in all (D78 Q126): a btree row above 2,704 bytes makes an INSERT fail
+/// whatever its columns are. A group is checked when one of its values is written and is not the
+/// stored one; a value that is not written is read from the stored record.
+fn check_index_rows(
+    lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    def: &ModelDef,
+    fields: &Fields,
+    stored: Option<&Fields>,
+    say_value: bool,
+) -> R<()> {
+    let Some(m) = lookup(def.name) else {
+        return Ok(());
+    };
+    let text = |fs: &Fields, c: &str| fs.get(c).and_then(J::as_str).map(str::len);
+    for group in obop_registry::index::text_row_groups(&m) {
+        let written = group.iter().any(|c| {
+            text(fields, c).is_some() && stored.is_none_or(|s| s.get(*c) != fields.get(*c))
+        });
+        if !written {
+            continue;
+        }
+        let total: usize = group
+            .iter()
+            .map(|c| {
+                text(fields, c)
+                    .or_else(|| stored.and_then(|s| text(s, c)))
+                    .unwrap_or(0)
+            })
+            .sum();
+        if total > obop_registry::index::INDEXED_ROW_TEXT_MAX_BYTES {
+            let size = if say_value {
+                format!("; these values have {total} bytes")
+            } else {
+                String::new()
+            };
+            return Err(format!(
+                "{}.{} are indexed together and hold at most {} bytes in all{size}",
+                def.name,
+                group.join(", "),
+                obop_registry::index::INDEXED_ROW_TEXT_MAX_BYTES
+            ));
         }
     }
     Ok(())
@@ -538,7 +600,7 @@ pub(crate) fn create_all_checked(
         if !eng.effects_may_write(def.name) {
             return Err(format!("{} is changed by its own commands only", def.name));
         }
-        if !actor.holds(def.write_group) {
+        if !actor.may_write(&def) {
             return Err(format!(
                 "creating a {} needs the {} group",
                 def.name, def.write_group

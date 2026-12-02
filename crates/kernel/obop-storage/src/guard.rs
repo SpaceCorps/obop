@@ -23,8 +23,9 @@
 
 use crate::{
     ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
-    HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, fault,
+    HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, J, LockGuard, Op, Page,
+    PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, Sealer, Swap, TextAnswer,
+    TextAsk, Track, Tracking, WriteCtx, fault,
 };
 use std::sync::Arc;
 
@@ -270,6 +271,18 @@ impl Backend for Guarded {
         }
         r
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn ensure_unique(&self, name: &str, model: &str, fields: &[&str]) -> Result<()> {
         fault::before_write()?;
         let r = self.inner.ensure_unique(name, model, fields);
@@ -286,6 +299,9 @@ impl Backend for Guarded {
     }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {

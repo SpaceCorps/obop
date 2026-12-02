@@ -325,6 +325,11 @@ impl Backend for Memory {
     fn kind(&self) -> &'static str {
         "memory"
     }
+    /// The clock the stamps take (D75), ticked: later than every stamp already taken, earlier
+    /// than every later one (D78 Decision 9).
+    fn clock_micros(&self) -> Result<i64> {
+        Ok(self.clock.tick())
+    }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {
         Ok(Box::new(self.locks.take(key)?))

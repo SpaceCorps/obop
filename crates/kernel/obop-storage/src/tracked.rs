@@ -30,8 +30,8 @@ use crate::history::{
 };
 use crate::sysfields::ChangeRow;
 use crate::{
-    ApplyError, Backend, CollationProbe, Fields, J, LockGuard, Op, Page, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Swap, TextAnswer, TextAsk,
+    ApplyError, Backend, CollationProbe, Fields, IndexFound, IndexOutcome, IndexSpec, J, LockGuard,
+    Op, Page, QueryCaps, QuerySpec, Result, Row, RowSink, Swap, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
@@ -480,8 +480,23 @@ impl Backend for Tracked {
     fn next_key(&self, model: &str) -> Result<Option<String>> {
         self.inner.next_key(model)
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {

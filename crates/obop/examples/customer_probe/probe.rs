@@ -19,6 +19,8 @@ pub struct Probe {
     pub api: u32,
     /// Leave the model unregistered in `register` (a module that forgets its models).
     pub forget_register: bool,
+    /// Declare SQL of its own (D99, S1): the module then needs PostgreSQL and the module login.
+    pub sql: bool,
 }
 
 impl Probe {
@@ -36,6 +38,7 @@ impl Probe {
             .with_version("0.3.1"),
             api: NATIVE_API_VERSION,
             forget_register: false,
+            sql: false,
         }
     }
 
@@ -87,6 +90,10 @@ impl NativeModule for Probe {
             meta: self.meta.clone(),
             ..Module::default()
         }
+    }
+
+    fn declares_sql(&self) -> bool {
+        self.sql
     }
 
     fn register(&self, ctx: &Ctx) {

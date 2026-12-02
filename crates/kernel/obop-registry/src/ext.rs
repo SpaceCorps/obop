@@ -30,6 +30,11 @@ pub struct ModelExt {
     /// `layout = "typed"` (D104): the model has a table of its own on PostgreSQL, with the columns
     /// this declares; `None`: the records are documents. Set by `ModelDef::with_typed`.
     pub typed: Option<TypedDecl>,
+    /// `read_only = true` (D103, P2): the records are written by the owning module's publisher and
+    /// by nobody else. Only a direct holder of the model's write group, a principal that holds the
+    /// group by name, may call a command that writes the model. The instance administrator does
+    /// not hold the group by being an administrator. Reading is unchanged.
+    pub read_only: bool,
 }
 
 /// The declaration of a typed model (D104): the table, as `obop-storage` builds it.
@@ -58,6 +63,15 @@ pub struct History {
     pub off_reason: Option<&'static str>,
     /// Days to keep history entries; `None` keeps them for ever.
     pub retention_days: Option<u32>,
+}
+
+impl crate::ModelDef {
+    /// `read_only = true` (D103, P2): the records are written by a direct holder of the model's
+    /// write group only. See [`ModelExt::read_only`].
+    pub fn read_only(mut self) -> Self {
+        self.ext.read_only = true;
+        self
+    }
 }
 
 // ---- declared indexes (D78) ----------------------------------------------------------------

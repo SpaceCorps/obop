@@ -43,8 +43,8 @@ fn state(d: Arc<Dispatcher>) -> Router {
     )
 }
 
-/// A model that keeps `updated_at` (D75), with five records changed on known days.
-fn tracked_app() -> (Router, Arc<Dispatcher>) {
+/// A model that keeps `updated_at` (D75), with five records changed on known days, and its store.
+fn tracked_app() -> (Router, Arc<Dispatcher>, Store) {
     let model = ModelDef {
         name: intern("st_log"),
         description: "d",
@@ -83,7 +83,7 @@ fn tracked_app() -> (Router, Arc<Dispatcher>) {
         })
         .collect();
     store.backend().apply(&ops).unwrap();
-    (state(d.clone()), d)
+    (state(d.clone()), d, store)
 }
 
 fn app_and_dispatcher(rows: usize) -> (Router, Arc<Dispatcher>) {
@@ -257,11 +257,15 @@ const NOON: i64 = 1_773_136_800;
 
 #[tokio::test]
 async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
-    let (r, d) = tracked_app();
+    let (r, d, store) = tracked_app();
+    // The engine clock is pinned far from the store's: `next_since` must not follow it (D78
+    // Decision 9 reads the store's clock, `Backend::clock_micros`).
     d.set_clock(Arc::new(|| NOON));
     let since = "2026-03-02T00:00:00.000000Z";
-    // Paged by hand: the last page carries `next_since`, the clock at the first page minus the
-    // overlap (1 s here).
+    let micros = |t: &str| obop_storage::sysfields::parse_micros(t).expect("an instant");
+    let before = store.backend().clock_micros().unwrap();
+    // Paged by hand: the last page carries `next_since`, the store's clock at the first page
+    // minus the overlap (1 s here).
     let page = |after: Option<&str>| {
         let mut b = json!({"updated_since": since, "limit": 2});
         if let Some(a) = after {
@@ -272,6 +276,9 @@ async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
     let (s, _, b) = post_to(&r, "st_log", TOKEN, "application/json", page(None)).await;
     assert_eq!(s, StatusCode::OK);
     let first: J = serde_json::from_slice(&b).unwrap();
+    // The memory store's clock is strictly monotonic, so its tick at the first page lies
+    // between `before` and `mid`.
+    let mid = store.backend().clock_micros().unwrap();
     let cursor = first["value"]["next"]
         .as_str()
         .expect("two more")
@@ -281,7 +288,20 @@ async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
     let by_hand = last["value"]["next_since"]
         .as_str()
         .expect("a last page says it");
-    assert_eq!(by_hand, "2026-03-10T09:59:59.000000Z");
+    let by_hand = by_hand.to_string();
+    assert_ne!(
+        by_hand, "2026-03-10T09:59:59.000000Z",
+        "the engine's clock minus 1 s is not the watermark"
+    );
+    assert_eq!(
+        obop_storage::sysfields::fmt_micros(micros(&by_hand)),
+        by_hand,
+        "the watermark is written as a stamp is"
+    );
+    assert!(
+        before - 1_000_000 < micros(&by_hand) && micros(&by_hand) < mid - 1_000_000,
+        "{before} - 1 s < {by_hand} < {mid} - 1 s: the store's clock at the first page minus 1 s"
+    );
 
     // Streamed: the same rows in the same fixed order, and the same watermark in the last line.
     let (s, _, b) = post_to(
@@ -298,7 +318,22 @@ async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
     let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["b", "d", "c", "e"], "a is older than the instant");
     assert_eq!(end[0]["_stream_end"], 4);
-    assert_eq!(end[0]["next_since"], by_hand);
+    // The stream is an iteration of its own: its watermark is the store's clock at its first
+    // page minus the overlap, after the one paged by hand and before the clock read now.
+    let streamed = end[0]["next_since"]
+        .as_str()
+        .expect("a watermark")
+        .to_string();
+    let after = store.backend().clock_micros().unwrap();
+    assert_eq!(
+        obop_storage::sysfields::fmt_micros(micros(&streamed)),
+        streamed,
+        "the stream writes its watermark as the paged read does"
+    );
+    assert!(
+        micros(&by_hand) < micros(&streamed) && micros(&streamed) < after - 1_000_000,
+        "{by_hand} < {streamed} < {after} - 1 s"
+    );
     // A read that is not incremental has no watermark.
     let (_, _, b) = post_to(&r, "st_log", TOKEN, "application/x-ndjson", json!({})).await;
     let all = lines(&b);
@@ -319,20 +354,31 @@ async fn frame(body: &mut Body) -> Option<Vec<u8>> {
 
 #[tokio::test]
 async fn a_page_that_fails_ends_the_stream_with_a_cursor_that_goes_on() {
-    use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
     let (r, d) = app_and_dispatcher(200);
-    let skew = Arc::new(AtomicI64::new(0));
-    let clock = skew.clone();
-    d.set_clock(Arc::new(move || NOON + clock.load(SeqCst)));
+    // The clock is moved by the reads of the server, not by the test, so the page that fails
+    // does not depend on how fast the runner is. A page reads the clock to open the cursor it
+    // continues from and to seal the next one. The first reads say noon. From read
+    // `STEADY + 1` on, every read is a day and an hour after the one before: whichever read that
+    // is, the next cursor to open was sealed at least a day and an hour earlier and is past its
+    // time. So the stream fails a page or two after the change, far from its end.
+    const STEADY: usize = 6;
+    let reads = Arc::new(AtomicUsize::new(0));
+    let moving = Arc::new(AtomicBool::new(true));
+    let (counter, on) = (reads.clone(), moving.clone());
+    d.set_clock(Arc::new(move || {
+        let n = counter.fetch_add(1, SeqCst) + 1;
+        if !on.load(SeqCst) || n <= STEADY {
+            return NOON;
+        }
+        NOON + 25 * 3600 * (n - STEADY) as i64
+    }));
     let ask = json!({"limit": 10});
     let req = request("st_item", TOKEN, "application/x-ndjson", &ask);
     let resp = r.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let mut body = resp.into_body();
-    let mut got = frame(&mut body).await.expect("the first page");
-    // The reader is slow: the server has read ahead by a few pages at most. A day and an hour
-    // later, the cursors that it sealed before are past their time.
-    skew.store(25 * 3600, SeqCst);
+    let mut got = Vec::new();
     while let Some(more) = frame(&mut body).await {
         got.extend(more);
     }
@@ -353,8 +399,9 @@ async fn a_page_that_fails_ends_the_stream_with_a_cursor_that_goes_on() {
     let resume = end[0]["resume"].as_str().expect("a cursor to go on from");
 
     // The cursor goes on where the stream stopped: a search with the same filter and order and
-    // `after` = the cursor reads the rest, each row once.
-    skew.store(0, SeqCst);
+    // `after` = the cursor reads the rest, each row once. The clock says noon again, no later
+    // than the time the cursor was sealed at.
+    moving.store(false, SeqCst);
     let (s, _, b) = post(
         &r,
         TOKEN,
