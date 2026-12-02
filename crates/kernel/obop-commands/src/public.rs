@@ -369,6 +369,15 @@ pub struct PublicApi {
 }
 
 impl Dispatcher {
+    /// A blob for a caller that has no account (D102 R4, an open binary route): the same rule as
+    /// the public site's pictures, [`PublicApi::public_blob`], so only a blob that a published record
+    /// holds through a field its package declared public. `None` when there is none, when it is
+    /// private (the two look the same) and when this dispatcher has no blob service yet.
+    pub fn public_blob(self: &Arc<Self>, id: &str) -> Option<crate::blobs::Served> {
+        let store = self.blob_service()?.store().clone();
+        PublicApi::new(self.clone(), store).public_blob(id, None)
+    }
+
     /// Register the public declarations of `module`. The models must be registered already; the
     /// gate runs again here, so a declaration that does not pass cannot take effect.
     pub fn register_public(&self, module: &str, specs: Vec<PublicSpec>) -> Result<(), String> {

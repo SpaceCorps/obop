@@ -482,6 +482,9 @@ pub struct CommandFacts {
     /// system fields), sorted. `None` when no model definition is registered for the command's
     /// model: the shape of its answer is then the command's own and cannot be checked.
     pub output_fields: Option<Vec<String>>,
+    /// The fields of the command's model that hold a stored file (an `image` or a `file`, D60),
+    /// sorted: what a binary route (D102 R4) may serve from the answer.
+    pub blob_fields: Vec<String>,
 }
 
 thread_local! {
@@ -1736,6 +1739,22 @@ impl Dispatcher {
     pub fn command_facts(&self, id: &str) -> Option<CommandFacts> {
         self.sync();
         let c = self.commands.read().unwrap().get(id).cloned()?;
+        let blob_fields = self
+            .models
+            .read()
+            .unwrap()
+            .get(c.model)
+            .map(|m| {
+                let mut v: Vec<String> = m
+                    .fields
+                    .iter()
+                    .filter(|f| f.kind.is_blob())
+                    .map(|f| f.name.to_string())
+                    .collect();
+                v.sort();
+                v
+            })
+            .unwrap_or_default();
         let output_fields = self.models.read().unwrap().get(c.model).map(|m| {
             let mut v: Vec<String> = m
                 .fields
@@ -1759,6 +1778,7 @@ impl Dispatcher {
             envelope: c.envelope && id.ends_with(".search"),
             report: c.envelope && !id.ends_with(".search"),
             output_fields,
+            blob_fields,
         })
     }
 
