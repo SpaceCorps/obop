@@ -114,6 +114,11 @@ pub struct Gate {
     pub options: Options,
     /// Other steps than this build's (tests).
     pub steps: Option<Vec<obop_migrate::Step>>,
+    /// The SQL steps of the native modules of this build (D99, S2), run after obop's own under the
+    /// same gates: the same backup, plan, window rule and rehearsal.
+    pub module_steps: Vec<obop_migrate::ModuleSteps>,
+    /// The module login role (`OBOP_DB_MODULE_ROLE`), whose group roles receive the grants.
+    pub module_login: Option<String>,
 }
 
 fn add(v: &mut Vec<Check>, name: &'static str, level: Level, detail: impl Into<String>) {
@@ -341,6 +346,8 @@ impl Gate {
             Some(s) => Migrator::with_steps(self.backend.clone(), self.ring.clone(), s.clone()),
             None => Migrator::new(self.backend.clone(), self.ring.clone()),
         }
+        .with_module_steps(self.module_steps.clone())
+        .with_module_login(self.module_login.clone())
         .by(&self.options.actor);
         match self.options.window_rows {
             Some(n) => m.with_window_rows(n),
@@ -436,6 +443,7 @@ impl Gate {
                 to: st.latest,
                 core_version: obop_types::CORE_VERSION.into(),
                 steps: Vec::new(),
+                module_steps: Vec::new(),
                 created_at: self.clock.now(),
             };
             return Ok((plan, v));
@@ -458,6 +466,34 @@ impl Gate {
         let plan = m.plan()?;
         if plan.is_empty() {
             return Ok((plan, v));
+        }
+        // The module SQL of D99: its schema and its group role must be made.
+        if !plan.module_steps.is_empty() {
+            let problems = m.module_problems()?;
+            let mut ids: Vec<&str> = plan
+                .module_steps
+                .iter()
+                .map(|s| s.module.as_str())
+                .collect();
+            ids.dedup();
+            add(
+                &mut v,
+                "module_sql",
+                if problems.is_empty() {
+                    Level::Pass
+                } else {
+                    Level::Fail
+                },
+                if problems.is_empty() {
+                    format!(
+                        "{} SQL step(s) of module(s) {} are pending: the schemas and group roles exist",
+                        plan.module_steps.len(),
+                        ids.join(", ")
+                    )
+                } else {
+                    problems.join("; ")
+                },
+            );
         }
         add(
             &mut v,
@@ -759,6 +795,8 @@ pub struct Ran {
     pub backup: Option<BackupRef>,
     pub restore_point: Option<String>,
     pub applied: Vec<(u32, String, String)>,
+    /// `(module, version, name, what it did)` of the SQL steps of native modules (D99, S2).
+    pub module_applied: Vec<(String, u32, String, String)>,
     /// A dry run: the checks that would refuse a real run (`name: why`), and what each step would
     /// do. A real run that is refused is an `Err` instead.
     pub would_refuse: Vec<String>,
@@ -784,6 +822,7 @@ impl Gate {
             backup: None,
             restore_point: None,
             applied: Vec::new(),
+            module_applied: Vec::new(),
             would_refuse: Vec::new(),
             dry_run,
         };
@@ -801,6 +840,11 @@ impl Gate {
                             .applied
                             .iter()
                             .map(|(v, n, d)| (*v, (*n).to_string(), d.clone()))
+                            .collect();
+                        ran.module_applied = r
+                            .module_applied
+                            .iter()
+                            .map(|(m, v, n, d)| (m.clone(), *v, (*n).to_string(), d.clone()))
                             .collect();
                     }
                     Err(e) => ran.would_refuse.push(format!("  steps: {e}")),
@@ -879,10 +923,15 @@ impl Gate {
                     .iter()
                     .map(|(v, n, d)| (*v, (*n).to_string(), d.clone()))
                     .collect();
+                ran.module_applied = r
+                    .module_applied
+                    .iter()
+                    .map(|(m, v, n, d)| (m.clone(), *v, (*n).to_string(), d.clone()))
+                    .collect();
                 Ok(ran)
             }
             Err(e) => Err(format!(
-                "{e}\nthe way back: `obop migrate rollback --from {} --reason \"...\"`{}",
+                "{e}\nthe way back: `obop migrate rollback --from {} --reason \"...\"`{}{}",
                 ran.backup
                     .as_ref()
                     .map_or("<the backup>".to_string(), |b| b.path.display().to_string()),
@@ -891,6 +940,11 @@ impl Gate {
                     .map_or(String::new(), |p| format!(
                         ", or recover to the restore point {p} from the WAL archive"
                     )),
+                if plan.module_steps.is_empty() {
+                    String::new()
+                } else {
+                    "\nnote: the backup holds records and the ledger, not the tables of a module's schema (that waits for D99 S3a): a rollback returns the module's version, and the restore point brings the tables back too".to_string()
+                },
             )),
         }
     }
@@ -983,6 +1037,9 @@ pub struct RehearseOptions {
     pub now: u64,
     /// Other steps than this build's (tests).
     pub steps: Option<Vec<obop_migrate::Step>>,
+    /// The SQL steps of the build's native modules (D99, S2): rehearsed too, on a copy that holds
+    /// no module tables.
+    pub module_steps: Vec<obop_migrate::ModuleSteps>,
 }
 
 #[derive(Debug, Clone)]
@@ -1047,6 +1104,19 @@ impl Rehearsal {
     }
 }
 
+/// Drops the module schemas a rehearsal made in its scratch database when it goes out of scope.
+struct ModuleSchemas<'a>(&'a Migrator);
+
+impl Drop for ModuleSchemas<'_> {
+    fn drop(&mut self) {
+        if let Err(e) = self.0.drop_rehearsal_schemas() {
+            eprintln!(
+                "warning: the module schemas of the rehearsal could not be removed from the scratch database: {e}"
+            );
+        }
+    }
+}
+
 /// Restore `backup` into a scratch database, run the plan there, run the checks of a drill and a
 /// fixed read and write set, and report the time, the longest single transaction and the records
 /// touched. Never touches the database the backup came from.
@@ -1070,13 +1140,18 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
         Some(s) => Migrator::with_steps(scratch.backend.clone(), o.ring.clone(), s.clone()),
         None => Migrator::new(scratch.backend.clone(), o.ring.clone()),
     }
+    .with_module_steps(o.module_steps.clone())
     .by("rehearsal");
+    // The schemas of the modules are not records: leave none in a database that was lent. Runs on
+    // every way out of this function.
+    let _clean = ModuleSchemas(&m);
     let plan = m.plan()?;
     let before = scratch.backend.total()?;
     let mut checks = Vec::new();
     let started = Instant::now();
     let run = m.run_with(&RunOptions {
         window: true,
+        rehearsal: true,
         ..RunOptions::default()
     });
     let total_ms = started.elapsed().as_millis() as u64;
@@ -1085,7 +1160,18 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
             &mut checks,
             "run",
             Level::Pass,
-            format!("{} step(s) ran on the copy", r.applied.len()),
+            format!(
+                "{} step(s) ran on the copy{}",
+                r.applied.len() + r.module_applied.len(),
+                if r.module_applied.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " ({} of them SQL steps of modules, which ran against empty module tables: a backup holds none yet, so the DDL is rehearsed and the time of a backfill is not)",
+                        r.module_applied.len()
+                    )
+                }
+            ),
         ),
         Err(e) => add(&mut checks, "run", Level::Fail, e.clone()),
     }
@@ -1101,20 +1187,49 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
                 .map(|r| (s.version, s.name.clone(), r.duration_ms))
         })
         .collect();
+    let mut steps = steps;
+    for ms in &plan.module_steps {
+        if let Some(r) = ledger.iter().find(|r| {
+            r.id == obop_migrate::ledger::sql_id(&ms.module, ms.version) && r.by == "rehearsal"
+        }) {
+            steps.push((
+                ms.version,
+                format!("{}: {}", ms.module, ms.name),
+                r.duration_ms,
+            ));
+        }
+    }
     let longest = steps.iter().map(|s| s.2).max().unwrap_or(0);
     // A statement that locks a table for longer than a second fails the gate; a data step is
     // reported but is one transaction on row locks.
-    let slow: Vec<String> = plan
+    let mut slow: Vec<String> = plan
         .steps
         .iter()
         .filter(|s| s.ddl.holds_a_long_lock())
         .filter_map(|s| {
             steps
                 .iter()
-                .find(|t| t.0 == s.version && t.2 > MAX_LOCK_MS)
+                .find(|t| t.0 == s.version && t.1 == s.name && t.2 > MAX_LOCK_MS)
                 .map(|t| format!("step {} held its lock for {} ms", t.0, t.2))
         })
         .collect();
+    slow.extend(
+        plan.module_steps
+            .iter()
+            .filter(|s| s.ddl.holds_a_long_lock() && s.kind == "sql")
+            .filter_map(|s| {
+                let name = format!("{}: {}", s.module, s.name);
+                steps
+                    .iter()
+                    .find(|t| t.0 == s.version && t.1 == name && t.2 > MAX_LOCK_MS)
+                    .map(|t| {
+                        format!(
+                            "{} sql step {:04} held its lock for {} ms",
+                            s.module, t.0, t.2
+                        )
+                    })
+            }),
+    );
     add(
         &mut checks,
         "lock_time",

@@ -337,7 +337,9 @@ const USAGE: &str = "usage: obop <command>
                                                 and the ledger is clean; records the backup and a restore point in the ledger and a
                                                 `migration_run` line in the security log. With nothing pending it asks for none of it.
                                                 --dry-run needs none of it: it lists what would refuse a real run and what each
-                                                step would do. On SQLite the same checks warn
+                                                step would do. On SQLite the same checks warn. A customer build whose modules own SQL (D99)
+                                                also runs their SQL steps after obop's own, in the same run and under the same gates, as the
+                                                owner role (`obop serve` never runs them; `modules check` reads them with the SQL lint)
   migrate rollback --from BACKUP --reason TEXT [--yes] [--other-database] [--allow-plain] [--db URL]
                                                 replace the database with a verified backup of it and record why in the ledger and the
                                                 security log, in the same transaction as the restore (forward-only migrations: this
@@ -938,7 +940,7 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
         .map_err(|e| fail(&format!("cannot open database: {e}")))?;
     // An empty database is stamped with the schema version; one from the future is refused; one
     // that needs migration steps gets them (--auto-migrate) or the command to run them.
-    ops::guard_database(&store.backend(), &url)?;
+    ops::guard_database_with(&store.backend(), &url, &o.build)?;
     eprintln!("database: {}", store.backend_kind());
     let seed = seed_allowed && (o.demo || store.backend_kind() == "sqlite");
     let app = App::with_build(store, &o.build).map_err(|e| {
