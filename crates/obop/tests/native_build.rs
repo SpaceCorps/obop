@@ -1458,7 +1458,11 @@ fn a_dependency_on_an_unlisted_module_is_refused_at_start() {
     };
     // Both off, both on, and the one that needs nothing on alone are all fine.
     let stock = STOCK_IDS.len();
-    for (list, count) in [("", stock), ("probe,second", stock + 2), ("probe", stock + 1)] {
+    for (list, count) in [
+        ("", stock),
+        ("probe,second", stock + 2),
+        ("probe", stock + 1),
+    ] {
         assert_eq!(ids(&make(&build(list)).unwrap()).len(), count, "{list:?}");
     }
     // The one that needs `probe` without it is refused, and the line says what to do.
