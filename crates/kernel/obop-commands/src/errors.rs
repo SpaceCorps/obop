@@ -735,6 +735,10 @@ pub fn unforge(message: String, input: &Value) -> String {
 }
 
 /// Does a text, or a name, anywhere in `v` contain `needle` (lower case), whatever its case?
+pub fn carries(v: &Value, needle: &str) -> bool {
+    mentions(v, needle)
+}
+
 fn mentions(v: &Value, needle: &str) -> bool {
     match v {
         Value::Text(t) | Value::Num(t) => t.to_ascii_lowercase().contains(needle),

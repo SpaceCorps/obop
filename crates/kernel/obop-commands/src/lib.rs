@@ -2881,6 +2881,7 @@ pub mod brand;
 pub mod collate;
 pub mod csv;
 pub mod devices;
+pub mod document;
 mod engine;
 pub mod errors;
 mod guards;
@@ -2955,6 +2956,8 @@ mod assert_lang_tests;
 mod bulk_write_tests;
 #[cfg(test)]
 mod collation_tests;
+#[cfg(test)]
+mod document_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
