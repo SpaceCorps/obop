@@ -441,7 +441,11 @@ impl<'a> Refusal<'a> {
 /// obop keeps the headers of its own answer that are not about the body (`Retry-After`, `Allow`,
 /// `ETag`, `X-Obop-*`) and adds the route's (`X-Obop-Contract`, `Cache-Control: no-store`,
 /// `Vary`, cross-origin) as for every answer.
+///
+/// `non_exhaustive`, like [`Refusal`]: a build makes one with [`Shaped::new`] or [`Shaped::json`], so
+/// that a field (the headers Q217 names as the alternative) can be added without breaking it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Shaped {
     /// 200 to 599, but not 204, 205 or 304 (they have no body).
     pub status: u16,
