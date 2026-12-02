@@ -74,13 +74,25 @@ fn over_the_limit(wait: u64) -> Response {
 /// `If-None-Match`, the type and the length of the blob and the headers that make a file inert
 /// (`nosniff`, a sandboxing policy). Range requests are not answered: the whole file is sent with
 /// `200`, and `Accept-Ranges: none` says so (Q221).
+///
+/// An open route sends no file name. Identical bytes are stored once, so the name that comes with
+/// a public blob can be the one another record or another person's upload gave the same bytes,
+/// a private one included (K55); an anonymous caller is told only whether the file is shown or
+/// downloaded.
 pub(super) fn answer(route: &Route, served: Served, h: &HeaderMap) -> Response {
     let open = route.access == Access::Open;
+    let attachment = served.attachment;
     let mut r =
         crate::blobs::blob_response(served, h, if open { CACHE_OPEN } else { CACHE_PRIVATE });
     let hs = r.headers_mut();
     hs.insert(header::ACCEPT_RANGES, HeaderValue::from_static("none"));
     if open {
+        if hs.contains_key(header::CONTENT_DISPOSITION) {
+            hs.insert(
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static(if attachment { "attachment" } else { "inline" }),
+            );
+        }
         // Anybody may show a public file on a page of their own, as the pictures of the public site.
         hs.insert(
             HeaderName::from_static("cross-origin-resource-policy"),

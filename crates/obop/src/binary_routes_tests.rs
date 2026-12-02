@@ -108,7 +108,17 @@ async fn key_for(g: &Rig, name: &str, groups: &str) -> String {
 }
 
 async fn upload(g: &Rig, field: &str, content_type: &str, bytes: Vec<u8>) -> String {
-    let req = Request::post(format!("/api/blobs?field={field}&filename=shot.png"))
+    upload_named(g, field, content_type, "shot.png", bytes).await
+}
+
+async fn upload_named(
+    g: &Rig,
+    field: &str,
+    content_type: &str,
+    name: &str,
+    bytes: Vec<u8>,
+) -> String {
+    let req = Request::post(format!("/api/blobs?field={field}&filename={name}"))
         .header("content-type", content_type)
         .header("authorization", format!("Bearer {}", g.root))
         .body(Body::from(bytes))
@@ -488,6 +498,51 @@ async fn range_requests_are_not_answered_and_the_route_says_so() {
 }
 
 // ---- open routes ------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn an_open_route_never_gives_the_name_another_holder_gave_the_same_bytes() {
+    let g = rig_with(vec![files()], true).await.unwrap();
+    let public = public_picture(&g);
+    // The bytes of the public picture, uploaded again under a telling name and held by a private
+    // record: one blob, two holders.
+    let resp =
+        g.r.clone()
+            .oneshot(
+                Request::get(format!("/api/files/free/{public}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+    let bytes = resp
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec();
+    let again = upload_named(&g, "product.image", "image/png", "salary-of-ann.png", bytes).await;
+    assert_eq!(again, public, "the same bytes are one blob");
+    let (s, v) = post(
+        &g.r,
+        Some(&g.root),
+        "/api/product/create",
+        json!({"name": "Private", "image": again}),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+
+    let got = get(&g, &format!("/api/files/free/{public}"), None).await;
+    assert_eq!(got.status, 200);
+    assert_eq!(got.header("content-disposition"), "inline");
+    assert!(
+        got.h
+            .values()
+            .all(|v| !String::from_utf8_lossy(v.as_bytes()).contains("salary")),
+        "{:?}",
+        got.h
+    );
+}
 
 #[tokio::test]
 async fn an_open_route_serves_a_public_file_and_never_a_private_one() {

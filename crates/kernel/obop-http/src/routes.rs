@@ -1550,13 +1550,8 @@ fn check_access(
             }
         }
     }
-    if r.access == Access::Open {
-        if !matches!(from, BlobFrom::Hash(_)) {
-            return Err("an open route serves a file by its hash".into());
-        }
-        if r.rate_per_minute.is_some() {
-            return Err("an open route has no account to count a rate for: its limit is per address and day (open_limit_per_day)".into());
-        }
+    if r.access == Access::Open && r.rate_per_minute.is_some() {
+        return Err("an open route has no account to count a rate for: its limit is per address and day (open_limit_per_day)".into());
     }
     Ok(())
 }
