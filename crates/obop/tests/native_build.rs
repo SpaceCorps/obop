@@ -2069,6 +2069,285 @@ pkg_needs = \"*\"
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// ---- what is installed and not loaded (D98 C3, item 2; `module.not_loaded`) -----------------
+
+/// The rows of `module.not_loaded`, asked as an administrator.
+fn not_loaded(app: &App) -> Vec<serde_json::Value> {
+    call(app, "module.not_loaded", Value::map([]))
+        .unwrap()
+        .to_json()["not_loaded"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// Install `pkg_needs`, which needs `probe`, and `pkg_dep`, which needs `pkg_needs`.
+fn install_chain(app: &App) {
+    let dep = package("pkg_dep", "pkg_dep_note", false).replace(
+        "[[model]]",
+        "[module.dependencies]\npkg_needs = \"*\"\n\n[[model]]",
+    );
+    for text in [package("pkg_needs", "pkg_needs_note", true), dep] {
+        app.installer.install(&text, "test", "tester").unwrap();
+    }
+}
+
+#[test]
+fn a_healthy_install_lists_no_package_as_not_loaded() {
+    assert!(not_loaded(&make(&Build::stock()).unwrap()).is_empty());
+    let on = make(&optional("probe")).unwrap();
+    install_chain(&on);
+    assert!(not_loaded(&on).is_empty());
+    // A module that is off is not "missing" by itself: nothing installed needs it.
+    assert!(not_loaded(&make(&optional("")).unwrap()).is_empty());
+}
+
+#[test]
+fn the_list_names_each_package_that_is_not_loaded_and_the_module_that_is_off() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store.clone(), &optional("")).unwrap();
+    let rows = not_loaded(&off);
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["pkg_dep", "pkg_needs"], "{rows:?}");
+    for r in &rows {
+        assert_eq!(r["name"], "A package", "{r}");
+        assert_eq!(r["version"], "0.1.0", "{r}");
+        let why = r["reason"].as_str().unwrap();
+        assert!(
+            why.contains("module probe") && why.contains("switched off"),
+            "{why}"
+        );
+    }
+    let chain = rows[0]["reason"].as_str().unwrap();
+    assert!(chain.contains("the package pkg_needs"), "{chain}");
+    // The same words as the start log has for the same packages.
+    for r in &rows {
+        let logged = off
+            .load_failures
+            .iter()
+            .find(|(id, _)| r["id"] == id.as_str())
+            .unwrap_or_else(|| panic!("{r} was not a failure of the start"));
+        assert_eq!(r["reason"], logged.1.as_str());
+    }
+    // Switched on again, nothing is missing.
+    let again = App::with_build(store, &optional("probe")).unwrap();
+    assert!(not_loaded(&again).is_empty());
+}
+
+/// A rolling restart or a changed list: one process has the module on, another off. What the
+/// second could not load when it synced is on its list, and leaves it when the package is removed.
+#[test]
+fn the_list_names_what_a_sync_with_another_process_did_not_load() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert!(off.load_failures.is_empty());
+    assert!(not_loaded(&off).is_empty());
+    on.installer
+        .install(
+            &package("pkg_three", "pkg_three_note", true),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    // The command looks at the other process's change itself.
+    let rows = not_loaded(&off);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["id"], "pkg_three");
+    assert!(rows[0]["reason"].as_str().unwrap().contains("module probe"));
+    assert!(
+        not_loaded(&on).is_empty(),
+        "each process answers for itself"
+    );
+    on.installer.uninstall("pkg_three").unwrap();
+    assert!(not_loaded(&off).is_empty());
+}
+
+/// Over HTTP the list is for an administrator only, and the two open health routes say what they
+/// say on a healthy instance, word for word: no package and no module is named there.
+#[tokio::test]
+async fn the_list_is_for_an_administrator_and_the_open_health_routes_say_nothing_new() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(not_loaded(&off).len(), 2);
+
+    // What opening a database does at start: the version record, which `/readyz` reads.
+    let backend = off.store.backend();
+    let ring = obop_keys::KeyRing::for_backend(&backend).unwrap();
+    let latest = obop_migrate::Migrator::new(backend.clone(), ring).latest();
+    let mut fields = obop_storage::Fields::new();
+    fields.insert("version".into(), serde_json::json!(latest));
+    if !backend.update("obop_meta", "schema", &fields).unwrap() {
+        backend.insert("obop_meta", "schema", &fields).unwrap();
+    }
+
+    let auth = Arc::new(obop_auth::Auth::with_test_params(backend.clone()));
+    auth.create_user("ada", "correct horse battery", &off.all_groups())
+        .unwrap();
+    auth.create_user("sam", "correct horse battery", &["base.user".to_string()])
+        .unwrap();
+    let router = obop_http::router(
+        obop_http::HttpState::new(off.dispatcher.clone(), auth.clone()),
+        None,
+    );
+    let send = |method: &'static str, path: &'static str, token: Option<String>, body: String| {
+        let router = router.clone();
+        async move {
+            let mut req = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", "application/json");
+            if let Some(t) = token {
+                req = req.header("authorization", format!("Bearer {t}"));
+            }
+            let resp = router
+                .oneshot(req.body(Body::from(body)).unwrap())
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+            (status, String::from_utf8_lossy(&bytes).to_string())
+        }
+    };
+    let login = |name: &str| {
+        let body = format!(r#"{{"username":"{name}","password":"correct horse battery"}}"#);
+        let sent = send("POST", "/api/auth/login", None, body);
+        async move {
+            let (status, text) = sent.await;
+            assert_eq!(status, 200, "{text}");
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            v["token"].as_str().unwrap().to_string()
+        }
+    };
+    let path = "/api/module/not_loaded";
+
+    let (status, text) = send("POST", path, None, "{}".into()).await;
+    assert_eq!(status, 401, "{text}");
+    assert!(!text.contains("pkg_") && !text.contains("probe"), "{text}");
+    let sam = login("sam").await;
+    let (status, text) = send("POST", path, Some(sam), "{}".into()).await;
+    assert_eq!(status, 403, "{text}");
+    assert!(!text.contains("pkg_") && !text.contains("probe"), "{text}");
+    let ada = login("ada").await;
+    let (status, text) = send("POST", path, Some(ada), "{}".into()).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        text.contains("pkg_needs") && text.contains("module probe"),
+        "{text}"
+    );
+
+    for (path, body) in [
+        ("/healthz", r#"{"status":"ok"}"#),
+        ("/readyz", r#"{"status":"ready"}"#),
+    ] {
+        let (status, text) = send("GET", path, None, String::new()).await;
+        assert_eq!((status, text.as_str()), (200, body), "{path}");
+    }
+}
+
+/// The command line and MCP of a customer's binary give the same list to an administrator's
+/// token, and refuse a token without the administrator group.
+#[test]
+fn the_list_is_on_the_command_line_and_over_mcp() {
+    let dir = scratch("optional-not-loaded");
+    let db = "sqlite://not_loaded.db";
+    let on = env_with("probe");
+    let off = env_with("");
+    std::fs::write(
+        dir.join("needs.toml"),
+        package("pkg_needs", "pkg_needs_note", true),
+    )
+    .unwrap();
+    let ok = |args: &[&str], env: &[(&str, &str)], stdin: &str| {
+        let r = run_in(&dir, args, env, stdin);
+        assert_eq!(r.code, 0, "{args:?}: {}{}", r.out, r.err);
+        r
+    };
+    ok(&["modules", "install", "needs.toml", "--db", db], &on, "");
+    let token = |user: &str, group: &str| {
+        ok(
+            &["admin", "create", user, "--groups", group, "--db", db],
+            &off,
+            "correct horse battery\n",
+        );
+        ok(
+            &["agent-token", user, "--scopes", group, "--db", db],
+            &off,
+            "",
+        )
+        .out
+        .trim()
+        .to_string()
+    };
+    let root = token("root", "platform.admin");
+    let sam = token("sam", "base.user");
+
+    let list: [&str; 7] = ["call", "--token", &root, "module", "not_loaded", "--db", db];
+    let r = ok(&list, &off, "");
+    assert!(
+        r.out.contains("pkg_needs") && r.out.contains("module probe"),
+        "{}",
+        r.out
+    );
+    let r = ok(&list, &on, "");
+    assert!(
+        r.out.contains("not_loaded") && !r.out.contains("pkg_needs"),
+        "{}",
+        r.out
+    );
+    let r = run_in(
+        &dir,
+        &["call", "--token", &sam, "module", "not_loaded", "--db", db],
+        &off,
+        "",
+    );
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("Forbidden") && !r.out.contains("pkg_needs"),
+        "{}{}",
+        r.out,
+        r.err
+    );
+
+    let mcp = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"module__not_loaded","arguments":{}}}"#,
+    ]
+    .join("\n")
+        + "\n";
+    let answer = |r: &Ran, id: u32| {
+        r.out
+            .lines()
+            .find(|l| serde_json::from_str::<serde_json::Value>(l).is_ok_and(|v| v["id"] == id))
+            .unwrap_or_else(|| panic!("no answer {id}: {}", r.out))
+            .to_string()
+    };
+    let r = ok(&["mcp", "--token", &root, "--db", db], &off, &mcp);
+    assert!(answer(&r, 2).contains("module__not_loaded"));
+    let said = answer(&r, 3);
+    assert!(
+        said.contains("pkg_needs") && said.contains("module probe"),
+        "{said}"
+    );
+    let r = ok(&["mcp", "--token", &sam, "--db", db], &off, &mcp);
+    assert!(
+        !answer(&r, 2).contains("module__not_loaded") && !r.out.contains("pkg_needs"),
+        "a token without the administrator group saw the list: {}",
+        r.out
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 // ---- optional modules in a customer's binary, as a process ---------------------------------
 
 /// The example binary with `probe` and `second` as optional modules.
