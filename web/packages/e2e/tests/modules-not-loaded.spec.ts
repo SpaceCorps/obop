@@ -57,7 +57,8 @@ test("a healthy instance says that nothing is missing, and only an administrator
 }) => {
   expect(await api.run("root", "module.not_loaded")).toEqual({ not_loaded: [] });
   expect((await api.post("/api/module/not_loaded", {})).status).toBe(401);
-  expect((await api.post("/api/module/not_loaded", {}, await api.token("sam"))).status).toBe(403);
+  // A command the caller may not run looks like one that does not exist.
+  expect((await api.post("/api/module/not_loaded", {}, await api.token("sam"))).status).toBe(404);
   await signIn("root", MODULES);
   await expect(health(page)).toContainText(HEALTHY);
   await expect(health(page).getByRole("listitem")).toHaveCount(0);
@@ -125,7 +126,8 @@ test.describe("a package that needs a switched-off module", () => {
   }
 
   async function stop(i: Instance | undefined) {
-    if (!i || i.child.exitCode !== null) return;
+    // A killed child has a signal and no exit code, and its "exit" event has passed.
+    if (!i || i.child.exitCode !== null || i.child.signalCode !== null) return;
     const gone = new Promise((done) => i.child.once("exit", done));
     i.child.kill();
     await gone;

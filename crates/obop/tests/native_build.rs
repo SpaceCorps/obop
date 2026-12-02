@@ -2232,9 +2232,10 @@ async fn the_list_is_for_an_administrator_and_the_open_health_routes_say_nothing
     let (status, text) = send("POST", path, None, "{}".into()).await;
     assert_eq!(status, 401, "{text}");
     assert!(!text.contains("pkg_") && !text.contains("probe"), "{text}");
+    // A command the caller may not run answers like one that does not exist.
     let sam = login("sam").await;
     let (status, text) = send("POST", path, Some(sam), "{}".into()).await;
-    assert_eq!(status, 403, "{text}");
+    assert_eq!(status, 404, "{text}");
     assert!(!text.contains("pkg_") && !text.contains("probe"), "{text}");
     let ada = login("ada").await;
     let (status, text) = send("POST", path, Some(ada), "{}".into()).await;
