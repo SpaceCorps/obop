@@ -262,10 +262,13 @@ impl Settings {
             Ok(None) => Ok(()),
             Ok(Some(missing)) if missing.is_empty() => Ok(()),
             Ok(Some(_)) => Err(format!(
-                "OBOP_ZONE: the time zone {zone:?} is not in the database's pg_timezone_names, and                  under the database's rules (OBOP_QUERY_PUSHDOWN=on) its zone data decides the                  buckets of an aggregate. Name a zone the database lists, or turn the pushdown off"
+                "OBOP_ZONE: the time zone {zone:?} is not in the database's pg_timezone_names, and \
+                 under the database's rules (OBOP_QUERY_PUSHDOWN=on) its zone data decides the \
+                 buckets of an aggregate. Name a zone the database lists, or turn the pushdown off"
             )),
             Err(e) => Err(format!(
-                "OBOP_ZONE: the database could not be asked whether it lists the time zone                  {zone:?}: {e}"
+                "OBOP_ZONE: the database could not be asked whether it lists the time zone \
+                 {zone:?}: {e}"
             )),
         }
     }
