@@ -773,7 +773,12 @@ type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<ModelDef>>;
 
 fn kind_class_ok(target: &FieldKind, src: &FieldKind) -> bool {
     match target {
-        FieldKind::Text | FieldKind::LongText => !matches!(src, FieldKind::Bool),
+        FieldKind::Text | FieldKind::LongText => {
+            !matches!(src, FieldKind::Bool | FieldKind::Json | FieldKind::TextList)
+        }
+        FieldKind::Numeric => matches!(src, FieldKind::Numeric),
+        FieldKind::Json => matches!(src, FieldKind::Json),
+        FieldKind::TextList => matches!(src, FieldKind::TextList),
         FieldKind::Number | FieldKind::Money => matches!(src, FieldKind::Number | FieldKind::Money),
         FieldKind::Date => matches!(src, FieldKind::Date),
         FieldKind::Datetime => matches!(src, FieldKind::Datetime),

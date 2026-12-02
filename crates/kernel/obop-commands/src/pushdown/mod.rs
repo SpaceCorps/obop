@@ -611,18 +611,6 @@ fn plan(
                 }
                 TotalMode::Exact => Total::Exact,
             };
-            // A typed model with an integer key compares its key as a number in a condition and
-            // ends an order at the key's text (D104 Decision 5 (d)); the arms of a cursor would
-            // have to do both at once, so such a call is answered in memory.
-            if q.bound.is_some()
-                && def
-                    .ext
-                    .typed
-                    .as_ref()
-                    .is_some_and(|t| t.0.id_type.is_integer())
-            {
-                return Err("a cursor on a model with an integer key is answered in memory");
-            }
             spec.after =
                 storage_bound(q, spec.order.len()).ok_or("the cursor's bound is not pushed")?;
             Ok(Plan {

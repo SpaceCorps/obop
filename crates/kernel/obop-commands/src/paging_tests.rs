@@ -644,6 +644,119 @@ fn ties_straddling_page_boundary() {
     }
 }
 
+/// The ties of an order end at the key as a number for a typed model with an integer key, in
+/// memory and in the database, so a keyset page of such a model follows the database's order and is
+/// answered by it (the owner's ruling of 2026-12-02, Q176). Before, the ties ended at the key's
+/// bytes and such a page was answered in memory.
+#[test]
+fn integer_key_ties_page_by_number_on_both_paths() {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let keys = ["2", "10", "9", "100", "1", "20", "33", "7"];
+    let want: Vec<String> = ["1", "2", "7", "9", "10", "20", "33", "100"]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    for on_pg in [false, true] {
+        let (store, db) = if on_pg {
+            let Some(db) = obop_storage::testing::TestDb::new() else {
+                eprintln!("OBOP_TEST_POSTGRES_URL is not set: the PostgreSQL half is skipped");
+                continue;
+            };
+            (Store::open(db.url()).unwrap(), Some(db))
+        } else {
+            (Store::open("memory:").unwrap(), None)
+        };
+        let p = format!("pg{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+        let mut model = ModelDef {
+            name: intern(&format!("{p}_item")),
+            description: "d",
+            read_group: U,
+            write_group: U,
+            access: None,
+            fields: vec![f("n").kind(FieldKind::Number)],
+            commands: vec![],
+            ext: Default::default(),
+        };
+        let spec = TypedSpec::new(
+            model.name,
+            IdType::BigInt,
+            IdDefault::None,
+            vec![TypedField::new("n", PgType::BigInt)],
+            vec![],
+        )
+        .unwrap();
+        model.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+        let module = Module {
+            id: p.clone(),
+            name: "Ties".into(),
+            models: vec![model],
+            ..Module::default()
+        };
+        assert!(obop_registry::check_module(&module).is_empty());
+        let d = Arc::new(Dispatcher::new());
+        d.register_crud(&module, &store);
+        d.query_pushdown().set_strict(true);
+        d.query_pushdown()
+            .set_mode(if on_pg { Mode::On } else { Mode::Off });
+        d.query_pushdown().set_text_rules(TextRules::Obop);
+        d.query_pushdown().set_paging(false);
+        let ops: Vec<Op> = keys
+            .iter()
+            .map(|k| Op::Insert {
+                model: format!("{p}_item"),
+                id: (*k).to_string(),
+                fields: [("n".to_string(), J::from(1))].into_iter().collect(),
+            })
+            .collect();
+        store.backend.apply(&ops).unwrap();
+        let r = Rig {
+            d,
+            p,
+            store,
+            _db: db,
+        };
+        let who = admin();
+        // Every record ties on `n`, so the order is the ties: ascending ids as numbers, whichever
+        // way `n` is ordered, in every size of page.
+        for desc in [false, true] {
+            let base = vec![("order", order(&[("n", desc)]))];
+            for limit in 1..=8 {
+                assert_eq!(
+                    chain(&r, &who, &base, limit).unwrap(),
+                    want,
+                    "pages of {limit}, desc {desc}, postgres {on_pg}"
+                );
+            }
+        }
+        if on_pg {
+            // The page after a cursor is the database's own, not the evaluator's.
+            let first = r
+                .search(
+                    &who,
+                    vec![("order", order(&[("n", false)])), ("limit", Value::Int(3))],
+                )
+                .unwrap();
+            let cursor = next(&first).expect("more rows follow");
+            pushdown::trace::LAST.with(|c| c.set(None));
+            let second = r
+                .search(
+                    &who,
+                    vec![
+                        ("order", order(&[("n", false)])),
+                        ("limit", Value::Int(3)),
+                        ("after", Value::Text(cursor)),
+                    ],
+                )
+                .unwrap();
+            assert_eq!(ids(&second), want[3..6]);
+            assert_eq!(
+                pushdown::trace::LAST.with(|c| c.get()),
+                Some(pushdown::Strategy::Push)
+            );
+        }
+    }
+}
+
 fn gen_base(r: &mut Rng) -> Vec<(&'static str, Value)> {
     const KEYS: [&str; 7] = ["title", "n", "d", "dec", "st", "flag", "id"];
     let mut keys: Vec<(&str, bool)> = Vec::new();

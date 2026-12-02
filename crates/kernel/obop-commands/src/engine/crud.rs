@@ -143,13 +143,17 @@ fn check_json(
         },
         // Decimals and instants are stored as canonical text (D72); every write path
         // canonicalises first, so anything else here is refused.
-        (FieldKind::Decimal { .. } | FieldKind::Datetime, J::String(t)) => {
+        (FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric, J::String(t)) => {
             kinds::check_canonical(model, name, kind, t)?;
             if matches!(kind, FieldKind::Decimal { .. }) && !unchanged {
                 kinds::check_decimal_limits(model, f, t, say_value)?;
             }
             Ok(())
         }
+        // The kinds of D104 Decision 2: any JSON value (a JSON null is a value of a `json` field
+        // that a typed model keeps), and a list of texts and nulls.
+        (FieldKind::Json, v) if kinds::json_ok(v) => Ok(()),
+        (FieldKind::TextList, v) if kinds::text_list_ok(v) => Ok(()),
         (FieldKind::Select(o), J::String(t)) if o.contains(&t.as_str()) => Ok(()),
         (FieldKind::Ref(to), J::String(id)) => {
             // A typed model (D104) holds its keys in one spelling (a uuid in lower case, a whole

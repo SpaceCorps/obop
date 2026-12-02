@@ -293,6 +293,11 @@ fn unreadable(m: &ModelDef, name: &str, personal_ok: bool) -> Option<String> {
     if matches!(f.kind, FieldKind::Image(_) | FieldKind::File(_)) {
         return Some(format!("`{name}` is an image or a file"));
     }
+    if matches!(f.kind, FieldKind::Json | FieldKind::TextList) {
+        return Some(format!(
+            "`{name}` is a json or text_list field, which a rule does not read"
+        ));
+    }
     if m.governed_fields().contains(&f.name) {
         return Some(format!(
             "`{name}` moves only through actions; a rule does not read the state (an action's assertion does)"

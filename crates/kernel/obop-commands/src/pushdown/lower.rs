@@ -67,7 +67,9 @@ pub(crate) fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
             .map(Instant::canonical)
             .filter(|t| t.len() == 27)
             .map(Val::Text),
-        (FieldKind::Decimal { .. }, Key::Dec(d)) => Some(Val::Dec(d.to_string())),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, Key::Dec(d)) => {
+            Some(Val::Dec(d.to_string()))
+        }
         // The key is the 0-based option position, the slot is 1-based.
         (FieldKind::Select(_), Key::Int(p)) => p.checked_add(1).map(Val::Int),
         (FieldKind::Text | FieldKind::LongText | FieldKind::Ref(_), Key::Str(s)) => {

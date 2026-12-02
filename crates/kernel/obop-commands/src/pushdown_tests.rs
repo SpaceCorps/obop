@@ -1260,7 +1260,28 @@ fn integer_key_cases(store: Store, db: Option<obop_storage::testing::TestDb>) {
     };
     let cond = |op: &str, v: Value| obj(vec![("field", t("id")), ("op", t(op)), ("value", v)]);
     let nums = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    // Every record ties on `owner` (none has one), so the ties of the order are the whole order:
+    // they end at the key as a number on both paths (the owner's ruling of 2026-12-02, Q176).
+    let tie_q = |dir: &str| Q {
+        model: "num",
+        cmd: "search",
+        input: [(
+            "order".to_string(),
+            Value::List(vec![obj(vec![("field", t("owner")), ("dir", t(dir))])]),
+        )]
+        .into_iter()
+        .collect(),
+        supported: true,
+    };
     let cases: Vec<(Q, Vec<String>)> = vec![
+        (
+            tie_q("asc"),
+            nums(&["-5", "1", "2", "9", "10", "20", "33", "100", "1000"]),
+        ),
+        (
+            tie_q("desc"),
+            nums(&["-5", "1", "2", "9", "10", "20", "33", "100", "1000"]),
+        ),
         (
             mk(vec![], Some(false)),
             nums(&["-5", "1", "2", "9", "10", "20", "33", "100", "1000"]),
@@ -2651,8 +2672,7 @@ fn a_reference_to_a_typed_key_is_stored_as_the_key_is() {
     }
 }
 
-/// A text field that holds an unconstrained numeric, a ref held as a numeric, a uuid and an enum
-/// can be filtered and ordered by a pushed query, and the answer is the oracle's: every
+/// A `numeric` field, a uuid and an enum can be filtered and ordered by a pushed query, and the answer is the oracle's: every
 /// (kind, column) pair the install gate accepts has a column expression for the slot of its kind.
 #[test]
 fn every_accepted_column_type_can_be_filtered_and_ordered() {
@@ -2681,14 +2701,9 @@ fn every_accepted_column_type_can_be_filtered_and_ordered() {
         ),
         (f("c_uuid"), PgType::Uuid, uuids.clone()),
         (
-            f("c_num"),
+            f("c_num").kind(FieldKind::Numeric),
             PgType::Numeric,
             [json("\"1.50\""), json("\"2\""), json("\"10\"")],
-        ),
-        (
-            f("c_ref_num").reference(&n("combo")),
-            PgType::Numeric,
-            [json("\"1.50\""), json("\"-3.0\""), json("\"10\"")],
         ),
         (
             f("c_ref_uuid").reference(&n("combo")),

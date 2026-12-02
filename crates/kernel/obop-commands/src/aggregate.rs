@@ -196,6 +196,13 @@ impl Aggregate {
                                 def.name
                             ));
                         }
+                        (FieldKind::Json | FieldKind::TextList, None) => {
+                            return Err(format!(
+                                "group_by on {}.{name}: a {} field has no sort key and cannot be grouped",
+                                def.name,
+                                kind.name()
+                            ));
+                        }
                         _ => {}
                     }
                     if group_by.iter().any(|g: &GroupBy| g.field == name) {
@@ -591,7 +598,9 @@ fn group_key(g: &GroupBy, f: &Fields) -> Option<Key> {
             let at = stored_instant(s)?;
             Some(Key::Str(g.zone.as_ref()?.bucket(at, g.bucket?)))
         }
-        (FieldKind::Decimal { .. }, J::String(s)) => Decimal::parse(s).ok().map(Key::Dec),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
+            Decimal::parse(s).ok().map(Key::Dec)
+        }
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => n.as_i64().map(Key::Int),
         (FieldKind::Bool, J::Bool(b)) => Some(Key::Int(i64::from(*b))),
         (FieldKind::Select(o), J::String(s)) => {

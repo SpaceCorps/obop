@@ -219,6 +219,14 @@ fn cell(def: &ModelDef, name: &str, raw: &str) -> Result<Option<Value>, String> 
         // they are refused as everywhere else); `create_row` checks it, and rounds it when the
         // field declares a mode, with the very code every other write uses (D72).
         FieldKind::Decimal { .. } | FieldKind::Datetime => Value::Text(raw.to_string()),
+        // A numeric stays text, checked and printed as PostgreSQL does by the write (D104).
+        FieldKind::Numeric => Value::Text(t.to_string()),
+        // A json value or a list of texts is the JSON text of the cell.
+        FieldKind::Json | FieldKind::TextList => {
+            let j: serde_json::Value = serde_json::from_str(t)
+                .map_err(|_| bad(&format!("{} written as JSON", f.kind.describe())))?;
+            Value::from_json(&j)
+        }
         FieldKind::Image(_) | FieldKind::File(_) => {
             return Err(blob_error(def, name));
         }

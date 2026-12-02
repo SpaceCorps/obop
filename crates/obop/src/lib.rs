@@ -4084,6 +4084,9 @@ mod bundled_packages {
                         n => format!("1.{}", "5".repeat(usize::from(n))),
                     }),
                     "bool" => Value::Bool(true),
+                    "numeric" => Value::text("1.50"),
+                    "json" => Value::map([("sample", Value::Bool(true))]),
+                    "text_list" => Value::List(vec![Value::text("sample")]),
                     "select" => match state {
                         Some(s) if f.name == state_field(model) => Value::text(s),
                         _ => Value::text(f.options[0]),

@@ -67,6 +67,11 @@ const OPS_BY_KIND: Record<FieldMeta["kind"], WidgetOp[]> = {
   ref: ["eq", "ne", "empty", "set"],
   image: ["empty", "set"],
   file: ["empty", "set"],
+  // An unconstrained numeric is only tested for being set, like a decimal. A json value and a list
+  // of texts have no sort key (D104).
+  numeric: ["empty", "set"],
+  json: ["empty", "set"],
+  text_list: ["empty", "set"],
 };
 
 type Draft = {

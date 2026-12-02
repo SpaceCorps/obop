@@ -212,7 +212,9 @@ pub(crate) fn stored_key(kind: &FieldKind, v: &J) -> Option<Key> {
         (FieldKind::Date, J::String(s)) => date_key(s).map(Key::Int),
         // A decimal is read as it is written, whatever its scale: the SQL slot cannot know the
         // field's declared scale either, and the stores check the canonical text on write.
-        (FieldKind::Decimal { .. }, J::String(s)) => Decimal::parse(s).ok().map(Key::Dec),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
+            Decimal::parse(s).ok().map(Key::Dec)
+        }
         (FieldKind::Datetime, J::String(s)) => stored_instant(s).map(|i| Key::Int(i.micros())),
         (FieldKind::Bool, J::Bool(b)) => Some(Key::Int(i64::from(*b))),
         (FieldKind::Select(o), J::String(s)) => {
@@ -237,9 +239,11 @@ pub(crate) fn slot_of(kind: &FieldKind) -> Option<Slot> {
         FieldKind::Bool => Some(Slot::Bool),
         FieldKind::Date => Some(Slot::Date),
         FieldKind::Datetime => Some(Slot::Instant),
-        FieldKind::Decimal { .. } => Some(Slot::Dec),
+        FieldKind::Decimal { .. } | FieldKind::Numeric => Some(Slot::Dec),
         FieldKind::Select(_) => Some(Slot::SelPos),
-        FieldKind::Image(_) | FieldKind::File(_) => None,
+        // A json and a text_list field have no sort key (D104 Decision 4): none can be filtered,
+        // ordered or grouped.
+        FieldKind::Image(_) | FieldKind::File(_) | FieldKind::Json | FieldKind::TextList => None,
     }
 }
 
@@ -292,7 +296,7 @@ fn operand(model: &str, field: &str, kind: &FieldKind, v: &Value) -> Result<Key,
         (FieldKind::Number | FieldKind::Money, Value::Int(i)) => Ok(Key::Int(*i)),
         (FieldKind::Date, Value::Text(t)) => date_key(t).map(Key::Int).ok_or_else(bad),
         // Any exact decimal may be compared with a decimal field, whatever its scale.
-        (FieldKind::Decimal { .. }, Value::Text(t)) => Decimal::parse(t)
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, Value::Text(t)) => Decimal::parse(t)
             .map(Key::Dec)
             .map_err(|e| format!("{}; {e}", bad())),
         (FieldKind::Datetime, Value::Text(t)) => Instant::parse(t)
@@ -446,8 +450,16 @@ impl Query {
                         Some(Value::Text(d)) if d == "desc" => true,
                         Some(_) => return Err("dir must be \"asc\" or \"desc\"".into()),
                     };
+                    let kind = field(name)?;
+                    if matches!(kind, FieldKind::Json | FieldKind::TextList) {
+                        return Err(format!(
+                            "order on {}.{name}: a {} field has no sort key and cannot be ordered",
+                            def.name,
+                            kind.name()
+                        ));
+                    }
                     q.order.push(Sort {
-                        kind: field(name)?,
+                        kind,
                         field: name.clone(),
                         desc,
                     });
@@ -764,7 +776,19 @@ impl Query {
                 return ord;
             }
         }
-        id.cmp(b.id.as_str())
+        self.cmp_ids(id, b.id.as_str())
+    }
+
+    /// How the ties of an order end: the ids in byte order, or as numbers for a typed model whose
+    /// key is an integer, as the database orders the key column (D104 Decision 5 (d), and Q176 of
+    /// the owner's ruling of 2026-12-02: the tie arm of a keyset page is numeric on both paths).
+    fn cmp_ids(&self, a: &str, b: &str) -> Ordering {
+        if self.id_int
+            && let (Ok(x), Ok(y)) = (a.parse::<i64>(), b.parse::<i64>())
+        {
+            return x.cmp(&y);
+        }
+        a.cmp(b)
     }
 
     /// Sort by the order keys; `text` orders two texts of a text or long text field. With
@@ -787,7 +811,7 @@ impl Query {
                     return ord;
                 }
             }
-            ia.cmp(ib)
+            self.cmp_ids(ia, ib)
         });
     }
 
@@ -1090,6 +1114,14 @@ fn parse_cond(
         return Err("each filter needs a field".into());
     };
     let kind = field(name)?;
+    // A json and a text_list field have no sort key (D104 Decision 4): a filter on one is refused.
+    if matches!(kind, FieldKind::Json | FieldKind::TextList) {
+        return Err(format!(
+            "filter on {}.{name}: a {} field has no sort key and cannot be filtered",
+            def.name,
+            kind.name()
+        ));
+    }
     let Some(Value::Text(op)) = c.get("op") else {
         return Err(format!("each filter needs an op ({OPS})"));
     };
@@ -1483,15 +1515,37 @@ mod tests {
             (FieldKind::Select(Arc::from(vec!["a"])), Some(Slot::SelPos)),
             (FieldKind::Image(0), None),
             (FieldKind::File(0), None),
+            // D104 Decision 2: a numeric is read as a number, and a json and a text_list have no
+            // sort key.
+            (FieldKind::Numeric, Some(Slot::Dec)),
+            (FieldKind::Json, None),
+            (FieldKind::TextList, None),
         ];
         for (kind, slot) in &all {
             assert_eq!(slot_of(kind), *slot, "{kind:?}");
         }
-        // Images and files have no key at all, whatever is stored.
-        for v in [J::from("a"), J::from(1), J::Null, J::from(true)] {
+        // Images, files, json and text_list have no key at all, whatever is stored.
+        for v in [
+            J::from("a"),
+            J::from(1),
+            J::Null,
+            J::from(true),
+            serde_json::json!(["a", null]),
+        ] {
             assert_eq!(stored_key(&FieldKind::Image(0), &v), None);
             assert_eq!(stored_key(&FieldKind::File(0), &v), None);
+            assert_eq!(stored_key(&FieldKind::Json, &v), None);
+            assert_eq!(stored_key(&FieldKind::TextList, &v), None);
         }
+        // A numeric compares as a number whatever its scale.
+        assert_eq!(
+            stored_key(&FieldKind::Numeric, &J::from("1.50")),
+            stored_key(&FieldKind::Numeric, &J::from("1.5"))
+        );
+        assert!(
+            stored_key(&FieldKind::Numeric, &J::from("10"))
+                > stored_key(&FieldKind::Numeric, &J::from("2"))
+        );
     }
 
     #[test]

@@ -168,7 +168,9 @@ fn check_value(
         (FieldKind::Date, Value::Text(t)) if is_valid_date(t) => {
             crate::kinds::check_date_limits(model, f, t, true)
         }
-        (FieldKind::Decimal { .. } | FieldKind::Datetime, Value::Text(t)) => {
+        (FieldKind::Json, v) if crate::kinds::json_ok(&v.to_json()) => Ok(()),
+        (FieldKind::TextList, v) if crate::kinds::text_list_ok(&v.to_json()) => Ok(()),
+        (FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric, Value::Text(t)) => {
             crate::kinds::check_canonical(model, name, kind, t)?;
             if matches!(kind, FieldKind::Decimal { .. }) {
                 crate::kinds::check_decimal_limits(model, f, t, true)?;

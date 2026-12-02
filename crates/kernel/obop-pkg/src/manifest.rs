@@ -635,6 +635,9 @@ fn kind_of(f: &FieldM) -> FieldKind {
         "ref" => FieldKind::Ref(intern(f.to.as_deref().unwrap_or(""))),
         "image" => FieldKind::Image(f.max_bytes.unwrap_or(0)),
         "file" => FieldKind::File(f.max_bytes.unwrap_or(0)),
+        "numeric" => FieldKind::Numeric,
+        "json" => FieldKind::Json,
+        "text_list" => FieldKind::TextList,
         _ => FieldKind::Text,
     }
 }
@@ -2839,6 +2842,9 @@ impl Manifest {
                     "date" => PgType::Date,
                     "datetime" => PgType::Timestamptz,
                     "bool" => PgType::Boolean,
+                    "numeric" => PgType::Numeric,
+                    "json" => PgType::Jsonb,
+                    "text_list" => PgType::TextArray,
                     _ => PgType::Text,
                 },
             };
@@ -4424,6 +4430,63 @@ id_default = "sequence"
         ] {
             let e = err(&text);
             assert!(e.contains(needle), "{needle}: {e}");
+        }
+    }
+
+    /// D104 Decision 2 (OR-48, Q174): the kinds `numeric`, `json` and `text_list` are the columns
+    /// `numeric`, `jsonb` and `text[]`, and no other kind is.
+    #[test]
+    fn the_kinds_numeric_json_and_text_list_are_the_columns_numeric_jsonb_and_text_array() {
+        use obop_storage::typed::PgType;
+        let field = |name: &str, kind: &str, pg: &str| {
+            format!(
+                "
+  [[model.field]]
+  name = \"{name}\"
+  description = \"d\"
+  class = \"none\"
+  kind = \"{kind}\"
+{pg}"
+            )
+        };
+        let text = format!(
+            "{TYPED}{}{}{}",
+            field("price", "numeric", ""),
+            field("meta", "json", ""),
+            field("tags", "text_list", "")
+        );
+        let module = Manifest::parse(&text).unwrap().to_module().unwrap();
+        let spec = &module.models[0].ext.typed.as_ref().unwrap().0;
+        assert_eq!(spec.field("price").unwrap().ty, PgType::Numeric);
+        assert_eq!(spec.field("meta").unwrap().ty, PgType::Jsonb);
+        assert_eq!(spec.field("tags").unwrap().ty, PgType::TextArray);
+        assert!(obop_registry::check_module(&module).is_empty());
+        // A kind on a column that does not fit it is refused, and so is a text field that stands
+        // for an unconstrained numeric (it would compare as text).
+        for (kind, pg) in [
+            ("text", "numeric"),
+            ("text", "jsonb"),
+            ("text", "text[]"),
+            ("numeric", "text"),
+            ("json", "numeric"),
+            ("text_list", "jsonb"),
+        ] {
+            let text = format!(
+                "{TYPED}{}",
+                field(
+                    "x",
+                    kind,
+                    &format!(
+                        "  pg_type = \"{pg}\"
+"
+                    )
+                )
+            );
+            let e = err(&text);
+            assert!(
+                e.contains("cannot be the column type"),
+                "{kind} on {pg}: {e}"
+            );
         }
     }
 }

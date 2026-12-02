@@ -88,6 +88,16 @@ pub enum FieldKind {
     /// JSON string: an instant with microsecond precision, always UTC, always
     /// `YYYY-MM-DDTHH:MM:SS.ffffffZ` (D72).
     Datetime,
+    /// JSON string: PostgreSQL's unconstrained `numeric`, each value keeping its own scale
+    /// (`"1.50"` stays `"1.50"`, `"1e2"` is `"100"`), `NaN`, `Infinity` and `-Infinity` included
+    /// (D104 Decision 2, the kind `numeric`). It compares and orders as a number.
+    Numeric,
+    /// Any JSON value, stored as `jsonb` holds it (D104 Decision 2, the kind `json`). It has no
+    /// sort key: a filter, an order or a group on it is refused.
+    Json,
+    /// JSON array of strings and nulls, kept in their order, as a PostgreSQL `text[]` holds them
+    /// (D104 Decision 2, the kind `text_list`). It has no sort key.
+    TextList,
 }
 
 impl FieldKind {
@@ -106,6 +116,9 @@ impl FieldKind {
             Self::File(_) => "file",
             Self::Decimal { .. } => "decimal",
             Self::Datetime => "datetime",
+            Self::Numeric => "numeric",
+            Self::Json => "json",
+            Self::TextList => "text_list",
         }
     }
 
@@ -147,6 +160,9 @@ impl FieldKind {
                 | "file"
                 | "decimal"
                 | "datetime"
+                | "numeric"
+                | "json"
+                | "text_list"
         )
     }
 
@@ -189,6 +205,11 @@ impl FieldKind {
             Self::Datetime => {
                 "an RFC 3339 instant with an offset or Z such as 2026-03-29T01:30:00Z".into()
             }
+            Self::Numeric => {
+                "a number written as a string such as \"1.50\" (any scale, or NaN, Infinity or -Infinity; not a JSON number)".into()
+            }
+            Self::Json => "any JSON value".into(),
+            Self::TextList => "a list of strings, each of which may be null".into(),
         }
     }
 
