@@ -467,7 +467,7 @@ Test it: `OBOP_TEST_POSTGRES_URL=postgres://... cargo test -p obop --test multi_
 
 ## Background jobs (D100, J3, PROPOSED)
 
-`obop serve` can also run the job runner of D100: a scheduler that puts a job in a queue at each slot of a timetable, and workers that claim jobs and run the handlers modules register. Built in J1 to J3; the owner has not ruled on D100. A build of obop that no module gives a handler to has nothing to run yet: the roles below start, the schedules fire and the queues fill, and the Jobs page shows it, but no job is worked off until a module registers a handler.
+`obop serve` can also run the job runner of D100: a scheduler that puts a job in a queue at each slot of a timetable, and workers that claim jobs and run the handlers registered for them. Built in J1 to J3; the owner has not ruled on D100. No build of obop can run a job yet: core registers no handler, and neither `obop::Build` nor a native module has a way to register one (D100, "Not delivered"). The roles below start, the schedules fire and the queues fill, and the Jobs page shows it, but no job is worked off.
 
 **Roles.** `obop serve --roles http,scheduler,workers` (or `OBOP_ROLES`, the flag wins):
 
@@ -481,7 +481,21 @@ Test it: `OBOP_TEST_POSTGRES_URL=postgres://... cargo test -p obop --test multi_
 
 With no `--roles` and no `OBOP_ROLES` a process is `http` only, as before. A process without `http` opens no port and waits for SIGTERM (or Ctrl-C). `bus`, `ext` and `hub` of D37 are not built and are refused by name. Which name the role should have (`jobs` or D37's `cron`) and which role set should be the default are open questions (Q93, Q136).
 
-**The job schema** is installed by the migration step `jobs/0001`, a row of the migration ledger written by this module (it is not a step of the gated plan: the tables are new and empty, the DDL is instant, so there is nothing to back up or rehearse). `obop migrate jobs` applies it (PostgreSQL: run it before starting a process with a jobs role). A starting server with a jobs role applies it itself when it may migrate (SQLite by default, PostgreSQL with `--auto-migrate` or `OBOP_AUTO_MIGRATE=1`) and otherwise refuses to start and names the command. The row holds a digest of the schema SQL; a build whose SQL differs from the recorded one will not start the jobs roles. A process with only `http` reads the queues (the Jobs page, the commands `queue.list`, `job.list`, `schedule.list`) when the step is recorded, so a web node and a worker node on one database both show the queues; without the step the commands say the job store is not started.
+**The job schema** is installed by the migration step `jobs/0001`, a row of the migration ledger written by this module (it is not a step of the gated plan: the tables are new and empty, the DDL is instant, so there is nothing to back up or rehearse). `obop migrate jobs` applies it (PostgreSQL: run it before starting a process with a jobs role). A starting server with a jobs role applies it itself when it may migrate (SQLite by default, PostgreSQL with `--auto-migrate` or `OBOP_AUTO_MIGRATE=1`) and otherwise refuses to start and names the command. The row holds a digest of the schema SQL; a build whose SQL differs from the recorded one will not start the jobs roles. A process with only `http` opens the job store when the step has run (the Jobs page, the commands of `queue`, `job` and `schedule`), so a web node and a worker node on one database both show the queues; `obop call` and `obop mcp` open it the same way. Without the step the reads are empty and the writes say the job store is not started. A process with no jobs role never stops for the job side: when it cannot open the store it prints `jobs: going on without the job store:` and the reason.
+
+**A serving role that is not the owner** has no rights on the job tables until it is given them. After `obop migrate jobs`, run this as the role that ran it (`obop_serving` is the serving role of "Grants for a serving role that is not the owner" above), and restart the processes of that role:
+
+```sql
+GRANT USAGE ON SCHEMA obop_jobs TO obop_serving;
+GRANT SELECT, INSERT, UPDATE, DELETE
+  ON obop_jobs.queue, obop_jobs.job, obop_jobs.job_run,
+     obop_jobs.schedule, obop_jobs.schedule_fire
+  TO obop_serving;
+```
+
+Until then a process with only `http` serves without the job store, and a process with a jobs role refuses to start and names this section.
+
+**Backups do not carry the job tables.** `obop backup` is a backup of the records. After a restore into a new database the ledger still says `jobs/0001` ran, the tables are not there, and obop treats the step as not run: run `obop migrate jobs` (then the grants above), or let a server that may migrate and has a jobs role make them. The queues start empty. Schedules made with `schedule.create` are gone and have to be made again. Whether the job rows should be part of a backup is an open question (Q94).
 
 | Setting | Meaning |
 |---|---|
@@ -498,7 +512,7 @@ A bad value stops the start and names the variable. The limits are per process: 
 
 **Stopping.** On SIGTERM or Ctrl-C a process with a runner stops claiming and scheduling at once, keeps answering requests, waits up to `OBOP_JOBS_DRAIN_SECS` for the running handlers, gives back the lease of any job still running (the job goes back to the queue, due now, with no failure counted; a handler that ends later has its answer dropped, and the fence refuses any guarded write) and only then ends the process. A process that is killed instead (SIGKILL, power) gives nothing back: the lease of its jobs runs out and another process takes them, the job counting one failed attempt. Every handler must therefore be safe to run twice (delivery is at least once); on PostgreSQL a handler that writes to the database takes the fence guard in the same transaction (`PgJobs::guard`).
 
-**A queue that backs up.** Pause it on the Jobs page (or `obop call queue pause id=NAME reason=TEXT`): claims stop, jobs still arrive, running jobs finish. Resume it the same way (an agent's resume waits for a person). A dead letter is revived from the page or with `obop call job revive id=ID`. Both are written to the security log (`queue_paused`, `queue_resumed`, `job_revived`).
+**A queue that backs up.** Pause it on the Jobs page (or `obop call queue pause id=NAME reason=TEXT`, with `--db` and `--token` as for any `obop call`): claims stop, jobs still arrive, running jobs finish. Resume it the same way (an agent's resume waits for a person). A dead letter is revived from the page or with `obop call job revive id=ID`. Both are written to the security log (`queue_paused`, `queue_resumed`, `job_revived`).
 
 **What the page shows.** Queue names, kinds, the reasons a job died and, under a job, its payload. A payload is ids and cursors by rule and is stored and shown in clear; the models `queue`, `job` and `schedule` are readable only with the group `jobs.admin` (the instance administrator holds every group).
 

@@ -19,10 +19,15 @@
 //! recorded digest refuses to start the jobs roles, so an edited step never reaches a database
 //! unannounced.
 //!
+//! The row alone is not believed: it is a record, so a restore brings it into a new database,
+//! while the job tables are not in a backup. A row without the tables counts as a step that has not
+//! run, and the step runs again.
+//!
 //! **Which processes have the store.** A process with a jobs role has it. A process with only
-//! `http` has it too when the step is already recorded (a worker node made the schema), so that the
-//! Jobs page and the commands work on every web node; without the step the commands answer that the
-//! job store is not started.
+//! `http` has it too when the step has run (a worker node made the schema), so that the Jobs page
+//! and the commands work on every web node, and so do `obop call` and `obop mcp`. Without the step
+//! the commands answer that the job store is not started. A process without a jobs role that cannot
+//! open the store (a PostgreSQL role with no grant on it, say) says why and goes on without it.
 
 use crate::App;
 use obop_jobs::{
@@ -178,11 +183,31 @@ fn unsupported(kind: &str) -> String {
     format!("the job store needs SQLite or PostgreSQL (this database is {kind})")
 }
 
-/// Run the step: make the schema when the ledger has no row for it, then record it. `true` when it
+/// What the database holds: [`step_state`], and `Missing` when the ledger has the row but the job
+/// tables are not there (a restore into a new database brings the records and not the tables).
+pub fn schema_state(db: &Arc<dyn Backend>, url: &str) -> Result<StepState, String> {
+    let state = step_state(db)?;
+    if state != StepState::Applied {
+        return Ok(state);
+    }
+    let present = match db.kind() {
+        "postgres" => PgJobs::installed(url),
+        "sqlite" => SqliteJobs::installed(sqlite_path(url).ok_or_else(|| unsupported("sqlite"))?),
+        k => return Err(unsupported(k)),
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(if present {
+        StepState::Applied
+    } else {
+        StepState::Missing
+    })
+}
+
+/// Run the step: make the schema when it is not there, then record it. `true` when it
 /// ran now, `false` when it had run already. Idempotent and safe for several processes at once (the
 /// DDL is `IF NOT EXISTS` under the schema lock; two rows of the same id are one row).
 pub fn install(db: &Arc<dyn Backend>, url: &str, by: &str) -> Result<bool, String> {
-    match step_state(db)? {
+    match schema_state(db, url)? {
         StepState::Applied => return Ok(false),
         StepState::Drifted(m) => return Err(m),
         StepState::Missing => {}
@@ -239,6 +264,16 @@ pub fn open_store(url: &str, kind: &str) -> Result<Arc<dyn JobStore>, JobError> 
     }
 }
 
+/// The error of an open, with where to look when it is a missing grant (SQLSTATE 42501).
+fn explain(e: &JobError) -> String {
+    let text = e.to_string();
+    if text.contains("(42501)") {
+        format!("{text}: grant this role the job tables (docs/DEPLOY.md, \"Background jobs\")")
+    } else {
+        text
+    }
+}
+
 /// `obop migrate jobs [--db URL]`: install the job schema.
 pub fn migrate_jobs(url: &str, db: &Arc<dyn Backend>) -> Result<String, String> {
     let ran = install(db, url, &crate::ops::operator_name())?;
@@ -275,8 +310,8 @@ impl Host {
     }
 }
 
-/// The handlers this build registers. Core has none: the modules that enqueue jobs bring theirs
-/// (D98 native modules) and add them here.
+/// The handlers this build registers: none. Core has none, and neither `obop::Build` nor a
+/// `NativeModule` has a door to add one yet (D100, "Not delivered").
 fn handlers(_app: &App) -> Handlers {
     Handlers::new()
 }
@@ -315,6 +350,12 @@ pub fn start(
     start_with(app, url, roles, settings, auto_migrate, handlers(app))
 }
 
+/// The store for a command that runs without a server (`obop call`, `obop mcp`): what a web node
+/// does. Nothing is made, claimed or scheduled.
+pub fn attach(app: &App, url: &str) -> Result<(), String> {
+    start(app, url, &Roles::DEFAULT, None, false).map(drop)
+}
+
 /// As [`start`], with the handlers given (the tests register their own).
 pub fn start_with(
     app: &App,
@@ -326,7 +367,14 @@ pub fn start_with(
 ) -> Result<Host, String> {
     let db = app.store.backend();
     let kind = db.kind();
-    let state = step_state(&db)?;
+    let state = match schema_state(&db, url) {
+        Ok(state) => state,
+        Err(e) if !roles.jobs() => {
+            eprintln!("jobs: going on without the job store: {e}");
+            return Ok(Host::none());
+        }
+        Err(e) => return Err(format!("error: {e}")),
+    };
     if let StepState::Drifted(m) = &state {
         if roles.jobs() {
             return Err(format!("error: {m}"));
@@ -350,7 +398,15 @@ pub fn start_with(
             eprintln!("jobs: installed the job schema ({STEP_ID})");
         }
     }
-    let store = open_store(url, kind).map_err(|e| format!("error: {e}"))?;
+    let store = match open_store(url, kind) {
+        Ok(store) => store,
+        // A web node must not stop for the job side: the commands say the store is not started.
+        Err(e) if !roles.jobs() => {
+            eprintln!("jobs: going on without the job store: {}", explain(&e));
+            return Ok(Host::none());
+        }
+        Err(e) => return Err(format!("error: {}", explain(&e))),
+    };
     app.jobs.attach(store.clone());
     let Some((mut cfg, reserve)) = settings else {
         return Ok(Host::none());

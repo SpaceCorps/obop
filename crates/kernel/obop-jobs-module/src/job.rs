@@ -199,7 +199,10 @@ pub(crate) fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>, m: 
             let who = Actor::from_input(input);
             let id = txt(map(input)?, "id");
             let s = j.get()?;
-            let old = s.get(id).map_err(failed)?;
+            // An id that names no job answers as `job.get` does.
+            let Some(old) = s.get(id).map_err(failed)? else {
+                return Err(obop_commands::errors::no_record(JOB, id));
+            };
             s.revive(id).map_err(failed)?;
             audit::record_event(
                 &*b,
@@ -207,8 +210,7 @@ pub(crate) fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>, m: 
                 id,
                 "job_revived",
                 &who.caller,
-                &old.map(|o| format!("{} in {}: {}", o.kind, o.queue, o.dead_reason))
-                    .unwrap_or_default(),
+                &format!("{} in {}: {}", old.kind, old.queue, old.dead_reason),
             );
             read_one(&*s, id)
         }),

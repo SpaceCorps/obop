@@ -692,6 +692,11 @@ fn jobs_are_listed_by_state_and_a_dead_one_is_revived_with_a_log_entry() {
         .run(&admin(), "job.get", json!({"id": "nope"}))
         .unwrap_err();
     assert!(handler_message(e).contains("no job nope"));
+    // `revive` of an id that names no job answers as `get` does, and logs nothing.
+    let e = r
+        .run(&admin(), "job.revive", json!({"id": "nope"}))
+        .unwrap_err();
+    assert_eq!(handler_message(e), "record_not_found: no job nope");
     let revived: Vec<_> = r
         .events()
         .into_iter()

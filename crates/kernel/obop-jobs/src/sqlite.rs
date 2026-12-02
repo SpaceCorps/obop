@@ -280,6 +280,19 @@ pub fn sqlite_schema_digest() -> String {
         .collect()
 }
 
+fn tables_present(conn: &Connection) -> Result<bool, JobError> {
+    let n: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN \
+             ('obop_jobs_queue', 'obop_jobs_job', 'obop_jobs_job_run', \
+              'obop_jobs_schedule', 'obop_jobs_schedule_fire')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(unavailable)?;
+    Ok(n == 5)
+}
+
 impl SqliteJobs {
     /// Open the store on a file (made when missing) or `:memory:`, and make the tables.
     pub fn open(path: &str) -> Result<SqliteJobs, JobError> {
@@ -295,6 +308,14 @@ impl SqliteJobs {
     /// says so.
     pub fn open_existing(path: &str, opts: Options) -> Result<SqliteJobs, JobError> {
         SqliteJobs::open_inner(path, opts, false)
+    }
+
+    /// Whether the five job tables are in the file; nothing is made.
+    pub fn installed(path: &str) -> Result<bool, JobError> {
+        let conn = Connection::open(path).map_err(unavailable)?;
+        conn.busy_timeout(Duration::from_secs(30))
+            .map_err(unavailable)?;
+        tables_present(&conn)
     }
 
     fn open_inner(path: &str, opts: Options, make: bool) -> Result<SqliteJobs, JobError> {
@@ -313,22 +334,11 @@ impl SqliteJobs {
             // tables.
             conn.execute_batch(&format!("BEGIN IMMEDIATE;\n{SCHEMA}\nCOMMIT;"))
                 .map_err(unavailable)?;
-        } else {
-            let n: i64 = conn
-                .query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN \
-                     ('obop_jobs_queue', 'obop_jobs_job', 'obop_jobs_job_run', \
-                      'obop_jobs_schedule', 'obop_jobs_schedule_fire')",
-                    [],
-                    |r| r.get(0),
-                )
-                .map_err(unavailable)?;
-            if n != 5 {
-                return Err(JobError::Unavailable(
-                    "the job tables obop_jobs_* are missing: the migration step jobs/0001 has not run"
-                        .into(),
-                ));
-            }
+        } else if !tables_present(&conn)? {
+            return Err(JobError::Unavailable(
+                "the job tables obop_jobs_* are missing: the migration step jobs/0001 has not run"
+                    .into(),
+            ));
         }
         Ok(SqliteJobs {
             conn: Mutex::new(conn),

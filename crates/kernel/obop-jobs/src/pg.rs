@@ -343,6 +343,24 @@ impl PgJobs {
         Ok(jobs)
     }
 
+    /// Whether the five job tables are in the database of `url`. It reads the system catalogue,
+    /// so any role may ask, one without a grant on the schema too; nothing is made.
+    pub fn installed(url: &str) -> Result<bool, JobError> {
+        let connector = PgConnector::new(url).map_err(JobError::Unavailable)?;
+        let mut c = connector.connect().map_err(JobError::Unavailable)?;
+        let row = c
+            .query_one(
+                "SELECT count(*) FROM pg_catalog.pg_class t \
+                 JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace \
+                 WHERE n.nspname = 'obop_jobs' AND t.relkind = 'r' AND t.relname IN \
+                 ('queue', 'job', 'job_run', 'schedule', 'schedule_fire')",
+                &[],
+            )
+            .map_err(unavailable)?;
+        let n: i64 = row.try_get(0).map_err(unavailable)?;
+        Ok(n == 5)
+    }
+
     /// `create_schedule` and `declare_schedule`.
     fn put_schedule(&self, schedule: NewSchedule, declare: bool) -> Result<Schedule, JobError> {
         let prep = check_schedule(&schedule)?;

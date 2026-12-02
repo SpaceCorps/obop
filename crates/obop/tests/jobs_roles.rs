@@ -427,6 +427,87 @@ fn a_web_node_and_a_worker_node_both_show_the_queues_and_the_commands_work_throu
 }
 
 #[test]
+fn the_command_line_pauses_a_queue_and_revives_a_dead_job() {
+    both(|b| {
+        let s = &b.store;
+        s.enqueue(NewJob::new("mail", "send", json!({"n": 1})))
+            .unwrap();
+        let doomed = s
+            .enqueue(NewJob::new("sync", "pull", json!({})).max_attempts(1))
+            .unwrap()
+            .id;
+        let c = s.claim(&["sync"], "w", Duration::from_secs(60), 1).unwrap();
+        s.complete(&c[0], obop_jobs::Outcome::permanent("provider said no"))
+            .unwrap();
+
+        // No server runs: `obop call` opens the job store itself.
+        let (ok, out) = run(
+            &b.db,
+            &[
+                "--dev-auth",
+                "call",
+                "queue",
+                "pause",
+                "id=mail",
+                "reason=cli",
+            ],
+        );
+        assert!(ok, "{out}");
+        assert!(
+            s.claim(&["mail"], "w", Duration::from_secs(60), 5)
+                .unwrap()
+                .is_empty()
+        );
+        let id = format!("id={doomed}");
+        let (ok, out) = run(&b.db, &["--dev-auth", "call", "job", "revive", &id]);
+        assert!(ok, "{out}");
+        assert_eq!(
+            s.get(&doomed).unwrap().unwrap().state,
+            obop_jobs::State::Queued
+        );
+        let (ok, out) = run(&b.db, &["--dev-auth", "call", "job", "revive", "id=nope"]);
+        assert!(!ok && out.contains("no job nope"), "{out}");
+    });
+}
+
+#[test]
+fn a_database_restored_into_a_new_one_serves_and_the_step_makes_the_tables_again() {
+    let from = TempPath::new("obop-roles-backup");
+    let to = TempPath::new("obop-roles-restored");
+    let (src, dst) = (from.url(), to.url());
+    create_admin(&src);
+    let (ok, out) = run(&src, &["migrate", "jobs"]);
+    assert!(ok, "{out}");
+    let file = std::env::temp_dir().join(format!("obop-roles-{}.backup", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let file_arg = file.to_str().unwrap();
+    let (ok, out) = run(&src, &["backup", "--out", file_arg, "--plain"]);
+    assert!(ok, "{out}");
+    let (ok, out) = run(&dst, &["restore", "--from", file_arg, "--allow-plain"]);
+    let _ = std::fs::remove_file(&file);
+    assert!(ok, "{out}");
+
+    // The ledger row came with the records and the tables did not: a server with no role named
+    // still starts.
+    {
+        let web = spawn(&dst, None, true, &["--dev-auth"], &[]);
+        let (st, err) = call(web.port.unwrap(), "/api/queue/pause", &json!({"id": "q"}));
+        assert_ne!(st, 200);
+        assert!(
+            err.to_string().contains("job store is not started"),
+            "{err}"
+        );
+    }
+    let (ok, out) = run(&dst, &["migrate", "jobs"]);
+    assert!(ok && out.contains("ran jobs/0001"), "{out}");
+    let web = spawn(&dst, None, true, &["--dev-auth"], &[]);
+    let (st, list) = call(web.port.unwrap(), "/api/queue/list", &json!({}));
+    assert_eq!((st, list["value"].clone()), (200, json!([])), "{list}");
+    let (st, paused) = call(web.port.unwrap(), "/api/queue/pause", &json!({"id": "q"}));
+    assert_eq!(st, 200, "{paused}");
+}
+
+#[test]
 fn a_web_node_on_a_database_without_the_step_says_the_store_is_not_started() {
     let path = TempPath::new("obop-roles-nostep");
     let db = path.url();

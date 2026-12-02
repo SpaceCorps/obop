@@ -259,3 +259,92 @@ async fn the_http_surface_answers_while_every_worker_is_busy() {
     .unwrap();
     assert_eq!((report.finished, report.released), (0, 3));
 }
+
+#[test]
+fn a_ledger_row_without_the_job_tables_is_a_step_that_runs_again() {
+    // What a restore into a new database leaves: the records, the ledger row among them, and no
+    // job tables.
+    let from = obop_storage::testing::TempPath::new("obop-jobs-host-from");
+    let (old, old_url) = app_on(&from);
+    install(&old.store.backend(), &old_url, "operator").unwrap();
+    let row = old
+        .store
+        .backend()
+        .get(ledger::MODEL, STEP_ID)
+        .unwrap()
+        .expect("the ledger row");
+    let path = obop_storage::testing::TempPath::new("obop-jobs-host-restored");
+    let (app, url) = app_on(&path);
+    let db = app.store.backend();
+    db.apply(&[obop_storage::Op::Put {
+        model: ledger::MODEL.into(),
+        id: STEP_ID.into(),
+        fields: row,
+    }])
+    .unwrap();
+    assert_eq!(step_state(&db), Ok(StepState::Applied), "the row says so");
+    assert_eq!(schema_state(&db, &url), Ok(StepState::Missing));
+
+    // A web node starts and has no store.
+    let host = start(&app, &url, &Roles::DEFAULT, None, true).unwrap();
+    assert!(!host.has_runner() && !app.jobs.attached());
+    // A jobs role that may not migrate names the command.
+    let roles = Roles::parse("workers").unwrap();
+    let e = start(&app, &url, &roles, settings(&roles).unwrap(), false)
+        .err()
+        .expect("refused");
+    assert!(e.contains("obop migrate jobs"), "{e}");
+    // The step makes the tables again, once.
+    assert_eq!(install(&db, &url, "operator"), Ok(true));
+    assert_eq!(schema_state(&db, &url), Ok(StepState::Applied));
+    assert_eq!(install(&db, &url, "operator"), Ok(false));
+    start(&app, &url, &Roles::DEFAULT, None, true).unwrap();
+    assert!(app.jobs.attached());
+}
+
+/// The grants DEPLOY.md gives for a serving role that does not own the job schema.
+fn documented_grants(role: &str) -> String {
+    let doc = include_str!("../../../../docs/DEPLOY.md").replace("\r\n", "\n");
+    let section = &doc[doc
+        .find("## Background jobs")
+        .expect("the section of the jobs")..];
+    let from = section.find("```sql\n").expect("the SQL of the grants") + "```sql\n".len();
+    let len = section[from..].find("```").expect("the end of the SQL");
+    section[from..from + len].replace("obop_serving", role)
+}
+
+#[test]
+fn a_postgres_role_without_a_grant_serves_without_the_store_until_the_documented_grant() {
+    let Some(mut db) = obop_storage::testing::TestDb::new() else {
+        return;
+    };
+    let role_url = db.role("serving", "NOSUPERUSER").unwrap();
+    let role = db.role_name("serving");
+    // The records are read by the owner's connection here: what is tried is the job side.
+    let app = App::with_store(Store::open(db.url()).unwrap());
+    install(&app.store.backend(), db.url(), "operator").unwrap();
+
+    let host = start(&app, &role_url, &Roles::DEFAULT, None, false).expect("a web node starts");
+    assert!(!host.has_runner() && !app.jobs.attached());
+    let roles = Roles::parse("scheduler").unwrap();
+    let e = start(&app, &role_url, &roles, settings(&roles).unwrap(), false)
+        .err()
+        .expect("a jobs role is refused");
+    assert!(
+        e.contains("42501") && e.contains("docs/DEPLOY.md"),
+        "the error names the grant: {e}"
+    );
+
+    db.connect()
+        .batch_execute(&documented_grants(&role))
+        .unwrap();
+    start(&app, &role_url, &Roles::DEFAULT, None, false).unwrap();
+    assert!(app.jobs.attached());
+    let store = open_store(&role_url, "postgres").unwrap();
+    store.enqueue(NewJob::new("q", "k", json!({}))).unwrap();
+    store.pause("q", "ada", "because").unwrap();
+    assert_eq!(store.stats().unwrap().len(), 1);
+    let host = start(&app, &role_url, &roles, settings(&roles).unwrap(), false).unwrap();
+    assert!(host.has_runner());
+    host.shutdown().unwrap();
+}

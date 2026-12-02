@@ -273,6 +273,13 @@ struct Inner {
     running: HashMap<(String, u64), Slot>,
     per_queue: BTreeMap<String, usize>,
     finished_while_draining: usize,
+    /// A claim is on its way to the store: shutdown waits for it, so that what it takes is given
+    /// back before the process ends. The claim gate lets one through at a time.
+    claiming: bool,
+    /// Jobs whose claim came back after the stop began, given back without being started, and
+    /// those the store would not take back.
+    unstarted_released: usize,
+    unstarted_left: usize,
 }
 
 struct Gate {
@@ -369,7 +376,14 @@ impl Shared {
         drop(g);
         let open = self.open_queues();
         let queues: Vec<&str> = open.iter().map(String::as_str).collect();
-        let got = if queues.is_empty() {
+        // Shutdown sets the stop and then takes this lock, so it either sees the claim in flight
+        // or this reads the stop and makes none.
+        let may = {
+            let mut inner = lock(&self.inner);
+            inner.claiming = !self.stopping();
+            inner.claiming
+        };
+        let got = if !may || queues.is_empty() {
             Ok(Vec::new())
         } else {
             guarded(|| self.store.claim(&queues, owner, self.cfg.lease, 1))
@@ -409,11 +423,34 @@ impl Shared {
                 Err(e)
             }
         };
+        // Only after the claim is in the table of running jobs, so shutdown sees one of the two.
+        lock(&self.inner).claiming = false;
+        self.changed.notify_all();
         self.gate_cv.notify_all();
         out
     }
 
-    fn finish(&self, claim: &Claim) {
+    /// The claim of `t` came back after the stop began: no handler is started, and the job is
+    /// due again at once with no failure counted.
+    fn give_back_unstarted(&self, t: &Taken) {
+        // Shutdown may have given the lease back already (its deadline had passed).
+        if !t.released.swap(true, Ordering::SeqCst) {
+            match guarded(|| self.store.complete(&t.claim, released_at_shutdown())) {
+                Ok(_) => lock(&self.inner).unstarted_released += 1,
+                Err(e) => {
+                    lock(&self.inner).unstarted_left += 1;
+                    self.log(&format!(
+                        "job {}: the lease could not be given back ({e}); it runs out by itself",
+                        t.claim.job.id
+                    ));
+                }
+            }
+        }
+        self.finish(&t.claim, false);
+    }
+
+    /// Take the claim out of the table of running jobs; `ran` says a handler had it.
+    fn finish(&self, claim: &Claim, ran: bool) {
         let mut inner = lock(&self.inner);
         if inner
             .running
@@ -426,7 +463,7 @@ impl Shared {
                     inner.per_queue.remove(&claim.job.queue);
                 }
             }
-            if self.stopping() {
+            if ran && self.stopping() {
                 inner.finished_while_draining += 1;
             }
         }
@@ -476,7 +513,7 @@ impl Shared {
         } else {
             self.settle(&claim, outcome);
         }
-        self.finish(&claim);
+        self.finish(&claim, true);
     }
 
     /// The settle, tried again when the store does not answer. A `LeaseLost` is final.
@@ -511,6 +548,17 @@ impl Shared {
     }
 }
 
+/// How long shutdown waits at least for a claim that is on its way to the store.
+const CLAIM_WAIT: Duration = Duration::from_secs(5);
+
+/// The answer for a lease given back at a stop: due at once, no failure counted.
+fn released_at_shutdown() -> Outcome {
+    Outcome::Blocked {
+        until_ms: now_ms(),
+        reason: "released: the process is shutting down".into(),
+    }
+}
+
 /// A store call that panics is an error of the store, not the end of the thread that made it: a
 /// worker that died inside `claim` would leave the claim gate shut and stop every other worker.
 fn guarded<T>(f: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError> {
@@ -538,7 +586,11 @@ fn worker(sh: Arc<Shared>, n: usize) {
         match sh.claim_one(&owner) {
             Ok(Some(t)) => {
                 failures = 0;
-                sh.run(t.claim, &t.lost, &t.released);
+                if sh.stopping() {
+                    sh.give_back_unstarted(&t);
+                } else {
+                    sh.run(t.claim, &t.lost, &t.released);
+                }
             }
             Ok(None) => {}
             Err(e) => {
@@ -706,13 +758,21 @@ impl Runner {
         sh.stopping.store(true, Ordering::SeqCst);
         sh.sleep_cv.notify_all();
         sh.gate_cv.notify_all();
-        let until = Instant::now() + deadline;
+        let drain_until = Instant::now() + deadline;
+        // A claim in flight is one short store call, and what it takes has to be given back: it
+        // is waited for even when the drain time is shorter.
+        let claim_until = Instant::now() + deadline.max(CLAIM_WAIT);
         {
             let mut inner = lock(&sh.inner);
             loop {
-                if inner.running.is_empty() {
+                if inner.running.is_empty() && !inner.claiming {
                     break;
                 }
+                let until = if inner.claiming {
+                    claim_until
+                } else {
+                    drain_until
+                };
                 let now = Instant::now();
                 if now >= until {
                     break;
@@ -724,9 +784,13 @@ impl Runner {
                     .0;
             }
         }
-        let mut report = Shutdown {
-            finished: lock(&sh.inner).finished_while_draining,
-            ..Shutdown::default()
+        let mut report = {
+            let inner = lock(&sh.inner);
+            Shutdown {
+                finished: inner.finished_while_draining,
+                released: inner.unstarted_released,
+                left: inner.unstarted_left,
+            }
         };
         let leftover: Vec<(Claim, Arc<AtomicBool>)> = lock(&sh.inner)
             .running
@@ -737,11 +801,7 @@ impl Runner {
             if released.swap(true, Ordering::SeqCst) {
                 continue;
             }
-            let back = Outcome::Blocked {
-                until_ms: now_ms(),
-                reason: "released: the process is shutting down".into(),
-            };
-            match guarded(|| sh.store.complete(&claim, back)) {
+            match guarded(|| sh.store.complete(&claim, released_at_shutdown())) {
                 Ok(_) => {
                     report.released += 1;
                 }

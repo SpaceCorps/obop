@@ -648,6 +648,8 @@ fn four_workers_run_ten_thousand_jobs_through_the_runner() {
 /// make the gap between the settle and the end of a run as wide as a slow network would.
 struct SlowSettle {
     inner: Arc<dyn JobStore>,
+    /// When set, a claim that took something raises the flag and answers only after the pause.
+    slow_claim: Option<(Arc<AtomicBool>, Duration)>,
 }
 
 impl JobStore for SlowSettle {
@@ -661,7 +663,14 @@ impl JobStore for SlowSettle {
         lease: Duration,
         limit: usize,
     ) -> Result<Vec<Claim>, JobError> {
-        self.inner.claim(queues, owner, lease, limit)
+        let got = self.inner.claim(queues, owner, lease, limit);
+        if let Some((taken, pause)) = &self.slow_claim
+            && got.as_ref().is_ok_and(|v| !v.is_empty())
+        {
+            taken.store(true, Ordering::SeqCst);
+            std::thread::sleep(*pause);
+        }
+        got
     }
     fn extend(&self, claim: &Claim, lease: Duration) -> Result<crate::Ms, JobError> {
         self.inner.extend(claim, lease)
@@ -737,6 +746,7 @@ fn a_job_claimed_again_before_its_first_run_has_left_the_table_keeps_its_slot_an
     let r = sqlite();
     let store: Arc<dyn JobStore> = Arc::new(SlowSettle {
         inner: r.store.clone(),
+        slow_claim: None,
     });
     let first = Arc::new(AtomicBool::new(true));
     let mut h = Handlers::new();
@@ -784,4 +794,46 @@ fn a_job_claimed_again_before_its_first_run_has_left_the_table_keeps_its_slot_an
         runner.running_by_queue()
     );
     runner.shutdown(Duration::from_secs(2));
+}
+
+#[test]
+fn a_claim_in_flight_when_the_stop_begins_is_given_back_and_not_run() {
+    both(|r| {
+        // With a drain time, and with none.
+        for (queue, drain) in [("late", Duration::from_secs(10)), ("late0", Duration::ZERO)] {
+            let ran = Arc::new(AtomicBool::new(false));
+            let flag = ran.clone();
+            let mut h = Handlers::new();
+            h.register(queue, "work", move |_| {
+                flag.store(true, Ordering::SeqCst);
+                Outcome::Done
+            });
+            let id = r
+                .store
+                .enqueue(NewJob::new(queue, "work", json!({})))
+                .unwrap()
+                .id;
+            let taken = Arc::new(AtomicBool::new(false));
+            let store = Arc::new(SlowSettle {
+                inner: r.store.clone(),
+                slow_claim: Some((taken.clone(), Duration::from_millis(500))),
+            });
+            let mut cfg = quiet(queue);
+            cfg.max_concurrent = 1;
+            cfg.lease = Duration::from_secs(30);
+            let runner = Runner::start(store, h, cfg);
+            wait_for("the claim", 10, || taken.load(Ordering::SeqCst));
+            let report = runner.shutdown(drain);
+            assert_eq!(
+                (report.finished, report.released, report.left),
+                (0, 1, 0),
+                "{queue}"
+            );
+            assert!(!ran.load(Ordering::SeqCst), "{queue}: the handler ran");
+            // Already due again when shutdown returns, and no failure counted.
+            let job = r.store.get(&id).unwrap().unwrap();
+            assert_eq!((job.state, job.failures), (State::Queued, 0), "{queue}");
+            assert_eq!(runner.running(), 0);
+        }
+    });
 }

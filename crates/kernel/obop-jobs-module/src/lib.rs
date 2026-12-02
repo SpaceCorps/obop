@@ -72,7 +72,8 @@ impl Jobs {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
             .ok_or_else(|| {
-                "the job store is not started on this instance: schedules need it (D100)".into()
+                "the job store is not started on this instance: schedules, queues and jobs need it (D100)"
+                    .into()
             })
     }
 }

@@ -966,6 +966,15 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     Ok(app)
 }
 
+/// [`open_app`] for a command that runs a caller's own commands (`obop call`, `obop mcp`): with
+/// the job store, when this database has it, as a web node has (D100).
+fn open_app_for_calls(o: &Opts) -> Result<App, ExitCode> {
+    let app = open_app(o)?;
+    let url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());
+    jobs_host::attach(&app, &url).map_err(|e| fail(&format!("error: {e}")))?;
+    Ok(app)
+}
+
 fn authenticator(app: &App, o: &Opts) -> Arc<dyn Authenticator> {
     if o.dev_auth {
         // A customer's build: the dev principals also hold the groups of its modules.
@@ -1579,7 +1588,7 @@ fn call_json(
     command: &str,
     kv: &[&str],
 ) -> Result<(serde_json::Value, Vec<String>), ExitCode> {
-    let app = open_app(o)?;
+    let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
     call_in(&app, &p, model, command, kv)
 }
@@ -1622,7 +1631,7 @@ fn read_all(
     kv: &[&str],
     each: &mut dyn FnMut(&serde_json::Value),
 ) -> Result<Read, ExitCode> {
-    let app = open_app(o)?;
+    let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
     let mut base: Vec<String> = kv
         .iter()
@@ -2386,7 +2395,7 @@ fn status_incident(o: &Opts, verb: &str, a: &IncidentArgs) -> Exit {
 }
 
 fn mcp(o: &Opts) -> Exit {
-    let app = open_app(o)?;
+    let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
     obop_mcp::serve_stdio(&app.dispatcher, &p).map_err(|e| fail(&format!("error: {e}")))
 }
