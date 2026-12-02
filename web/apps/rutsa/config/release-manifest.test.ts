@@ -2,7 +2,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { RELEASE_MANIFEST, releaseManifest } from "./release-manifest.ts";
 
 // `expo config --type introspect` does not run a dangerous mod, so the file is checked here and in
-// a built APK (`aapt dump permissions`, CHECKS.md).
+// a built APK (`adb shell dumpsys package org.obop.rutsa` lists no `INTERNET`).
 describe("the manifest of the release build", () => {
   test("removes INTERNET from the merged manifest, and nothing else", () => {
     const xml = releaseManifest();

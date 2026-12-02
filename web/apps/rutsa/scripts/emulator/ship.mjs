@@ -6,10 +6,9 @@
 //
 //   --fresh      deletes the bundle of the last build and the cache of Metro first: Gradle does not
 //                see a change in a shared package only (web/packages/ui-native, trip-core) and
-//                would install the old bundle (CHECKS.md, Setup)
+//                would install the old bundle
 //   --wipe       uninstalls Rutsa before the install: its trips, its settings, its permissions and
-//                the key of its database are gone, and it opens as on a new phone (with
-//                EXPO_PUBLIC_RUTSA_SEED=1 in the build, filled with test trips, core/seed.ts)
+//                the key of its database are gone, and it opens as on a new phone
 //   --no-check, --no-test   skip those steps
 //   --no-build   only make sure the emulator runs, install the APK that is there and open the app
 //

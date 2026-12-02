@@ -491,7 +491,7 @@ Texts in English only. The look is after iOS's own (grouped cards, a header that
 
 | Run | Not run |
 |---|---|
-| `vp check` and `vp test` (465 tests, 1 skipped), also in CI | iOS: no Simulator run, no device, no pods, no SQLCipher pod build. Untested there: the Keychain class and the backup, the order of the location checks when Location Services are off, background updates with "While Using", the inline date and time pickers, `Intl` of Hermes with time zones and the 24-hour clock. There is no `ios:gate`, no privacy manifest and no export-compliance answer yet |
+| `vp check` and `vp test` (460 tests, 1 skipped), also in CI | iOS: no Simulator run, no device, no pods, no SQLCipher pod build. Untested there: the Keychain class and the backup, the order of the location checks when Location Services are off, background updates with "While Using", the inline date and time pickers, `Intl` of Hermes with time zones and the 24-hour clock. There is no `ios:gate`, no privacy manifest and no export-compliance answer yet |
 | The release APK on the Android emulator (`emulator:ship`): recording, Pause, Resume, Restart, Stop, recovery after a force stop and after `adb reboot`, recording in the background and with the screen off, the screens and Manual add, by hand and with screenshots | A real phone, Android or iOS, and a real drive |
 | `emulator:check`: a synthetic route fed to the emulator gives the km of its reference length | The full list of manual checks (15.2); most checks with TalkBack, the largest font size and "Remove animations" |
 | The screen of a failed database, once, with a build flag that is removed since | A way to show that screen without a special build (15.1) |
@@ -549,3 +549,43 @@ Phase 1 ran the checks it needed by hand and with screenshots on the Android emu
 - **Manual add:** every check of 14.3 under its place; an end past midnight; the pickers closed with Cancel change nothing; Manual add without location; the decimal keyboard and a comma in the km.
 - **The look:** the switcher on every screen, the record widget's buttons on each tab and in a row on the open trip's screen; the phone on its side; the fades without streaks or steps; a trip of 10 hours and more on the card; the largest font size.
 - **Accessibility:** TalkBack and VoiceOver (the round button as Start, Stop or Resume; a day and Recent trips as headers; a row read once; "Recording started" and "Recording stopped"); "Remove animations" stops the pulsing dot.
+
+On the Android emulator (from `web/apps/rutsa`; the emulator started with `emulator -avd <name> -timezone Europe/Stockholm`, or by `vp run emulator:ship`):
+
+| What | Command |
+|---|---|
+| Check, test, build, install and open | `vp run emulator:ship`; `-- --fresh` after a change in a shared package only (Gradle keeps the last bundle otherwise), `-- --wipe` for a first start, `-- --no-build` to install again |
+| Feed a drive (10 fixes, about 0.5 km, PowerShell) | `for ($i = 0; $i -lt 10; $i++) { $lat = 59.30 + $i * 0.0005; adb emu geo fix 18.0 ([string]$lat); Start-Sleep 5 }` |
+| A route and its check | `vp run emulator:drive`, `vp run emulator:check` |
+| End the app's process | `adb shell am force-stop org.obop.rutsa` |
+| First start again (the trips and the settings erased) | `adb shell pm clear org.obop.rutsa` |
+| Location off or on for the whole phone | `adb shell cmd location set-location-enabled false` (or `true`) |
+| Take the notifications away | `adb shell pm revoke org.obop.rutsa android.permission.POST_NOTIFICATIONS` |
+| Back, Home, the app switcher | `adb shell input keyevent 4`, `3`, `187` |
+| A screenshot | `adb shell screencap -p /sdcard/shot.png`, then `adb pull /sdcard/shot.png` |
+
+`pm revoke` of the location keeps Expo's own note that it asked already, so the app reads it as refused for good; `pm clear` resets both.
+
+### 15.3 The steps of phase 1
+
+Comments in the code of `web/apps/rutsa` and the commits of phase 1 name the steps it was built in:
+
+| Step | What it built |
+|---|---|
+| A1 to A4 | The app package on Expo SDK 58, its configuration and placeholder identity (`org.obop.rutsa`), the build scripts, CI |
+| B1 to B8 | The logic without a phone: types, the SQL layer, the schema, fixes and their thinning, the repository and its SQLite store, totals and formats, the English texts |
+| C1 | The encrypted database on the phone (the key, the file, the cases where they do not fit) |
+| C2 | The location permissions and the readiness of the phone to record |
+| C3 | The background location task |
+| C4 | Start, Pause, Resume and Stop, the order of their steps and their rollbacks |
+| C5 | The recovery of a recording after the app's process ended (`Recording.ensure`) |
+| D1 | Navigation, the data hooks, the screen of a failed database |
+| D2 | The screen of the permissions (US-18) |
+| D3 | The home screen (Record) and the status banner |
+| D4 | The recording on the home screen, since in the switcher of every screen |
+| D4b | A window of details at Stop, taken out after it was tried (14.3) |
+| D5 | The list of trips (History) |
+| D6 | The screen of a trip, its details changed in place |
+| D7 | Manual add |
+| E1, E2 | The route scripts and the check of a recorded trip on the emulator |
+| F0a to F0d | The pass over the architecture: the layers of `ui/`, `look.ts`, the large files cut, the work in the background |

@@ -15,7 +15,7 @@ export interface Delivery {
 /**
  * What the background location task does with one delivery: the positions go to the active trip,
  * converted by `toFix` and chosen by `appendFixes`. A paused trip takes none and keeps the updates
- * running (Pause stops them itself, C4 of the plan); with no active trip the updates are stopped. An
+ * running (Pause stops them itself, C4); with no active trip the updates are stopped. An
  * empty delivery changes nothing.
  *
  * In `mileage-app` this is the body of the task (`src/native/task.ts`); here it is pure, so it runs
