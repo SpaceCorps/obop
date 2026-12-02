@@ -714,6 +714,22 @@ fn gen_query(r: &mut Rng, ids: &Ids) -> Q {
 
 type Answer = Result<Value, String>;
 
+/// A cursor is sealed with a fresh nonce, so two answers never say it in the same bytes: what is
+/// compared is whether there is one (`paging_tests` follows the cursors).
+fn strip_cursor(v: Value) -> Value {
+    match v {
+        Value::Map(mut m) => {
+            if let Some(n) = m.get_mut("next")
+                && matches!(n, Value::Text(_))
+            {
+                *n = Value::text("(a cursor)");
+            }
+            Value::Map(m)
+        }
+        other => other,
+    }
+}
+
 fn call(rig: &Rig, who: &Principal, q: &Q, mode: Mode) -> (Answer, Option<Strategy>) {
     rig.d.query_pushdown().set_mode(mode);
     pushdown::trace::LAST.with(|c| c.set(None));
@@ -726,7 +742,7 @@ fn call(rig: &Rig, who: &Principal, q: &Q, mode: Mode) -> (Answer, Option<Strate
             &format!("{}_{}.{}", rig.p, q.model, q.cmd),
             &Value::Map(q.input.clone()),
         )
-        .map(|r| r.value)
+        .map(|r| strip_cursor(r.value))
         .map_err(|e| format!("{e:?}"));
     rig.d.query_pushdown().set_mode(Mode::Off);
     (out, pushdown::trace::LAST.with(|c| c.get()))
@@ -935,6 +951,8 @@ fn pushdown_mutants_are_caught() {
     let Some(rig) = pg_rig(seed) else { return };
     let all: Vec<Mistake> = Mutant::ALL
         .iter()
+        // The mistake of the keyset arms needs a cursor: `paging_tests` looks for it.
+        .filter(|m| **m != Mutant::KeysetInclusive)
         .map(|m| Mistake::Sql(*m))
         .chain(pushdown::mutants::ALL.iter().map(|m| Mistake::Cmd(*m)))
         .collect();
@@ -1147,6 +1165,69 @@ fn rule_compile_matches_gate() {
     assert!(records > 0);
 }
 
+/// Records seeded by `rule_compile_matches_gate_at_scale` (`OBOP_RULE_RECORDS`; the plan of Q2
+/// says 100,000).
+const RULE_RECORDS: u64 = 100_000;
+
+#[test]
+fn rule_compile_matches_gate_at_scale() {
+    // The compiled row rule against the gate on 100,000 random records, hostile values among
+    // them: for every kind of caller and every model, the whole answer (every record the caller
+    // may see, in order, and the total) is the same with the rule compiled into the `WHERE` as
+    // with the gate over every record in memory. The rule is also the only thing that decides
+    // here: no condition, no paging, so a record the rule hides or shows wrongly is a difference
+    // of the answer. Seeded: the same records every run (`OBOP_PUSHDOWN_SEED` changes them).
+    let n = env_num("OBOP_RULE_RECORDS", RULE_RECORDS) as usize;
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0A02);
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the pushdown test is skipped");
+        return;
+    };
+    let sizes = (n * 6 / 100, n * 60 / 100, n * 34 / 100 / LEVELS);
+    // The whole answer of a model of tens of thousands of records can outlast the statement time
+    // limits of a production pool on a loaded machine (a CI runner): this test compares answers,
+    // it does not measure speed, so the limits are off here (the server's own, none).
+    let pool = obop_storage::PgPoolConfig {
+        point_ms: None,
+        list_ms: None,
+        aggregate_ms: None,
+        batch_ms: None,
+        ..Default::default()
+    };
+    let store = Store::over(obop_storage::open_with(db.url(), Some(pool)).unwrap());
+    let rig = new_rig(store, Some(db), seed, sizes);
+    let total = sizes.0 + sizes.1 + sizes.2 * LEVELS;
+    assert!(total * 100 >= n * 99, "{total} records for {n}");
+    let mut seen_rows = 0usize;
+    let mut kinds_with_rows = 0usize;
+    for (kind, who) in principals() {
+        let mut any = false;
+        for model in ["project", "item", "c0", "c1", "c2", "c3", "c4", "c5"] {
+            let q = Q {
+                model,
+                cmd: "search",
+                input: BTreeMap::new(),
+                supported: true,
+            };
+            let (want, _) = call(&rig, &who, &q, Mode::Off);
+            let (got, s) = call(&rig, &who, &q, Mode::On);
+            assert_eq!(want, got, "{kind} {model}");
+            if want.is_ok() {
+                assert_eq!(s, Some(Strategy::Push), "{kind} {model}");
+                let rows = ids_of(&want).len();
+                assert_eq!(total_of(&want), Some(rows as i64), "{kind} {model}");
+                seen_rows += rows;
+                any |= rows > 0;
+            }
+        }
+        kinds_with_rows += usize::from(any);
+    }
+    // The comparison has to have had something to compare, for most callers.
+    assert!(seen_rows > n, "only {seen_rows} records were compared");
+    assert!(kinds_with_rows >= 7, "{kinds_with_rows}");
+    eprintln!("rule_compile_matches_gate_at_scale: {total} records, {seen_rows} rows compared");
+}
+
 #[test]
 fn aggregate_input_identical() {
     let seed = 0x0D76_0006;
@@ -1257,8 +1338,8 @@ fn finish_bounds() {
 }
 
 /// The shadow and collation counters are process-wide: the tests that read them take turns, so
-/// another test's increment cannot satisfy their assertions.
-static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// another test's increment cannot satisfy their assertions (the lookup tests of D76 Q9 too).
+pub(crate) static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
 fn shadow_mode_counts_a_mismatch() {

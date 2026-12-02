@@ -59,6 +59,8 @@ Every model gets these. For model `lead`:
 | `lead.bulk_create` | `rows` or `csv`, see below                    | A report: how many were created, which rows failed, and the ids.                      |
 | `lead.update`      | `{"id", ...fields}`                           | The updated record. Changing a governed field runs the matching action.               |
 | `lead.delete`      | `{"id"}`                                      | `{"id"}`. Refused while another record refers to it. Agents only propose it.          |
+| `lead.bulk_upsert` | `rows` or `csv`, `key`, see below             | A report: how many were created, updated and unchanged, and the ids.                  |
+| `lead.bulk_delete` | `ids` or `rows`, `key`, see below             | A report: how many were deleted and how many were missing. Agents only propose it.    |
 
 ## Create many records
 
@@ -103,6 +105,29 @@ Every row is checked exactly as `create` checks a record, and everything is writ
 ```
 
 `ids` follows the order of the rows (`null` for a row that was not created); with `dry_run` the count is `valid` and there are no ids; `errors` lists at most 100 problems as `{row, line?, error}`, `line` being the line of a CSV file. A person may start `OBOP_BULK_PER_MINUTE` calls a minute (default 12). Limits: no remapping of ids and no reference from one row to another row of the same call, no images or files.
+
+## Update or delete many records
+
+`POST /api/{model}/bulk_upsert` creates or updates up to 1,000 records in one transaction. `key` is `id` (the default) or a list of field names that is, as a set, one unique rule of the model. With `key` `id`, each row names a record that exists and updates it; an unknown id is refused and nothing is created under an id you chose. With a natural key, a row whose key is stored updates that record and any other row creates one; two rows with one key are refused. Give `rows` or `csv`, and `mode`, `dry_run` and `idempotency_key` as for `bulk_create`.
+
+```json
+{
+  "key": ["code"],
+  "rows": [
+    { "code": "A-1", "title": "First" },
+    { "code": "A-2", "title": "Second" }
+  ],
+  "idempotency_key": "publish-2026-11-30"
+}
+```
+
+The answer has `created`, `updated`, `unchanged` and `failed` counts, `outcomes` and `ids` in the order of the rows, `errors` and `replayed`. A row whose fields all equal the stored ones writes nothing: no history entry and no audit entry, and it counts as `unchanged`. For an agent, a row that holds a field the agent is shown masked counts as `updated` whatever it holds, so the counts cannot be used to guess a masked value.
+
+`POST /api/{model}/bulk_delete` deletes up to 1,000 records in one transaction: `ids` (with `key` `id`), or `rows` of objects that hold the key fields and nothing else. A record that is not there, or that the caller may not see, is counted as `missing`. A record that another record refers to is refused. The check reads what is stored, not what the call deletes, so a tree goes leaves first: a parent and its child in one call is refused for the parent, and the child goes in a call of its own before. An agent only proposes the call, as it does `delete`.
+
+Every row gets the checks of the single command, and the guards of the model's `create`, `update` and `delete` run for every row, so a bulk call is refused exactly where the single write is. A model whose single command is wrapped or handled by its own module refuses the bulk command, and the refusal says to use the single one. History and the security log get one entry for every record that changed, with field names and never values. The rate limit is the one of `bulk_create`.
+
+A model that its package marks `read_only = true` refuses all six writing commands (`create`, `bulk_create`, `update`, `delete`, `bulk_upsert`, `bulk_delete`) and its actions to everyone except an account that holds the model's write group by name, the publisher that keeps it up to date. An administrator is refused with `403` and `{"error":"...","code":"denied","hint":"..."}`; `/api/meta` says `read_only: true` for the model and leaves out the writes the caller may not make, and the OpenAPI document does not list them for that caller.
 
 Each workflow action is one more command: `lead.qualify`, `invoice.post`. Input is `{"id"}`, plus any `required` fields it needs.
 

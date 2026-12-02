@@ -34,6 +34,10 @@ pub(crate) struct Pg {
     pub(crate) hist: pg_hist::State,
     /// What this process knows of the query pushdown of its database (D76).
     pub(crate) query: crate::pg_query::State,
+    /// The runtime address and the pool settings, for the DDL session of the index builder
+    /// (`pg_index.rs`), which opens a connection of its own. Never printed.
+    pub(crate) url: String,
+    pub(crate) cfg: Arc<PgPoolConfig>,
 }
 
 /// A batch that locks more stripes than this is a bulk write.
@@ -167,6 +171,8 @@ impl Pg {
             batches: std::sync::RwLock::new(()),
             hist: pg_hist::State::new(ddl, history_ready),
             query: crate::pg_query::State::new(ddl),
+            url: url.to_string(),
+            cfg: cfg.clone(),
         })
     }
 
@@ -858,6 +864,18 @@ impl Backend for Pg {
             c.batch_execute(&sql)?;
             Ok(())
         })
+    }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.indexes_found()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.build_index(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.drop_index(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.analyze_records(owner_db)
     }
     fn kind(&self) -> &'static str {
         "postgres"

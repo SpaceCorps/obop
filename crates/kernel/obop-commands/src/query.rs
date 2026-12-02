@@ -110,15 +110,49 @@ pub(crate) struct QueryParts<'a> {
     pub(crate) lang: Option<&'a icu_locale::Locale>,
 }
 
+/// `total` of `search` (D78 Decision 7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum TotalMode {
+    /// The number of matches: exact up to 50,000, then the planner's estimate when the database
+    /// pages (under `OBOP_QUERY_PAGING`); always exact in memory.
+    #[default]
+    Exact,
+    /// The planner's estimate where the database has one; exact in memory.
+    Estimate,
+    /// No count.
+    None,
+}
+
+/// The key values of the last row of a page and its id (D78 Decision 8): where a keyset page
+/// starts. One value per order key, `None` for an empty value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BoundKeys {
+    pub(crate) keys: Vec<Option<Key>>,
+    pub(crate) id: String,
+}
+
 #[derive(Debug, Default)]
 pub struct Query {
-    conds: Vec<Cond>,
-    order: Vec<Sort>,
-    limit: Option<usize>,
-    offset: usize,
+    pub(crate) conds: Vec<Cond>,
+    pub(crate) order: Vec<Sort>,
+    pub(crate) limit: Option<usize>,
+    pub(crate) offset: usize,
     /// Collation language of text sorts and group order (`lang`), root order when absent.
     lang: Option<icu_locale::Locale>,
     pub(crate) aggregate: Option<Aggregate>,
+    /// The cursor of `after`, as the caller sent it.
+    pub(crate) after: Option<String>,
+    pub(crate) total: TotalMode,
+    /// `updated_since` (an instant), which has added its condition and fixed the order.
+    pub(crate) updated_since: Option<String>,
+    pub(crate) include_deleted: bool,
+    /// Set by the paging rules (`paging::prepare`): order by the record id when there is no order
+    /// key, so that a page has a place to continue from.
+    pub(crate) by_id: bool,
+    /// Rows to read beyond `limit`, so that the extra one says whether there is a next page.
+    pub(crate) extra: usize,
+    /// The bound of `after`, opened.
+    pub(crate) bound: Option<BoundKeys>,
 }
 
 /// The kind of a queryable field; `id` is the record id, a string.
@@ -344,6 +378,10 @@ impl Query {
                 "offset",
                 "aggregate",
                 "lang",
+                "after",
+                "total",
+                "updated_since",
+                "include_deleted",
                 "_caller",
             ]
             .contains(&k.as_str())
@@ -423,9 +461,79 @@ impl Query {
             Some(Value::Text(l)) => q.lang = Some(collate::parse_lang(l)?),
             Some(_) => return Err("lang must be a BCP-47 language tag".into()),
         }
+        match m.get("after") {
+            None | Some(Value::Null) => {}
+            Some(Value::Text(c)) => q.after = Some(c.clone()),
+            Some(_) => return Err("after must be the cursor text a previous page returned".into()),
+        }
+        match m.get("total") {
+            None | Some(Value::Null) => {}
+            Some(Value::Text(t)) => {
+                q.total = match t.as_str() {
+                    "exact" => TotalMode::Exact,
+                    "estimate" => TotalMode::Estimate,
+                    "none" => TotalMode::None,
+                    _ => return Err("total must be \"exact\", \"estimate\" or \"none\"".into()),
+                }
+            }
+            Some(_) => return Err("total must be \"exact\", \"estimate\" or \"none\"".into()),
+        }
+        match m.get("include_deleted") {
+            None | Some(Value::Null) => {}
+            Some(Value::Bool(b)) => q.include_deleted = *b,
+            Some(_) => return Err("include_deleted must be true or false".into()),
+        }
+        match m.get("updated_since") {
+            None | Some(Value::Null) => {}
+            Some(Value::Text(t)) => {
+                // D78 Decision 9: a tracked model only (D75 gives it `updated_at`).
+                if !def.ext.system_fields {
+                    return Err(
+                        "updated_since needs the system field updated_at, which this model does not have yet (D75)"
+                            .into(),
+                    );
+                }
+                if stored_instant(t).is_none() {
+                    return Err(
+                        "updated_since must be an instant such as 2026-10-25T15:40:00.000000Z"
+                            .into(),
+                    );
+                }
+                if !q.order.is_empty() {
+                    return Err(
+                        "updated_since fixes the order (updated_at, then id): remove order".into(),
+                    );
+                }
+                let kind = field("updated_at")?;
+                q.conds.push(Cond {
+                    field: "updated_at".into(),
+                    kind: kind.clone(),
+                    op: Op::Gte(Key::Str(t.clone())),
+                    bucket: None,
+                });
+                q.order.push(Sort {
+                    field: "updated_at".into(),
+                    kind,
+                    desc: false,
+                });
+                q.updated_since = Some(t.clone());
+            }
+            Some(_) => return Err("updated_since must be an instant".into()),
+        }
+        if q.include_deleted {
+            return Err(if q.updated_since.is_none() {
+                "include_deleted needs updated_since".to_string()
+            } else {
+                "include_deleted needs the change history (D75) and the visibility rule of deleted records, which are not built yet"
+                    .to_string()
+            });
+        }
         match m.get("aggregate") {
             None | Some(Value::Null) => {}
             Some(a) => {
+                if q.after.is_some() || q.updated_since.is_some() {
+                    return Err("aggregate returns groups: it takes filter only".into());
+                }
                 if !q.order.is_empty() || q.limit.is_some() || q.offset != 0 {
                     return Err(
                         "aggregate returns groups: it takes filter, not order, limit or offset"
@@ -546,17 +654,14 @@ impl Query {
 
     /// Filter, sort and page `rows`. Returns the page and the number of matches before paging.
     pub fn apply(&self, rows: Vec<(String, Fields)>) -> (Vec<(String, Fields)>, usize) {
-        let mut rows: Vec<_> = rows
+        let rows: Vec<_> = rows
             .into_iter()
             .filter(|(id, f)| self.matches(id, f))
             .collect();
-        if !self.order.is_empty() {
-            // Text sorts with the collation of `lang` (see `collate`); ties end at the record id,
-            // so the order does not depend on how the backend returned the records.
-            let text = TextOrder::new(self.lang.as_ref());
-            self.sort(&mut rows, &|x, y| text.compare(x, y), false);
-        }
-        self.page(rows)
+        // Text sorts with the collation of `lang` (see `collate`); ties end at the record id,
+        // so the order does not depend on how the backend returned the records.
+        let text = TextOrder::new(self.lang.as_ref());
+        self.order_and_page(rows, &|x, y| text.compare(x, y), false)
     }
 
     /// [`Query::apply`] under the database's text rules when `db` is given (D76 Decision 5):
@@ -571,24 +676,91 @@ impl Query {
             return Ok(self.apply(rows));
         };
         let text = self.db_text(&rows, db, true)?;
-        let mut rows: Vec<_> = rows
+        let rows: Vec<_> = rows
             .into_iter()
             .filter(|(id, f)| self.matches_with(id, f, Some(&text), &|i| db.skips(i)))
             .collect();
-        if !self.order.is_empty() {
-            self.sort(&mut rows, &|x, y| text.compare(x, y), true);
-        }
-        Ok(self.page(rows))
+        Ok(self.order_and_page(rows, &|x, y| text.compare(x, y), true))
     }
 
-    fn page(&self, rows: Vec<(String, Fields)>) -> (Vec<(String, Fields)>, usize) {
+    /// Sort `rows` (when there is an order, or the call pages by id), count them, drop what is
+    /// not after the bound of `after`, and take the page: `limit` rows and the `extra` one that
+    /// says whether there is a next page. Returns the page and the number of matches before the
+    /// bound and the offset.
+    fn order_and_page(
+        &self,
+        mut rows: Vec<(String, Fields)>,
+        text: &dyn Fn(&str, &str) -> Ordering,
+        pg_nulls: bool,
+    ) -> (Vec<(String, Fields)>, usize) {
+        if !self.order.is_empty() || self.by_id {
+            self.sort(&mut rows, text, pg_nulls);
+        }
         let total = rows.len();
+        if let Some(b) = &self.bound {
+            rows.retain(|(id, f)| self.cmp_to_bound(id, f, b, text, pg_nulls) == Ordering::Greater);
+        }
         let page = rows
             .into_iter()
             .skip(self.offset)
-            .take(self.limit.unwrap_or(usize::MAX))
+            .take(
+                self.limit
+                    .map_or(usize::MAX, |l| l.saturating_add(self.extra)),
+            )
             .collect();
         (page, total)
+    }
+
+    /// The values of the order keys of a record, in the order of the keys.
+    pub(crate) fn order_keys(&self, id: &str, f: &Fields) -> Vec<Option<Key>> {
+        self.order
+            .iter()
+            .map(|s| sort_key(&s.field, &s.kind, id, f))
+            .collect()
+    }
+
+    /// How one order key puts two values: the empty ones go where `pg_nulls` says (last in both
+    /// directions under obop's own text rules; last when ascending and first when descending
+    /// under the database's).
+    fn key_cmp(
+        &self,
+        s: &Sort,
+        ka: &Option<Key>,
+        kb: &Option<Key>,
+        text: &dyn Fn(&str, &str) -> Ordering,
+        pg_nulls: bool,
+    ) -> Ordering {
+        let empty_first = pg_nulls && s.desc;
+        match (ka, kb) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) if empty_first => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) if empty_first => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(x), Some(y)) => {
+                let o = cmp_sort(text, &s.kind, &s.field, x, y);
+                if s.desc { o.reverse() } else { o }
+            }
+        }
+    }
+
+    /// Where a record stands against a bound in the order of the call: `Greater` is after it.
+    fn cmp_to_bound(
+        &self,
+        id: &str,
+        f: &Fields,
+        b: &BoundKeys,
+        text: &dyn Fn(&str, &str) -> Ordering,
+        pg_nulls: bool,
+    ) -> Ordering {
+        for (s, kb) in self.order.iter().zip(&b.keys) {
+            let ka = sort_key(&s.field, &s.kind, id, f);
+            let ord = self.key_cmp(s, &ka, kb, text, pg_nulls);
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        }
+        id.cmp(b.id.as_str())
     }
 
     /// Sort by the order keys; `text` orders two texts of a text or long text field. With
@@ -606,18 +778,7 @@ impl Query {
                     sort_key(&s.field, &s.kind, ia, a),
                     sort_key(&s.field, &s.kind, ib, b),
                 );
-                let empty_first = pg_nulls && s.desc;
-                let ord = match (ka, kb) {
-                    (None, None) => Ordering::Equal,
-                    (None, Some(_)) if empty_first => return Ordering::Less,
-                    (None, Some(_)) => return Ordering::Greater,
-                    (Some(_), None) if empty_first => return Ordering::Greater,
-                    (Some(_), None) => return Ordering::Less,
-                    (Some(x), Some(y)) => {
-                        let o = cmp_sort(text, &s.kind, &s.field, &x, &y);
-                        if s.desc { o.reverse() } else { o }
-                    }
-                };
+                let ord = self.key_cmp(s, &ka, &kb, text, pg_nulls);
                 if ord != Ordering::Equal {
                     return ord;
                 }
@@ -672,6 +833,17 @@ impl Query {
                             _ => None,
                         }
                     }));
+                }
+            }
+        }
+        // The bound of a cursor is compared with the rows, so its texts are ranked too.
+        if let Some(b) = &self.bound {
+            for (s, k) in self.order.iter().zip(&b.keys) {
+                if order
+                    && text_ruled(&s.field, &s.kind)
+                    && let Some(Key::Str(v)) = k
+                {
+                    rank.insert(v.clone());
                 }
             }
         }
@@ -745,6 +917,15 @@ impl Query {
                 (Op::Contains { .. }, Some(_)) => false,
             }
         })
+    }
+}
+
+/// A key as a cursor holds it: a number, or text (a decimal is its canonical text).
+pub(crate) fn key_to_json(k: &Key) -> J {
+    match k {
+        Key::Int(i) => J::from(*i),
+        Key::Dec(d) => J::from(d.to_string()),
+        Key::Str(s) => J::from(s.as_str()),
     }
 }
 

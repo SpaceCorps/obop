@@ -555,6 +555,30 @@ fn cli_import_and_call_round_trip_decimals_and_instants() {
     };
     assert_eq!(by_quarter("2026-Q1"), Some(1000.into()), "{quarterly}");
     assert_eq!(by_quarter("2026-Q4"), Some(3.into()), "{quarterly}");
+    // Every row, past one page: `--all` reads the pages by the cursor (a page of 300 here), each
+    // row once, in the order of the id, and a plain search with a limit and an order says where
+    // the next page starts.
+    let mut ids = Vec::new();
+    let n = crate::read_all(&o, "ledger_entry", &["limit=300"], &mut |r| {
+        ids.push(r["id"].as_str().unwrap().to_string());
+    })
+    .unwrap()
+    .sent;
+    assert_eq!(n, ids.len());
+    assert!(n >= 1003, "{n}");
+    let mut sorted = ids.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(ids, sorted, "each row once, in id order");
+    let (page, _) = crate::call_json(
+        &o,
+        "ledger_entry",
+        "search",
+        &["limit=2", r#"order=[{"field":"id"}]"#],
+    )
+    .unwrap();
+    assert!(page["next"].is_string(), "{page}");
+    assert_eq!(page["rows"].as_array().unwrap().len(), 2);
     assert!(
         crate::call_json(
             &o,
