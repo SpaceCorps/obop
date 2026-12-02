@@ -228,10 +228,6 @@ impl Build {
         Ok(on)
     }
 
-    pub(crate) fn route_trees(&self) -> &[RouteTree] {
-        &self.route_trees
-    }
-
     /// The route trees whose module is on, and the prefixes of those whose module is switched off
     /// (D98 C3): a module that is off serves nothing, but its prefix stays kept from every model,
     /// so that no package takes it while the module is off and the start does not fail when it is
