@@ -57,6 +57,8 @@ mod connectors_tests;
 #[cfg(test)]
 mod cors_tests;
 #[cfg(test)]
+mod document_routes_tests;
+#[cfg(test)]
 mod drive_admin_tests;
 mod drive_source;
 #[cfg(test)]

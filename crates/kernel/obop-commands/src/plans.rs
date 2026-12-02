@@ -605,6 +605,7 @@ impl Dispatcher {
                         actor: false,
                         writes: matches!(c, "approve" | "reject"),
                         generated: false,
+                        document: false,
                         direct_group: None,
                         native: true,
                         person_only: c != "get",
