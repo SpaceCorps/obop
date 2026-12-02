@@ -276,7 +276,9 @@ or look; the copies of `mileage-app` stay copies, variant A, their differences n
       without "Calls to obop" for Rutsa; what was run and what was not, with the manual checks of
       `CHECKS.md` not run yet as the list for stage 2; the proposals below for stage 2 go into the
       spec as PROPOSED, so they outlive this file
-- [ ] F2 `docs: add the Rutsa app to the README`
+- [x] F2 `docs: add the Rutsa app to the README`: the Status of the README names the two phone
+      apps as prototypes, neither run on a real phone; the row of `docs/spec/rutsa.md` names the
+      local prototype and phase 2
 - [ ] F3 remove the test trips of `EXPO_PUBLIC_RUTSA_SEED` (`core/seed.ts`, its test, the part
       of `native/store.ts`, `--wipe` in the comment of `emulator:ship`; added 2026-11-27; the test
       flag `EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE` went on 2026-12-02), delete this file and

@@ -8,7 +8,7 @@ An open-source operating system for businesses: accounting, invoicing, sales, CR
 
 ## Status
 
-**Early code.** Research and product definition were completed on 2026-10-01 and are Draft 0.1 documents (most decisions are still Proposed). A first working core now exists in this repository: the `obop` binary (server, generated CLI, REST and MCP on one command catalogue), a registry-driven backoffice on Vite+, storage on SQLite locally and PostgreSQL for deployments, an installable package system, and a few modules (base, product, CRM, sales, invoicing). Accounting with tax, German e-invoicing, stock and most of the Odoo-class suite exist only as specifications and as small declarative sample packages (`packages/`), not as the finished modules. To run what exists, see [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
+**Early code.** Research and product definition were completed on 2026-10-01 and are Draft 0.1 documents (most decisions are still Proposed). A first working core now exists in this repository: the `obop` binary (server, generated CLI, REST and MCP on one command catalogue), a registry-driven backoffice on Vite+, storage on SQLite locally and PostgreSQL for deployments, an installable package system, and a few modules (base, product, CRM, sales, invoicing). Accounting with tax, German e-invoicing, stock and most of the Odoo-class suite exist only as specifications and as small declarative sample packages (`packages/`), not as the finished modules. Two phone apps (React Native with Expo) exist as prototypes: the Mileage app for the `mileage` module (`web/apps/mileage-app`) and Rutsa, a mileage log that runs on the phone alone (`web/apps/rutsa`); neither has run on a real phone yet. To run what exists, see [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
 
 The repository `SpaceCorps/obop` is public (since 2026-10-26). "obop" is a working name pending trademark clearance. The project is self-funded; the team is the owner plus AI agents. Whether that is enough to deliver on schedule is a named risk, not an assumption.
 
@@ -83,7 +83,7 @@ Apache-2.0 for the whole project ([LICENSE](LICENSE), [NOTICE](NOTICE)), with no
 | [docs/spec/security-privacy.md](docs/spec/security-privacy.md) | Identity, audit, privacy |
 | [docs/spec/mobile.md](docs/spec/mobile.md) | React Native apps, background location, the mileage package |
 | [docs/spec/mobile-host.md](docs/spec/mobile-host.md) | The planned phone host app that holds modules, Mileage the first: what a host needs from Mileage and from the server (PROPOSED; the direction is relayed and not confirmed by the owner; D93) |
-| [docs/spec/rutsa.md](docs/spec/rutsa.md) | Rutsa (working name), the mileage product: problem, personas, business rules, rates per country, competitors, phases (PROPOSED) |
+| [docs/spec/rutsa.md](docs/spec/rutsa.md) | Rutsa (working name), the mileage product: problem, personas, business rules, rates per country, competitors, phases; the local prototype of phase 1 (`web/apps/rutsa`) and what phase 2 brings (PROPOSED) |
 | [docs/spec/branding.md](docs/spec/branding.md) | Instance branding: one record that names the product where an end user sees it (PROPOSED) |
 | [docs/research/](docs/research/README.md) | 28-file research corpus (predates the owner rulings; the rulings win) |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | Handoff and operations guide for the next agent or a new machine |
