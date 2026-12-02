@@ -172,7 +172,9 @@ impl Got {
 }
 
 async fn send(r: &Router, method: &str, path: &str, headers: &[(&str, &str)]) -> Got {
-    let mut req = Request::builder().method(method).uri(path);
+    // The paths are written below `/api`: `every_first_segment_the_router_mounts_is_reserved`
+    // reads this file too, and a path of a test is not a route that obop serves.
+    let mut req = Request::builder().method(method).uri(format!("/api{path}"));
     for (k, v) in headers {
         req = req.header(*k, *v);
     }
@@ -205,10 +207,10 @@ async fn each_place_of_a_reader_in_order_carries_a_key_on_its_own() {
     let b = bearer(GOOD);
     let token = format!("Token {GOOD}");
     for (path, headers) in [
-        ("/api/ky/all", vec![("authorization", b.as_str())]),
-        ("/api/ky/all", vec![("x-one", GOOD)]),
-        ("/api/ky/all", vec![("x-two", token.as_str())]),
-        ("/api/ky/all?apikey=SECRET-good", vec![]),
+        ("/ky/all", vec![("authorization", b.as_str())]),
+        ("/ky/all", vec![("x-one", GOOD)]),
+        ("/ky/all", vec![("x-two", token.as_str())]),
+        ("/ky/all?apikey=SECRET-good", vec![]),
     ] {
         let (status, asked) = get(&g, path, &headers).await;
         assert_eq!(
@@ -227,7 +229,7 @@ async fn candidates_are_tried_in_the_order_of_the_places_and_the_first_wins() {
     // Sent in another order than the reader's: the reader's order is the one that counts.
     let (status, asked) = get(
         &g,
-        "/api/ky/all?apikey=SECRET-second",
+        "/ky/all?apikey=SECRET-second",
         &[("x-two", &token), ("x-one", GOOD), ("authorization", &junk)],
     )
     .await;
@@ -237,21 +239,16 @@ async fn candidates_are_tried_in_the_order_of_the_places_and_the_first_wins() {
     assert_eq!(asked, [JUNK, GOOD]);
     // Two keys that may both call: the first place wins.
     let first = bearer(SECOND);
-    let (status, asked) = get(
-        &g,
-        "/api/ky/all",
-        &[("x-one", GOOD), ("authorization", &first)],
-    )
-    .await;
+    let (status, asked) = get(&g, "/ky/all", &[("x-one", GOOD), ("authorization", &first)]).await;
     assert_eq!((status, asked), (200, vec![SECOND.to_string()]));
     // A key for another door is passed over too.
-    let (status, asked) = get(&g, "/api/ky/all?apikey=SECRET-good", &[("x-two", &token)]).await;
+    let (status, asked) = get(&g, "/ky/all?apikey=SECRET-good", &[("x-two", &token)]).await;
     assert_eq!(status, 200);
     assert_eq!(asked, [ELSEWHERE, GOOD]);
     // A place that holds two values adds no candidate and does not stop the places after it.
     let (status, asked) = get(
         &g,
-        "/api/ky/all",
+        "/ky/all",
         &[
             ("x-one", JUNK),
             ("x-one", SECOND),
@@ -269,7 +266,7 @@ async fn the_first_candidate_that_may_call_the_route_is_the_caller() {
     let g = rig(tree());
     // The first resolves and lacks the route's group, the second holds it.
     let b = bearer(NO_GROUP);
-    let (status, asked) = get(&g, "/api/ky/all", &[("authorization", &b), ("x-one", GOOD)]).await;
+    let (status, asked) = get(&g, "/ky/all", &[("authorization", &b), ("x-one", GOOD)]).await;
     assert_eq!(
         (status, asked),
         (200, vec![NO_GROUP.to_string(), GOOD.to_string()])
@@ -277,7 +274,7 @@ async fn the_first_candidate_that_may_call_the_route_is_the_caller() {
     // None holds it: refused as an account outside the group is (404), after every candidate.
     let (status, asked) = get(
         &g,
-        "/api/ky/all?apikey=SECRET-junk",
+        "/ky/all?apikey=SECRET-junk",
         &[("authorization", &b), ("x-one", NO_GROUP_2)],
     )
     .await;
@@ -291,7 +288,7 @@ async fn when_no_candidate_resolves_the_refusal_says_the_most_it_knows() {
     let junk = bearer(JUNK);
     let (status, asked) = get(
         &g,
-        "/api/ky/all",
+        "/ky/all",
         &[("authorization", &junk), ("x-one", "SECRET-more")],
     )
     .await;
@@ -301,17 +298,17 @@ async fn when_no_candidate_resolves_the_refusal_says_the_most_it_knows() {
         vec![("authorization", junk.as_str()), ("x-one", ELSEWHERE)],
         vec![("x-one", JUNK), ("x-two", "Token SECRET-elsewhere")],
     ] {
-        assert_eq!(get(&g, "/api/ky/all", &headers).await.0, 403, "{headers:?}");
+        assert_eq!(get(&g, "/ky/all", &headers).await.0, 403, "{headers:?}");
     }
     // No candidate at all: 401, and the authenticator is not asked.
     for (path, headers) in [
-        ("/api/ky/all", vec![]),
-        ("/api/ky/all?apikey=", vec![("x-one", "")]),
+        ("/ky/all", vec![]),
+        ("/ky/all?apikey=", vec![("x-one", "")]),
         (
-            "/api/ky/all?apikey=a&apikey=b",
+            "/ky/all?apikey=a&apikey=b",
             vec![("authorization", "Basic abc")],
         ),
-        ("/api/ky/all?other=SECRET-good", vec![("x-three", GOOD)]),
+        ("/ky/all?other=SECRET-good", vec![("x-three", GOOD)]),
     ] {
         assert_eq!(
             get(&g, path, &headers).await,
@@ -329,7 +326,7 @@ async fn a_candidate_over_its_limit_or_a_silent_store_ends_the_tries() {
         let got = send(
             &g.r,
             "GET",
-            "/api/ky/all",
+            "/ky/all",
             &[("authorization", &first), ("x-one", GOOD)],
         )
         .await;
@@ -340,7 +337,7 @@ async fn a_candidate_over_its_limit_or_a_silent_store_ends_the_tries() {
         let got = send(
             &g.r,
             "GET",
-            "/api/ky/all",
+            "/ky/all",
             &[("authorization", &first), ("x-one", stop)],
         )
         .await;
@@ -366,18 +363,18 @@ async fn more_candidates_than_the_most_are_none_and_a_repeated_one_is_tried_once
             .collect::<Vec<_>>()
             .join(",")
     };
-    let (status, asked) = get(&g, "/api/ky/all", &[("x-many", &numbered(CANDIDATES_MAX))]).await;
+    let (status, asked) = get(&g, "/ky/all", &[("x-many", &numbered(CANDIDATES_MAX))]).await;
     assert_eq!((status, asked.len()), (401, CANDIDATES_MAX));
     let too_many = format!("{GOOD},{}", numbered(CANDIDATES_MAX));
     assert_eq!(
-        get(&g, "/api/ky/all", &[("x-many", &too_many)]).await,
+        get(&g, "/ky/all", &[("x-many", &too_many)]).await,
         (401, vec![]),
         "one too many: nothing is tried, not even the good first one"
     );
     // Empty and over-long values are no candidates; the same key twice is one try.
     let long = "S".repeat(513);
     let list_of = format!(",{long},{JUNK},{JUNK},{NO_GROUP},{NO_GROUP}");
-    let (status, asked) = get(&g, "/api/ky/all", &[("x-many", &list_of)]).await;
+    let (status, asked) = get(&g, "/ky/all", &[("x-many", &list_of)]).await;
     assert_eq!(
         (status, asked),
         (404, vec![JUNK.to_string(), NO_GROUP.to_string()])
@@ -391,16 +388,16 @@ async fn a_routes_own_reader_replaces_the_trees_on_that_route_only() {
     let b = bearer(SECOND);
     let (status, asked) = get(
         &g,
-        "/api/ky/narrow",
+        "/ky/narrow",
         &[("authorization", &b), ("x-narrow", GOOD)],
     )
     .await;
     assert_eq!((status, asked), (200, vec![GOOD.to_string()]));
     // The tree's places are not read there.
     for (path, headers) in [
-        ("/api/ky/narrow", vec![("x-one", GOOD)]),
-        ("/api/ky/narrow", vec![("x-two", "Token SECRET-good")]),
-        ("/api/ky/narrow?apikey=SECRET-good", vec![]),
+        ("/ky/narrow", vec![("x-one", GOOD)]),
+        ("/ky/narrow", vec![("x-two", "Token SECRET-good")]),
+        ("/ky/narrow?apikey=SECRET-good", vec![]),
     ] {
         assert_eq!(
             get(&g, path, &headers).await,
@@ -410,18 +407,18 @@ async fn a_routes_own_reader_replaces_the_trees_on_that_route_only() {
     }
     // And the route's places are not read by the other routes.
     assert_eq!(
-        get(&g, "/api/ky/all", &[("x-narrow", GOOD)]).await,
+        get(&g, "/ky/all", &[("x-narrow", GOOD)]).await,
         (401, vec![])
     );
     // `Vary` and the preflight follow the reader of the route.
-    let narrow = send(&g.r, "GET", "/api/ky/narrow", &[("x-narrow", GOOD)]).await;
+    let narrow = send(&g.r, "GET", "/ky/narrow", &[("x-narrow", GOOD)]).await;
     let vary = narrow.all("vary").to_ascii_lowercase();
     assert!(
         vary.contains("x-narrow") && vary.contains("authorization"),
         "{vary}"
     );
     assert!(!vary.contains("x-one") && !vary.contains("x-two"), "{vary}");
-    let all = send(&g.r, "GET", "/api/ky/all", &[("x-one", GOOD)]).await;
+    let all = send(&g.r, "GET", "/ky/all", &[("x-one", GOOD)]).await;
     let vary = all.all("vary").to_ascii_lowercase();
     assert!(
         vary.contains("x-one") && !vary.contains("x-narrow"),
@@ -445,15 +442,15 @@ async fn a_routes_own_reader_replaces_the_trees_on_that_route_only() {
         }
     };
     assert_eq!(
-        preflight("/api/ky/narrow", "x-narrow, authorization").await,
+        preflight("/ky/narrow", "x-narrow, authorization").await,
         204
     );
-    assert_eq!(preflight("/api/ky/narrow", "x-one").await, 403);
+    assert_eq!(preflight("/ky/narrow", "x-one").await, 403);
     assert_eq!(
-        preflight("/api/ky/all", "x-one, x-two, authorization").await,
+        preflight("/ky/all", "x-one, x-two, authorization").await,
         204
     );
-    assert_eq!(preflight("/api/ky/all", "x-narrow").await, 403);
+    assert_eq!(preflight("/ky/all", "x-narrow").await, 403);
 }
 
 #[test]
@@ -579,8 +576,8 @@ fn no_candidate_reaches_a_log_or_an_error() {
             ] {
                 let first = bearer(first);
                 for path in [
-                    "/api/ky/all?apikey=SECRET-query",
-                    "/api/ky/all?apikey=SECRET-query&limit=nope",
+                    "/ky/all?apikey=SECRET-query",
+                    "/ky/all?apikey=SECRET-query&limit=nope",
                 ] {
                     let got = send(
                         &g.r,
