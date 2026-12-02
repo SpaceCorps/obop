@@ -949,6 +949,9 @@ pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
 mod memory;
+pub mod modsql;
+#[cfg(test)]
+mod modsql_tests;
 mod pg;
 mod pg_hist;
 #[cfg(test)]
@@ -956,6 +959,8 @@ mod pg_hist_tests;
 mod pg_index;
 #[cfg(test)]
 mod pg_index_tests;
+#[cfg(test)]
+mod pg_lookup_tests;
 #[cfg(test)]
 mod pg_pool_tests;
 mod pg_query;

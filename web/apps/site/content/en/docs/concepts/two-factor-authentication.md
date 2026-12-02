@@ -41,7 +41,7 @@ An administrator can change the policy under Customize > Security: **Require 2FA
 
 ## Lost phone and codes
 
-- An **administrator** can reset another person's two-factor under Customize > Security > _Reset someone's two-factor_. The person is signed out and sets it up again. An administrator cannot reset their own that way, and the reset is refused while it would leave fewer than two administrators who sign in with a password and a second factor and any account signs in with Microsoft only: add an administrator first, or use the operator's command below.
+- An **administrator** can reset another person's two-factor from the **More** menu of the person's row under Customize > Security > _People_ (_Reset two-factor_). The menu item shows for a person who has two-factor on, and asks you to confirm. The person is signed out and sets it up again. An administrator cannot reset their own that way, and the reset is refused while it would leave fewer than two administrators who sign in with a password and a second factor and any account signs in with Microsoft only: add an administrator first, or use the operator's command below.
 - If **no administrator** can sign in, the operator uses the break-glass command with access to the database:
 
 ```bash

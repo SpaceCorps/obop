@@ -4,9 +4,10 @@
 //!
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
-//! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError` and
-//! `app::App`; the native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the
-//! crate `obop-native`, and the version number counts the breaking changes of both.
+//! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError`,
+//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`; the native module
+//! API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate `obop-native`, and the
+//! version number counts the breaking changes of both.
 
 #[cfg(test)]
 mod account_tests;
@@ -45,8 +46,11 @@ mod build;
 mod build_commit;
 #[cfg(test)]
 mod build_commit_tests;
+mod bulk_cmd;
 #[cfg(test)]
 mod bulk_tests;
+#[cfg(test)]
+mod bulk_write_tests;
 mod company_settings;
 #[cfg(test)]
 mod connectors_tests;
@@ -108,16 +112,30 @@ mod ops;
 #[cfg(test)]
 mod passkey_tests;
 #[cfg(test)]
+mod passthrough_tests;
+#[cfg(test)]
 mod payments_tests;
 #[cfg(test)]
 mod people_collab_hints_tests;
+#[cfg(test)]
+mod plans_cli_tests;
+#[cfg(test)]
+mod plans_http_tests;
+#[cfg(test)]
+mod plans_mail_tests;
 mod pos_cash;
 #[cfg(test)]
 mod pos_cash_tests;
 #[cfg(test)]
 mod public_site_tests;
 #[cfg(test)]
+mod read_only_tests;
+#[cfg(test)]
 mod recorded_tables_tests;
+#[cfg(test)]
+mod routes_tests;
+#[cfg(test)]
+mod service_tests;
 #[cfg(test)]
 mod settings_cmd_tests;
 #[cfg(test)]
@@ -165,6 +183,9 @@ use app::{App, DevAuth};
 pub use build::{Build, BuildError};
 use obop_auth::Auth;
 use obop_commands::{Authenticator, Principal, Surface, Value, Vault, errors, names};
+/// The settings that [`Build::module_sql`] takes (D99), so that a customer's binary needs no
+/// internal crate to give them in code.
+pub use obop_storage::modsql::ModuleSqlConfig;
 use std::io::BufRead;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -190,6 +211,9 @@ const USAGE: &str = "usage: obop <command>
                                                 data migrations included; `modules plan ID` shows the changes first
   modules rollback ID                           put a package back to the version before its last update, when the data allows
   modules market                                list the marketplace; install with `modules install-from ID`
+  modules sql provision [--dry-run]             module SQL (D99): with the owner role (--db URL) and the login role named by OBOP_DB_MODULE_ROLE,
+                                                make the group role, schema and grants of every module of the build that declares
+                                                SQL; --dry-run prints the statements and connects to nothing
   sequences backfill [MODEL [FIELD]]            number the records that were created before their sequence field existed
   admin create USER [--groups a,b | --all-groups]
                                                 create a user; the password is read from stdin
@@ -230,6 +254,11 @@ const USAGE: &str = "usage: obop <command>
   admin reset-mfa USER --db URL                break-glass: remove USER's two-factor (app and passkeys) and sessions (needs database
                                                 access; writes an audit record); see docs/DEPLOY.md
   agent-token USER --scopes a,b [--label TEXT]  issue a scoped agent token (shown once)
+  service-key hash                              D102: read a key of an outside caller from stdin and print its hash, in the form
+                                                `service_key.import` takes, so a key can move to a service account without anyone
+                                                seeing it (no database; a key under 32 characters or with fewer than 12 different
+                                                ones is refused). Service accounts and keys are the commands service_account.* and
+                                                service_key.* (`obop call service_key issue account=NAME days=90`)
   platform serve [--addr A] [--static DIR]      the control plane: sign up and get your own instance
       --provisioner local|sliplane|fake         (default local: child processes on this machine)
       --instance-static DIR                     backoffice build served by local instances
@@ -399,6 +428,19 @@ const USAGE: &str = "usage: obop <command>
                                                 with --source-system S --source-table T --source-ids FILE (one source id per data row,
                                                 one per line) the records are also entered in the import map, so a re-run reports
                                                 `already imported` and creates nothing; --on-existing error refuses such rows instead
+  upsert MODEL FILE [--by id|F1,F2] [--token TOKEN] [--mode partial] [--dry-run] [--key KEY]
+                                                create or update many records of MODEL from a CSV file (header = field names; with
+                                                --by id the column id) or a .json list of objects, through bulk_upsert (at most 1000
+                                                rows). --by id (the default): each row names a record that exists, an unknown id is
+                                                refused; --by F1,F2 (the fields of one unique rule): a row whose key is stored updates
+                                                that record, any other row creates one. Every row gets the checks and guards of create
+                                                or update; a row that changes nothing writes no history and no audit entry. --mode
+                                                partial, --dry-run and --key work as for import
+  bulk-delete MODEL FILE [--by id|F1,F2] [--token TOKEN] [--mode partial] [--dry-run] [--key KEY]
+                                                delete many records of MODEL through bulk_delete (at most 1000): FILE has one record id
+                                                a line, or is a .json list of ids or (with --by F1,F2) of objects with the key fields.
+                                                A record that is not there, or that you may not see, is counted as missing. An agent
+                                                token only proposes the call
   import-map search --source-system S --source-table T --source-id ID [--model M] [--token TOKEN]
                                                 the record a source key became (JSON; check `total`); needs api.import_map_read
   import-map get MODEL ID [--token TOKEN]       the source keys of a record (JSON list; empty when none or not readable)
@@ -502,6 +544,7 @@ pub fn run(build: Build) -> ExitCode {
     let (note, args) = take_opt(&args, "--note");
     let (mode, args) = take_opt(&args, "--mode");
     let (idem_key, args) = take_opt(&args, "--key");
+    let (by_key, args) = take_opt(&args, "--by");
     let (src_system, args) = take_opt(&args, "--source-system");
     let (src_table, args) = take_opt(&args, "--source-table");
     let (src_ids, args) = take_opt(&args, "--source-ids");
@@ -606,6 +649,7 @@ pub fn run(build: Build) -> ExitCode {
                 .map_err(|e| fail(&e))
         }),
         ["modules", "list"] => modules_list(&opts),
+        ["modules", "sql", "provision"] => modules_sql_provision(&opts, has("--dry-run")),
         ["modules", "tree"] => modules_tree(&opts, None),
         ["modules", "tree", id] => modules_tree(&opts, Some(id)),
         ["modules", "plan", target] => modules_plan(&opts, target),
@@ -669,6 +713,7 @@ pub fn run(build: Build) -> ExitCode {
         ["admin", "import", file] => accounts_cmd::import(&opts, file, has("--dry-run"), out_file),
         ["admin", "create", user] => admin_create(&opts, user, groups, has("--all-groups")),
         ["agent-token", user] => agent_token(&opts, user, scopes, label),
+        ["service-key", "hash"] => service_key_hash(),
         ["serve"] => serve(&opts, addr, static_dir),
         ["platform", "serve"] => {
             platform_serve(&opts, addr, static_dir, provisioner, instance_static)
@@ -741,6 +786,28 @@ pub fn run(build: Build) -> ExitCode {
                 post: has("--post"),
                 default_account_types: has("--default-account-types"),
                 account_types: oas_types,
+            },
+        ),
+        ["upsert", model, file] => bulk_cmd::upsert(
+            &opts,
+            &bulk_cmd::Args {
+                model,
+                file,
+                by: by_key,
+                mode,
+                dry_run: has("--dry-run"),
+                key: idem_key,
+            },
+        ),
+        ["bulk-delete", model, file] => bulk_cmd::delete(
+            &opts,
+            &bulk_cmd::Args {
+                model,
+                file,
+                by: by_key,
+                mode,
+                dry_run: has("--dry-run"),
+                key: idem_key,
             },
         ),
         ["import", model, file] => import_cmd::run(
@@ -945,7 +1012,7 @@ fn principal(app: &App, o: &Opts) -> Result<Principal, ExitCode> {
 /// database. A build that is refused ends the command as the open of a database does: the line
 /// `error: ...` and status 2.
 fn memory_app(build: &Build) -> Result<App, ExitCode> {
-    App::with_build(obop_commands::Store::new(), build).map_err(|e| {
+    App::inspect(build).map_err(|e| {
         eprintln!("error: {e}");
         ExitCode::from(2)
     })
@@ -1031,6 +1098,68 @@ fn modules_check_files_for(build: &Build, files: &[&str], complete: bool, catalo
     } else {
         Ok(())
     }
+}
+
+/// `obop modules sql provision` (D99, S1): the roles, schemas and grants of the modules of this
+/// build that declare SQL, made with the owner role (`--db`) for the module login role that
+/// `OBOP_DB_MODULE_ROLE` names. The login role is made by the operator beforehand. `--dry-run`
+/// prints the statements and connects to nothing, for an operator who runs them by hand.
+fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
+    use obop_storage::modsql::{
+        check_login_role, check_module_id, provision, provision_sql_repeatable,
+    };
+    let ids = o.build.sql_module_ids();
+    if ids.is_empty() {
+        println!("no module of this build declares SQL of its own: nothing to provision");
+        return Ok(());
+    }
+    let login = std::env::var("OBOP_DB_MODULE_ROLE")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| {
+            fail("error: OBOP_DB_MODULE_ROLE names the login role of the module pool (the user of OBOP_MODULE_DATABASE_URL); set it")
+        })?;
+    check_login_role(&login).map_err(|e| fail(&format!("error: OBOP_DB_MODULE_ROLE: {e}")))?;
+    for id in &ids {
+        check_module_id(id).map_err(|e| fail(&format!("error: module {id}: {e}")))?;
+    }
+    if dry_run {
+        println!(
+            "-- Run as the owner role of the database. The login role {login} must exist already."
+        );
+        println!(
+            "-- It can be run again: a group that exists is kept. It does not check the result; the module pool does that at start-up."
+        );
+        println!("BEGIN;");
+        for id in &ids {
+            for s in
+                provision_sql_repeatable(&login, id).map_err(|e| fail(&format!("error: {e}")))?
+            {
+                println!("{s};");
+            }
+        }
+        println!("COMMIT;");
+        return Ok(());
+    }
+    let Some(url) = o.db.as_deref() else {
+        return Err(fail(
+            "error: give the address of the database as its owner role with --db URL",
+        ));
+    };
+    if !(url.starts_with("postgres://") || url.starts_with("postgresql://")) {
+        return Err(fail(
+            "error: module SQL needs PostgreSQL: --db must be a postgres:// address",
+        ));
+    }
+    let lines = provision(url, &login, &ids).map_err(|e| fail(&format!("error: {e}")))?;
+    for l in lines {
+        println!("{l}");
+    }
+    println!(
+        "done: the login role {login} reaches the schemas of these modules only; put its address in OBOP_MODULE_DATABASE_URL"
+    );
+    Ok(())
 }
 
 fn modules_list(o: &Opts) -> Exit {
@@ -1279,6 +1408,38 @@ fn admin_create(o: &Opts, user: &str, groups: Option<&str>, all: bool) -> Exit {
         }
     );
     Ok(())
+}
+
+/// `obop service-key hash` (D102): read a key from standard input and print the line that
+/// `service_key.import` takes. The key is never printed, stored or sent anywhere; no database is
+/// opened. A key that is too short or too dull is refused, which is the check a bare hash cannot
+/// have.
+fn service_key_hash() -> Exit {
+    use std::io::IsTerminal;
+    let line = service_key_line(&mut std::io::stdin().lock(), std::io::stdin().is_terminal())
+        .map_err(|e| fail(&e))?;
+    println!("{line}");
+    Ok(())
+}
+
+/// The line `obop service-key hash` prints for the key on the first line of `input`. A key typed
+/// at a terminal would be echoed on the screen and stay in its scrollback, which is what this tool
+/// exists to avoid, so a terminal is refused: the key is piped in.
+pub(crate) fn service_key_line(
+    input: &mut impl std::io::BufRead,
+    is_terminal: bool,
+) -> Result<String, String> {
+    if is_terminal {
+        return Err(concat!(
+            "the key is read from standard input and is not typed at a terminal, where it would be ",
+            "shown and kept in the scrollback; pipe it in, for example ",
+            "`printf '%s\n' \"$OLD_KEY\" | obop service-key hash`"
+        )
+        .into());
+    }
+    let mut key = String::new();
+    input.read_line(&mut key).map_err(|e| e.to_string())?;
+    obop_auth::service::hash_key_for_import(&key)
 }
 
 /// `obop admin reset-mfa USER`: the operator's way back in when a user lost both the device and
@@ -1657,7 +1818,21 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
         }
     }
     let state = obop_http::HttpState::from_env(app.dispatcher.clone(), auth);
+    // The connectors first: a tree's upstream service calls out through their egress gates (D102
+    // Decision 18), and `set_route_trees` takes them from here.
     state.set_connectors(app.connectors.clone());
+    // The route trees a build declared (D102 R1): a mistake in one stops the start.
+    let trees = app.route_trees();
+    if !trees.is_empty() {
+        let n = trees.len();
+        state
+            .set_route_trees(trees)
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        eprintln!(
+            "module route trees: {n} (under {})",
+            state.route_tree_paths().join(" ")
+        );
+    }
     state.set_payments(app.payments.clone());
     match obop_blob_gdrive::DriveBrowser::from_env() {
         Ok(env) => {
@@ -3378,11 +3553,10 @@ mod tests {
     #[test]
     fn every_linked_module_passes_the_gate() {
         let app = App::new();
-        assert!(
-            app.modules
-                .iter()
-                .all(|m| obop_registry::check_module(m).is_empty())
-        );
+        for m in &app.modules {
+            let found = obop_registry::check_module(m);
+            assert!(found.is_empty(), "{}: {found:?}", m.id);
+        }
         // Effects reach across modules (a confirmed order creates an invoice): checked against
         // all the linked modules together, where an unknown model is an error.
         let all: Vec<std::sync::Arc<obop_registry::ModelDef>> = app

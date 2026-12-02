@@ -4,7 +4,7 @@
 
 use super::*;
 use obop_commands::errors;
-use obop_commands::{CallError, Principal, Surface, Value, Vault};
+use obop_commands::{CallError, Principal, ServiceLimits, Surface, Value, Vault};
 use obop_storage::testing::{Flaky, TestDb};
 use obop_values::Instant;
 use serde_json::{Value as J, json};
@@ -2431,9 +2431,11 @@ fn an_approver_without_the_driver_group_stands_behind_nothing() {
         );
         let id = r.in_review(&ann);
         let plan = propose(r, &rex_agent, "mileage_trip.confirm", &id);
+        // D97: a person who cannot read the trip does not decide it; the alias answers as for a
+        // plan that is not there (it was the module's own "no mileage_trip" before).
         let refused = r.d.approve(&dan, &mut Vault::new(), &plan);
         assert!(
-            matches!(refused, Err(CallError::Handler(ref m)) if m.starts_with("record_not_found: no mileage_trip")),
+            matches!(refused, Err(CallError::Forbidden(_))),
             "{refused:?}"
         );
         assert_eq!(r.state(&id), "in_review");
@@ -2447,7 +2449,7 @@ fn an_approver_without_the_driver_group_stands_behind_nothing() {
         let plan = propose(r, &ada_agent, "mileage_trip.discard_stuck", &stuck);
         let refused = r.d.approve(&eve, &mut Vault::new(), &plan);
         assert!(
-            matches!(refused, Err(CallError::Handler(ref m)) if m.starts_with("record_not_found: no mileage_trip")),
+            matches!(refused, Err(CallError::Forbidden(_))),
             "{refused:?}"
         );
         assert_eq!(r.state(&stuck), "recording");
@@ -2480,10 +2482,12 @@ fn the_discard_an_agent_proposed_is_approved_only_by_the_driver_of_the_trip() {
         );
         let plan = propose(r, &agent, "mileage_trip.discard", &id);
         // Nobody who is not the driver stands behind the discard of another's trip: a plain
-        // driver is told no such trip, a reviewer and an administrator, who read it, are told
-        // whose action it is. The plan is not spent by any of the refusals.
+        // driver, who cannot read it, finds no such plan (D97), a reviewer and an administrator,
+        // who read it, are told whose action it is. The plan is not spent by any of the refusals.
+        let e = r.d.approve(&bob, &mut Vault::new(), &plan);
+        assert!(matches!(e, Err(CallError::Forbidden(_))), "bob: {e:?}");
+        assert_eq!(r.state(&id), "rejected", "bob");
         for (approver, needle) in [
-            (&bob, "no mileage_trip"),
             (&rita, "only the driver of a trip can discard it"),
             (&ada, "only the driver of a trip can discard it"),
         ] {
@@ -3094,6 +3098,52 @@ fn a_reviewer_reads_the_distance_not_the_start_and_end_and_an_admin_read_is_logg
                 .any(|e| e.2.contains("mileage_trip.update returned")),
             "{events:?}"
         );
+    });
+}
+
+#[test]
+fn a_service_account_reads_the_positions_under_the_rules_of_a_user() {
+    each_rig(|r| {
+        let ann = driver("ann");
+        let id = r.in_review(&ann);
+        let positions = ["start_lat", "start_lon", "end_lat", "end_lon"];
+        // A service with the reviewer group is a reviewer: the distance, no positions.
+        let reviewing =
+            Principal::service("svc-review", &[DRIVER, REVIEWER], ServiceLimits::default());
+        let seen = r.ok(&reviewing, "mileage_trip.get", json!({"id": id}));
+        let listed = r.ok(&reviewing, "mileage_trip.list", json!({}));
+        let searched = r.ok(&reviewing, "mileage_trip.search", json!({}));
+        assert_eq!(seen["distance_m"], "200.15");
+        for answer in [&seen, &listed, &searched] {
+            let text = answer.to_string();
+            for f in positions {
+                assert!(!text.contains(f), "{f} reached a service reviewer: {text}");
+            }
+        }
+        let refused = r.refused(
+            &reviewing,
+            "mileage_trip.search",
+            json!({"filter": [{"field": "start_lat", "op": "gt", "value": "52"}]}),
+        );
+        assert!(refused.contains("start or end position"), "{refused}");
+        assert!(
+            r.events(audit::KIND).is_empty(),
+            "nothing was read in the clear"
+        );
+        // A service with the administrator group reads them, and the read is logged for the
+        // driver under the service's own name, as it is for a person.
+        let admin_svc = Principal::service("svc-admin", &[DRIVER, ADMIN], ServiceLimits::default());
+        let got = r.ok(&admin_svc, "mileage_trip.get", json!({"id": id}));
+        assert_eq!(got["end_lat"], "52.0020000");
+        let events = r.events(audit::KIND);
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].0, "ann");
+        assert_eq!(events[0].1, "svc-admin");
+        assert!(events[0].2.contains("start and end of trip"), "{events:?}");
+        // A plain driver service sees only its own trips, so the driver's are not listed.
+        let plain = Principal::service("svc-plain", &[DRIVER], ServiceLimits::default());
+        let none = r.ok(&plain, "mileage_trip.list", json!({}));
+        assert!(!none.to_string().contains(&id), "{none}");
     });
 }
 

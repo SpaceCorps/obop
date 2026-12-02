@@ -866,6 +866,130 @@ fn a_refused_build_ends_a_customer_binary_with_status_two_and_a_line_that_names_
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// ---- module SQL (D99, S1) ---------------------------------------------------------------------
+
+#[test]
+fn a_module_that_declares_sql_is_refused_on_sqlite_and_is_not_when_only_inspected() {
+    let dir = scratch("sql");
+    let sql = [("PROBE_SQL", "1")];
+    // Inspected: `modules check`, `modules labels` and `openapi` open no database, so the module
+    // is not refused there and the registry it describes is the same.
+    let r = run_in(&dir, &["modules", "check"], &sql, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["openapi"], &sql, "");
+    assert_eq!(r.code, 0, "{}{}", r.err, r.code);
+    assert!(
+        r.out.contains("probe_note"),
+        "the module is in the document"
+    );
+    // A SQLite database: refused, by name, before anything is written.
+    let r = run_in(
+        &dir,
+        &["modules", "list", "--db", "sqlite://sql.db"],
+        &sql,
+        "",
+    );
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(
+        r.err
+            .contains("error: module probe: declares SQL of its own")
+            && r.err.contains("needs PostgreSQL")
+            && r.err.contains("this instance's database is sqlite"),
+        "{}",
+        r.err
+    );
+    // The same module without the declaration opens the same database.
+    let r = run_in(
+        &dir,
+        &["modules", "list", "--db", "sqlite://sql.db"],
+        &[],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_provision_command_prints_its_statements_and_connects_to_nothing_with_dry_run() {
+    let dir = scratch("provision");
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+    // The stock build owns no SQL: nothing to do, and no variable is needed.
+    let r = run_bin(&stock, &dir, &["modules", "sql", "provision"], &[], "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("no module of this build declares SQL of its own"),
+        "{}",
+        r.out
+    );
+    let sql = [("PROBE_SQL", "1")];
+    // A build that owns SQL needs the login role's name.
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &sql,
+        "",
+    );
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("OBOP_DB_MODULE_ROLE"), "{}", r.err);
+    let named = [("PROBE_SQL", "1"), ("OBOP_DB_MODULE_ROLE", "modsql_login")];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &named,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("CREATE SCHEMA IF NOT EXISTS \"mod_probe\";")
+            && r.out
+                .contains("CREATE ROLE \"modsql_login__probe\" NOLOGIN")
+            && r.out.contains(
+                "GRANT \"modsql_login__probe\" TO \"modsql_login\" WITH INHERIT FALSE, SET TRUE;"
+            ),
+        "{}",
+        r.out
+    );
+    assert!(
+        !r.out.to_uppercase().contains("SECURITY DEFINER"),
+        "{}",
+        r.out
+    );
+    // The script can be run again: the group is made only when it does not exist, and the whole
+    // script is one transaction.
+    assert!(
+        r.out.contains(
+            "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'modsql_login__probe')"
+        ) && r.out.contains("BEGIN;\n")
+            && r.out.trim_end().ends_with("COMMIT;"),
+        "{}",
+        r.out
+    );
+    // Without --dry-run it needs the owner role's address, and a PostgreSQL one.
+    let r = run_in(&dir, &["modules", "sql", "provision"], &named, "");
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("--db"), "{}", r.err);
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--db", "sqlite://x.db"],
+        &named,
+        "",
+    );
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("needs PostgreSQL"), "{}", r.err);
+    // A name that cannot be quoted safely is refused before anything runs.
+    let bad = [("PROBE_SQL", "1"), ("OBOP_DB_MODULE_ROLE", "Bad;Name")];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &bad,
+        "",
+    );
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("OBOP_DB_MODULE_ROLE"), "{}", r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// `storage prune-indexes`, which can drop indexes with `--yes`, is given the build. The stock
 /// binary is the control: on the same database it sees the customer's unique index as an orphan.
 #[test]

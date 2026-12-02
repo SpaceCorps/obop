@@ -76,8 +76,12 @@ pub(super) fn approver_actor(input: &Value) -> Option<Actor> {
         id: id.clone(),
         admin: m.get(&format!("{prefix}_admin")) == Some(&Value::Bool(true)),
         groups,
+        // The approver of a document signs as a person who holds what they hold; this actor
+        // reads and does not write a model, so it holds nothing by name (D103, P2).
+        direct: Default::default(),
         caller: id.clone(),
         agent: false,
+        bulk_limit: None,
     })
 }
 
