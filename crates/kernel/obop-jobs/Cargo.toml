@@ -1,7 +1,7 @@
 [package]
 name = "obop-jobs"
 version.workspace = true
-description = "Queued work with leases and fencing tokens: enqueue with an idempotency key, claim, retry classes, dead letters, pause (D100)"
+description = "Queued work with leases and fencing tokens, and schedules in a time zone: enqueue with an idempotency key, claim, retry classes, dead letters, pause, one job per due slot (D100)"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
@@ -14,6 +14,9 @@ serde_json = "1"
 sha2 = "0.11"
 rusqlite = { version = "0.41", features = ["bundled"] }
 postgres = { version = "0.19", features = ["with-serde_json-1"] }
+# Time zones for schedules: the IANA database compiled into the binary, never the system's. The
+# same crate and features as `obop-values` (D72), so the build has one copy of the database.
+jiff = { version = "0.2.38", default-features = false, features = ["std", "tzdb-bundle-always"] }
 uuid = { version = "1", features = ["v7"] }
 getrandom = "0.4"
 

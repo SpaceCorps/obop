@@ -1,0 +1,24 @@
+[package]
+name = "obop-jobs-module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The jobs module: the commands that list, create, pause, resume and delete schedules (D100, J2). REST, MCP and the CLI are generated from its metadata"
+
+[dependencies]
+obop-types.workspace = true
+obop-registry.workspace = true
+obop-commands.workspace = true
+obop-storage.workspace = true
+obop-values.workspace = true
+obop-jobs.workspace = true
+serde_json = "1"
+
+[dev-dependencies]
+obop-storage = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
