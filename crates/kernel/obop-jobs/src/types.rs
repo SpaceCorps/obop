@@ -30,7 +30,7 @@ pub enum JobError {
     /// The caller no longer holds the job: another process took it (a higher fence), or it is
     /// not running. Nothing was changed; the caller must stop work on it.
     LeaseLost,
-    /// No such job.
+    /// No such job (or schedule).
     NotFound,
     /// The request itself is wrong (a bad name, a payload that is too large, a job that is not
     /// dead being revived). Retrying it unchanged fails again.
@@ -45,7 +45,7 @@ impl fmt::Display for JobError {
             JobError::LeaseLost => {
                 f.write_str("the job lease was lost: another holder has the job")
             }
-            JobError::NotFound => f.write_str("no such job"),
+            JobError::NotFound => f.write_str("no such job or schedule"),
             JobError::Invalid(m) => write!(f, "invalid job request: {m}"),
             JobError::Unavailable(m) => write!(f, "the job store is unavailable: {m}"),
         }
