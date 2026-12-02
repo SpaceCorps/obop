@@ -1254,8 +1254,8 @@ fn every_call_runs_under_the_session_of_its_module_whatever_the_database_and_the
     assert_eq!(r.get::<_, String>(0), "2026-06-04 22:00");
     assert_eq!(r.get::<_, String>(1), "Europe/Stockholm");
     // `open` gives every module the default session.
-    let pool = ModuleSqlPool::open(&cfg, &["alpha".to_string()]).unwrap();
-    assert_eq!(seen(&pool.handle("alpha").unwrap()), AS_UTC);
+    let pool = ModuleSqlPool::open(&cfg, &["alpha".to_string(), "beta".to_string()]).unwrap();
+    assert_eq!(seen(&pool.handle("beta").unwrap()), AS_UTC);
 }
 
 #[test]
