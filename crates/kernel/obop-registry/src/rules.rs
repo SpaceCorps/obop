@@ -1614,7 +1614,15 @@ fn check_rules_with(
                 if f.computed.is_some() {
                     bad(fp.clone(), "a computed field cannot be unique".into());
                 }
-                if matches!(f.kind, FieldKind::Bool | FieldKind::LongText) {
+                // The kinds of D104 are out too: `1.5` and `1.50` are one `numeric` to PostgreSQL
+                // and two texts to a rule of uniqueness, and a json value or a list has no key.
+                let no_key = |k: &FieldKind| {
+                    matches!(
+                        k,
+                        FieldKind::Numeric | FieldKind::Json | FieldKind::TextList
+                    )
+                };
+                if matches!(f.kind, FieldKind::Bool | FieldKind::LongText) || no_key(&f.kind) {
                     bad(
                         fp.clone(),
                         "unique needs a text, number, money, date, select or ref field".into(),
@@ -1633,6 +1641,10 @@ fn check_rules_with(
                         Some(_) if !seen.insert(*w) => {
                             bad(fp.clone(), format!("unique_with lists {w} twice"))
                         }
+                        Some(d) if no_key(&d.kind) => bad(
+                            fp.clone(),
+                            format!("unique_with: {w} is a {} field", d.kind.name()),
+                        ),
                         Some(_) => {}
                     }
                 }
@@ -2191,6 +2203,38 @@ mod tests {
         // Without a message of its own there is nothing to translate.
         let bare = Assertion::parse("total > 0", None).unwrap();
         assert_eq!(bare.failure_in(Some("x")), "assertion failed: total > 0");
+    }
+
+    #[test]
+    fn no_expression_and_no_unique_rule_reads_a_kind_of_d104() {
+        for kind in [FieldKind::Numeric, FieldKind::Json, FieldKind::TextList] {
+            let name = kind.name();
+            let doc = |extra: FieldDef, cmds: Vec<CommandDef>| {
+                module(vec![model(
+                    "t_doc",
+                    vec![f("amount").kind(kind.clone()), extra],
+                    cmds,
+                )])
+            };
+            let read = format!("t_doc.amount is a {name} field, which an expression does not read");
+            for source in ["amount > \"5\"", "is_set(amount)"] {
+                let command = CommandDef::new("close", "d", "t.user").assertion(source);
+                has(&doc(f("note"), vec![command]), &read);
+            }
+            has(&doc(f("copy").computed("amount"), vec![]), &read);
+            has(
+                &doc(f("note").unique_with(&["amount"]), vec![]),
+                &format!("unique_with: amount is a {name} field"),
+            );
+            has(
+                &module(vec![model(
+                    "t_doc",
+                    vec![f("amount").kind(kind.clone()).unique()],
+                    vec![],
+                )]),
+                "unique needs a text, number, money, date, select or ref field",
+            );
+        }
     }
 
     #[test]
