@@ -34,6 +34,21 @@ pub struct App {
     route_trees: std::sync::Mutex<Vec<obop_http::routes::RouteTree>>,
 }
 
+/// Keep a tree's prefix from every model and make its pass-through targets known (D102 R1, R3).
+fn declare_tree(d: &Dispatcher, tree: &obop_http::routes::RouteTree) -> Result<(), String> {
+    if d.has_model(&tree.prefix) {
+        return Err(format!(
+            "route tree {:?}: a model has this name, so the model route would never be reached for it",
+            tree.prefix
+        ));
+    }
+    d.reserve_model_names(std::slice::from_ref(&tree.prefix));
+    // The routes an upstream service can answer (D102 R3): known in every process of the build,
+    // so `route_owner.set` can flip one from the command line as well as from the server.
+    d.add_route_targets(obop_http::routes::targets_of(tree));
+    Ok(())
+}
+
 /// The bundled catalog, plus a remote one when `OBOP_MARKETPLACE_URL` is set.
 fn marketplace() -> Arc<dyn Marketplace> {
     let mut sources: Vec<Box<dyn Marketplace>> = vec![Box::new(Bundled)];
@@ -100,12 +115,26 @@ impl App {
         mileage::register(&d, &store);
         let secrets =
             SecretBox::open_for(&store.backend()).map_err(|e| BuildError::new(e.to_string()))?;
-        let connectors = Connectors::new(
-            store.backend(),
-            d.clone(),
-            secrets,
-            ConnectorConfig::from_env(),
-        );
+        // The providers a build adds join the catalogue here, before any module is bound to the
+        // runtime (D101 N1): the connectors module offers them and native modules get this runtime
+        // in `Ctx::connectors`. A provider that breaks a rule refuses the build, by name.
+        let connectors = if build.providers().is_empty() {
+            Connectors::new(
+                store.backend(),
+                d.clone(),
+                secrets,
+                ConnectorConfig::from_env(),
+            )
+        } else {
+            Connectors::with_extra_providers(
+                store.backend(),
+                d.clone(),
+                secrets,
+                ConnectorConfig::from_env(),
+                build.providers().to_vec(),
+            )
+            .map_err(|e| BuildError::new(format!("a provider of the build: {e}")))?
+        };
         ::connectors::register(&d, &store, &connectors);
         let mail = obop_mail::Mail::new(connectors.clone(), obop_mail::Config::from_env());
         mail.register(&d, &store);
@@ -128,6 +157,10 @@ impl App {
             obop_payments::Config::from_env(),
         );
         payments.install();
+        // The module record lists the providers the runtime has, as the commands that
+        // `::connectors::register` bound offer them (the same list for the stock build).
+        let mut connectors_module = ::connectors::module();
+        ::connectors::meta::offer_providers(&mut connectors_module, connectors.providers());
         let mut modules = vec![
             base::module(),
             product::module(),
@@ -135,7 +168,7 @@ impl App {
             sales::module(),
             invoicing::module(),
             mileage::module(),
-            ::connectors::module(),
+            connectors_module,
             obop_mail::module(),
             obop_pkg::admin_module(),
         ];
@@ -150,6 +183,22 @@ impl App {
                 d.keep_indexes_of(model);
             }
         }
+        // The route trees of the build (D102 R1, R3), declared before the installer so that no
+        // package takes a tree's prefix as a model name. `obop serve` checks them in full. The
+        // tree of a module that is off is not served, and its prefix stays kept.
+        build.check_tree_owners(&modules, &registered.off)?;
+        let (route_trees, kept_prefixes) = build.trees_by_state(&registered.off);
+        for tree in &route_trees {
+            declare_tree(&d, tree).map_err(BuildError::new)?;
+        }
+        for prefix in &kept_prefixes {
+            if d.has_model(prefix) {
+                return Err(BuildError::new(format!(
+                    "route tree {prefix:?}: a model has this name, so the model route would never be reached for it"
+                )));
+            }
+        }
+        d.reserve_model_names(&kept_prefixes);
         let market = marketplace();
         let installer = Installer::new_reserving(
             store.clone(),
@@ -189,7 +238,7 @@ impl App {
             load_failures,
             native: registered.on,
             sql,
-            route_trees: std::sync::Mutex::default(),
+            route_trees: std::sync::Mutex::new(route_trees),
         })
     }
 
@@ -197,19 +246,11 @@ impl App {
     /// prefix is kept from every model at once, so no package installed later can take it; the
     /// tree is checked in full, against the commands and groups of this app, when the server
     /// starts (`HttpState::set_route_trees`), and a mistake there stops the start.
+    ///
+    /// A customer's build declares its trees with `Build::route_tree`, which comes here for each
+    /// one when the app is made; this method is for a tree an app is given later (tests).
     pub fn declare_route_tree(&self, tree: obop_http::routes::RouteTree) -> Result<(), String> {
-        if self.dispatcher.has_model(&tree.prefix) {
-            return Err(format!(
-                "route tree {:?}: a model has this name, so the model route would never be reached for it",
-                tree.prefix
-            ));
-        }
-        self.dispatcher
-            .reserve_model_names(std::slice::from_ref(&tree.prefix));
-        // The routes an upstream service can answer (D102 R3): known in every process of the build,
-        // so `route_owner.set` can flip one from the command line as well as from the server.
-        self.dispatcher
-            .add_route_targets(obop_http::routes::targets_of(&tree));
+        declare_tree(&self.dispatcher, &tree)?;
         self.route_trees
             .lock()
             .unwrap_or_else(|e| e.into_inner())

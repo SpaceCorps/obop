@@ -9,9 +9,12 @@
 //! `PROBE_SQL=1` makes the module declare SQL of its own (D99, S1) and `PROBE_OPTIONAL=1`
 //! compiles it in as an optional module (D98 C3), on only where `OBOP_OPTIONAL_MODULES` names
 //! `probe`. `PROBE_SECOND=1` adds a second, optional module `second` that depends on `probe`
-//! (so that listing it without `probe` is refused).
+//! (so that listing it without `probe` is refused). `PROBE_REACH` adds what the build serves and
+//! reaches (`reach.rs`): `on` declares the probe's route tree and adds its provider, `broken`
+//! declares a tree that `obop serve` refuses.
 
 mod probe;
+mod reach;
 
 fn main() -> std::process::ExitCode {
     let mut module = probe::Probe::new();
@@ -34,7 +37,7 @@ fn main() -> std::process::ExitCode {
     if std::env::var("PROBE_SQL").is_ok_and(|v| v == "1") {
         module.sql = true;
     }
-    let build = obop::Build::stock().identity("Example Customer", "build-1");
+    let mut build = obop::Build::stock().identity("Example Customer", "build-1");
     let build = if std::env::var("PROBE_OPTIONAL").is_ok_and(|v| v == "1") {
         build.optional(module)
     } else {
@@ -58,5 +61,10 @@ fn main() -> std::process::ExitCode {
     } else {
         build
     };
+    match std::env::var("PROBE_REACH").as_deref() {
+        Ok("on") => build = build.route_tree(reach::tree()).provider(reach::provider()),
+        Ok("broken") => build = build.route_tree(reach::broken_tree()),
+        _ => {}
+    }
     obop::run(build)
 }
