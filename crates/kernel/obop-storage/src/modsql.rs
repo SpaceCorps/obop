@@ -43,8 +43,11 @@ const LISTED: usize = 8;
 pub(crate) const SNAPSHOT_STATEMENT_MS: u64 = 3_600_000;
 
 /// The login role, the pool and the time limits of the module SQL of one instance, as an operator
-/// sets them (docs/DEPLOY.md, "Module SQL").
+/// sets them (docs/DEPLOY.md, "Module SQL"). A customer's binary gets it as
+/// `obop::ModuleSqlConfig`, makes it with [`ModuleSqlConfig::new`] and changes a field after that:
+/// it is `#[non_exhaustive]`, so a setting added later does not break the customer's code.
 #[derive(Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ModuleSqlConfig {
     /// `OBOP_MODULE_DATABASE_URL`: the address of the same database, logged in as the module
     /// login role. It carries a password, so [`std::fmt::Debug`] never prints it.
@@ -184,7 +187,6 @@ pub fn group_role_of(login_role: &str, module_id: &str) -> Result<String, String
     Ok(name)
 }
 
-/// What a role's name looks like in a message.
 /// What a migration step of a module re-grants its group role when it has run (D99, S2): the
 /// same DML as `provision` gave on the schema's tables and sequences, for the objects that the
 /// role that ran the step made (the default privileges of `provision` cover only the role that ran
@@ -197,6 +199,7 @@ pub(crate) fn grants_after_step(schema: &str, group: &str) -> Result<Vec<String>
     ])
 }
 
+/// What a role's name looks like in a message.
 fn q(name: &str) -> String {
     format!("\"{name}\"")
 }
@@ -575,7 +578,9 @@ impl ModuleSqlPool {
         let connector = PgConnector::new(&cfg.url)
             .map_err(|e| format!("OBOP_MODULE_DATABASE_URL: {}", scrub(&e, &cfg.url)))?;
         // The address of a pool that goes through a pooler in transaction mode is as good as a
-        // direct one: nothing outlives a transaction here (see `run`).
+        // direct one: no setting outlives a transaction here (see `run`). A temporary table or
+        // function that a module's statement makes does outlive it, on that server connection:
+        // PUBLIC holds TEMP and D99 does not revoke it (D99 Decision 5).
         let pcfg = Arc::new(PgPoolConfig {
             size: cfg.size,
             max_long: (cfg.size / 2).max(1),
@@ -777,7 +782,8 @@ impl ModuleSql {
 
     /// The transaction every call is. The role, the search path and the two time limits are
     /// `SET LOCAL`, so they end with it and a pooler that moves a client between server
-    /// connections cannot carry them to another caller.
+    /// connections cannot carry them to another caller. A temporary object that the statement
+    /// makes is not undone here: it stays on the server connection (D99 Decision 5).
     fn run<T>(
         &self,
         f: impl FnOnce(&mut Client) -> Result<(T, bool), postgres::Error>,

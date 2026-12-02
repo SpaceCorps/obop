@@ -9,8 +9,11 @@
 //! `PROBE_SQL=1` makes the module declare SQL of its own (D99, S1). `PROBE_STEPS=ok` gives it two
 //! SQL migration steps and the declaration (D99, S2); `PROBE_STEPS=grant` makes the second one a
 //! grant, which the lint refuses; `PROBE_STEPS=undeclared` lists steps without declaring SQL.
+//! `PROBE_REACH` adds what the build serves and reaches (`reach.rs`): `on` declares the probe's
+//! route tree and adds its provider, `broken` declares a tree that `obop serve` refuses.
 
 mod probe;
+mod reach;
 
 fn main() -> std::process::ExitCode {
     let mut module = probe::Probe::new();
@@ -49,9 +52,13 @@ fn main() -> std::process::ExitCode {
         Ok("undeclared") => module.migrations = probe::probe_steps(),
         _ => {}
     }
-    obop::run(
-        obop::Build::stock()
-            .identity("Example Customer", "build-1")
-            .module(module),
-    )
+    let mut build = obop::Build::stock()
+        .identity("Example Customer", "build-1")
+        .module(module);
+    match std::env::var("PROBE_REACH").as_deref() {
+        Ok("on") => build = build.route_tree(reach::tree()).provider(reach::provider()),
+        Ok("broken") => build = build.route_tree(reach::broken_tree()),
+        _ => {}
+    }
+    obop::run(build)
 }

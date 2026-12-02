@@ -8,16 +8,22 @@
 //! counts its breaking changes. Those types are, from `obop_registry`, `Module`, `ModuleMeta`
 //! (made by `ModuleMeta::customer` and its builder methods, never by a struct literal), `ModelDef`,
 //! `FieldDef` and `CommandDef`, and from `obop_commands`, `Value`, `Dispatcher` (`register_crud`
-//! and `register`) and `Store`; and, re-exported here, the migration types below. Everything else
-//! in obop's crates is internal and may change without a bump, even where Rust lets a customer
-//! crate name it.
+//! and `register`) and `Store`; and, re-exported here, the migration types below. A build also
+//! names the types it hands to `obop::Build::route_tree` and `obop::Build::provider` (D102, D101):
+//! from `obop_http`, `RouteTree`, `Route`, `KeyReader`, `Upstream` and `Owner` with the types their
+//! builder methods take, from `obop_connectors`, `Provider` (made by `Provider::native`, then set
+//! through its public fields, such as `direction`, `max_classes` and `sessions`) and
+//! `SessionPurpose`, and from `obop_types`, `DataClass`; these are in the native API too (Q211).
+//! Everything else in obop's crates is internal and may change without a bump, even where Rust
+//! lets a customer crate name it.
 //!
 //! Only this crate's own exports (the trait, `Ctx` and the version, and the six of a module's own
 //! SQL, D99: its handle, `Row`, `ToSql`, and for its migrations `ModuleMigration`, `StepClass` and
 //! `SqlKind`) are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
 //! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. For the types of
-//! the other two crates the bump is a matter of review until a test compiles a customer crate
-//! against them (the fixture of C4); a change to them that breaks such a crate bumps the number.
+//! the other crates named above the bump is a matter of review until a test compiles a customer
+//! crate against them (the fixture of C4); a change to them that breaks such a crate bumps the
+//! number.
 //!
 //! A native module is trusted code. It runs in the same process as the rest of obop, with the
 //! same access to every record and every sealed secret of its own instance, and it is not

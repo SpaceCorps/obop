@@ -25,7 +25,9 @@ pub struct Probe {
     pub migrations: Vec<ModuleMigration>,
 }
 
-/// The two steps of the probe: a table and a row, then a column.
+/// The two steps of the probe: a table and a row, then a column. The example binary and
+/// `tests/native_build.rs` use it; `tests/native_build_hooks.rs` includes this file and does not.
+#[allow(dead_code)]
 pub fn probe_steps() -> Vec<ModuleMigration> {
     vec![
         ModuleMigration::sql(

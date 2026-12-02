@@ -423,6 +423,65 @@ fn functions_that_run_the_text_they_are_given_are_dynamic_sql() {
 }
 
 #[test]
+fn quoting_a_name_does_not_get_past_the_word_rules() {
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT "query_to_xml"('select 1', true, true, '')::text"#,
+        "dynamic-sql",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT "lo_import"('/etc/passwd')"#,
+        "outside-schema",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT "dblink_exec"('x', 'y')"#,
+        "outside-schema",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT "set_config"('search_path', 'public', false)"#,
+        "outside-schema",
+    );
+    // `ts_stat(text)` runs the text it is given, quoted or not.
+    refused(
+        "INSERT INTO {schema}.t (x) SELECT word FROM ts_stat('select to_tsvector(data::text) from public.obop_record')",
+        "dynamic-sql",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT word FROM "ts_stat"('select 1')"#,
+        "dynamic-sql",
+    );
+    // A quoted column that is called like a function, with no call, is a column.
+    passes(r#"INSERT INTO {schema}.t ("lo_x", "a_to_xml", "ts_stat") VALUES (1, 2, 3)"#);
+}
+
+#[test]
+fn unicode_escaped_names_are_read_as_the_server_reads_them() {
+    // `\005f` and `\+00005f` are an underscore.
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT rolname FROM U&"pg\005fauthid""#,
+        "outside-schema",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT rolname FROM u&"pg\+00005fauthid""#,
+        "outside-schema",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT 1 FROM U&"obop\005frecord""#,
+        "outside-schema",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT U&"query\005fto\005fxml"('select 1', true, true, '')::text"#,
+        "dynamic-sql",
+    );
+    refused(
+        r#"INSERT INTO {schema}.t (x) SELECT 1 FROM U&"pg!005fauthid" UESCAPE '!'"#,
+        "outside-schema",
+    );
+    // A unicode-escaped name that is harmless passes, and so does a column called `u`.
+    passes(r#"INSERT INTO {schema}.t (x) SELECT U&"caf\00e9" FROM {schema}.u"#);
+    passes("INSERT INTO {schema}.t (x) SELECT u & 1 FROM {schema}.u");
+}
+
+#[test]
 fn a_with_must_lead_to_a_statement_that_changes_rows() {
     refused(
         "WITH x AS (SELECT 1 AS a) SELECT a FROM x -- {schema}",

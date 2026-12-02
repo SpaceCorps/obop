@@ -30,9 +30,9 @@ use crate::history::{
 };
 use crate::sysfields::ChangeRow;
 use crate::{
-    ApplyError, Backend, Chunk, CollationProbe, DdlLimits, Fields, J, LockGuard, ModuleExport,
-    ModuleExported, ModuleLoad, ModuleTable, Op, Page, QueryCaps, QuerySpec, Result, Row, RowSink,
-    SchemaFacts, Swap, TableFacts, TextAnswer, TextAsk,
+    ApplyError, Backend, Chunk, CollationProbe, DdlLimits, Fields, IndexFound, IndexOutcome,
+    IndexSpec, J, LockGuard, ModuleExport, ModuleExported, ModuleLoad, ModuleTable, Op, Page,
+    QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Swap, TableFacts, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
@@ -455,6 +455,18 @@ impl Backend for Tracked {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.inner.drop_unique_index(name)
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
     }
@@ -487,6 +499,9 @@ impl Backend for Tracked {
         group_role: Option<&str>,
     ) -> Result<SchemaFacts> {
         self.inner.module_schema_facts(schema, tables, group_role)
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {

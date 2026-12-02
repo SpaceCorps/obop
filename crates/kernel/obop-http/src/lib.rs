@@ -28,14 +28,18 @@ pub mod oauth;
 pub mod openapi;
 pub mod ops;
 pub(crate) mod passkeys;
+pub mod passthrough;
 pub mod payments;
 pub mod public;
+pub mod routes;
+mod setup;
 pub(crate) mod shared;
 pub mod shell;
 mod sign;
 mod sign_page;
 pub mod sign_text;
 pub(crate) mod sso;
+mod stream;
 pub mod website;
 
 #[cfg(test)]
@@ -49,11 +53,15 @@ mod brand_scan_tests;
 #[cfg(test)]
 mod error_tests;
 #[cfg(test)]
+mod passthrough_tests;
+#[cfg(test)]
 mod platform_health_tests;
 #[cfg(test)]
 mod serve_tests;
 #[cfg(test)]
 mod src_scan;
+#[cfg(test)]
+mod stream_tests;
 
 pub struct HttpState {
     dispatcher: Arc<Dispatcher>,
@@ -90,6 +98,8 @@ pub struct HttpState {
     sso_return: std::sync::OnceLock<String>,
     /// The log line about a post to the signer door that was refused for its origin (D92).
     sign_origin_log: sign::OriginLog,
+    /// The module route trees (D102 R1), set once by the composition root.
+    routes: std::sync::OnceLock<routes::Mounted>,
 }
 
 impl HttpState {
@@ -156,6 +166,7 @@ impl HttpState {
             sso: sso::Cache::default(),
             sso_return: std::sync::OnceLock::new(),
             sign_origin_log: sign::OriginLog::default(),
+            routes: std::sync::OnceLock::new(),
         })
     }
 
@@ -272,10 +283,9 @@ impl HttpState {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or(AuthRejection::Unauthorized)?;
-        let (p, audience) = self
-            .auth
-            .resolve_with_audience(token)
-            .ok_or(AuthRejection::Unauthorized)?;
+        let Some((p, audience)) = self.auth.resolve_with_audience(token) else {
+            return self.service_door(token, mobile_ok);
+        };
         // A token issued by the OAuth flow is for one resource only (RFC 8707, D64): /mcp for an
         // MCP client, /api for a mobile app, and a mobile token is no use on the routes of `auth`.
         if let Some(a) = audience
@@ -291,6 +301,58 @@ impl HttpState {
     }
 }
 
+impl HttpState {
+    /// A token that is no person's and no agent's: a service key (D102), or nothing known. A key
+    /// is taken at the doors of the commands and the metadata (`mobile_ok`, the routes of
+    /// `auth_api`) as the principal of its account, if it has no contract; at every other door
+    /// (the account routes, the approval of a plan, the blobs, the drive) it is answered 403, which
+    /// says "this key is real and not for here". `/mcp` and the OAuth routes never ask: they answer
+    /// 401 to a service key as to any token they do not know.
+    fn service_door(
+        &self,
+        token: &str,
+        core_door: bool,
+    ) -> Result<(Principal, shared::VaultRef), AuthRejection> {
+        use obop_commands::{ServiceError, ServiceUse};
+        if !self.auth.is_service_key(token) {
+            return Err(AuthRejection::Unauthorized);
+        }
+        if !core_door {
+            return Err(service_elsewhere(
+                &*self.auth,
+                token,
+                "account, file or drive route",
+            ));
+        }
+        match self.auth.resolve_service(token, ServiceUse::CORE) {
+            Ok(p) => Ok((p, self.shared.vault(token, false))),
+            Err(ServiceError::Unknown) => Err(AuthRejection::Unauthorized),
+            Err(ServiceError::WrongSurface) => Err(AuthRejection::ServiceNotHere),
+            Err(ServiceError::RateLimited { retry_after }) => {
+                Err(AuthRejection::RateLimited(retry_after))
+            }
+            Err(ServiceError::Unavailable(why)) => Err(AuthRejection::Unavailable(why)),
+        }
+    }
+}
+
+/// A service key at a door no service key is made for: the key goes through the same checks as
+/// at a door it is for (it is logged, limited and counted), and a live one is answered 403. An
+/// ended or revoked key is answered 401, as on the core routes.
+pub(crate) fn service_elsewhere(
+    auth: &dyn obop_commands::Authenticator,
+    token: &str,
+    via: &str,
+) -> AuthRejection {
+    use obop_commands::{ServiceError, ServiceUse};
+    match auth.resolve_service(token, ServiceUse::nowhere(via)) {
+        Ok(_) | Err(ServiceError::WrongSurface) => AuthRejection::ServiceNotHere,
+        Err(ServiceError::Unknown) => AuthRejection::Unauthorized,
+        Err(ServiceError::RateLimited { retry_after }) => AuthRejection::RateLimited(retry_after),
+        Err(ServiceError::Unavailable(why)) => AuthRejection::Unavailable(why),
+    }
+}
+
 type Shared = State<Arc<HttpState>>;
 
 /// Why a bearer token did not get through.
@@ -298,6 +360,12 @@ pub(crate) enum AuthRejection {
     Unauthorized,
     MfaEnrolmentRequired,
     PasswordChangeRequired,
+    /// A service key at a door it is not for (D102): 403 `service_account`.
+    ServiceNotHere,
+    /// A service account spent its calls a minute (D102): 429 with the seconds to wait.
+    RateLimited(u64),
+    /// The store would not answer while the key was looked up.
+    Unavailable(String),
 }
 
 impl IntoResponse for AuthRejection {
@@ -306,6 +374,26 @@ impl IntoResponse for AuthRejection {
             Self::Unauthorized => StatusCode::UNAUTHORIZED.into_response(),
             Self::MfaEnrolmentRequired => mfa::enrolment_required(),
             Self::PasswordChangeRequired => mfa::password_change_required(),
+            Self::ServiceNotHere => api_error(
+                StatusCode::FORBIDDEN,
+                "this service key is not for this route",
+                "service_account",
+                "A service key calls commands on the REST route, or the routes of its contracts. It has no sign-in and cannot use the account, approval, file or drive routes.",
+            ),
+            Self::RateLimited(wait) => {
+                let mut r = api_error(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "this service account has used its calls for this minute",
+                    "rate_limited",
+                    "Try again after the time in Retry-After, or ask an administrator to raise the limit of the account.",
+                );
+                r.headers_mut().insert(
+                    axum::http::header::RETRY_AFTER,
+                    axum::http::HeaderValue::from(wait.max(1)),
+                );
+                r
+            }
+            Self::Unavailable(why) => unavailable(&why),
         }
     }
 }
@@ -355,12 +443,18 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 /// The REST routes under `/api`, without any static or public fallback. `not_found` is what the
 /// layout answers a path of the API that is no route; the logo route sends it when no brand is set.
 pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> Router {
-    Router::new()
+    let app = Router::new()
         .route("/healthz", get(ops::healthz))
         .route("/readyz", get(ops::readyz))
         .route("/metrics", get(ops::metrics))
         .route("/api/auth/login", post(login))
         .route("/api/auth/sso", get(sso::status))
+        .route(
+            "/api/auth/setup",
+            get(setup::status)
+                .post(setup::complete)
+                .layer(axum::extract::DefaultBodyLimit::max(setup::MAX_BODY)),
+        )
         .route("/api/auth/oidc/start", get(sso::start))
         .route("/api/auth/oidc/callback", get(sso::callback))
         .route(
@@ -477,7 +571,10 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
         .merge(passkeys::routes())
         .merge(accounts::routes())
         .with_state(state.clone())
-        .merge(mfa::routes("/api/auth", state.auth.clone()))
+        // The module route trees (D102 R1) are nested at `/api/<prefix>`, in front of the model
+        // route above: the router takes a static segment before a parameter.
+        ;
+    routes::mount(&state, app).merge(mfa::routes("/api/auth", state.auth.clone()))
 }
 
 fn body_limit() -> axum::extract::DefaultBodyLimit {
@@ -523,14 +620,21 @@ fn instance_openapi_blocking(
     brand: obop_brand::Brand,
 ) -> Response {
     let base = s.mcp.base_url(&h);
-    let (modules, others) = match s.auth_api(&h) {
+    let (modules, plans, others) = match s.auth_api(&h) {
         Ok((p, _)) => (
             s.dispatcher.meta(Surface::Rest, &p),
+            s.dispatcher
+                .visible(Surface::Rest, &p)
+                .into_iter()
+                .filter_map(|id| id.strip_prefix("plan.").map(String::from))
+                .collect(),
             s.dispatcher.commands_outside_meta(Surface::Rest, &p),
         ),
-        Err(_) => (Vec::new(), Vec::new()),
+        Err(_) => (Vec::new(), Vec::<String>::new(), Vec::new()),
     };
     let mut doc = openapi::instance(&base, &modules);
+    let plans: Vec<&str> = plans.iter().map(String::as_str).collect();
+    openapi::describe_plans(&mut doc, &plans);
     openapi::describe_commands(&mut doc, &others);
     if s.oauth.is_some() {
         openapi::describe_oauth(&mut doc, &base);
@@ -759,6 +863,9 @@ async fn call(
     body: Option<Json<J>>,
 ) -> Response {
     let lang = request_language(&uri, &h);
+    if command == "search" && stream::wanted(&h) {
+        return stream::search(s, h, lang, model, body).await;
+    }
     blocking(move || call_blocking(s, h, lang, model, command, body)).await
 }
 
@@ -888,15 +995,46 @@ mod log_capture {
         static LOGGED: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     }
 
-    /// Keeps the line when this thread collects, and says so.
+    /// The lines of every thread, for a test whose server logs from the threads of `blocking`.
+    static EVERYWHERE: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+
+    /// Keeps the line when this thread collects, and says so; else when a test collects from
+    /// every thread.
     pub(super) fn take(line: &str) -> bool {
-        LOGGED.with(|l| match l.borrow_mut().as_mut() {
+        let mine = LOGGED.with(|l| match l.borrow_mut().as_mut() {
             Some(lines) => {
                 lines.push(line.to_string());
                 true
             }
             None => false,
-        })
+        });
+        if mine {
+            return true;
+        }
+        match EVERYWHERE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            Some(lines) => {
+                lines.push(line.to_string());
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Runs `f` and returns, with its result, the lines any thread gave to `log_line` meanwhile
+    /// (those of tests running at the same time too). Not for two tests at once.
+    pub(crate) fn captured_everywhere<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+        *EVERYWHERE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
+        let out = f();
+        let lines = EVERYWHERE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .unwrap_or_default();
+        (out, lines)
     }
 
     /// Runs `f` and returns, with its result, the lines it gave to `log_line` on this thread.

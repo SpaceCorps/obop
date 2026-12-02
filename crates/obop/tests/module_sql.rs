@@ -7,11 +7,11 @@
 //! are in `native_build.rs`, which starts a real binary.
 
 use obop::app::App;
-use obop::{Build, BuildError};
+use obop::{Build, BuildError, ModuleSqlConfig};
 use obop_commands::Store;
 use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
 use obop_registry::{FieldDef, ModelDef, Module, ModuleMeta};
-use obop_storage::modsql::{ModuleSqlConfig, group_role_of, provision};
+use obop_storage::modsql::{group_role_of, provision};
 use obop_storage::testing::{TempPath, TestDb};
 use obop_types::DataClass;
 use std::sync::{Arc, Mutex};
@@ -171,8 +171,12 @@ fn a_module_that_declares_sql_is_refused_on_memory_and_on_sqlite() {
     // A module that declares no SQL is not refused, on either.
     let plain = Build::stock().module(SqlModule::new("plainmod", "plainmod_row", false, &seen));
     App::with_build(Store::new(), &plain).ok().unwrap();
-    // And the settings in code do not change the refusal.
-    let build = build.module_sql(ModuleSqlConfig::new("postgres://x:y@localhost/z"));
+    // And the settings in code do not change the refusal. A customer's binary gives them through
+    // `obop::ModuleSqlConfig` alone, and changes a field after `new` (the struct is
+    // non-exhaustive, so a literal is not the way).
+    let mut cfg = ModuleSqlConfig::new("postgres://x:y@localhost/z");
+    cfg.size = 2;
+    let build = build.module_sql(cfg);
     let e = refused(App::with_build(Store::new(), &build));
     assert!(e.contains("needs PostgreSQL"), "{e}");
 }

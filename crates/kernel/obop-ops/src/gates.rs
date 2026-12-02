@@ -295,7 +295,7 @@ fn same_database(backup: &Option<String>, target: &Option<String>) -> Result<boo
 /// A pre-migration backup that an earlier, failed attempt already used (the ledger names it on a
 /// `failed` or `partial` row), that still verifies, is under 24 hours old, was taken at or before
 /// the schema version the database is at now, and after which nothing was applied that does not
-/// name it too: the data has not moved on since except by the steps of that same migration, so it
+/// name it too (an index build, module `storage`, is derived data and does not count): the data has not moved on since except by the steps of that same migration, so it
 /// is the backup before the migration still, and writing another would only fill the volume.
 pub fn reuse_pre_migration(
     backend: &Arc<dyn Backend>,
@@ -326,6 +326,9 @@ pub fn reuse_pre_migration(
                 && now.saturating_sub(b.created_at) <= MAX_BACKUP_AGE.as_secs()
                 && !rows.iter().any(|r| {
                     r.status == EntryStatus::Applied
+                        // An index build (module `storage`, D78) is derived data: it changes
+                        // no record and no schema step, so it does not make a backup stale.
+                        && r.module != "storage"
                         && r.at >= b.created_at
                         && r.backup_id.as_deref() != Some(b.id.as_str())
                 })
@@ -1176,7 +1179,7 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
                     String::new()
                 } else {
                     format!(
-                        " ({} of them SQL steps of modules, which ran against empty module tables: a backup holds none yet, so the DDL is rehearsed and the time of a backfill is not)",
+                        " ({} of them SQL steps of modules, which ran against empty module tables: a rehearsal restores the records only, so the DDL is rehearsed and the time of a backfill is not)",
                         r.module_applied.len()
                     )
                 }

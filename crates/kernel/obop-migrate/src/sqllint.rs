@@ -18,8 +18,10 @@
 //!   platform makes the grants (`obop modules sql provision` and the runner of the step); the same in a
 //!   function body, where they would run as the owner role when a statement of the step makes a
 //!   trigger fire;
-//! - **functions that run the text they are given** (`query_to_xml` and every other `*_to_xml`) and
-//!   the large-object functions (`lo_*`);
+//! - **functions that run the text they are given** (`query_to_xml` and every other `*_to_xml`,
+//!   `ts_stat`) and the large-object functions (`lo_*`). The word rules read a quoted name
+//!   (`"query_to_xml"`) and a unicode-escaped one (`U&"pg\005fauthid"`) as the server reads it;
+//!   `UESCAPE` is refused, because the lint does not follow another escape character;
 //! - **`COPY`**, in any form (`COPY ... PROGRAM` runs a command, `COPY ... FROM 'file'` reads the
 //!   server's files);
 //! - every function (`CREATE FUNCTION`, `CREATE PROCEDURE`) without `SET search_path = {schema},
@@ -236,7 +238,20 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
                     }
                 }
             }
-            push(&mut out, T::Ident(name), line, pos, at_end(i));
+            // `U&"pg\005fauthid"`: a name with unicode escapes. The `U&` before it is two tokens
+            // that touch the quote, and the lint reads the name the server will read.
+            let unicode = out.len() >= 2
+                && matches!(&out[out.len() - 1], Tok{t: T::Sym('&'), end, ..} if *end == pos)
+                && matches!(&out[out.len() - 2], Tok{t: T::Word(w), end, ..}
+                    if w == "u" && *end == out[out.len() - 1].start);
+            let (name, first) = if unicode {
+                out.pop();
+                let u = out.pop().map_or(pos, |t| t.start);
+                (unescape_unicode(&name), u)
+            } else {
+                (name, pos)
+            };
+            push(&mut out, T::Ident(name), line, first, at_end(i));
         } else if c == '$' && b.get(i + 1).is_some_and(|d| d.1.is_ascii_digit()) {
             i += 1;
             while i < b.len() && b[i].1.is_ascii_digit() {
@@ -287,6 +302,46 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
         }
     }
     Ok(out)
+}
+
+/// The name that `U&"..."` stands for with the default escape character: `\XXXX`, `\+XXXXXX` and
+/// `\\`. What is not a well-formed escape stays as written (the server would refuse it).
+fn unescape_unicode(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] != '\\' {
+            out.push(c[i]);
+            i += 1;
+            continue;
+        }
+        let (skip, len) = match c.get(i + 1) {
+            Some('\\') => {
+                out.push('\\');
+                i += 2;
+                continue;
+            }
+            Some('+') => (2, 6),
+            _ => (1, 4),
+        };
+        let hex: String = c.iter().skip(i + skip).take(len).collect();
+        match u32::from_str_radix(&hex, 16)
+            .ok()
+            .filter(|_| hex.len() == len)
+            .and_then(char::from_u32)
+        {
+            Some(ch) => {
+                out.push(ch);
+                i += skip + len;
+            }
+            None => {
+                out.push('\\');
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 fn word(t: &[Tok], i: usize, w: &str) -> bool {
@@ -401,17 +456,21 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                     "information_schema is outside the module's schema",
                 );
             }
-            if let T::Word(w) = &tok.t {
+            // The same rules for a quoted name: `"query_to_xml"(...)` is the function. The name
+            // is read in lower case, as for the rules above; a quoted name in upper case is
+            // another name to the server, and the lint refuses it too, which is the careful side.
+            {
+                let w = &n;
                 for (b, why) in BANNED_WORDS {
                     if w == b || (b == "dblink" && w.starts_with("dblink")) {
                         c.add(tok.line, "outside-schema", format!("{b} is refused: {why}"));
                     }
                 }
-                // Functions that run the SQL text they are given (`query_to_xml('select ...')`)
-                // are dynamic SQL under another name, and the large-object functions work on
-                // the whole database, not on the module's schema.
+                // Functions that run the SQL text they are given (`query_to_xml('select ...')`,
+                // `ts_stat('select ...')`) are dynamic SQL under another name, and the
+                // large-object functions work on the whole database, not on the module's schema.
                 if sym(t, i + 1, '(') {
-                    if w.contains("_to_xml") {
+                    if w.contains("_to_xml") || w == "ts_stat" {
                         c.add(
                             tok.line,
                             "dynamic-sql",
@@ -427,6 +486,14 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                     }
                 }
             }
+        }
+        // `UESCAPE` names another escape character, which the lint does not follow.
+        if word(t, i, "uescape") {
+            c.add(
+                tok.line,
+                "outside-schema",
+                "UESCAPE is refused: the lint reads unicode escapes with the default escape character only",
+            );
         }
         // `SECURITY DEFINER`.
         if word(t, i, "security") && word(t, i + 1, "definer") {

@@ -3,8 +3,9 @@
 
 use obop_storage::{
     ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, DdlLimits,
-    Fields, HistoryQuery, HistoryStats, LockGuard, Op, Page, PartitionEnsured, QueryCaps,
-    QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, Track, Tracking, WriteCtx,
+    Fields, HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, LockGuard, Op, Page,
+    PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, Track,
+    Tracking, WriteCtx,
 };
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -192,6 +193,18 @@ impl Backend for Flaky {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.inner.drop_unique_index(name)
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn find(&self, model: &str, field: &str, value: &J) -> Result<Vec<(String, Fields)>> {
         self.refused(model)?;
         self.inner.find(model, field, value)
@@ -280,6 +293,9 @@ impl Backend for Flaky {
         group_role: Option<&str>,
     ) -> Result<SchemaFacts> {
         self.inner.module_schema_facts(schema, tables, group_role)
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
     fn lock(&self, key: &str) -> Result<LockGuard> {
         self.inner.lock(key)
