@@ -6308,7 +6308,7 @@ export interface components {
         };
         /** @description A machine caller with permission groups and keys that end, and no password or sign-in. Only administrators change it; an agent can only propose a change */
         service_account: {
-            /** @description How many bulk_create calls a minute; 0 allows none */
+            /** @description How many bulk calls a minute (bulk_create, bulk_upsert and bulk_delete share one count); 0 allows none */
             bulk_per_minute?: number;
             /** @description What the account is for, on one line */
             description?: string;
