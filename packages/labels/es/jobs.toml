@@ -89,3 +89,139 @@ description = "Detener una programación; se guarda el motivo. Los momentos que 
 [labels.es.model.schedule.action.resume]
 label = "Reanudar"
 description = "Volver a ejecutar una programación en pausa desde su próximo momento después de ahora"
+
+[labels.es.model.queue]
+name = "Cola"
+plural = "Colas"
+description = "Una cola de trabajos en segundo plano: cuántos esperan, se ejecutan, están hechos y muertos, y si la toma está en pausa. Una cola existe cuando un trabajo la nombra; el id de un registro es su nombre"
+
+[labels.es.model.queue.field.name]
+label = "Nombre"
+description = "El nombre de la cola"
+
+[labels.es.model.queue.field.paused]
+label = "En pausa"
+description = "De una cola en pausa no se toma nada: sus trabajos esperan, los nuevos se siguen aceptando y los que se ejecutan terminan"
+
+[labels.es.model.queue.field.paused_reason]
+label = "Motivo de la pausa"
+description = "Por qué se puso en pausa"
+
+[labels.es.model.queue.field.reason]
+label = "Motivo"
+description = "Entrada de pausar: por qué la cola está en pausa; se guarda como motivo de la pausa"
+
+[labels.es.model.queue.field.queued]
+label = "En espera"
+description = "Trabajos que esperan a ejecutarse"
+
+[labels.es.model.queue.field.running]
+label = "En curso"
+description = "Trabajos que un trabajador tiene ahora"
+
+[labels.es.model.queue.field.done]
+label = "Hechos"
+description = "Trabajos que terminaron"
+
+[labels.es.model.queue.field.dead]
+label = "Muertos"
+description = "Cartas muertas: trabajos cuyos reintentos se agotaron o que fallaron para siempre. Reviva uno desde el trabajo"
+
+[labels.es.model.queue.field.oldest_queued]
+label = "Más antiguo en espera"
+description = "Cuándo vence el trabajo en espera más antiguo; una fecha lejana significa que la cola va retrasada"
+
+[labels.es.model.queue.action.pause]
+label = "Pausar"
+description = "Detener la toma de una cola; el motivo se guarda. Los trabajos siguen llegando y los que se ejecutan terminan"
+
+[labels.es.model.queue.action.resume]
+label = "Reanudar"
+description = "Dejar que se vuelva a tomar de una cola en pausa"
+
+[labels.es.model.job]
+name = "Trabajo"
+plural = "Trabajos"
+description = "Una unidad de trabajo en segundo plano: una cola, un tipo, una carga y un estado. Lo crean el código y las programaciones, nunca a mano. El id de un registro es el id del trabajo"
+
+[labels.es.model.job.field.queue]
+label = "Cola"
+description = "La cola en la que está el trabajo"
+
+[labels.es.model.job.field.kind]
+label = "Tipo"
+description = "Lo que hace el trabajo: el tipo para el que hay un manejador registrado"
+
+[labels.es.model.job.field.state]
+label = "Estado"
+description = "queued espera su hora, running lo tiene un trabajador, done terminó, dead falló para siempre o agotó los reintentos"
+
+[labels.es.model.job.field.state.options]
+queued = "En espera"
+running = "En curso"
+done = "Hecho"
+dead = "Muerto"
+
+[labels.es.model.job.field.priority]
+label = "Prioridad"
+description = "Los valores más altos van primero"
+
+[labels.es.model.job.field.run_at]
+label = "Vence"
+description = "Cuándo vence el trabajo"
+
+[labels.es.model.job.field.attempts]
+label = "Intentos"
+description = "Intentos iniciados hasta ahora"
+
+[labels.es.model.job.field.failures]
+label = "Fallos"
+description = "Intentos fallidos desde el último avance o reanimación"
+
+[labels.es.model.job.field.max_attempts]
+label = "Máximo de intentos"
+description = "Cuántos intentos fallidos acaban en una carta muerta"
+
+[labels.es.model.job.field.fence]
+label = "Valla"
+description = "Cuenta las tomas del trabajo; las escrituras de un titular nombran la valla que recibió"
+
+[labels.es.model.job.field.lease_owner]
+label = "Lo tiene"
+description = "El trabajador que tiene el trabajo"
+
+[labels.es.model.job.field.lease_until]
+label = "Fin del arrendamiento"
+description = "Cuándo caduca el arrendamiento del titular si no se renueva"
+
+[labels.es.model.job.field.last_error]
+label = "Último error"
+description = "Por qué falló el último intento fallido"
+
+[labels.es.model.job.field.dead_reason]
+label = "Motivo de la muerte"
+description = "Por qué el trabajo está muerto"
+
+[labels.es.model.job.field.key]
+label = "Clave de idempotencia"
+description = "La clave de idempotencia, cuando el trabajo la tiene"
+
+[labels.es.model.job.field.payload]
+label = "Carga"
+description = "La entrada del trabajo, como texto JSON. Ids y cursores, nunca datos personales; solo la ven los administradores de trabajos"
+
+[labels.es.model.job.field.recorded_at]
+label = "Creado"
+description = "Cuándo se creó el trabajo"
+
+[labels.es.model.job.field.modified_at]
+label = "Modificado"
+description = "Cuándo cambió el trabajo por última vez"
+
+[labels.es.model.job.field.finished_at]
+label = "Terminado"
+description = "Cuándo el trabajo pasó a hecho o muerto"
+
+[labels.es.model.job.action.revive]
+label = "Revivir"
+description = "Devolver un trabajo muerto a su cola, vencido ya, con un presupuesto de fallos nuevo"

@@ -68,6 +68,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS job_idem ON obop_jobs.job (queue, idem_key) WH
 CREATE INDEX IF NOT EXISTS job_due ON obop_jobs.job (queue, priority DESC, run_at_ms) WHERE state = 'queued';
 CREATE INDEX IF NOT EXISTS job_lease ON obop_jobs.job (lease_until_ms) WHERE state = 'running';
 CREATE INDEX IF NOT EXISTS job_dead ON obop_jobs.job (finished_ms) WHERE state = 'dead';
+CREATE INDEX IF NOT EXISTS job_state_changed ON obop_jobs.job (state, updated_ms DESC);
 CREATE TABLE IF NOT EXISTS obop_jobs.job_run (
     job_id      TEXT NOT NULL REFERENCES obop_jobs.job (id) ON DELETE CASCADE,
     attempt     INTEGER NOT NULL,
@@ -340,6 +341,24 @@ impl PgJobs {
         jobs.put(c);
         made?;
         Ok(jobs)
+    }
+
+    /// Whether the five job tables are in the database of `url`. It reads the system catalogue,
+    /// so any role may ask, one without a grant on the schema too; nothing is made.
+    pub fn installed(url: &str) -> Result<bool, JobError> {
+        let connector = PgConnector::new(url).map_err(JobError::Unavailable)?;
+        let mut c = connector.connect().map_err(JobError::Unavailable)?;
+        let row = c
+            .query_one(
+                "SELECT count(*) FROM pg_catalog.pg_class t \
+                 JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace \
+                 WHERE n.nspname = 'obop_jobs' AND t.relkind = 'r' AND t.relname IN \
+                 ('queue', 'job', 'job_run', 'schedule', 'schedule_fire')",
+                &[],
+            )
+            .map_err(unavailable)?;
+        let n: i64 = row.try_get(0).map_err(unavailable)?;
+        Ok(n == 5)
     }
 
     /// `create_schedule` and `declare_schedule`.
@@ -857,6 +876,28 @@ impl JobStore for PgJobs {
         self.tx(|tx| {
             let rows = tx
                 .query(&sql, &[&queue, &(limit as i64)])
+                .map_err(unavailable)?;
+            rows.iter().map(job_of).collect()
+        })
+    }
+
+    fn jobs(
+        &self,
+        state: Option<State>,
+        queue: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Job>, JobError> {
+        let limit = check_limit(limit)?;
+        if let Some(q) = queue {
+            check_name("queue", q)?;
+        }
+        let state = state.map(State::as_str);
+        let sql = format!(
+            "SELECT {COLS} FROM obop_jobs.job j WHERE ($1::text IS NULL OR j.state = $1)              AND ($2::text IS NULL OR j.queue = $2)              ORDER BY j.updated_ms DESC, j.id LIMIT $3"
+        );
+        self.tx(|tx| {
+            let rows = tx
+                .query(&sql, &[&state, &queue, &(limit as i64)])
                 .map_err(unavailable)?;
             rows.iter().map(job_of).collect()
         })

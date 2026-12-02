@@ -5,9 +5,8 @@
 //!
 //! The store behind the commands is the job store of `obop-jobs`. A host attaches it with
 //! [`Jobs::attach`]; until it does, the writes answer that the job store is not started.
-//! Nothing in `obop serve` attaches one yet: the server starts the job runner in J3, which also
-//! decides how the job schema is created on a customer database (a ledger step, D73). Without a
-//! store the reads (`list`, `search`) answer that there are no schedules, so the back office and
+//! `obop serve` attaches one when the instance runs a jobs role, or when the job schema already
+//! exists (the ledger step `jobs/0001`, D73). Without a store the reads (`list`, `search`) answer that there are no schedules, so the back office and
 //! the command palette, which read every model, show an empty list and not an error; `get` says
 //! there is no such schedule, and the writes say the store is not started.
 //!
@@ -27,6 +26,12 @@ use obop_types::DataClass::{Internal, None as NoClass};
 use serde_json::{Value as J, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, Weak};
+
+mod job;
+mod queue;
+
+pub use job::JOB;
+pub use queue::QUEUE;
 
 /// Who may see and change schedules. `platform.admin` holds every group.
 pub const ADMIN: &str = "jobs.admin";
@@ -57,22 +62,23 @@ impl Jobs {
             .is_some()
     }
 
-    fn current(&self) -> Option<Arc<dyn JobStore>> {
+    pub(crate) fn current(&self) -> Option<Arc<dyn JobStore>> {
         self.store.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn get(&self) -> Result<Arc<dyn JobStore>, String> {
+    pub(crate) fn get(&self) -> Result<Arc<dyn JobStore>, String> {
         self.store
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
             .ok_or_else(|| {
-                "the job store is not started on this instance: schedules need it (D100)".into()
+                "the job store is not started on this instance: schedules, queues and jobs need it (D100)"
+                    .into()
             })
     }
 }
 
-fn t(name: &'static str, desc: &'static str) -> F {
+pub(crate) fn t(name: &'static str, desc: &'static str) -> F {
     F::new(name, desc, NoClass, false, ADMIN)
 }
 
@@ -135,7 +141,7 @@ pub fn module() -> Module {
     let m = Module {
         id: "jobs".into(),
         name: "Jobs".into(),
-        models: vec![schedule_model()],
+        models: vec![queue::model(), job::model(), schedule_model()],
         network_destinations: vec![],
         description: "Queued and scheduled work: schedules in a time zone that put a job in a queue at each slot, once however many processes run a scheduler.".into(),
         translations: Default::default(),
@@ -146,7 +152,7 @@ pub fn module() -> Module {
             "clock",
             &[],
         )
-        .home(SCHEDULE),
+        .home("overview"),
     };
     m.translated(&[
         include_str!("../../../../packages/labels/en/jobs.toml"),
@@ -159,23 +165,23 @@ pub fn module() -> Module {
     ])
 }
 
-type M = BTreeMap<String, Value>;
+pub(crate) type M = BTreeMap<String, Value>;
 
-fn map(v: &Value) -> Result<&M, String> {
+pub(crate) fn map(v: &Value) -> Result<&M, String> {
     match v {
         Value::Map(m) => Ok(m),
         _ => Err("expected an object".into()),
     }
 }
 
-fn txt<'a>(m: &'a M, k: &str) -> &'a str {
+pub(crate) fn txt<'a>(m: &'a M, k: &str) -> &'a str {
     match m.get(k) {
         Some(Value::Text(t)) => t.trim(),
         _ => "",
     }
 }
 
-fn present(m: &M, k: &str) -> bool {
+pub(crate) fn present(m: &M, k: &str) -> bool {
     match m.get(k) {
         None | Some(Value::Null) => false,
         Some(Value::Text(t)) => !t.trim().is_empty(),
@@ -183,11 +189,11 @@ fn present(m: &M, k: &str) -> bool {
     }
 }
 
-fn failed(e: JobError) -> String {
+pub(crate) fn failed(e: JobError) -> String {
     e.to_string()
 }
 
-fn instant(ms: u64) -> J {
+pub(crate) fn instant(ms: u64) -> J {
     if ms == 0 || ms >= obop_jobs::NEVER_MS {
         J::Null
     } else {
@@ -233,7 +239,7 @@ fn row(s: &Schedule) -> Value {
     Value::from_json(&J::Object(o))
 }
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
@@ -243,6 +249,8 @@ fn now_secs() -> u64 {
 /// log lives in it.
 pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
     let m = module();
+    queue::register(d, store, jobs, &m);
+    job::register(d, store, jobs, &m);
     let backend = store.backend();
     let def = m
         .models
@@ -471,6 +479,12 @@ fn rows_of(store: &dyn JobStore) -> Result<Vec<(String, Fields)>, String> {
         .iter()
         .map(|s| (s.id.clone(), fields_of(s)))
         .collect())
+}
+
+pub(crate) fn with_id(id: &str, f: &Fields) -> Value {
+    let mut o = f.clone();
+    o.insert("id".into(), J::from(id));
+    Value::from_json(&J::Object(o))
 }
 
 #[cfg(test)]

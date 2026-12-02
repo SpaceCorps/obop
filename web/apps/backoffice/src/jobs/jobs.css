@@ -1,0 +1,44 @@
+/* The Jobs page. Tokens only; nothing here hard-codes a colour. */
+.jb .content.pad {
+  padding: var(--space-5);
+}
+.jb-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-inline-size: 72rem;
+}
+.jb-page h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.jb-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-end: var(--space-2);
+  flex-wrap: wrap;
+}
+.jb-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+.jb-reason {
+  max-inline-size: 28rem;
+  overflow-wrap: anywhere;
+}
+.jb .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 40rem) {
+  .jb .content.pad {
+    padding: var(--space-4);
+  }
+  .jb-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
