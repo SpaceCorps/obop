@@ -270,7 +270,7 @@ or look; the copies of `mileage-app` stay copies, variant A, their differences n
       trip without its pauses read from its positions (kept at Stop); positions never purged;
       `segment_started_at` computed for every listed trip
 
-- [ ] F1 `docs(rutsa): the local prototype`: `docs/spec/rutsa.md` 1.1 describes two products
+- [x] F1 `docs(rutsa): the local prototype`: `docs/spec/rutsa.md` 1.1 describes two products
       (Rutsa, local, no sign-in; companies on obop use the `mileage` module with the obop phone
       app); phase 1 becomes the local prototype (the calendar reminder moves to stage 3); 5.5
       without "Calls to obop" for Rutsa; what was run and what was not, with the manual checks of
@@ -1017,3 +1017,13 @@ size="big"`), so one more recent trip fits; the small button (Pause, Stop while 
   `mileage-app` stay copies (variant A): mileage-app is not changed by this pull request, a
   shared package would have to change its behaviour, and the differences of each copy go into the
   spec instead. F0a is done: the folders of `ui/`, `core/permission-flow.ts`, the layer test.
+- 2026-12-03: F1. `docs/spec/rutsa.md` draft 0.3: 1.1 has the two shapes (Rutsa, local; Rutsa for
+  companies on obop), whether the local app stays apart from the host app of D93 left to the
+  owner; 5.5 without calls to obop for the local app; phase 1 is the local prototype and the
+  calendar reminder moves to phase 3; section 14 describes what phase 1 built, how, its choices
+  (PROPOSED), what was run and what not (iOS never), and the copies of `mileage-app` with how
+  each differs; section 15 holds the proposals of "Proposed for stage 2" of this file and the
+  manual checks not run, grouped, so they outlive this file and `CHECKS.md`. The key piece of
+  stage 2 is an interactive map of a trip, which makes the full edit of a trip possible (asked for
+  on 2026-12-03): in the phases of 10 and at the head of 15.1, with what it needs (tiles and the
+  network, what leaves the phone, the licences) decided with it.
