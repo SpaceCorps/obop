@@ -496,8 +496,8 @@ impl Migrator {
         Ok(())
     }
 
-    /// What a run needs to be true of the databases before it writes anything: the schemas and the
-    /// groups exist. One line per module that is not ready.
+    /// What a run needs to be true of the databases before it writes anything: the module login
+    /// role is named, and the schemas and the groups exist. One line per module that is not ready.
     pub fn module_problems(&self) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for m in &self.modules {
@@ -509,6 +509,15 @@ impl Migrator {
                 .flat_map(|s| s.tables.clone())
                 .collect();
             if m.steps.iter().all(|s| s.version <= current) {
+                continue;
+            }
+            // Without the login role there is no group to grant to and no isolation check: the
+            // steps would make tables that the module role cannot use. Refuse before any write.
+            if self.module_login.is_none() {
+                out.push(format!(
+                    "module {}: OBOP_DB_MODULE_ROLE is not set: a module's SQL steps need the name of the module login role, to grant its group role the tables they make and to check that it reaches nothing else",
+                    m.module
+                ));
                 continue;
             }
             let group = self.group_of(&m.module)?;

@@ -182,7 +182,6 @@ pub fn group_role_of(login_role: &str, module_id: &str) -> Result<String, String
     Ok(name)
 }
 
-/// What a role's name looks like in a message.
 /// What a migration step of a module re-grants its group role when it has run (D99, S2): the
 /// same DML as `provision` gave on the schema's tables and sequences, for the objects that the
 /// role that ran the step made (the default privileges of `provision` cover only the role that ran
@@ -195,6 +194,7 @@ pub(crate) fn grants_after_step(schema: &str, group: &str) -> Result<Vec<String>
     ])
 }
 
+/// What a role's name looks like in a message.
 fn q(name: &str) -> String {
     format!("\"{name}\"")
 }

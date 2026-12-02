@@ -534,6 +534,30 @@ fn a_module_that_was_not_provisioned_is_refused_before_any_step_runs() {
 }
 
 #[test]
+fn a_run_without_the_module_login_role_is_refused_before_any_step_runs() {
+    let Some(w) = World::new(true) else { return };
+    let mut core = marking();
+    core.truncate(1);
+    // The schema and the group exist, but the run was not told the login role: it would make
+    // tables that the module role has no grants on, and check nothing about its reach.
+    let m = Migrator::with_steps(w.backend.clone(), ring(), core)
+        .with_module_steps(steps(&[step1()]))
+        .by("test");
+    let e = m.run(false).unwrap_err();
+    assert!(e.contains("OBOP_DB_MODULE_ROLE is not set"), "{e}");
+    assert_eq!(m.module_problems().unwrap().len(), 1);
+    assert!(
+        w.backend.get("log", "one").unwrap().is_none(),
+        "the core step did not run either: the refusal comes first"
+    );
+    assert_eq!(w.rows().len(), 0);
+    assert_eq!(
+        w.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'mod_notes'"),
+        0
+    );
+}
+
+#[test]
 fn core_steps_run_first_and_then_the_modules_in_one_run() {
     let Some(w) = World::new(true) else { return };
     let mut core = marking();
