@@ -48,11 +48,15 @@ const NOW: &str = "(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
 /// `Backend::clock_micros` (D78 Decision 9, Q225): the start of the statement's transaction on
 /// the database's clock, in microseconds, the unit and the clock of the stamps (`pg_hist.rs`
-/// stamps with `clock_timestamp()` after the row lock). `transaction_timestamp()`, not
-/// `clock_timestamp()`: it is fixed before the statement runs, so it is never later than the
-/// snapshot of a read that comes after it, and a change that such a read does not see cannot
-/// carry a stamp before it unless the change's own transaction was still open (the overlap,
-/// `OBOP_SYNC_OVERLAP_MS`, covers that). `extract` answers `numeric`, so no microsecond is lost.
+/// stamps with `clock_timestamp()` after the row lock). As built, the read is its own
+/// autocommit statement on a pooled connection, run before the page's statement, so
+/// `transaction_timestamp()`, `statement_timestamp()` and `clock_timestamp()` differ here by
+/// microseconds and all of them are earlier than the page's snapshot. `transaction_timestamp()`
+/// is the default that stays safe if a caller ever reads the clock inside a longer transaction:
+/// it is fixed before any statement of that transaction runs. A change that a later read does
+/// not see cannot carry a stamp before it unless the change's own transaction was still open
+/// (the overlap, `OBOP_SYNC_OVERLAP_MS`, covers that). `extract` answers `numeric`, so no
+/// microsecond is lost.
 const DB_CLOCK_MICROS: &str =
     "SELECT (extract(epoch FROM transaction_timestamp()) * 1000000)::bigint";
 

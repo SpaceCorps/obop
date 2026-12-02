@@ -510,8 +510,9 @@ pub trait Backend: Send + Sync {
     /// come from (D75), so that an instant read here and a stamp a later write takes are on one
     /// time line, whatever the clock of the application host says (D78 Decision 9: the
     /// watermark `next_since`). PostgreSQL reads the database's `transaction_timestamp()`
-    /// (Q225: it is never later than the snapshot of a read that follows in the same or a later
-    /// statement, so a change that the read does not see cannot be stamped before it). Memory
+    /// (Q225: read as its own statement before the page, so it is earlier than the page's
+    /// snapshot; `transaction_timestamp()` also stays safe if a caller reads it inside a longer
+    /// transaction, which no caller does today). Memory
     /// and SQLite stamp with a clock of their own, the host clock made monotonic, and answer
     /// with a tick of it: later than every stamp already taken and earlier than every stamp
     /// taken after. The default is the clock of the process, the one `TxView::tx_now` defaults
