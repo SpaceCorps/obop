@@ -186,6 +186,11 @@ impl Lookup for BoundedLookup {
     }
 }
 
+/// The text of the [`NetError::Transport`] that says the operator's host list could not be read
+/// (and so nothing was sent), for a caller that must tell it from a failure of the network.
+pub const HOSTS_UNREADABLE: &str =
+    "the operator's list of allowed hosts could not be read, try again";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NetError {
     /// The URL is not acceptable (scheme, syntax, credentials in it).
@@ -466,9 +471,7 @@ impl Client {
                 };
                 Ok(list)
             }
-            Err(_) => Err(NetError::Transport(
-                "the operator's list of allowed hosts could not be read, try again".into(),
-            )),
+            Err(_) => Err(NetError::Transport(HOSTS_UNREADABLE.into())),
         }
     }
 
