@@ -1155,9 +1155,9 @@ fn an_optional_module_is_off_unless_the_instance_names_it() {
         .module(plain("last_on", "last_on_note"))
         .with_optional_modules("probe");
     let got = ids(&make(&build).unwrap());
-    assert_eq!(got[9..], ["first_on", "probe", "last_on"]);
+    assert_eq!(got[STOCK_IDS.len()..], ["first_on", "probe", "last_on"]);
     let got = ids(&make(&build.clone().with_optional_modules("")).unwrap());
-    assert_eq!(got[9..], ["first_on", "last_on"]);
+    assert_eq!(got[STOCK_IDS.len()..], ["first_on", "last_on"]);
 }
 
 #[test]
