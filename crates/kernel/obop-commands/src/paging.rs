@@ -64,8 +64,10 @@ pub(crate) fn refuse_for_list(input: &Value) -> Result<(), String> {
 pub(crate) struct Prepared {
     /// The call pages by cursor: it reads one row more than `limit` and answers `next`.
     pub(crate) keyset: bool,
-    /// The `next_since` that an earlier page of this iteration fixed (Decision 9).
-    pub(crate) carried_since: Option<String>,
+    /// The `next_since` of this iteration (Decision 9): the one its first page fixed, carried
+    /// in the cursor, or, on the first page of a `search` with `updated_since`, the store's
+    /// clock read before the page is read, minus the overlap.
+    pub(crate) since: Option<String>,
 }
 
 /// Apply the rules of paging to a parsed call and open its cursor: refusals, the default order,
@@ -125,12 +127,25 @@ pub(crate) fn prepare(
     q.extra = usize::from(keyset);
     let mut prepared = Prepared {
         keyset,
-        carried_since: None,
+        since: None,
     };
     if let Some(c) = q.after.clone() {
         let (bound, since) = open(eng, def, q, input, actor, &c)?;
         q.bound = Some(bound);
-        prepared.carried_since = since;
+        prepared.since = since;
+    }
+    // One iteration reports one `next_since`: the store's clock at its first page minus the
+    // overlap (Decision 9). The clock is the database's on PostgreSQL (`Backend::clock_micros`),
+    // the one the stamps of `updated_at` come from, never the engine's, so a host clock that is
+    // ahead or behind the database's neither loses nor repeats a change. It is read before the
+    // page, so a change the page does not see is stamped after it.
+    if search && q.updated_since.is_some() && prepared.since.is_none() {
+        let overlap = eng.pushdown.sync_overlap_ms() as i64;
+        let at = eng
+            .backend()
+            .clock_micros()?
+            .saturating_sub(overlap.saturating_mul(1000));
+        prepared.since = Some(obop_storage::sysfields::fmt_micros(at));
     }
     Ok(prepared)
 }
@@ -332,19 +347,11 @@ pub(crate) fn answer(
     let limit = q.limit.unwrap_or(usize::MAX);
     let more = prepared.keyset && found.rows.len() > limit;
     found.rows.truncate(limit);
-    // One iteration reports one `next_since`: the database clock at its first page minus the
-    // overlap, carried in the cursor (Decision 9).
-    let since = match (&q.updated_since, &prepared.carried_since) {
-        (Some(_), Some(s)) => Some(s.clone()),
-        (Some(_), None) => {
-            let overlap = eng.pushdown.sync_overlap_ms() as i64;
-            let at = eng
-                .now_micros()
-                .saturating_sub(overlap.saturating_mul(1000));
-            Some(obop_storage::sysfields::fmt_micros(at))
-        }
-        (None, _) => None,
-    };
+    // The watermark `prepare` fixed (Decision 9), carried in the cursor.
+    let since = q
+        .updated_since
+        .as_ref()
+        .and_then(|_| prepared.since.clone());
     let next = if more {
         let last = found.rows.last().ok_or("an empty page has a next")?;
         Some(seal(eng, def, q, input, actor, last, since.as_deref())?)

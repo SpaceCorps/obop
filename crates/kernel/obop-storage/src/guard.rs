@@ -322,6 +322,9 @@ impl Backend for Guarded {
     ) -> Result<SchemaFacts> {
         self.inner.module_schema_facts(schema, tables, group_role)
     }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
+    }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {
         self.inner.lock(key)

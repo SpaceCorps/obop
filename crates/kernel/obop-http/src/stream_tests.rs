@@ -43,8 +43,8 @@ fn state(d: Arc<Dispatcher>) -> Router {
     )
 }
 
-/// A model that keeps `updated_at` (D75), with five records changed on known days.
-fn tracked_app() -> (Router, Arc<Dispatcher>) {
+/// A model that keeps `updated_at` (D75), with five records changed on known days, and its store.
+fn tracked_app() -> (Router, Arc<Dispatcher>, Store) {
     let model = ModelDef {
         name: intern("st_log"),
         description: "d",
@@ -83,7 +83,7 @@ fn tracked_app() -> (Router, Arc<Dispatcher>) {
         })
         .collect();
     store.backend().apply(&ops).unwrap();
-    (state(d.clone()), d)
+    (state(d.clone()), d, store)
 }
 
 fn app_and_dispatcher(rows: usize) -> (Router, Arc<Dispatcher>) {
@@ -257,11 +257,15 @@ const NOON: i64 = 1_773_136_800;
 
 #[tokio::test]
 async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
-    let (r, d) = tracked_app();
+    let (r, d, store) = tracked_app();
+    // The engine clock is pinned far from the store's: `next_since` must not follow it (D78
+    // Decision 9 reads the store's clock, `Backend::clock_micros`).
     d.set_clock(Arc::new(|| NOON));
     let since = "2026-03-02T00:00:00.000000Z";
-    // Paged by hand: the last page carries `next_since`, the clock at the first page minus the
-    // overlap (1 s here).
+    let micros = |t: &str| obop_storage::sysfields::parse_micros(t).expect("an instant");
+    let before = store.backend().clock_micros().unwrap();
+    // Paged by hand: the last page carries `next_since`, the store's clock at the first page
+    // minus the overlap (1 s here).
     let page = |after: Option<&str>| {
         let mut b = json!({"updated_since": since, "limit": 2});
         if let Some(a) = after {
@@ -272,6 +276,9 @@ async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
     let (s, _, b) = post_to(&r, "st_log", TOKEN, "application/json", page(None)).await;
     assert_eq!(s, StatusCode::OK);
     let first: J = serde_json::from_slice(&b).unwrap();
+    // The memory store's clock is strictly monotonic, so its tick at the first page lies
+    // between `before` and `mid`.
+    let mid = store.backend().clock_micros().unwrap();
     let cursor = first["value"]["next"]
         .as_str()
         .expect("two more")
@@ -281,7 +288,20 @@ async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
     let by_hand = last["value"]["next_since"]
         .as_str()
         .expect("a last page says it");
-    assert_eq!(by_hand, "2026-03-10T09:59:59.000000Z");
+    let by_hand = by_hand.to_string();
+    assert_ne!(
+        by_hand, "2026-03-10T09:59:59.000000Z",
+        "the engine's clock minus 1 s is not the watermark"
+    );
+    assert_eq!(
+        obop_storage::sysfields::fmt_micros(micros(&by_hand)),
+        by_hand,
+        "the watermark is written as a stamp is"
+    );
+    assert!(
+        before - 1_000_000 < micros(&by_hand) && micros(&by_hand) < mid - 1_000_000,
+        "{before} - 1 s < {by_hand} < {mid} - 1 s: the store's clock at the first page minus 1 s"
+    );
 
     // Streamed: the same rows in the same fixed order, and the same watermark in the last line.
     let (s, _, b) = post_to(
@@ -298,7 +318,22 @@ async fn an_incremental_stream_ends_with_the_watermark_of_its_last_page() {
     let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["b", "d", "c", "e"], "a is older than the instant");
     assert_eq!(end[0]["_stream_end"], 4);
-    assert_eq!(end[0]["next_since"], by_hand);
+    // The stream is an iteration of its own: its watermark is the store's clock at its first
+    // page minus the overlap, after the one paged by hand and before the clock read now.
+    let streamed = end[0]["next_since"]
+        .as_str()
+        .expect("a watermark")
+        .to_string();
+    let after = store.backend().clock_micros().unwrap();
+    assert_eq!(
+        obop_storage::sysfields::fmt_micros(micros(&streamed)),
+        streamed,
+        "the stream writes its watermark as the paged read does"
+    );
+    assert!(
+        micros(&by_hand) < micros(&streamed) && micros(&streamed) < after - 1_000_000,
+        "{by_hand} < {streamed} < {after} - 1 s"
+    );
     // A read that is not incremental has no watermark.
     let (_, _, b) = post_to(&r, "st_log", TOKEN, "application/x-ndjson", json!({})).await;
     let all = lines(&b);
