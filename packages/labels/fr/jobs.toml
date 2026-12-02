@@ -1,7 +1,7 @@
 # Machine-drafted labels of the built-in Jobs module (D100, J2).
 
 [labels.fr.module]
-name = "Tâches"
+name = "Travaux"
 description = "Travail en file et planifié : des planifications dans un fuseau horaire qui placent une tâche dans une file à chaque échéance, une seule fois, quel que soit le nombre de processus qui exécutent un planificateur."
 summary = "Planifications du travail en arrière-plan : cron ou toutes les N minutes, dans un fuseau horaire, avec règle pour les exécutions manquées."
 

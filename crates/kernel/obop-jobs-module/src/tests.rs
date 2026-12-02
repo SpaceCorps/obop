@@ -92,9 +92,9 @@ fn without_a_job_store_the_reads_are_empty_and_the_writes_say_so() {
         call("schedule.search", json!({})).unwrap().value.to_json()["total"],
         0
     );
-    assert!(
-        handler_message(call("schedule.get", json!({"id": "a"})).unwrap_err())
-            .contains("no schedule")
+    assert_eq!(
+        handler_message(call("schedule.get", json!({"id": "a"})).unwrap_err()),
+        "record_not_found: no schedule a"
     );
     for (id, input) in [
         (
@@ -142,7 +142,7 @@ fn create_list_get_search_in_the_instance_zone() {
     assert_eq!(made["grace_seconds"], 120);
     assert_eq!(made["paused"], false);
     // START is 2026-11-18T11:06:40Z; the next 05:00 in Stockholm is 04:00Z the day after.
-    assert_eq!(made["next_slot"], "2026-11-19T04:00:00Z");
+    assert_eq!(made["next_slot"], "2026-11-19T04:00:00.000000Z");
     assert_eq!(made["payload"], "{\"scope\":\"all\"}");
 
     let got = r.ok("schedule.get", json!({"id": "health.daily"}));
@@ -165,7 +165,7 @@ fn create_list_get_search_in_the_instance_zone() {
         json!({"name": "u", "queue": "q", "kind": "k", "timetable": "@every 5m", "zone": "UTC"}),
     );
     assert_eq!(utc["zone"], "UTC");
-    assert_eq!(utc["next_slot"], "2026-11-18T11:11:40Z");
+    assert_eq!(utc["next_slot"], "2026-11-18T11:11:40.000000Z");
 }
 
 #[test]
@@ -242,11 +242,20 @@ fn pause_resume_delete_and_the_security_log() {
     let gone = r.ok("schedule.delete", json!({"id": "feed"}));
     assert_eq!(gone["id"], "feed");
     assert!(r.jobstore.schedule("feed").unwrap().is_none());
-    // Unknown schedule.
-    let e = r
-        .run(&admin(), "schedule.pause", json!({"id": "feed"}))
-        .unwrap_err();
-    assert!(handler_message(e).contains("no such"));
+    // An unknown schedule is `record_not_found`, as for any model, and not the store's words.
+    for id in [
+        "schedule.get",
+        "schedule.pause",
+        "schedule.resume",
+        "schedule.delete",
+    ] {
+        let e = r.run(&admin(), id, json!({"id": "feed"})).unwrap_err();
+        assert_eq!(
+            handler_message(e),
+            "record_not_found: no schedule feed",
+            "{id}"
+        );
+    }
 
     // The log orders by the second and then at random, so compare the set of events.
     let mut kinds: Vec<_> = r
@@ -265,12 +274,158 @@ fn pause_resume_delete_and_the_security_log() {
             want("schedule_resumed"),
         ]
     );
-    let paused: Vec<_> = r
-        .events()
-        .into_iter()
-        .filter(|(kind, ..)| kind == "schedule_paused")
-        .collect();
-    assert!(paused[0].3.contains("the provider asked us to stop"));
+    // Each event names the timetable (D100 Decision 8); pause adds its reason.
+    let detail = |k: &str| {
+        r.events()
+            .into_iter()
+            .find(|(kind, ..)| kind == k)
+            .map(|e| e.3)
+            .unwrap()
+    };
+    assert_eq!(detail("schedule_created"), "* * * * * in UTC on queue q");
+    assert_eq!(
+        detail("schedule_paused"),
+        "* * * * * in UTC; reason: the provider asked us to stop"
+    );
+    assert_eq!(detail("schedule_resumed"), "* * * * * in UTC");
+    assert_eq!(detail("schedule_deleted"), "* * * * * in UTC");
+}
+
+/// `search` pages like the generated one (D78): `next` while rows remain, `after` continues
+/// from it, a cursor of another request or a made-up one is refused, and `aggregate` answers
+/// groups. `list` refuses `search`'s arguments. The same with the paging switch on and off.
+#[test]
+fn search_pages_by_cursor_and_aggregates_like_every_model() {
+    for paging in [false, true] {
+        let r = rig();
+        r.d.query_pushdown().set_paging(paging);
+        for (name, queue) in [
+            ("a", "q1"),
+            ("b", "q2"),
+            ("c", "q1"),
+            ("d", "q1"),
+            ("e", "q2"),
+        ] {
+            r.ok(
+                "schedule.create",
+                json!({"name": name, "queue": queue, "kind": "k", "timetable": "@daily"}),
+            );
+        }
+        let order = json!([{"field": "name"}]);
+        let mut seen = Vec::new();
+        let mut after: Option<String> = None;
+        let mut pages = 0;
+        loop {
+            let mut input = json!({"limit": 2, "order": order});
+            if let Some(a) = &after {
+                input["after"] = json!(a);
+            }
+            let page = r.ok("schedule.search", input);
+            pages += 1;
+            for row in page["rows"].as_array().unwrap() {
+                seen.push(row["id"].as_str().unwrap().to_string());
+            }
+            if pages == 1 {
+                assert_eq!(page["total"], 5, "paging {paging}");
+            }
+            match page["next"].as_str() {
+                Some(n) => after = Some(n.to_string()),
+                None => {
+                    assert!(page["next"].is_null(), "paging {paging}: {page}");
+                    break;
+                }
+            }
+            assert!(pages < 10, "paging {paging}: the pages do not end");
+        }
+        assert_eq!(seen, ["a", "b", "c", "d", "e"], "paging {paging}");
+        assert_eq!(pages, 3, "paging {paging}");
+
+        // A made-up cursor and a cursor of another request are refused, not read as page one.
+        let bad = r
+            .run(
+                &admin(),
+                "schedule.search",
+                json!({"limit": 2, "order": order, "after": "made-up"}),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(bad).starts_with("cursor_invalid"),
+            "paging {paging}"
+        );
+        let first = r.ok("schedule.search", json!({"limit": 2, "order": order}));
+        let other = r
+            .run(
+                &admin(),
+                "schedule.search",
+                json!({
+                    "limit": 2,
+                    "order": [{"field": "queue"}],
+                    "after": first["next"],
+                }),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(other).starts_with("cursor_invalid"),
+            "paging {paging}"
+        );
+        // Another caller cannot continue someone else's cursor.
+        let bo = Principal::user("bo", &[ADMIN]);
+        let theirs = r
+            .run(
+                &bo,
+                "schedule.search",
+                json!({"limit": 2, "order": order, "after": first["next"]}),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(theirs).starts_with("cursor_invalid"),
+            "paging {paging}"
+        );
+
+        // aggregate answers groups and no rows.
+        let groups = r.ok(
+            "schedule.search",
+            json!({"aggregate": {"group_by": ["queue"], "measures": [{"op": "count"}]}}),
+        );
+        assert_eq!(groups["rows"], json!([]), "paging {paging}");
+        assert_eq!(groups["total"], 5, "paging {paging}");
+        assert_eq!(
+            groups["groups"].as_array().unwrap().len(),
+            2,
+            "paging {paging}: {groups}"
+        );
+
+        // list answers a plain array and has none of search's arguments.
+        let e = r
+            .run(&admin(), "schedule.list", json!({"after": first["next"]}))
+            .unwrap_err();
+        assert!(
+            handler_message(e).starts_with("use_search"),
+            "paging {paging}"
+        );
+        let e = r
+            .run(
+                &admin(),
+                "schedule.list",
+                json!({"aggregate": {"measures": [{"op": "count"}]}}),
+            )
+            .unwrap_err();
+        assert!(
+            handler_message(e).contains("only available on search"),
+            "paging {paging}"
+        );
+        let listed = r.ok(
+            "schedule.list",
+            json!({"limit": 2, "offset": 1, "order": order}),
+        );
+        assert_eq!(
+            listed,
+            json!([
+                r.ok("schedule.get", json!({"id": "b"})),
+                r.ok("schedule.get", json!({"id": "c"})),
+            ])
+        );
+    }
 }
 
 #[test]
@@ -630,6 +785,64 @@ fn without_a_job_store_the_queue_and_job_reads_are_empty_and_the_writes_say_so()
     }
 }
 
+/// The datetime fields are written in the canonical form the readers count (D72): filters,
+/// order and the empty test on `next_slot` see the real instants, not an empty value.
+#[test]
+fn datetime_fields_filter_and_order_by_their_instants() {
+    let r = rig();
+    // START is 2026-11-18T11:06:40Z: `b` is due at 11:11:40Z, `a` at midnight UTC.
+    r.ok(
+        "schedule.create",
+        json!({"name": "a", "queue": "q", "kind": "k", "timetable": "@daily", "zone": "UTC"}),
+    );
+    r.ok(
+        "schedule.create",
+        json!({"name": "b", "queue": "q", "kind": "k", "timetable": "@every 5m", "zone": "UTC"}),
+    );
+    let ids = |input: J| -> Vec<String> {
+        r.ok("schedule.search", input)["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let order = |dir: &str| ids(json!({"order": [{"field": "next_slot", "dir": dir}]}));
+    assert_eq!(order("asc"), ["b", "a"]);
+    assert_eq!(order("desc"), ["a", "b"]);
+    let filter = |op: &str, value: J| {
+        ids(json!({
+            "filter": [{"field": "next_slot", "op": op, "value": value}],
+            "order": [{"field": "next_slot", "dir": "asc"}],
+        }))
+    };
+    assert_eq!(filter("lte", json!("2026-11-18T11:30:00.000000Z")), ["b"]);
+    assert_eq!(
+        filter("gte", json!("2026-11-18T00:00:00.000000Z")),
+        ["b", "a"]
+    );
+    assert_eq!(filter("is_null", json!(false)), ["b", "a"]);
+    assert!(filter("is_null", json!(true)).is_empty());
+    // A schedule that has handled no slot has an empty `last_slot`.
+    assert_eq!(
+        ids(
+            json!({"filter": [{"field": "last_slot", "op": "is_null", "value": true}],
+                    "order": [{"field": "next_slot", "dir": "asc"}]})
+        ),
+        ["b", "a"]
+    );
+    // Every instant a row carries is the canonical text.
+    let got = r.ok("schedule.get", json!({"id": "a"}));
+    for f in ["next_slot", "recorded_at", "modified_at"] {
+        let t = got[f].as_str().unwrap();
+        assert_eq!(
+            obop_values::Instant::parse(t).unwrap().canonical(),
+            t,
+            "{f}"
+        );
+    }
+}
+
 #[test]
 fn queues_and_jobs_are_not_made_changed_or_removed_by_hand() {
     let r = rig();
@@ -757,4 +970,40 @@ fn the_module_passes_the_install_gate() {
         .map(|v| format!("{}: {}", v.path, v.problem))
         .collect();
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// A change that did not happen leaves no event and no new author: resume of a schedule that
+/// is running, and pause of one that is paused already.
+#[test]
+fn pause_and_resume_that_change_nothing_write_no_event() {
+    let r = rig();
+    r.ok(
+        "schedule.create",
+        json!({"name": "a", "queue": "q", "kind": "k", "timetable": "@daily"}),
+    );
+    let kinds = || {
+        let mut k: Vec<_> = r.events().into_iter().map(|e| e.0).collect();
+        k.sort();
+        k
+    };
+    let resumed = r.ok("schedule.resume", json!({"id": "a"}));
+    assert_eq!(resumed["paused"], false);
+    assert_eq!(kinds(), ["schedule_created"], "nothing to resume");
+
+    r.ok("schedule.pause", json!({"id": "a", "reason": "first"}));
+    let again = r.run(
+        &Principal::user("bo", &[ADMIN]),
+        "schedule.pause",
+        json!({"id": "a", "reason": "second"}),
+    );
+    let again = again.unwrap();
+    assert_eq!(again["paused_by"], "ada", "the first author stands");
+    assert_eq!(again["paused_reason"], "first");
+    assert_eq!(kinds(), ["schedule_created", "schedule_paused"]);
+
+    r.ok("schedule.resume", json!({"id": "a"}));
+    assert_eq!(
+        kinds(),
+        ["schedule_created", "schedule_paused", "schedule_resumed"]
+    );
 }

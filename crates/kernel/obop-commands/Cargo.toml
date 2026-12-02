@@ -36,3 +36,6 @@ workspace = true
 obop-storage = { workspace = true, features = ["test-support"] }
 # The parity test of the SQL key expressions talks to a real server (see keyexpr_parity.rs).
 postgres = "0.19"
+# The Unicode properties of the collation measurement (collation_tests.rs); already a dependency
+# of icu_collator.
+icu_properties = "2.3"

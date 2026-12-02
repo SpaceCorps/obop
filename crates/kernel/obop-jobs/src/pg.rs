@@ -136,12 +136,16 @@ pub enum Grants {
     /// three columns the guard reads and `UPDATE` of the column `guard`, which nothing else uses
     /// (PostgreSQL requires an `UPDATE` privilege for any row-locking `SELECT`).
     ///
-    /// What this role cannot do: change a state, a fence or a lease. What it can do: lock job
-    /// rows. That privilege is the same one the guard's `FOR SHARE` needs, so it cannot be
-    /// taken away without taking the guard away. A role that holds the lock in an open
-    /// transaction stalls `complete` and makes `claim` skip those rows. Give this only to a role
-    /// that is trusted to run short transactions, and set `idle_in_transaction_session_timeout`
-    /// and `lock_timeout` on it.
+    /// What this role cannot do: change a state, a fence or a lease. What it can do: lock any
+    /// job row. The guard's `FOR SHARE` runs as the caller, so it needs that privilege, and with
+    /// this guard it cannot be taken away. A role that holds the lock in an open transaction
+    /// stalls `complete` and makes `claim` skip those rows. Give this only to a role that is
+    /// trusted to run short transactions, and set `idle_in_transaction_session_timeout` and
+    /// `lock_timeout` on it.
+    ///
+    /// The stall is not needed by a guard as such: a `SECURITY DEFINER` function that takes the
+    /// same lock for the one job and fence it is given would let the role lock no other row. This
+    /// store does not have one yet; D100 records it as an alternative for the owner to rule on.
     Guard,
     /// What a process that runs the store needs: usage and `SELECT`, `INSERT`, `UPDATE` and
     /// `DELETE` on the five tables.

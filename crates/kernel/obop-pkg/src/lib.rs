@@ -12,7 +12,9 @@ pub mod manifest;
 pub mod marketplace;
 pub mod migrate;
 pub mod resolve;
+mod route_owner;
 pub mod semver;
+pub mod service_accounts;
 pub mod spdx;
 mod sso;
 mod sync;
@@ -27,10 +29,13 @@ pub use installer::{
 };
 pub use manifest::Manifest;
 pub use marketplace::{Bundled, Chain, Http, Listing, Marketplace};
+pub use service_accounts::{register_service_accounts, service_principal};
 #[cfg(test)]
 mod dependency_tests;
 #[cfg(test)]
 mod guard_tests;
+#[cfg(test)]
+mod index_tests;
 #[cfg(test)]
 mod ledger_tests;
 #[cfg(test)]

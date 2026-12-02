@@ -16,10 +16,12 @@
 //! its job (`schedule:<id>:<slot>`), so a slot makes one job however many schedulers race, and a
 //! slot that came due while nothing ran is dropped or caught up once, as the schedule says.
 //!
-//! What this crate does not do yet, and where it goes (D100): the worker pool, process roles,
-//! graceful shutdown and the Jobs page (J3), and the move of the connector queue onto it (J4).
-//! Nothing in the server starts it; the commands of `schedule` (the `jobs` module) work on a
-//! store that the host attaches.
+//! The runner (J3, [`Runner`]) is a pool of workers that claim, run the handler registered for a
+//! queue and a kind, and settle, with a scheduler thread that calls `fire_due`. `obop serve
+//! --roles` starts it in a process; the commands of `queue`, `job` and `schedule` (the `jobs`
+//! module) work on the store that the host attaches. What this crate does not do yet, and where
+//! it goes (D100): the move of the connector queue onto it (J4), and what the record lists under
+//! "Not delivered".
 //!
 //! Delivery is at least once. A handler whose side effect cannot be made safe to repeat must make
 //! it idempotent itself; a handler that writes to PostgreSQL calls [`PgJobs::guard`] in the same

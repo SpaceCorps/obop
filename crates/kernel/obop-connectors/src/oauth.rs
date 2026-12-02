@@ -180,12 +180,72 @@ pub fn end_flows(backend: &dyn Backend, connection: &str) -> Result<usize, Strin
     Ok(n)
 }
 
+/// Why a request to the token endpoint did not give tokens. The text of each is the one the
+/// string errors always had; the kind lets a caller tell a failure that may pass (a timeout, a
+/// 5xx, a 429, `temporarily_unavailable`) from one that will not (D101, N1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenError {
+    /// The request did not get an answer (or was not allowed to be sent).
+    Net(NetError),
+    /// The endpoint answered with a status that is not 200. `code` is the OAuth error code (never
+    /// the body); `headers` are kept for `Retry-After`.
+    Refused {
+        status: u16,
+        code: String,
+        headers: Vec<(String, String)>,
+    },
+    /// Anything else: a stored value that is malformed, the store, the way the endpoint answered.
+    Other(String),
+}
+
+impl TokenError {
+    /// May a later try succeed?
+    pub fn is_retriable(&self) -> bool {
+        match self {
+            Self::Net(e) => matches!(
+                e,
+                NetError::Timeout | NetError::Transport(_) | NetError::Resolve(_)
+            ),
+            Self::Refused { status, code, .. } => {
+                matches!(*status, 408 | 425 | 429)
+                    || *status >= 500
+                    || matches!(code.as_str(), "temporarily_unavailable" | "server_error")
+            }
+            Self::Other(_) => false,
+        }
+    }
+}
+
+impl std::fmt::Display for TokenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Net(e) => write!(f, "{e}"),
+            Self::Refused { code, .. } => {
+                write!(f, "the token endpoint refused the request ({code})")
+            }
+            Self::Other(m) => f.write_str(m),
+        }
+    }
+}
+
+impl From<&str> for TokenError {
+    fn from(m: &str) -> Self {
+        Self::Other(m.into())
+    }
+}
+
+impl From<String> for TokenError {
+    fn from(m: String) -> Self {
+        Self::Other(m)
+    }
+}
+
 fn token_request(
     client: &Client,
     cfg: &OAuthConfig,
     form: &[(&str, &str)],
     hosts: &[String],
-) -> Result<Tokens, String> {
+) -> Result<Tokens, TokenError> {
     let body = form
         .iter()
         .map(|(k, v)| format!("{}={}", enc(k), enc(v)))
@@ -205,13 +265,27 @@ fn token_request(
             body: Some(body.into_bytes()),
             allowed_hosts: hosts,
         })
-        .map_err(|e: NetError| e.to_string())?;
-    let v: J =
-        serde_json::from_slice(&resp.body).map_err(|_| "the token endpoint did not answer JSON")?;
+        .map_err(TokenError::Net)?;
+    let v: J = match serde_json::from_slice(&resp.body) {
+        Ok(v) => v,
+        // A gateway's HTML page in a 5xx is a failure that may pass, not a malformed answer.
+        Err(_) if resp.status != 200 => {
+            return Err(TokenError::Refused {
+                status: resp.status,
+                code: "error".into(),
+                headers: resp.headers,
+            });
+        }
+        Err(_) => return Err("the token endpoint did not answer JSON".into()),
+    };
     if resp.status != 200 {
         // Report the OAuth error code, never the body.
         let code = v["error"].as_str().unwrap_or("error");
-        return Err(format!("the token endpoint refused the request ({code})"));
+        return Err(TokenError::Refused {
+            status: resp.status,
+            code: code.into(),
+            headers: resp.headers,
+        });
     }
     let access = v["access_token"]
         .as_str()
@@ -219,9 +293,21 @@ fn token_request(
     Ok(Tokens {
         access_token: access.into(),
         refresh_token: v["refresh_token"].as_str().map(String::from),
-        expires_at: now() + v["expires_in"].as_u64().unwrap_or(3600),
+        expires_at: now() + expires_in_of(&v),
         scope: v["scope"].as_str().unwrap_or(&cfg.scopes).into(),
     })
+}
+
+/// Seconds the token lives, as the endpoint said: a number, or a number in text (the older
+/// endpoints of one large provider send text). A missing or unreadable value is an hour, as it
+/// always was.
+fn expires_in_of(v: &J) -> u64 {
+    match &v["expires_in"] {
+        J::Number(n) => n.as_u64(),
+        J::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+    .unwrap_or(3600)
 }
 
 pub fn exchange_code(
@@ -244,6 +330,7 @@ pub fn exchange_code(
         ],
         hosts,
     )
+    .map_err(|e| e.to_string())
 }
 
 pub fn refresh(
@@ -252,6 +339,16 @@ pub fn refresh(
     refresh_token: &str,
     hosts: &[String],
 ) -> Result<Tokens, String> {
+    refresh_typed(client, cfg, refresh_token, hosts).map_err(|e| e.to_string())
+}
+
+/// As [`refresh`], with the kind of failure kept.
+pub fn refresh_typed(
+    client: &Client,
+    cfg: &OAuthConfig,
+    refresh_token: &str,
+    hosts: &[String],
+) -> Result<Tokens, TokenError> {
     let mut t = token_request(
         client,
         cfg,
@@ -269,9 +366,41 @@ pub fn refresh(
     Ok(t)
 }
 
+/// The client credentials grant (RFC 6749 4.4): the application signs in as itself, with no
+/// person and no refresh token (D101, N2). `cfg.token_url` is the token endpoint, `cfg.scopes` the
+/// scope asked for. The answer carries no refresh token: when the access token is about to end,
+/// the caller asks again.
+pub fn client_credentials(
+    client: &Client,
+    cfg: &OAuthConfig,
+    hosts: &[String],
+) -> Result<Tokens, TokenError> {
+    let t = token_request(
+        client,
+        cfg,
+        &[
+            ("grant_type", "client_credentials"),
+            ("client_id", &cfg.client_id),
+            ("client_secret", &cfg.client_secret),
+            ("scope", &cfg.scopes),
+        ],
+        hosts,
+    )?;
+    if t.access_token.trim().is_empty() {
+        return Err("the token endpoint sent an empty access token".into());
+    }
+    Ok(Tokens {
+        refresh_token: None,
+        ..t
+    })
+}
+
+/// How many seconds before its end an access token is renewed.
+pub const RENEW_MARGIN_SECS: u64 = 60;
+
 /// Whether an access token should be refreshed now.
 pub fn needs_refresh(t: &Tokens, at: u64) -> bool {
-    t.expires_at <= at + 60
+    t.expires_at <= at + RENEW_MARGIN_SECS
 }
 
 /// Remove flows that were never completed.

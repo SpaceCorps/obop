@@ -367,6 +367,26 @@ mod tests {
     }
 
     #[test]
+    fn more_waits_at_most_a_week() {
+        let far = Outcome::More {
+            payload: None,
+            after: Duration::from_secs(30 * 24 * 3600),
+        };
+        let Next::Requeue { run_at_ms, .. } = settle(&running(0, 5), &far, 9_000, 0) else {
+            panic!("not requeued")
+        };
+        assert_eq!(run_at_ms, 9_000 + MAX_BLOCK_MS);
+        let absurd = Outcome::More {
+            payload: None,
+            after: Duration::MAX,
+        };
+        let Next::Requeue { run_at_ms, .. } = settle(&running(0, 5), &absurd, 9_000, 0) else {
+            panic!("not requeued")
+        };
+        assert_eq!(run_at_ms, 9_000 + MAX_BLOCK_MS);
+    }
+
+    #[test]
     fn blocked_is_never_in_the_past_and_never_more_than_a_week_ahead() {
         let past = Outcome::Blocked {
             until_ms: 1,

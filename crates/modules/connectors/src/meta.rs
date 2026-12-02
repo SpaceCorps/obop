@@ -50,20 +50,22 @@ pub const CATEGORIES: [&str; 6] = [
     "automation",
 ];
 pub const MATURITY: [&str; 3] = ["working", "generic_adapter", "definition_only"];
-pub const ENGINES: [&str; 7] = [
+pub const ENGINES: [&str; 8] = [
     "webhook_out",
     "webhook_in",
     "rest_pull",
     "csv_export",
     "browse",
     "mail",
+    "native",
     "none",
 ];
-pub const AUTH_KINDS: [&str; 7] = [
+pub const AUTH_KINDS: [&str; 8] = [
     "api_key",
     "bearer_token",
     "basic",
     "oauth2",
+    "oauth2_app",
     "webhook_in",
     "webhook_out",
     "none",
@@ -226,7 +228,7 @@ pub fn models() -> Vec<ModelDef> {
                 F::new("connection", "The connection that ran", NoClass, false, USER).reference("connection").required(),
                 person("owner_user", "Owner of the connection", USER),
                 sel("direction", "Whether data went out or came in", USER, &["inbound", "outbound"]),
-                sel("kind", "What started it", USER, &["manual", "event", "pull", "webhook", "test"]),
+                sel("kind", "What started it", USER, &["manual", "event", "pull", "webhook", "test", "session"]),
                 t("started_at", "When it started", USER),
                 t("finished_at", "When it ended", USER),
                 sel("status", "How it ended", USER, &["running", "succeeded", "partial", "failed", "retrying", "dead_letter"]),

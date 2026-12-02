@@ -867,6 +867,7 @@ fn obop_call_get_works_on_the_command_line_and_obop_import_of_the_model_is_refus
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     };
     // `obop call instance_brand get`: any signed-in principal reads it, a dev principal included.
     let (value, denied) = crate::call_json(&o, "instance_brand", "get", &[]).unwrap();

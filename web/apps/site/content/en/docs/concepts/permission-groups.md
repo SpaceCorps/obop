@@ -7,7 +7,7 @@ A **permission group** is a name of the form `module.role`, for example `crm.use
 
 ## Where a group is named
 
-1. **Model:** `read_group` allows `get`, `list` and `search`. `write_group` allows `create`, `bulk_create`, `update` and `delete`.
+1. **Model:** `read_group` allows `get`, `list` and `search`. `write_group` allows `create`, `bulk_create`, `update`, `delete`, `bulk_upsert` and `bulk_delete`.
 2. **Field:** `group` says who sees the field. It defaults to the model's read group. A field a caller cannot read is not even described to them.
 3. **Action:** `group` says who may run a workflow step. It defaults to the model's write group. This is how posting or paying can need a stricter group than editing.
 
@@ -22,6 +22,10 @@ A **permission group** is a name of the form `module.role`, for example `crm.use
 A person's groups are set when the user is created (`obop admin create NAME --groups a,b`, or `--all-groups`) and changed later by an administrator in Customize > Security > People, with `obop admin groups NAME --groups a,b`, or over REST. Only groups the installed modules declare can be given, a change reaches the person's open sessions at their next request, and every change is in the security log with the groups before and after. An agent token is created with a list of scopes, which are groups, and it can only narrow what its owner may do: asking for a group that is not on the owner's account is refused, except that an administrator, whose `platform.admin` already allows every group, may name any group the instance has. A token always lists its groups; there is no token for "everything". An agent cannot create tokens itself.
 
 An unknown command, a hidden command and a forbidden command all answer `404 not found`, so a caller cannot probe which commands exist.
+
+## Read-only models
+
+A model can be marked `read_only = true` in its package file. Its records are then written by the app that owns it, through a publisher account, and by nobody by hand. Only an account that holds the model's `write_group` **by name** may call `create`, `bulk_create`, `update`, `delete`, `bulk_upsert` or `bulk_delete`, and the same rule holds on REST, MCP and the command line. `platform.admin` does not count: an administrator who has not been given the group is refused with `403` and the code `denied`, and `/api/meta` says `read_only: true` with every `can_*` flag false, so the back office shows the records without New, Edit, Delete or Import. Reading is unchanged. An administrator can still grant themselves the group, which is recorded as a change of that person's groups.
 
 ## Limits
 

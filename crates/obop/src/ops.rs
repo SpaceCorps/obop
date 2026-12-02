@@ -234,7 +234,7 @@ pub fn take_flag(args: &mut Vec<String>, flag: &str) -> Option<String> {
 }
 
 /// Handle `migrate`, `backup`, `restore` and `secrets`; `None` for any other command.
-pub fn dispatch(args: &[String]) -> Option<ExitCode> {
+pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     // These are the commands that work on a database of their own choosing, never the server.
     let first_word = args.first().map(String::as_str);
     let second_word = args.get(1).map(String::as_str);
@@ -249,7 +249,7 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
     {
         apply_address_rule(&addresses_of(args));
     }
-    if let Some(code) = crate::update_cmd::dispatch(args) {
+    if let Some(code) = crate::update_cmd::dispatch(args, build) {
         return Some(code);
     }
     let first = args.first()?.as_str();
@@ -269,7 +269,7 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
         "backup" => crate::backup_cli::backup_cmd(&mut rest),
         "restore" => crate::backup_cli::restore_cmd(&mut rest),
         "drill" => crate::storage_cli::drill_cmd(&mut rest),
-        "storage" => crate::storage_cli::storage_cmd(&mut rest),
+        "storage" => crate::storage_cli::storage_cmd(&mut rest, build),
         _ => secrets_cmd(&mut rest),
     };
     Some(r.map_or_else(|c| c, |()| ExitCode::SUCCESS))
@@ -557,7 +557,7 @@ mod tests {
         let run = |extra: &[&str]| {
             let mut v = args(&base);
             v.extend(extra.iter().map(|s| s.to_string()));
-            dispatch(&v).unwrap()
+            dispatch(&v, &crate::Build::stock()).unwrap()
         };
         assert_eq!(run(&["--image", "abc123", "--dry-run"]), ExitCode::SUCCESS);
         assert_eq!(run(&["--image", "abc123"]), ExitCode::SUCCESS);
@@ -568,7 +568,7 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert!(
-            dispatch(&args(&["platform", "serve"])).is_none(),
+            dispatch(&args(&["platform", "serve"]), &crate::Build::stock()).is_none(),
             "the rest of platform is main's"
         );
     }

@@ -32,6 +32,12 @@ pub(crate) struct Pg {
     /// What this process knows of the change history (D75): whether it is installed, the months
     /// it has made partitions for, the clock tests set.
     pub(crate) hist: pg_hist::State,
+    /// What this process knows of the query pushdown of its database (D76).
+    pub(crate) query: crate::pg_query::State,
+    /// The runtime address and the pool settings, for the DDL session of the index builder
+    /// (`pg_index.rs`), which opens a connection of its own. Never printed.
+    pub(crate) url: String,
+    pub(crate) cfg: Arc<PgPoolConfig>,
 }
 
 /// A batch that locks more stripes than this is a bulk write.
@@ -40,10 +46,24 @@ const BULK_STRIPES: usize = 32;
 /// The database's clock in milliseconds, so processes with different clocks agree on expiry.
 const NOW: &str = "(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
+/// `Backend::clock_micros` (D78 Decision 9, Q225): the start of the statement's transaction on
+/// the database's clock, in microseconds, the unit and the clock of the stamps (`pg_hist.rs`
+/// stamps with `clock_timestamp()` after the row lock). As built, the read is its own
+/// autocommit statement on a pooled connection, run before the page's statement, so
+/// `transaction_timestamp()`, `statement_timestamp()` and `clock_timestamp()` differ here by
+/// microseconds and all of them are earlier than the page's snapshot. `transaction_timestamp()`
+/// is the default that stays safe if a caller ever reads the clock inside a longer transaction:
+/// it is fixed before any statement of that transaction runs. A change that a later read does
+/// not see cannot carry a stamp before it unless the change's own transaction was still open
+/// (the overlap, `OBOP_SYNC_OVERLAP_MS`, covers that). `extract` answers `numeric`, so no
+/// microsecond is lost.
+const DB_CLOCK_MICROS: &str =
+    "SELECT (extract(epoch FROM transaction_timestamp()) * 1000000)::bigint";
+
 /// Rows fetched from the server at a time by a streaming scan.
 const SCAN_CHUNK: i32 = 500;
 
-fn e(err: postgres::Error) -> String {
+pub(crate) fn e(err: postgres::Error) -> String {
     describe(&err)
 }
 
@@ -164,6 +184,9 @@ impl Pg {
             locks: Arc::default(),
             batches: std::sync::RwLock::new(()),
             hist: pg_hist::State::new(ddl, history_ready),
+            query: crate::pg_query::State::new(ddl),
+            url: url.to_string(),
+            cfg: cfg.clone(),
         })
     }
 
@@ -705,6 +728,37 @@ impl Backend for Pg {
             rows_with_id(rows)
         })
     }
+    fn query_caps(&self) -> QueryCaps {
+        self.query.caps()
+    }
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        crate::pg_query::ensure(self, probe)
+    }
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        crate::pg_query::query(self, spec)
+    }
+    fn text_answers(&self, ask: &crate::TextAsk) -> Result<Option<crate::TextAnswer>> {
+        crate::pg_query::text_answers(self, ask)
+    }
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        crate::pg_query::scan_query(self, spec, visit)
+    }
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        match crate::pg_query::find_in(self, model, field, values, limit)? {
+            Some(rows) => Ok(rows),
+            None => crate::find_in_by_list(self, model, field, values, limit),
+        }
+    }
     fn find_unique(
         &self,
         model: &str,
@@ -819,8 +873,30 @@ impl Backend for Pg {
             Ok(())
         })
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.indexes_found()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.build_index(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.drop_index(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.analyze_records(owner_db)
+    }
     fn kind(&self) -> &'static str {
         "postgres"
+    }
+
+    fn clock_micros(&self) -> Result<i64> {
+        if let Some(t) = self.hist.test_tick() {
+            return Ok(t);
+        }
+        self.main.read(Class::Point, |c| {
+            let r = c.query_one(DB_CLOCK_MICROS, &[])?;
+            Ok(r.get::<_, i64>(0))
+        })
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {

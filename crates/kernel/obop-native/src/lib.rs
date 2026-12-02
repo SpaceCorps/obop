@@ -1,0 +1,126 @@
+//! The native module API (D98, C2): what a customer's crate implements to put its own module into
+//! its own build of obop, and the context it is handed. A customer build is a Rust workspace that
+//! depends on obop's crates at one exact commit, lists its modules in an `obop::Build` and calls
+//! `obop::run`. The stock binary lists none.
+//!
+//! The native API is this crate (the trait, [`Ctx`] and [`NATIVE_API_VERSION`]) together with the
+//! types that a module's code has to name to implement the trait, and [`NATIVE_API_VERSION`]
+//! counts its breaking changes. Those types are, from `obop_registry`, `Module`, `ModuleMeta`
+//! (made by `ModuleMeta::customer` and its builder methods, never by a struct literal), `ModelDef`,
+//! `FieldDef` and `CommandDef`, and from `obop_commands`, `Value`, `Dispatcher` (`register_crud`
+//! and `register`) and `Store`. A build also names the types it hands to `obop::Build::route_tree`
+//! and `obop::Build::provider` (D102, D101): from `obop_http`, `RouteTree`, `Route`, `KeyReader`,
+//! `Upstream` and `Owner` with the types their builder methods take, from `obop_connectors`,
+//! `Provider` (made by `Provider::native`, then set through its public fields, such as
+//! `direction`, `max_classes` and `sessions`) and `SessionPurpose`, and from `obop_types`,
+//! `DataClass`; these are in the native API too (Q211). Everything else in obop's crates is
+//! internal and may change without a bump, even where Rust lets a customer crate name it.
+//!
+//! Only this crate's own exports (the three above and the three of a module's own SQL, D99) are
+//! pinned by a test (`tests/surface.rs`). For the types of the other crates named above the bump
+//! is a matter of review until a test compiles a customer crate against them (the fixture of C4);
+//! a change to them that breaks such a crate bumps the number.
+//!
+//! A native module is trusted code. It runs in the same process as the rest of obop, with the
+//! same access to every record and every sealed secret of its own instance, and it is not
+//! sandboxed (D98, Threat model).
+
+use obop_commands::{Dispatcher, Store};
+use obop_connectors::Runtime as Connectors;
+use obop_registry::Module;
+use std::sync::Arc;
+
+/// A module's own SQL (D99): the handle that runs its static statements on the module pool as its
+/// own database role, and the two types a statement's parameters and rows are made of. A module
+/// that declares SQL ([`NativeModule::declares_sql`]) finds its handle in [`Ctx::sql`].
+pub use obop_storage::modsql::{ModuleSql, Row, ToSql};
+
+/// The version of this API: an integer that counts its breaking changes (D98 Decision 6). A
+/// module states the number it was written for ([`NativeModule::native_api`]) and the build
+/// refuses to start with a module that states another one, so that moving the pin of obop to a
+/// commit with a changed API stops at the line that says so and not in the middle of a request.
+pub use obop_types::NATIVE_API_VERSION;
+
+/// A module written in Rust and compiled into a customer's build of obop.
+///
+/// It declares itself in the same terms as a built-in module: a [`Module`] with its models and
+/// their commands, and its metadata (`ModuleMeta::customer`, which carries the customer's author
+/// and licence and the origin "customer"). Binding the handlers of those commands is `register`,
+/// as it is for a built-in module. The surfaces (the command line, REST, MCP, OpenAPI, the
+/// metadata of the back office) are generated from the registry as for every module, so a module
+/// has all of them or none.
+pub trait NativeModule: Send + Sync + 'static {
+    /// The [`NATIVE_API_VERSION`] this module was written against. Write
+    /// `obop_native::NATIVE_API_VERSION` when the module has been checked against the API of the
+    /// pinned commit, and a number only to hold a module back on purpose.
+    fn native_api(&self) -> u32;
+
+    /// The module's id, models, commands and metadata. It is called more than once and must
+    /// return the same module each time. The id is the module's namespace: lowercase letters,
+    /// digits and underscores, starting with a letter, at most 40 characters, and not the id of
+    /// any module that is already registered. A model of the module must not have the name of a
+    /// model that is already registered.
+    fn module(&self) -> Module;
+
+    /// Bind the handlers and guards of the module: normally `ctx.dispatcher.register_crud` for the
+    /// models that have the generated commands, then the handlers of the custom commands. It
+    /// runs once per app, after the built-in modules and before the installer of packages, so
+    /// that the clash and dependency checks of packages cover this module. Every model that
+    /// `module()` declares must be registered here; a build refuses a module that leaves one out.
+    fn register(&self, ctx: &Ctx);
+
+    /// Whether the module owns SQL tables of its own, in the schema `mod_<id>` of the instance's
+    /// PostgreSQL database (D99). Default false. A module that says true gets a [`ModuleSql`] in
+    /// [`Ctx::sql`] and its statements run on a pool of their own, as a database role that can use
+    /// that schema and nothing of obop's. An app is refused, with the module's name, when the
+    /// instance is not on PostgreSQL, when `OBOP_MODULE_DATABASE_URL` is not set or when the roles
+    /// are not as D99 says; `obop modules sql provision` makes them. The tables themselves are made
+    /// by migration steps of a later package; this package gives the role and the pool.
+    fn declares_sql(&self) -> bool {
+        false
+    }
+
+    /// Fake demo records, written with the demo data of the built-in modules and under the same
+    /// rule: only into an instance that holds no parties yet. Does nothing by default.
+    fn seed_demo(&self, _ctx: &Ctx) {}
+}
+
+/// What a native module is handed to register itself and to seed demo data. New members are added
+/// as the API grows (the type is `#[non_exhaustive]`, so a customer crate reads fields and never
+/// builds one except through [`Ctx::new`]).
+///
+/// A handler that is registered on `dispatcher` must not keep an `Arc` of it: the dispatcher holds
+/// the handler, so that is a cycle and the instance is never released. Keep a `Weak` (the
+/// connectors runtime does).
+#[non_exhaustive]
+pub struct Ctx {
+    pub dispatcher: Arc<Dispatcher>,
+    pub store: Store,
+    /// The connectors runtime (D54): the egress policy, sealed connections, webhooks.
+    pub connectors: Arc<Connectors>,
+    /// The module's own SQL (D99): `Some` for a module that declares SQL
+    /// ([`NativeModule::declares_sql`]) in an app that is connected to its database, `None` for
+    /// every other module and in an app that is only inspected (`obop modules check`, `openapi`,
+    /// `modules labels`), which opens no database. A module's `register` must not need it to
+    /// describe itself.
+    pub sql: Option<ModuleSql>,
+}
+
+impl Ctx {
+    /// For obop's own app and its test kit. A customer module is handed a `Ctx` and does not
+    /// make one.
+    pub fn new(dispatcher: Arc<Dispatcher>, store: Store, connectors: Arc<Connectors>) -> Self {
+        Self {
+            dispatcher,
+            store,
+            connectors,
+            sql: None,
+        }
+    }
+
+    /// The same context with the SQL handle of one module. For obop's own app.
+    pub fn with_sql(mut self, sql: Option<ModuleSql>) -> Self {
+        self.sql = sql;
+        self
+    }
+}

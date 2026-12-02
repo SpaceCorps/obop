@@ -206,6 +206,61 @@ fn a_dispatcher_refuses_a_bad_declaration_at_registration() {
     assert!(!d.has_public());
 }
 
+/// D103 (P2): a read-only model is written by its publisher only, so a public declaration that
+/// lets an anonymous visitor write it (a submission, or a counter the server adjusts for an
+/// order) is refused at registration, whatever way the module was built. Reading is still allowed.
+#[test]
+fn a_read_only_model_cannot_be_written_by_a_visitor_and_can_still_be_read() {
+    let register = |msg_spec: PublicSpec, others: bool| {
+        let (d, s) = (Dispatcher::new(), Store::new());
+        let mut m = module();
+        for model in &mut m.models {
+            if model.name == "msg" {
+                model.ext.read_only = true;
+            }
+        }
+        d.register_crud(&m, &s);
+        let mut all: Vec<PublicSpec> = if others { specs() } else { vec![] };
+        all.retain(|x| x.model != "msg");
+        all.push(msg_spec);
+        d.register_public("t", all)
+    };
+    let msg_read = || PublicRead {
+        published_value: Some("done".into()),
+        gone_value: None,
+        order_by: None,
+        ..read(&["body"])
+    };
+    let submit = specs().pop().unwrap();
+    let e = register(submit, true).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    assert!(e.contains("msg"), "{e}");
+    let adjust = PublicSpec {
+        model: "msg".into(),
+        server_adjust: vec!["qty".into()],
+        ..Default::default()
+    };
+    let e = register(adjust, true).unwrap_err();
+    assert!(e.contains("read-only"), "{e}");
+    let both = PublicSpec {
+        model: "msg".into(),
+        read: Some(msg_read()),
+        submit: Some(PublicSubmit {
+            fields: vec!["body".into()],
+            rate_limit_per_hour: 3,
+        }),
+        ..Default::default()
+    };
+    assert!(register(both, false).is_err());
+    // A public read of the same model is fine.
+    let read_only = PublicSpec {
+        model: "msg".into(),
+        read: Some(msg_read()),
+        ..Default::default()
+    };
+    register(read_only, false).unwrap();
+}
+
 #[test]
 fn only_published_records_and_only_whitelisted_fields_are_public() {
     let (api, s) = api();

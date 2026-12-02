@@ -7,7 +7,6 @@
 //! by a long history of done jobs.
 
 use crate::{ADMIN, Jobs, failed, instant, map, now_secs, t, txt, with_id};
-use obop_commands::query::Query;
 use obop_commands::{Actor, Dispatcher, Store, Value, audit};
 use obop_jobs::{Job, JobStore, State};
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module};
@@ -132,7 +131,7 @@ fn rows_of(store: &dyn JobStore) -> Result<Vec<(String, Fields)>, String> {
 fn read_one(store: &dyn JobStore, id: &str) -> Result<Value, String> {
     match store.get(id).map_err(failed)? {
         Some(j) => Ok(with_id(&j.id, &fields_of(&j))),
-        None => Err(format!("no job {id}")),
+        None => Err(obop_commands::errors::no_record(JOB, &id)),
     }
 }
 
@@ -154,40 +153,30 @@ pub(crate) fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>, m: 
             let id = txt(map(input)?, "id").to_string();
             match j.current() {
                 Some(s) => read_one(&*s, &id),
-                None => Err(format!("no job {id}")),
+                None => Err(obop_commands::errors::no_record(JOB, &id)),
             }
         }),
     );
-    let (j, d2) = (jobs.clone(), def.clone());
-    d.register(
+    let (j, dd, st, w) = (jobs.clone(), def.clone(), store.clone(), Arc::downgrade(d));
+    d.register_with_actor(
         m,
         JOB,
         "list",
         Box::new(move |input| {
-            let q = Query::parse(&d2, input, &|_| true)?;
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let rows = j.current().map_or(Ok(Vec::new()), |s| rows_of(&*s))?;
-            let (page, _) = q.apply(rows);
-            Ok(Value::List(
-                page.iter().map(|(i, f)| with_id(i, f)).collect(),
-            ))
+            Ok(Value::List(d.list_rows(&st, &dd, input, rows)?))
         }),
     );
-    let j = jobs.clone();
-    d.register(
+    let (j, dd, st, w) = (jobs.clone(), def.clone(), store.clone(), Arc::downgrade(d));
+    d.register_with_actor(
         m,
         JOB,
         "search",
         Box::new(move |input| {
-            let q = Query::parse(&def, input, &|_| true)?;
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let rows = j.current().map_or(Ok(Vec::new()), |s| rows_of(&*s))?;
-            let (page, total) = q.apply(rows);
-            Ok(Value::map([
-                (
-                    "rows",
-                    Value::List(page.iter().map(|(i, f)| with_id(i, f)).collect()),
-                ),
-                ("total", Value::Int(total as i64)),
-            ]))
+            d.search_rows(&st, &dd, input, rows)
         }),
     );
     for name in ["create", "bulk_create", "update", "delete"] {

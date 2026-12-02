@@ -669,6 +669,55 @@ fn render_pools(t: &mut String) {
             );
         }
     }
+    render_query_pushdown(t);
+}
+
+/// The counters of the query pushdown (D76) since the process started.
+fn render_query_pushdown(t: &mut String) {
+    use std::fmt::Write;
+    let m = obop_commands::pushdown::metrics();
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_strategy_total list and search calls by how they were answered while OBOP_QUERY_PUSHDOWN was on or shadow: push (in the database), finish (the database filtered, memory finished) or oracle (in memory)."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_strategy_total counter");
+    for (name, n) in [("push", m.push), ("finish", m.finish), ("oracle", m.oracle)] {
+        let _ = writeln!(t, "obop_query_strategy_total{{strategy=\"{name}\"}} {n}");
+    }
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_fallback_total Calls that were answered in memory although the pushdown was on, by reason; gate_refused (the compiled row rule let through a record the gate refuses) and collation_missing (the collation of OBOP_QUERY_COLLATION is missing or not deterministic, so text followed obop's own rules) should stay 0."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_fallback_total counter");
+    for (name, n) in [
+        ("rule_not_compiled", m.rule_not_compiled),
+        ("not_answered", m.not_answered),
+        ("gate_refused", m.gate_refused),
+        ("data_exception", m.data_exceptions),
+        ("collation_missing", m.collation_missing),
+    ] {
+        let _ = writeln!(t, "obop_query_fallback_total{{reason=\"{name}\"}} {n}");
+    }
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_lookup_total Lookups by value that used to read a whole model (the public site, a receipt, the sequence backfill, the sweep of idempotency answers) while OBOP_QUERY_PUSHDOWN was on: push (one query in the database) or oracle (the whole-model read, because the store does not answer)."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_lookup_total counter");
+    for (name, n) in [("push", m.lookup_push), ("oracle", m.lookup_oracle)] {
+        let _ = writeln!(t, "obop_query_lookup_total{{path=\"{name}\"}} {n}");
+    }
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_shadow_total Shadow comparisons of the pushed answer with the in-memory one: same, different (logged by model and id, never by value) or failed."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_shadow_total counter");
+    for (name, n) in [
+        ("same", m.shadow_same),
+        ("different", m.shadow_different),
+        ("failed", m.shadow_failed),
+    ] {
+        let _ = writeln!(t, "obop_query_shadow_total{{result=\"{name}\"}} {n}");
+    }
 }
 
 fn render(s: &HttpState) -> String {
