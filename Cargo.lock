@@ -1543,6 +1543,7 @@ version = "0.2.2"
 dependencies = [
  "obop-commands",
  "obop-connectors",
+ "obop-migrate",
  "obop-registry",
  "obop-storage",
  "obop-types",

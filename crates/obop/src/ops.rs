@@ -5,7 +5,6 @@
 
 use obop_keys::KeyRing;
 use obop_keys::reseal::Options as ResealOptions;
-use obop_migrate::Migrator;
 use obop_storage::Backend;
 use std::path::Path;
 use std::process::ExitCode;
@@ -74,8 +73,19 @@ pub(crate) fn redact(url: &str) -> String {
 /// Called when a command opens the database: stamp an empty one with the current schema
 /// version, refuse one from the future, and run (or demand) pending migration steps.
 pub fn guard_database(backend: &Arc<dyn Backend>, url: &str) -> Exit {
+    guard_database_with(backend, url, &crate::Build::stock())
+}
+
+/// As [`guard_database`], for the app of a build: the SQL steps of the build's modules must have
+/// run (D99, S2), and a server never runs them, with `--auto-migrate` or without: it refuses to
+/// start while one is pending, or when a module is ahead of the build, or when a step changed
+/// after it ran. They are run by `obop migrate run`.
+pub fn guard_database_with(backend: &Arc<dyn Backend>, url: &str, build: &crate::Build) -> Exit {
     let ring = KeyRing::for_backend_read_only(backend).map_err(|e| fail(&e))?;
-    let m = Migrator::new(backend.clone(), ring).by("server");
+    let m = build
+        .migrator(backend.clone(), ring)
+        .map_err(|e| fail(&format!("error: {e}")))?
+        .by("server");
     m.stamp_if_fresh().map_err(|e| fail(&e))?;
     let auto = auto_migrate(backend.kind());
     let mut opts = obop_migrate::RunOptions::default();
@@ -265,7 +275,7 @@ pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     }
     let mut rest: Vec<String> = args[1..].to_vec();
     let r = match first {
-        "migrate" => crate::migrate_cli::migrate(&mut rest),
+        "migrate" => crate::migrate_cli::migrate(&mut rest, build),
         "backup" => crate::backup_cli::backup_cmd(&mut rest),
         "restore" => crate::backup_cli::restore_cmd(&mut rest),
         "drill" => crate::storage_cli::drill_cmd(&mut rest),

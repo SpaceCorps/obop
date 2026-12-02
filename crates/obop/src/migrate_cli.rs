@@ -6,7 +6,6 @@ use crate::ops::{
     Exit, db_url, fail, has, open_existing, operator_name, ring_for, server_info, take, usage,
 };
 use obop_keys::KeyRing;
-use obop_migrate::Migrator;
 use obop_ops::drill::Scratch;
 use obop_ops::gates::{self, Gate, Mode, Options, RehearseOptions};
 use obop_ops::schedule::{Clock, SystemClock};
@@ -64,7 +63,7 @@ fn backup_dir(flag: Option<String>) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-pub fn migrate(args: &mut Vec<String>) -> Exit {
+pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let db_flag = take(args, "--db");
     // Whether the database was named at all (here or in the environment): without it a command
     // that needs the server key reads it from the environment only.
@@ -74,7 +73,7 @@ pub fn migrate(args: &mut Vec<String>) -> Exit {
     match verb.as_deref() {
         Some("rehearse") => {
             args.remove(0);
-            return rehearse(&url, db_given, args);
+            return rehearse(&url, db_given, args, build);
         }
         Some("rollback") => {
             args.remove(0);
@@ -109,13 +108,21 @@ pub fn migrate(args: &mut Vec<String>) -> Exit {
     }
     let backend = open_existing(&url)?;
     let ring = KeyRing::for_backend_read_only(&backend).map_err(|e| fail(&e))?;
-    let m = Migrator::new(backend.clone(), ring.clone());
+    let m = build
+        .migrator(backend.clone(), ring.clone())
+        .map_err(|e| fail(&format!("error: {e}")))?;
     let st = m.status().map_err(|e| fail(&e))?;
     match verb.as_deref() {
         Some("status") => {
             println!("{}", st.describe());
             for (v, name) in &st.pending {
                 println!("  pending {v}: {name}");
+            }
+            for ms in m.module_status().map_err(|e| fail(&e))? {
+                println!("{}", ms.describe());
+                for (v, name) in &ms.pending {
+                    println!("  pending {} sql step {v:04}: {name}", ms.module);
+                }
             }
             let rows = m.ledger().map_err(|e| fail(&e))?;
             if rows.is_empty() {
@@ -200,6 +207,8 @@ pub fn migrate(args: &mut Vec<String>) -> Exit {
                     window_rows: None,
                 },
                 steps: None,
+                module_steps: m.module_steps().to_vec(),
+                module_login: crate::build::module_login_from_env(),
             };
             let gate_mode = gate.options.mode;
             let ran = gate.run(dry, &mut |l| eprintln!("{l}")).map_err(|e| {
@@ -224,6 +233,9 @@ pub fn migrate(args: &mut Vec<String>) -> Exit {
                 for (v, name, what) in &ran.applied {
                     println!("would run {v}: {name} ({what})");
                 }
+                for (module, v, name, what) in &ran.module_applied {
+                    println!("would run module {module} sql step {v:04}: {name} ({what})");
+                }
                 if ran.would_refuse.is_empty() {
                     println!("dry run: every gate passed or only warned; nothing was taken or run");
                 } else {
@@ -240,19 +252,23 @@ pub fn migrate(args: &mut Vec<String>) -> Exit {
                 &backend,
                 "migration_run",
                 &format!(
-                    "ran {} step(s) under gates {}; backup {}; restore point {}",
-                    ran.applied.len(),
+                    "ran {} step(s) under gates {}; backup {}; restore point {}{}",
+                    ran.applied.len() + ran.module_applied.len(),
                     if gate_mode == obop_ops::gates::Mode::Strict {
                         "strict"
                     } else {
                         "relaxed"
                     },
                     ran.backup.as_ref().map_or("none", |b| b.id.as_str()),
-                    ran.restore_point.as_deref().unwrap_or("none")
+                    ran.restore_point.as_deref().unwrap_or("none"),
+                    module_summary(&ran.module_applied)
                 ),
             );
             for (v, name, what) in &ran.applied {
                 println!("ran {v}: {name} ({what})");
+            }
+            for (module, v, name, what) in &ran.module_applied {
+                println!("ran module {module} sql step {v:04}: {name} ({what})");
             }
             if let Some(b) = &ran.backup {
                 println!(
@@ -269,8 +285,37 @@ pub fn migrate(args: &mut Vec<String>) -> Exit {
     }
 }
 
+/// The module steps a run ran, for the security log: `; module steps: notes 0001-0003, other 0001`.
+/// Never a statement's text.
+fn module_summary(applied: &[(String, u32, String, String)]) -> String {
+    if applied.is_empty() {
+        return String::new();
+    }
+    let mut by: Vec<(&str, u32, u32)> = Vec::new();
+    for (m, v, _, _) in applied {
+        match by.iter_mut().find(|x| x.0 == m.as_str()) {
+            Some(x) => {
+                x.1 = x.1.min(*v);
+                x.2 = x.2.max(*v);
+            }
+            None => by.push((m.as_str(), *v, *v)),
+        }
+    }
+    let parts: Vec<String> = by
+        .iter()
+        .map(|(m, a, b)| {
+            if a == b {
+                format!("{m} {a:04}")
+            } else {
+                format!("{m} {a:04}-{b:04}")
+            }
+        })
+        .collect();
+    format!("; module steps: {}", parts.join(", "))
+}
+
 /// `obop migrate rehearse --from BACKUP [--scratch URL] [--db URL] [--out FILE] [--allow-plain]`.
-fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>) -> Exit {
+fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let from = take(args, "--from").ok_or_else(usage)?;
     let scratch = take(args, "--scratch");
     let out = take(args, "--out");
@@ -296,6 +341,9 @@ fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>) -> Exit {
         avoid: Some(url.to_string()),
         now,
         steps: None,
+        module_steps: build
+            .module_steps()
+            .map_err(|e| fail(&format!("error: {e}")))?,
     })
     .map_err(|e| crate::backup_cli::failure_of("error", &e))?;
     print!("{}", r.render());

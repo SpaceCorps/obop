@@ -2,10 +2,10 @@
 //! behind when storage fails half way.
 
 use obop_storage::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
-    HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, LockGuard, Op, Page,
-    PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, Sealer, Swap, Track, Tracking,
-    WriteCtx,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, DdlLimits,
+    Fields, HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, LockGuard, Op, Page,
+    PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, Track,
+    Tracking, WriteCtx,
 };
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -263,6 +263,36 @@ impl Backend for Flaky {
     }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        if Self::on(&self.fail_apply) {
+            return Err("disk full (simulated catalogue write failure)".into());
+        }
+        self.inner
+            .module_ddl_step(schema, statements, ops, limits, group)
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        self.inner.module_schema_facts(schema, tables, group_role)
     }
     fn clock_micros(&self) -> Result<i64> {
         self.inner.clock_micros()
