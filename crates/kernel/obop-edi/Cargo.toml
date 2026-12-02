@@ -1,0 +1,17 @@
+[package]
+name = "obop-edi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "E-invoices (EN 16931, XRechnung): read the XML into one record; exact decimals, no DTDs"
+
+[dependencies]
+obop-values.workspace = true
+# XML parser: read-only DOM, no DTD expansion; its one dependency is memchr. MIT OR Apache-2.0.
+roxmltree = "0.21.2"
+
+[lints]
+workspace = true
