@@ -191,7 +191,13 @@ fn instant(ms: u64) -> J {
     if ms == 0 || ms >= obop_jobs::NEVER_MS {
         J::Null
     } else {
-        J::from(audit::rfc3339(ms / 1_000))
+        // The canonical text of a stored instant (`YYYY-MM-DDTHH:MM:SS.ffffffZ`, D72): the one
+        // spelling that filters and order on a datetime field read (`stored_instant`).
+        i64::try_from(ms)
+            .ok()
+            .and_then(|m| m.checked_mul(1_000))
+            .and_then(obop_values::Instant::from_micros)
+            .map_or(J::Null, |i| J::from(i.canonical()))
     }
 }
 
@@ -358,6 +364,12 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
             let id = txt(m, "id");
             let reason = txt(m, "reason");
             let store = j.get()?;
+            // A schedule that is paused already stays as it is: the first who and why stand,
+            // and a change that did not happen writes no event (D100 Decision 8).
+            let before = read_one(&*store, id)?;
+            if before.paused {
+                return Ok(row(&before));
+            }
             store
                 .pause_schedule(id, &who.caller, reason)
                 .map_err(|e| not_found_or(e, id))?;
@@ -383,6 +395,11 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
             let who = Actor::from_input(input);
             let id = txt(map(input)?, "id");
             let store = j.get()?;
+            // A schedule that is not paused has nothing to resume: no change, so no event.
+            let before = read_one(&*store, id)?;
+            if !before.paused {
+                return Ok(row(&before));
+            }
             store.resume_schedule(id).map_err(|e| not_found_or(e, id))?;
             let s = read_one(&*store, id)?;
             audit::record_event(

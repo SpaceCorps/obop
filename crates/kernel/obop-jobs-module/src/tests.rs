@@ -141,7 +141,7 @@ fn create_list_get_search_in_the_instance_zone() {
     assert_eq!(made["grace_seconds"], 120);
     assert_eq!(made["paused"], false);
     // START is 2026-11-18T11:06:40Z; the next 05:00 in Stockholm is 04:00Z the day after.
-    assert_eq!(made["next_slot"], "2026-11-19T04:00:00Z");
+    assert_eq!(made["next_slot"], "2026-11-19T04:00:00.000000Z");
     assert_eq!(made["payload"], "{\"scope\":\"all\"}");
 
     let got = r.ok("schedule.get", json!({"id": "health.daily"}));
@@ -164,7 +164,7 @@ fn create_list_get_search_in_the_instance_zone() {
         json!({"name": "u", "queue": "q", "kind": "k", "timetable": "@every 5m", "zone": "UTC"}),
     );
     assert_eq!(utc["zone"], "UTC");
-    assert_eq!(utc["next_slot"], "2026-11-18T11:11:40Z");
+    assert_eq!(utc["next_slot"], "2026-11-18T11:11:40.000000Z");
 }
 
 #[test]
@@ -515,4 +515,98 @@ fn the_module_declares_its_surface_in_the_registry() {
         assert_eq!(c.permission_group, ADMIN, "{}", c.name);
     }
     let _ = json!(null);
+}
+
+/// The datetime fields are written in the canonical form the readers count (D72): filters,
+/// order and the empty test on `next_slot` see the real instants, not an empty value.
+#[test]
+fn datetime_fields_filter_and_order_by_their_instants() {
+    let r = rig();
+    // START is 2026-11-18T11:06:40Z: `b` is due at 11:11:40Z, `a` at midnight UTC.
+    r.ok(
+        "schedule.create",
+        json!({"name": "a", "queue": "q", "kind": "k", "timetable": "@daily", "zone": "UTC"}),
+    );
+    r.ok(
+        "schedule.create",
+        json!({"name": "b", "queue": "q", "kind": "k", "timetable": "@every 5m", "zone": "UTC"}),
+    );
+    let ids = |input: J| -> Vec<String> {
+        r.ok("schedule.search", input)["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let order = |dir: &str| ids(json!({"order": [{"field": "next_slot", "dir": dir}]}));
+    assert_eq!(order("asc"), ["b", "a"]);
+    assert_eq!(order("desc"), ["a", "b"]);
+    let filter = |op: &str, value: J| {
+        ids(json!({
+            "filter": [{"field": "next_slot", "op": op, "value": value}],
+            "order": [{"field": "next_slot", "dir": "asc"}],
+        }))
+    };
+    assert_eq!(filter("lte", json!("2026-11-18T11:30:00.000000Z")), ["b"]);
+    assert_eq!(
+        filter("gte", json!("2026-11-18T00:00:00.000000Z")),
+        ["b", "a"]
+    );
+    assert_eq!(filter("is_null", json!(false)), ["b", "a"]);
+    assert!(filter("is_null", json!(true)).is_empty());
+    // A schedule that has handled no slot has an empty `last_slot`.
+    assert_eq!(
+        ids(
+            json!({"filter": [{"field": "last_slot", "op": "is_null", "value": true}],
+                    "order": [{"field": "next_slot", "dir": "asc"}]})
+        ),
+        ["b", "a"]
+    );
+    // Every instant a row carries is the canonical text.
+    let got = r.ok("schedule.get", json!({"id": "a"}));
+    for f in ["next_slot", "recorded_at", "modified_at"] {
+        let t = got[f].as_str().unwrap();
+        assert_eq!(
+            obop_values::Instant::parse(t).unwrap().canonical(),
+            t,
+            "{f}"
+        );
+    }
+}
+
+/// A change that did not happen leaves no event and no new author: resume of a schedule that
+/// is running, and pause of one that is paused already.
+#[test]
+fn pause_and_resume_that_change_nothing_write_no_event() {
+    let r = rig();
+    r.ok(
+        "schedule.create",
+        json!({"name": "a", "queue": "q", "kind": "k", "timetable": "@daily"}),
+    );
+    let kinds = || {
+        let mut k: Vec<_> = r.events().into_iter().map(|e| e.0).collect();
+        k.sort();
+        k
+    };
+    let resumed = r.ok("schedule.resume", json!({"id": "a"}));
+    assert_eq!(resumed["paused"], false);
+    assert_eq!(kinds(), ["schedule_created"], "nothing to resume");
+
+    r.ok("schedule.pause", json!({"id": "a", "reason": "first"}));
+    let again = r.run(
+        &Principal::user("bo", &[ADMIN]),
+        "schedule.pause",
+        json!({"id": "a", "reason": "second"}),
+    );
+    let again = again.unwrap();
+    assert_eq!(again["paused_by"], "ada", "the first author stands");
+    assert_eq!(again["paused_reason"], "first");
+    assert_eq!(kinds(), ["schedule_created", "schedule_paused"]);
+
+    r.ok("schedule.resume", json!({"id": "a"}));
+    assert_eq!(
+        kinds(),
+        ["schedule_created", "schedule_paused", "schedule_resumed"]
+    );
 }
