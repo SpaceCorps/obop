@@ -644,6 +644,115 @@ fn ties_straddling_page_boundary() {
     }
 }
 
+/// D104 Decision 2 (OR-47, OR-48 Q174): the kinds `numeric`, `json` and `text_list` through the
+/// generated commands. A numeric is stored as PostgreSQL prints it and ordered as a number, a JSON
+/// null stays apart from an absent key, a list keeps its null elements, and a filter on a json
+/// value is refused.
+#[test]
+fn the_kinds_of_d104_go_through_the_commands() {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    for on_pg in [false, true] {
+        let (store, db) = if on_pg {
+            let Some(db) = obop_storage::testing::TestDb::new() else {
+                eprintln!("OBOP_TEST_POSTGRES_URL is not set: the PostgreSQL half is skipped");
+                continue;
+            };
+            (Store::open(db.url()).unwrap(), Some(db))
+        } else {
+            (Store::open("memory:").unwrap(), None)
+        };
+        let p = format!("pg{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+        let mut model = ModelDef {
+            name: intern(&format!("{p}_item")),
+            description: "d",
+            read_group: U,
+            write_group: U,
+            access: None,
+            fields: vec![
+                f("price").kind(FieldKind::Numeric),
+                f("meta").kind(FieldKind::Json),
+                f("tags").kind(FieldKind::TextList),
+            ],
+            commands: vec![],
+            ext: Default::default(),
+        };
+        let spec = TypedSpec::new(
+            model.name,
+            IdType::BigInt,
+            IdDefault::Sequence,
+            vec![
+                TypedField::new("price", PgType::Numeric),
+                TypedField::new("meta", PgType::Jsonb),
+                TypedField::new("tags", PgType::TextArray),
+            ],
+            vec![],
+        )
+        .unwrap();
+        model.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+        let module = Module {
+            id: p.clone(),
+            name: "Kinds".into(),
+            models: vec![model],
+            ..Module::default()
+        };
+        assert!(obop_registry::check_module(&module).is_empty());
+        let d = Arc::new(Dispatcher::new());
+        d.register_crud(&module, &store);
+        d.query_pushdown().set_strict(true);
+        d.query_pushdown()
+            .set_mode(if on_pg { Mode::On } else { Mode::Off });
+        d.query_pushdown().set_text_rules(TextRules::Obop);
+        let r = Rig {
+            d,
+            p,
+            store,
+            _db: db,
+        };
+        let who = admin();
+        let stored = |id: &str| {
+            let model = format!("{}_item", r.p);
+            r.store.backend.get(&model, id).unwrap().unwrap()
+        };
+        let create = |input: Vec<(&str, Value)>| {
+            let row = r.call(&who, "item", "create", m(input)).unwrap();
+            match field(&row, "id") {
+                Value::Text(s) => s.clone(),
+                other => panic!("no id: {other:?}"),
+            }
+        };
+        let list = Value::List(vec![t("a"), Value::Null]);
+        let first = create(vec![
+            ("price", t("1.0e1")),
+            ("meta", Value::Null),
+            ("tags", list),
+        ]);
+        let second = create(vec![("price", t("2.50"))]);
+        let kept = stored(&first);
+        assert_eq!(kept["price"], J::from("10"), "postgres {on_pg}");
+        assert_eq!(kept.get("meta"), Some(&J::Null), "postgres {on_pg}");
+        assert_eq!(kept["tags"], serde_json::json!(["a", null]));
+        assert_eq!(stored(&second)["price"], J::from("2.50"));
+        assert!(!stored(&second).contains_key("meta"), "postgres {on_pg}");
+        // An update that sets a JSON null makes a key that was absent present.
+        r.call(
+            &who,
+            "item",
+            "update",
+            m(vec![("id", t(&second)), ("meta", Value::Null)]),
+        )
+        .unwrap();
+        assert_eq!(stored(&second).get("meta"), Some(&J::Null));
+        // 2.50 before 10, as numbers.
+        let page = r
+            .search(&who, vec![("order", order(&[("price", false)]))])
+            .unwrap();
+        assert_eq!(ids(&page), [second.clone(), first.clone()]);
+        let filter = Value::List(vec![m(vec![("field", t("meta")), ("op", t("is_null"))])]);
+        let refused = r.search(&who, vec![("filter", filter)]).unwrap_err();
+        assert!(refused.contains("cannot be filtered"), "{refused}");
+    }
+}
+
 /// The ties of an order end at the key as a number for a typed model with an integer key, in
 /// memory and in the database, so a keyset page of such a model follows the database's order and is
 /// answered by it (the owner's ruling of 2026-12-02, Q176). Before, the ties ended at the key's
@@ -725,6 +834,22 @@ fn integer_key_ties_page_by_number_on_both_paths() {
                     chain(&r, &who, &base, limit).unwrap(),
                     want,
                     "pages of {limit}, desc {desc}, postgres {on_pg}"
+                );
+            }
+        }
+        // The same when the id is an order key of the call: the cursor then holds the key as a
+        // number, and the next page reads it back.
+        for desc in [false, true] {
+            let base = vec![("order", order(&[("id", desc)]))];
+            let mut by_id = want.clone();
+            if desc {
+                by_id.reverse();
+            }
+            for limit in 1..=8 {
+                assert_eq!(
+                    chain(&r, &who, &base, limit),
+                    Ok(by_id.clone()),
+                    "ordered by id, pages of {limit}, desc {desc}, postgres {on_pg}"
                 );
             }
         }

@@ -231,6 +231,10 @@ fn key_from_json(kind: &FieldKind, field: &str, j: &J) -> Option<Option<Key>> {
         return Some(None);
     }
     Some(Some(match (field, kind) {
+        // The id of a typed model with an integer key is a number when it is an order key (D104
+        // Decision 5 (d), Q176); every other id is text. The cursor is sealed, so the number is
+        // one the server wrote.
+        ("id", _) if j.is_i64() => Key::Int(j.as_i64()?),
         ("id", _) | (_, FieldKind::Text | FieldKind::LongText | FieldKind::Ref(_)) => {
             Key::Str(j.as_str()?.to_string())
         }
