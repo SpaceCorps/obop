@@ -17,6 +17,10 @@ import { LOCATION_TASK } from "./config.ts";
  *
  * From `mileage-app` (`src/native/recorder.ts`).
  */
+// Whether this process started the updates (`recordingLive`). It is gone with the process, as the
+// foreground service is on Android, while the system may still list the task as started.
+let startedHere = false;
+
 export async function startRecording(): Promise<void> {
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
     accuracy: Location.Accuracy.High,
@@ -30,6 +34,7 @@ export async function startRecording(): Promise<void> {
       notificationColor: "#0b6bcb",
     },
   });
+  startedHere = true;
 }
 
 /** Stops the updates; nothing happens when they are not running (after Pause, or a restart). */
@@ -37,6 +42,16 @@ export async function stopRecording(): Promise<void> {
   if (await isRecording()) {
     await Location.stopLocationUpdatesAsync(LOCATION_TASK);
   }
+  startedHere = false;
+}
+
+/**
+ * Whether the updates run (`LocationUpdates.live` of `core/recording.ts`): started by this process
+ * and still registered with the system. Positions arriving is the proof that they deliver, which
+ * `Recording.ensure` checks besides.
+ */
+export async function recordingLive(): Promise<boolean> {
+  return startedHere && (await isRecording());
 }
 
 /**

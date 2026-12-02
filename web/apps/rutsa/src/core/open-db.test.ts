@@ -1,13 +1,6 @@
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { FakeDatabaseFile, FakeSecrets, fakePorts } from "../test-support/fake-file.ts";
-import {
-  TEST_FAILURES,
-  canErase,
-  databaseProblem,
-  eraseDatabaseAndKey,
-  openDatabase,
-  testFailure,
-} from "./open-db.ts";
+import { canErase, databaseProblem, eraseDatabaseAndKey, openDatabase } from "./open-db.ts";
 import { SCHEMA_VERSION, SchemaError } from "./schema.ts";
 
 const NAME = "org.obop.rutsa.database-key";
@@ -225,24 +218,5 @@ describe("erasing the trips when the database cannot be opened", () => {
       ),
     ).rejects.toThrow("Cannot delete");
     expect(secrets.items.get(NAME)).toBe(OLD_KEY);
-  });
-});
-
-describe("the failure a test build asks for (temporary)", () => {
-  test("a normal build has none", () => {
-    expect(testFailure(undefined)).toBeNull();
-    expect(testFailure("")).toBeNull();
-  });
-
-  test("each named failure reads as its own reason on the screen", () => {
-    for (const name of TEST_FAILURES) {
-      expect(databaseProblem(testFailure(name)), name).toBe(name);
-    }
-  });
-
-  test("a value that is not a failure fails too, and names itself", () => {
-    const error = testFailure("wrong-key");
-    expect(error?.message).toContain('"wrong-key"');
-    expect(databaseProblem(error)).toBe("other");
   });
 });

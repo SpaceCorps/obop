@@ -458,3 +458,14 @@ The duration with seconds:
 - [ ] `smoke` Start, then Pause and Resume: the red Stop and Resume fit in the smaller circle, Pause stands at the top right of the footer, nothing under the switcher
 - [ ] A trip records with a warning banner on Record: fewer recent rows, nothing hidden under the switcher
 - [x] 2026-11-25 `smoke` (by the agent, an enlarged screenshot) The grey "0" and "00" and the typed black "45" stand on one line, the colons with them (the fields had a line height that Android gives to typed text only, which put it lower)
+
+## The review of the pull request (2026-12-02)
+
+`vp run android:prebuild` first (the release manifest is written there), then a release build.
+
+- [x] 2026-12-02 `smoke` (by the agent, `dumpsys package`) The release APK asks for no `INTERNET`; the app opens, records and stops as before (no foreground service, no notification after Stop)
+- [x] 2026-12-02 `smoke` (by the agent, `dumpsys activity services`) A trip records; Home and the app opened again, then the notifications pulled down and up: the same service (`lastStartId=1`, created a minute before), and the positions fed after it count (0.5 km)
+- [x] 2026-12-02 `smoke` (by the agent) Force stop while recording, open the app: a new service, created 7 s before, and the positions fed after it count (0.7 km); the test trip stopped and deleted after
+- [ ] Restart recording on the warning of a stuck recording starts the updates again in any case (`ensure({ force: true })`, covered by `recording.test.ts`)
+- [x] 2026-12-02 `smoke` (by the agent, a screenshot) The date picker of Manual add is dark
+- [ ] The screens with a header in the flow (Loading of Rutsa, the screens of mileage-app) look as before the floating header: covered by the test of `Screen` (`ui-native`), the failure screen cannot be shown without the removed test flag

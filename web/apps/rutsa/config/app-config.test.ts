@@ -163,6 +163,10 @@ describe("the configuration that expo prebuild gets", { timeout: 30_000 }, () =>
     }
   });
 
+  test("the app is dark, and so is what the system draws for it", () => {
+    expect(introspect().ios.infoPlist.UIUserInterfaceStyle).toBe("Dark");
+  });
+
   test("Android's backup of the app is off: the database would leave without its key", () => {
     const application = introspect()._internal.modResults.android.manifest.manifest.application;
     expect(application?.[0]?.$["android:allowBackup"]).toBe("false");

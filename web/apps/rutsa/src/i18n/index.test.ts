@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
+import { NATIVE_TEXTS } from "../../config/native-texts.ts";
 import { en } from "./en.ts";
 import { t, tOn, tp } from "./index.ts";
 
@@ -54,6 +55,23 @@ describe("the catalogue", () => {
     for (const [key, text] of entries) {
       const withoutPlaceholders = text.replace(/\{\w+\}/g, "");
       expect(withoutPlaceholders, key).not.toMatch(/[{}]/);
+    }
+  });
+
+  test("no sentence an iPhone shows says the trips stay on the phone only", () => {
+    // The key of the database may go into an encrypted backup of the iPhone with the file
+    // (`native/keychain.ts`), so on iOS such a sentence would not be true.
+    // What iOS reads: the .ios version of a sentence where there is one, else the common one.
+    const onIos = (Object.entries(en) as [string, string][]).filter(
+      ([key]) => key.endsWith(".ios") || !(`${key}.ios` in en),
+    );
+    for (const [key, text] of [
+      ...onIos,
+      ["NSLocationWhenInUseUsageDescription", NATIVE_TEXTS.en.locationWhenInUse] as const,
+    ]) {
+      expect(text, key).not.toMatch(
+        /(stays?|kept|only) on this (phone|iPhone)|cannot be brought back/i,
+      );
     }
   });
 

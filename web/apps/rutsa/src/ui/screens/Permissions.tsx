@@ -45,7 +45,7 @@ async function carryOut(next: Next): Promise<void> {
       return;
     }
     case "restart": {
-      const ensured = await ensureRecording();
+      const ensured = await ensureRecording({ force: true });
       if (ensured.kind === "blocked") throw new CannotRecord(ensured.reason);
       return;
     }
@@ -54,7 +54,7 @@ async function carryOut(next: Next): Promise<void> {
 
 /**
  * The way to a recording (BR-20, BR-36, US-18): the explanation in plain words before the system
- * dialog (what is recorded, when, and that the route stays on this phone); then the permission
+ * dialog (what is recorded, when, and that Rutsa sends the route nowhere); then the permission
  * (precise, not approximate) and the notification of Android 13; then, the first time, the note
  * about keeping the app running. A driver who has done all of it goes straight to the trip.
  * Whatever stops it is shown with a way on (Open settings) and the round back button of the

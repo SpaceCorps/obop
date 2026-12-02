@@ -24,6 +24,6 @@ export const NATIVE_TEXTS: Readonly<Record<NativeLanguage, NativeTexts>> = {
   en: {
     appName: "Rutsa",
     locationWhenInUse:
-      "Rutsa records the route of a trip you start, to measure its distance. It keeps recording while the screen is off, until you stop the trip. The route stays on this phone.",
+      "Rutsa records the route of a trip you start, to measure its distance. It keeps recording while the screen is off, until you stop the trip. Rutsa keeps the route encrypted and does not send it anywhere.",
   },
 };

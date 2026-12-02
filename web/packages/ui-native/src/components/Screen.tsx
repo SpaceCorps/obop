@@ -102,20 +102,21 @@ export function Screen({
   const back = onBack ? (
     <Button label={words.back} variant="ghost" onPress={onBack} fit={backAtStart || inline} />
   ) : null;
-  // The space under the title belongs to the header, which does not scroll: content that scrolls
-  // up goes out of sight that far below the title, as far as it stood from it at the start. A
-  // floating header lies over the content instead, which starts as far down (`floatingHeaderHeight`).
+  // A header in the flow is as it always was: the space under the title is the content's, and
+  // scrolls with it. A floating header lies over the content and keeps that space as its own (its
+  // fading ground reaches that far), and the content starts as far down (`floatingHeaderHeight`).
   const floating = floatingHeaderHeight !== undefined;
   const headerTop = inline ? t.space[2] : t.space[3];
+  const headerBottom = floating ? t.space[4] : 0;
   const body = (
     <View
       style={{
         gap: t.space[4],
         paddingHorizontal: t.space[4],
         paddingBottom: t.space[4] + (floating && !footer ? insets.bottom : 0),
-        ...(floating
-          ? { paddingTop: insets.top + headerTop + floatingHeaderHeight + t.space[4] }
-          : {}),
+        paddingTop: floating
+          ? insets.top + headerTop + floatingHeaderHeight + t.space[4]
+          : t.space[4],
       }}
       testID="screen-body"
     >
@@ -136,7 +137,7 @@ export function Screen({
         alignItems: "center",
         paddingHorizontal: t.space[4],
         paddingTop: t.space[2],
-        paddingBottom: t.space[4],
+        paddingBottom: headerBottom,
         gap: t.space[3],
       }}
     >
@@ -148,7 +149,7 @@ export function Screen({
       style={{
         paddingHorizontal: t.space[4],
         paddingTop: t.space[3],
-        paddingBottom: t.space[4],
+        paddingBottom: headerBottom,
         gap: t.space[2],
       }}
     >

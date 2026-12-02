@@ -124,6 +124,14 @@ describe("a floating header", () => {
     elements(tree).find((e) => (e.props as { testID?: string }).testID === id);
   const styleOf = (element: ReactElement | undefined) =>
     (element!.props as { style: Record<string, unknown> }).style;
+  /** The header row: the element that holds the title. */
+  const headerOf = (tree: ReactNode) =>
+    elements(tree).find((e) => {
+      const children = (e.props as { children?: ReactNode }).children;
+      return (Array.isArray(children) ? children : [children]).some(
+        (child) => isValidElement(child) && child.type === Text,
+      );
+    });
 
   test("lies over the content, drawn after it, on a ground that fades out downward", () => {
     const tree = Screen({ title: "Trips", floatingHeaderHeight: 40, children: null });
@@ -145,10 +153,24 @@ describe("a floating header", () => {
     expect(styleOf(tree as ReactElement).paddingTop).toBe(0);
   });
 
-  test("without it the header is in the flow and the content has no padding at its top", () => {
+  test("without it the header is in the flow and the screen is as it always was", () => {
+    // The look of the screens of the other apps (mileage-app, the host app) does not change: the
+    // space under the title is the content's padding, which scrolls with it, and the header has
+    // none below the title.
     const tree = Screen({ title: "Trips", children: null });
     expect(byTestId(tree, "screen-header")).toBeUndefined();
-    expect(styleOf(byTestId(tree, "screen-body")).paddingTop).toBeUndefined();
+    expect(styleOf(byTestId(tree, "screen-body"))).toEqual({
+      gap: 16,
+      paddingHorizontal: 16,
+      paddingBottom: 16,
+      paddingTop: 16,
+    });
+    expect(styleOf(headerOf(tree)).paddingBottom).toBe(0);
+  });
+
+  test("a floating header keeps the space under the title as its own, for its fading ground", () => {
+    const tree = Screen({ title: "Trips", floatingHeaderHeight: 40, children: null });
+    expect(styleOf(headerOf(tree)).paddingBottom).toBe(16);
   });
 });
 

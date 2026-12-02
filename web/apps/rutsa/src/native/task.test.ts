@@ -203,6 +203,19 @@ describe("starting and stopping the location updates", () => {
     expect(location.asked).toEqual([NAME, NAME]);
   });
 
+  test("the updates run only once this process has started them, and while they are registered", async () => {
+    // A new process (`vi.resetModules`): the system still lists the task of the ended one.
+    const recorder = await import("./recorder.ts");
+    await expect(recorder.recordingLive()).resolves.toBe(false);
+    await recorder.startRecording();
+    await expect(recorder.recordingLive()).resolves.toBe(true);
+    location.registered = false;
+    await expect(recorder.recordingLive()).resolves.toBe(false);
+    location.registered = true;
+    await recorder.stopRecording();
+    await expect(recorder.recordingLive()).resolves.toBe(false);
+  });
+
   test("a service that is not registered (after Pause, or a restart) is not stopped", async () => {
     location.registered = false;
     const recorder = await import("./recorder.ts");

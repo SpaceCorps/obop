@@ -3,6 +3,7 @@ import { withAppBuildGradle, withInfoPlist, type ConfigPlugin } from "expo/confi
 import { identity } from "./config/identity.ts";
 import { iosBundleId, withoutDevClientEntries, withoutFetchMode } from "./config/ios.ts";
 import { NATIVE_TEXTS } from "./config/native-texts.ts";
+import { withReleaseWithoutInternet } from "./config/release-manifest.ts";
 
 // The id is a placeholder until the owner rules (config/identity.ts). A test build for iOS signed
 // with a free Apple ID sets OBOP_IOS_BUNDLE_ID to another id (config/ios.ts).
@@ -43,8 +44,10 @@ const config: ExpoConfig = {
   slug: "rutsa",
   version: identity.version,
   orientation: "portrait",
-  // Light or dark as the phone is set; on Android this needs expo-system-ui.
-  userInterfaceStyle: "automatic",
+  // Dark, as the app is (`App.tsx`: the choice of a light theme comes in stage 2), so that what the
+  // system draws for the app (the pickers of date and time, its dialogs) is dark too. On Android
+  // this needs expo-system-ui.
+  userInterfaceStyle: "dark",
   android: {
     package: APPLICATION_ID,
     versionCode: 1,
@@ -105,4 +108,4 @@ const config: ExpoConfig = {
   ],
 };
 
-export default withIosPlistCleanup(withMinSdk(config));
+export default withReleaseWithoutInternet(withIosPlistCleanup(withMinSdk(config)));

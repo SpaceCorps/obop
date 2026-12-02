@@ -3,7 +3,7 @@ import { memoryDb } from "../test-support/memory-db.ts";
 import { storeDelivery } from "./delivery.ts";
 import { DetailsTooLong } from "./details.ts";
 import type { Position } from "./fix.ts";
-import type { Readiness } from "./liveness.ts";
+import { NO_FIX_MS, type Readiness } from "./liveness.ts";
 import {
   CannotRecord,
   JUST_STARTED_MS,
@@ -32,7 +32,10 @@ function drive(n: number, fromMs: number, startM = 0): Position[] {
 /** The location updates of a test: what the phone says, and whether the system refuses. */
 class FakeLocation implements LocationUpdates {
   ready: Readiness = "ready";
+  /** Registered with the system. */
   running = false;
+  /** Started by the process that runs now; an ended process takes it with it. */
+  startedHere = false;
   starts = 0;
   stops = 0;
   failStart = false;
@@ -45,11 +48,16 @@ class FakeLocation implements LocationUpdates {
     this.starts += 1;
     if (this.failStart) throw new Error("the system refused");
     this.running = true;
+    this.startedHere = true;
   }
   async stop() {
     this.stops += 1;
     if (this.failStop) throw new Error("the service is gone");
     this.running = false;
+    this.startedHere = false;
+  }
+  async live() {
+    return this.running && this.startedHere;
   }
 }
 
@@ -258,9 +266,13 @@ describe("Stop", () => {
 });
 
 describe("the check when the app opens or comes back to the front", () => {
-  /** The process of the app was ended: the service with it, the trip stays in the database. */
-  const processEnded = () => {
-    location.running = false;
+  /**
+   * The process of the app was ended: the service with it, the trip stays in the database. The
+   * system may still list the updates as started (`registered`), but nothing delivers.
+   */
+  const processEnded = ({ registered = false } = {}) => {
+    location.running = registered;
+    location.startedHere = false;
   };
 
   test("no trip: updates that were left running are stopped, nothing is started", async () => {
@@ -299,10 +311,46 @@ describe("the check when the app opens or comes back to the front", () => {
     expect(await store.activeTrip()).toEqual(trip);
   });
 
-  test("updates that still run are started again too: being registered proves nothing", async () => {
+  test("updates that run and deliver are left alone: a look at the notifications starts nothing", async () => {
     const trip = await recording.start();
+    await storeDelivery(store, drive(3, 0));
+    clock += MIN;
+    expect(await recording.ensure()).toEqual({ kind: "running", trip });
+    expect(location.starts).toBe(1);
+    expect(location.stops).toBe(0);
+  });
+
+  test("a car that stands sends nothing for a while, and that is no reason to start them again", async () => {
+    const trip = await recording.start();
+    await storeDelivery(store, drive(3, 0));
+    clock += 30 * MIN;
+    expect(await recording.ensure()).toEqual({ kind: "running", trip });
+    expect(location.starts).toBe(1);
+  });
+
+  test("updates still listed after the process was ended are started again: being registered proves nothing", async () => {
+    const trip = await recording.start();
+    await storeDelivery(store, drive(3, 0));
+    processEnded({ registered: true });
     clock += MIN;
     expect(await recording.ensure()).toEqual({ kind: "restarted", trip });
+    expect(location.starts).toBe(2);
+  });
+
+  test("updates of this process that have sent no position in the segment for a minute are started again", async () => {
+    const trip = await recording.start();
+    clock += NO_FIX_MS - 1;
+    expect(await recording.ensure()).toEqual({ kind: "running", trip });
+    clock += 1;
+    expect(await recording.ensure()).toEqual({ kind: "restarted", trip });
+    expect(location.starts).toBe(2);
+  });
+
+  test("the driver's Restart starts them again in any case", async () => {
+    const trip = await recording.start();
+    await storeDelivery(store, drive(3, 0));
+    clock += MIN;
+    expect(await recording.ensure({ force: true })).toEqual({ kind: "restarted", trip });
     expect(location.starts).toBe(2);
   });
 
@@ -311,7 +359,7 @@ describe("the check when the app opens or comes back to the front", () => {
     clock += JUST_STARTED_MS - 1;
     expect(await recording.ensure()).toEqual({ kind: "just_started", trip });
     clock += 1;
-    expect((await recording.ensure()).kind).toBe("restarted");
+    expect((await recording.ensure({ force: true })).kind).toBe("restarted");
 
     // Long after Start, but just after a Resume: the start of the segment counts.
     clock += 20 * MIN;

@@ -164,7 +164,7 @@ export const en = {
   "disclosure.body":
     "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. A notification shows while it records. The route stays on this phone, encrypted, and is not sent anywhere.",
   "disclosure.body.ios":
-    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. The system shows a location indicator while it records. The route stays on this phone, encrypted, and is not sent anywhere.",
+    "Rutsa records your location to measure how far you drove. It does this only between Start and Stop, and it keeps recording when the screen is off or the app is in the background, so that the whole trip is measured. The system shows a location indicator while it records. Rutsa keeps the route encrypted and does not send it anywhere; an encrypted backup of this iPhone may hold it.",
   "disclosure.continue": "Continue",
   "disclosure.decline": "Not now",
 
@@ -210,7 +210,7 @@ export const en = {
   "error.database.erase": "Erase trips",
   "error.database.erase.title": "Erase all trips?",
   "error.database.erase.first":
-    "The trips on this phone cannot be opened. Erasing them makes a new, empty list of trips, and the app works again. The trips are kept only on this phone, so they cannot be brought back.",
+    "The trips on this phone cannot be opened. Erasing them makes a new, empty list of trips, and the app works again. Rutsa keeps no other copy of them, so it cannot bring them back.",
   "error.database.erase.continue": "Continue",
   "error.database.erase.second":
     "Last step: every trip on this phone will be gone for good. This cannot be undone.",

@@ -195,7 +195,7 @@ export function useRecordPanel({
   const restart = () => {
     setBusy("restart");
     setRestartFailed(false);
-    ensureRecording()
+    ensureRecording({ force: true })
       .then(
         (ensured) => {
           if (ensured.kind === "blocked") {

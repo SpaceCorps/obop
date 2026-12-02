@@ -115,35 +115,6 @@ export async function eraseDatabaseAndKey(
   await ports.secrets.delete(keyName);
 }
 
-/** The failures a test build can ask for (`EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE`). */
-export const TEST_FAILURES = ["wrong_key", "newer", "no_cipher"] as const;
-
-/**
- * TEMPORARY, removed before the stage is done: the error a test build pretends to get when it
- * opens the database, so that the screen of the failure can be tried on the emulator, where a
- * release build cannot be given a damaged file. `undefined` or empty is a normal build; a value
- * that is not one of `TEST_FAILURES` fails too, with a message that names it, so a typo shows.
- */
-export function testFailure(value: string | undefined): Error | null {
-  switch (value) {
-    case undefined:
-    case "":
-      return null;
-    case "wrong_key":
-      return new Error("Error code 26: file is not a database (test build)");
-    case "newer":
-      return new SchemaError(
-        "the trips on this phone were saved by a newer version of Rutsa (tables version 99, test build)",
-      );
-    case "no_cipher":
-      return new Error(`${NOT_ENCRYPTED} (test build)`);
-    default:
-      return new Error(
-        `EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE must be one of ${TEST_FAILURES.join(", ")}, got ${JSON.stringify(value)}`,
-      );
-  }
-}
-
 /** Closes a file while another error is on its way, so nothing the close does replaces it. */
 async function closeQuietly(file: FileHandle): Promise<void> {
   try {

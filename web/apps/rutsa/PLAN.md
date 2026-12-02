@@ -244,10 +244,11 @@ Checkpoint: the APK builds and installs, a route gives a trip with the expected 
       `CHECKS.md` not run yet as the list for stage 2; the proposals below for stage 2 go into the
       spec as PROPOSED, so they outlive this file
 - [ ] F2 `docs: add the Rutsa app to the README`
-- [ ] F3 remove the test flag `EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE` of D1 (`core/open-db.ts`,
-      `native/database.ts`, their tests) and the test trips of `EXPO_PUBLIC_RUTSA_SEED`
-      (`core/seed.ts`, its test, the part of `native/store.ts`; added 2026-11-27), delete this file
-      and `CHECKS.md`, then "Ready for review"
+- [ ] F3 remove the test trips of `EXPO_PUBLIC_RUTSA_SEED` (`core/seed.ts`, its test, the part
+      of `native/store.ts`, `--wipe` in the comment of `emulator:ship`; added 2026-11-27; the test
+      flag `EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE` went on 2026-12-02), delete this file and
+      `CHECKS.md`, answer the review of 2026-11-25 in the pull request (what was changed, what went
+      to the spec), then "Ready for review"
 
 ## Proposed for stage 2 (not built in this stage)
 
@@ -300,6 +301,17 @@ of stage 4.
 
 **Joining two trips** that follow each other, in the edit of a trip (above): for a trip split in two by
 a Stop pressed by mistake.
+
+**A gap in a recording** (the review of the pull request, item 3; moved to stage 2 on 2026-12-02):
+when the app's process was ended during a trip (a phone that died, a restart) and the app is opened
+hours later, the trip still records, its time runs on and its km join the last position before the
+gap to the first after it with a straight line, with nothing to mark it. In stage 2: the gap is found
+when the recording was started again after its process ended (`Recording.ensure` answers
+`restarted`) and the first position after it is far from the last before it (some hundred metres; a
+car that stood sends no position on iOS, and that is no gap); the trip is marked (a mark in the
+list, on its screen "Recording stopped from 10:00 to 18:00, the km of this part are not measured"),
+and the screen offers to correct it in the edit of a trip (above). Whether the km across the gap
+count (the straight line is the least the car drove) is decided with it.
 
 ## Dependencies
 
@@ -948,3 +960,23 @@ size="big"`), so one more recent trip fits; the small button (Pause, Stop while 
   `--wipe` (uninstalls Rutsa first). The database is encrypted with a key in the Keystore, so a
   prepared file cannot be put on the phone instead. Over the tabs it goes while the keyboard is up, so it does not
   ride over the field being typed.
+- 2026-12-02: main merged (639 commits, nothing for Rutsa). The review of the pull request
+  (2026-11-25, at `664a3c8`) is answered in code where it asked for a change:
+  the texts an iPhone shows no longer say that the trips stay on the phone only (the key of the
+  database is kept `AFTER_FIRST_UNLOCK`, so it may go into an encrypted backup with the file, on
+  purpose): the disclosure says on iOS that Rutsa keeps the route encrypted and sends it nowhere
+  and that a backup of the iPhone may hold it, the system dialog of iOS and the erase of a failed
+  database say the same without "on this phone"; a test keeps such a sentence out. The test flag
+  `EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE` is gone (a release built in a shell that had it would have
+  shown a sound database as broken). The check when the app comes back to the front
+  (`Recording.ensure`) no longer starts the location updates again each time: only when this
+  process did not start them (`recordingLive` of `native/recorder.ts`: the system may still list
+  the updates of an ended process) or when the segment has had no position for a minute; a car
+  that stands is no reason; the driver's Restart of a recording that seems stuck forces it. The
+  app is dark in its configuration too (`userInterfaceStyle`, the pickers and dialogs of the
+  system). The release build removes `INTERNET` from its manifest (`config/release-manifest.ts`,
+  `android/app/src/release/AndroidManifest.xml`), so Android itself keeps the routes on the phone;
+  the debug build keeps it for Metro. `Screen` of `@obop/ui-native` is again as it was for a
+  header in the flow (the space under the title is the content's padding), so the other apps look
+  as before; only a floating header keeps that space. Item 3 (a gap in a recording) moved to stage
+  2 (above). The rest of the review is answered in F (the spec, the pull request).

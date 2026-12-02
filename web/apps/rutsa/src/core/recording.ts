@@ -1,5 +1,5 @@
 import { cleanDetails, type TripDetails } from "./details.ts";
-import type { Readiness } from "./liveness.ts";
+import { recordingHealth, type Readiness } from "./liveness.ts";
 import type { TripRepository } from "./repository.ts";
 import type { Trip } from "./types.ts";
 
@@ -14,6 +14,12 @@ export interface LocationUpdates {
   start(): Promise<void>;
   /** Stops them; nothing happens when they are not running. */
   stop(): Promise<void>;
+  /**
+   * Whether the updates run: this process started them and the system still has them registered.
+   * After the process was ended (and started again by opening the app) the system may still list
+   * them while no service delivers a position, so a start by an earlier process does not count.
+   */
+  live(): Promise<boolean>;
 }
 
 /** The phone cannot record a trip now; `reason` says what the driver has to change. */
@@ -38,6 +44,11 @@ export type Ensured =
   | { kind: "paused"; trip: Trip }
   /** The trip records and its updates were started again. */
   | { kind: "restarted"; trip: Trip }
+  /**
+   * The trip records and its updates run (`LocationUpdates.live`) and are not silent: left as they
+   * are, so that a look at the notifications does not start the service again.
+   */
+  | { kind: "running"; trip: Trip }
   /** The segment started less than `JUST_STARTED_MS` ago: left as it is. */
   | { kind: "just_started"; trip: Trip }
   /** The phone cannot record now; the trip stays recording, the driver has to change `reason`. */
@@ -84,12 +95,15 @@ export interface Recording {
    * comes back to the front. Android does not start the foreground service again after the app's
    * process was ended (low memory, swiped away, force stop, a restart of the phone), and the trip
    * would stay "recording" with no position coming. So a trip that records gets its updates
-   * started again when the phone can record; when it cannot, the reason is answered and the trip
-   * is left as it is (the driver decides, nothing is ended for them). A paused trip, or no trip,
-   * gets updates that were left running stopped. An error of the system is thrown, and the trip is
-   * not changed.
+   * started again when the phone can record, unless they still run (`running`): started by this
+   * process and not silent for the whole segment (`recordingHealth` says `no_fix`; a car that
+   * stands sends no position for a while, which is no reason). `force` (the driver's Restart of a
+   * recording that seems stuck) starts them again in any case. When the phone cannot record, the
+   * reason is answered and the trip is left as it is (the driver decides, nothing is ended for
+   * them). A paused trip, or no trip, gets updates that were left running stopped. An error of the
+   * system is thrown, and the trip is not changed.
    */
-  ensure(): Promise<Ensured>;
+  ensure(options?: { force?: boolean }): Promise<Ensured>;
 }
 
 /**
@@ -166,7 +180,7 @@ export function createRecording(deps: {
       return trip;
     },
 
-    async ensure() {
+    async ensure(options = {}) {
       const trip = await store.activeTrip();
       if (trip === null || trip.state === "paused") {
         // Nothing may record now; a stop that fails is met again at the next check, and the task
@@ -175,6 +189,15 @@ export function createRecording(deps: {
         return trip === null ? { kind: "none" } : { kind: "paused", trip };
       }
       if (now() - trip.segmentStartedAt < JUST_STARTED_MS) return { kind: "just_started", trip };
+      if (options.force !== true && (await location.live())) {
+        const progress = await store.progress(trip.id);
+        const health = recordingHealth({
+          segmentStartedAt: trip.segmentStartedAt,
+          lastFixAt: progress?.lastFixAt ?? null,
+          now: now(),
+        });
+        if (health.kind !== "no_fix") return { kind: "running", trip };
+      }
       const ready = await location.readiness();
       if (ready !== "ready") return { kind: "blocked", trip, reason: ready };
       await location.start();

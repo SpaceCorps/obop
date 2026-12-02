@@ -5,7 +5,7 @@ import { createSerial } from "../core/serial.ts";
 import type { Trip } from "../core/types.ts";
 import { emitChange } from "./bus.ts";
 import { locationReadiness } from "./permissions.ts";
-import { startRecording, stopRecording } from "./recorder.ts";
+import { recordingLive, startRecording, stopRecording } from "./recorder.ts";
 import { getStore } from "./store.ts";
 
 export { CannotRecord } from "../core/recording.ts";
@@ -27,7 +27,12 @@ function run<T>(action: (recording: Recording) => Promise<T>): Promise<T> {
     try {
       const recording = createRecording({
         store: await getStore(),
-        location: { readiness: locationReadiness, start: startRecording, stop: stopRecording },
+        location: {
+          readiness: locationReadiness,
+          start: startRecording,
+          stop: stopRecording,
+          live: recordingLive,
+        },
         now: Date.now,
       });
       return await action(recording);
@@ -88,8 +93,9 @@ export function deleteTrip(tripId: string): Promise<void> {
 /**
  * Starts the recording of the open trip again after the app's process was ended, or stops updates
  * that run without a recording trip (`Recording.ensure`). Called when the app opens and whenever
- * it comes back to the front.
+ * it comes back to the front, where updates that still run are left alone; `force` is the
+ * driver's Restart of a recording that seems stuck, which starts them again in any case.
  */
-export function ensureRecording(): Promise<Ensured> {
-  return run((r) => r.ensure());
+export function ensureRecording(options: { force?: boolean } = {}): Promise<Ensured> {
+  return run((r) => r.ensure(options));
 }

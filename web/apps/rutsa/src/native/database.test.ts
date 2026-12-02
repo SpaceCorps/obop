@@ -189,31 +189,6 @@ describe("erasing the trips after a failed open", () => {
   });
 });
 
-describe("a test build that pretends the open fails (temporary)", () => {
-  test("every open fails with the reason asked for, and nothing is touched", async () => {
-    vi.stubEnv("EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE", "wrong_key");
-    const { openDatabase } = await load();
-    await expect(openDatabase()).rejects.toThrow(/file is not a database/);
-    await expect(openDatabase()).rejects.toThrow(/file is not a database/);
-    expect(sqlite.opened).toEqual([]);
-    expect(keychain.sets).toEqual([]);
-  });
-
-  test("after the trips are erased the real database opens", async () => {
-    vi.stubEnv("EXPO_PUBLIC_RUTSA_TEST_DB_FAILURE", "newer");
-    const { openDatabase, eraseDatabase } = await load();
-    await expect(openDatabase()).rejects.toThrow(/newer version of Rutsa/);
-    await eraseDatabase();
-    await expect(openDatabase()).resolves.toMatchObject({ fresh: true });
-    expect(sqlite.opened).toEqual([FILE]);
-  });
-
-  test("a normal build pretends nothing", async () => {
-    const { openDatabase } = await load();
-    await expect(openDatabase()).resolves.toMatchObject({ fresh: true });
-  });
-});
-
 describe("the store", () => {
   test("the screens and the location task share one store over one connection", async () => {
     const { getStore, databaseInfo } = await load();
