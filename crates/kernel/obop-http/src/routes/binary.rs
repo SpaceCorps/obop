@@ -213,16 +213,22 @@ fn which_file(
             None => Which::Refuse(Box::new(not_found())),
         },
         Some(BlobFrom::Field(field)) => {
-            let value = match call_command(state, route, p, key, lang, h, uri, params, &[]) {
+            let input = match build_input(route, h, uri, params, &[]) {
                 Ok(v) => v,
+                Err(why) => return Which::Refuse(Box::new(bad_request(&why))),
+            };
+            let value = match call_command(state, route, p, key, lang, &input) {
+                Ok(Ok(r)) => r.value.to_json(),
                 // A record that is not there is a file that is not there, whatever status the
                 // command's own refusal has on the other surfaces (400).
-                Err(r) => {
+                Ok(Err(e)) => {
+                    let r = command_refusal(e);
                     return Which::Refuse(Box::new(match r.extensions().get::<Refused>() {
                         Some(m) if m.kind == RefusalKind::NotFound => not_found(),
                         _ => r,
                     }));
                 }
+                Err(unavailable) => return Which::Refuse(Box::new(unavailable)),
             };
             let record = value.get("id").and_then(J::as_str).map(str::to_string);
             let blob = value
