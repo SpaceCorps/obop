@@ -41,7 +41,7 @@ pub fn service_account_model() -> ModelDef {
             .kind(FieldKind::Number),
             field(
                 "bulk_per_minute",
-                "How many bulk_create calls a minute; 0 allows none",
+                "How many bulk calls a minute (bulk_create, bulk_upsert and bulk_delete share one count); 0 allows none",
             )
             .kind(FieldKind::Number),
             field(
