@@ -1,7 +1,7 @@
 import { Banner, Screen, Text, useTheme, useWords } from "@obop/ui-native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, Keyboard, Pressable, View } from "react-native";
-import { DETAIL_MAX, type TripDetails } from "../../core/details.ts";
+import { Alert, Animated, Keyboard } from "react-native";
+import type { TripDetails } from "../../core/details.ts";
 import { phoneTimeZone } from "../../core/present.ts";
 import type { TripRepository } from "../../core/repository.ts";
 import { LANGUAGE, t, tp } from "../../i18n/index.ts";
@@ -9,19 +9,18 @@ import { deleteTrip, updateTripDetails } from "../../native/actions.ts";
 import { CurrentWidget } from "../components/CurrentWidget.tsx";
 import { DetailRow } from "../components/DetailRow.tsx";
 import { Group } from "../components/Group.tsx";
-
-import { Icon } from "../components/icons.tsx";
-import { InlineText } from "../components/InlineText.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { TripNameInput } from "../components/TripNameInput.tsx";
-import { useSquare } from "../hooks/square.ts";
 import { useNow } from "../hooks/phone.ts";
 import { useProgress, useTrips } from "../hooks/trips.ts";
 import type { Nav } from "../view/router.ts";
 import { tripName, typedName } from "../view/trip-label.ts";
 import { tripDate, tripTimes } from "../view/trip-view.ts";
 import { widgetValues } from "../view/widget-values.ts";
-import { DELETE_RED, GROUP_INSET, GROUP_RADIUS, HEADER_BUTTON } from "../look.ts";
+import { HEADER_BUTTON } from "../look.ts";
+import { DeleteTripButton } from "../trip-form/DeleteTripButton.tsx";
+import { NoteCard } from "../trip-form/NoteCard.tsx";
+import { PlaceRow } from "../trip-form/PlaceRow.tsx";
 
 /**
  * One trip (D6), the open one too. On top the current widget of the home screen, in the same place
@@ -64,8 +63,6 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
   const [session, setSession] = useState(0);
   const deletable = editing && !open;
 
-  // The note is at least as high as it is wide (`useSquare`); Delete trip comes under it.
-  const note = useSquare();
   // The details come in softly under the card of the trip, which does not move.
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -160,23 +157,6 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
     ]);
   };
 
-  /** A row with its label at the left and the detail, changed in place, at the right. */
-  const placeRow = (field: "from" | "to") => (
-    <DetailRow label={t(field === "from" ? "details.from" : "details.to")}>
-      <InlineText
-        key={session}
-        value={trip[field]}
-        placeholder={t("trip.none")}
-        label={t(field === "from" ? "details.from" : "details.to")}
-        onChange={type(field)}
-        look="value"
-        maxLength={DETAIL_MAX[field]}
-        editable={editing}
-        testID={`trip-${field}`}
-      />
-    </DetailRow>
-  );
-
   return (
     <Screen
       floatingHeaderHeight={HEADER_BUTTON}
@@ -251,8 +231,17 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
         ) : null}
 
         <Group>
-          {placeRow("from")}
-          {placeRow("to")}
+          {(["from", "to"] as const).map((field) => (
+            <PlaceRow
+              // Drawn again by Cancel, with what is stored.
+              key={`${field}-${session}`}
+              field={field}
+              value={trip[field]}
+              onChange={type(field)}
+              editable={editing}
+              inputTestID={`trip-${field}`}
+            />
+          ))}
         </Group>
 
         {/* Its date, as on Manual add (read only: its edit is in stage 2), then its times. */}
@@ -274,66 +263,17 @@ export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav
           ) : null}
         </Group>
 
-        {/* The note under its label, with no placeholder: an empty note is an empty block, and a
-          tap anywhere in it while editing puts the cursor there. It is at least as high as it is
-          wide, and a longer note makes it grow and the screen scroll. */}
-        <View
-          onLayout={note.onLayout}
-          style={{
-            minHeight: note.minHeight,
-            gap: theme.space[1],
-            paddingVertical: theme.space[3],
-            paddingHorizontal: GROUP_INSET,
-            backgroundColor: theme.c.surface,
-            borderRadius: GROUP_RADIUS,
-          }}
-        >
-          <Text variant="label">{t("details.note")}</Text>
-          <InlineText
-            key={session}
-            value={trip.note}
-            placeholder=""
-            label={t("details.note")}
-            onChange={type("note")}
-            look="note"
-            maxLength={DETAIL_MAX.note}
-            editable={editing}
-            testID="trip-note"
-          />
-        </View>
+        <NoteCard
+          // Drawn again by Cancel, with what is stored.
+          resetKey={session}
+          value={trip.note}
+          onChange={type("note")}
+          editable={editing}
+          testID="trip-note"
+        />
 
-        {/* While editing a trip that ended: Delete trip, red, on the background, asked first. */}
-        {deletable ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("trip.delete")}
-            accessibilityState={{ busy: deleting }}
-            disabled={deleting}
-            onPress={confirmDelete}
-            hitSlop={8}
-            testID="trip-delete"
-            style={({ pressed }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              alignSelf: "flex-start",
-              gap: theme.space[3],
-              paddingHorizontal: GROUP_INSET,
-              paddingVertical: theme.space[2],
-              opacity: pressed ? 0.6 : 1,
-            })}
-          >
-            {/* The red of recording, a little softer: thin words on the dark ground look redder
-              than the square of Stop on its grey disc. */}
-            {deleting ? (
-              <ActivityIndicator size="small" color={DELETE_RED} />
-            ) : (
-              <Icon name="trash" color={DELETE_RED} size={20} />
-            )}
-            <Text variant="label" color={DELETE_RED}>
-              {t("trip.delete")}
-            </Text>
-          </Pressable>
-        ) : null}
+        {/* While editing a trip that ended: Delete trip, asked first. */}
+        {deletable ? <DeleteTripButton busy={deleting} onPress={confirmDelete} /> : null}
       </Animated.View>
     </Screen>
   );

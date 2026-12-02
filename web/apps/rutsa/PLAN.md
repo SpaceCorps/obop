@@ -252,9 +252,13 @@ or look; the copies of `mileage-app` stay copies, variant A, their differences n
       (cards, round buttons, the header, the line of the switcher); a size one component alone
       uses stays with it; the layer test refuses a colour literal anywhere else in `ui/` and
       `App.tsx`
-- [ ] F0c the large files cut: `RecordPanel` (state and actions apart from the controls), the
-      parts of the trip form that Manual add and the trip's screen share, the routes out of
-      `App.tsx`
+- [x] F0c the large files cut: `ui/record/` is `useRecording` (the state and the actions of a
+      recording, nothing drawn), `RecordControls` (the buttons and their two layouts) and
+      `RecordPanel` (the widget made of them); `ui/trip-form/` holds the parts of a trip's form
+      (`NoteCard` and `PlaceRow`, shared by Manual add and the trip's screen; `DurationInput` and
+      `KmInput`, `DateRow` and `StartPicker` of Manual add; `DeleteTripButton`), and
+      `ui/view/manual-text.ts` the words of a problem and the clock time as typed (tested); the
+      routes are `ui/Routes.tsx`, and `App.tsx` keeps the providers, Loading and the failure
 
 - [ ] F1 `docs(rutsa): the local prototype`: `docs/spec/rutsa.md` 1.1 describes two products
       (Rutsa, local, no sign-in; companies on obop use the `mileage` module with the obop phone

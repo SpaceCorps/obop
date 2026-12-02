@@ -1,6 +1,6 @@
 /**
  * The screens of the stack, as data. The app has four routes, so the state is a small stack in
- * `App.tsx` and not a navigation library: fewer native modules, fewer versions to pin. At the
+ * `ui/Routes.tsx` and not a navigation library: fewer native modules, fewer versions to pin. At the
  * bottom of the stack (`home`) are the three tabs of the switcher (`Tab`): History, Profile and
  * Record, the home screen where a trip is recorded (D4); a trip's screen, Manual add and the
  * permissions are pushed over them, without the switcher.

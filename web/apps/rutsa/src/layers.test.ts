@@ -11,7 +11,7 @@ import { appDir, directImports } from "./test-support/imports.ts";
  * - `i18n/`: the texts; only `i18n/`.
  * - `native/`: the phone (Expo); never `ui/`.
  * - `ui/view/`: what the screens show, as pure functions; only `core/`, `i18n/` and `ui/view/`.
- * - `ui/components/`: drawn from what they are given; never `native/`.
+ * - `ui/components/` and `ui/trip-form/`: drawn from what they are given; never `native/`.
  * - The colours of the screens: `ui/look.ts` (and the theme of `@obop/ui-native`), no literal
  *   anywhere else.
  */
@@ -83,11 +83,10 @@ describe("the layers of the app", () => {
   });
 
   test("the components draw what they are given and never reach the phone", () => {
-    expect(
-      offenders("ui/components", {
-        files: (f) => !f.startsWith("src/native/"),
-        packages: () => true,
-      }),
-    ).toEqual([]);
+    for (const folder of ["ui/components", "ui/trip-form"]) {
+      expect(
+        offenders(folder, { files: (f) => !f.startsWith("src/native/"), packages: () => true }),
+      ).toEqual([]);
+    }
   });
 });

@@ -468,6 +468,10 @@ Files moved and cut, nothing meant to change: a smoke round after each step.
 - [ ] F0a: the status banner's Open settings opens the location settings or the app's (`onOpenSettings`)
 - [x] 2026-12-03 `smoke` (by the agent, screenshots) F0b: Record, a trip that ended (the green dot) and a paused one (grey), the round buttons with their ring, the red of Record and Stop, Delete trip: the colours and sizes as before; the test trip deleted after
 
+- [x] 2026-12-03 `smoke` (by the agent, screenshots and dumps) F0c: Start, Pause, Resume, Restart (asked, the timer from 0) on Record; on the open trip's screen the buttons in a row (Restart, Stop, Pause), Stop there asks and ends the trip, the whole widget comes back
+- [x] 2026-12-03 `smoke` (by the agent) F0c: Manual add: Save with nothing says the km and From and To under their places; 30 in the minutes (0:30:00, Time follows), 12.4 km, Office, Client; the date picker (dark, Nov 27) and the start picker (dark, 06:05); a time that overlaps a trip says so under Time; Save stores "Office → Client, 06:05–06:35 · Added by hand, 12.4 km" (deleted after)
+- [x] 2026-12-03 `smoke` (by the agent) F0c: a trip's Edit: "Cafe" in From, Cancel: "Not given" again; From and a note, Done: kept; more in the note, Cancel: the stored note again; Delete trip asks and deletes
+
 ## The review of the pull request (2026-12-02)
 
 `vp run android:prebuild` first (the release manifest is written there), then a release build.

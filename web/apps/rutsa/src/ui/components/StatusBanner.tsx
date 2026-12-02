@@ -7,7 +7,7 @@ import { bannerText, settingsFor, type Problem } from "../view/status.ts";
  * The status banner at the top of the screens: one short line that says what is off
  * (`bannerText` of `ui/view/status.ts`), Open settings, and a close button at the right, in the middle
  * of the banner's height; as low as one line of text allows. It takes the space of the system bar
- * at the top (`insets.top`); the screen under it gets none (`App.tsx`). Built here from the parts
+ * at the top (`insets.top`); the screen under it gets none (`ui/Routes.tsx`). Built here from the parts
  * of `@obop/ui-native`, whose `Banner` has a title and no close button.
  */
 export function StatusBanner({
