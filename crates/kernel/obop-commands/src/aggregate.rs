@@ -102,13 +102,22 @@ struct Measure {
     /// rounding to `half_even`.
     out_scale: u8,
     round: Round,
-    /// The `scale` and `round` the call gave. Under the database's rules (D105) an `avg` without
-    /// a scale is PostgreSQL's own quotient, and the rounding defaults to `half_up`.
+    /// The `scale` and `round` the call gave. Under the database's rules (D105) an `avg` with
+    /// neither is PostgreSQL's own quotient, and the rounding of a `scale` defaults to `half_up`.
     scale_given: Option<u8>,
     round_given: Option<Round>,
     /// Set when this measure exists only under the database's rules: the error obop's own rules
     /// (the default) answer with, which is the one the measure always had.
     legacy_error: Option<String>,
+}
+
+impl Measure {
+    /// The places an `avg` is rounded to under the database's rules: the `scale` the call gave;
+    /// a `round` with no `scale` rounds to 0 places, as PostgreSQL's `round(x)` does (Q181, the
+    /// owner's ruling of 2026-12-02); neither is PostgreSQL's own quotient.
+    fn pg_scale(&self) -> Option<u8> {
+        self.scale_given.or(self.round_given.map(|_| 0))
+    }
 }
 
 type Visit<'a> = dyn FnMut(&str, &Fields) -> obop_storage::Result<bool> + 'a;

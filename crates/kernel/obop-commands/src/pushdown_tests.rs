@@ -1432,9 +1432,35 @@ fn database_collations(rig: &Rig) -> Vec<CollName> {
 /// the database for the order and the matches of its strings.
 fn call_db(rig: &Rig, who: &Principal, q: &Q, forced: bool) -> (Answer, Option<Strategy>) {
     pushdown::force::ORACLE.with(|c| c.set(forced));
-    let out = call(rig, who, q, Mode::On);
+    let (out, strategy) = call(rig, who, q, Mode::On);
     pushdown::force::ORACLE.with(|c| c.set(false));
-    out
+    (same_spelling(out), strategy)
+}
+
+/// `min` and `max` of decimals are PostgreSQL's plain ones and keep each value's own scale (D105
+/// Q180, OR-48). Of equal values in another spelling (`1.5` and `1.50`) the database returns one
+/// of them and which is its own business, so two answers are compared by value: the trailing
+/// zeros of a fraction in a `min:dec` or `max:dec` measure are dropped before the comparison.
+fn same_spelling(a: Answer) -> Answer {
+    let Ok(Value::Map(mut m)) = a else { return a };
+    if let Some(Value::List(groups)) = m.get_mut("groups") {
+        for g in groups {
+            let Value::Map(g) = g else { continue };
+            let Some(Value::Map(ms)) = g.get_mut("measures") else {
+                continue;
+            };
+            for (name, v) in ms.iter_mut() {
+                if let (true, Value::Text(x)) = (name == "min:dec" || name == "max:dec", &mut *v)
+                    && x.contains('.')
+                    && x.bytes()
+                        .all(|b| b.is_ascii_digit() || b == b'.' || b == b'-')
+                {
+                    *x = x.trim_end_matches('0').trim_end_matches('.').to_string();
+                }
+            }
+        }
+    }
+    Ok(Value::Map(m))
 }
 
 fn differs_db(rig: &Rig, who: &Principal, q: &Q) -> Option<(Answer, Answer)> {

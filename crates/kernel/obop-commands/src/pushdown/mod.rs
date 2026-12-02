@@ -248,6 +248,28 @@ impl Settings {
         s
     }
 
+    /// The start check of the platform zone (D105 Decision 4 (c), Q185, the owner's ruling of
+    /// 2026-12-02 on section 6). Under the database's rules (the switch on, the text rules not
+    /// `obop`) PostgreSQL's zone data is the reference for a bucket, so a platform zone
+    /// (`OBOP_ZONE`) that `pg_timezone_names` does not list stops the start, naming the zone.
+    /// Nothing is asked when the switch is off or in shadow, under `OBOP_QUERY_COLLATION=obop`,
+    /// or of a store that has no such view (memory, SQLite).
+    pub fn check_platform_zone(&self, backend: &dyn Backend, zone: &str) -> Result<(), String> {
+        if self.mode() != Mode::On || self.text_rules().collation().is_none() {
+            return Ok(());
+        }
+        match backend.unknown_time_zones(&[zone.to_string()]) {
+            Ok(None) => Ok(()),
+            Ok(Some(missing)) if missing.is_empty() => Ok(()),
+            Ok(Some(_)) => Err(format!(
+                "OBOP_ZONE: the time zone {zone:?} is not in the database's pg_timezone_names, and                  under the database's rules (OBOP_QUERY_PUSHDOWN=on) its zone data decides the                  buckets of an aggregate. Name a zone the database lists, or turn the pushdown off"
+            )),
+            Err(e) => Err(format!(
+                "OBOP_ZONE: the database could not be asked whether it lists the time zone                  {zone:?}: {e}"
+            )),
+        }
+    }
+
     /// `OBOP_QUERY_PAGING`: on means the refusals of D78 Decision 7 and the default order by id
     /// of a call that pages.
     pub fn paging(&self) -> bool {

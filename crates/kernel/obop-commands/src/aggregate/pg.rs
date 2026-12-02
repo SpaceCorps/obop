@@ -12,8 +12,10 @@
 //!
 //! * `sum` never overflows and is `null` over no value; its scale is the largest of its values;
 //! * `avg` takes whole numbers and is PostgreSQL's quotient at the scale of its division, or
-//!   `round(avg, scale)`, or `trunc(avg, scale)`; the default rounding with a scale is `half_up`;
-//! * `min` and `max` also take dates, instants, text and selects (text under the collation);
+//!   `round(avg, scale)`, or `trunc(avg, scale)`; the default rounding with a scale is `half_up`,
+//!   and a `round` with no scale rounds to 0 places;
+//! * `min` and `max` also take dates, instants, text and selects (text under the collation), and
+//!   a decimal keeps its own scale;
 //! * a decimal key groups the values that are equal and is written at the largest scale of its
 //!   group;
 //! * a whole-number sum is a JSON number with all its digits, a decimal one is a string.
@@ -127,11 +129,12 @@ impl Seen {
                 let x = num(d);
                 match best {
                     None => *best = Some(x),
+                    // PostgreSQL's `numeric_smaller` and `numeric_larger`: the value keeps its own
+                    // scale (Q180). Of equal values in another spelling the later row wins, as
+                    // in PostgreSQL's transition function; which spelling the database returns
+                    // is its own business, so the differential test compares such a tie by value.
                     Some(b) => match x.cmp_value(b) {
-                        o if better(o) => *b = x,
-                        // The same value in another spelling: the largest scale, so the answer
-                        // does not depend on which row came first.
-                        Ordering::Equal if x.scale() > b.scale() => *b = x,
+                        o if better(o) || o == Ordering::Equal => *b = x,
                         _ => {}
                     },
                 }
@@ -306,7 +309,7 @@ fn render_measure(m: &Measure, seen: &Seen, ranks: &DbText) -> Value {
         Seen::Sum { sum: Some(s), n } => match m.f {
             Agg::Avg => {
                 let n = *n;
-                let v = match (m.scale_given, m.round_given.unwrap_or(Round::HalfUp)) {
+                let v = match (m.pg_scale(), m.round_given.unwrap_or(Round::HalfUp)) {
                     (None, _) => s.avg(n),
                     (Some(sc), Round::HalfUp) => s.avg(n).round(u32::from(sc)),
                     (Some(sc), Round::Down) => s.avg(n).trunc(u32::from(sc)),

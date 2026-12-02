@@ -819,17 +819,11 @@ impl Emitter<'_> {
                     (_, Ty::Bool) => {
                         return Err("min and max of a boolean are not asked for".to_string());
                     }
-                    // PostgreSQL returns any spelling of equal numerics (1.5 or 1.50): take the
-                    // largest scale among the equal values, so that the answer has one spelling.
-                    (_, Ty::Dec) => {
-                        let dir = if max { "DESC" } else { "ASC" };
-                        (
-                            format!(
-                                "(array_agg({m} ORDER BY {m} {dir} NULLS LAST, scale({m}) DESC))[1]::text"
-                            ),
-                            Out::Text,
-                        )
-                    }
+                    // PostgreSQL's plain `min` and `max`: the value keeps its own scale (Q180,
+                    // the owner's ruling of 2026-12-02). Of equal numerics that differ in
+                    // spelling (1.5 and 1.50) PostgreSQL returns one of them, and which one is
+                    // its own business.
+                    (_, Ty::Dec) => (format!("{f}({m})::text"), Out::Text),
                     (_, Ty::Text) => (format!("{f}({m})"), Out::Text),
                 };
                 (c, vec![out])

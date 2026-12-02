@@ -178,10 +178,6 @@ impl PgNum {
         })
     }
 
-    pub(crate) fn scale(&self) -> u32 {
-        self.scale
-    }
-
     /// The same value with `scale` digits after the point, at least the number's own.
     fn padded(&self, scale: u32) -> Vec<u8> {
         let mut d = self.digits.clone();
