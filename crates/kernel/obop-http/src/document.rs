@@ -351,12 +351,7 @@ mod tests {
             ),
             (
                 Document::new(200, "{}")
-                    .header(
-                        "x-a",
-                        "a
-
-SECRET2",
-                    )
+                    .header("x-a", "a\r\nSECRET2")
                     .into_value(),
                 "x-a",
             ),

@@ -197,13 +197,9 @@ fn register(app: &App) {
         MODEL,
         "getdoc",
         Box::new(|_| {
-            Ok(Document::new(
-                200,
-                "{\"ok\":true}
-",
-            )
-            .header("x-empty", "")
-            .into_value())
+            Ok(Document::new(200, "{\"ok\":true}\n")
+                .header("x-empty", "")
+                .into_value())
         }),
     );
     d.register_document(
@@ -735,11 +731,7 @@ fn a_document_route_may_be_a_get_route_when_its_command_only_reads() {
         rt.block_on(async {
             let got = g.read("/api/rtd/getdoc").await;
             assert_eq!(got.status, 200);
-            assert_eq!(
-                got.text,
-                "{\"ok\":true}
-"
-            );
+            assert_eq!(got.text, "{\"ok\":true}\n");
             // A header with no value is sent as it is.
             assert!(got.has("x-empty"));
             assert_eq!(got.header("x-empty"), "");
