@@ -37,13 +37,13 @@ fn main() -> std::process::ExitCode {
     if std::env::var("PROBE_SQL").is_ok_and(|v| v == "1") {
         module.sql = true;
     }
-    let mut build = obop::Build::stock().identity("Example Customer", "build-1");
+    let build = obop::Build::stock().identity("Example Customer", "build-1");
     let build = if std::env::var("PROBE_OPTIONAL").is_ok_and(|v| v == "1") {
         build.optional(module)
     } else {
         build.module(module)
     };
-    let build = if std::env::var("PROBE_SECOND").is_ok_and(|v| v == "1") {
+    let mut build = if std::env::var("PROBE_SECOND").is_ok_and(|v| v == "1") {
         build.optional(probe::Probe {
             id: "second",
             noun: "second_note",
