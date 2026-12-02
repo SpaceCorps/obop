@@ -5,6 +5,8 @@
 //! core/0002                 module "core",  kind "rust":    step 2 of obop-migrate
 //! core/0002/failed-<ms>     a failed attempt (the step's own row stays as it was); attempts
 //!                           that fail again with the same reason count up `attempts` on it
+//! sql/<id>/0002             module <id>, kind "sql": step 2 of a native module's SQL (D99, S2)
+//! sql/<id>/0002/failed-<ms> a failed attempt of it
 //! pkg/<id>/<from>-<to>/<ms>-<n>   module <id>, kind "package": a [[migration]] step of module.upgrade
 //! core/rollback-<ms>        a rollback by restore, with the reason
 //! ```
@@ -33,6 +35,7 @@ pub const PLAN_MODEL: &str = "obop_migration_plan";
 
 /// What a step does to data, for `expand`/`backfill`/`contract` release planning (ENGINEERING 4.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Class {
     /// Adds something the previous release ignores.
     Expand,
@@ -101,8 +104,8 @@ pub struct Entry {
     pub id: String,
     /// `core`, or the id of the package.
     pub module: String,
-    /// `rust` (a step of obop-migrate), `package` (a `[[migration]]` of a package) or `sql`
-    /// (reserved for packages that ship SQL).
+    /// `rust` (a step of obop-migrate), `package` (a `[[migration]]` of a package) or `sql` (a
+    /// step of a native module that owns SQL, D99).
     pub kind: String,
     /// The step within its module: `0002`, or `0.1.0->0.2.0#1`.
     pub step: String,
@@ -221,18 +224,38 @@ pub fn core_failed_id(version: u32, at_ms: u64) -> String {
     format!("core/{version:04}/failed-{at_ms}")
 }
 
+/// The id of a module's SQL step row (D99, S2): `sql/<module>/<NNNN>`.
+pub fn sql_id(module: &str, version: u32) -> String {
+    format!("sql/{module}/{version:04}")
+}
+
+/// The id of a failed attempt of a module's SQL step.
+pub fn sql_failed_id(module: &str, version: u32, at_ms: u64) -> String {
+    format!("sql/{module}/{version:04}/failed-{at_ms}")
+}
+
+/// The id of the row of a step that ran, whichever kind.
+fn row_id(row: &Entry) -> String {
+    if row.kind == "sql" {
+        sql_id(&row.module, row.version.unwrap_or(0))
+    } else {
+        core_id(row.version.unwrap_or(0))
+    }
+}
+
 /// The write that records the failed attempt `row` (an id from [`core_failed_id`]): a new row,
 /// or, when the last failed attempt of the same step failed with the same reason, that row again
 /// with its `attempts` counted up and the time and duration of this one. A server that an
 /// orchestrator restarts every few seconds against a step that keeps failing would otherwise add
 /// a row on every start (K5). A different reason, or a run in between, starts a new row.
 pub fn failed_attempt(backend: &dyn Backend, mut row: Entry) -> Op {
-    let prefix = format!("core/{}/failed-", row.step);
+    let own = row_id(&row);
+    let prefix = format!("{own}/failed-");
     let rows = backend.list(MODEL).unwrap_or_default();
     let last = rows
         .iter()
         .rev()
-        .find(|(id, _)| id.starts_with(&prefix) || *id == core_id(row.version.unwrap_or(0)));
+        .find(|(id, _)| id.starts_with(&prefix) || *id == own);
     let mut attempts = 1;
     if let Some((id, f)) = last
         && id.starts_with(&prefix)

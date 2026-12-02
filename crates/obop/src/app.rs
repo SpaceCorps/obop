@@ -22,10 +22,9 @@ pub struct App {
     pub payments: Arc<obop_payments::Payments>,
     /// Outbound mail (docs/spec/mail.md): servers, templates, the queue and its worker.
     pub mail: Arc<obop_mail::Mail>,
-    /// The job store behind the `schedule` commands (D100, J2). Nothing attaches one in `obop
-    /// serve` yet: the server starts the job runner in J3, which also decides how the job
-    /// schema is created on a customer database. Until then the commands answer that the store
-    /// is not started.
+    /// The job store behind the `schedule`, `queue` and `job` commands (D100). `obop serve`
+    /// attaches one (`jobs_host::start`) when the job schema is installed; until then the commands
+    /// answer that the store is not started.
     pub jobs: Arc<obop_jobs_module::Jobs>,
     /// Installed modules that could not be loaded at start, with the reason. The registry is
     /// incomplete while there are any, so a command that drops what the registry no longer wants
