@@ -520,9 +520,9 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -1270,12 +1270,15 @@ dependencies = [
  "obop-community",
  "obop-connectors",
  "obop-http",
+ "obop-jobs",
+ "obop-jobs-module",
  "obop-keys",
  "obop-mail",
  "obop-masking",
  "obop-mcp",
  "obop-media",
  "obop-migrate",
+ "obop-native",
  "obop-oauth",
  "obop-ops",
  "obop-payments",
@@ -1347,6 +1350,7 @@ dependencies = [
  "getrandom 0.4.3",
  "icu_collator",
  "icu_locale",
+ "icu_properties",
  "obop-blob-gdrive",
  "obop-brand",
  "obop-keys",
@@ -1403,11 +1407,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-edi"
+version = "0.2.2"
+dependencies = [
+ "obop-values",
+ "roxmltree",
+]
+
+[[package]]
 name = "obop-http"
 version = "0.2.2"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
+ "http-body",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -1430,6 +1443,34 @@ dependencies = [
  "tokio",
  "tower",
  "tower-http",
+ "url",
+]
+
+[[package]]
+name = "obop-jobs"
+version = "0.2.2"
+dependencies = [
+ "getrandom 0.4.3",
+ "jiff",
+ "obop-storage",
+ "postgres",
+ "rusqlite",
+ "serde_json",
+ "sha2",
+ "uuid",
+]
+
+[[package]]
+name = "obop-jobs-module"
+version = "0.2.2"
+dependencies = [
+ "obop-commands",
+ "obop-jobs",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "obop-values",
+ "serde_json",
 ]
 
 [[package]]
@@ -1502,6 +1543,18 @@ dependencies = [
  "postgres",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-native"
+version = "0.2.2"
+dependencies = [
+ "obop-commands",
+ "obop-connectors",
+ "obop-migrate",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
 ]
 
 [[package]]
@@ -1779,9 +1832,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -1993,6 +2046,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rsqlite-vfs"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2199,6 +2261,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "signal-hook-registry"
+version = "1.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
+dependencies = [
+ "errno",
+ "libc",
+]
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2386,6 +2458,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",
@@ -2651,9 +2724,9 @@ dependencies = [
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",

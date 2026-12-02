@@ -399,6 +399,65 @@ pub trait Backend: Send + Sync {
         }
         Ok(out)
     }
+    // ---- query pushdown (D76) ------------------------------------------------------------------
+    //
+    // Defaulted to "not answered": memory and SQLite keep them, so the in-memory evaluator of the
+    // command layer stays their implementation and the oracle that PostgreSQL is tested against.
+
+    /// What this store answers in the database, as [`Backend::ensure_query_support`] found it
+    /// last. The default is nothing.
+    fn query_caps(&self) -> QueryCaps {
+        QueryCaps::default()
+    }
+    /// Make sure of what the pushdown needs and say what the store can answer: on PostgreSQL the
+    /// ICU collations of text order (created when the store may create its schema, else only
+    /// looked for), ordered against `probe` (a collation that orders the probe otherwise than
+    /// the caller is not used), ICU's lower-casing for `contains`, and whether the collation of
+    /// the database's text rules that `probe` names exists and is deterministic. A missing piece
+    /// is a flag of the answer, not an error. The default answers nothing.
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        let _ = probe;
+        Ok(QueryCaps::default())
+    }
+    /// Answer `spec` in the database: the page of the records of the model that meet its filter,
+    /// in its order, with the total it asks for, all from one snapshot. `Ok(None)` when the store
+    /// does not answer it (the default, a data exception of the database when the spec is not
+    /// strict); the caller then evaluates the query itself.
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        let _ = spec;
+        Ok(None)
+    }
+    /// The database's answers to `ask`, for an evaluation in memory that follows the database's
+    /// text rules (D76 Decision 5): the rank of each string in the order of the collation and,
+    /// per needle, which strings contain it by the database's `ILIKE`, all from one read.
+    /// `Ok(None)` when the store has no such rules (the default: memory and SQLite).
+    fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
+        let _ = ask;
+        Ok(None)
+    }
+    /// Visit every record of the model that meets the filter of `spec`, in insertion order, from
+    /// one snapshot, as [`Backend::scan`] does (the same rules for `visit`). `Ok(false)` when the
+    /// store does not answer it, and then nothing was visited (the default).
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        let _ = (spec, visit);
+        Ok(false)
+    }
+    /// The records of `model` whose `field` holds one of `values` as a JSON string, in insertion
+    /// order, at most `limit` of them (D76, D89). The default reads the model; PostgreSQL asks
+    /// the database.
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        find_in_by_list(self, model, field, values, limit)
+    }
     /// Make the database refuse two records of `model` that have the same non-empty `fields[0]`
     /// and the same values in the other `fields` (D57). `name` identifies the constraint in
     /// errors (`obop_uq_...`). Backends without indexes do nothing: the command layer checks on
@@ -416,8 +475,93 @@ pub trait Backend: Send + Sync {
     fn drop_unique_index(&self, _name: &str) -> Result<()> {
         Ok(())
     }
+
+    // ---- indexes of the record table (D78) ---------------------------------------------------
+
+    /// Every index of the record table as the catalogue has it (valid, building, scans, size).
+    /// Backends that keep no such indexes have none.
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        Ok(Vec::new())
+    }
+    /// Build `spec` on a dedicated direct session, one statement (`CREATE INDEX CONCURRENTLY`),
+    /// under the cross-process lock `obop.indexes`. `owner_db` demands the owner's address
+    /// (`OBOP_DATABASE_OWNER_URL`). The default builds nothing.
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (spec, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// Drop the index `name` (an `obop_ix_` name) concurrently, as [`Backend::index_build`] builds.
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (name, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// `ANALYZE` of the record table, once per pass of index builds.
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        let _ = owner_db;
+        Ok(())
+    }
     /// Short name for logs: `memory`, `sqlite` or `postgres`.
     fn kind(&self) -> &'static str;
+    /// The store's clock now, in microseconds since 1970: the clock the stamps of `updated_at`
+    /// come from (D75), so that an instant read here and a stamp a later write takes are on one
+    /// time line, whatever the clock of the application host says (D78 Decision 9: the
+    /// watermark `next_since`). PostgreSQL reads the database's `transaction_timestamp()`
+    /// (Q225: read as its own statement before the page, so it is earlier than the page's
+    /// snapshot; `transaction_timestamp()` also stays safe if a caller reads it inside a longer
+    /// transaction, which no caller does today). Memory
+    /// and SQLite stamp with a clock of their own, the host clock made monotonic, and answer
+    /// with a tick of it: later than every stamp already taken and earlier than every stamp
+    /// taken after. The default is the clock of the process, the one `TxView::tx_now` defaults
+    /// to.
+    fn clock_micros(&self) -> Result<i64> {
+        Ok(sysfields::process_micros())
+    }
+
+    // ---- module SQL migrations (D99, S2; see `modddl`) -------------------------------------
+
+    /// Run the statements of one migration step of a native module and the record writes `ops`
+    /// (its ledger row and its version record) in ONE transaction, on this connection (the
+    /// owner role, for `obop migrate run`). `{schema}` is already replaced in the statements. The
+    /// transaction sets `limits` and a `search_path` of the module's schema and `pg_temp`, and
+    /// nothing outlives it. With a `group` role, the transaction then grants it its DML on the
+    /// schema's tables and sequences, and asks the database whether that role could now reach more
+    /// than its own schema (D99, the check of Decision 4): if it could, nothing is kept.
+    /// PostgreSQL only.
+    fn module_ddl_step(
+        &self,
+        _schema: &str,
+        _statements: &[String],
+        _ops: &[Op],
+        _limits: &DdlLimits,
+        _group: Option<&str>,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// Run one statement of a `SqlConcurrent` step alone: on a connection of its own, in no
+    /// transaction block, with the limits and the `search_path` set for that connection only.
+    /// PostgreSQL only.
+    fn module_ddl_statement(
+        &self,
+        _schema: &str,
+        _statement: &str,
+        _limits: &DdlLimits,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
+    /// the exact row counts of `tables`, and whether `group_role` exists. PostgreSQL only.
+    fn module_schema_facts(
+        &self,
+        _schema: &str,
+        _tables: &[String],
+        _group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        modddl::unsupported()
+    }
 
     // ---- shared state for several server processes on one database (B1, D59) ---------------
 
@@ -476,6 +620,23 @@ pub trait Backend: Send + Sync {
         wipe: bool,
         next: &mut dyn FnMut() -> Result<Option<Vec<Row>>>,
     ) -> Result<usize>;
+}
+
+/// What [`Backend::find_in`] answers, read from [`Backend::list`]: the default, and what
+/// PostgreSQL falls back to for a name that is not an identifier.
+pub(crate) fn find_in_by_list<B: Backend + ?Sized>(
+    b: &B,
+    model: &str,
+    field: &str,
+    values: &[String],
+    limit: usize,
+) -> Result<Vec<(String, Fields)>> {
+    let wanted: std::collections::HashSet<&str> = values.iter().map(String::as_str).collect();
+    Ok(b.list(model)?
+        .into_iter()
+        .filter(|(_, f)| matches!(f.get(field), Some(J::String(s)) if wanted.contains(s.as_str())))
+        .take(limit)
+        .collect())
 }
 
 /// The first field and value of a keyed lookup, after checking that every field has a value.
@@ -837,17 +998,32 @@ pub mod fault;
 mod golden_tests;
 mod guard;
 pub mod history;
+pub mod index;
 pub mod keyexpr;
+pub mod keyset;
 pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
 mod memory;
+pub mod modddl;
+pub mod modsql;
+#[cfg(test)]
+mod modsql_tests;
 mod pg;
 mod pg_hist;
 #[cfg(test)]
 mod pg_hist_tests;
+mod pg_index;
+#[cfg(test)]
+mod pg_index_tests;
+#[cfg(test)]
+mod pg_lookup_tests;
 #[cfg(test)]
 mod pg_pool_tests;
+mod pg_query;
+#[cfg(test)]
+mod pg_query_tests;
+pub mod pg_sql;
 mod pgpool;
 pub mod pool;
 #[cfg(test)]
@@ -858,6 +1034,7 @@ pub mod schema;
 mod seams_tests;
 #[cfg(test)]
 mod shared_tests;
+pub mod spec;
 mod sqlite;
 #[cfg(test)]
 mod start_tests;
@@ -878,7 +1055,16 @@ pub use guard::guarded;
 pub use history::{
     Backfilled, ChangeCursor, ChangePage, ChangeQuery, HistoryQuery, HistoryStats, PartitionEnsured,
 };
+pub use index::{
+    DesiredIndex, Health, IndexFound, IndexOutcome, IndexReport, IndexRow, IndexSpec, Origin,
+    SpecCol, SpecCond, SpecKind, SpecLit, SpecOp, classify,
+};
+pub use modddl::{DdlLimits, SchemaFacts};
+pub use pg_query::{
+    data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
+};
 pub use pgpool::{PgPoolConfig, Pooler, statement_timeouts};
+pub use spec::{CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
 pub use sysfields::ChangeRow;
 pub use tracked::{Sealer, Track, Tracked, Tracking, Treat};
 

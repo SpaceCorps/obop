@@ -43,6 +43,7 @@ fn local_opts(dir: &std::path::Path, token: Option<&str>) -> crate::Opts {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     }
 }
 
@@ -56,6 +57,7 @@ fn remote_opts(token: Option<&str>) -> crate::Opts {
         public_site: false,
         trust_proxy: false,
         admin_prefix: "/admin".into(),
+        build: crate::Build::stock(),
     }
 }
 

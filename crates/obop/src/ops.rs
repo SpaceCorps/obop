@@ -5,7 +5,6 @@
 
 use obop_keys::KeyRing;
 use obop_keys::reseal::Options as ResealOptions;
-use obop_migrate::Migrator;
 use obop_storage::Backend;
 use std::path::Path;
 use std::process::ExitCode;
@@ -45,7 +44,7 @@ pub fn take_migrate_flags(args: Vec<String>) -> Vec<String> {
 }
 
 /// Whether pending migration steps run by themselves when a command opens the database.
-fn auto_migrate(kind: &str) -> bool {
+pub(crate) fn auto_migrate(kind: &str) -> bool {
     match AUTO_FLAG.load(Ordering::Relaxed) {
         1 => return true,
         2 => return false,
@@ -74,8 +73,19 @@ pub(crate) fn redact(url: &str) -> String {
 /// Called when a command opens the database: stamp an empty one with the current schema
 /// version, refuse one from the future, and run (or demand) pending migration steps.
 pub fn guard_database(backend: &Arc<dyn Backend>, url: &str) -> Exit {
+    guard_database_with(backend, url, &crate::Build::stock())
+}
+
+/// As [`guard_database`], for the app of a build: the SQL steps of the build's modules must have
+/// run (D99, S2), and a server never runs them, with `--auto-migrate` or without: it refuses to
+/// start while one is pending, or when a module is ahead of the build, or when a step changed
+/// after it ran. They are run by `obop migrate run`.
+pub fn guard_database_with(backend: &Arc<dyn Backend>, url: &str, build: &crate::Build) -> Exit {
     let ring = KeyRing::for_backend_read_only(backend).map_err(|e| fail(&e))?;
-    let m = Migrator::new(backend.clone(), ring).by("server");
+    let m = build
+        .migrator(backend.clone(), ring)
+        .map_err(|e| fail(&format!("error: {e}")))?
+        .by("server");
     m.stamp_if_fresh().map_err(|e| fail(&e))?;
     let auto = auto_migrate(backend.kind());
     let mut opts = obop_migrate::RunOptions::default();
@@ -234,7 +244,7 @@ pub fn take_flag(args: &mut Vec<String>, flag: &str) -> Option<String> {
 }
 
 /// Handle `migrate`, `backup`, `restore` and `secrets`; `None` for any other command.
-pub fn dispatch(args: &[String]) -> Option<ExitCode> {
+pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     // These are the commands that work on a database of their own choosing, never the server.
     let first_word = args.first().map(String::as_str);
     let second_word = args.get(1).map(String::as_str);
@@ -249,7 +259,7 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
     {
         apply_address_rule(&addresses_of(args));
     }
-    if let Some(code) = crate::update_cmd::dispatch(args) {
+    if let Some(code) = crate::update_cmd::dispatch(args, build) {
         return Some(code);
     }
     let first = args.first()?.as_str();
@@ -265,11 +275,11 @@ pub fn dispatch(args: &[String]) -> Option<ExitCode> {
     }
     let mut rest: Vec<String> = args[1..].to_vec();
     let r = match first {
-        "migrate" => crate::migrate_cli::migrate(&mut rest),
+        "migrate" => crate::migrate_cli::migrate(&mut rest, build),
         "backup" => crate::backup_cli::backup_cmd(&mut rest),
         "restore" => crate::backup_cli::restore_cmd(&mut rest),
         "drill" => crate::storage_cli::drill_cmd(&mut rest),
-        "storage" => crate::storage_cli::storage_cmd(&mut rest),
+        "storage" => crate::storage_cli::storage_cmd(&mut rest, build),
         _ => secrets_cmd(&mut rest),
     };
     Some(r.map_or_else(|c| c, |()| ExitCode::SUCCESS))
@@ -557,7 +567,7 @@ mod tests {
         let run = |extra: &[&str]| {
             let mut v = args(&base);
             v.extend(extra.iter().map(|s| s.to_string()));
-            dispatch(&v).unwrap()
+            dispatch(&v, &crate::Build::stock()).unwrap()
         };
         assert_eq!(run(&["--image", "abc123", "--dry-run"]), ExitCode::SUCCESS);
         assert_eq!(run(&["--image", "abc123"]), ExitCode::SUCCESS);
@@ -568,7 +578,7 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert!(
-            dispatch(&args(&["platform", "serve"])).is_none(),
+            dispatch(&args(&["platform", "serve"]), &crate::Build::stock()).is_none(),
             "the rest of platform is main's"
         );
     }

@@ -18,6 +18,8 @@ obop-registry = { path = "crates/kernel/obop-registry" }
 obop-masking = { path = "crates/kernel/obop-masking" }
 obop-connectors = { path = "crates/kernel/obop-connectors" }
 obop-storage = { path = "crates/kernel/obop-storage" }
+obop-jobs = { path = "crates/kernel/obop-jobs" }
+obop-jobs-module = { path = "crates/kernel/obop-jobs-module" }
 obop-blob-gdrive = { path = "crates/kernel/obop-blob-gdrive" }
 obop-keys = { path = "crates/kernel/obop-keys" }
 obop-migrate = { path = "crates/kernel/obop-migrate" }
@@ -36,6 +38,8 @@ obop-site = { path = "crates/kernel/obop-site" }
 obop-http = { path = "crates/kernel/obop-http" }
 obop-mcp = { path = "crates/kernel/obop-mcp" }
 obop-sie = { path = "crates/kernel/obop-sie" }
+obop-edi = { path = "crates/kernel/obop-edi" }
+obop-native = { path = "crates/kernel/obop-native" }
 base = { path = "crates/modules/base" }
 invoicing = { path = "crates/modules/invoicing" }
 sales = { path = "crates/modules/sales" }

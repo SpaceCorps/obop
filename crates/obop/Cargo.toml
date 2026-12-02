@@ -29,10 +29,13 @@ obop-keys.workspace = true
 obop-media.workspace = true
 obop-payments.workspace = true
 obop-mail.workspace = true
+obop-jobs.workspace = true
+obop-jobs-module.workspace = true
 obop-platform.workspace = true
 obop-update.workspace = true
 obop-mcp.workspace = true
 obop-sie.workspace = true
+obop-native.workspace = true
 product.workspace = true
 crm.workspace = true
 sales.workspace = true
@@ -40,7 +43,7 @@ invoicing.workspace = true
 connectors.workspace = true
 mileage.workspace = true
 obop-connectors.workspace = true
-tokio = { version = "1.53", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "signal"] }
 serde_json = "1"
 # Ids of the records a finance flow writes in one batch (invoice_posting).
 uuid = { version = "1", features = ["v7"] }

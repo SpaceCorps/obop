@@ -60,7 +60,7 @@ use std::path::Path;
 
 /// Where the address may be read: the whole path from `crates/`, the function (`<use>` is a `use`
 /// declaration), the header name (lower case) or identifier, and how many times.
-const ALLOWED: [(&str, &str, &str, usize); 12] = [
+const ALLOWED: [(&str, &str, &str, usize); 14] = [
     // The listener puts the peer on each request for the rule above to read; it decides nothing
     // (O38: `serve_on` replaced `axum::serve`, which did the same out of sight).
     ("kernel/obop-http/src/lib.rs", "serve_on", "ConnectInfo", 1),
@@ -78,6 +78,20 @@ const ALLOWED: [(&str, &str, &str, usize); 12] = [
         1,
     ),
     ("kernel/obop-http/src/addr.rs", "<use>", "ConnectInfo", 1),
+    // The chain a call forwarded to an upstream service carries (D102 R3, F12): the lines the caller
+    // sent and the peer after them, as a proxy would extend it. It decides nothing.
+    (
+        "kernel/obop-http/src/addr.rs",
+        "outgoing_chain",
+        "x-forwarded-for",
+        2,
+    ),
+    (
+        "kernel/obop-http/src/addr.rs",
+        "outgoing_chain",
+        "ConnectInfo",
+        1,
+    ),
     // The log entry of the signer door: the lines as they came and the peer, beside the address
     // the rule gave. The address itself is `client_ip`, three lines above the peer.
     (
@@ -315,7 +329,7 @@ fn a_reader_put_into_the_real_files_is_found_whatever_comes_before_it() {
             "kernel/obop-storage/src/pg.rs",
             "pub(crate) fn lock_batch(c: &mut Client, keys: &[i32]) -> PR<()> {",
         ),
-        ("obop/src/main.rs", "fn take_opt<'a>("),
+        ("obop/src/lib.rs", "fn take_opt<'a>("),
     ] {
         let src = &files[file];
         assert_eq!(

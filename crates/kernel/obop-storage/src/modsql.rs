@@ -1,0 +1,764 @@
+//! Module-owned SQL, first package (D99, S1): the roles, the grants and the pool that a native
+//! module's own SQL runs on.
+//!
+//! A native module that declares SQL (`NativeModule::declares_sql`) owns the schema `mod_<id>` in
+//! the instance's PostgreSQL database. Its statements run on a pool of their own, opened with a
+//! login role of their own, and never on the connection that serves obop's records. The roles:
+//!
+//! - **The login role** of the instance (`OBOP_MODULE_DATABASE_URL` names it). It is made by the
+//!   operator, can log in, and has no privilege of its own on any table.
+//! - **One NOLOGIN group role per module**, `<login role>__<module id>`. It has USAGE on its own
+//!   schema, SELECT, INSERT, UPDATE and DELETE on the tables in it and USAGE, SELECT and UPDATE on
+//!   its sequences, and nothing else: no CREATE anywhere, no table outside its schema, no
+//!   `SECURITY DEFINER` function of obop's.
+//! - The login role is a member of the group of each module, with `INHERIT FALSE, SET TRUE`
+//!   (PostgreSQL 16 and later): it holds the privileges of a group only inside a transaction that
+//!   ran `SET LOCAL ROLE` to that group, which [`ModuleSql`] does for every statement.
+//!
+//! The owner role (the one that owns the schema and runs migrations) makes the groups, the
+//! schemas and the grants: [`provision`]. The serving process checks, when it starts, that the
+//! roles are what this module says they are ([`isolation_problems`]) and refuses to start when a
+//! role could read an obop table, create an object, or become another role.
+//!
+//! Nothing here runs a module's statement with obop's own credentials, and nothing here makes a
+//! table: creating tables is a migration step of the module (D99, S2).
+
+use crate::pgpool::{Class, PErr, PgPool, PgPoolConfig, Pooler, number, tune};
+use crate::tls::PgConnector;
+pub use postgres::Row;
+pub use postgres::types::ToSql;
+use postgres::{Client, GenericClient};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+/// Longest identifier PostgreSQL keeps.
+const NAMEDATALEN: usize = 63;
+
+/// How many names a problem line lists before it says "and N more".
+const LISTED: usize = 8;
+
+/// The login role, the pool and the time limits of the module SQL of one instance, as an operator
+/// sets them (docs/DEPLOY.md, "Module SQL"). A customer's binary gets it as
+/// `obop::ModuleSqlConfig`, makes it with [`ModuleSqlConfig::new`] and changes a field after that:
+/// it is `#[non_exhaustive]`, so a setting added later does not break the customer's code.
+#[derive(Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ModuleSqlConfig {
+    /// `OBOP_MODULE_DATABASE_URL`: the address of the same database, logged in as the module
+    /// login role. It carries a password, so [`std::fmt::Debug`] never prints it.
+    pub url: String,
+    /// `OBOP_MODULE_DB_POOL_SIZE`: connections of the module pool, 1 to 64, default 4.
+    pub size: usize,
+    /// `OBOP_MODULE_DB_STATEMENT_TIMEOUT_MS`: the time limit of one statement, 100 to
+    /// 3,600,000, default 10,000.
+    pub statement_timeout_ms: u64,
+    /// `OBOP_MODULE_DB_LOCK_TIMEOUT_MS`: how long a statement waits for a lock, 100 to 600,000,
+    /// default 2,000.
+    pub lock_timeout_ms: u64,
+}
+
+impl std::fmt::Debug for ModuleSqlConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModuleSqlConfig")
+            .field("url", &"(not shown)")
+            .field("size", &self.size)
+            .field("statement_timeout_ms", &self.statement_timeout_ms)
+            .field("lock_timeout_ms", &self.lock_timeout_ms)
+            .finish()
+    }
+}
+
+impl ModuleSqlConfig {
+    /// The defaults for the database at `url`.
+    pub fn new(url: &str) -> Self {
+        Self {
+            url: url.trim().to_string(),
+            size: 4,
+            statement_timeout_ms: 10_000,
+            lock_timeout_ms: 2_000,
+        }
+    }
+
+    /// The settings from the process environment: `None` when `OBOP_MODULE_DATABASE_URL` is not
+    /// set (an instance whose modules own no SQL needs none), an error that names the variable
+    /// when a value is not a number in range.
+    pub fn from_env() -> Result<Option<Self>, String> {
+        Self::from_lookup(&|k| std::env::var(k).ok())
+    }
+
+    pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<Self>, String> {
+        let Some(url) = get("OBOP_MODULE_DATABASE_URL")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        else {
+            return Ok(None);
+        };
+        let d = Self::new(&url);
+        Ok(Some(Self {
+            size: number(get, "OBOP_MODULE_DB_POOL_SIZE", d.size as u64, 1, 64)? as usize,
+            statement_timeout_ms: number(
+                get,
+                "OBOP_MODULE_DB_STATEMENT_TIMEOUT_MS",
+                d.statement_timeout_ms,
+                100,
+                3_600_000,
+            )?,
+            lock_timeout_ms: number(
+                get,
+                "OBOP_MODULE_DB_LOCK_TIMEOUT_MS",
+                d.lock_timeout_ms,
+                100,
+                600_000,
+            )?,
+            url,
+        }))
+    }
+}
+
+// ---- names ---------------------------------------------------------------------------------
+
+/// A module id is the namespace of a module: lowercase letters, digits and underscores, starting
+/// with a letter, at most 40 characters (the rule of `Build`, and the rule that keeps the names of
+/// the schema and the group role inside PostgreSQL's limit). A module that declares SQL may not
+/// have two underscores in a row in its id: the group role's name is split on `__`, and the name
+/// must tell the login role and the module id apart.
+pub fn check_module_id(id: &str) -> Result<(), String> {
+    let ok = !id.is_empty()
+        && id.len() <= 40
+        && id.starts_with(|c: char| c.is_ascii_lowercase())
+        && !id.contains("__")
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "the module id {id:?} cannot name a schema: use lowercase letters, digits and single underscores, starting with a letter, at most 40 characters"
+        ))
+    }
+}
+
+/// A role name that is safe to put between double quotes: lowercase letters, digits and
+/// underscores, starting with a letter, and short enough to leave room for the group names built
+/// from it. No `__` and no final `_`, so that the group name `<login>__<module>` has one reading
+/// only and two instances on one server never make the same group.
+pub fn check_login_role(name: &str) -> Result<(), String> {
+    let ok = !name.is_empty()
+        && name.len() < NAMEDATALEN - 2
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && !name.contains("__")
+        && !name.ends_with('_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "the login role {name:?} is not a name this uses: lowercase letters, digits and single underscores, starting with a letter and not ending in an underscore"
+        ))
+    }
+}
+
+/// The schema of a module: `mod_<id>`.
+pub fn schema_of(module_id: &str) -> String {
+    format!("mod_{module_id}")
+}
+
+/// The NOLOGIN group role of a module: `<login role>__<module id>`. The login role is part of the
+/// name so that two instances on one PostgreSQL server (roles belong to the server, not to a
+/// database) never share a group.
+pub fn group_role_of(login_role: &str, module_id: &str) -> Result<String, String> {
+    check_login_role(login_role)?;
+    check_module_id(module_id)?;
+    let name = format!("{login_role}__{module_id}");
+    if name.len() > NAMEDATALEN {
+        return Err(format!(
+            "the group role of module {module_id} would be {} characters long and PostgreSQL keeps {NAMEDATALEN}: use a shorter login role name",
+            name.len()
+        ));
+    }
+    Ok(name)
+}
+
+/// What a migration step of a module re-grants its group role when it has run (D99, S2): the
+/// same DML as `provision` gave on the schema's tables and sequences, for the objects that the
+/// role that ran the step made (the default privileges of `provision` cover only the role that ran
+/// `provision`).
+pub(crate) fn grants_after_step(schema: &str, group: &str) -> Result<Vec<String>, String> {
+    let (s, g) = (q(schema), q(group));
+    Ok(vec![
+        format!("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {s} TO {g}"),
+        format!("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA {s} TO {g}"),
+    ])
+}
+
+/// What a role's name looks like in a message.
+fn q(name: &str) -> String {
+    format!("\"{name}\"")
+}
+
+// ---- the statements the owner role runs -----------------------------------------------------
+
+/// The statements that make the group role of one module, its schema and its grants, in the order
+/// they run. Names are checked first, so quoting them is enough. `create_group` is false when the
+/// group already exists. Every statement can be run again.
+///
+/// Tables made later by the role that runs these statements (the owner role, in the migration
+/// steps of S2) get the module's grants by `ALTER DEFAULT PRIVILEGES`; the `ALL TABLES` forms
+/// cover what exists. TRUNCATE, REFERENCES and TRIGGER are not granted, and CREATE is granted on
+/// nothing.
+pub fn provision_sql(
+    login_role: &str,
+    module_id: &str,
+    create_group: bool,
+) -> Result<Vec<String>, String> {
+    let group = group_role_of(login_role, module_id)?;
+    let schema = schema_of(module_id);
+    let (g, s, l) = (q(&group), q(&schema), q(login_role));
+    let mut v = Vec::new();
+    if create_group {
+        v.push(format!(
+            "CREATE ROLE {g} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        ));
+    }
+    v.extend([
+        format!("CREATE SCHEMA IF NOT EXISTS {s}"),
+        format!("REVOKE ALL ON SCHEMA {s} FROM PUBLIC"),
+        format!("GRANT USAGE ON SCHEMA {s} TO {g}"),
+        format!("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {s} TO {g}"),
+        format!("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA {s} TO {g}"),
+        format!(
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA {s} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {g}"
+        ),
+        format!(
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA {s} GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {g}"
+        ),
+        format!("GRANT {g} TO {l} WITH INHERIT FALSE, SET TRUE"),
+    ]);
+    Ok(v)
+}
+
+/// The same statements as [`provision_sql`], for an operator who runs them by hand: the group is
+/// made only when it does not exist yet (PostgreSQL has no `CREATE ROLE IF NOT EXISTS`), so the
+/// script can be run again when a module is added. Not the check of the real command: that one
+/// also asks the database whether the result is isolated, and this one does not.
+pub fn provision_sql_repeatable(login_role: &str, module_id: &str) -> Result<Vec<String>, String> {
+    let group = group_role_of(login_role, module_id)?;
+    let mut v = provision_sql(login_role, module_id, true)?;
+    // Names are checked: letters, digits and underscores only, so single quotes are safe.
+    let create = v.remove(0);
+    v.insert(
+        0,
+        format!(
+            "DO $do$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{group}') THEN {create}; END IF; END $do$"
+        ),
+    );
+    Ok(v)
+}
+
+/// Make the roles, schemas and grants of `modules` for the instance whose database `owner_url`
+/// reaches as the owner role, in one transaction, and check the result with
+/// [`isolation_problems`] before it is committed. Nothing is changed when anything is refused.
+/// Returns one line per module for the operator.
+///
+/// The login role must exist already and must be a plain login (no superuser, no CREATEROLE, no
+/// CREATEDB, no BYPASSRLS, no REPLICATION) that is not the owner role: the operator makes it, with
+/// its own password, because obop never handles that password. The owner role needs CREATEROLE (or
+/// to be a superuser) to make the groups.
+pub fn provision(
+    owner_url: &str,
+    login_role: &str,
+    modules: &[String],
+) -> Result<Vec<String>, String> {
+    check_login_role(login_role)?;
+    let mut groups = Vec::new();
+    for m in modules {
+        groups.push((m.clone(), group_role_of(login_role, m)?));
+    }
+    let mut client = crate::tls::connect(owner_url)?;
+    let mut tx = client.transaction().map_err(|e| e.to_string())?;
+    let owner: String = tx
+        .query_one("SELECT current_user::text", &[])
+        .map_err(|e| e.to_string())?
+        .get(0);
+    if owner == login_role {
+        return Err(format!(
+            "the login role of the module pool is the role this ran as ({owner}): the module pool needs a login role of its own, with no right to create or own anything"
+        ));
+    }
+    let exists = |tx: &mut postgres::Transaction<'_>, name: &str| -> Result<bool, String> {
+        Ok(tx
+            .query_opt("SELECT 1 FROM pg_roles WHERE rolname = $1", &[&name])
+            .map_err(|e| e.to_string())?
+            .is_some())
+    };
+    if !exists(&mut tx, login_role)? {
+        return Err(format!(
+            "the login role {login_role} does not exist: make it first, for example CREATE ROLE {login_role} LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS (with a password of your own, which obop never sees), and put its address in OBOP_MODULE_DATABASE_URL"
+        ));
+    }
+    let mut lines = Vec::new();
+    for (module, group) in &groups {
+        let schema = schema_of(module);
+        let group_exists = exists(&mut tx, group)?;
+        // A schema that is not the owner's is somebody else's: grants in it would not be ours to
+        // make and default privileges would not reach what its owner creates.
+        let schema_owner: Option<String> = tx
+            .query_opt(
+                "SELECT pg_get_userbyid(nspowner)::text FROM pg_namespace WHERE nspname = $1",
+                &[&schema],
+            )
+            .map_err(|e| e.to_string())?
+            .map(|r| r.get(0));
+        if let Some(o) = &schema_owner
+            && *o != owner
+        {
+            return Err(format!(
+                "the schema {schema} exists and belongs to {o}, not to {owner}; run this as the role that owns it"
+            ));
+        }
+        for sql in provision_sql(login_role, module, !group_exists)? {
+            tx.batch_execute(&sql)
+                .map_err(|e| format!("module {module}: {}: {}", sql_head(&sql), db_text(&e)))?;
+        }
+        lines.push(format!(
+            "module {module}: schema {schema}, group role {group} ({}, {})",
+            if group_exists { "kept" } else { "made" },
+            if schema_owner.is_some() {
+                "schema kept"
+            } else {
+                "schema made"
+            }
+        ));
+    }
+    // The whole result is checked before anything is kept.
+    let mut problems = Vec::new();
+    let allowed: Vec<(String, String)> = groups
+        .iter()
+        .map(|(m, g)| (g.clone(), schema_of(m)))
+        .collect();
+    problems.extend(isolation_problems(&mut tx, login_role, &allowed, true)?);
+    for (g, _) in &allowed {
+        problems.extend(isolation_problems(&mut tx, g, &allowed, false)?);
+    }
+    if !problems.is_empty() {
+        return Err(format!(
+            "nothing was changed, because the roles would not be isolated: {}",
+            problems.join("; ")
+        ));
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(lines)
+}
+
+fn sql_head(sql: &str) -> String {
+    sql.split_whitespace().take(3).collect::<Vec<_>>().join(" ")
+}
+
+/// The server's own words for an error: the code and the message, never the driver's bare
+/// "db error".
+pub(crate) fn db_text(e: &postgres::Error) -> String {
+    match e.as_db_error() {
+        Some(d) => format!("{} (SQLSTATE {})", d.message(), d.code().code()),
+        None => e.to_string(),
+    }
+}
+
+// ---- the check that the roles are isolated --------------------------------------------------
+
+/// What would let a module's role reach more than its own schema, as one line per problem; empty
+/// when the role is as D99 says. `role` is the login role (`login` true) or the group role of one
+/// module; `modules` pairs every group role of the instance with its schema. The checks are made
+/// with the server's own functions, so they count what a role inherits and what is granted to
+/// PUBLIC:
+///
+/// - the role is a superuser, may create roles or databases, bypasses row security or replicates;
+/// - the login role cannot log in, or a group role can;
+/// - the role may CREATE in the database or in any schema (so it cannot make a table, a type, or a
+///   `SECURITY DEFINER` function anywhere), its own schema included;
+/// - the role has a privilege on a table, view or sequence outside its own schema, in `public`
+///   above all, where obop's records live; for the login role no schema counts as its own;
+/// - the role may execute a `SECURITY DEFINER` function outside its own schema (obop's own history
+///   functions are such, and have EXECUTE revoked from PUBLIC);
+/// - the role is a member of a role other than the groups of the modules (a login role may be a
+///   member of the groups; a group is a member of none), which `SET ROLE` could become.
+pub fn isolation_problems(
+    c: &mut impl GenericClient,
+    role: &str,
+    modules: &[(String, String)],
+    login: bool,
+) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let sql_err = |e: postgres::Error| db_text(&e);
+    let Some(r) = c
+        .query_opt(
+            "SELECT rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolreplication \
+             FROM pg_roles WHERE rolname = $1::text",
+            &[&role],
+        )
+        .map_err(sql_err)?
+    else {
+        return Ok(vec![format!("the role {role} does not exist")]);
+    };
+    let flag = |i: usize| -> bool { r.get(i) };
+    for (i, what) in [
+        (1, "is a superuser"),
+        (2, "may create roles"),
+        (3, "may create databases"),
+        (4, "bypasses row security"),
+        (5, "may start replication"),
+    ] {
+        if flag(i) {
+            out.push(format!("the role {role} {what}"));
+        }
+    }
+    match (login, flag(0)) {
+        (true, false) => out.push(format!("the login role {role} cannot log in")),
+        (false, true) => out.push(format!(
+            "the group role {role} can log in; a module's group has NOLOGIN"
+        )),
+        _ => {}
+    }
+    let own: Vec<String> = if login {
+        Vec::new()
+    } else {
+        modules
+            .iter()
+            .filter(|(g, _)| g == role)
+            .map(|(_, s)| s.clone())
+            .collect()
+    };
+    let list = |names: Vec<String>| -> String {
+        let n = names.len();
+        let mut shown: Vec<String> = names.into_iter().take(LISTED).collect();
+        if n > LISTED {
+            shown.push(format!("and {} more", n - LISTED));
+        }
+        shown.join(", ")
+    };
+
+    let db_create: bool = c
+        .query_one(
+            "SELECT has_database_privilege($1::text, current_database()::text, 'CREATE')",
+            &[&role],
+        )
+        .map_err(sql_err)?
+        .get(0);
+    if db_create {
+        out.push(format!(
+            "the role {role} may create schemas in the database"
+        ));
+    }
+    let schemas: Vec<String> = c
+        .query(
+            "SELECT nspname::text FROM pg_namespace \
+             WHERE has_schema_privilege($1::text, oid, 'CREATE') \
+               AND nspname !~ '^pg_(toast|temp)' ORDER BY 1",
+            &[&role],
+        )
+        .map_err(sql_err)?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    if !schemas.is_empty() {
+        out.push(format!(
+            "the role {role} may create objects in the schema(s) {}",
+            list(schemas)
+        ));
+    }
+    let tables: Vec<String> = c
+        .query(
+            "SELECT n.nspname::text || '.' || c.relname::text \
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') \
+               AND n.nspname !~ '^pg_(toast|temp)' AND n.nspname::text <> ALL ($2::text[]) \
+               AND ((c.relkind IN ('r', 'p', 'v', 'm', 'f') AND (has_table_privilege($1::text, c.oid, \
+                      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                      OR has_any_column_privilege($1::text, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))) \
+                 OR (c.relkind = 'S' AND has_sequence_privilege($1::text, c.oid, 'USAGE, SELECT, UPDATE'))) \
+             ORDER BY 1",
+            &[&role, &own],
+        )
+        .map_err(sql_err)?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    if !tables.is_empty() {
+        out.push(format!(
+            "the role {role} has privileges on {}, outside its own schema",
+            list(tables)
+        ));
+    }
+    let definers: Vec<String> = c
+        .query(
+            "SELECT n.nspname::text || '.' || p.proname::text \
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+             WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') \
+               AND n.nspname::text <> ALL ($2::text[]) AND has_function_privilege($1::text, p.oid, 'EXECUTE') \
+             ORDER BY 1",
+            &[&role, &own],
+        )
+        .map_err(sql_err)?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    if !definers.is_empty() {
+        out.push(format!(
+            "the role {role} may run the SECURITY DEFINER function(s) {}",
+            list(definers)
+        ));
+    }
+    let may_be: BTreeSet<String> = if login {
+        modules.iter().map(|(g, _)| g.clone()).collect()
+    } else {
+        BTreeSet::new()
+    };
+    let member_of: Vec<String> = c
+        .query(
+            "SELECT r.rolname::text FROM pg_auth_members m \
+             JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member \
+             WHERE u.rolname = $1::text ORDER BY 1",
+            &[&role],
+        )
+        .map_err(sql_err)?
+        .iter()
+        .map(|r| r.get(0))
+        .filter(|n: &String| !may_be.contains(n))
+        .collect();
+    if !member_of.is_empty() {
+        out.push(format!(
+            "the role {role} is a member of {}, which it could become with SET ROLE (the group of a module taken out of the build is removed as docs/DEPLOY.md, \"Taking a module out\", says)",
+            list(member_of)
+        ));
+    }
+    Ok(out)
+}
+
+// ---- the pool -------------------------------------------------------------------------------
+
+struct Inner {
+    pool: PgPool,
+    login_role: String,
+    cfg: ModuleSqlConfig,
+}
+
+/// The pool of module SQL: its own connections, logged in as the module login role.
+#[derive(Clone)]
+pub struct ModuleSqlPool {
+    inner: Arc<Inner>,
+    modules: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for ModuleSqlPool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModuleSqlPool")
+            .field("login_role", &self.inner.login_role)
+            .field("config", &self.inner.cfg)
+            .field("modules", &self.modules)
+            .finish()
+    }
+}
+
+impl ModuleSqlPool {
+    /// Open the pool and check, before anything uses it, that it is what D99 says: each module's
+    /// group exists and the login may become it, each schema exists and its group may use it, and
+    /// [`isolation_problems`] finds nothing for the login role or any group. That check is also
+    /// what proves the login is not the role the records are served with, nor the owner role (each
+    /// of them reaches obop's tables or may create objects), and that the address is of the same
+    /// database the owner role made the schemas in (the schemas are there). A refusal names what
+    /// to fix and never the address.
+    pub fn open(cfg: &ModuleSqlConfig, modules: &[String]) -> Result<Self, String> {
+        let connector = PgConnector::new(&cfg.url)
+            .map_err(|e| format!("OBOP_MODULE_DATABASE_URL: {}", scrub(&e, &cfg.url)))?;
+        // The address of a pool that goes through a pooler in transaction mode is as good as a
+        // direct one: no setting outlives a transaction here (see `run`). A temporary table or
+        // function that a module's statement makes does outlive it, on that server connection:
+        // PUBLIC holds TEMP and D99 does not revoke it (D99 Decision 5).
+        let pcfg = Arc::new(PgPoolConfig {
+            size: cfg.size,
+            max_long: (cfg.size / 2).max(1),
+            pooler: Pooler::Transaction,
+            batch_ms: Some(cfg.statement_timeout_ms),
+            ..PgPoolConfig::default()
+        });
+        let pool = PgPool::new("module", connector.clone(), cfg.size, &pcfg);
+        // The first connection decides everything: who the login is, and what its groups reach.
+        let mut c: Client = tune(connector, "obop-module", &pcfg)
+            .connect()
+            .map_err(|e| format!("OBOP_MODULE_DATABASE_URL: {}", scrub(&e, &cfg.url)))?;
+        let login: String = c
+            .query_one("SELECT current_user::text", &[])
+            .map_err(|e| db_text(&e))?
+            .get(0);
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for m in modules {
+            pairs.push((group_role_of(&login, m)?, schema_of(m)));
+        }
+        let mut problems = isolation_problems(&mut c, &login, &pairs, true)?;
+        for (g, _) in &pairs {
+            problems.extend(isolation_problems(&mut c, g, &pairs, false)?);
+        }
+        for (m, (g, s)) in modules.iter().zip(&pairs) {
+            let usage: Option<bool> = c
+                .query_one(
+                    "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $2::text) \
+                                  AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1::text) \
+                            THEN has_schema_privilege($1::text, $2::text, 'USAGE') END",
+                    &[g, s],
+                )
+                .map_err(|e| db_text(&e))?
+                .get(0);
+            if usage != Some(true) {
+                problems.push(format!(
+                    "module {m}: the group role {g} or the schema {s} is missing or not granted"
+                ));
+                continue;
+            }
+            // The login must be able to become the group, and only the group's own schema may be
+            // reached once it has: this is the statement every call of the module begins with.
+            c.batch_execute(&format!("BEGIN; SET LOCAL ROLE {}; ROLLBACK", q(g)))
+                .map_err(|e| {
+                    let _ = c.batch_execute("ROLLBACK");
+                    format!(
+                        "module {m}: the login role {login} cannot become {g}: {}",
+                        db_text(&e)
+                    )
+                })?;
+        }
+        if !problems.is_empty() {
+            return Err(format!(
+                "the module roles are not as module SQL needs them ({}); the operator runs `obop modules sql provision` with the owner role, or fixes the roles by hand (docs/DEPLOY.md, \"Module SQL\")",
+                problems.join("; ")
+            ));
+        }
+        Ok(Self {
+            inner: Arc::new(Inner {
+                pool,
+                login_role: login,
+                cfg: cfg.clone(),
+            }),
+            modules: pairs,
+        })
+    }
+
+    /// The login role the pool is connected as.
+    pub fn login_role(&self) -> &str {
+        &self.inner.login_role
+    }
+
+    /// The handle of one module that was named when the pool was opened.
+    pub fn handle(&self, module_id: &str) -> Option<ModuleSql> {
+        let i = self
+            .modules
+            .iter()
+            .position(|(_, s)| *s == schema_of(module_id))?;
+        let (group, schema) = self.modules[i].clone();
+        Some(ModuleSql {
+            pool: self.inner.clone(),
+            group,
+            schema,
+        })
+    }
+}
+
+/// What a message may say about a failure to connect: the driver's text with the address taken out
+/// of it, in case the driver quoted it.
+fn scrub(text: &str, url: &str) -> String {
+    let mut t = text.replace(url, "(address)");
+    if let Some((_, rest)) = url.split_once("://")
+        && let Some((userinfo, _)) = rest.split_once('@')
+        && !userinfo.is_empty()
+    {
+        t = t.replace(userinfo, "(login)");
+    }
+    t
+}
+
+/// A native module's way to its own SQL: the pool of the instance, narrowed to the module's group
+/// role and schema. Every call is one transaction that begins with `SET LOCAL ROLE` to the group
+/// and a `search_path` of the module's schema alone, so an unqualified name means the module's own
+/// table and nothing of obop's can be reached by accident. The statement is a `&'static str` with
+/// bound parameters (`$1`, `$2`): a value is never put into the text, and SQL built at run time
+/// does not compile.
+///
+/// The module's code is trusted, as every native module is (D98): this narrows what a bug or an
+/// injection in a statement can reach, and gives the credentials and the connections their own
+/// budget; it is not a sandbox against the module itself.
+#[derive(Clone)]
+pub struct ModuleSql {
+    pool: Arc<Inner>,
+    group: String,
+    schema: String,
+}
+
+impl std::fmt::Debug for ModuleSql {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModuleSql")
+            .field("schema", &self.schema)
+            .field("group_role", &self.group)
+            .finish()
+    }
+}
+
+impl ModuleSql {
+    /// The module's schema, `mod_<id>`.
+    pub fn schema(&self) -> &str {
+        &self.schema
+    }
+
+    /// The module's group role.
+    pub fn role(&self) -> &str {
+        &self.group
+    }
+
+    /// Run one statement that changes rows and say how many it changed. It keeps the rule of the
+    /// request guard (D74) as a change of a record does: in a request that has already hit a
+    /// storage fault it is refused with that fault and sends nothing, and a change that commits
+    /// is reported to the request (so the answer can say `applied`).
+    pub fn execute(
+        &self,
+        sql: &'static str,
+        params: &[&(dyn ToSql + Sync)],
+    ) -> Result<u64, String> {
+        crate::fault::before_write()?;
+        let n = self.run(|c| Ok((c.execute(sql, params)?, true)))?;
+        if n > 0 {
+            crate::fault::wrote();
+        }
+        Ok(n)
+    }
+
+    /// Run one statement and return its rows. Changes it makes are committed. The request guard
+    /// does not see this call as a change, because a statement cannot tell here whether it is
+    /// `INSERT ... RETURNING` or a plain read: a module changes rows with [`ModuleSql::execute`]
+    /// when it can (D99 says what is not built).
+    pub fn query(
+        &self,
+        sql: &'static str,
+        params: &[&(dyn ToSql + Sync)],
+    ) -> Result<Vec<Row>, String> {
+        self.run(|c| Ok((c.query(sql, params)?, true)))
+    }
+
+    /// The transaction every call is. The role, the search path and the two time limits are
+    /// `SET LOCAL`, so they end with it and a pooler that moves a client between server
+    /// connections cannot carry them to another caller. A temporary object that the statement
+    /// makes is not undone here: it stays on the server connection (D99 Decision 5).
+    fn run<T>(
+        &self,
+        f: impl FnOnce(&mut Client) -> Result<(T, bool), postgres::Error>,
+    ) -> Result<T, String> {
+        let prelude = format!(
+            "SET LOCAL ROLE {}; SET LOCAL search_path = {}, pg_temp; SET LOCAL lock_timeout = {}",
+            q(&self.group),
+            q(&self.schema),
+            self.pool.cfg.lock_timeout_ms
+        );
+        self.pool.pool.tx_decide(Class::Batch, false, |c| {
+            c.batch_execute(&prelude).map_err(PErr::Pg)?;
+            f(c).map_err(PErr::Pg)
+        })
+    }
+}

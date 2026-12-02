@@ -1,0 +1,227 @@
+# Machine-drafted labels of the built-in Jobs module (D100, J2).
+
+[labels.fi.module]
+name = "Työjonot"
+description = "Jonossa ja aikataulun mukaan tehtävä työ: aikavyöhykkeessä luetut aikataulut, jotka lisäävät tehtävän jonoon jokaisella ajankohdalla, täsmälleen kerran riippumatta siitä, kuinka moni prosessi ajaa ajastinta."
+summary = "Taustatyön aikataulut: cron tai joka N. minuutti, nimetyssä aikavyöhykkeessä, ohitettujen ajojen säännöllä."
+
+[labels.fi.model.schedule]
+name = "Aikataulu"
+plural = "Aikataulut"
+description = "Aikataulu, joka lisää tehtävän jonoon jokaisella ajankohdalla: viisi cron-kenttää tai @every, luettuna nimetyssä aikavyöhykkeessä. Tietueen tunnus on sen nimi"
+
+[labels.fi.model.schedule.field.name]
+label = "Nimi"
+description = "Aikataulun nimi: 1–64 merkkiä joukosta a-z 0-9 _ . : -"
+
+[labels.fi.model.schedule.field.queue]
+label = "Jono"
+description = "Jono, johon tehtävät menevät"
+
+[labels.fi.model.schedule.field.kind]
+label = "Laji"
+description = "Tehtävien laji"
+
+[labels.fi.model.schedule.field.timetable]
+label = "Ajoitus"
+description = "Viisi cron-kenttää (minuutti tunti päivä kuukausi viikonpäivä), lyhenne (@hourly, @daily, @weekly, @monthly, @yearly) tai @every ja kesto, kuten 90s, 5m tai 1h30m"
+
+[labels.fi.model.schedule.field.zone]
+label = "Aikavyöhyke"
+description = "IANA-aikavyöhyke, jossa cron-ajoitus luetaan, esimerkiksi Europe/Stockholm; ilman arvoa instanssin vyöhyke"
+
+[labels.fi.model.schedule.field.missed]
+label = "Ohitetut ajot"
+description = "Mitä tehdään ajankohdille, jotka erääntyivät kun mikään ei ollut käynnissä: skip hylkää ne (viimeisin ajetaan silti, jos se on myöhässä enintään lykkäysajan verran), catch_up ajaa kerran viimeisimmän"
+
+[labels.fi.model.schedule.field.missed.options]
+skip = "Hylkää"
+catch_up = "Ota kiinni kerran"
+
+[labels.fi.model.schedule.field.grace_seconds]
+label = "Lykkäysaika"
+description = "Skipissä: kuinka monta sekuntia viimeisin erääntynyt ajankohta saa olla myöhässä ja silti ajettavaksi (oletus 60, enintään 86400)"
+
+[labels.fi.model.schedule.field.payload]
+label = "Sisältö"
+description = "Jokaisen tehtävän sisältö JSON-tekstinä (oletus tyhjä objekti); tunnisteita ja kursoreita, ei koskaan henkilötietoja"
+
+[labels.fi.model.schedule.field.next_slot]
+label = "Seuraava ajankohta"
+description = "Seuraava ajankohta, jota ei ole vielä käsitelty"
+
+[labels.fi.model.schedule.field.last_slot]
+label = "Viimeisin ajankohta"
+description = "Viimeisin ajankohta, joka käsiteltiin"
+
+[labels.fi.model.schedule.field.paused]
+label = "Tauolla"
+description = "Tauolla oleva aikataulu ei aja"
+
+[labels.fi.model.schedule.field.paused_by]
+label = "Tauolle asettanut"
+description = "Kuka asetti sen tauolle"
+
+[labels.fi.model.schedule.field.paused_reason]
+label = "Tauon syy"
+description = "Miksi se asetettiin tauolle"
+
+[labels.fi.model.schedule.field.reason]
+label = "Syy"
+description = "Pausen syöte: miksi aikataulu asetetaan tauolle; tallennetaan tauon syyksi"
+
+[labels.fi.model.schedule.field.declared]
+label = "Määritelty koodissa"
+description = "Luonut koodi, joka ilmoittaa aikataulunsa, ei komento; poisto pysyy vain siihen asti, kunnes koodi ilmoittaa sen uudelleen"
+
+[labels.fi.model.schedule.field.recorded_at]
+label = "Luotu"
+description = "Milloin se luotiin"
+
+[labels.fi.model.schedule.field.modified_at]
+label = "Muokattu"
+description = "Milloin se muuttui viimeksi"
+
+[labels.fi.model.schedule.action.pause]
+label = "Aseta tauolle"
+description = "Pysäytä aikataulu; syy säilytetään. Ajankohtia, jotka ohittuvat sillä välin, ei oteta kiinni"
+
+[labels.fi.model.schedule.action.resume]
+label = "Jatka"
+description = "Aja tauolla oleva aikataulu taas seuraavasta ajankohdasta nyt-hetken jälkeen"
+
+[labels.fi.model.queue]
+name = "Jono"
+plural = "Jonot"
+description = "Taustatöiden jono: kuinka monta odottaa, on käynnissä, on valmiina ja on kuollut, ja onko noutaminen keskeytetty. Jono on olemassa, kun työ mainitsee sen; tietueen tunnus on sen nimi"
+
+[labels.fi.model.queue.field.name]
+label = "Nimi"
+description = "Jonon nimi"
+
+[labels.fi.model.queue.field.paused]
+label = "Keskeytetty"
+description = "Keskeytetystä jonosta ei noudeta: sen työt odottavat, uusia töitä otetaan yhä vastaan ja käynnissä olevat päättyvät"
+
+[labels.fi.model.queue.field.paused_reason]
+label = "Keskeytyksen syy"
+description = "Miksi se keskeytettiin"
+
+[labels.fi.model.queue.field.reason]
+label = "Syy"
+description = "Keskeytyksen syöte: miksi jono keskeytetään; tallennetaan keskeytyksen syyksi"
+
+[labels.fi.model.queue.field.queued]
+label = "Odottaa"
+description = "Työt, jotka odottavat suoritusta"
+
+[labels.fi.model.queue.field.running]
+label = "Käynnissä"
+description = "Työt, joita työntekijä pitää nyt"
+
+[labels.fi.model.queue.field.done]
+label = "Valmis"
+description = "Työt, jotka päättyivät"
+
+[labels.fi.model.queue.field.dead]
+label = "Kuollut"
+description = "Kuolleet kirjeet: työt, joiden uudelleenyritykset loppuivat tai jotka epäonnistuivat lopullisesti. Herätä yksi henkiin työstä"
+
+[labels.fi.model.queue.field.oldest_queued]
+label = "Vanhin odottava"
+description = "Milloin vanhin odottava työ erääntyy; kaukainen päivä tarkoittaa, että jono on jäljessä"
+
+[labels.fi.model.queue.action.pause]
+label = "Keskeytä"
+description = "Pysäytä noutaminen jonosta; syy säilyy. Työt tulevat yhä ja käynnissä olevat päättyvät"
+
+[labels.fi.model.queue.action.resume]
+label = "Jatka"
+description = "Anna keskeytetystä jonosta taas noutaa"
+
+[labels.fi.model.job]
+name = "Työ"
+plural = "Työt"
+description = "Taustatyön yksikkö: jono, laji, sisältö ja tila. Koodin ja aikataulujen tekemä, ei koskaan käsin. Tietueen tunnus on työn tunnus"
+
+[labels.fi.model.job.field.queue]
+label = "Jono"
+description = "Jono, jossa työ on"
+
+[labels.fi.model.job.field.kind]
+label = "Laji"
+description = "Mitä työ tekee: laji, jolle käsittelijä on rekisteröity"
+
+[labels.fi.model.job.field.state]
+label = "Tila"
+description = "queued odottaa aikaansa, running on työntekijän hallussa, done on valmis, dead epäonnistui lopullisesti tai uudelleenyritykset loppuivat"
+
+[labels.fi.model.job.field.state.options]
+queued = "Odottaa"
+running = "Käynnissä"
+done = "Valmis"
+dead = "Kuollut"
+
+[labels.fi.model.job.field.priority]
+label = "Tärkeys"
+description = "Suurempi arvo ajetaan ensin"
+
+[labels.fi.model.job.field.run_at]
+label = "Eräpäivä"
+description = "Milloin työ erääntyy"
+
+[labels.fi.model.job.field.attempts]
+label = "Yritykset"
+description = "Tähän mennessä aloitetut yritykset"
+
+[labels.fi.model.job.field.failures]
+label = "Epäonnistumiset"
+description = "Epäonnistuneet yritykset viimeisen edistymisen tai henkiinheräämisen jälkeen"
+
+[labels.fi.model.job.field.max_attempts]
+label = "Enimmäisyritykset"
+description = "Kuinka monta epäonnistunutta yritystä päättyy kuolleeseen kirjeeseen"
+
+[labels.fi.model.job.field.fence]
+label = "Aita"
+description = "Laskee työn noudot; haltijan kirjoitukset nimeävät aidan, jonka se sai"
+
+[labels.fi.model.job.field.lease_owner]
+label = "Haltija"
+description = "Työntekijä, joka pitää työtä"
+
+[labels.fi.model.job.field.lease_until]
+label = "Vuokra päättyy"
+description = "Milloin haltijan vuokra päättyy, ellei sitä uusita"
+
+[labels.fi.model.job.field.last_error]
+label = "Viimeisin virhe"
+description = "Miksi viimeisin epäonnistunut yritys epäonnistui"
+
+[labels.fi.model.job.field.dead_reason]
+label = "Kuoleman syy"
+description = "Miksi työ on kuollut"
+
+[labels.fi.model.job.field.key]
+label = "Idempotenssiavain"
+description = "Idempotenssiavain, jos työllä on sellainen"
+
+[labels.fi.model.job.field.payload]
+label = "Sisältö"
+description = "Työn syöte JSON-tekstinä. Tunnuksia ja kursoreita, ei koskaan henkilötietoja; näkyy vain töiden ylläpitäjille"
+
+[labels.fi.model.job.field.recorded_at]
+label = "Luotu"
+description = "Milloin työ tehtiin"
+
+[labels.fi.model.job.field.modified_at]
+label = "Muutettu"
+description = "Milloin työ muuttui viimeksi"
+
+[labels.fi.model.job.field.finished_at]
+label = "Päättynyt"
+description = "Milloin työ tuli valmiiksi tai kuolleeksi"
+
+[labels.fi.model.job.action.revive]
+label = "Herätä henkiin"
+description = "Laita kuollut työ takaisin jonoonsa, erääntymään nyt, uudella epäonnistumisvarauksella"

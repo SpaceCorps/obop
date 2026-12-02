@@ -1,0 +1,1716 @@
+//! The query pushdown of D76 against the in-memory evaluator, the oracle, on a real PostgreSQL
+//! server.
+//!
+//! One scratch database per test holds three models with every row rule of D58 that this package
+//! compiles (`own`, a stored `public_field`, `shared_with`, `see_all`, `via`, and a chain of
+//! parents longer than the hop limit), every field kind that a query can filter or sort, and a
+//! computed field. The stored values are hostile on purpose: the generators of the key
+//! expression parity test (`keyexpr_parity`) supply impossible dates, floats where integers
+//! belong, huge numbers, wrong JSON types and separators that are not separators, and a share of
+//! each field is missing or of the wrong type. Text that is sorted avoids Han, emoji and code
+//! points that the server's ICU may not assign (the accepted differences AD-1 and AD-2 of D76).
+//!
+//! The differential test sends every generated query twice through the dispatcher, with the
+//! switch off (the oracle) and on (with `OBOP_QUERY_STRICT`, so a data exception or a gate that
+//! disagrees is an error), and the answers must be equal: rows, order, total, groups and error
+//! messages. A difference is shrunk (conditions, order keys, paging and the language are dropped
+//! while it persists) and reported with the seed. Nine kinds of principal run, 1,500 queries each
+//! (`OBOP_PUSHDOWN_PER_PRINCIPAL`; the acceptance run of Q50 is 10,000), from the seed
+//! `OBOP_PUSHDOWN_SEED`.
+//!
+//! The tests run when `OBOP_TEST_POSTGRES_URL` is set; the kill switch is also checked on the
+//! memory backend.
+
+use crate::keyexpr_parity::{
+    Rng, gen_date, gen_decimal, gen_instant, gen_members, gen_number, gen_other,
+};
+use crate::pushdown::{self, Mode, Strategy, TextRules, mutants::Cmd};
+use crate::{ADMIN_GROUP, Dispatcher, Principal, Store, Surface, Value, Vault};
+use obop_registry::{Access, FieldDef as F, FieldKind, ModelDef, Module, intern};
+use obop_storage::CollationProbe;
+use obop_storage::Op;
+use obop_storage::pg_sql::Mutant;
+use obop_storage::spec::CollName;
+use obop_types::DataClass;
+use serde_json::Value as J;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+const U: &str = "pd.user";
+const MGR: &str = "pd.manager";
+const PROJ: &str = "pd.project";
+
+/// Select options whose order by position differs from their order as text.
+const OPTS: [&str; 6] = ["open", "in progress", "done", "ünï", "a,b", "Zed"];
+
+/// Names of people: the principals, near misses (case, a substring, a padded name) and the LIKE
+/// specials.
+const PEOPLE: [&str; 12] = [
+    "ann",
+    "Ann",
+    "joann",
+    "anna",
+    "bob",
+    "mia",
+    "100%",
+    "o'brien",
+    "x_y",
+    "",
+    "ann\u{a0}",
+    "Åsa",
+];
+
+/// Words that tie, differ only in case or marks, or order differently by language and as numbers.
+const WORDS: [&str; 26] = [
+    "apple",
+    "Apple",
+    "äpple",
+    "Äpple",
+    "apples",
+    "zebra",
+    "Zebra",
+    "item 2",
+    "item 10",
+    "Item 1",
+    "a b",
+    "ab",
+    "a-b",
+    "",
+    " ",
+    "ç",
+    "ø",
+    "ll",
+    "ch",
+    "100%",
+    "x_y",
+    "a\\b",
+    "Ωmega",
+    "дом",
+    "ångström",
+    "Øre",
+];
+
+/// Characters of generated text that is sorted: the hostile alphabet of the parity test without
+/// Han, emoji and the last scalar value.
+const SAFE: &[char] = &[
+    'a', 'b', 'z', 'A', 'Z', '0', '1', '9', ' ', ',', ';', '.', '-', '_', '%', '\\', '\'', '"',
+    '/', '|', '\t', '\n', '\u{a0}', '\u{2003}', 'é', 'ñ', 'ü', 'ß', 'Å', 'ø', 'Ł', 'ç', 'Σ', 'σ',
+    'ς', 'Α', 'Ω', 'Д', 'д', 'Я', 'İ', 'ı', 'I', 'i', '\u{301}', '\u{308}', 'ש', '０', '９',
+    '\u{1}', '\u{7f}', 'ä', 'ö', 'å', 'æ', 'ł', 'ś', 'ż', 'č',
+];
+
+const DATES: [&str; 10] = [
+    "2024-02-29",
+    "2024-03-01",
+    "2025-12-31",
+    "2026-01-01",
+    "2026-04-01",
+    "2026-04-15",
+    "1999-12-31",
+    "0001-01-01",
+    "9999-12-31",
+    "2026-04-01",
+];
+
+const INSTANTS: [&str; 8] = [
+    "2026-04-01T08:00:00.000000Z",
+    "2026-04-01T08:00:00.000001Z",
+    "2026-03-31T23:59:59.999999Z",
+    "1970-01-01T00:00:00.000000Z",
+    "0001-01-01T00:00:00.000000Z",
+    "9999-12-31T23:59:59.999999Z",
+    "2024-02-29T12:00:00.000000Z",
+    "2026-04-01T08:00:00.000000Z",
+];
+
+const DECS: [&str; 9] = [
+    "1.5",
+    "1.50",
+    "-0.0001",
+    "0",
+    "2",
+    "12345678901234.1234",
+    "-3.25",
+    "100",
+    "0.0000",
+];
+
+fn f(name: &'static str) -> F {
+    F::new(name, "d", DataClass::None, false, U)
+}
+
+fn model(p: &str, name: &str, group: &'static str, fields: Vec<F>, access: Access) -> ModelDef {
+    ModelDef {
+        name: intern(&format!("{p}_{name}")),
+        description: "d",
+        read_group: group,
+        write_group: group,
+        access: Some(access),
+        fields,
+        commands: vec![],
+        ext: Default::default(),
+    }
+}
+
+/// The levels of the chain of parents: one more than the hop limit of the gate.
+const LEVELS: usize = 6;
+
+/// A project (own, public, shared, see_all) in a read group not everyone holds; an item that also
+/// follows its project; and a chain of six models `c0` to `c5`, each following the next (a model
+/// may not follow itself), one level longer than the hop limit.
+fn module(p: &str) -> Module {
+    let n = |s: &str| format!("{p}_{s}");
+    let project = model(
+        p,
+        "project",
+        PROJ,
+        vec![
+            f("name"),
+            f("owner"),
+            f("open").kind(FieldKind::Bool),
+            f("members").kind(FieldKind::LongText),
+        ],
+        Access {
+            own: Some("owner"),
+            public_field: Some("open"),
+            shared_with: Some("members"),
+            see_all: vec![MGR],
+            via: None,
+        },
+    );
+    let item = model(
+        p,
+        "item",
+        U,
+        vec![
+            f("title"),
+            f("body").kind(FieldKind::LongText),
+            f("n").kind(FieldKind::Number),
+            f("amt").kind(FieldKind::Money),
+            f("d").kind(FieldKind::Date),
+            f("at").kind(FieldKind::Datetime),
+            f("dec").kind(FieldKind::Decimal {
+                precision: 18,
+                scale: 4,
+                round: None,
+            }),
+            f("flag").kind(FieldKind::Bool),
+            f("st").select(&OPTS),
+            f("project_id").reference(&n("project")),
+            f("owner"),
+            f("shared").kind(FieldKind::LongText),
+            f("twice").kind(FieldKind::Number).computed("n * 2"),
+            f("pic").kind(FieldKind::Image(0)),
+            f("doc").kind(FieldKind::File(0)),
+        ],
+        Access {
+            own: Some("owner"),
+            public_field: Some("flag"),
+            shared_with: Some("shared"),
+            see_all: vec![MGR],
+            via: Some("project_id"),
+        },
+    );
+    let mut models = vec![project, item];
+    for level in 0..LEVELS {
+        let mut fields = vec![f("label"), f("owner")];
+        let mut access = Access {
+            own: Some("owner"),
+            ..Access::default()
+        };
+        if level + 1 < LEVELS {
+            fields.push(f("up_id").reference(&n(&format!("c{}", level + 1))));
+            access.via = Some("up_id");
+        }
+        models.push(model(p, &format!("c{level}"), U, fields, access));
+    }
+    Module {
+        id: p.into(),
+        name: "Pushdown".into(),
+        models,
+        ..Module::default()
+    }
+}
+
+/// The kinds of value the generator makes, by field.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum K {
+    Text,
+    Long,
+    Members,
+    Person,
+    Num,
+    Date,
+    At,
+    Dec,
+    Bool,
+    Sel,
+    ProjectRef,
+    Up,
+    Computed,
+    /// An image or a file: a blob id, which has no sort key and few operators.
+    Blob,
+    Id,
+}
+
+fn fields_of(model: &str) -> &'static [(&'static str, K)] {
+    match model {
+        "project" => &[
+            ("name", K::Text),
+            ("owner", K::Person),
+            ("open", K::Bool),
+            ("members", K::Members),
+            ("id", K::Id),
+        ],
+        "item" => &[
+            ("title", K::Text),
+            ("body", K::Long),
+            ("n", K::Num),
+            ("amt", K::Num),
+            ("d", K::Date),
+            ("at", K::At),
+            ("dec", K::Dec),
+            ("flag", K::Bool),
+            ("st", K::Sel),
+            ("project_id", K::ProjectRef),
+            ("owner", K::Person),
+            ("shared", K::Members),
+            ("twice", K::Computed),
+            ("pic", K::Blob),
+            ("doc", K::Blob),
+            ("id", K::Id),
+        ],
+        "c5" => &[("label", K::Text), ("owner", K::Person), ("id", K::Id)],
+        _ => &[
+            ("label", K::Text),
+            ("owner", K::Person),
+            ("up_id", K::Up),
+            ("id", K::Id),
+        ],
+    }
+}
+
+struct Ids {
+    project: Vec<String>,
+    item: Vec<String>,
+    /// The records of `c0` to `c5`.
+    chain: Vec<Vec<String>>,
+}
+
+struct Rig {
+    d: Arc<Dispatcher>,
+    p: String,
+    ids: Ids,
+    store: Store,
+    _db: Option<obop_storage::testing::TestDb>,
+}
+
+fn json(s: &str) -> J {
+    serde_json::from_str(s).unwrap_or(J::Null)
+}
+
+fn safe_text(r: &mut Rng, max: usize) -> String {
+    let n = r.below(max + 1);
+    (0..n).map(|_| *r.pick(SAFE)).collect()
+}
+
+fn word(r: &mut Rng) -> String {
+    match r.below(10) {
+        0..=5 => r.pick(&WORDS).to_string(),
+        6 => {
+            // A near miss of a word: one character more or different.
+            let mut w: Vec<char> = r.pick(&WORDS).chars().collect();
+            let i = r.below(w.len() + 1);
+            w.insert(i, *r.pick(SAFE));
+            w.into_iter().collect()
+        }
+        _ => safe_text(r, 8),
+    }
+}
+
+fn id_of(r: &mut Rng, i: usize) -> String {
+    let pre = *r.pick(&["", "", "A", "a", "_", "Z", "é", "0", "a-", "B"]);
+    format!("{pre}{:03x}-{i}", r.next() & 0xfff)
+}
+
+/// A stored value of kind `k`: missing (6 percent), of the wrong JSON type (4 percent), or what
+/// the kind's generator makes, which is itself sometimes invalid for the kind. `up` is the next
+/// level of the chain, for `up_id`.
+fn value(r: &mut Rng, k: K, ids: &Ids, up: &[String]) -> Option<J> {
+    if r.chance(6) {
+        return None;
+    }
+    if r.chance(4) {
+        return Some(json(&gen_other(r)));
+    }
+    let other_model = |r: &mut Rng| -> String {
+        if r.chance(50) {
+            r.pick(&ids.item).clone()
+        } else {
+            r.pick(&ids.chain[0]).clone()
+        }
+    };
+    Some(match k {
+        K::Text => J::String(word(r)),
+        K::Long => J::String(if r.chance(30) {
+            format!("{} {}", word(r), word(r))
+        } else {
+            word(r)
+        }),
+        K::Members => J::String(gen_members(r)),
+        K::Person => J::String(r.pick(&PEOPLE).to_string()),
+        K::Num => {
+            if r.chance(75) {
+                J::from(r.below(21) as i64 - 10)
+            } else {
+                json(&gen_number(r))
+            }
+        }
+        K::Date => J::String(if r.chance(80) {
+            r.pick(&DATES).to_string()
+        } else {
+            gen_date(r)
+        }),
+        K::At => J::String(if r.chance(80) {
+            r.pick(&INSTANTS).to_string()
+        } else {
+            gen_instant(r)
+        }),
+        K::Dec => {
+            if r.chance(10) {
+                json(&gen_number(r))
+            } else if r.chance(75) {
+                J::String(r.pick(&DECS).to_string())
+            } else {
+                J::String(gen_decimal(r))
+            }
+        }
+        K::Bool => J::Bool(r.chance(40)),
+        K::Sel => J::String(if r.chance(85) {
+            r.pick(&OPTS).to_string()
+        } else {
+            r.pick(&["Open", "done ", "", "x", "OPEN"]).to_string()
+        }),
+        K::ProjectRef => J::String(match r.below(10) {
+            0..=6 => r.pick(&ids.project).clone(),
+            7 => other_model(r),
+            8 => word(r),
+            _ => String::new(),
+        }),
+        K::Up => J::String(match r.below(10) {
+            0..=7 => r.pick(up).clone(),
+            8 => r.pick(&ids.item).clone(),
+            _ => String::new(),
+        }),
+        K::Blob => J::String(match r.below(4) {
+            0 => format!("{:016x}{:016x}", r.next(), r.next()),
+            1 => String::new(),
+            _ => word(r),
+        }),
+        K::Computed | K::Id => unreachable!(),
+    })
+}
+
+fn seed_data(store: &Store, p: &str, seed: u64, sizes: (usize, usize, usize)) -> Ids {
+    let mut r = Rng(seed);
+    let ids = Ids {
+        project: (0..sizes.0).map(|i| id_of(&mut r, i)).collect(),
+        item: (0..sizes.1).map(|i| id_of(&mut r, i)).collect(),
+        chain: (0..LEVELS)
+            .map(|_| (0..sizes.2).map(|i| id_of(&mut r, i)).collect())
+            .collect(),
+    };
+    let mut lists: Vec<(String, &Vec<String>, &[String])> = vec![
+        ("project".into(), &ids.project, &[]),
+        ("item".into(), &ids.item, &[]),
+    ];
+    for level in 0..LEVELS {
+        let up: &[String] = ids.chain.get(level + 1).map_or(&[], |v| v.as_slice());
+        lists.push((format!("c{level}"), &ids.chain[level], up));
+    }
+    for (model, list, up) in lists {
+        let model = model.as_str();
+        let mut ops = Vec::new();
+        for id in list.iter() {
+            let mut fields = obop_storage::Fields::new();
+            for (name, k) in fields_of(model) {
+                if matches!(k, K::Computed | K::Id) {
+                    continue;
+                }
+                // Owners are rare below the top of the chain, so a record is often visible only
+                // through a far parent.
+                if model.starts_with('c') && model != "c5" && *name == "owner" && !r.chance(12) {
+                    continue;
+                }
+                if let Some(v) = value(&mut r, *k, &ids, up) {
+                    fields.insert((*name).to_string(), v);
+                }
+            }
+            ops.push(Op::Insert {
+                model: format!("{p}_{model}"),
+                id: id.clone(),
+                fields,
+            });
+        }
+        for chunk in ops.chunks(200) {
+            store.backend.apply(chunk).unwrap();
+        }
+    }
+    ids
+}
+
+fn new_rig(
+    store: Store,
+    db: Option<obop_storage::testing::TestDb>,
+    seed: u64,
+    sizes: (usize, usize, usize),
+) -> Rig {
+    let p = format!("pd{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+    let d = Arc::new(Dispatcher::new());
+    let m = module(&p);
+    let v = obop_registry::check_module(&m);
+    assert!(v.is_empty(), "{v:?}");
+    d.register_crud(&m, &store);
+    d.query_pushdown().set_strict(true);
+    d.query_pushdown().set_mode(Mode::Off);
+    // obop's own text rules, so that the oracle with the switch off is the reference; the tests
+    // of the database's rules at the end of this file set them.
+    d.query_pushdown().set_text_rules(TextRules::Obop);
+    d.query_pushdown()
+        .set_candidate_cap(pushdown::DEFAULT_CANDIDATE_CAP);
+    let ids = seed_data(&store, &p, seed, sizes);
+    Rig {
+        d,
+        p,
+        ids,
+        store,
+        _db: db,
+    }
+}
+
+/// A rig on a scratch PostgreSQL database, or `None` without `OBOP_TEST_POSTGRES_URL`.
+fn pg_rig(seed: u64) -> Option<Rig> {
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the pushdown test is skipped");
+        return None;
+    };
+    let store = Store::open(db.url()).unwrap();
+    Some(new_rig(store, Some(db), seed, (60, 420, 50)))
+}
+
+fn env_num(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(default)
+}
+
+fn principals() -> Vec<(&'static str, Principal)> {
+    vec![
+        ("admin", Principal::user("root", &[U, PROJ, ADMIN_GROUP])),
+        ("see_all", Principal::user("mia", &[U, PROJ, MGR])),
+        ("owner", Principal::user("ann", &[U, PROJ])),
+        ("case", Principal::user("Ann", &[U, PROJ])),
+        ("substring", Principal::user("joann", &[U, PROJ])),
+        ("like_special", Principal::user("100%", &[U, PROJ])),
+        ("no_parent_group", Principal::user("o'brien", &[U])),
+        ("no_parent_group_2", Principal::user("x_y", &[U])),
+        ("agent", Principal::agent("bob", &[U, PROJ], &[U, PROJ])),
+    ]
+}
+
+/// A generated call.
+#[derive(Clone, Debug)]
+struct Q {
+    model: &'static str,
+    cmd: &'static str,
+    input: BTreeMap<String, Value>,
+    /// Uses only what this package pushes down completely (no computed field, no bucket, a text
+    /// order in a language with a collation): the coverage guard expects `Push`.
+    supported: bool,
+}
+
+fn t(s: &str) -> Value {
+    Value::text(s)
+}
+
+fn obj(pairs: Vec<(&str, Value)>) -> Value {
+    Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+fn operand(r: &mut Rng, k: K, ids: &Ids) -> Value {
+    match k {
+        K::Text | K::Long | K::Blob => t(&word(r)),
+        K::Members | K::Person => t(r.pick(&PEOPLE)),
+        K::Num | K::Computed => Value::Int(r.below(25) as i64 - 12),
+        K::Date => t(r.pick(&DATES)),
+        K::At => t(r.pick(&INSTANTS)),
+        K::Dec => t(r.pick(&DECS)),
+        K::Bool => Value::Bool(r.chance(50)),
+        K::Sel => t(r.pick(&OPTS)),
+        K::ProjectRef => t(&if r.chance(80) {
+            r.pick(&ids.project).clone()
+        } else {
+            r.pick(&ids.item).clone()
+        }),
+        K::Up => {
+            let level = 1 + r.below(LEVELS - 1);
+            t(r.pick(&ids.chain[level]))
+        }
+        K::Id => t(&match r.below(3) {
+            0 => r.pick(&ids.project).clone(),
+            1 => r.pick(&ids.item).clone(),
+            _ => r.pick(&ids.chain[0]).clone(),
+        }),
+    }
+}
+
+/// A condition on a field of `model`; `false` when it is not one this package pushes down.
+fn condition(r: &mut Rng, model: &str, ids: &Ids) -> (Value, bool) {
+    let fields = fields_of(model);
+    let (name, k) = *r.pick(fields);
+    if k == K::Date && r.chance(8) {
+        let (bucket, label) = *r.pick(&[
+            ("year", "2026"),
+            ("year", "2024"),
+            ("month", "2026-04"),
+            ("day", "2026-04-01"),
+        ]);
+        let op = *r.pick(&["eq", "ne", "gt", "lte"]);
+        return (
+            obj(vec![
+                ("field", t(name)),
+                ("op", t(op)),
+                ("bucket", t(bucket)),
+                ("value", t(label)),
+            ]),
+            false,
+        );
+    }
+    let ops: &[&str] = match k {
+        K::Text | K::Long | K::Members | K::Person => &[
+            "eq", "ne", "in", "contains", "contains", "gt", "gte", "lt", "lte", "is_null",
+        ],
+        K::Bool | K::ProjectRef | K::Up | K::Id => &["eq", "ne", "in", "is_null"],
+        // `eq` on an image or a file is refused when the call is read; both paths say so.
+        K::Blob => &["is_null", "is_null", "ne", "eq"],
+        _ => &["eq", "ne", "in", "gt", "gte", "lt", "lte", "is_null"],
+    };
+    let op = *r.pick(ops);
+    let value = match op {
+        "is_null" => Value::Bool(r.chance(50)),
+        "in" => Value::List((0..r.below(5)).map(|_| operand(r, k, ids)).collect()),
+        "contains" => t(r.pick(&[
+            "a", "an", "%", "_", "\\", "0%", "x_", "A", "ä", "pple", "", " ", "nn", "item 1", "ø",
+            "Ω", "i", "ı",
+        ])),
+        _ => operand(r, k, ids),
+    };
+    (
+        obj(vec![("field", t(name)), ("op", t(op)), ("value", value)]),
+        k != K::Computed,
+    )
+}
+
+const LANGS: [(&str, bool); 12] = [
+    ("en", true),
+    ("de", true),
+    ("sv", true),
+    ("fi", true),
+    ("pl", true),
+    ("fr", true),
+    ("es", true),
+    ("de-CH", true),
+    ("sv-FI", true),
+    ("zh", false),
+    ("nl", false),
+    ("de-u-co-phonebk", false),
+];
+
+fn gen_query(r: &mut Rng, ids: &Ids) -> Q {
+    let model = *r.pick(&["item", "item", "item", "item", "project", "c0", "c0", "c3"]);
+    let mut input = BTreeMap::new();
+    let mut supported = true;
+    let aggregate = model == "item" && r.chance(12);
+    let mut filter = Vec::new();
+    for _ in 0..r.below(4) {
+        let (c, ok) = condition(r, model, ids);
+        supported &= ok;
+        filter.push(c);
+    }
+    if !filter.is_empty() {
+        input.insert("filter".into(), Value::List(filter));
+    }
+    let lang = r.chance(35).then(|| *r.pick(&LANGS));
+    if let Some((l, _)) = lang {
+        input.insert("lang".into(), t(l));
+    }
+    if aggregate {
+        let mut group_by = Vec::new();
+        for _ in 0..r.below(3) {
+            group_by.push(t(r.pick(&["st", "flag", "owner", "d", "title"])));
+        }
+        let mut measures = vec![obj(vec![("op", t("count"))])];
+        for _ in 0..r.below(3) {
+            let (op, field) = *r.pick(&[
+                ("sum", "n"),
+                ("min", "amt"),
+                ("max", "n"),
+                ("avg", "amt"),
+                ("sum", "dec"),
+                ("max", "twice"),
+            ]);
+            measures.push(obj(vec![("op", t(op)), ("field", t(field))]));
+        }
+        input.insert(
+            "aggregate".into(),
+            obj(vec![
+                ("group_by", Value::List(group_by)),
+                ("measures", Value::List(measures)),
+            ]),
+        );
+        return Q {
+            model,
+            cmd: "search",
+            input,
+            supported: false,
+        };
+    }
+    let mut order = Vec::new();
+    for _ in 0..r.below(3) {
+        let (name, k) = *r.pick(fields_of(model));
+        if k == K::Members {
+            continue;
+        }
+        if k == K::Computed {
+            supported = false;
+        }
+        if matches!(k, K::Text | K::Long | K::Person) && !lang.is_none_or(|(_, ok)| ok) {
+            supported = false;
+        }
+        order.push(obj(vec![
+            ("field", t(name)),
+            ("dir", t(if r.chance(50) { "asc" } else { "desc" })),
+        ]));
+    }
+    if !order.is_empty() {
+        input.insert("order".into(), Value::List(order));
+    }
+    if r.chance(70) {
+        input.insert("limit".into(), Value::Int(1 + r.below(40) as i64));
+    }
+    if r.chance(30) {
+        input.insert("offset".into(), Value::Int(1 + r.below(20) as i64));
+    }
+    Q {
+        model,
+        cmd: if r.chance(60) { "list" } else { "search" },
+        input,
+        supported,
+    }
+}
+
+type Answer = Result<Value, String>;
+
+/// A cursor is sealed with a fresh nonce, so two answers never say it in the same bytes: what is
+/// compared is whether there is one (`paging_tests` follows the cursors).
+fn strip_cursor(v: Value) -> Value {
+    match v {
+        Value::Map(mut m) => {
+            if let Some(n) = m.get_mut("next")
+                && matches!(n, Value::Text(_))
+            {
+                *n = Value::text("(a cursor)");
+            }
+            Value::Map(m)
+        }
+        other => other,
+    }
+}
+
+fn call(rig: &Rig, who: &Principal, q: &Q, mode: Mode) -> (Answer, Option<Strategy>) {
+    rig.d.query_pushdown().set_mode(mode);
+    pushdown::trace::LAST.with(|c| c.set(None));
+    let out = rig
+        .d
+        .call(
+            Surface::Rest,
+            who,
+            &mut Vault::new(),
+            &format!("{}_{}.{}", rig.p, q.model, q.cmd),
+            &Value::Map(q.input.clone()),
+        )
+        .map(|r| strip_cursor(r.value))
+        .map_err(|e| format!("{e:?}"));
+    rig.d.query_pushdown().set_mode(Mode::Off);
+    (out, pushdown::trace::LAST.with(|c| c.get()))
+}
+
+/// The oracle's answer and the pushed answer, when they differ.
+fn differs(rig: &Rig, who: &Principal, q: &Q) -> Option<(Answer, Answer)> {
+    let (want, _) = call(rig, who, q, Mode::Off);
+    let (got, _) = call(rig, who, q, Mode::On);
+    (want != got).then_some((want, got))
+}
+
+/// Smaller forms of `q`: one condition, order key, aggregate part or paging option less.
+fn smaller(q: &Q) -> Vec<Q> {
+    let mut out = Vec::new();
+    for key in ["filter", "order"] {
+        if let Some(Value::List(items)) = q.input.get(key) {
+            for i in 0..items.len() {
+                let mut c = q.clone();
+                let mut rest = items.clone();
+                rest.remove(i);
+                if rest.is_empty() {
+                    c.input.remove(key);
+                } else {
+                    c.input.insert(key.into(), Value::List(rest));
+                }
+                out.push(c);
+            }
+        }
+    }
+    for key in ["limit", "offset", "lang"] {
+        if q.input.contains_key(key) {
+            let mut c = q.clone();
+            c.input.remove(key);
+            out.push(c);
+        }
+    }
+    if let Some(Value::Map(a)) = q.input.get("aggregate") {
+        for part in ["group_by", "measures"] {
+            if let Some(Value::List(items)) = a.get(part) {
+                for i in 0..items.len() {
+                    if part == "measures" && items.len() == 1 {
+                        continue;
+                    }
+                    let mut a2 = a.clone();
+                    let mut rest = items.clone();
+                    rest.remove(i);
+                    a2.insert(part.into(), Value::List(rest));
+                    let mut c = q.clone();
+                    c.input.insert("aggregate".into(), Value::Map(a2));
+                    out.push(c);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The smallest form of `q` that still differs (greedy).
+fn shrink(rig: &Rig, who: &Principal, q: &Q) -> Q {
+    let mut cur = q.clone();
+    'outer: loop {
+        for c in smaller(&cur) {
+            if differs(rig, who, &c).is_some() {
+                cur = c;
+                continue 'outer;
+            }
+        }
+        return cur;
+    }
+}
+
+fn short(a: &Answer) -> String {
+    let s = format!("{a:?}");
+    if s.chars().count() > 600 {
+        format!("{}...", s.chars().take(600).collect::<String>())
+    } else {
+        s
+    }
+}
+
+#[derive(Default, Debug)]
+struct Tally {
+    queries: usize,
+    push: usize,
+    finish: usize,
+    oracle: usize,
+    supported: usize,
+    supported_pushed: usize,
+    errors: usize,
+    rows: usize,
+    failures: Vec<String>,
+}
+
+/// Run `per` generated queries for every principal, comparing the oracle with the pushdown.
+fn differential(rig: &Rig, seed: u64, per: usize, max_failures: usize) -> Tally {
+    let mut t = Tally::default();
+    for (pi, (kind, who)) in principals().iter().enumerate() {
+        let mut r = Rng(seed ^ ((pi as u64 + 1) * 0x9E37_79B9));
+        for qi in 0..per {
+            let q = gen_query(&mut r, &rig.ids);
+            let (want, _) = call(rig, who, &q, Mode::Off);
+            let (got, strategy) = call(rig, who, &q, Mode::On);
+            t.queries += 1;
+            match strategy {
+                Some(Strategy::Push) => t.push += 1,
+                Some(Strategy::Finish) => t.finish += 1,
+                _ => t.oracle += 1,
+            }
+            // A refused call (a model the principal may not read) takes no strategy.
+            if q.supported && !q.input.contains_key("aggregate") && want.is_ok() {
+                t.supported += 1;
+                if strategy == Some(Strategy::Push) {
+                    t.supported_pushed += 1;
+                }
+            }
+            match &want {
+                Err(_) => t.errors += 1,
+                Ok(Value::List(l)) => t.rows += l.len(),
+                Ok(_) => {}
+            }
+            if want != got && t.failures.len() < max_failures {
+                let small = shrink(rig, who, &q);
+                let (w2, g2) = differs(rig, who, &small).unwrap_or((want.clone(), got.clone()));
+                t.failures.push(format!(
+                    "seed {seed}, principal {kind}, query {qi}: {}.{} {:?}\n  shrunk to {}.{} {:?}\n  oracle: {}\n  pushed: {}",
+                    q.model,
+                    q.cmd,
+                    q.input,
+                    small.model,
+                    small.cmd,
+                    small.input,
+                    short(&w2),
+                    short(&g2)
+                ));
+            }
+        }
+    }
+    t
+}
+
+#[test]
+fn pushdown_differential() {
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0001);
+    let Some(rig) = pg_rig(seed) else { return };
+    let per = env_num("OBOP_PUSHDOWN_PER_PRINCIPAL", 1500) as usize;
+    let started = std::time::Instant::now();
+    let t = differential(&rig, seed, per, 5);
+    eprintln!(
+        "pushdown_differential: seed {seed}, {} queries ({per} per principal) in {:.1} s: push {}, finish {}, oracle {}; {} errors (equal on both paths), {} rows compared; {} differences",
+        t.queries,
+        started.elapsed().as_secs_f64(),
+        t.push,
+        t.finish,
+        t.oracle,
+        t.errors,
+        t.rows,
+        t.failures.len()
+    );
+    assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
+    assert!(t.rows > 0 && t.push > t.queries / 2, "{t:?}");
+}
+
+#[test]
+fn pushdown_coverage_guard() {
+    // An all-fallback run must not pass: of the queries that use only what this package pushes
+    // down, at least 95 percent are answered by `Push`.
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0002);
+    let Some(rig) = pg_rig(seed) else { return };
+    let t = differential(&rig, seed, 120, 3);
+    assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
+    let share = t.supported_pushed as f64 / t.supported.max(1) as f64;
+    eprintln!(
+        "pushdown_coverage_guard: {} of {} supported queries pushed ({:.1} percent)",
+        t.supported_pushed,
+        t.supported,
+        share * 100.0
+    );
+    assert!(t.supported > 300, "{t:?}");
+    assert!(share >= 0.95, "{t:?}");
+}
+
+/// A mistake of the emitter, the lowering or the rule compiler, switched on for this thread.
+#[derive(Clone, Copy, Debug)]
+enum Mistake {
+    Sql(Mutant),
+    Cmd(Cmd),
+}
+
+fn set_mistake(m: Option<Mistake>) {
+    obop_storage::pg_sql::mutants::set(match m {
+        Some(Mistake::Sql(x)) => Some(x),
+        _ => None,
+    });
+    pushdown::mutants::set(match m {
+        Some(Mistake::Cmd(x)) => Some(x),
+        _ => None,
+    });
+}
+
+#[test]
+fn pushdown_mutants_are_caught() {
+    // Every deliberate mistake must be caught within 2,000 queries: by a difference from the
+    // oracle, or by the gate refusing a row (an error, since the tests are strict).
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0003);
+    let Some(rig) = pg_rig(seed) else { return };
+    let all: Vec<Mistake> = Mutant::ALL
+        .iter()
+        // The mistake of the keyset arms needs a cursor: `paging_tests` looks for it.
+        .filter(|m| **m != Mutant::KeysetInclusive)
+        .map(|m| Mistake::Sql(*m))
+        .chain(pushdown::mutants::ALL.iter().map(|m| Mistake::Cmd(*m)))
+        .collect();
+    assert_eq!(
+        all.len(),
+        17,
+        "D76 names seventeen mistakes: twelve of the emitter, five of the lowering and the rule compiler"
+    );
+    let who = principals();
+    let mut missed = Vec::new();
+    let mut report = Vec::new();
+    // The mistakes of the database's text rules are looked for under those rules, in a
+    // collation whose order is not byte order: the reference is then the same rules in memory.
+    let colls = database_collations(&rig);
+    let coll = colls
+        .iter()
+        .find(|c| c.as_str() == "und-x-icu")
+        .or_else(|| colls.iter().find(|c| c.as_str() != "C"))
+        .cloned();
+    for m in &all {
+        let database = matches!(m, Mistake::Sql(x) if Mutant::DATABASE_RULES.contains(x));
+        if database {
+            let Some(c) = &coll else {
+                missed.push(format!("{m:?} (no collation other than C)"));
+                continue;
+            };
+            rig.d
+                .query_pushdown()
+                .set_text_rules(TextRules::Database(c.clone()));
+        }
+        let mut r = Rng(seed);
+        let mut caught = None;
+        for k in 0..2000 {
+            let q = gen_query(&mut r, &rig.ids);
+            let p = &who[k % who.len()].1;
+            let (want, _) = if database {
+                call_db(&rig, p, &q, true)
+            } else {
+                call(&rig, p, &q, Mode::Off)
+            };
+            set_mistake(Some(*m));
+            let (got, _) = call(&rig, p, &q, Mode::On);
+            set_mistake(None);
+            if want != got {
+                caught = Some(k);
+                break;
+            }
+        }
+        rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+        match caught {
+            Some(k) => report.push(format!("{m:?} after {} queries", k + 1)),
+            None => missed.push(format!("{m:?}")),
+        }
+    }
+    eprintln!("pushdown_mutants_are_caught: {}", report.join(", "));
+    assert!(
+        missed.is_empty(),
+        "not caught within 2,000 queries: {missed:?}"
+    );
+}
+
+fn ids_of(a: &Answer) -> Vec<String> {
+    let rows = match a {
+        Ok(Value::List(l)) => l.clone(),
+        Ok(Value::Map(m)) => match m.get("rows") {
+            Some(Value::List(l)) => l.clone(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    rows.iter()
+        .map(|v| match v {
+            Value::Map(m) => match m.get("id") {
+                Some(Value::Text(t)) => t.clone(),
+                _ => String::new(),
+            },
+            _ => String::new(),
+        })
+        .collect()
+}
+
+fn total_of(a: &Answer) -> Option<i64> {
+    match a {
+        Ok(Value::Map(m)) => match m.get("total") {
+            Some(Value::Int(n)) => Some(*n),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[test]
+fn pushdown_metamorphic() {
+    // With the switch on: pages concatenate to the unpaged answer, the total does not depend on
+    // the page, and an added condition never adds a row.
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0004);
+    let Some(rig) = pg_rig(seed) else { return };
+    let who = principals();
+    let mut r = Rng(seed);
+    let mut checked = 0;
+    for k in 0..240 {
+        let mut q = gen_query(&mut r, &rig.ids);
+        if q.input.contains_key("aggregate") {
+            continue;
+        }
+        q.cmd = "search";
+        q.input.remove("limit");
+        q.input.remove("offset");
+        let p = &who[k % who.len()].1;
+        let (full, _) = call(&rig, p, &q, Mode::On);
+        if full.is_err() {
+            continue;
+        }
+        let all = ids_of(&full);
+        let total = total_of(&full).unwrap();
+        assert_eq!(all.len() as i64, total, "{q:?}");
+        let size = 1 + r.below(7);
+        let mut paged = Vec::new();
+        let mut offset = 0;
+        loop {
+            let mut page = q.clone();
+            page.input.insert("limit".into(), Value::Int(size as i64));
+            page.input
+                .insert("offset".into(), Value::Int(offset as i64));
+            let (a, _) = call(&rig, p, &page, Mode::On);
+            assert_eq!(total_of(&a), Some(total), "the total of a page: {page:?}");
+            let ids = ids_of(&a);
+            if ids.is_empty() {
+                break;
+            }
+            paged.extend(ids);
+            offset += size;
+            if offset > all.len() + size {
+                break;
+            }
+        }
+        assert_eq!(paged, all, "pages concatenate: {q:?}");
+        let mut narrower = q.clone();
+        let (c, _) = condition(&mut r, q.model, &rig.ids);
+        match narrower.input.get_mut("filter") {
+            Some(Value::List(l)) if l.len() < 8 => l.push(c),
+            Some(_) => continue,
+            None => {
+                narrower.input.insert("filter".into(), Value::List(vec![c]));
+            }
+        }
+        let (n, _) = call(&rig, p, &narrower, Mode::On);
+        if n.is_ok() {
+            let fewer = ids_of(&n);
+            assert!(
+                fewer.iter().all(|id| all.contains(id)),
+                "a condition added rows: {narrower:?}"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked > 100, "{checked}");
+}
+
+#[test]
+fn rule_compile_matches_gate() {
+    // The compiled row rule lets through exactly what the gate does, in the database's order.
+    // Every principal and every model with no condition, then random conditions, orders and
+    // pages, on several rigs with different random records. `OBOP_RULE_COMPILE_RIGS` (default 4)
+    // sets how many rigs; the counted figure is printed. The plan's 100,000 records are reached
+    // with `OBOP_RULE_COMPILE_RIGS=60` or more.
+    let rigs = env_num("OBOP_RULE_COMPILE_RIGS", 4);
+    let per = env_num("OBOP_RULE_COMPILE_PER_PRINCIPAL", 150) as usize;
+    let mut records = 0u64;
+    let mut queries = 0usize;
+    for n in 0..rigs {
+        let seed = 0x0D76_0005 + n * 0x1_0001;
+        let Some(rig) = pg_rig(seed) else {
+            return;
+        };
+        for (kind, who) in principals() {
+            for model in ["project", "item", "c0", "c1", "c4", "c5"] {
+                let q = Q {
+                    model,
+                    cmd: "search",
+                    input: BTreeMap::new(),
+                    supported: true,
+                };
+                let (want, _) = call(&rig, &who, &q, Mode::Off);
+                let (got, s) = call(&rig, &who, &q, Mode::On);
+                assert_eq!(want, got, "seed {seed} {kind} {model}");
+                if want.is_ok() {
+                    assert_eq!(s, Some(Strategy::Push), "seed {seed} {kind} {model}");
+                }
+                // Every record of the model is judged by the rule for this principal: the
+                // administrator's total is the number of records the model has.
+                let all = Q {
+                    model,
+                    cmd: "search",
+                    input: BTreeMap::new(),
+                    supported: true,
+                };
+                let (everything, _) = call(&rig, &principals()[0].1, &all, Mode::Off);
+                records += total_of(&everything).unwrap_or(0).max(0) as u64;
+            }
+        }
+        // Random shapes of the rest of the call: the rule is combined with each of them.
+        let t = differential(&rig, seed, per, 3);
+        assert!(t.failures.is_empty(), "{}", t.failures.join("\n\n"));
+        queries += t.queries;
+    }
+    eprintln!(
+        "rule_compile_matches_gate: {rigs} rigs, {queries} random queries, {records} record judgements (a record and a principal) with no condition, answers equal to the gate"
+    );
+    assert!(records > 0);
+}
+
+/// Records seeded by `rule_compile_matches_gate_at_scale` (`OBOP_RULE_RECORDS`; the plan of Q2
+/// says 100,000).
+const RULE_RECORDS: u64 = 100_000;
+
+#[test]
+fn rule_compile_matches_gate_at_scale() {
+    // The compiled row rule against the gate on 100,000 random records, hostile values among
+    // them: for every kind of caller and every model, the whole answer (every record the caller
+    // may see, in order, and the total) is the same with the rule compiled into the `WHERE` as
+    // with the gate over every record in memory. The rule is also the only thing that decides
+    // here: no condition, no paging, so a record the rule hides or shows wrongly is a difference
+    // of the answer. Seeded: the same records every run (`OBOP_PUSHDOWN_SEED` changes them).
+    let n = env_num("OBOP_RULE_RECORDS", RULE_RECORDS) as usize;
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0A02);
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the pushdown test is skipped");
+        return;
+    };
+    let sizes = (n * 6 / 100, n * 60 / 100, n * 34 / 100 / LEVELS);
+    // The whole answer of a model of tens of thousands of records can outlast the statement time
+    // limits of a production pool on a loaded machine (a CI runner): this test compares answers,
+    // it does not measure speed, so the limits are off here (the server's own, none).
+    let pool = obop_storage::PgPoolConfig {
+        point_ms: None,
+        list_ms: None,
+        aggregate_ms: None,
+        batch_ms: None,
+        ..Default::default()
+    };
+    let store = Store::over(obop_storage::open_with(db.url(), Some(pool)).unwrap());
+    let rig = new_rig(store, Some(db), seed, sizes);
+    let total = sizes.0 + sizes.1 + sizes.2 * LEVELS;
+    assert!(total * 100 >= n * 99, "{total} records for {n}");
+    let mut seen_rows = 0usize;
+    let mut kinds_with_rows = 0usize;
+    for (kind, who) in principals() {
+        let mut any = false;
+        for model in ["project", "item", "c0", "c1", "c2", "c3", "c4", "c5"] {
+            let q = Q {
+                model,
+                cmd: "search",
+                input: BTreeMap::new(),
+                supported: true,
+            };
+            let (want, _) = call(&rig, &who, &q, Mode::Off);
+            let (got, s) = call(&rig, &who, &q, Mode::On);
+            assert_eq!(want, got, "{kind} {model}");
+            if want.is_ok() {
+                assert_eq!(s, Some(Strategy::Push), "{kind} {model}");
+                let rows = ids_of(&want).len();
+                assert_eq!(total_of(&want), Some(rows as i64), "{kind} {model}");
+                seen_rows += rows;
+                any |= rows > 0;
+            }
+        }
+        kinds_with_rows += usize::from(any);
+    }
+    // The comparison has to have had something to compare, for most callers.
+    assert!(seen_rows > n, "only {seen_rows} records were compared");
+    assert!(kinds_with_rows >= 7, "{kinds_with_rows}");
+    eprintln!("rule_compile_matches_gate_at_scale: {total} records, {seen_rows} rows compared");
+}
+
+#[test]
+fn aggregate_input_identical() {
+    let seed = 0x0D76_0006;
+    let Some(rig) = pg_rig(seed) else { return };
+    let who = principals();
+    let mut r = Rng(seed);
+    let mut n = 0;
+    while n < 300 {
+        let q = gen_query(&mut r, &rig.ids);
+        if !q.input.contains_key("aggregate") {
+            continue;
+        }
+        let p = &who[n % who.len()].1;
+        let (want, _) = call(&rig, p, &q, Mode::Off);
+        let (got, s) = call(&rig, p, &q, Mode::On);
+        assert_eq!(want, got, "{q:?}");
+        if want.is_ok() {
+            assert_eq!(s, Some(Strategy::Finish), "{q:?}");
+        }
+        n += 1;
+    }
+}
+
+fn computed_query(limit: i64) -> Q {
+    let mut input = BTreeMap::new();
+    input.insert(
+        "filter".into(),
+        Value::List(vec![obj(vec![
+            ("field", t("twice")),
+            ("op", t("gte")),
+            ("value", Value::Int(-100)),
+        ])]),
+    );
+    input.insert(
+        "order".into(),
+        Value::List(vec![obj(vec![("field", t("twice")), ("dir", t("desc"))])]),
+    );
+    input.insert("limit".into(), Value::Int(limit));
+    Q {
+        model: "item",
+        cmd: "search",
+        input,
+        supported: false,
+    }
+}
+
+#[test]
+fn finish_bounds() {
+    // A computed filter is finished in memory over the candidates the database returns; more
+    // candidates than the cap is an error that asks for a narrower filter, never a truncation.
+    let Some(rig) = pg_rig(0x0D76_0007) else {
+        return;
+    };
+    let admin = &principals()[0].1;
+    let q = computed_query(5);
+    let (want, _) = call(&rig, admin, &q, Mode::Off);
+    let (got, s) = call(&rig, admin, &q, Mode::On);
+    assert_eq!(want, got);
+    assert_eq!(s, Some(Strategy::Finish));
+    rig.d.query_pushdown().set_candidate_cap(50);
+    let (capped, _) = call(&rig, admin, &q, Mode::On);
+    let e = capped.unwrap_err();
+    assert!(
+        e.contains("too many candidates") && e.contains("narrow the filter"),
+        "{e}"
+    );
+    // Exactly at the cap is still answered: a narrow filter on a stored field first.
+    let mut narrow = q.clone();
+    if let Some(Value::List(l)) = narrow.input.get_mut("filter") {
+        l.push(obj(vec![
+            ("field", t("n")),
+            ("op", t("eq")),
+            ("value", Value::Int(3)),
+        ]));
+    }
+    rig.d.query_pushdown().set_candidate_cap(0);
+    let (all, _) = call(&rig, admin, &narrow, Mode::On);
+    let total = total_of(&all).unwrap();
+    assert!(total > 0 && total < 50, "{total}");
+    rig.d.query_pushdown().set_candidate_cap(50);
+    let (w, _) = call(&rig, admin, &narrow, Mode::Off);
+    let (g, _) = call(&rig, admin, &narrow, Mode::On);
+    assert_eq!(w, g);
+    // The boundary itself: the candidates are the records that meet the stored condition alone.
+    let mut stored_only = narrow.clone();
+    if let Some(Value::List(l)) = stored_only.input.get_mut("filter") {
+        l.remove(0);
+    }
+    stored_only.input.remove("order");
+    stored_only.input.remove("limit");
+    rig.d.query_pushdown().set_candidate_cap(0);
+    let (stored, _) = call(&rig, admin, &stored_only, Mode::On);
+    let candidates = total_of(&stored).unwrap() as u64;
+    assert!(candidates > 0 && candidates < 50, "{candidates}");
+    rig.d.query_pushdown().set_candidate_cap(candidates);
+    let (at_cap, s) = call(&rig, admin, &narrow, Mode::On);
+    assert_eq!(at_cap, w, "exactly at the cap is answered");
+    assert_eq!(s, Some(Strategy::Finish));
+    rig.d.query_pushdown().set_candidate_cap(candidates - 1);
+    let (over, _) = call(&rig, admin, &narrow, Mode::On);
+    assert!(
+        matches!(&over, Err(e) if e.contains("too many candidates")),
+        "one over the cap is refused: {over:?}"
+    );
+    rig.d
+        .query_pushdown()
+        .set_candidate_cap(pushdown::DEFAULT_CANDIDATE_CAP);
+}
+
+/// The shadow and collation counters are process-wide: the tests that read them take turns, so
+/// another test's increment cannot satisfy their assertions (the lookup tests of D76 Q9 too).
+pub(crate) static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn shadow_mode_counts_a_mismatch() {
+    let _turn = COUNTERS.lock().unwrap_or_else(|e| e.into_inner());
+    // Shadow mode answers with the oracle and counts the difference of the pushed answer.
+    let Some(rig) = pg_rig(0x0D76_0008) else {
+        return;
+    };
+    let admin = &principals()[0].1;
+    let mut input = BTreeMap::new();
+    input.insert(
+        "order".into(),
+        Value::List(vec![obj(vec![("field", t("n")), ("dir", t("asc"))])]),
+    );
+    input.insert("limit".into(), Value::Int(30));
+    let q = Q {
+        model: "item",
+        cmd: "search",
+        input,
+        supported: true,
+    };
+    let (want, _) = call(&rig, admin, &q, Mode::Off);
+    let before = pushdown::metrics();
+    let (same, _) = call(&rig, admin, &q, Mode::Shadow);
+    assert_eq!(same, want);
+    let mid = pushdown::metrics();
+    assert!(mid.shadow_same > before.shadow_same, "{before:?} {mid:?}");
+    set_mistake(Some(Mistake::Sql(Mutant::NullsFlipped)));
+    let (shadowed, _) = call(&rig, admin, &q, Mode::Shadow);
+    set_mistake(None);
+    assert_eq!(shadowed, want, "shadow mode returns the oracle's answer");
+    let after = pushdown::metrics();
+    assert!(
+        after.shadow_different > mid.shadow_different,
+        "{mid:?} {after:?}"
+    );
+}
+
+#[test]
+fn kill_switch_off_uses_the_oracle() {
+    let admin = principals()[0].1.clone();
+    let q = Q {
+        model: "item",
+        cmd: "list",
+        input: BTreeMap::new(),
+        supported: true,
+    };
+    // Off is the default and never asks the database to evaluate a query.
+    let mem = new_rig(Store::open("memory:").unwrap(), None, 1, (5, 20, 5));
+    assert_eq!(mem.d.query_pushdown().mode(), Mode::Off);
+    let (_, s) = call(&mem, &admin, &q, Mode::Off);
+    assert_eq!(s, None);
+    // A store without the pushdown answers in memory even when it is on.
+    let (a, s) = call(&mem, &admin, &q, Mode::On);
+    assert_eq!(s, Some(Strategy::Oracle));
+    assert_eq!(ids_of(&a).len(), 20);
+    let Some(rig) = pg_rig(0x0D76_0009) else {
+        return;
+    };
+    let (want, s) = call(&rig, &admin, &q, Mode::Off);
+    assert_eq!(s, None);
+    let (got, s) = call(&rig, &admin, &q, Mode::On);
+    assert_eq!(s, Some(Strategy::Push));
+    assert_eq!(want, got);
+    let _ = &rig.store;
+}
+
+// ---- the database's text rules (D76 Decision 5) ------------------------------------------------
+
+/// The collations of the database's text rules that the test server has: `default` (the
+/// database's own), `C`, ICU's root and libc `en_US.utf8`, where they exist and are
+/// deterministic.
+fn database_collations(rig: &Rig) -> Vec<CollName> {
+    ["default", "C", "und-x-icu", "en_US.utf8"]
+        .iter()
+        .filter_map(|n| {
+            let c = CollName::new(n).unwrap();
+            let probe = CollationProbe {
+                expected: pushdown::probe().expected.clone(),
+                database: Some(c.clone()),
+            };
+            let caps = rig.store.backend.ensure_query_support(&probe).ok()?;
+            caps.follows(&c).then_some(c)
+        })
+        .collect()
+}
+
+/// A call with the switch on under the rules the rig has set: through the database (`Push`,
+/// `Finish`), or, `forced`, through the oracle, which follows the same rules in memory by asking
+/// the database for the order and the matches of its strings.
+fn call_db(rig: &Rig, who: &Principal, q: &Q, forced: bool) -> (Answer, Option<Strategy>) {
+    pushdown::force::ORACLE.with(|c| c.set(forced));
+    let out = call(rig, who, q, Mode::On);
+    pushdown::force::ORACLE.with(|c| c.set(false));
+    out
+}
+
+fn differs_db(rig: &Rig, who: &Principal, q: &Q) -> Option<(Answer, Answer)> {
+    let (want, _) = call_db(rig, who, q, true);
+    let (got, _) = call_db(rig, who, q, false);
+    (want != got).then_some((want, got))
+}
+
+/// `per` generated queries for every principal under the collation `coll`: the database's rules
+/// in SQL against the same rules in memory.
+fn database_differential(rig: &Rig, coll: &CollName, seed: u64, per: usize) -> Tally {
+    rig.d
+        .query_pushdown()
+        .set_text_rules(TextRules::Database(coll.clone()));
+    let mut t = Tally::default();
+    for (pi, (kind, who)) in principals().iter().enumerate() {
+        let mut r = Rng(seed ^ ((pi as u64 + 1) * 0x9E37_79B9));
+        for qi in 0..per {
+            let q = gen_query(&mut r, &rig.ids);
+            let (want, ws) = call_db(rig, who, &q, true);
+            let (got, strategy) = call_db(rig, who, &q, false);
+            t.queries += 1;
+            match strategy {
+                Some(Strategy::Push) => t.push += 1,
+                Some(Strategy::Finish) => t.finish += 1,
+                _ => t.oracle += 1,
+            }
+            assert!(
+                ws.is_none() || ws == Some(Strategy::Oracle),
+                "the forced call took {ws:?}"
+            );
+            match &want {
+                Err(_) => t.errors += 1,
+                Ok(Value::List(l)) => t.rows += l.len(),
+                Ok(_) => {}
+            }
+            if want != got && t.failures.len() < 5 {
+                let mut small = q.clone();
+                'shrink: loop {
+                    for c in smaller(&small) {
+                        if differs_db(rig, who, &c).is_some() {
+                            small = c;
+                            continue 'shrink;
+                        }
+                    }
+                    break;
+                }
+                let (w2, g2) = differs_db(rig, who, &small).unwrap_or((want.clone(), got.clone()));
+                t.failures.push(format!(
+                    "collation {coll}, seed {seed}, principal {kind}, query {qi}: {}.{} {:?}\n  shrunk to {}.{} {:?}\n  in memory: {}\n  in SQL:    {}",
+                    q.model,
+                    q.cmd,
+                    q.input,
+                    small.model,
+                    small.cmd,
+                    small.input,
+                    short(&w2),
+                    short(&g2)
+                ));
+            }
+        }
+    }
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+    t
+}
+
+#[test]
+fn database_rules_differential() {
+    // Under the database's text rules every strategy gives the database's answer: a pushed
+    // query (the collation in SQL) and the oracle in memory (which asks the database for the
+    // order and the matches of its strings) agree on rows, order, totals, groups and errors, for
+    // every collation the server has. `default` is the database's own, the default of
+    // `OBOP_QUERY_COLLATION`.
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0010);
+    let Some(rig) = pg_rig(seed) else { return };
+    let per = env_num("OBOP_PUSHDOWN_DB_PER_PRINCIPAL", 250) as usize;
+    let colls = database_collations(&rig);
+    assert!(
+        colls.iter().any(|c| c.as_str() == "default") && colls.iter().any(|c| c.as_str() == "C"),
+        "{colls:?}"
+    );
+    let mut failures = Vec::new();
+    for coll in &colls {
+        let started = std::time::Instant::now();
+        let t = database_differential(&rig, coll, seed, per);
+        eprintln!(
+            "database_rules_differential: collation {coll}, seed {seed}, {} queries ({per} per principal) in {:.1} s: push {}, finish {}, oracle {}; {} errors (equal on both paths), {} rows compared; {} differences",
+            t.queries,
+            started.elapsed().as_secs_f64(),
+            t.push,
+            t.finish,
+            t.oracle,
+            t.errors,
+            t.rows,
+            t.failures.len()
+        );
+        assert!(t.rows > 0 && t.push > t.queries / 2, "{coll}: {t:?}");
+        failures.extend(t.failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn the_database_rules_are_not_obop_rules() {
+    let _turn = COUNTERS.lock().unwrap_or_else(|e| e.into_inner());
+    // The two rules differ where the collations differ: obop's own order is ICU at primary
+    // strength with numeric digit runs, ties broken by bytes ("Item 1" < "item 2" < "item 10");
+    // under "C" it is byte order ("Item 1" < "item 10" < "item 2"). Shadow mode answers with
+    // obop's rules and counts the database's answer as different: it measures the change, it
+    // does not decide the answer.
+    let Some(rig) = pg_rig(0x0D76_0011) else {
+        return;
+    };
+    let admin = &principals()[0].1;
+    let words = [
+        "item 10", "item 2", "Item 1", "apple", "Apple", "_x", "Zebra",
+    ];
+    let ops: Vec<Op> = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| Op::Insert {
+            model: format!("{}_c5", rig.p),
+            id: format!("zz{i}"),
+            fields: [("label".to_string(), J::String((*w).to_string()))]
+                .into_iter()
+                .collect(),
+        })
+        .collect();
+    rig.store.backend.apply(&ops).unwrap();
+    let mut input = BTreeMap::new();
+    input.insert(
+        "filter".into(),
+        Value::List(vec![obj(vec![
+            ("field", t("id")),
+            ("op", t("in")),
+            (
+                "value",
+                Value::List((0..words.len()).map(|i| t(&format!("zz{i}"))).collect()),
+            ),
+        ])]),
+    );
+    input.insert(
+        "order".into(),
+        Value::List(vec![obj(vec![("field", t("label")), ("dir", t("asc"))])]),
+    );
+    let q = Q {
+        model: "c5",
+        cmd: "list",
+        input,
+        supported: true,
+    };
+    let labels = |a: &Answer| -> Vec<String> {
+        match a {
+            Ok(Value::List(rows)) => rows
+                .iter()
+                .map(|r| match r {
+                    Value::Map(m) => match m.get("label") {
+                        Some(Value::Text(s)) => s.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                })
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let (own, _) = call(&rig, admin, &q, Mode::Off);
+    assert_eq!(
+        labels(&own),
+        [
+            "_x", "Apple", "apple", "Item 1", "item 2", "item 10", "Zebra"
+        ]
+    );
+    rig.d
+        .query_pushdown()
+        .set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
+    let (bytes, s) = call_db(&rig, admin, &q, false);
+    assert_eq!(s, Some(Strategy::Push));
+    assert_eq!(
+        labels(&bytes),
+        [
+            "Apple", "Item 1", "Zebra", "_x", "apple", "item 10", "item 2"
+        ]
+    );
+    let (in_memory, s) = call_db(&rig, admin, &q, true);
+    assert_eq!(s, Some(Strategy::Oracle));
+    assert_eq!(
+        in_memory, bytes,
+        "the oracle follows the database's rules too"
+    );
+    let before = pushdown::metrics();
+    let (shadowed, _) = call(&rig, admin, &q, Mode::Shadow);
+    assert_eq!(shadowed, own, "shadow mode answers with obop's rules");
+    let after = pushdown::metrics();
+    assert!(
+        after.shadow_different > before.shadow_different,
+        "{before:?} {after:?}"
+    );
+    // The rows of a computed model (`list_rows`, `search_rows`) are in memory too, and follow
+    // the database's rules when the switch is on, as the generated reads do; off, obop's own.
+    let def = rig.d.model_def(&format!("{}_c5", rig.p)).unwrap();
+    let rows = rig.store.backend.list(def.name).unwrap();
+    let mut with_caller = q.input.clone();
+    with_caller.insert("_caller".into(), t("root"));
+    let from_rows = |mode: Mode| -> Vec<String> {
+        rig.d.query_pushdown().set_mode(mode);
+        let out = rig.d.list_rows(
+            &rig.store,
+            &def,
+            &Value::Map(with_caller.clone()),
+            rows.clone(),
+        );
+        rig.d.query_pushdown().set_mode(Mode::Off);
+        out.unwrap()
+            .iter()
+            .map(|r| match r {
+                Value::Map(m) => match m.get("label") {
+                    Some(Value::Text(s)) => s.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            })
+            .collect()
+    };
+    assert_eq!(
+        from_rows(Mode::On),
+        [
+            "Apple", "Item 1", "Zebra", "_x", "apple", "item 10", "item 2"
+        ],
+        "list_rows under the database's byte order"
+    );
+    assert_eq!(
+        from_rows(Mode::Off),
+        [
+            "_x", "Apple", "apple", "Item 1", "item 2", "item 10", "Zebra"
+        ],
+        "list_rows with the switch off keeps obop's own order"
+    );
+    let mut search = with_caller.clone();
+    search.insert("limit".into(), Value::Int(3));
+    rig.d.query_pushdown().set_mode(Mode::On);
+    let found = rig
+        .d
+        .search_rows(&rig.store, &def, &Value::Map(search), rows.clone());
+    rig.d.query_pushdown().set_mode(Mode::Off);
+    let Ok(Value::Map(found)) = found else {
+        panic!("search_rows: {found:?}");
+    };
+    let Some(Value::List(page)) = found.get("rows") else {
+        panic!("no rows: {found:?}");
+    };
+    let page: Vec<_> = page
+        .iter()
+        .map(|r| match r {
+            Value::Map(m) => m.get("label").cloned(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        page,
+        [t("Apple"), t("Item 1"), t("Zebra")].map(Some),
+        "search_rows pages under the database's byte order"
+    );
+    // A collation the database does not have: obop's own rules, counted; strict, an error.
+    rig.d.query_pushdown().set_text_rules(TextRules::Database(
+        CollName::new("no_such_collation_x7").unwrap(),
+    ));
+    rig.d.query_pushdown().set_strict(false);
+    let before = pushdown::metrics();
+    let (fallback, s) = call_db(&rig, admin, &q, false);
+    assert_eq!(s, Some(Strategy::Oracle));
+    assert_eq!(fallback, own);
+    assert!(pushdown::metrics().collation_missing > before.collation_missing);
+    rig.d.query_pushdown().set_strict(true);
+    let (strict, _) = call_db(&rig, admin, &q, false);
+    assert!(
+        matches!(&strict, Err(e) if e.contains("no_such_collation_x7")),
+        "{strict:?}"
+    );
+    rig.d.query_pushdown().set_text_rules(TextRules::Obop);
+}

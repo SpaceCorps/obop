@@ -2,8 +2,9 @@
 //! behind when storage fails half way.
 
 use obop_storage::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, Fields, HistoryQuery,
-    HistoryStats, LockGuard, Op, PartitionEnsured, Result, Row, RowSink, Sealer, Swap, Track,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, DdlLimits,
+    Fields, HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, LockGuard, Op, Page,
+    PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, Track,
     Tracking, WriteCtx,
 };
 use serde_json::Value as J;
@@ -192,9 +193,55 @@ impl Backend for Flaky {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.inner.drop_unique_index(name)
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn find(&self, model: &str, field: &str, value: &J) -> Result<Vec<(String, Fields)>> {
         self.refused(model)?;
         self.inner.find(model, field, value)
+    }
+    fn query_caps(&self) -> QueryCaps {
+        self.inner.query_caps()
+    }
+    fn ensure_query_support(&self, probe: &CollationProbe) -> Result<QueryCaps> {
+        self.inner.ensure_query_support(probe)
+    }
+    fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
+        self.refused(spec.model.as_str())?;
+        self.inner.query(spec)
+    }
+    fn text_answers(
+        &self,
+        ask: &obop_storage::TextAsk,
+    ) -> Result<Option<obop_storage::TextAnswer>> {
+        self.inner.text_answers(ask)
+    }
+    fn scan_query(
+        &self,
+        spec: &QuerySpec,
+        visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
+    ) -> Result<bool> {
+        self.refused(spec.model.as_str())?;
+        self.inner.scan_query(spec, visit)
+    }
+    fn find_in(
+        &self,
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: usize,
+    ) -> Result<Vec<(String, Fields)>> {
+        self.refused(model)?;
+        self.inner.find_in(model, field, values, limit)
     }
     fn find_unique(
         &self,
@@ -216,6 +263,39 @@ impl Backend for Flaky {
     }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        if Self::on(&self.fail_apply) {
+            return Err("disk full (simulated catalogue write failure)".into());
+        }
+        self.inner
+            .module_ddl_step(schema, statements, ops, limits, group)
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        self.inner.module_schema_facts(schema, tables, group_role)
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
     fn lock(&self, key: &str) -> Result<LockGuard> {
         self.inner.lock(key)

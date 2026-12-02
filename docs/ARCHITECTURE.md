@@ -666,7 +666,7 @@ The catalogue is published at `GET /api/v1/catalogue` (Proposed) and refreshed w
 | X2 CEL | Conditions, formulas, visibility, validation, defaults, rollup filters | Pure, total, metered; Rust on server, Wasm build on client | Yes | W1 if the S4 limits spike passes, else declarative actions only (D86; Q9) |
 | X3 Wasm component | Hooks, computed fields, validators, connectors | wasmtime LTS, capability manifest, `ext` role | Sync hooks yes with a hard budget; async no | W3 (D86); internal connector spike in months 10 to 12 (S10) |
 | X4 remote app | Any language or infrastructure | OAuth 2.1, webhooks, REST, MCP; zero trust in vendor code | No | The app model (consent UX, connected-apps inventory) W3 (D86); the OAuth, REST, webhook and MCP surfaces a remote app uses exist from W1 |
-| X5 native crate | Posting, tax, payments, protocol adapters | In-process Rust, Apache-2.0, reviewed like core; first-party only (third-party native code is unsupported for security reasons, not licence reasons, D11) | Yes | W0 on |
+| X5 native crate | Posting, tax, payments, protocol adapters | In-process Rust, Apache-2.0, reviewed like core; first-party only in the stock build; a customer's own crates in a customer build (D98); third-party native code in the stock image is unsupported for security reasons, not licence reasons, D11 | Yes | W0 on |
 
 | UI tier | Mechanism | Who may ship | Isolation | Wave |
 |---|---|---|---|---|

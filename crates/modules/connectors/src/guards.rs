@@ -195,6 +195,16 @@ fn validate_config(rt: &Runtime, p: &Provider, text: &str) -> Result<String, Str
             return Err(format!("config.{k} is too long"));
         }
     }
+    // An application that signs in as itself is for one tenant, named by its GUID (D101, N2): a
+    // value that is not one is refused when the connection is saved, and again when a session
+    // opens. The text never repeats the value.
+    if p.app_only.is_some()
+        && let Some(v) = cfg.get("tenant_id")
+    {
+        let tenant = v.as_str().unwrap_or("");
+        obop_connectors::app_only::pin_tenant(tenant)
+            .map_err(|e| format!("config.tenant_id: {e}"))?;
+    }
     if let Some(model) = cfg.get("target_model").and_then(J::as_str)
         && (blocked_model(model) || !rt.dispatcher()?.has_model(model))
     {
