@@ -1128,3 +1128,137 @@ fn updated_since_on_a_tracked_model() {
     .unwrap_err();
     assert!(e.contains("include_deleted"), "{e}");
 }
+
+/// D78 Decision 9: `next_since` is read from the store's clock, the clock the stamps of
+/// `updated_at` come from, never from the engine's. With the engine clock an hour ahead and an
+/// hour behind (the overlap set to 0, so the answer is exact), a client that resumes from each
+/// `next_since` gets every change once: none is lost and none comes back. On memory, SQLite and,
+/// with `OBOP_TEST_POSTGRES_URL`, PostgreSQL, with the pushdown off and on.
+#[test]
+fn next_since_follows_the_store_clock_not_a_skewed_engine_clock() {
+    let mut stores: Vec<(&str, Store, Option<obop_storage::testing::TestDb>)> = vec![
+        ("memory", Store::open("memory:").unwrap(), None),
+        ("sqlite", Store::open("sqlite::memory:").unwrap(), None),
+    ];
+    match obop_storage::testing::TestDb::new() {
+        Some(db) => {
+            let store = Store::open(db.url()).unwrap();
+            stores.push(("postgresql", store, Some(db)));
+        }
+        None => eprintln!(
+            "SKIPPED (not run): OBOP_TEST_POSTGRES_URL is not set, so the PostgreSQL leg of the \
+             next_since clock test did not run"
+        ),
+    }
+    for (kind, store, _db) in &stores {
+        for skew in [3_600i64, -3_600] {
+            for mode in [Mode::Off, Mode::On] {
+                resume_round(kind, store, skew, mode);
+            }
+        }
+    }
+}
+
+/// One client's reads of a tracked model, each from the `next_since` of the one before, around
+/// writes the store stamps, with the engine clock `skew_s` seconds away from the host's.
+fn resume_round(kind: &str, store: &Store, skew_s: i64, mode: Mode) {
+    let p = format!("ns{}", &uuid::Uuid::now_v7().simple().to_string()[20..]);
+    let model = format!("{p}_log");
+    let def = ModelDef {
+        name: intern(&model),
+        description: "d",
+        read_group: U,
+        write_group: U,
+        access: None,
+        fields: vec![f("title")],
+        commands: vec![],
+        ext: Default::default(),
+    }
+    .with_system_fields();
+    let module = Module {
+        id: p.clone(),
+        name: "Tracked".into(),
+        models: vec![def],
+        ..Module::default()
+    };
+    let d = Arc::new(Dispatcher::new());
+    d.register_crud(&module, store);
+    // The store stamps this model (nothing in core tracks a model yet, D75).
+    store.backend.track(
+        &model,
+        obop_storage::Track {
+            history: false,
+            ..Default::default()
+        },
+    );
+    d.query_pushdown().set_mode(mode);
+    d.query_pushdown().set_sync_overlap_ms(0);
+    let host_s = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+    };
+    d.set_clock(Arc::new(move || host_s() + skew_s));
+    let who = admin();
+    let call = |command: &str, input: Vec<(&str, Value)>| {
+        d.call(
+            Surface::Rest,
+            &who,
+            &mut Vault::new(),
+            &format!("{model}.{command}"),
+            &m(input),
+        )
+        .map(|r| r.value)
+        .unwrap_or_else(|e| panic!("{kind}: {command}: {}", text_of(&e)))
+    };
+    let create = |title: &str| match field(&call("create", vec![("title", t(title))]), "id") {
+        Value::Text(id) => id.clone(),
+        other => panic!("{kind}: create answered no id: {other:?}"),
+    };
+    let label = format!("{kind}, engine clock {skew_s:+} s, pushdown {mode:?}");
+    // Read from `since`: the ids of the changes, and the next watermark.
+    let read = |since: &str| {
+        let v = call("search", vec![("updated_since", t(since))]);
+        let Value::Text(ns) = field(&v, "next_since") else {
+            panic!("{label}: a last page carries next_since: {v:?}")
+        };
+        let mut got = ids(&v);
+        got.sort();
+        (got, ns.clone())
+    };
+    let sorted = |mut v: Vec<String>| {
+        v.sort();
+        v
+    };
+    let a = create("a");
+    let (got, ns1) = read("2000-01-01T00:00:00.000000Z");
+    assert_eq!(got, [a.as_str()], "{label}: the first read");
+    let b = create("b");
+    let (got, ns2) = read(&ns1);
+    assert_eq!(
+        got,
+        [b.as_str()],
+        "{label}: b is not lost and a does not come back"
+    );
+    call(
+        "update",
+        vec![("id", Value::Text(a.clone())), ("title", t("a2"))],
+    );
+    let c = create("c");
+    let (got, ns3) = read(&ns2);
+    assert_eq!(got, sorted(vec![a, c]), "{label}: the update of a and c");
+    let (got, ns4) = read(&ns3);
+    assert!(got.is_empty(), "{label}: nothing comes back: {got:?}");
+    assert!(ns4 >= ns3, "{label}: the watermark does not go back");
+    // Every watermark is on the store's clock: within minutes of the host, an hour away from
+    // the engine.
+    let host_us = host_s() * 1_000_000;
+    for ns in [&ns1, &ns2, &ns3, &ns4] {
+        let at = obop_storage::sysfields::parse_micros(ns).expect("an instant");
+        assert!(
+            (at - host_us).abs() < 600_000_000,
+            "{label}: next_since {ns} is not on the store's clock"
+        );
+    }
+}

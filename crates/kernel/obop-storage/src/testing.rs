@@ -1147,6 +1147,9 @@ impl Backend for Flaky {
     fn kind(&self) -> &'static str {
         self.inner.kind()
     }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
+    }
     fn lock(&self, key: &str) -> Result<LockGuard> {
         self.inner.lock(key)
     }
