@@ -17,12 +17,15 @@
 //! rule must stop the file at the next request, which a shared cache could not do.
 //!
 //! The limit of an open route counts calls per address and per UTC day. It counts only when the
-//! server runs with `--trust-proxy` and the proxy wrote a usable address, keeps the count under a
-//! hash of the address made with a pepper that is a subkey of the instance's own secret key, and
-//! never stores or logs the address or the pepper.
+//! server runs with `--trust-proxy`, has a secret key from the environment (`OBOP_SECRET_KEY`) and
+//! the proxy wrote a usable address. It keeps the count under a hash of the address made with a
+//! pepper that is a subkey of that key, and never stores or logs the address or the pepper. A key
+//! that obop generated into the database is not used: whoever holds a copy of the database would
+//! hold the pepper too, and could turn a tag back into the address by trying every address.
 
 use super::*;
 use obop_commands::Served;
+use obop_keys::{Key, KeySource};
 use std::sync::atomic::Ordering;
 
 /// The header of Decision 16, for an open route whose content is addressed by a hash in the path.
@@ -31,7 +34,8 @@ pub(super) const CACHE_OPEN: &str = "public, max-age=86400, s-maxage=604800, imm
 pub(super) const CACHE_PRIVATE: &str = "private, no-cache";
 
 /// The purpose of the pepper of the open limit: a subkey of the current secret key of the
-/// instance. Nothing is stored; the day's counts start again when the key is rotated.
+/// instance. Nothing is stored; the day's counts start again when a server starts with another
+/// current key.
 const PEPPER_PURPOSE: &str = "routes.open.address/v1";
 
 /// A blob id: the 64 lower case hexadecimal digits of the SHA-256 of the stored bytes (D60).
@@ -120,27 +124,44 @@ fn counted_address(addr: &str) -> Option<String> {
     }
 }
 
+/// The key the pepper is a subkey of: the current key of the ring, and only when it comes from the
+/// environment. A key that obop generated is stored in the database beside the counters, and the
+/// development key is public: a tag made with either hides nothing.
+fn pepper_key(state: &HttpState) -> Option<&Key> {
+    state
+        .shared
+        .ring
+        .current()
+        .filter(|k| k.source() == KeySource::Environment)
+}
+
 /// The 128-bit tag of an address under the pepper, as 32 hexadecimal digits: all that is stored of
-/// an address. `None` when the instance has no secret key (a counter must not stop a route).
+/// an address. `None` when there is no key to make a pepper from, or `addr` is not an address.
 fn address_tag(state: &HttpState, addr: &str) -> Option<String> {
     let text = counted_address(addr)?;
-    let ring = &state.shared.ring;
-    let key = ring.current()?;
-    let tag = ring.mac(key.id(), PEPPER_PURPOSE, text.as_bytes()).ok()?;
+    let key = pepper_key(state)?;
+    let tag = state
+        .shared
+        .ring
+        .mac(key.id(), PEPPER_PURPOSE, text.as_bytes())
+        .ok()?;
     Some(obop_keys::hex(&tag[..16]))
 }
 
 /// Whether the limit of `route` counts on this server: it has one, the server runs with
-/// `--trust-proxy` (so that an address can be believed).
+/// `--trust-proxy` (so that an address can be believed) and has a secret key from the environment
+/// (so that an address can be hidden).
 pub(super) fn counting(state: &HttpState, route: &Route) -> bool {
-    route.open_limit_per_day.is_some() && state.trust_proxy.load(Ordering::Relaxed)
+    route.open_limit_per_day.is_some()
+        && state.trust_proxy.load(Ordering::Relaxed)
+        && pepper_key(state).is_some()
 }
 
 /// Count one call of an open route for the address behind it and refuse it when the day's count is
-/// over the route's limit. `None` lets the call through: no limit, no `--trust-proxy`, no usable
-/// address from the proxy (then it is not counted, as it would put every caller into the bucket of
-/// the proxy), no key to make the tag with, or a store that refused the count (a limiter must not
-/// close a route, as every limiter of obop).
+/// over the route's limit. `None` lets the call through: no limit, no `--trust-proxy`, no secret
+/// key from the environment, no usable address from the proxy (then it is not counted, as it would
+/// put every caller into the bucket of the proxy), or a store that refused the count (a limiter
+/// must not close a route, as every limiter of obop).
 pub(super) fn limit(state: &HttpState, route: &Route, h: &HeaderMap) -> Option<Response> {
     let n = route.open_limit_per_day?;
     if !counting(state, route) {
@@ -183,6 +204,25 @@ pub(super) fn serve_open(
     }
 }
 
+/// The answer of a field route whose command refused. An account that may not call the command,
+/// because it may not read the record's model, and a record that is not there, or that the row
+/// rules hide, are a file that is not there: the one 404 `blob_not_found`, whatever status and body
+/// the command's own refusal has on the other surfaces. Any other refusal (a value the command does
+/// not take, a limit, a busy store) is the command's.
+fn command_gave_no_file(e: CallError) -> Response {
+    let may_not_call = matches!(e, CallError::Forbidden(_));
+    let r = command_refusal(e);
+    let missing = r
+        .extensions()
+        .get::<Refused>()
+        .is_some_and(|m| m.kind == RefusalKind::NotFound);
+    if may_not_call || missing {
+        not_found()
+    } else {
+        r
+    }
+}
+
 /// The model, record and field a file is held by, as `BlobService::get_from` takes them.
 type Held = (String, String, String);
 
@@ -219,15 +259,7 @@ fn which_file(
             };
             let value = match call_command(state, route, p, key, lang, &input) {
                 Ok(Ok(r)) => r.value.to_json(),
-                // A record that is not there is a file that is not there, whatever status the
-                // command's own refusal has on the other surfaces (400).
-                Ok(Err(e)) => {
-                    let r = command_refusal(e);
-                    return Which::Refuse(Box::new(match r.extensions().get::<Refused>() {
-                        Some(m) if m.kind == RefusalKind::NotFound => not_found(),
-                        _ => r,
-                    }));
-                }
+                Ok(Err(e)) => return Which::Refuse(Box::new(command_gave_no_file(e))),
                 Err(unavailable) => return Which::Refuse(Box::new(unavailable)),
             };
             let record = value.get("id").and_then(J::as_str).map(str::to_string);
@@ -294,15 +326,56 @@ pub struct OpenRoute {
     pub route: String,
     /// The path below the prefix.
     pub path: String,
-    /// Calls an address may make in a UTC day; `None` is a route with no limit at all (allowed,
-    /// never the default, and named here: Q148).
+    /// Calls an address may make in a UTC day; `None` is a route with no limit at all. The limit
+    /// is opt-in (Decision 16), so that is what `Route::open` alone gives; it is allowed and named
+    /// here (Q148).
     pub limit_per_day: Option<u32>,
-    /// The limit counts on this server now: it has one and the server runs with `--trust-proxy`.
-    /// A route with a limit and `false` here is not limited.
+    /// The server runs with `--trust-proxy`.
+    pub trust_proxy: bool,
+    /// The server's current secret key comes from the environment (`OBOP_SECRET_KEY`).
+    pub environment_key: bool,
+    /// The limit counts on this server now: it has one, and `trust_proxy` and `environment_key`
+    /// are both true. A route with a limit and `false` here is not limited.
     pub counting: bool,
 }
 
+impl OpenRoute {
+    /// The line `obop serve` prints at the start for a route that limits nothing: it has no limit,
+    /// or its limit cannot count and the line says what is missing. `None` for a limit that counts.
+    pub fn start_line(&self) -> Option<String> {
+        let head = format!("open route {} (under {})", self.route, self.tree);
+        let Some(n) = self.limit_per_day else {
+            return Some(format!("{head}: no limit per address"));
+        };
+        if self.counting {
+            return None;
+        }
+        let missing = match (self.trust_proxy, self.environment_key) {
+            (false, true) => "--trust-proxy",
+            (true, false) => "OBOP_SECRET_KEY",
+            _ => "--trust-proxy and OBOP_SECRET_KEY",
+        };
+        Some(format!(
+            "{head}: the limit of {n} calls per address and day does not count without {missing}"
+        ))
+    }
+}
+
 impl HttpState {
+    /// Remove the expired entries of the shared store when a build declares an open route with a
+    /// limit. The count of an address is kept under its tag until the end of its day; a counter that
+    /// ran out is only read as new, and its row, which names the day and the tag, stays until
+    /// something removes it. `obop serve` calls this at start and every hour. `false`, and nothing
+    /// is done, when no open route has a limit.
+    pub fn sweep_open_limit(&self) -> bool {
+        if !self.open_routes().iter().any(|o| o.limit_per_day.is_some()) {
+            return false;
+        }
+        // A store that does not answer now is asked again at the next sweep.
+        let _ = self.shared.backend.purge_expired();
+        true
+    }
+
     /// Every open route of the mounted trees, with whether it is limited. Read at the time of the
     /// call: `--trust-proxy` is set after the trees are mounted.
     pub fn open_routes(&self) -> Vec<OpenRoute> {
@@ -320,6 +393,8 @@ impl HttpState {
                         route: r.id.clone(),
                         path: r.path.clone(),
                         limit_per_day: r.open_limit_per_day,
+                        trust_proxy: self.trust_proxy.load(Ordering::Relaxed),
+                        environment_key: pepper_key(self).is_some(),
                         counting: counting(self, r),
                     })
             })
@@ -341,6 +416,26 @@ mod tests {
         assert!(!blob_id_ok(&format!("{}g", &ok[..63])), "not hexadecimal");
         assert!(!blob_id_ok(&format!("../{}", &ok[..61])), "a path");
         assert!(!blob_id_ok(""), "nothing");
+    }
+
+    /// Neither the address nor the pepper is logged: the two files that handle them write no line
+    /// at all. It reads the source, so it says nothing about a line a caller of theirs might write.
+    #[test]
+    fn the_code_of_the_open_limit_and_of_the_address_writes_no_log_line() {
+        const WRITERS: [&str; 10] = [
+            "print", "println", "eprint", "eprintln", "dbg", "info", "warn", "error", "debug",
+            "trace",
+        ];
+        for (name, source) in [
+            ("routes/binary.rs", include_str!("binary.rs")),
+            ("addr.rs", include_str!("../addr.rs")),
+        ] {
+            for writer in WRITERS {
+                // `api_error(` is a response, not a line of a log: only the macros are looked for.
+                let call = format!("{writer}!(");
+                assert!(!source.contains(&call), "{name} holds {call}");
+            }
+        }
     }
 
     #[test]

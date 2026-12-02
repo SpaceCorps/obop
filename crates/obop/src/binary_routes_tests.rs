@@ -10,12 +10,14 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use obop_auth::{Auth, AuthConfig};
-use obop_commands::Authenticator;
+use obop_commands::{Authenticator, Store};
 use obop_http::HttpState;
 use obop_http::mcp::McpConfig;
+use obop_http::passthrough::{Owner, Upstream};
 use obop_http::routes::{
     Bind, CorsMode, ErrorShape, Out, Render, Route, RouteError, RouteTree, Shaped, Verb,
 };
+use obop_keys::{KeyRing, KeySource};
 use obop_media::fixtures as fx;
 use obop_pkg::{Bundled, Marketplace};
 use serde_json::{Value as J, json};
@@ -32,8 +34,18 @@ struct Rig {
     root: String,
 }
 
+/// An app whose server key comes from the environment, as a deployment's does.
 fn make_app(seed_shop: bool) -> (App, Arc<Auth>) {
-    let app = App::new();
+    // The open limit counts only with a key from the environment, and a test cannot set
+    // `OBOP_SECRET_KEY` for itself, so the ring is given.
+    equip(
+        App::with_key_ring(Store::new(), KeyRing::for_tests()),
+        seed_shop,
+    )
+}
+
+/// The packages, the demo records and the accounts of these tests, on `app`.
+fn equip(app: App, seed_shop: bool) -> (App, Arc<Auth>) {
     app.seed_demo();
     for id in ["website", "ecommerce", "documents"] {
         app.installer
@@ -424,6 +436,69 @@ async fn a_field_route_serves_the_file_a_record_holds_and_the_commands_checks_ap
 }
 
 #[tokio::test]
+async fn a_field_route_answers_an_account_that_may_not_read_the_record_as_a_missing_file() {
+    // The key holds the group of the route, and not the group that reads a product.
+    let tree = || {
+        RouteTree::new("files", "files").route(
+            Route::blob_of_field(
+                "files.shared",
+                "files@1",
+                "/products/{id}/shared",
+                "product.get",
+                "documents.user",
+                "image",
+            )
+            .bind(Bind::path("id", "id")),
+        )
+    };
+    let g = rig(vec![tree()]).await;
+    let reader = key_for(&g, "outsider", "documents.user").await;
+    let (_, product) = product_with_picture(&g, 7).await;
+    let hidden = get(
+        &g,
+        &format!("/api/files/products/{product}/shared"),
+        Some(&reader),
+    )
+    .await;
+    let missing = get(&g, "/api/files/products/nope/shared", Some(&reader)).await;
+    assert_eq!(hidden.status, 404, "{}", hidden.text);
+    assert_eq!(hidden.json()["code"], "blob_not_found", "{}", hidden.text);
+    // A caller cannot tell a record it may not read from one that is not there.
+    assert_eq!(
+        (hidden.status, &hidden.text),
+        (missing.status, &missing.text)
+    );
+
+    // A tree's error shape is told the same kind for both: a file that is not there.
+    let shaped = tree().error_shape(ErrorShape::new("contract", |r| {
+        Shaped::json(r.status, &json!({"kind": r.kind.as_str()}))
+    }));
+    let g = rig(vec![shaped]).await;
+    let reader = key_for(&g, "outsider", "documents.user").await;
+    let (_, product) = product_with_picture(&g, 8).await;
+    for path in [
+        format!("/api/files/products/{product}/shared"),
+        "/api/files/products/nope/shared".to_string(),
+    ] {
+        let got = get(&g, &path, Some(&reader)).await;
+        assert_eq!(got.status, 404, "{path}: {}", got.text);
+        assert_eq!(got.json(), json!({"kind": "not_found"}), "{path}");
+    }
+}
+
+/// A hash route is not tied to a model: it serves any file the account of the key may read.
+#[tokio::test]
+async fn a_hash_route_serves_any_file_the_account_may_read_whatever_holds_it() {
+    let g = rig(vec![files()]).await;
+    let key = key_for(&g, "both", "documents.user,product.user").await;
+    let (picture, _) = product_with_picture(&g, 9).await;
+    // The route is named and grouped for documents; the file is a product's.
+    let got = get(&g, &format!("/api/files/doc/{picture}"), Some(&key)).await;
+    assert_eq!(got.status, 200, "{}", got.text);
+    assert_eq!(got.header("content-type"), "image/png");
+}
+
+#[tokio::test]
 async fn the_cache_header_is_sent_only_where_the_content_is_addressed_by_a_hash_and_open() {
     let g = rig_with(vec![files()], true).await.unwrap();
     let key = key_for(&g, "reader", "product.user").await;
@@ -731,86 +806,250 @@ async fn the_open_limit_is_per_address_and_an_ipv6_address_counts_as_its_64() {
     }
 }
 
+/// A SQLite file in a directory of its own, so that everything an instance stores can be read as
+/// bytes afterwards.
+struct FileStore {
+    dir: std::path::PathBuf,
+}
+
+impl FileStore {
+    fn new(name: &str) -> FileStore {
+        let dir = std::env::temp_dir().join(format!("obop-r4-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        FileStore { dir }
+    }
+
+    fn open(&self) -> Store {
+        let url = format!("sqlite://{}", self.dir.join("open.db").display());
+        Store::open(&url).unwrap()
+    }
+
+    /// The bytes of the database and of its write-ahead log.
+    fn bytes(&self) -> Vec<u8> {
+        let mut all = Vec::new();
+        for name in ["open.db", "open.db-wal", "open.db-shm"] {
+            if let Ok(b) = std::fs::read(self.dir.join(name)) {
+                all.extend(b);
+            }
+        }
+        assert!(all.len() > 4096, "the database was read");
+        all
+    }
+}
+
+impl Drop for FileStore {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn holds(all: &[u8], needle: &[u8]) -> bool {
+    all.windows(needle.len()).any(|w| w == needle)
+}
+
+/// A server behind a trusted proxy with the shop seeded and the tree of these tests, over `app`:
+/// its router and the id of a public picture.
+fn open_server(app: &App) -> (axum::Router, Arc<HttpState>, String) {
+    for id in ["website", "ecommerce", "documents"] {
+        app.installer
+            .install(&Bundled.fetch(id).unwrap(), "marketplace", "test")
+            .unwrap();
+    }
+    obop_site::seed::seed(&app.store, &app.dispatcher).unwrap();
+    let auth = Arc::new(Auth::with_test_config(
+        app.store.backend(),
+        AuthConfig::insecure_dev(),
+    ));
+    let state = state_of(app, auth);
+    state.set_route_trees(vec![files()]).unwrap();
+    state.set_trust_proxy(true);
+    let r = obop_http::router(state.clone(), None);
+    let public = app
+        .store
+        .backend()
+        .list("ecommerce_listing")
+        .unwrap()
+        .into_iter()
+        .find(|(_, l)| l["slug"] == "sencha-green-tea")
+        .unwrap()
+        .1["image"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    (r, state, public)
+}
+
 #[tokio::test]
 async fn the_address_is_hashed_and_never_stored() {
-    // A SQLite file, so that everything the instance stores can be read as bytes afterwards.
-    let dir = std::env::temp_dir().join(format!("obop-r4-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("open.db");
-    let url = format!("sqlite://{}", file.display());
-    let raw = ["203.0.113.250", "2001:db8:7:8:1:2:3:4"];
-    let pepper_hex;
-    let pepper_raw;
+    let file = FileStore::new("hashed");
+    // What a caller sends, and the text it is counted as: IPv4 as it is, IPv6 as its /64.
+    let callers = [
+        ("203.0.113.250", "203.0.113.250"),
+        ("2001:db8:7:8:1:2:3:4", "2001:db8:7:8::/64"),
+    ];
+    let ring = KeyRing::for_tests();
+    let key = ring.current().unwrap();
     {
-        let store = obop_commands::Store::open(&url).unwrap();
-        let app = App::with_store(store);
-        for id in ["website", "ecommerce", "documents"] {
-            app.installer
-                .install(&Bundled.fetch(id).unwrap(), "marketplace", "test")
-                .unwrap();
-        }
-        obop_site::seed::seed(&app.store, &app.dispatcher).unwrap();
-        let auth = Arc::new(Auth::with_test_config(
-            app.store.backend(),
-            AuthConfig::insecure_dev(),
-        ));
-        let state = state_of(&app, auth);
-        state.set_route_trees(vec![files()]).unwrap();
-        state.set_trust_proxy(true);
-        let r = obop_http::router(state.clone(), None);
-        let public = app
-            .store
-            .backend()
-            .list("ecommerce_listing")
-            .unwrap()
-            .into_iter()
-            .find(|(_, l)| l["slug"] == "sencha-green-tea")
-            .unwrap()
-            .1["image"]
-            .as_str()
-            .unwrap()
-            .to_string();
-        for a in raw {
+        let app = App::with_key_ring(file.open(), ring.clone());
+        let (r, state, public) = open_server(&app);
+        let first_day = day_today();
+        for (sent, _) in callers {
             for _ in 0..4 {
                 let got = call(
                     &r,
                     "GET",
                     &format!("/api/files/open/{public}"),
-                    &[("x-forwarded-for", a)],
+                    &[("x-forwarded-for", sent)],
                     None,
                 )
                 .await;
                 assert!(matches!(got.status, 200 | 429), "{}", got.status);
             }
         }
-        // The pepper is a subkey of the instance's secret key; it is not a stored value.
-        let ring = obop_keys::KeyRing::for_backend(&app.store.backend()).unwrap();
-        let sub = ring.current().unwrap().subkey("routes.open.address/v1");
-        pepper_hex = obop_keys::hex(&sub);
-        pepper_raw = sub.to_vec();
+        let mut days = vec![first_day, day_today()];
+        days.dedup();
+        // The count is kept under the HMAC of the counted text with the pepper, and under nothing
+        // else: the test computes the tag itself. Any other way to write the address fails here.
+        let b = app.store.backend();
+        for (sent, counted) in callers {
+            let mac = ring
+                .mac(key.id(), "routes.open.address/v1", counted.as_bytes())
+                .unwrap();
+            let tag = obop_keys::hex(&mac[..16]);
+            let calls: u64 = days
+                .iter()
+                .map(|d| {
+                    b.counter_get(&format!("routes.open:{d}:files.open:{tag}"))
+                        .unwrap()
+                })
+                .sum();
+            assert_eq!(calls, 4, "the count of {sent} is not under its tag");
+        }
         drop(r);
         drop(state);
     }
-    let mut all: Vec<u8> = Vec::new();
-    for name in ["open.db", "open.db-wal", "open.db-shm"] {
-        if let Ok(b) = std::fs::read(dir.join(name)) {
-            all.extend(b);
-        }
+    let all = file.bytes();
+    // Neither the address as it was sent nor the text it is counted as.
+    for text in [
+        "203.0.113.250",
+        "2001:db8:7:8:1:2:3:4",
+        "2001:db8:7:8::/64",
+        "2001:db8:7:8:",
+    ] {
+        assert!(
+            !holds(&all, text.as_bytes()),
+            "the address {text} is in the database"
+        );
     }
-    assert!(all.len() > 4096, "the database was read");
-    let has = |needle: &[u8]| all.windows(needle.len()).any(|w| w == needle);
-    for a in raw {
-        assert!(!has(a.as_bytes()), "the address {a} is in the database");
-    }
-    // The counters are there, under a tag.
     assert!(
-        has(b"routes.open:"),
+        holds(&all, b"routes.open:"),
         "the counters of the open limit are stored"
     );
-    // And what hashes them is not.
-    assert!(!has(pepper_hex.as_bytes()), "the pepper is stored (hex)");
-    assert!(!has(&pepper_raw), "the pepper is stored (bytes)");
-    let _ = std::fs::remove_dir_all(&dir);
+    // And what hashes them is not: neither the server's key nor the pepper made of it.
+    let pepper = key.subkey("routes.open.address/v1");
+    for (what, secret) in [
+        ("the pepper (hex)", obop_keys::hex(&pepper).into_bytes()),
+        ("the pepper (bytes)", pepper.to_vec()),
+        ("the server's key", key.expose().as_bytes().to_vec()),
+    ] {
+        assert!(!holds(&all, &secret), "{what} is stored");
+    }
+}
+
+/// A key that is not from the environment hides nothing: the generated one lies in the database
+/// beside the counters, and the development one is public. The limit then does not count, no tag of
+/// an address is written, and the start says what is missing.
+#[tokio::test]
+async fn without_a_key_from_the_environment_the_open_limit_does_not_count() {
+    let development = KeyRing::from_vars(None, None, true).unwrap();
+    assert_eq!(
+        development.current().unwrap().source(),
+        KeySource::Development
+    );
+    let mut cases = vec![("the development key", Some(development))];
+    // The key obop makes for itself: only a process without a key of its own makes one.
+    if std::env::var_os("OBOP_SECRET_KEY").is_none()
+        && std::env::var_os("OBOP_SECRET_KEY_PREVIOUS").is_none()
+    {
+        cases.push(("a key generated into the database", None));
+    }
+    for (i, (what, ring)) in cases.into_iter().enumerate() {
+        let file = FileStore::new(&format!("nokey{i}"));
+        {
+            let app = match ring {
+                Some(ring) => App::with_key_ring(file.open(), ring),
+                None => App::with_store(file.open()),
+            };
+            let (r, state, public) = open_server(&app);
+            let path = format!("/api/files/open/{public}");
+            for n in 1..=8 {
+                let got = call(
+                    &r,
+                    "GET",
+                    &path,
+                    &[("x-forwarded-for", "203.0.113.250")],
+                    None,
+                )
+                .await;
+                assert_eq!(got.status, 200, "{what}: call {n}");
+            }
+            let open = state
+                .open_routes()
+                .into_iter()
+                .find(|o| o.route == "files.open")
+                .unwrap();
+            assert_eq!(
+                (open.trust_proxy, open.environment_key, open.counting),
+                (true, false, false),
+                "{what}"
+            );
+            assert_eq!(
+                open.start_line().as_deref(),
+                Some(
+                    "open route files.open (under files): the limit of 3 calls per address and day does not count without OBOP_SECRET_KEY"
+                ),
+                "{what}"
+            );
+        }
+        let all = file.bytes();
+        assert!(
+            !holds(&all, b"routes.open:"),
+            "{what}: a tag of an address is stored"
+        );
+        assert!(
+            !holds(&all, b"203.0.113.250"),
+            "{what}: the address is stored"
+        );
+    }
+}
+
+/// The count of a day is not only read as new after its end: the row, which names the day and the
+/// tag, is removed by the sweep that `obop serve` runs at start and every hour.
+#[tokio::test]
+async fn an_ended_count_of_the_open_limit_is_removed_by_the_sweep() {
+    let old = "routes.open:20000101:files.open:00000000000000000000000000000000";
+    let ended = |g: &Rig| {
+        g.app.store.backend().counter_add(old, 1, false).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let g = rig(vec![files()]).await;
+    g.app.store.backend().purge_expired().unwrap();
+    ended(&g);
+    assert!(g.state.sweep_open_limit());
+    assert_eq!(
+        g.app.store.backend().purge_expired().unwrap(),
+        0,
+        "the sweep left the row"
+    );
+    // With no limit on any open route there is nothing of this kind to remove.
+    let free = RouteTree::new("files", "files")
+        .route(Route::blob_by_hash("files.free", "files@1", "/free/{hash}", "hash", "").open());
+    let g = rig(vec![free]).await;
+    g.app.store.backend().purge_expired().unwrap();
+    ended(&g);
+    assert!(!g.state.sweep_open_limit());
+    assert_eq!(g.app.store.backend().purge_expired().unwrap(), 1);
 }
 
 #[tokio::test]
@@ -867,10 +1106,22 @@ async fn open_routes_are_listed_with_their_limit() {
         (Some(3), false, "files")
     );
     assert_eq!(limited.path, "/open/{hash}");
+    assert_eq!(
+        limited.start_line().as_deref(),
+        Some(
+            "open route files.open (under files): the limit of 3 calls per address and day does not count without --trust-proxy"
+        )
+    );
     let free = by("files.free");
     assert_eq!((free.limit_per_day, free.counting), (None, false));
+    assert_eq!(
+        free.start_line().as_deref(),
+        Some("open route files.free (under files): no limit per address")
+    );
     g.state.set_trust_proxy(true);
     assert!(by("files.open").counting);
+    // A limit that counts needs no line.
+    assert_eq!(by("files.open").start_line(), None);
     assert_eq!(by("files.free").limit_per_day, None);
     assert!(!by("files.free").counting);
     // A server with no tree lists nothing.
@@ -1013,6 +1264,12 @@ async fn a_binary_or_open_route_that_breaks_a_rule_stops_the_start() {
                 .bind(Bind::path("id", "id")),
             ),
             "does not exist",
+        ),
+        (
+            "a binary route handed to an upstream service",
+            tree(hash("x", "product.user").pass_through(Owner::Local))
+                .upstream(Upstream::new("https://upstream.example")),
+            "cannot be handed to an upstream service",
         ),
         (
             "a render on a file",

@@ -89,7 +89,16 @@ impl App {
     pub fn with_build(store: Store, build: &Build) -> Result<Self, BuildError> {
         build.check()?;
         let sql = build.open_module_sql(&store)?;
-        Self::assemble(store, build, sql)
+        Self::assemble(store, build, sql, None)
+    }
+
+    /// The stock build over `store` with `ring` in place of the key ring that the environment and
+    /// the database name. For tests of what depends on where the server's secret key comes from: a
+    /// test cannot set `OBOP_SECRET_KEY` for itself.
+    #[cfg(test)]
+    pub(crate) fn with_key_ring(store: Store, ring: obop_keys::KeyRing) -> Self {
+        Self::assemble(store, &Build::stock(), Default::default(), Some(ring))
+            .expect("the stock build over a test store")
     }
 
     /// An app over an in-memory store that is only looked at: `modules check`, `modules labels`,
@@ -97,19 +106,23 @@ impl App {
     /// handle in its context; the registry it describes is the same.
     pub(crate) fn inspect(build: &Build) -> Result<Self, BuildError> {
         build.check()?;
-        Self::assemble(Store::new(), build, std::collections::BTreeMap::new())
+        Self::assemble(Store::new(), build, std::collections::BTreeMap::new(), None)
     }
 
     fn assemble(
         store: Store,
         build: &Build,
         sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
+        ring: Option<obop_keys::KeyRing>,
     ) -> Result<Self, BuildError> {
         let d = Arc::new(Dispatcher::new());
         // Several server processes may share one database (B1): the write lock, proposed plans,
         // sessions and rate limits go through the storage backend.
-        let ring = obop_keys::KeyRing::for_backend(&store.backend())
-            .map_err(|e| BuildError::new(e.to_string()))?;
+        let ring = match ring {
+            Some(r) => r,
+            None => obop_keys::KeyRing::for_backend(&store.backend())
+                .map_err(|e| BuildError::new(e.to_string()))?,
+        };
         d.set_shared(store.backend(), ring);
         base::register(&d, &store);
         product::register(&d, &store);

@@ -1929,19 +1929,20 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
     }
     state.set_trust_proxy(o.trust_proxy);
     // The open routes a build declared (D102 R4, Q148): say which are not limited, and which have a
-    // limit that cannot count because the server does not run behind a proxy it trusts.
-    for open in state.open_routes() {
-        match (open.limit_per_day, open.counting) {
-            (None, _) => eprintln!(
-                "open route {} (under {}): no limit per address",
-                open.route, open.tree
-            ),
-            (Some(n), false) => eprintln!(
-                "open route {} (under {}): the limit of {n} calls per address and day does not count without --trust-proxy",
-                open.route, open.tree
-            ),
-            (Some(_), true) => {}
-        }
+    // limit that cannot count, because the server does not run behind a proxy it trusts or has no
+    // secret key from the environment.
+    for line in state.open_routes().iter().filter_map(|o| o.start_line()) {
+        eprintln!("{line}");
+    }
+    // The counts of the open limit are removed after their day: at start, then every hour.
+    if state.sweep_open_limit() {
+        let state = state.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+                state.sweep_open_limit();
+            }
+        });
     }
     state.set_back_office_path(if o.public_site { &o.admin_prefix } else { "/" });
     state.set_default_language(default_language);
