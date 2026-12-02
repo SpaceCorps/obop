@@ -51,7 +51,7 @@ fn router(origins: &[&str]) -> axum::Router {
     obop_http::router(
         obop_http::HttpState::with_mcp(
             app.dispatcher.clone(),
-            Arc::new(DevAuth),
+            Arc::new(DevAuth::new(&app)),
             McpConfig {
                 allowed_origins: origins.iter().map(|s| s.to_string()).collect(),
                 ..McpConfig::default()
@@ -429,7 +429,7 @@ async fn the_public_site_router_applies_cors_to_api_paths_only() {
     app.seed_demo();
     let state = obop_http::HttpState::with_mcp(
         app.dispatcher.clone(),
-        Arc::new(DevAuth),
+        Arc::new(DevAuth::new(&app)),
         McpConfig {
             allowed_origins: vec![APP.into()],
             ..McpConfig::default()

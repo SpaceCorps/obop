@@ -53,7 +53,7 @@ pub(crate) fn lead_update_in_two_batches(app: &App) {
 }
 
 fn router(app: &App) -> axum::Router {
-    router_with(app, Arc::new(DevAuth))
+    router_with(app, Arc::new(DevAuth::new(app)))
 }
 
 fn router_with(app: &App, auth: Arc<dyn obop_commands::Authenticator>) -> axum::Router {
@@ -83,8 +83,8 @@ impl obop_commands::Authenticator for Root {
     }
 }
 
-fn root() -> obop_commands::Principal {
-    let mut p = admin();
+fn root(app: &App) -> obop_commands::Principal {
+    let mut p = admin(app);
     p.groups.insert(obop_commands::ADMIN_GROUP.to_string());
     p
 }
@@ -107,8 +107,8 @@ fn header<'a>(h: &'a HeaderMap, name: &str) -> &'a str {
     h.get(name).and_then(|v| v.to_str().ok()).unwrap_or("")
 }
 
-fn admin() -> obop_commands::Principal {
-    crate::app::dev_principal("dev-admin").unwrap()
+fn admin(app: &App) -> obop_commands::Principal {
+    crate::app::dev_principal("dev-admin", app).unwrap()
 }
 
 #[tokio::test]
@@ -249,7 +249,7 @@ fn stage_of(app: &App, p: &obop_commands::Principal, id: &str) -> String {
 #[test]
 fn a_refused_tool_call_of_the_stdio_server_is_a_tool_error_with_the_wait_and_applied() {
     let (flaky, app) = flaky_app();
-    let p = admin();
+    let p = admin(&app);
     let healthy = stdio_call(&app, &p, "lead__list", json!({}));
     assert_eq!(healthy["result"]["isError"], false, "{healthy}");
 
@@ -277,7 +277,7 @@ fn a_refused_tool_call_of_the_stdio_server_is_a_tool_error_with_the_wait_and_app
 #[test]
 fn a_refused_command_line_call_prints_the_word_and_exits_with_75() {
     let (flaky, app) = flaky_app();
-    let p = admin();
+    let p = admin(&app);
     let by_id = input(&[("id", "nope")]);
 
     // An error of the command itself keeps the documented line and status 1 (a missing record
@@ -316,7 +316,7 @@ fn a_refused_command_line_call_prints_the_word_and_exits_with_75() {
 fn a_refusal_after_a_commit_says_partial_on_the_command_line_and_the_stdio_server() {
     let (flaky, app) = flaky_app();
     lead_update_in_two_batches(&app);
-    let p = admin();
+    let p = admin(&app);
     let (mut cli, mut stdio) = ([0, 0], [0, 0]);
     for k in 1..=10 {
         // The command line.
@@ -405,7 +405,7 @@ fn a_refusal_after_a_commit_says_partial_on_the_command_line_and_the_stdio_serve
 #[test]
 fn a_wrapped_refusal_is_the_stores_on_the_command_line_and_the_stdio_server() {
     let (flaky, app) = flaky_app();
-    let p = admin();
+    let p = admin(&app);
     let party = crate::dispatch_call(&app, &p, "party.create", &input(&[("name", "Buyer")]))
         .unwrap_or_else(|(line, _)| panic!("{line}"))
         .0["id"]
@@ -474,8 +474,8 @@ fn a_wrapped_refusal_is_the_stores_on_the_command_line_and_the_stdio_server() {
 #[tokio::test]
 async fn input_that_begins_with_a_code_word_cannot_forge_a_fault_or_a_row() {
     let (_flaky, app) = flaky_app();
-    let r = router_with(&app, Arc::new(Root(root())));
-    let p = root();
+    let r = router_with(&app, Arc::new(Root(root(&app))));
+    let p = root(&app);
     for row in errors::TABLE {
         let w = row.code;
         let value = format!("{w}: x");
@@ -634,7 +634,7 @@ fn the_exit_status_and_line_of_every_failed_call_come_from_the_table() {
 #[test]
 fn the_calls_of_a_batch_line_of_the_stdio_server_do_not_answer_for_one_another() {
     let (flaky, app) = flaky_app();
-    let p = admin();
+    let p = admin(&app);
     let mut session = obop_mcp::Session::new();
     let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize",
         "params":{"protocolVersion":"2025-03-26"}})

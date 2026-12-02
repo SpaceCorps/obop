@@ -18,7 +18,7 @@ fn router_with(cfg: McpConfig) -> axum::Router {
     let app = App::new();
     app.seed_demo();
     obop_http::router(
-        obop_http::HttpState::with_mcp(app.dispatcher.clone(), Arc::new(DevAuth), cfg),
+        obop_http::HttpState::with_mcp(app.dispatcher.clone(), Arc::new(DevAuth::new(&app)), cfg),
         None,
     )
 }
@@ -316,7 +316,7 @@ async fn expired_sessions_are_404() {
     let r = obop_http::router(
         obop_http::HttpState::with_mcp(
             app.dispatcher.clone(),
-            Arc::new(DevAuth),
+            Arc::new(DevAuth::new(&app)),
             McpConfig::default(),
         ),
         None,
@@ -789,7 +789,7 @@ async fn stdio_and_http_list_the_same_tools() {
     let r = obop_http::router(
         obop_http::HttpState::with_mcp(
             app.dispatcher.clone(),
-            Arc::new(DevAuth),
+            Arc::new(DevAuth::new(&app)),
             McpConfig::default(),
         ),
         None,
@@ -797,7 +797,7 @@ async fn stdio_and_http_list_the_same_tools() {
     for token in ["dev-agent", "dev-sales", "dev-admin"] {
         let sid = session(&r, token).await;
         let http = tools_of(&r, token, &sid).await;
-        let p = app::dev_principal(token).unwrap();
+        let p = app::dev_principal(token, &app).unwrap();
         let mut s = obop_mcp::Session::new();
         let line = obop_mcp::handle(
             &app.dispatcher,
@@ -1041,7 +1041,7 @@ fn flaky_router_with(two_batches: bool) -> (Arc<obop_storage::testing::Flaky>, a
     let r = obop_http::router(
         obop_http::HttpState::with_mcp(
             app.dispatcher.clone(),
-            Arc::new(DevAuth),
+            Arc::new(DevAuth::new(&app)),
             McpConfig::default(),
         ),
         None,
@@ -1176,7 +1176,7 @@ async fn an_approval_whose_plan_cannot_be_put_back_says_the_proposal_is_lost_and
     let r = obop_http::router(
         obop_http::HttpState::with_mcp(
             app.dispatcher.clone(),
-            Arc::new(DevAuth),
+            Arc::new(DevAuth::new(&app)),
             McpConfig::default(),
         ),
         None,
