@@ -7,7 +7,7 @@ pub mod audit;
 pub mod locale;
 mod shared;
 pub use shared::Shared;
-use shared::{Pending, Plans};
+use shared::{Pending, Plans, Receipts};
 
 pub use obop_masking::{PrincipalKind, RestoreError, Vault};
 use obop_masking::{Restored, mode_for};
@@ -54,7 +54,7 @@ pub const ADMIN_GROUP: &str = "platform.admin";
 /// A command group that every authenticated principal satisfies.
 pub const ANY_GROUP: &str = "*";
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
     pub id: String,
     pub kind: PrincipalKind,
@@ -69,6 +69,31 @@ pub struct Principal {
     /// for such a token. A principal with a device is the person narrowed to some groups, and the
     /// device commands let it see and end that one device and no other.
     pub device: Option<String>,
+    /// Set for a service principal only (D102): what its account allows it per minute, per bulk
+    /// call and per upload window. The engines that enforce those limits read it from here.
+    pub service: Option<ServiceLimits>,
+}
+
+/// The limits of a service account (D102 Decision 6). `0` for the bulk and upload limits means
+/// none is allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServiceLimits {
+    /// Calls a minute, counted when the key is resolved.
+    pub per_minute: u32,
+    /// Bulk calls a minute (`bulk_create`, `bulk_upsert` and `bulk_delete`, one count).
+    pub bulk_per_minute: u32,
+    /// Uploads in ten minutes.
+    pub uploads_per_10_minutes: u32,
+}
+
+impl Default for ServiceLimits {
+    fn default() -> Self {
+        Self {
+            per_minute: 600,
+            bulk_per_minute: 12,
+            uploads_per_10_minutes: 40,
+        }
+    }
 }
 
 impl Principal {
@@ -80,6 +105,21 @@ impl Principal {
             scopes: None,
             mfa_limited: false,
             device: None,
+            service: None,
+        }
+    }
+
+    /// A service account's principal (D102): `id` is `service:<name>`, `groups` are what an
+    /// administrator gave the account. It is not a person, has no scopes and is not an agent.
+    pub fn service(id: &str, groups: &[&str], limits: ServiceLimits) -> Self {
+        Self {
+            id: id.into(),
+            kind: PrincipalKind::Service,
+            groups: set(groups),
+            scopes: None,
+            mfa_limited: false,
+            device: None,
+            service: Some(limits),
         }
     }
 
@@ -91,6 +131,7 @@ impl Principal {
             scopes: Some(set(scopes)),
             mfa_limited: false,
             device: None,
+            service: None,
         }
     }
 
@@ -117,6 +158,17 @@ impl Principal {
         let held = self.groups.contains(group) || self.groups.contains(ADMIN_GROUP);
         held && self.scopes.as_ref().is_none_or(|s| s.contains(group))
     }
+
+    /// Whether the group is held by name (D103, P2), and usable: not through the instance
+    /// administrator group, and, if scoped, allowed by the scope. This is what writing a read-only
+    /// model asks for: an administrator does not write it by being an administrator, and an
+    /// administrator's agent does not either. `*` is not a group anyone holds by name.
+    pub fn holds_directly(&self, group: &str) -> bool {
+        !self.mfa_limited
+            && group != ANY_GROUP
+            && self.groups.contains(group)
+            && self.scopes.as_ref().is_none_or(|s| s.contains(group))
+    }
 }
 
 /// Who is approving, under the prefix every handler already ignores and `call` strips from what
@@ -133,6 +185,13 @@ fn stamp_approver(input: &mut Value, approver: &Principal) {
         m.insert(
             format!("{prefix}_groups"),
             Value::List(a.groups.iter().map(|g| Value::text(g)).collect()),
+        );
+        // The groups the approver holds by name (D103, P2): the run of the plan writes a
+        // read-only model only when both the proposer and the approver hold its write group by
+        // name (`Actor::from_input`).
+        m.insert(
+            format!("{prefix}_direct"),
+            Value::List(a.direct.iter().map(|g| Value::text(g)).collect()),
         );
     }
 }
@@ -154,8 +213,16 @@ pub enum CallError {
         plan_id: String,
     },
     UnknownPlan(String),
+    /// The plan was decided before this call reached it (D97): by whom (none for an expiry),
+    /// when (RFC 3339) and how (`approved`, `rejected`, `failed`, `expired`). Given only to a
+    /// person who may see the plan; anybody else gets `UnknownPlan`.
+    AlreadyDecided {
+        state: String,
+        by: Option<String>,
+        at: Option<String>,
+    },
     /// The record is no longer at the version the caller read (D75). `current` is the version it
-    /// has now. Nothing was written. No producer yet.
+    /// has now. Nothing was written. Produced by `plan.approve` with a `seen_version` (D97).
     PreconditionFailed {
         current: i64,
     },
@@ -205,6 +272,10 @@ pub struct Verdict {
     /// Groups of the transitions this call implicitly runs. The caller already holds them (the
     /// guard checked); a human approving a proposal must hold them too.
     pub requires: Vec<&'static str>,
+    /// The read-only models (D103, P2) the effects of this call write, as `(model, write group)`.
+    /// The caller holds each write group by name (the guard checked); a human approving a
+    /// proposal must hold it by name too, as for a direct write of the model.
+    pub requires_direct: Vec<(&'static str, &'static str)>,
     /// An agent may only propose this call, although the command itself needs no approval.
     pub approval: bool,
     /// Transition actions to run before the command, so an implicit transition does everything
@@ -273,7 +344,40 @@ struct Registered {
     /// generated `update` and the generic handler of an action share a unit of work
     /// (`engine::implied`); a handler written by hand reads and writes the store itself.
     generated: bool,
+    /// The command writes a read-only model (D103, P2): besides its own group, the caller must
+    /// hold this group, the model's write group, by name. `None` for every other command.
+    direct_group: Option<&'static str>,
+    /// One of the commands of the model `plan` (D97): run by the dispatcher, not by `handler`,
+    /// and left out of the metadata of the models.
+    native: bool,
+    /// Exists for a person at the keyboard only: any other principal is answered as for a
+    /// command that does not exist, and the catalogue does not show it.
+    person_only: bool,
     handler: Handler,
+}
+
+impl Registered {
+    /// Whether `p` may call the command: its group, and for a command that writes a read-only
+    /// model also the write group of the model by name (an administrator does not hold it).
+    fn permits(&self, p: &Principal) -> bool {
+        p.allows(self.permission_group) && self.direct_group.is_none_or(|g| p.holds_directly(g))
+    }
+
+    /// The refusal of a caller that holds the command's group and not the model's write group by
+    /// name, for a command of a read-only model; `None` when the caller may go on.
+    fn read_only_refusal(&self, p: &Principal) -> Option<String> {
+        let g = self.direct_group?;
+        if p.holds_directly(g) {
+            return None;
+        }
+        Some(errors::coded(
+            errors::code::DENIED,
+            &format!(
+                "{} is read-only: its records are written by the module that owns them, not by hand ({} is not held by name)",
+                self.model, g
+            ),
+        ))
+    }
 }
 
 /// Commands can be registered and removed while the server runs (module install and uninstall),
@@ -282,6 +386,12 @@ struct Registered {
 pub struct Dispatcher {
     /// Proposed calls waiting for approval: in memory, or shared between processes (B1).
     plans: Plans,
+    /// Their receipts (D97).
+    receipts: Receipts,
+    /// The owner of an agent as the stored account says now (D97, after the review): an approved
+    /// plan runs with the groups the owner still holds, and not at all when the account is
+    /// disabled or gone. Unset (tests, embedding, `--dev-auth`): the plan's own copy.
+    proposer_source: std::sync::OnceLock<plans::ProposerSource>,
     /// Run before commands, the catalogue and the metadata are looked up: lets the installer
     /// bring this process's modules in line with what another process installed (B1).
     sync_hook: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
@@ -340,6 +450,38 @@ pub struct Dispatcher {
     /// The ids of the modules that the package installer registered (`as_package`): nothing else
     /// may register under them (K57), since the package's uninstall removes all that the id holds.
     packages: std::sync::RwLock<HashSet<String>>,
+    /// Names no model may take because a route tree is served at `/api/<name>/` (D102 R1): the
+    /// installer refuses a package that declares one (`reserve_model_names`).
+    reserved_names: std::sync::RwLock<std::collections::BTreeSet<String>>,
+    /// The routes and tree fallbacks that can be answered by an upstream service, with the owner
+    /// each starts with (D102 R3): what `route_owner.set` checks an id against.
+    route_targets: Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>>,
+}
+
+/// What the route trees (D102 R1) need to know about a command before they bind a route to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandFacts {
+    pub id: String,
+    pub model: &'static str,
+    pub permission_group: &'static str,
+    /// The command is on the REST surface.
+    pub rest: bool,
+    /// An agent may only propose it; a service is refused it (D102 Decision 9).
+    pub needs_approval: bool,
+    /// The command changes records.
+    pub writes: bool,
+    /// The answer is a list of rows: a plain list (`list`) or, with `envelope`, `{rows, total}`
+    /// (`search`).
+    pub lists: bool,
+    /// The list is wrapped as `{rows, total}`.
+    pub envelope: bool,
+    /// The answer is the report of a bulk command (`bulk_create`, `bulk_upsert`, `bulk_delete`),
+    /// not a record of the model, so no field of the model can be picked from it.
+    pub report: bool,
+    /// The names a record of the command's model can carry in an answer (its fields, `id` and the
+    /// system fields), sorted. `None` when no model definition is registered for the command's
+    /// model: the shape of its answer is then the command's own and cannot be checked.
+    pub output_fields: Option<Vec<String>>,
 }
 
 thread_local! {
@@ -508,9 +650,17 @@ pub struct ModelInfo {
     pub fields: Vec<FieldInfo>,
     /// Commands beyond get, list, create and update that this principal may call.
     pub actions: Vec<CommandInfo>,
+    /// The model is read-only (D103, P2): only its publisher, a direct holder of its write group,
+    /// writes it. Said to every caller who may list it, also to one who cannot write it (which is
+    /// everyone but the publisher), so the interface can say why nothing is offered.
+    pub read_only: bool,
     pub can_create: bool,
     /// The caller may create many records at once (D70).
     pub can_bulk_create: bool,
+    /// The caller may create or update many records at once, by id or by a unique key (D103).
+    pub can_bulk_upsert: bool,
+    /// The caller may delete many records at once (D103).
+    pub can_bulk_delete: bool,
     pub can_update: bool,
     pub can_delete: bool,
     pub labels: Texts,
@@ -655,13 +805,16 @@ impl Dispatcher {
     /// describe: every command of a model without a visible `list` (the settings, the import map,
     /// the instance update, a module plan ...), sorted by id. A command that a module refuses for
     /// everyone (`refuse_always`) is left out. `obop openapi` and `GET /api/openapi.json` describe
-    /// these from here (K26), so the document names every command the token can run.
+    /// these from here (K26), so the document names every command the token can run. The plan
+    /// commands (D97) are left out: they have their own shapes (`openapi::describe_plans`), and a
+    /// person-only command is no command at all to anyone else.
     pub fn commands_outside_meta(&self, surface: Surface, p: &Principal) -> Vec<CommandInfo> {
         self.sync();
         let cmds = self.commands.read().unwrap();
         let never = self.never.read().unwrap();
-        let visible =
-            |c: &Registered| on_surface(c.surfaces, surface) && p.allows(c.permission_group);
+        let visible = |c: &Registered| {
+            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
+        };
         // A command of group `*` that the kind of token can never use is left out, as from the
         // catalogues (L17).
         let listed = |model: &str| {
@@ -671,7 +824,11 @@ impl Dispatcher {
         let mut out: Vec<CommandInfo> = cmds
             .iter()
             .filter(|(id, c)| {
-                visible(c) && devices::usable(id, p) && !never.contains_key(*id) && !listed(c.model)
+                visible(c)
+                    && !c.native
+                    && devices::usable(id, p)
+                    && !never.contains_key(*id)
+                    && !listed(c.model)
             })
             .map(|(id, c)| CommandInfo {
                 id: id.clone(),
@@ -699,8 +856,9 @@ impl Dispatcher {
         let cmds = self.commands.read().unwrap();
         let models = self.models.read().unwrap();
         let order = self.order.read().unwrap();
-        let visible =
-            |c: &Registered| on_surface(c.surfaces, surface) && p.allows(c.permission_group);
+        let visible = |c: &Registered| {
+            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
+        };
         // Whether the caller may see the target of a `shows_option_of` (K27).
         let sees_target = |s: &obop_registry::ShowsOption| {
             cmds.get(&format!("{}.list", s.model))
@@ -726,7 +884,8 @@ impl Dispatcher {
                 let Some(list) = cmds.get(&format!("{name}.list")) else {
                     continue;
                 };
-                if !visible(list) || !devices::usable(&format!("{name}.list"), p) {
+                // The plans (D97) are no records: their commands have their own shapes.
+                if !visible(list) || list.native || !devices::usable(&format!("{name}.list"), p) {
                     continue;
                 }
                 let never = self.never.read().unwrap();
@@ -940,8 +1099,13 @@ impl Dispatcher {
                         })
                         .collect(),
                     actions,
+                    read_only: m.def.ext.read_only,
                     can_create: can("create"),
                     can_bulk_create: can("bulk_create"),
+                    // A bulk write runs the guards of the single commands per row, so a model whose
+                    // single commands are all refused for everyone offers it to nobody.
+                    can_bulk_upsert: can("bulk_upsert") && (can("create") || can("update")),
+                    can_bulk_delete: can("bulk_delete") && can("delete"),
                     can_update: can("update"),
                     can_delete: can("delete"),
                     access: m
@@ -1122,17 +1286,28 @@ impl Dispatcher {
                 module: module.id.clone(),
                 description: crate::import_map::describe(m.name, command)
                     .or_else(|| crate::brand::describe(m.name, command))
+                    .or_else(|| crate::plans::describe(m.name, command))
                     .unwrap_or(c.description),
                 needs_approval: c.needs_approval,
                 model: m.name,
                 permission_group: c.permission_group,
                 surfaces: c.surfaces,
                 transition: c.transition,
-                // `search` returns {rows, total} and `bulk_create` a report: only rows are shaped.
-                envelope: matches!(command, "search" | "bulk_create"),
+                // `search` returns {rows, total} and the bulk commands a report: only rows are shaped.
+                envelope: matches!(
+                    command,
+                    "search" | "bulk_create" | "bulk_upsert" | "bulk_delete"
+                ),
                 actor,
                 writes: !matches!(command, "get" | "list" | "search"),
                 generated,
+                // Everything of a read-only model that is not a read is held to the publisher:
+                // the generated writing commands and every action (D103, P2).
+                direct_group: (m.ext.read_only
+                    && !matches!(command, "get" | "list" | "search" | "history"))
+                .then_some(m.write_group),
+                native: false,
+                person_only: false,
                 handler,
             }),
         );
@@ -1167,6 +1342,7 @@ impl Dispatcher {
                 let seen = v.input.take();
                 let second = guard(p, seen.as_ref().unwrap_or(input))?;
                 v.requires.extend(second.requires);
+                v.requires_direct.extend(second.requires_direct);
                 v.approval |= second.approval;
                 v.pre.extend(second.pre);
                 v.input = second.input.or(seen);
@@ -1200,6 +1376,7 @@ impl Dispatcher {
                 let seen = v.input.take();
                 let next = (second.guard)(p, seen.as_ref().unwrap_or(input))?;
                 v.requires.extend(next.requires);
+                v.requires_direct.extend(next.requires_direct);
                 v.approval |= next.approval;
                 v.pre.extend(next.pre);
                 v.input = next.input.or(seen);
@@ -1518,6 +1695,73 @@ impl Dispatcher {
             .map(|m| m.module.clone())
     }
 
+    /// Keep `names` for route trees (D102 R1): no package may declare a model of that name from
+    /// now on, as the model route `/api/{model}/{command}` would never be reached for it. The
+    /// installer asks [`Dispatcher::model_name_reserved`].
+    pub fn reserve_model_names(&self, names: &[String]) {
+        self.reserved_names
+            .write()
+            .unwrap()
+            .extend(names.iter().cloned());
+    }
+
+    /// Whether a route tree holds `name` (see [`Dispatcher::reserve_model_names`]).
+    pub fn model_name_reserved(&self, name: &str) -> bool {
+        self.reserved_names.read().unwrap().contains(name)
+    }
+
+    /// Add routes that an upstream service can answer (D102 R3). Declared by the build, in every
+    /// process that has the build (the server and the command line alike).
+    pub fn add_route_targets(&self, targets: Vec<route_owner::RouteTarget>) {
+        let mut all = self.route_targets.write().unwrap();
+        for t in targets {
+            all.retain(|x| x.id != t.id);
+            all.push(t);
+        }
+    }
+
+    /// The list of [`Dispatcher::route_targets`], shared with a handler that reads it later than
+    /// it is bound (the handlers of `route_owner` are bound before a build declares its trees).
+    pub fn route_target_cell(&self) -> Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>> {
+        self.route_targets.clone()
+    }
+
+    /// The routes that an upstream service can answer, in the order they were declared.
+    pub fn route_targets(&self) -> Vec<route_owner::RouteTarget> {
+        self.route_targets.read().unwrap().clone()
+    }
+
+    /// What a route needs to know about the command `id`; `None` when no such command is
+    /// registered.
+    pub fn command_facts(&self, id: &str) -> Option<CommandFacts> {
+        self.sync();
+        let c = self.commands.read().unwrap().get(id).cloned()?;
+        let output_fields = self.models.read().unwrap().get(c.model).map(|m| {
+            let mut v: Vec<String> = m
+                .fields
+                .iter()
+                .map(|f| f.name.to_string())
+                .chain(std::iter::once("id".to_string()))
+                .chain(obop_registry::SYSTEM_FIELDS.iter().map(|s| s.to_string()))
+                .collect();
+            v.sort();
+            v.dedup();
+            v
+        });
+        Some(CommandFacts {
+            id: c.id.clone(),
+            model: c.model,
+            permission_group: c.permission_group,
+            rest: on_surface(c.surfaces, Surface::Rest),
+            needs_approval: c.needs_approval,
+            writes: c.writes,
+            lists: id.ends_with(".list") || id.ends_with(".search"),
+            envelope: c.envelope && id.ends_with(".search"),
+            report: c.envelope && !id.ends_with(".search"),
+            output_fields,
+        })
+    }
+
     /// Whether any command of `model` is registered.
     pub fn has_model(&self, model: &str) -> bool {
         self.commands
@@ -1535,7 +1779,8 @@ impl Dispatcher {
             .iter()
             .filter(|(id, c)| {
                 on_surface(c.surfaces, surface)
-                    && p.allows(c.permission_group)
+                    && c.permits(p)
+                    && (!c.person_only || p.is_person())
                     && devices::usable(id, p)
             })
             .map(|(id, _)| id.clone())
@@ -1563,10 +1808,24 @@ impl Dispatcher {
         if !on_surface(c.surfaces, surface) {
             return Err(CallError::NotOnSurface(id.into()));
         }
+        // Only a person decides (D97): to anyone else these commands do not exist.
+        if c.person_only && !p.is_person() {
+            return Err(CallError::UnknownCommand(id.into()));
+        }
         // Same answer for "no such group" and "scope too narrow": do not leak which. A command a
         // mobile app's token is refused whatever its groups is answered the same (L20).
         if !p.allows(c.permission_group) || devices::refused(id, p) {
             return Err(CallError::Forbidden(id.into()));
+        }
+        // A read-only model is written by its publisher, not by the person who holds the group
+        // only by being an administrator (D103, P2). The caller may know the model: it holds the
+        // command's group, so the refusal can say why.
+        if let Some(why) = c.read_only_refusal(p) {
+            return Err(CallError::Handler(why));
+        }
+        // The plans (D97): run here, never proposed, never a plan themselves.
+        if c.native {
+            return self.plan_call(p, vault, id, input);
         }
         // The fields an agent sent in clear although it is shown them masked count as changed in
         // this call, whatever their value (K63; `engine::frozen::sent_clear`).
@@ -1606,120 +1865,49 @@ impl Dispatcher {
             }
         }
         self.run_screen(id, p, &mut input)?;
+        // Approval exists for a person to decide on what an agent proposed. Nobody could approve
+        // for a service, so a command that needs it is refused outright (D102 Decision 9).
+        if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Service {
+            return Err(CallError::Forbidden(id.into()));
+        }
         if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Agent {
             // A call that mixes what cannot be stored as a whole gets no plan: the plan would
             // be refused when a person approves it, and spent by that. The agent hears it now.
             if let Some(why) = self.mixed(&c, p, &input, &pre) {
                 return Err(refusal(why, &input));
             }
-            // Dry-run: keep the restored input, hand back a plan id (D18, D42).
+            // Dry-run: keep the restored input, hand back a plan id (D18, D42). The count of an
+            // agent's waiting plans and the new one are one step (D97), under the lock.
+            let _cap = match &_txn {
+                Some(_) => None,
+                None => Some(self.txn_guard()?),
+            };
             let plan_id = uuid::Uuid::now_v7().to_string();
-            self.plans
-                .put(
-                    self.shared.get(),
-                    &plan_id,
-                    &Pending {
-                        principal: p.clone(),
-                        id: id.into(),
-                        input,
-                        clear,
-                    },
-                )
-                .map_err(CallError::Handler)?;
+            self.propose(
+                &plan_id,
+                &Pending {
+                    principal: p.clone(),
+                    id: id.into(),
+                    input,
+                    clear,
+                },
+            )?;
             return Err(CallError::ApprovalRequired { plan_id });
         }
         self.run(&c, p, vault, input, pre)
     }
 
-    /// A human approves a proposed plan. The command runs with the proposing agent's own
-    /// permissions (still checked) and the approver must hold the command's group too.
+    /// A human approves a proposed plan (`POST /api/approve/{plan_id}`). The command runs with the
+    /// proposing agent's own permissions (still checked) and the approver must hold the command's
+    /// group too, and be able to read the record (D97). It answers as it always has: a plan that
+    /// is not there is not found, also when it was decided before (`plan.approve` says by whom).
     pub fn approve(
         &self,
         approver: &Principal,
         vault: &mut Vault,
         plan_id: &str,
     ) -> Result<Response, CallError> {
-        self.sync();
-        if !approver.is_person() {
-            return Err(CallError::Forbidden("approve".into()));
-        }
-        let _txn = self.txn_guard()?;
-        let plan = self
-            .plans
-            .get(self.shared.get(), plan_id)
-            .ok_or_else(|| CallError::UnknownPlan(plan_id.into()))?;
-        let c = self
-            .commands
-            .read()
-            .unwrap()
-            .get(&plan.id)
-            .cloned()
-            .ok_or_else(|| CallError::UnknownCommand(plan.id.clone()))?;
-        if !approver.allows(c.permission_group) || !plan.principal.allows(c.permission_group) {
-            return Err(CallError::Forbidden(plan.id.clone()));
-        }
-        // The record may have changed since the proposal, so the guard runs again, and the
-        // approver must hold the groups of any transition the call implicitly runs (D48).
-        let mut input = plan.input.clone();
-        // What the agent sent in clear for a field it is shown masked counts as changed now too.
-        let _clear = engine::frozen::ClearScope::enter(plan.clear.clone());
-        // The guard sees who is approving, so that it can refuse before the plan is spent.
-        stamp_approver(&mut input, approver);
-        let mut pre = Vec::new();
-        let guard = self.guards.read().unwrap().get(&plan.id).cloned();
-        if let Some(g) = guard {
-            let v = (g.guard)(&plan.principal, &input).map_err(|m| refusal(m, &input))?;
-            if v.requires.iter().any(|r| !approver.allows(r)) {
-                return Err(CallError::Forbidden(plan.id.clone()));
-            }
-            pre = v.pre;
-            if let Some(i) = v.input {
-                input = i;
-            }
-        }
-        self.run_screen(&plan.id, &plan.principal, &mut input)?;
-        let check = self.before_approve.read().unwrap().get(&plan.id).cloned();
-        if let Some(check) = check {
-            check(approver, &input).map_err(|m| refusal(m, &input))?;
-        }
-        // Taken out first, so it runs once; if it is still there the plan would run again.
-        self.plans
-            .remove(self.shared.get(), plan_id)
-            .map_err(CallError::Handler)?;
-        // The person who approved is who a handler may name in its log; the plan keeps the agent
-        // that proposed it as the caller. Stamped again after the guard, which may have rewritten
-        // the input.
-        stamp_approver(&mut input, approver);
-        // The write context of the run names the approving person (N15): the security log line
-        // of whatever the plan does says who approved it (`audit::event_record`), next to the
-        // agent that proposed it as the actor.
-        let mut ctx = obop_storage::ctx::current().unwrap_or_else(|| {
-            let owner = plan.principal.id.strip_suffix("/agent");
-            obop_storage::WriteCtx::new(owner.unwrap_or(&plan.principal.id), "", &plan.id)
-        });
-        ctx.via.approver = Some(approver.id.clone());
-        ctx.via.agent = plan.principal.kind == PrincipalKind::Agent;
-        let _approved = obop_storage::ctx::scope(ctx);
-        // The actions the call implies (D48) are calls of their own, through their wrappers:
-        // they see the approver as a direct call of the action does (docs/ISSUES.md O5).
-        for step in &mut pre {
-            stamp_approver(&mut step.input, approver);
-        }
-        let result = self.run(&c, &plan.principal, vault, input, pre);
-        // The store refused before the call changed anything: the plan goes back, or the
-        // approver's retry (the 503 says to retry) would meet "not found" and the proposal would
-        // be lost (D74). The decision is the one the 503 layer makes to say "nothing was changed"
-        // (a fault was noted and no change committed), whatever the run answered (a run that
-        // swallowed a refusal and answered Ok is turned into that 503 as well), and not a look at
-        // the text of the error, which the engine may wrap. After a change had committed the plan
-        // stays gone: it ran. So it does after `storage_unavailable`, where a change in flight may
-        // have committed before the connection broke: the answer says "unknown", and putting the
-        // plan back would let the retry run an approved action twice.
-        let state = obop_storage::fault::state();
-        if state.fault.is_some() && !state.wrote && !state.in_flight {
-            self.put_plan_back(approver, plan_id, &plan);
-        }
-        result
+        self.decide(approver, vault, plan_id, None, true)
     }
 
     /// Put an approved plan back after the store refused its run before anything changed. Tried
@@ -1727,13 +1915,13 @@ impl Dispatcher {
     /// back the proposal is lost, and the answer says so: the request counts as one that did
     /// something that cannot be taken back (so it is a partial 503), and the security log has an
     /// entry that names the plan, so that the agent can be asked to propose again.
-    fn put_plan_back(&self, approver: &Principal, plan_id: &str, plan: &Pending) {
+    fn put_plan_back(&self, approver: &Principal, plan_id: &str, plan: &Pending) -> bool {
         use obop_storage::fault;
         let started = std::time::Instant::now();
         loop {
             let put = fault::bookkeeping(|| self.plans.put(self.shared.get(), plan_id, plan));
             if put.is_ok() {
-                return;
+                return true;
             }
             if started.elapsed() >= std::time::Duration::from_secs(2) {
                 break;
@@ -1763,6 +1951,7 @@ impl Dispatcher {
                 eprintln!("{what} (and the security log was refused too: {e})");
             }
         }
+        false
     }
 
     /// Run the handler of a command through its wrapper, if one was installed (`around`). Every
@@ -1865,6 +2054,41 @@ impl Dispatcher {
         engine::implied::ask(steps, || (c.handler)(&input))
     }
 
+    /// For `bulk_upsert` and `bulk_delete`: the guards of the model's `create`, `update` and
+    /// `delete`, the caller, and which of those commands the bulk path cannot stand in for (a
+    /// wrapper, a screen or a handler of the module's own), for the length of the call
+    /// (`engine::replay`).
+    fn replay_scope(&self, c: &Registered, p: &Principal) -> Option<engine::replay::Scope> {
+        if !c.generated || !(c.id.ends_with(".bulk_upsert") || c.id.ends_with(".bulk_delete")) {
+            return None;
+        }
+        let mut guards = HashMap::new();
+        let mut wrapped = Vec::new();
+        for cmd in ["create", "update", "delete"] {
+            let id = format!("{}.{cmd}", c.model);
+            if let Some(g) = self.guards.read().unwrap().get(&id) {
+                guards.insert(cmd, g.clone());
+            }
+            let own = self
+                .commands
+                .read()
+                .unwrap()
+                .get(&id)
+                .is_some_and(|r| !r.generated);
+            if own
+                || self.around.read().unwrap().contains_key(&id)
+                || self.screens.read().unwrap().contains_key(&id)
+            {
+                wrapped.push(cmd);
+            }
+        }
+        Some(engine::replay::enter(engine::replay::Replay {
+            principal: p.clone(),
+            guards,
+            wrapped,
+        }))
+    }
+
     fn run(
         &self,
         c: &Registered,
@@ -1894,6 +2118,8 @@ impl Dispatcher {
         // One scope per run of a command, also when it implies nothing: a command that a wrapper
         // calls through the dispatcher must not see the actions or the unit of the call around it.
         let _scope = engine::implied::open(steps);
+        // A bulk write runs the guards of the single commands for each of its rows (D103).
+        let _replay = self.replay_scope(c, p);
         Self::stamp_caller(c, p, &mut input);
         let sent = asked.as_ref().unwrap_or(&input);
         let out = self.invoke(c, p, &input).map_err(|m| refusal(m, sent))?;
@@ -1960,18 +2186,55 @@ impl Dispatcher {
         let Some(meta) = models.get(c.model) else {
             return Vec::new();
         };
-        m.iter()
-            .filter(|(k, v)| {
-                let Some(f) = meta.fields.iter().find(|f| f.name == k.as_str()) else {
-                    return false;
-                };
+        let hidden = |k: &str| {
+            meta.fields.iter().find(|f| f.name == k).is_some_and(|f| {
                 let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                let hidden = !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
-                let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
-                hidden && !token
+                !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
             })
-            .map(|(k, _)| format!("{}.{k}", c.model))
-            .collect()
+        };
+        let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {
+            row.iter()
+                .filter(|(k, v)| {
+                    let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
+                    hidden(k) && !token
+                })
+                .map(|(k, _)| format!("{}.{k}", c.model))
+                .collect()
+        };
+        let mut out = scan(m);
+        let mut add = |k: String| {
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        };
+        // The rows of a bulk write are the records: a masked field sent in clear in any row counts
+        // as changed in the call, so a right guess is not told from a wrong one (K63, D103).
+        if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") {
+            if let Some(Value::List(rows)) = m.get("rows") {
+                for r in rows {
+                    if let Value::Map(r) = r {
+                        scan(r).into_iter().for_each(&mut add);
+                    }
+                }
+            }
+            // The same for `csv`: a cell is never a token the vault restores (only a whole input
+            // value is), so a filled cell of a masked column is a value sent in clear. A file
+            // that does not parse is refused by the command itself.
+            if let Some(Value::Text(t)) = m.get("csv")
+                && let Ok(table) = crate::csv::parse(t.as_bytes(), crate::csv::MAX_ROWS)
+            {
+                for (i, h) in table.headers.iter().enumerate() {
+                    let filled = table
+                        .rows
+                        .iter()
+                        .any(|r| r.get(i).is_some_and(|v| !v.is_empty()));
+                    if filled && hidden(h) {
+                        add(format!("{}.{h}", c.model));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// O37: the first field of a writing command's input that an agent is shown in clear and that
@@ -2011,7 +2274,9 @@ impl Dispatcher {
             return Some(hit);
         }
         match m.get("rows") {
-            Some(Value::List(rows)) if c.id.ends_with(".bulk_create") => {
+            Some(Value::List(rows))
+                if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") =>
+            {
                 rows.iter().find_map(|r| match r {
                     Value::Map(r) => check(r),
                     _ => None,
@@ -2182,6 +2447,27 @@ pub trait Authenticator: Send + Sync {
     /// Account administration (D69), for authenticators that support it.
     fn accounts(&self) -> Option<&dyn AccountsApi> {
         None
+    }
+    /// Service accounts and their keys (D102), for authenticators that support them.
+    fn services(&self) -> Option<&dyn ServiceApi> {
+        None
+    }
+    /// Whether `key` is the key of a service account, live or not: a lookup with no effect. The
+    /// REST layer asks it for a token that is no person's or agent's, to answer 403 where a
+    /// service key is at a door that is not for it and 401 where nothing is known.
+    fn is_service_key(&self, _key: &str) -> bool {
+        false
+    }
+    /// Turn a service key into the principal of its account, at a door that says what contract it
+    /// serves (D102). `resolve` and `resolve_with_audience` never return a service principal, so
+    /// a route that has not asked for one cannot be reached with a key. The default knows no
+    /// service key.
+    fn resolve_service(
+        &self,
+        _key: &str,
+        _door: ServiceUse<'_>,
+    ) -> Result<Principal, ServiceError> {
+        Err(ServiceError::Unknown)
     }
     /// Passkeys (WebAuthn, D65), for authenticators that support them.
     fn passkeys(&self) -> Option<&dyn PasskeyApi> {
@@ -2606,9 +2892,12 @@ mod kinds;
 mod observe;
 mod paging;
 pub mod pay;
+pub mod plans;
 pub mod public;
 pub mod pushdown;
 pub mod query;
+pub mod route_owner;
+pub mod service;
 pub mod setup;
 pub mod sign;
 pub mod sso;
@@ -2626,6 +2915,7 @@ pub use public::{
     Adjust, Lookup, PublicApi, PublicFilter, PublicRead, PublicReceipt, PublicRecord, PublicSpec,
     PublicSubmit, Receipt, Submission, SubmitError,
 };
+pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
 pub use setup::{SetupApi, SetupError, SetupRequest, SetupStatus};
 pub use sign::{Client as SignClient, DoorError, SignForm, SignService};
 pub use sso::{
@@ -2662,6 +2952,8 @@ mod action_rules_tests;
 #[cfg(test)]
 mod assert_lang_tests;
 #[cfg(test)]
+mod bulk_write_tests;
+#[cfg(test)]
 mod collation_tests;
 #[cfg(test)]
 mod engine_tests;
@@ -2682,6 +2974,8 @@ mod kinds_tests;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
+mod lookup_tests;
+#[cfg(test)]
 mod mask_restore_tests;
 #[cfg(test)]
 mod masked_guess_tests;
@@ -2694,7 +2988,11 @@ mod paging_tests;
 #[cfg(test)]
 mod pattern_fixture_tests;
 #[cfg(test)]
+mod plans_tests;
+#[cfg(test)]
 mod pushdown_tests;
+#[cfg(test)]
+mod read_only_tests;
 #[cfg(test)]
 mod shows_option_tests;
 #[cfg(test)]

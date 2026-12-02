@@ -9,6 +9,8 @@
 use obop_types::DataClass;
 use serde_json::{Value as J, json};
 
+use crate::session::{Classifier, Flow, HostPin, SessionPurpose};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Maturity {
     Working,
@@ -39,6 +41,9 @@ pub enum Engine {
     /// Outbound mail through the provider's API: the `mail` module sends one message at a time
     /// through the connection; no record is sent on events (docs/spec/mail.md).
     Mail,
+    /// A provider that a build contributes (D101): the instance runs no engine of its own for
+    /// it. The build's native module opens a session (`Runtime::session`) and makes the calls.
+    Native,
     /// Nothing runs.
     None,
 }
@@ -52,6 +57,7 @@ impl Engine {
             Self::CsvExport => "csv_export",
             Self::Browse => "browse",
             Self::Mail => "mail",
+            Self::Native => "native",
             Self::None => "none",
         }
     }
@@ -64,6 +70,7 @@ impl Engine {
             Self::CsvExport,
             Self::Browse,
             Self::Mail,
+            Self::Native,
             Self::None,
         ]
         .into_iter()
@@ -89,6 +96,18 @@ pub struct OAuthDef {
     /// Further query parameters of the authorization request (Google needs `access_type=offline`
     /// and `prompt=consent` to hand out a refresh token).
     pub extra: &'static [(&'static str, &'static str)],
+}
+
+/// How a provider with `auth_kind` `oauth2_app` signs the application in (D101, N2): the client
+/// credentials grant against one tenant. The token address is `{authority}/{tenant}/oauth2/v2.0/token`,
+/// where the tenant is the GUID of the connection's `tenant_id` setting and nothing else.
+#[derive(Debug, Clone)]
+pub struct AppOnlyDef {
+    /// The sign-in service, `https://host` with no path. Its host must be one of the provider's
+    /// `allowed_hosts`, and it is the only host a token request may reach.
+    pub authority: &'static str,
+    /// The scope asked for (Microsoft Graph: `https://graph.microsoft.com/.default`).
+    pub scope: &'static str,
 }
 
 #[derive(Debug, Clone)]
@@ -123,6 +142,16 @@ pub struct Provider {
     /// json | form | slack | docuseal, how an outbound record is encoded.
     pub body_format: &'static str,
     pub oauth: Option<OAuthDef>,
+    /// What a native provider may be used for (D101). Empty for every provider of the catalogue
+    /// below: a core engine knows its own purpose.
+    pub sessions: Vec<SessionPurpose>,
+    /// For a native provider whose host depends on the connection (a tenant's own address): the
+    /// one setting that names it, and the domains it must end in.
+    pub pinned_host: Option<HostPin>,
+    /// The provider's own reading of an answer (D101), asked before the standard one.
+    pub classifier: Option<Classifier>,
+    /// How the application signs in, for a provider whose `auth_kind` is `oauth2_app` (D101, N2).
+    pub app_only: Option<AppOnlyDef>,
 }
 
 impl Provider {
@@ -157,6 +186,222 @@ impl Provider {
     pub fn can_receive(&self) -> bool {
         matches!(self.direction, "inbound" | "both")
     }
+
+    /// A provider that a build contributes (D101), with nothing declared yet: the build sets the
+    /// rest of the fields. It runs no engine of the catalogue (`Engine::Native`), receives only
+    /// the data classes it names in `max_classes` (none by default: the build must say), and
+    /// reaches the exact hosts in `allowed_hosts` and nothing else. `maturity` starts at
+    /// `GenericAdapter`: a build that has tested the provider against a counterpart says
+    /// `Working`. [`validate_contributed`] refuses it until the fields are consistent.
+    pub fn native(id: &'static str, name: &'static str, allowed_hosts: Vec<&'static str>) -> Self {
+        Self {
+            id,
+            name,
+            maturity: Maturity::GenericAdapter,
+            engine: Engine::Native,
+            max_classes: vec![],
+            allowed_hosts,
+            ..base()
+        }
+    }
+
+    /// The classes the sessions of this provider may carry, without duplicates, in class order.
+    pub fn session_classes(&self) -> Vec<DataClass> {
+        let mut c: Vec<DataClass> = self
+            .sessions
+            .iter()
+            .flat_map(|s| s.classes.iter().copied())
+            .collect();
+        c.sort();
+        c.dedup();
+        c
+    }
+
+    pub fn session_purpose(&self, id: &str) -> Option<&SessionPurpose> {
+        self.sessions.iter().find(|s| s.id == id)
+    }
+}
+
+/// Why a provider that a build contributes is not accepted. Every message names the provider.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contributed(pub String);
+
+impl std::fmt::Display for Contributed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// An exact, lower-case host name that is not an address.
+pub(crate) fn exact_host(h: &str) -> bool {
+    !h.is_empty()
+        && h.len() <= 253
+        && h.contains('.')
+        && !h.starts_with(['.', '-'])
+        && !h.ends_with(['.', '-'])
+        && !h.contains("..")
+        && h.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
+        // A literal address is not a name a provider can pin: the net client judges names.
+        && h.parse::<std::net::IpAddr>().is_err()
+}
+
+fn contributed_id(id: &str) -> bool {
+    let b = id.as_bytes();
+    (2..=40).contains(&b.len())
+        && b[0].is_ascii_lowercase()
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+}
+
+/// The rules for a provider that a build contributes (D101). Each is checked again where it
+/// matters (at the gate, at the client):
+///
+/// - the id is new (`core` lists the ids already taken) and has the form `[a-z][a-z0-9_]{1,39}`;
+/// - the engine is `Native`: a build cannot borrow a core engine for its own provider;
+/// - the hosts are exact lower-case names (no wildcard, no address): where a credential may go is
+///   a list a person read, not a pattern. A provider with no host of its own names a [`HostPin`]
+///   instead; one with neither is refused;
+/// - `max_classes` never holds `secret`, and every class a session purpose names is in it (a
+///   purpose that could never pass the gate is a mistake to see at start-up, not at the first
+///   call);
+/// - at least one session purpose, each with a new id of the form `[a-z][a-z0-9._-]{1,63}`, and an
+///   outbound purpose carries no personal data and no class above `none` (D101, Decision 4).
+pub fn validate_contributed(p: &Provider, core: &[&str]) -> Result<(), Contributed> {
+    let bad = |why: &str| Err(Contributed(format!("provider {}: {why}", p.id)));
+    if !contributed_id(p.id) {
+        return bad(
+            "the id must be 2 to 40 characters of a to z, 0 to 9 and _, starting with a letter",
+        );
+    }
+    if core.contains(&p.id) {
+        return bad("the id is taken by another provider");
+    }
+    if p.engine != Engine::Native {
+        return bad("a contributed provider has the engine `native`");
+    }
+    if p.name.trim().is_empty() {
+        return bad("it has no name");
+    }
+    if p.allowed_hosts.iter().any(|h| !exact_host(h)) {
+        return bad("hosts are exact lower-case names (no wildcard, no address)");
+    }
+    match &p.pinned_host {
+        None if p.allowed_hosts.is_empty() => {
+            return bad("it names no host and pins none: a credential would have nowhere to go");
+        }
+        Some(pin)
+            if pin.config_key.is_empty()
+                || pin.suffixes.is_empty()
+                || pin.suffixes.iter().any(|s| !exact_host(s)) =>
+        {
+            return bad("a host pin names a setting and the exact domains the host must end in");
+        }
+        _ => {}
+    }
+    if p.auth_kind == "oauth2_app" {
+        let Some(def) = &p.app_only else {
+            return bad("`oauth2_app` needs the sign-in service of the application (`app_only`)");
+        };
+        let host = url::Url::parse(def.authority)
+            .ok()
+            .filter(|u| u.scheme() == "https" && u.path() == "/" && !def.authority.ends_with("//"))
+            .and_then(|u| u.host_str().map(String::from));
+        if !host
+            .as_deref()
+            .is_some_and(|h| exact_host(h) && p.allowed_hosts.contains(&h))
+        {
+            return bad(
+                "the sign-in service is an https address with no path, on one of the provider's exact hosts",
+            );
+        }
+        if def.scope.trim().is_empty() || def.scope.contains(char::is_control) {
+            return bad("the sign-in scope is empty or not text");
+        }
+        let has =
+            |key: &str, secret: bool| p.config.iter().any(|f| f.key == key && f.secret == secret);
+        if !(has("tenant_id", false) && has("client_id", false) && has("client_secret", true)) {
+            return bad(
+                "an app-only provider has the settings tenant_id and client_id and the secret client_secret",
+            );
+        }
+    } else if p.app_only.is_some() {
+        return bad("a sign-in service of the application needs the auth kind `oauth2_app`");
+    }
+    if p.max_classes.contains(&DataClass::Secret) {
+        return bad("`secret` is never a class a provider may receive");
+    }
+    if !matches!(p.eu_adequate, "yes" | "no" | "verify") {
+        return bad("eu_adequate is yes, no or verify");
+    }
+    if !matches!(p.direction, "inbound" | "outbound" | "both") {
+        return bad("direction is inbound, outbound or both");
+    }
+    if p.sessions.is_empty() {
+        return bad("it declares no session purpose, so nothing could ever run");
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for s in &p.sessions {
+        let sid = s.id.as_bytes();
+        let id_ok = (2..=64).contains(&sid.len())
+            && sid[0].is_ascii_lowercase()
+            && sid
+                .iter()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(c));
+        if !id_ok {
+            return bad("a session purpose id is 2 to 64 characters of a to z, 0 to 9, . _ -");
+        }
+        if seen.contains(&s.id) {
+            return bad("two session purposes share an id");
+        }
+        seen.push(s.id);
+        if s.description.trim().chars().count() < 10 {
+            return bad("a session purpose says in words what it is for (10 characters or more)");
+        }
+        if s.classes.is_empty() {
+            return bad(
+                "a session purpose names the data classes it may carry (`none` if no data of a person)",
+            );
+        }
+        if s.classes.contains(&DataClass::Secret) {
+            return bad("`secret` is never a class a session may carry");
+        }
+        if let Some(c) = s.classes.iter().find(|c| !p.max_classes.contains(c)) {
+            return bad(&format!(
+                "a session purpose carries class {c}, which the provider's maximum does not allow"
+            ));
+        }
+        if s.flow == Flow::Outbound
+            && (s.personal_data || s.classes.iter().any(|c| *c != DataClass::None))
+        {
+            return bad(
+                "an outbound session carries no personal data and no class above `none` yet",
+            );
+        }
+        let direction_ok = match s.flow {
+            Flow::Inbound => p.can_receive(),
+            Flow::Outbound => p.can_send(),
+        };
+        if !direction_ok {
+            return bad(
+                "a session purpose runs in a direction the provider's direction does not allow",
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The core catalogue and the providers of a build as one list, or the first reason a provider of
+/// the build is refused. Core providers come first and keep their order; a build's follow in the
+/// order the build gave them.
+pub fn with_contributed(extra: Vec<Provider>) -> Result<Vec<Provider>, Contributed> {
+    let mut all = providers();
+    for p in extra {
+        let taken: Vec<&str> = all.iter().map(|x| x.id).collect();
+        validate_contributed(&p, &taken)?;
+        all.push(p);
+    }
+    Ok(all)
 }
 
 const NOT_VERIFIED: &str = "verify with the provider";
@@ -216,6 +461,10 @@ fn base() -> Provider {
         api_key_header: "",
         body_format: "json",
         oauth: None,
+        sessions: vec![],
+        pinned_host: None,
+        classifier: None,
+        app_only: None,
     }
 }
 
@@ -856,6 +1105,66 @@ pub fn providers() -> Vec<Provider> {
             ..base()
         },
         Provider {
+            id: crate::app_only::GRAPH_APP,
+            name: "Microsoft 365 (read through Graph as the application)",
+            category: "calendar_contacts",
+            maturity: Maturity::GenericAdapter,
+            engine: Engine::Native,
+            auth_kind: "oauth2_app",
+            direction: "inbound",
+            max_classes: vec![NoClass, PublicDirectory, Internal],
+            purpose: "Read data of one Microsoft 365 tenant through Microsoft Graph with the permissions of the application itself, with no person signed in. For the native module of a build.",
+            description: "A native module of the build signs the application in with the client credentials grant against one tenant and reads Graph through a session. The tenant is one GUID that you enter (common, organizations, consumers and domain names are refused), the token is kept sealed and renewed 60 seconds before it ends, and only the sign-in host and the Graph host can be reached. No module of obop itself uses it. Needs your own app registration in Microsoft Entra with application permissions that an administrator of the tenant has granted; obop ships none. Tested against a local stand-in, not against Microsoft.",
+            legal_name: "Microsoft (confirm the contracting entity of your tenant)",
+            country: NOT_VERIFIED,
+            dpa_url: "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+            eu_adequate: "verify",
+            allowed_hosts: vec!["login.microsoftonline.com", "graph.microsoft.com"],
+            app_only: Some(AppOnlyDef {
+                authority: "https://login.microsoftonline.com",
+                scope: "https://graph.microsoft.com/.default",
+            }),
+            config: vec![
+                f(
+                    "tenant_id",
+                    "Tenant ID",
+                    false,
+                    true,
+                    "The directory (tenant) ID of the Microsoft 365 tenant, a GUID such as 11111111-2222-3333-4444-555555555555. The words common, organizations and consumers, and domain names, are refused.",
+                ),
+                f(
+                    "client_id",
+                    "Application (client) ID",
+                    false,
+                    true,
+                    "The application ID of your app registration in Microsoft Entra.",
+                ),
+                f(
+                    "client_secret",
+                    "Client secret",
+                    true,
+                    true,
+                    "A client secret of that app registration. It is sealed and only read when a token is needed.",
+                ),
+            ],
+            sessions: vec![
+                SessionPurpose::inbound(
+                    "graph.check",
+                    "Check that the application can sign in to its tenant and reach Graph",
+                    &[NoClass],
+                    false,
+                ),
+                SessionPurpose::inbound(
+                    "graph.read",
+                    "Read directory, file or site data of the tenant through Graph as the application",
+                    &[PublicDirectory, Internal],
+                    true,
+                ),
+            ],
+            setup: "1. In Microsoft Entra register an app, add the application permissions the build needs and let an administrator of the tenant grant them. 2. Create a client secret. 3. Create a connection here with the tenant ID, the application ID and the client secret, record the legal basis and connect. The native module of the build signs in and calls Graph; this check sends nothing.",
+            ..base()
+        },
+        Provider {
             id: "gmail_send",
             name: "Gmail or Google Workspace (send mail through the Gmail API)",
             category: "messaging",
@@ -1050,6 +1359,7 @@ mod tests {
                     | "bearer_token"
                     | "basic"
                     | "oauth2"
+                    | "oauth2_app"
                     | "webhook_in"
                     | "webhook_out"
                     | "none"

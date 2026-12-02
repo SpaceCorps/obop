@@ -95,6 +95,45 @@ pub fn parse_iso(s: &str) -> Option<u64> {
     u64::try_from(days * 86_400 + h * 3600 + mi * 60 + se).ok()
 }
 
+/// The Unix time of an HTTP date in the fixed form of RFC 9110 (`Sun, 06 Nov 1994 08:49:37 GMT`),
+/// which is the form a `Retry-After` header takes; `None` for any other text. The two obsolete
+/// forms of the RFC are not read: a server that sends one is read as sending no date.
+pub fn parse_http_date(s: &str) -> Option<u64> {
+    let s = s.trim();
+    let (day_name, rest) = s.split_once(", ")?;
+    if !["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].contains(&day_name) {
+        return None;
+    }
+    let mut parts = rest.split(' ');
+    let (d, mon, y, time, zone) = (
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+    );
+    if parts.next().is_some() || zone != "GMT" || d.len() != 2 || y.len() != 4 {
+        return None;
+    }
+    let mo = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|m| *m == mon)? as i64
+        + 1;
+    let (d, y) = (d.parse::<i64>().ok()?, y.parse::<i64>().ok()?);
+    let mut t = time.split(':');
+    let (h, mi, se) = (
+        t.next()?.parse::<i64>().ok()?,
+        t.next()?.parse::<i64>().ok()?,
+        t.next()?.parse::<i64>().ok()?,
+    );
+    if t.next().is_some() || !(1..=31).contains(&d) || h > 23 || mi > 59 || se > 60 {
+        return None;
+    }
+    u64::try_from(days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + se).ok()
+}
+
 pub fn sha256_hex(data: &[u8]) -> String {
     crate::secretbox::hex(&Sha256::digest(data))
 }
@@ -179,6 +218,28 @@ mod tests {
         assert_eq!(iso(0), "1970-01-01T00:00:00Z");
         assert_eq!(parse_iso("2026-13-01T00:00:00Z"), None);
         assert_eq!(parse_iso("nope"), None);
+    }
+
+    #[test]
+    fn an_http_date_is_read_in_its_fixed_form_only() {
+        // The example of RFC 9110: 784,111,777 seconds after the epoch.
+        assert_eq!(
+            parse_http_date("Sun, 06 Nov 1994 08:49:37 GMT"),
+            Some(784_111_777)
+        );
+        assert_eq!(parse_http_date("Thu, 01 Jan 1970 00:00:00 GMT"), Some(0));
+        for bad in [
+            "Sunday, 06-Nov-94 08:49:37 GMT",
+            "Sun Nov  6 08:49:37 1994",
+            "Sun, 06 Nov 1994 08:49:37 UTC",
+            "Sun, 06 Nov 1994 08:49:37",
+            "Sun, 32 Nov 1994 08:49:37 GMT",
+            "Sun, 06 Foo 1994 08:49:37 GMT",
+            "30",
+            "",
+        ] {
+            assert_eq!(parse_http_date(bad), None, "{bad}");
+        }
     }
 
     #[test]

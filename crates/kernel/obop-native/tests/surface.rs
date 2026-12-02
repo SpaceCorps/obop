@@ -10,7 +10,7 @@ fn source() -> String {
 }
 
 #[test]
-fn the_crate_root_exports_the_trait_the_context_and_the_version_number() {
+fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_handle() {
     let src = source();
     let items: Vec<&str> = src
         .lines()
@@ -20,6 +20,8 @@ fn the_crate_root_exports_the_trait_the_context_and_the_version_number() {
     assert_eq!(
         items,
         [
+            // D99, S1: a module's own SQL.
+            "pub use obop_storage::modsql::{ModuleSql, Row, ToSql};",
             "pub use obop_types::NATIVE_API_VERSION;",
             "pub trait NativeModule: Send + Sync + 'static {",
             "pub struct Ctx {",
@@ -29,7 +31,7 @@ fn the_crate_root_exports_the_trait_the_context_and_the_version_number() {
 }
 
 #[test]
-fn the_trait_has_four_methods_and_only_the_last_has_a_default() {
+fn the_trait_has_five_methods_and_only_the_last_two_have_a_default() {
     let src = source();
     let methods: Vec<&str> = src
         .lines()
@@ -42,6 +44,9 @@ fn the_trait_has_four_methods_and_only_the_last_has_a_default() {
             "fn native_api(&self) -> u32;",
             "fn module(&self) -> Module;",
             "fn register(&self, ctx: &Ctx);",
+            // Added with D99, S1: a default, so a module written before it compiles unchanged and
+            // the native API number does not move.
+            "fn declares_sql(&self) -> bool {",
             "fn seed_demo(&self, _ctx: &Ctx) {}",
         ]
     );

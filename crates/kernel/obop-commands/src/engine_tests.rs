@@ -697,7 +697,22 @@ fn numbers_given_at_creation_are_assigned_by_create() {
 
 #[test]
 fn backfill_numbers_old_records_in_order_and_only_once() {
+    each_rig(backfill_case);
+}
+
+#[test]
+fn backfill_numbers_the_same_records_with_the_pushdown_on() {
+    // D76 Q9: with the switch on the records that need a number are asked for in the database
+    // (PostgreSQL) and the answer, the order and the second run are the same.
     each_rig(|r| {
+        r.d.query_pushdown().set_mode(crate::pushdown::Mode::On);
+        backfill_case(r);
+        r.d.query_pushdown().set_mode(crate::pushdown::Mode::Off);
+    });
+}
+
+fn backfill_case(r: &Rig) {
+    {
         let seed = |model: &str, pairs: Vec<(&str, Value)>| {
             r.store
                 .insert(
@@ -735,7 +750,7 @@ fn backfill_numbers_old_records_in_order_and_only_once() {
         assert_eq!(again[0].2, 0);
         let c = r.make(&user(), "ticket", vec![("subject", t("c"))]);
         assert_eq!(r.fld(&user(), "ticket", &c, "number"), t("T-3"));
-    });
+    }
 }
 
 #[test]
