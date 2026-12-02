@@ -1488,8 +1488,9 @@ fn check_render(r: &Route, facts: &obop_commands::CommandFacts) -> Result<(), St
 }
 
 /// The routes of a tree that an upstream service can answer, and its fallback, as the owner switch
-/// knows them (D102 R3). A build declares them in every process through `App::declare_route_tree`,
-/// so the command line can flip an owner as the server reads it.
+/// knows them (D102 R3). A build declares them in every process with `Build::route_tree` (which
+/// reaches `App::declare_route_tree` when an app is made), so the command line can flip an owner
+/// as the server reads it.
 pub fn targets_of(tree: &RouteTree) -> Vec<RouteTarget> {
     let mut out: Vec<RouteTarget> = tree
         .routes

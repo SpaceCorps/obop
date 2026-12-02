@@ -63,7 +63,9 @@ use axum::{
 };
 use obop_commands::route_owner;
 use obop_connectors::model::InstancePolicy;
-use obop_connectors::net::{Client, ClientConfig, NetError, Request as NetRequest, host_matches};
+use obop_connectors::net::{
+    Client, ClientConfig, HOSTS_UNREADABLE, NetError, Request as NetRequest, host_matches,
+};
 use obop_storage::Backend;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -591,16 +593,17 @@ impl Rt {
         let (u, host) = up.parts()?;
         let base = u.as_str().trim_end_matches('/').to_string();
         // The connectors' hardened client, with the tree's own limits, the operator's loopback
-        // setting, and the operator's host allow-list followed from the store as the connectors'
-        // own client follows it (read again after a few seconds; a list that cannot be read lets
-        // nothing out).
+        // setting, and the operator's host allow-list followed from the store (a list that cannot
+        // be read lets nothing out). The client reads the list again at every send, as `refusal`
+        // does at every request: a host the operator adds is let through at once, not after the
+        // few seconds the client keeps a list for its other callers.
         let client = Client::new(ClientConfig {
             allow_loopback: gates.allow_loopback,
             timeout: up.timeout,
             max_request: up.request_limit,
             max_response: up.response_limit,
             instance_hosts: Vec::new(),
-            ..ClientConfig::default()
+            hosts_refresh: Duration::ZERO,
         });
         let source = gates.policy.clone();
         client.follow_instance_hosts(Arc::new(move || {
@@ -661,12 +664,20 @@ impl Rt {
         if !policy.hosts.is_empty() && !policy.hosts.iter().any(|p| host_matches(&self.host, p)) {
             return Some(not_allowed());
         }
-        // The scheme and the loopback setting, and the client's copy of the list.
-        match self
-            .client
-            .check_shape(&self.base, std::slice::from_ref(&self.host))
-        {
-            Ok(_) => None,
+        // The scheme and the loopback setting, and the client's copy of the list. A literal address
+        // needs no name lookup, so its address rule (not public, loopback without the setting) is
+        // asked here too and a refusal is made before the breaker, as for plain http. A name that
+        // resolves to such an address cannot be known before a lookup: the client refuses it at
+        // send, and that call is counted as forwarded and as a failure of the breaker.
+        let literal = self.host.parse::<std::net::IpAddr>().is_ok();
+        let allowed = std::slice::from_ref(&self.host);
+        let checked = if literal {
+            self.client.vet(&self.base, allowed).map(|_| ())
+        } else {
+            self.client.check_shape(&self.base, allowed).map(|_| ())
+        };
+        match checked {
+            Ok(()) => None,
             // The client's copy of the list could not be read: never a yes.
             Err(NetError::Transport(_)) => Some(policy_unreadable(
                 "the operator's host allow-list could not be read",
@@ -709,6 +720,14 @@ impl Rt {
         if matches!(sent, Err(NetError::HostNotAllowed(_) | NetError::BadUrl(_))) {
             self.breaker.forget(probe);
             return not_allowed();
+        }
+        // The client's copy of the list could not be read: never a yes, and nothing was sent.
+        if matches!(&sent, Err(NetError::Transport(m)) if m == HOSTS_UNREADABLE) {
+            self.breaker.forget(probe);
+            return served(
+                super::unavailable("the operator's host allow-list could not be read"),
+                "local",
+            );
         }
         count(state, route, route_owner::UPSTREAM, WHO);
         let (resp, ok) = match sent {

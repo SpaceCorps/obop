@@ -483,38 +483,6 @@ async fn a_call_the_breaker_refuses_at_send_is_not_counted_as_forwarded() {
 }
 
 #[tokio::test]
-async fn an_upstream_address_that_is_not_public_is_never_called() {
-    let s = state();
-    // Literal addresses: private, link-local, cloud metadata, loopback and unique-local. The
-    // operator has not set `OBOP_CONNECTORS_ALLOW_LOOPBACK`, so none of them is reached, and the
-    // caller is told only that the service could not be reached (never the address).
-    for origin in [
-        "https://169.254.169.254",
-        "https://10.0.0.5",
-        "https://192.168.1.1",
-        "https://127.0.0.1",
-        "https://[::1]",
-        "https://[fd00::1]",
-    ] {
-        let rt = Rt::new(
-            "ext",
-            &Upstream::new(origin).timeout(Duration::from_secs(2)),
-            &gates(&s, false),
-        )
-        .unwrap();
-        let started = std::time::Instant::now();
-        let r = go(&s, &rt, "GET", "/latest/meta-data", "", false).await;
-        assert_eq!(r.status(), StatusCode::BAD_GATEWAY, "{origin}");
-        assert_eq!(code(&r), "upstream");
-        let body = text(r).await;
-        assert!(body.contains("upstream_unreachable"), "{origin}: {body}");
-        let host = origin.trim_start_matches("https://");
-        assert!(!body.contains(host), "{origin}");
-        assert!(started.elapsed() < Duration::from_secs(2), "{origin}");
-    }
-}
-
-#[tokio::test]
 async fn calls_on_their_way_are_capped_and_the_rest_are_told_to_wait() {
     let up = upstream();
     up.delay_ms.store(600, Ordering::SeqCst);
@@ -713,6 +681,169 @@ async fn a_policy_that_cannot_be_read_lets_nothing_out() {
     assert_eq!(code(&r), "local");
     assert_eq!(up.hits.load(Ordering::SeqCst), 0);
     assert_eq!(rt.view().calls, 0);
+}
+
+/// A listener that counts the connections made to it and answers none: proof that a call was
+/// not sent at all (a refusal that happens after the connect would show here).
+fn watched_port() -> (u16, Arc<AtomicUsize>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let seen = Arc::new(AtomicUsize::new(0));
+    let n = seen.clone();
+    std::thread::spawn(move || {
+        for c in l.incoming() {
+            if c.is_err() {
+                break;
+            }
+            n.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    (port, seen)
+}
+
+/// A literal address that is not public needs no name lookup, so it is refused with the other
+/// gates: before the breaker, not counted, nothing sent, and told only that the operator does not
+/// let the instance call it (never the address). More calls than the breaker's window needs to
+/// open, so a count as failures would show.
+#[tokio::test]
+async fn a_literal_address_that_is_not_public_is_refused_before_the_breaker_and_never_called() {
+    let s = state();
+    let (port, seen) = watched_port();
+    let loopback = format!("https://127.0.0.1:{port}");
+    for origin in [
+        "https://169.254.169.254",
+        "https://10.0.0.5",
+        "https://192.168.1.1",
+        "https://[::1]",
+        "https://[fd00::1]",
+        loopback.as_str(),
+    ] {
+        // No `OBOP_CONNECTORS_ALLOW_LOOPBACK`.
+        let rt = Rt::new("ext", &quick(origin), &gates(&s, false)).unwrap();
+        for _ in 0..6 {
+            let started = std::time::Instant::now();
+            let r = go(&s, &rt, "GET", "/latest/meta-data", "", false).await;
+            refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+            assert!(started.elapsed() < Duration::from_millis(300), "{origin}");
+        }
+        let v = rt.view();
+        assert_eq!((v.state, v.calls, v.failures), ("closed", 0, 0), "{origin}");
+    }
+    assert_eq!(
+        forwarded(&s),
+        0,
+        "a refusal of the gates is not a forwarded call"
+    );
+    assert_eq!(
+        breaker_state(&s, "ext"),
+        "",
+        "no change of state was reported"
+    );
+    assert_eq!(
+        seen.load(Ordering::SeqCst),
+        0,
+        "nothing reached the loopback port"
+    );
+}
+
+/// The same loopback origin with the operator's setting is called: the refusal above is the
+/// setting's, and the listener would have shown a connection.
+#[tokio::test]
+async fn a_literal_loopback_origin_is_called_when_the_operator_allows_it() {
+    let s = state();
+    let (port, seen) = watched_port();
+    let rt = rt_open(&s, "ext", &quick(&format!("https://127.0.0.1:{port}"))).unwrap();
+    let r = go(&s, &rt, "GET", "/x", "", false).await;
+    // The stand-in does not speak TLS, so the call fails after the connect: sent, and a failure.
+    assert_eq!(r.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(code(&r), "upstream");
+    assert!(text(r).await.contains("upstream_unreachable"));
+    assert!(seen.load(Ordering::SeqCst) >= 1, "the call was made");
+    assert_eq!(forwarded(&s), 1);
+}
+
+/// What cannot be known before a name lookup: a name that resolves to a loopback address is
+/// refused by the client when it sends, before any connection. It is counted as a forwarded call
+/// and as a failure of the breaker, and answered 502 `upstream_unreachable` by the upstream path
+/// (Decision 18 names this exception).
+#[tokio::test]
+async fn a_name_that_resolves_to_loopback_is_refused_at_send_and_counted_as_a_failure() {
+    let s = state();
+    let (port, seen) = watched_port();
+    let rt = Rt::new(
+        "ext",
+        &quick(&format!("https://localhost:{port}")),
+        &gates(&s, false),
+    )
+    .unwrap();
+    let r = go(&s, &rt, "GET", "/x", "", false).await;
+    assert_eq!(r.status(), StatusCode::BAD_GATEWAY);
+    assert_eq!(code(&r), "upstream");
+    let body = text(r).await;
+    assert!(body.contains("upstream_unreachable"), "{body}");
+    assert!(
+        !body.contains("localhost") && !body.contains("127.0.0.1"),
+        "{body}"
+    );
+    assert_eq!(seen.load(Ordering::SeqCst), 0, "no connection was made");
+    assert_eq!(forwarded(&s), 1, "counted as a forwarded call");
+    let v = rt.view();
+    assert_eq!(
+        (v.calls, v.failures),
+        (1, 1),
+        "and as a failure of the breaker"
+    );
+}
+
+/// A host the operator adds to the list is let through on the next call: the client's own copy of
+/// the list is read at every send, not kept for a few seconds.
+#[tokio::test]
+async fn a_host_the_operator_adds_is_let_through_on_the_next_call() {
+    let up = upstream();
+    let s = state();
+    set_policy(&s, serde_json::json!({"host_allowlist": "up.example.com"}));
+    let rt = rt_open(&s, "ext", &quick(&up.origin)).unwrap();
+    let r = go(&s, &rt, "GET", "/a", "", false).await;
+    refused_by_the_gates(r, StatusCode::BAD_GATEWAY, "upstream_not_allowed").await;
+    set_policy(
+        &s,
+        serde_json::json!({"host_allowlist": "up.example.com, 127.0.0.1"}),
+    );
+    let r = go(&s, &rt, "GET", "/a", "", false).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(code(&r), "upstream");
+    assert_eq!(up.hits.load(Ordering::SeqCst), 1);
+}
+
+/// The client's copy of the list cannot be read when it sends (`send` is called past the early
+/// check): a 503 of the instance, as the early check gives, never a failure of the upstream
+/// service. Nothing is sent, nothing is counted, and the breaker does not see it.
+#[tokio::test]
+async fn a_list_the_client_cannot_read_at_send_is_a_503_and_not_a_failure() {
+    let up = upstream();
+    let s = state();
+    let flaky = obop_storage::testing::Flaky::new(s.shared.backend.clone());
+    flaky.refuse_model(
+        obop_connectors::model::EGRESS_POLICY,
+        obop_storage::testing::Mode::Reads,
+    );
+    let g = Gates {
+        policy: flaky.clone(),
+        allow_loopback: true,
+    };
+    let rt = Rt::new("ext", &quick(&up.origin), &g).unwrap();
+    let rt2 = rt.clone();
+    let s2 = s.clone();
+    let r =
+        tokio::task::spawn_blocking(move || rt2.send(&s2, "r1", "GET", "/kpi", Vec::new(), None))
+            .await
+            .unwrap();
+    assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code(&r), "local");
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    assert_eq!(forwarded(&s), 0);
+    let v = rt.view();
+    assert_eq!((v.state, v.calls, v.failures), ("closed", 0, 0));
 }
 
 /// The key, the body and the address of the upstream service are in no line of the log, through a
