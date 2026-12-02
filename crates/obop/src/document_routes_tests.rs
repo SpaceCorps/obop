@@ -16,7 +16,7 @@ use obop_http::routes::{
 };
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module};
 use obop_types::DataClass;
-use serde_json::{Value as J, json};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -110,7 +110,7 @@ fn register(app: &App) {
                 .into_value())
         }),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "refuse",
@@ -120,13 +120,13 @@ fn register(app: &App) {
         }),
     );
     // Refuses with the caller's own text first, as a careless handler does.
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "echo",
         Box::new(|input| Err(text_of(input, "msg"))),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "crash",

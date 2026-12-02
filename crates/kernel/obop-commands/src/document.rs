@@ -284,8 +284,6 @@ pub fn refused_header(name: &str) -> Option<&'static str> {
         "via",
         "alt-svc",
         "forwarded",
-        "x-forwarded-for",
-        "x-forwarded-host",
     ];
     const OBOP: &[&str] = &[
         "content-type",
@@ -322,7 +320,9 @@ pub fn refused_header(name: &str) -> Option<&'static str> {
         || name.starts_with("cross-origin-")
         || name.starts_with("sec-")
     {
-        return Some("obop sets it on every answer of a route and a command may not change it");
+        return Some(
+            "the server sets it on every answer of a route and a command may not change it",
+        );
     }
     None
 }
