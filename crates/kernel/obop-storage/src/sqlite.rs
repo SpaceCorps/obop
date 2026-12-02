@@ -672,7 +672,34 @@ impl Backend for Sqlite {
             return Ok(None);
         }
         let ids: Vec<String> = self.list(model)?.into_iter().map(|(i, _)| i).collect();
-        Ok(self.typed.draw(model, ids.iter().map(String::as_str)))
+        // The counter of a drawn key is kept in the file, so a restart never hands out a number
+        // again, as a PostgreSQL sequence does not (D104, Q175). `obop_counter` never expires a
+        // row whose `expires_ms` is 0.
+        let key = format!("obop.typed_seq:{model}");
+        let kept: Option<i64> = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT n FROM obop_counter WHERE key = ?1", (&key,), |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(|x| x.to_string())?;
+        if let Some(n) = kept {
+            self.typed.seed(model, n);
+        }
+        let id = self.typed.draw(model, ids.iter().map(String::as_str));
+        if let Some(n) = id.as_deref().and_then(|i| i.parse::<i64>().ok()) {
+            self.conn
+                .lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO obop_counter (key, n, expires_ms) VALUES (?1, ?2, 0)                      ON CONFLICT (key) DO UPDATE SET n = max(obop_counter.n, excluded.n)",
+                    (&key, n),
+                )
+                .map_err(|x| x.to_string())?;
+        }
+        Ok(id)
     }
     fn kind(&self) -> &'static str {
         "sqlite"

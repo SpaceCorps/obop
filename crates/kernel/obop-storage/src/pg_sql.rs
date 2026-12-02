@@ -103,7 +103,7 @@ pub(crate) trait Layout {
     fn id(&self, alias: &str) -> Result<String>;
     /// The record id as a filter or an order key compares it: its bytes (`id`), except in a typed
     /// model with an integer key, where it is the key as a number (D104 Decision 5 (d)). The ties
-    /// of an order still end at `id`.
+    /// of an order end at it too, so the tie arm of a keyset page and the `ORDER BY` agree (Q176).
     fn id_cmp(&self, alias: &str) -> Result<String> {
         self.id(alias)
     }
@@ -572,7 +572,7 @@ impl Emitter<'_> {
         let layout = self.layouts.of(model);
         if order.is_empty() {
             if id_order {
-                return Ok(format!("ORDER BY {} ASC", layout.id(&alias)?));
+                return Ok(format!("ORDER BY {} ASC", layout.id_cmp(&alias)?));
             }
             return Ok(format!("ORDER BY {}", layout.insertion(&alias)?));
         }
@@ -604,7 +604,7 @@ impl Emitter<'_> {
         } else {
             "ASC"
         };
-        keys.push(format!("{} {tie}", layout.id(&alias)?));
+        keys.push(format!("{} {tie}", layout.id_cmp(&alias)?));
         Ok(format!("ORDER BY {}", keys.join(", ")))
     }
 }

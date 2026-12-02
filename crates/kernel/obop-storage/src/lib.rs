@@ -1027,6 +1027,7 @@ pub mod typed;
 pub mod typed_num;
 #[cfg(test)]
 mod typed_pg_tests;
+pub mod typed_time;
 #[cfg(test)]
 mod unique_tests;
 
