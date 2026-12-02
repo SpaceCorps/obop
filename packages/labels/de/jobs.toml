@@ -89,3 +89,139 @@ description = "Einen Zeitplan anhalten; der Grund wird gespeichert. Termine, die
 [labels.de.model.schedule.action.resume]
 label = "Fortsetzen"
 description = "Einen pausierten Zeitplan ab seinem nächsten Termin nach jetzt wieder laufen lassen"
+
+[labels.de.model.queue]
+name = "Warteschlange"
+plural = "Warteschlangen"
+description = "Eine Warteschlange für Hintergrundjobs: wie viele warten, laufen, fertig und tot sind und ob Abholungen angehalten sind. Eine Warteschlange gibt es, sobald ein Job sie nennt; die ID eines Datensatzes ist ihr Name"
+
+[labels.de.model.queue.field.name]
+label = "Name"
+description = "Der Name der Warteschlange"
+
+[labels.de.model.queue.field.paused]
+label = "Angehalten"
+description = "Aus einer angehaltenen Warteschlange wird nichts abgeholt: ihre Jobs warten, neue Jobs werden weiter angenommen und laufende Jobs werden beendet"
+
+[labels.de.model.queue.field.paused_reason]
+label = "Grund des Anhaltens"
+description = "Warum sie angehalten wurde"
+
+[labels.de.model.queue.field.reason]
+label = "Grund"
+description = "Eingabe von Anhalten: warum die Warteschlange angehalten wird; wird als Grund des Anhaltens gespeichert"
+
+[labels.de.model.queue.field.queued]
+label = "Wartend"
+description = "Jobs, die auf ihre Ausführung warten"
+
+[labels.de.model.queue.field.running]
+label = "Laufend"
+description = "Jobs, die ein Worker gerade hält"
+
+[labels.de.model.queue.field.done]
+label = "Erledigt"
+description = "Jobs, die beendet wurden"
+
+[labels.de.model.queue.field.dead]
+label = "Tot"
+description = "Dead Letters: Jobs, deren Wiederholungen aufgebraucht sind oder die endgültig scheiterten. Einen davon beleben Sie am Job"
+
+[labels.de.model.queue.field.oldest_queued]
+label = "Ältester wartender"
+description = "Wann der älteste wartende Job fällig ist; ein weit zurückliegendes Datum heißt, die Warteschlange hinkt hinterher"
+
+[labels.de.model.queue.action.pause]
+label = "Anhalten"
+description = "Abholungen aus einer Warteschlange stoppen; der Grund wird gespeichert. Jobs kommen weiter an und laufende Jobs werden beendet"
+
+[labels.de.model.queue.action.resume]
+label = "Fortsetzen"
+description = "Eine angehaltene Warteschlange wieder abholen lassen"
+
+[labels.de.model.job]
+name = "Auftrag"
+plural = "Aufträge"
+description = "Eine Einheit Hintergrundarbeit: eine Warteschlange, eine Art, eine Nutzlast und ein Zustand. Von Code und von Zeitplänen angelegt, nie von Hand. Die ID eines Datensatzes ist die Job-ID"
+
+[labels.de.model.job.field.queue]
+label = "Warteschlange"
+description = "Die Warteschlange, in der der Job liegt"
+
+[labels.de.model.job.field.kind]
+label = "Art"
+description = "Was der Job tut: die Art, für die ein Handler eingetragen ist"
+
+[labels.de.model.job.field.state]
+label = "Zustand"
+description = "queued wartet auf seine Zeit, running wird von einem Worker gehalten, done ist beendet, dead ist endgültig gescheitert oder hat die Wiederholungen aufgebraucht"
+
+[labels.de.model.job.field.state.options]
+queued = "Wartend"
+running = "Laufend"
+done = "Erledigt"
+dead = "Tot"
+
+[labels.de.model.job.field.priority]
+label = "Priorität"
+description = "Höhere Werte laufen zuerst"
+
+[labels.de.model.job.field.run_at]
+label = "Fällig"
+description = "Wann der Job fällig ist"
+
+[labels.de.model.job.field.attempts]
+label = "Versuche"
+description = "Bisher begonnene Versuche"
+
+[labels.de.model.job.field.failures]
+label = "Fehlschläge"
+description = "Fehlgeschlagene Versuche seit dem letzten Fortschritt oder Beleben"
+
+[labels.de.model.job.field.max_attempts]
+label = "Höchstzahl der Versuche"
+description = "Wie viele fehlgeschlagene Versuche in einem Dead Letter enden"
+
+[labels.de.model.job.field.fence]
+label = "Sperrzähler"
+description = "Zählt die Abholungen des Jobs; die Schreibvorgänge eines Halters nennen den Fence, den er bekam"
+
+[labels.de.model.job.field.lease_owner]
+label = "Gehalten von"
+description = "Der Worker, der den Job hält"
+
+[labels.de.model.job.field.lease_until]
+label = "Lease endet"
+description = "Wann die Lease des Halters abläuft, wenn sie nicht erneuert wird"
+
+[labels.de.model.job.field.last_error]
+label = "Letzter Fehler"
+description = "Warum der letzte fehlgeschlagene Versuch scheiterte"
+
+[labels.de.model.job.field.dead_reason]
+label = "Grund für den Tod"
+description = "Warum der Job tot ist"
+
+[labels.de.model.job.field.key]
+label = "Idempotenzschlüssel"
+description = "Der Idempotenzschlüssel, wenn der Job einen hat"
+
+[labels.de.model.job.field.payload]
+label = "Nutzlast"
+description = "Die Eingabe des Jobs als JSON-Text. IDs und Cursor, nie personenbezogene Daten; nur Jobs-Administratoren sehen sie"
+
+[labels.de.model.job.field.recorded_at]
+label = "Angelegt"
+description = "Wann der Job angelegt wurde"
+
+[labels.de.model.job.field.modified_at]
+label = "Geändert"
+description = "Wann der Job zuletzt geändert wurde"
+
+[labels.de.model.job.field.finished_at]
+label = "Beendet"
+description = "Wann der Job erledigt oder tot wurde"
+
+[labels.de.model.job.action.revive]
+label = "Beleben"
+description = "Einen toten Job sofort fällig wieder in seine Warteschlange legen, mit frischem Fehlerbudget"
