@@ -774,9 +774,9 @@ fn scrub(text: &str, url: &str) -> String {
 /// A native module's way to its own SQL: the pool of the instance, narrowed to the module's group
 /// role and schema. Every call is one transaction that begins with `SET LOCAL ROLE` to the group,
 /// a `search_path` of the module's schema alone, so an unqualified name means the module's own
-/// table and nothing of obop's can be reached by accident, and the module's [`SqlSession`]. The statement is a `&'static str` with
-/// bound parameters (`$1`, `$2`): a value is never put into the text, and SQL built at run time
-/// does not compile.
+/// table and nothing of obop's can be reached by accident, and the module's [`SqlSession`]. The
+/// statement is a `&'static str` with bound parameters (`$1`, `$2`): a value is never put into
+/// the text, and SQL built at run time does not compile.
 ///
 /// The module's code is trusted, as every native module is (D98): this narrows what a bug or an
 /// injection in a statement can reach, and gives the credentials and the connections their own
