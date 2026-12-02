@@ -9,7 +9,7 @@
 use obop::app::App;
 use obop::{Build, BuildError, ModuleSqlConfig};
 use obop_commands::Store;
-use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
+use obop_native::{Ctx, DatabaseLocale, ModuleSql, NATIVE_API_VERSION, NativeModule, SqlSession};
 use obop_registry::{FieldDef, ModelDef, Module, ModuleMeta};
 use obop_storage::modsql::{group_role_of, provision};
 use obop_storage::testing::{TempPath, TestDb};
@@ -23,6 +23,7 @@ struct SqlModule {
     id: &'static str,
     noun: &'static str,
     sql: bool,
+    session: SqlSession,
     seen: Seen,
 }
 
@@ -32,8 +33,14 @@ impl SqlModule {
             id,
             noun,
             sql,
+            session: SqlSession::new(),
             seen: seen.clone(),
         }
+    }
+
+    fn session(mut self, session: SqlSession) -> Self {
+        self.session = session;
+        self
     }
 }
 
@@ -43,6 +50,9 @@ impl NativeModule for SqlModule {
     }
     fn declares_sql(&self) -> bool {
         self.sql
+    }
+    fn sql_session(&self) -> SqlSession {
+        self.session
     }
     fn module(&self) -> Module {
         let group: &'static str = Box::leak(format!("{}.user", self.id).into_boxed_str());
@@ -310,4 +320,92 @@ fn the_pool_settings_come_from_the_environment_names_and_not_from_the_main_pool(
     };
     let c = ModuleSqlConfig::from_lookup(&get).unwrap().unwrap();
     assert_eq!(c.size, 3);
+}
+
+#[test]
+fn session_settings_that_cannot_hold_are_refused_without_a_database() {
+    let seen = Seen::default();
+    let stockholm = SqlSession::new().time_zone("Europe/Stockholm");
+    let build = Build::stock()
+        .module(SqlModule::new("plainmod", "plainmod_row", false, &seen).session(stockholm));
+    let e = refused(App::with_build(Store::new(), &build));
+    assert!(
+        e.starts_with("module plainmod: declares session settings")
+            && e.contains("declares_sql() is false"),
+        "{e}"
+    );
+    let build = Build::stock().module(
+        SqlModule::new("sqlmod", "sqlmod_row", true, &seen)
+            .session(SqlSession::new().date_style("ISO")),
+    );
+    let e = refused(App::with_build(Store::new(), &build));
+    assert!(
+        e.starts_with("module sqlmod: sql_session: the date style \"ISO\""),
+        "{e}"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_module_gets_its_declared_session_and_a_database_of_another_locale_refuses_it_by_name() {
+    let Some(mut pg) = Pg::new() else {
+        return;
+    };
+    pg.provision(&["alpha", "beta"]);
+    let r = pg
+        .db
+        .connect()
+        .query_one(
+            "SELECT datlocprovider::text, datcollate::text, datctype::text FROM pg_database \
+             WHERE datname = current_database()",
+            &[],
+        )
+        .unwrap();
+    let provider: String = r.get(0);
+    assert_eq!(provider, "c", "the test server's databases are libc");
+    let collate: &'static str = Box::leak(r.get::<_, String>(1).into_boxed_str());
+    let ctype: &'static str = Box::leak(r.get::<_, String>(2).into_boxed_str());
+    let here = DatabaseLocale::libc(collate).ctype(ctype);
+    let seen = Seen::default();
+    let build = |locale: DatabaseLocale| {
+        Build::stock()
+            .module(
+                SqlModule::new("alpha", "alpha_row", true, &seen).session(
+                    SqlSession::new()
+                        .time_zone("Europe/Stockholm")
+                        .database_locale(here),
+                ),
+            )
+            .module(
+                SqlModule::new("beta", "beta_row", true, &seen)
+                    .session(SqlSession::new().database_locale(locale)),
+            )
+            .module_sql(pg.cfg())
+    };
+    let e = refused(App::with_build(
+        Store::open(pg.db.url()).unwrap(),
+        &build(DatabaseLocale::libc("tlh_QO.utf8")),
+    ));
+    assert!(
+        e.contains("module beta: declares a database of the locale")
+            && e.contains("tlh_QO.utf8")
+            && !e.contains("module alpha: declares"),
+        "{e}"
+    );
+    assert!(seen.lock().unwrap().is_empty(), "nothing was registered");
+    let app = App::with_build(Store::open(pg.db.url()).unwrap(), &build(here)).unwrap();
+    let zones: Vec<String> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, h)| {
+            h.as_ref()
+                .unwrap()
+                .query("SELECT current_setting('TimeZone')", &[])
+                .unwrap()[0]
+                .get(0)
+        })
+        .collect();
+    assert_eq!(zones, ["Europe/Stockholm", "UTC"]);
+    drop(app);
 }

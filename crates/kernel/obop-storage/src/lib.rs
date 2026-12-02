@@ -1006,6 +1006,7 @@ pub mod limit;
 mod lock_wait_tests;
 mod memory;
 pub mod modddl;
+mod modsession;
 pub mod modsql;
 #[cfg(test)]
 mod modsql_tests;

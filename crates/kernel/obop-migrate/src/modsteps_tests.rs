@@ -6,7 +6,7 @@
 use crate::modsteps::{ModuleMigration, ModuleSteps};
 use crate::tests::{marking, mem, ring};
 use crate::{EntryStatus, Migrator, RunOptions, ddl, ledger};
-use obop_storage::modsql::{group_role_of, provision};
+use obop_storage::modsql::{SqlSession, group_role_of, provision};
 use obop_storage::testing::TestDb;
 use obop_storage::{Backend, Fields, Op};
 use serde_json::Value as J;
@@ -881,4 +881,74 @@ fn a_second_rehearsal_in_the_same_scratch_database_works_and_the_schema_is_dropp
         2,
         "the schema the last one left is replaced"
     );
+}
+
+/// What a step reads of its session: the zone, how it reads a date written as numbers and the
+/// instant it takes a time without a zone for.
+const SESSION_STEP: &str = "
+CREATE TABLE {schema}.seen (n int PRIMARY KEY, v text NOT NULL);
+INSERT INTO {schema}.seen (n, v) VALUES (1, current_setting('TimeZone') || ' '
+    || to_char('03/04/2026'::date, 'YYYY-MM-DD') || ' '
+    || to_char('2026-03-04 00:00'::timestamptz AT TIME ZONE 'UTC', 'HH24:MI'));
+";
+
+const SESSION_BACKFILL: &str = "
+INSERT INTO {schema}.seen (n, v)
+SELECT 2, current_setting('TimeZone') || ' '
+    || to_char('03/04/2026'::date, 'YYYY-MM-DD') || ' '
+    || to_char('2026-03-04 00:00'::timestamptz AT TIME ZONE 'UTC', 'HH24:MI')
+WHERE NOT EXISTS (SELECT 1 FROM {schema}.seen WHERE n = 2);
+";
+
+#[test]
+fn a_step_of_either_kind_runs_under_the_session_of_its_module() {
+    for (session, expected) in [
+        (SqlSession::new(), "UTC 2026-03-04 00:00"),
+        (
+            SqlSession::new()
+                .time_zone("Europe/Stockholm")
+                .date_style("SQL, DMY"),
+            "Europe/Stockholm 2026-04-03 23:00",
+        ),
+    ] {
+        let Some(w) = World::new(true) else { return };
+        for (name, value) in [
+            ("TimeZone", "'Asia/Kolkata'"),
+            ("DateStyle", "'German, DMY'"),
+        ] {
+            w.admin()
+                .batch_execute(&format!(
+                    "ALTER DATABASE {} SET {name} = {value}",
+                    w.db().name()
+                ))
+                .unwrap();
+        }
+        let modules = vec![
+            ModuleSteps::new(
+                "notes",
+                &[
+                    ModuleMigration::sql("see the session", SESSION_STEP).tables(&["seen"]),
+                    ModuleMigration::concurrent("see it again", SESSION_BACKFILL),
+                ],
+            )
+            .unwrap()
+            .with_session(session),
+        ];
+        // The connections of the store were opened before the database was changed or after it:
+        // open the store again, so that they start with the database's settings.
+        let backend = obop_storage::open(w.db().url()).unwrap();
+        let m = Migrator::with_steps(backend, ring(), Vec::new())
+            .with_module_steps(modules)
+            .with_module_login(Some(w.login.clone()))
+            .by("test");
+        assert_eq!(m.run(false).unwrap().module_applied.len(), 2);
+        let rows = w
+            .admin()
+            .query("SELECT v FROM mod_notes.seen ORDER BY n", &[])
+            .unwrap();
+        let got: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+        assert_eq!(got, [expected, expected]);
+        // The settings ended with the step: the store's connections are as the database says.
+        assert!(m.verify().unwrap().ok(), "{:?}", m.verify().unwrap());
+    }
 }

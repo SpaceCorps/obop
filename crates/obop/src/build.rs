@@ -17,7 +17,7 @@ use obop_http::routes::RouteTree;
 use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
-use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool};
+use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, SqlSession};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -200,7 +200,13 @@ impl Build {
                     ))
                 })?,
         };
-        let pool = ModuleSqlPool::open(&cfg, &ids)
+        let declared: Vec<(String, SqlSession)> = self
+            .modules
+            .iter()
+            .filter(|m| m.declares_sql())
+            .map(|m| (m.module().id, m.sql_session()))
+            .collect();
+        let pool = ModuleSqlPool::open_with(&cfg, &declared)
             .map_err(|e| BuildError::new(format!("module {names}: {e}")))?;
         Ok(ids
             .iter()
@@ -231,12 +237,14 @@ impl Build {
                 )));
             }
             out.push(
-                obop_migrate::ModuleSteps::new(&id, &migrations).map_err(|e| {
-                    BuildError::new(format!(
-                        "module {id}: SQL migration steps refused:
+                obop_migrate::ModuleSteps::new(&id, &migrations)
+                    .map_err(|e| {
+                        BuildError::new(format!(
+                            "module {id}: SQL migration steps refused:
 {e}"
-                    ))
-                })?,
+                        ))
+                    })?
+                    .with_session(m.sql_session()),
             );
         }
         Ok(out)
@@ -256,7 +264,7 @@ impl Build {
     }
 
     /// The checks that need no app: the identity, the native API each module states, and the SQL
-    /// steps of the modules.
+    /// steps and session settings of the modules.
     pub(crate) fn check(&self) -> Result<(), BuildError> {
         if let Some((name, revision)) = &self.identity {
             for (what, text, min) in [("name", name, 1), ("revision", revision, 0)] {
@@ -276,6 +284,20 @@ impl Build {
             }
         }
         self.module_steps()?;
+        for m in &self.modules {
+            let session = m.sql_session();
+            let refuse =
+                |why: String| Err(BuildError::new(format!("module {}: {why}", m.module().id)));
+            if session != SqlSession::new() && !m.declares_sql() {
+                return refuse(
+                    "declares session settings for SQL (sql_session), but declares_sql() is false: a module that owns SQL says so"
+                        .into(),
+                );
+            }
+            if let Err(e) = session.check() {
+                return refuse(format!("sql_session: {e}"));
+            }
+        }
         for m in &self.modules {
             let wrote = m.native_api();
             if wrote != NATIVE_API_VERSION {

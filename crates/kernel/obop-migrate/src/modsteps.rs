@@ -28,6 +28,10 @@
 //! class, tables and the normalised text of its SQL, and an applied step whose checksum differs from
 //! its row is drift.
 //!
+//! **The session.** A step runs under the module's [`SqlSession`] (time zone, date style and the
+//! fixed settings of D99 Decision 5), as the module's calls do, so a time or a date written in a
+//! step is read the same way whatever the operator's connection is configured with.
+//!
 //! **The role.** The steps run on the connection that runs the migrator. For `obop migrate run` that
 //! is the owner role (`--db` its address). The ledger row names `current_user`. The group role of S1
 //! receives its grants in the same transaction as the step (`GRANT ... ON ALL TABLES IN SCHEMA`),
@@ -38,6 +42,7 @@ use crate::ddl::{self, Policy};
 use crate::ledger::{self, Class, Entry, Status as EntryStatus};
 use crate::sqllint::{self, SqlKind, Statement};
 use crate::{Drift, Migrator, RunOptions, RunReport, Verify};
+use obop_storage::modsql::SqlSession;
 use obop_storage::{DdlLimits, Fields, Op, SchemaFacts};
 use serde_json::Value as J;
 use std::time::Instant;
@@ -154,6 +159,9 @@ pub struct ModuleSteps {
     pub module: String,
     pub schema: String,
     pub steps: Vec<SqlStep>,
+    /// What the module's statements run under (D99 Decision 5): the steps run under it too. It
+    /// is not part of a step's checksum.
+    pub session: SqlSession,
 }
 
 impl ModuleSteps {
@@ -227,10 +235,17 @@ impl ModuleSteps {
                 module: module.to_string(),
                 schema,
                 steps,
+                session: SqlSession::new(),
             })
         } else {
             Err(errors.join("\n"))
         }
+    }
+
+    /// The session settings the module declared, for its steps to run under.
+    pub fn with_session(mut self, session: SqlSession) -> ModuleSteps {
+        self.session = session;
+        self
     }
 
     pub fn latest(&self) -> u32 {
@@ -325,8 +340,9 @@ impl Migrator {
         }
     }
 
-    fn limits(&self) -> DdlLimits {
+    fn limits(&self, session: SqlSession) -> DdlLimits {
         DdlLimits {
+            session,
             lock_timeout_ms: self.policy.lock_timeout.as_millis() as u64,
             statement_timeout_ms: self.policy.statement_timeout.as_millis() as u64,
         }
@@ -675,7 +691,7 @@ impl Migrator {
                     ));
                     continue;
                 }
-                let limits = self.limits();
+                let limits = self.limits(m.session);
                 let role = facts.current_user.clone();
                 match s.kind {
                     SqlKind::Sql => {
@@ -783,7 +799,7 @@ impl Migrator {
     /// backup until S3a): make the schema, and run the steps that the copy's version says have run,
     /// without a ledger row, so that the steps still to run find what they change.
     fn prepare_rehearsal(&self, m: &ModuleSteps, current: u32) -> Result<(), String> {
-        let limits = self.limits();
+        let limits = self.limits(m.session);
         // A rehearsal starts from nothing of the module's: what an earlier one left in the scratch
         // database (it was killed, or its clean-up failed) would make the first step fail.
         self.drop_rehearsal_schemas()?;
@@ -812,7 +828,7 @@ impl Migrator {
         if self.backend.kind() != "postgres" {
             return Ok(());
         }
-        let limits = self.limits();
+        let limits = self.limits(SqlSession::new());
         for m in &self.modules {
             self.backend.module_ddl_statement(
                 &m.schema,
