@@ -54,6 +54,7 @@
 
 use super::{HttpState, api_error, blocking};
 use crate::routes::{CorsMode, Route, RouteTree, count, header_ok};
+use crate::routes::{RefusalKind, refused};
 use axum::{
     body::Body,
     extract::OriginalUri,
@@ -519,28 +520,47 @@ impl Gates {
     }
 }
 
+// The refusals of the egress gates are obop's own, so a tree's error shape answers them too
+// (Decision 14); without a shape they are the API's JSON shape, as before.
 fn not_allowed() -> Response {
+    const TEXT: &str = "the operator does not let the instance call the upstream service";
     served(
-        api_error(
-            StatusCode::BAD_GATEWAY,
-            "the operator does not let the instance call the upstream service",
+        refused(
+            api_error(
+                StatusCode::BAD_GATEWAY,
+                TEXT,
+                "upstream_not_allowed",
+                "The host of the upstream service is not on the operator's host allow-list, or it is a loopback address and OBOP_CONNECTORS_ALLOW_LOOPBACK is not set.",
+            ),
+            RefusalKind::Upstream,
             "upstream_not_allowed",
-            "The host of the upstream service is not on the operator's host allow-list, or it is a loopback address and OBOP_CONNECTORS_ALLOW_LOOPBACK is not set.",
+            TEXT,
         ),
         "local",
     )
 }
 
 fn egress_off() -> Response {
+    const TEXT: &str = "outbound calls are switched off for this instance";
     served(
-        api_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "outbound calls are switched off for this instance",
+        refused(
+            api_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                TEXT,
+                "egress_off",
+                "The operator's egress policy stops every outbound call, and a forwarded call is one.",
+            ),
+            RefusalKind::Unavailable,
             "egress_off",
-            "The operator's egress policy stops every outbound call, and a forwarded call is one.",
+            TEXT,
         ),
         "local",
     )
+}
+
+/// The policy or the host allow-list could not be read: never a yes, and a refusal of obop's.
+fn policy_unreadable(why: &str) -> Response {
+    served(crate::routes::store_unavailable(why), "local")
 }
 
 // ---- the runtime of one tree's upstream service ----------------------------------------------
@@ -635,7 +655,7 @@ impl Rt {
         let policy = match InstancePolicy::try_load(&*self.gates.policy) {
             Ok(p) => p,
             // A policy that cannot be read is never a yes.
-            Err(why) => return Some(served(super::unavailable(&why), "local")),
+            Err(why) => return Some(policy_unreadable(&why)),
         };
         if !policy.flows_enabled {
             return Some(egress_off());
@@ -659,9 +679,8 @@ impl Rt {
         match checked {
             Ok(()) => None,
             // The client's copy of the list could not be read: never a yes.
-            Err(NetError::Transport(_)) => Some(served(
-                super::unavailable("the operator's host allow-list could not be read"),
-                "local",
+            Err(NetError::Transport(_)) => Some(policy_unreadable(
+                "the operator's host allow-list could not be read",
             )),
             Err(_) => Some(not_allowed()),
         }
@@ -764,16 +783,29 @@ fn served(mut r: Response, by: &'static str) -> Response {
     r
 }
 
-fn bad_gateway(status: StatusCode, code: &str, hint: &str) -> Response {
-    api_error(status, "the upstream service did not answer", code, hint)
+fn bad_gateway(status: StatusCode, code: &'static str, hint: &str) -> Response {
+    const TEXT: &str = "the upstream service did not answer";
+    refused(
+        api_error(status, TEXT, code, hint),
+        RefusalKind::Upstream,
+        code,
+        TEXT,
+    )
 }
 
 fn breaker_refusal(retry_after: u64) -> Response {
-    let mut r = api_error(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "the upstream service is not answering, and calls to it are stopped for a while",
+    const TEXT: &str =
+        "the upstream service is not answering, and calls to it are stopped for a while";
+    let mut r = refused(
+        api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            TEXT,
+            "upstream_breaker_open",
+            "Try again after the time in Retry-After.",
+        ),
+        RefusalKind::Unavailable,
         "upstream_breaker_open",
-        "Try again after the time in Retry-After.",
+        TEXT,
     );
     if let Ok(v) = HeaderValue::from_str(&retry_after.max(1).to_string()) {
         r.headers_mut().insert(header::RETRY_AFTER, v);
@@ -949,23 +981,35 @@ pub(crate) async fn serve(
     let m = &parts.method;
     let write = !(m == Method::GET || m == Method::HEAD);
     if write && ![Method::POST, Method::PUT, Method::PATCH, Method::DELETE].contains(m) {
+        const TEXT: &str = "this route does not answer this method";
         return served(
-            api_error(
-                StatusCode::METHOD_NOT_ALLOWED,
-                "this route does not answer this method",
+            refused(
+                api_error(
+                    StatusCode::METHOD_NOT_ALLOWED,
+                    TEXT,
+                    "method_not_allowed",
+                    "The Allow header lists the methods of the route.",
+                ),
+                RefusalKind::MethodNotAllowed,
                 "method_not_allowed",
-                "The Allow header lists the methods of the route.",
+                TEXT,
             ),
             "local",
         );
     }
     if write && !target.relay_writes {
+        const TEXT: &str = "this route does not forward a method that changes records";
         return served(
-            api_error(
-                StatusCode::FORBIDDEN,
-                "this route does not forward a method that changes records",
+            refused(
+                api_error(
+                    StatusCode::FORBIDDEN,
+                    TEXT,
+                    "relay_writes_off",
+                    "The build did not let this route relay writes to the upstream service.",
+                ),
+                RefusalKind::Forbidden,
                 "relay_writes_off",
-                "The build did not let this route relay writes to the upstream service.",
+                TEXT,
             ),
             "local",
         );
@@ -978,11 +1022,16 @@ pub(crate) async fn serve(
         Ok(p) => p,
         Err(why) => {
             return served(
-                api_error(
-                    StatusCode::BAD_REQUEST,
-                    why,
+                refused(
+                    api_error(
+                        StatusCode::BAD_REQUEST,
+                        why,
+                        "bad_request",
+                        "The path of a forwarded call is checked before anything is sent.",
+                    ),
+                    RefusalKind::BadRequest,
                     "bad_request",
-                    "The path of a forwarded call is checked before anything is sent.",
+                    why,
                 ),
                 "local",
             );
@@ -991,22 +1040,28 @@ pub(crate) async fn serve(
     // The place first: a caller with no key is let through to the upstream service, so the number
     // of calls that hold a thread and a buffer is bounded here.
     let Some(permit) = rt.permit() else {
-        let mut r = api_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "too many calls to the upstream service are on their way",
+        const TEXT: &str = "too many calls to the upstream service are on their way";
+        let mut r = refused(
+            api_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                TEXT,
+                "upstream_busy",
+                "Try again after the time in Retry-After.",
+            ),
+            RefusalKind::Unavailable,
             "upstream_busy",
-            "Try again after the time in Retry-After.",
+            TEXT,
         );
         r.headers_mut()
             .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
         return served(r, "local");
     };
     // The egress gates, before the breaker and before a body is read (D102 Decision 18).
-    let refused = {
+    let gate = {
         let rt = rt.clone();
         blocking(move || rt.refusal()).await
     };
-    if let Some(r) = refused {
+    if let Some(r) = gate {
         return r;
     }
     // An open breaker is answered before a body is read.
@@ -1029,12 +1084,18 @@ pub(crate) async fn serve(
             match tokio::time::timeout(rt.cfg.timeout, axum::body::to_bytes(body, limit)).await {
                 Ok(r) => r.ok(),
                 Err(_) => {
+                    const TEXT: &str = "the request body did not arrive in time";
                     return served(
-                        api_error(
-                            StatusCode::REQUEST_TIMEOUT,
-                            "the request body did not arrive in time",
+                        refused(
+                            api_error(
+                                StatusCode::REQUEST_TIMEOUT,
+                                TEXT,
+                                "request_timeout",
+                                "The body of a forwarded call must arrive within the time of the call.",
+                            ),
+                            RefusalKind::Timeout,
                             "request_timeout",
-                            "The body of a forwarded call must arrive within the time of the call.",
+                            TEXT,
                         ),
                         "local",
                     );
@@ -1044,12 +1105,18 @@ pub(crate) async fn serve(
         match read {
             Some(b) => Some(b.to_vec()),
             None => {
+                const TEXT: &str = "the request body is larger than this route forwards";
                 return served(
-                    api_error(
-                        StatusCode::PAYLOAD_TOO_LARGE,
-                        "the request body is larger than this route forwards",
+                    refused(
+                        api_error(
+                            StatusCode::PAYLOAD_TOO_LARGE,
+                            TEXT,
+                            "payload_too_large",
+                            "The contract of the route says how large a body may be.",
+                        ),
+                        RefusalKind::TooLarge,
                         "payload_too_large",
-                        "The contract of the route says how large a body may be.",
+                        TEXT,
                     ),
                     "local",
                 );

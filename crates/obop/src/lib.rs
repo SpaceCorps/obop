@@ -135,6 +135,8 @@ mod read_only_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
+mod route_shape_tests;
+#[cfg(test)]
 mod routes_tests;
 #[cfg(test)]
 mod service_tests;
