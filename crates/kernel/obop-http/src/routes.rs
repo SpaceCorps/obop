@@ -952,6 +952,18 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 return bad(at("a 204 has no body: use Render::Empty"));
             }
             document::check_route(r).map_err(|e| RouteError(at(&e)))?;
+            if r.render == Render::Document && !facts.document {
+                return bad(at(&format!(
+                    "Render::Document needs a command registered with `register_document`, and {:?} is not one",
+                    r.command
+                )));
+            }
+            if r.render != Render::Document && facts.document {
+                return bad(at(&format!(
+                    "the command {:?} answers as a document, so its route is Render::Document (any other render would answer the key set of a document as a record)",
+                    r.command
+                )));
+            }
             if let Some(c) = &r.cache
                 && (HeaderValue::from_str(c).is_err() || c.is_empty())
             {

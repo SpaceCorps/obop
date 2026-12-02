@@ -739,6 +739,7 @@ pub fn carries(v: &Value, needle: &str) -> bool {
     mentions(v, needle)
 }
 
+/// The same, for a value inside `v`.
 fn mentions(v: &Value, needle: &str) -> bool {
     match v {
         Value::Text(t) | Value::Num(t) => t.to_ascii_lowercase().contains(needle),

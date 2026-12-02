@@ -93,7 +93,7 @@ fn register(app: &App) {
     let module = the_module();
     let d = &app.dispatcher;
     let store = app.store.clone();
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "statement",
@@ -132,7 +132,7 @@ fn register(app: &App) {
         "crash",
         Box::new(|_| Err("the database fell over".to_string())),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "bad_doc",
@@ -143,7 +143,7 @@ fn register(app: &App) {
             ]))
         }),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "splitter",
@@ -153,7 +153,7 @@ fn register(app: &App) {
             Ok(Document::new(200, "{}").header("x-echo", &v).into_value())
         }),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "badheader",
@@ -162,7 +162,7 @@ fn register(app: &App) {
             Ok(Document::new(200, "{}").header(&name, "1").into_value())
         }),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "cached",
@@ -173,7 +173,7 @@ fn register(app: &App) {
                 .into_value())
         }),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "empty",
@@ -185,12 +185,12 @@ fn register(app: &App) {
         "plain",
         Box::new(|_| {
             Ok(Value::Map(BTreeMap::from([
-                ("zeta".to_string(), Value::Num("1.50".into())),
-                ("alpha".to_string(), Value::Int(2)),
+                ("ratio".to_string(), Value::Num("1.50".into())),
+                ("name".to_string(), Value::text("Zed")),
             ])))
         }),
     );
-    d.register(
+    d.register_document(
         &module,
         MODEL,
         "typed",
@@ -701,7 +701,7 @@ fn the_default_render_is_unchanged() {
             // `Render::Raw` still wraps the answer, sorts the keys and prints 1.50 as 1.5.
             let got = g.get("/api/rtd/plain").await;
             assert_eq!(got.status, 200);
-            assert_eq!(got.text, "{\"value\":{\"alpha\":2,\"zeta\":1.5}}");
+            assert_eq!(got.text, "{\"value\":{\"name\":\"Zed\",\"ratio\":1.5}}");
             assert!(!got.has("x-content-type-options"));
             // The same command is an ordinary command on the generic route: a plain map.
             let (s, b) = post(&g.r, Some(&g.key), "/api/rtd_account/plain", json!({})).await;
@@ -750,14 +750,14 @@ fn a_route_that_is_set_up_wrongly_stops_the_start() {
     .unwrap();
     assert!(why.contains("Render::Document"), "{why}");
     // The command chooses the status.
-    let why = attempt(route("a", "/a", "rtd_account.plain").ok_status(201)).unwrap();
+    let why = attempt(route("a", "/a", "rtd_account.empty").ok_status(201)).unwrap();
     assert!(why.contains("ok_status"), "{why}");
     // Two maps for one code; a status outside 200 to 599; a header a command may not set; a body
     // with {message} and a type that is not JSON; a code that is not a word.
-    let bad = |m: ErrorMap| attempt(route("a", "/a", "rtd_account.plain").on_error(m));
+    let bad = |m: ErrorMap| attempt(route("a", "/a", "rtd_account.empty").on_error(m));
     assert!(
         attempt(
-            route("a", "/a", "rtd_account.plain")
+            route("a", "/a", "rtd_account.empty")
                 .on_error(ErrorMap::new("X", 400, "{}"))
                 .on_error(ErrorMap::new("X", 404, "{}"))
         )
@@ -775,6 +775,46 @@ fn a_route_that_is_set_up_wrongly_stops_the_start() {
     assert!(bad(ErrorMap::new("a b", 400, "{}")).is_some());
     assert!(bad(ErrorMap::new("", 400, "{}")).is_some());
     assert!(bad(ErrorMap::new("X", 204, "not empty")).is_some());
+    // Render::Document needs a command that answers as a document, and such a command needs
+    // Render::Document.
+    let why = attempt(route("a", "/a", "rtd_account.plain")).unwrap();
+    assert!(why.contains("register_document"), "{why}");
+    let why = attempt(
+        Route::new("a", CONTRACT, Verb::Post, "/a", "rtd_account.empty", GROUP).render(Render::Raw),
+    )
+    .unwrap();
+    assert!(why.contains("Render::Document"), "{why}");
     // A good one starts.
     assert!(bad(ErrorMap::new("X", 400, "{\"m\":\"{message}\"}")).is_none());
+}
+
+#[test]
+fn the_output_gate_gives_a_document_to_a_person_and_never_to_an_agent() {
+    each_store(|rt, store| {
+        let g = rig_over(store, vec![tree()], rt).unwrap();
+        let id = g.account("Ada", "1.50", "0.1000");
+        let input = Value::map([("id", Value::text(&id))]);
+        let call = |p: &obop_commands::Principal, command: &str| {
+            let mut vault = obop_commands::Vault::new();
+            g.app
+                .dispatcher
+                .call(obop_commands::Surface::Mcp, p, &mut vault, command, &input)
+                .map(|r| r.value)
+        };
+        // A person is given the document whole, the body as written.
+        let person = obop_commands::Principal::user("root", &[GROUP]);
+        let doc = Document::from_value(&call(&person, "rtd_account.statement").unwrap()).unwrap();
+        assert_eq!(doc.body, statement_text("Ada", "1.50", "0.1000"));
+        // An agent is shaped by the fields of the model, which hold none of the document's keys:
+        // it is given nothing of the body.
+        let agent = obop_commands::Principal::agent("bot", &[GROUP], &[GROUP]);
+        if let Ok(v) = call(&agent, "rtd_account.statement") {
+            assert!(!format!("{v:?}").contains("Ada"), "{v:?}");
+            assert!(Document::from_value(&v).is_err(), "{v:?}");
+        }
+        // A command that is a document command but answers a map that is not one is shaped like
+        // any other: its keys that the model does not declare are withheld.
+        let v = call(&person, "rtd_account.bad_doc").unwrap();
+        assert_eq!(v, Value::map([]));
+    });
 }
