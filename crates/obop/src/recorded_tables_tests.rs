@@ -52,7 +52,7 @@ const MUST_REACH: [&str; 9] = [
 
 /// A command as the development administrator, the way the HTTP surface would call it.
 fn admin_call(app: &App, command: &str, input: serde_json::Value) -> Result<Response, CallError> {
-    let admin = dev_principal("dev-admin").expect("the development administrator");
+    let admin = dev_principal("dev-admin", &app.dispatcher).expect("the development administrator");
     let input = Value::from_json(&input);
     app.dispatcher
         .call(Surface::Rest, &admin, &mut Vault::new(), command, &input)

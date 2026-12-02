@@ -149,27 +149,22 @@ impl App {
 
 /// Development principals, selected by bearer token. Test values only: the server binds to
 /// localhost and real authentication (D33) replaces this before any non-local use.
-pub(crate) fn dev_principal(token: &str) -> Option<Principal> {
-    const ALL: &[&str] = &[
-        "base.user",
-        "privacy.officer",
-        "product.user",
-        "product.manager",
-        "product.cost_viewer",
-        "crm.user",
-        "sales.user",
-        "invoicing.user",
-        "invoicing.manager",
-        "connectors.user",
-        "connectors.admin",
-        "mileage.driver",
-        "mileage.reviewer",
-        "mileage.admin",
-        "api.import_map_read",
-    ];
+///
+/// `dev-admin` and `dev-agent` resolve with every group the registry knows at call time, so
+/// groups from installed packages are included. `dev-sales` keeps a fixed list (tests rely on
+/// its limited groups).
+pub(crate) fn dev_principal(token: &str, dispatcher: &Dispatcher) -> Option<Principal> {
     match token {
-        "dev-admin" => Some(Principal::user("dev-admin", ALL)),
-        "dev-agent" => Some(Principal::agent("dev-agent", ALL, ALL)),
+        "dev-admin" => {
+            let groups: Vec<String> = dispatcher.known_groups();
+            let refs: Vec<&str> = groups.iter().map(|s| s.as_str()).collect();
+            Some(Principal::user("dev-admin", &refs))
+        }
+        "dev-agent" => {
+            let groups: Vec<String> = dispatcher.known_groups();
+            let refs: Vec<&str> = groups.iter().map(|s| s.as_str()).collect();
+            Some(Principal::agent("dev-agent", &refs, &refs))
+        }
         "dev-sales" => Some(Principal::user(
             "dev-sales",
             &[
@@ -184,12 +179,14 @@ pub(crate) fn dev_principal(token: &str) -> Option<Principal> {
     }
 }
 
-/// `--dev-auth`: the three fixed dev principals as an `Authenticator`. Loopback only.
-pub(crate) struct DevAuth;
+/// `--dev-auth`: the dev principals as an `Authenticator`. Loopback only.
+pub(crate) struct DevAuth {
+    pub dispatcher: Arc<Dispatcher>,
+}
 
 impl Authenticator for DevAuth {
     fn resolve(&self, token: &str) -> Option<Principal> {
-        dev_principal(token)
+        dev_principal(token, &self.dispatcher)
     }
     fn login(&self, _: &str, _: &str) -> Result<String, String> {
         Err("login is disabled with --dev-auth; use a dev token".into())

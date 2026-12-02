@@ -864,7 +864,7 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
 
 fn authenticator(app: &App, o: &Opts) -> Arc<dyn Authenticator> {
     if o.dev_auth {
-        Arc::new(DevAuth)
+        Arc::new(DevAuth { dispatcher: app.dispatcher.clone() })
     } else {
         let auth: Arc<dyn Authenticator> = Arc::new(Auth::new(app.store.backend()));
         // The account administration commands (D69) run as the identity provider the instance
@@ -1960,7 +1960,7 @@ mod tests {
         let app = App::new();
         app.seed_demo();
         obop_http::router(
-            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth)),
+            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth { dispatcher: app.dispatcher.clone() })),
             None,
         )
     }
@@ -2146,7 +2146,7 @@ mod tests {
     fn mcp_lists_and_calls_tools() {
         let app = App::new();
         app.seed_demo();
-        let p = app::dev_principal("dev-agent").unwrap();
+        let p = app::dev_principal("dev-agent", &app.dispatcher).unwrap();
         let mut v = obop_mcp::Session::new();
         let list = obop_mcp::handle(
             &app.dispatcher,
