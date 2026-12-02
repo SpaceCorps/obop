@@ -11,9 +11,15 @@
 //! LOCKED`) and [`SqliteJobs`] (one `BEGIN IMMEDIATE` writer; `:memory:` for tests). Both decide
 //! with the same pure rules (`plan`), and the same tests run against both.
 //!
-//! What this crate does not do yet, and where it goes (D100): schedules in a time zone (J2), the
-//! worker pool, process roles, graceful shutdown and the Jobs page (J3), and the move of the
-//! connector queue onto it (J4). Nothing in the server calls it.
+//! Schedules (J2) put jobs in the queue on a timetable: a cron expression read in a named IANA
+//! zone, or `@every 5m`. Every process may run a scheduler; the slot of a schedule is the key of
+//! its job (`schedule:<id>:<slot>`), so a slot makes one job however many schedulers race, and a
+//! slot that came due while nothing ran is dropped or caught up once, as the schedule says.
+//!
+//! What this crate does not do yet, and where it goes (D100): the worker pool, process roles,
+//! graceful shutdown and the Jobs page (J3), and the move of the connector queue onto it (J4).
+//! Nothing in the server starts it; the commands of `schedule` (the `jobs` module) work on a
+//! store that the host attaches.
 //!
 //! Delivery is at least once. A handler whose side effect cannot be made safe to repeat must make
 //! it idempotent itself; a handler that writes to PostgreSQL calls [`PgJobs::guard`] in the same
@@ -22,7 +28,9 @@
 mod clock;
 mod pg;
 mod plan;
+mod schedule;
 mod sqlite;
+mod timetable;
 mod types;
 
 #[cfg(test)]
@@ -30,12 +38,19 @@ mod conformance;
 #[cfg(test)]
 mod pg_tests;
 #[cfg(test)]
+mod schedule_conformance;
+#[cfg(test)]
 mod sqlite_tests;
 
 pub use clock::{Clock, Jitter, ManualClock, Options, SystemClock};
 pub use pg::{Grants, PgJobs, schema_digest, schema_sql};
 pub use plan::backoff_delay_ms;
+pub use schedule::{
+    DEFAULT_GRACE_MS, Fire, FireOutcome, MAX_FIRE_BATCH, MAX_GRACE_MS, Missed, NEVER_MS,
+    NewSchedule, Schedule, slot_key,
+};
 pub use sqlite::SqliteJobs;
+pub use timetable::{MAX_EVERY_MS, MIN_EVERY_MS, Timetable, Zone};
 pub use types::{
     Backoff, Claim, Enqueued, Job, JobError, MAX_BLOCK_MS, MAX_CLAIM, MAX_LEASE_MS,
     MAX_PAYLOAD_BYTES, MAX_RETRY_AFTER_MS, MAX_TEXT_CHARS, MIN_LEASE_MS, Ms, NewJob, Outcome,
@@ -86,4 +101,38 @@ pub trait JobStore: Send + Sync {
 
     /// Every queue that has a job or a pause row, by name.
     fn stats(&self) -> Result<Vec<QueueStats>, JobError>;
+
+    /// Make a schedule. `Invalid` when the id is taken, or the timetable or the zone is wrong, or
+    /// the timetable has no slot in sight. Its first slot is the first after now: a new
+    /// schedule never fires for the past.
+    fn create_schedule(&self, schedule: NewSchedule) -> Result<Schedule, JobError>;
+
+    /// Make a schedule, or bring the one with this id to the definition given (the call of code
+    /// that declares its schedules at start-up, on every process, every time). The pause and the
+    /// cursor stay as they are, unless the timetable or the zone changed: then the cursor
+    /// restarts from now.
+    fn declare_schedule(&self, schedule: NewSchedule) -> Result<Schedule, JobError>;
+
+    fn schedule(&self, id: &str) -> Result<Option<Schedule>, JobError>;
+
+    /// Every schedule, by id.
+    fn schedules(&self) -> Result<Vec<Schedule>, JobError>;
+
+    /// Stop a schedule from firing. Slots that pass meanwhile are not caught up on resume.
+    fn pause_schedule(&self, id: &str, by: &str, reason: &str) -> Result<(), JobError>;
+
+    /// Let a schedule fire again from its next slot after now.
+    fn resume_schedule(&self, id: &str) -> Result<(), JobError>;
+
+    /// Remove a schedule and its fire log. Jobs it already enqueued stay.
+    fn delete_schedule(&self, id: &str) -> Result<(), JobError>;
+
+    /// The scheduler's step. For up to `limit` unpaused schedules whose next slot is due and that
+    /// no other scheduler holds at this moment: enqueue one job for the latest due slot (or skip
+    /// it, by the schedule's policy), log it and move the cursor past now, in one transaction.
+    /// Any number of processes may call it as often as they like.
+    fn fire_due(&self, limit: usize) -> Result<Vec<Fire>, JobError>;
+
+    /// The handled slots of a schedule, newest first.
+    fn fires(&self, id: &str, limit: usize) -> Result<Vec<Fire>, JobError>;
 }

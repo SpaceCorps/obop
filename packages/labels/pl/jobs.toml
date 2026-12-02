@@ -1,0 +1,91 @@
+# Machine-drafted labels of the built-in Jobs module (D100, J2).
+
+[labels.pl.module]
+name = "Prace w tle"
+description = "Prace w kolejce i według harmonogramu: harmonogramy w strefie czasowej, które przy każdym terminie dodają zadanie do kolejki, dokładnie raz, bez względu na to, ile procesów uruchamia planistę."
+summary = "Harmonogramy prac w tle: cron lub co N minut, w nazwanej strefie czasowej, z regułą dla pominiętych uruchomień."
+
+[labels.pl.model.schedule]
+name = "Harmonogram"
+plural = "Harmonogramy"
+description = "Harmonogram, który przy każdym terminie dodaje zadanie do kolejki: pięć pól crona lub @every, odczytane w nazwanej strefie czasowej. Identyfikatorem rekordu jest jego nazwa"
+
+[labels.pl.model.schedule.field.name]
+label = "Nazwa"
+description = "Nazwa harmonogramu: od 1 do 64 znaków z a-z 0-9 _ . : -"
+
+[labels.pl.model.schedule.field.queue]
+label = "Kolejka"
+description = "Kolejka, do której trafiają zadania"
+
+[labels.pl.model.schedule.field.kind]
+label = "Rodzaj"
+description = "Rodzaj zadań"
+
+[labels.pl.model.schedule.field.timetable]
+label = "Rozkład"
+description = "Pięć pól crona (minuta godzina dzień miesiąc dzień tygodnia), skrót (@hourly, @daily, @weekly, @monthly, @yearly) albo @every z czasem, na przykład 90s, 5m lub 1h30m"
+
+[labels.pl.model.schedule.field.zone]
+label = "Strefa czasowa"
+description = "Strefa IANA, w której czytany jest rozkład crona, na przykład Europe/Stockholm; bez wskazania strefa instancji"
+
+[labels.pl.model.schedule.field.missed]
+label = "Pominięte uruchomienia"
+description = "Co dzieje się z terminami, które minęły, gdy nic nie działało: skip porzuca je (ostatni nadal się uruchomi, jeśli spóźnia się najwyżej o czas karencji), catch_up uruchamia się raz dla ostatniego"
+
+[labels.pl.model.schedule.field.missed.options]
+skip = "Porzuć"
+catch_up = "Nadrób raz"
+
+[labels.pl.model.schedule.field.grace_seconds]
+label = "Czas karencji"
+description = "Przy skip: o ile sekund może się spóźnić ostatni termin, by nadal się uruchomić (domyślnie 60, najwyżej 86400)"
+
+[labels.pl.model.schedule.field.payload]
+label = "Ładunek"
+description = "Ładunek każdego zadania jako tekst JSON (domyślnie pusty obiekt); identyfikatory i kursory, nigdy dane osobowe"
+
+[labels.pl.model.schedule.field.next_slot]
+label = "Następny termin"
+description = "Następny termin, który nie został jeszcze obsłużony"
+
+[labels.pl.model.schedule.field.last_slot]
+label = "Ostatni termin"
+description = "Ostatni termin, który został obsłużony"
+
+[labels.pl.model.schedule.field.paused]
+label = "Wstrzymany"
+description = "Wstrzymany harmonogram nie działa"
+
+[labels.pl.model.schedule.field.paused_by]
+label = "Wstrzymał"
+description = "Kto go wstrzymał"
+
+[labels.pl.model.schedule.field.paused_reason]
+label = "Powód wstrzymania"
+description = "Dlaczego został wstrzymany"
+
+[labels.pl.model.schedule.field.reason]
+label = "Powód"
+description = "Dane dla pause: dlaczego harmonogram jest wstrzymywany; zapisywane jako powód wstrzymania"
+
+[labels.pl.model.schedule.field.declared]
+label = "Zadeklarowany w kodzie"
+description = "Utworzony przez kod, który deklaruje swoje harmonogramy, nie przez polecenie; usunięcie trwa tylko do chwili, gdy kod zadeklaruje go ponownie"
+
+[labels.pl.model.schedule.field.recorded_at]
+label = "Utworzono"
+description = "Kiedy został utworzony"
+
+[labels.pl.model.schedule.field.modified_at]
+label = "Zmieniono"
+description = "Kiedy ostatnio się zmienił"
+
+[labels.pl.model.schedule.action.pause]
+label = "Wstrzymaj"
+description = "Zatrzymać harmonogram; powód jest zapisywany. Terminy, które miną w tym czasie, nie są nadrabiane"
+
+[labels.pl.model.schedule.action.resume]
+label = "Wznów"
+description = "Uruchomić wstrzymany harmonogram od jego następnego terminu po teraz"
