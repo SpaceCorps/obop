@@ -22,6 +22,7 @@ import "./modules/modules.css";
 import "./updates/updates.css";
 import "./dashboards/dashboards.css";
 import "./connectors/connectors.css";
+import "./jobs/jobs.css";
 import "./guide.css";
 import "./brand/brand.css";
 

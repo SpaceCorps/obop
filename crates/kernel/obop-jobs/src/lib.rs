@@ -16,10 +16,12 @@
 //! its job (`schedule:<id>:<slot>`), so a slot makes one job however many schedulers race, and a
 //! slot that came due while nothing ran is dropped or caught up once, as the schedule says.
 //!
-//! What this crate does not do yet, and where it goes (D100): the worker pool, process roles,
-//! graceful shutdown and the Jobs page (J3), and the move of the connector queue onto it (J4).
-//! Nothing in the server starts it; the commands of `schedule` (the `jobs` module) work on a
-//! store that the host attaches.
+//! The runner (J3, [`Runner`]) is a pool of workers that claim, run the handler registered for a
+//! queue and a kind, and settle, with a scheduler thread that calls `fire_due`. `obop serve
+//! --roles` starts it in a process; the commands of `queue`, `job` and `schedule` (the `jobs`
+//! module) work on the store that the host attaches. What this crate does not do yet, and where
+//! it goes (D100): the move of the connector queue onto it (J4), and what the record lists under
+//! "Not delivered".
 //!
 //! Delivery is at least once. A handler whose side effect cannot be made safe to repeat must make
 //! it idempotent itself; a handler that writes to PostgreSQL calls [`PgJobs::guard`] in the same
@@ -28,6 +30,7 @@
 mod clock;
 mod pg;
 mod plan;
+mod runner;
 mod schedule;
 mod sqlite;
 mod timetable;
@@ -45,11 +48,15 @@ mod sqlite_tests;
 pub use clock::{Clock, Jitter, ManualClock, Options, SystemClock};
 pub use pg::{Grants, PgJobs, schema_digest, schema_sql};
 pub use plan::backoff_delay_ms;
+pub use runner::{
+    Config as RunnerConfig, HandlerFn, Handlers, JobCtx, Runner, Shutdown, effective_concurrency,
+    parse_queue_limits,
+};
 pub use schedule::{
     DEFAULT_GRACE_MS, Fire, FireOutcome, MAX_FIRE_BATCH, MAX_GRACE_MS, Missed, NEVER_MS,
     NewSchedule, Schedule, slot_key,
 };
-pub use sqlite::SqliteJobs;
+pub use sqlite::{SqliteJobs, sqlite_schema_digest, sqlite_schema_sql};
 pub use timetable::{MAX_EVERY_MS, MIN_EVERY_MS, Timetable, Zone};
 pub use types::{
     Backoff, Claim, Enqueued, Job, JobError, MAX_BLOCK_MS, MAX_CLAIM, MAX_LEASE_MS,
@@ -89,6 +96,15 @@ pub trait JobStore: Send + Sync {
 
     /// Dead letters, newest first.
     fn dead(&self, queue: Option<&str>, limit: usize) -> Result<Vec<Job>, JobError>;
+
+    /// Jobs of one state and one queue (either may be left out), the most recently changed first.
+    /// `limit` is 1 to 1,000. It is what the Jobs page and the `job` commands read.
+    fn jobs(
+        &self,
+        state: Option<State>,
+        queue: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Job>, JobError>;
 
     /// Put a dead job back in its queue, now, with a fresh failure budget. Refused for a job that
     /// is not dead.
