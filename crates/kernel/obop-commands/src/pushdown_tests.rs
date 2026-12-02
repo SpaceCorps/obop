@@ -421,6 +421,20 @@ fn value(r: &mut Rng, k: K, ids: &Ids, up: &[String]) -> Option<J> {
     })
 }
 
+/// Whether the in-memory evaluator can key `v`, a value its column holds. The storage layer holds
+/// a date and an instant as PostgreSQL does (D104, OR-47 (e)), but the evaluator of the command
+/// layer holds the years 0001 to 9999 only, until the flag of the kinds `date` and `datetime` is
+/// built: a value beyond has no key in memory and would sort differently from the database. The
+/// differential leaves such values out, as it leaves out the dirty ones.
+fn in_the_evaluators_range(ty: &obop_storage::typed::PgType, v: &J) -> bool {
+    use obop_storage::typed::PgType;
+    match (ty, v.as_str()) {
+        (PgType::Date, Some(s)) => obop_values::datetime::parse_date(s).is_some(),
+        (PgType::Timestamptz, Some(s)) => obop_values::datetime::canonical(s).is_ok_and(|c| c == s),
+        _ => true,
+    }
+}
+
 fn seed_data(
     store: &Store,
     p: &str,
@@ -477,7 +491,11 @@ fn seed_data(
                             .find(|d| d.name == format!("{p}_{model}"))
                             .and_then(|d| d.ext.typed.as_ref())
                             .and_then(|t| t.0.field(name))
-                            .map(|f| f.ty.canon(&v, &[]).ok())
+                            .map(|f| {
+                                f.ty.canon(&v, &[])
+                                    .ok()
+                                    .filter(|c| in_the_evaluators_range(&f.ty, c))
+                            })
                     }) {
                         Some(Some(c)) => c,
                         Some(None) => continue,
