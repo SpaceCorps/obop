@@ -165,6 +165,16 @@ impl Build {
             .collect()
     }
 
+    /// What each module that declares SQL declared its statements run under, in the order of the
+    /// build (D99 Decision 5).
+    pub(crate) fn sql_sessions(&self) -> Vec<(String, SqlSession)> {
+        self.modules
+            .iter()
+            .filter(|m| m.declares_sql())
+            .map(|m| (m.module().id, m.sql_session()))
+            .collect()
+    }
+
     /// The handles of the modules that declare SQL, for an app over `store` (D99, S1). Nothing is
     /// opened for a build with no such module, so the stock path never reads
     /// `OBOP_MODULE_DATABASE_URL`. A module that declares SQL is refused, by name, when the
@@ -200,13 +210,7 @@ impl Build {
                     ))
                 })?,
         };
-        let declared: Vec<(String, SqlSession)> = self
-            .modules
-            .iter()
-            .filter(|m| m.declares_sql())
-            .map(|m| (m.module().id, m.sql_session()))
-            .collect();
-        let pool = ModuleSqlPool::open_with(&cfg, &declared)
+        let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions())
             .map_err(|e| BuildError::new(format!("module {names}: {e}")))?;
         Ok(ids
             .iter()

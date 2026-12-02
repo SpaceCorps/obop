@@ -6,9 +6,9 @@
 //! statement of its migration steps, sets them itself, so what a server, a database or a role is
 //! configured with does not change what a module's statement does. The locale of a database cannot
 //! be set per session: it is fixed when the database is created, so a module that declares one is
-//! refused on a database of another ([`DatabaseLocale`]).
+//! refused on a database of another locale or encoding ([`DatabaseLocale`]).
 
-/// The longest name taken for a time zone or a part of a locale.
+/// The longest name taken for a time zone, a part of a locale or an encoding.
 const LONGEST: usize = 64;
 
 /// The settings that are PostgreSQL's own defaults and that every module's statement runs under,
@@ -120,7 +120,7 @@ impl SqlSession {
             ));
         }
         if let Some(l) = &self.database_locale {
-            for name in [Some(l.collate), Some(l.ctype), l.locale]
+            for name in [Some(l.collate), Some(l.ctype), l.locale, Some(l.encoding)]
                 .into_iter()
                 .flatten()
             {
@@ -151,6 +151,21 @@ impl SqlSession {
     }
 }
 
+/// What a module declares, in one line: what the operator reads before making the database.
+impl std::fmt::Display for SqlSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "time zone {:?}, date style {:?}, ",
+            self.time_zone, self.date_style
+        )?;
+        match &self.database_locale {
+            Some(l) => write!(f, "database locale ({l})"),
+            None => write!(f, "any database locale"),
+        }
+    }
+}
+
 /// Which of PostgreSQL's locale providers a database was created with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Provider {
@@ -171,15 +186,17 @@ impl Provider {
 }
 
 /// The locale a database was created with, as `CREATE DATABASE` fixes it and `pg_database` records
-/// it: the provider, `LC_COLLATE`, `LC_CTYPE` and, for ICU and the builtin provider, the locale of
-/// the provider. It decides the order of text, what is upper and lower case, and what `ILIKE` and
-/// the character classes of a regular expression match.
+/// it: the provider, `LC_COLLATE`, `LC_CTYPE`, for ICU and the builtin provider the locale of the
+/// provider, and the encoding (`UTF8` unless [`encoding`](Self::encoding) says another). It decides
+/// the order of text, what is upper and lower case, what `ILIKE` and the character classes of a
+/// regular expression match, and what counts as one character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DatabaseLocale {
     provider: Provider,
     locale: Option<&'static str>,
     collate: &'static str,
     ctype: &'static str,
+    encoding: &'static str,
 }
 
 impl DatabaseLocale {
@@ -191,6 +208,7 @@ impl DatabaseLocale {
             locale: None,
             collate: name,
             ctype: name,
+            encoding: "UTF8",
         }
     }
 
@@ -203,6 +221,7 @@ impl DatabaseLocale {
             locale: Some(locale),
             collate: libc,
             ctype: libc,
+            encoding: "UTF8",
         }
     }
 
@@ -214,6 +233,7 @@ impl DatabaseLocale {
             locale: Some(locale),
             collate: libc,
             ctype: libc,
+            encoding: "UTF8",
         }
     }
 
@@ -223,15 +243,25 @@ impl DatabaseLocale {
         self
     }
 
+    /// An encoding other than `UTF8`, as `pg_encoding_to_char` names it (`SQL_ASCII`,
+    /// `LATIN1`). One locale name under two encodings does not count characters or fold case
+    /// alike, so the encoding is compared with the locale.
+    pub const fn encoding(mut self, name: &'static str) -> Self {
+        self.encoding = name;
+        self
+    }
+
     /// Whether a database with these values of `pg_database` is the one declared. A `libc` name
     /// is compared as the C library finds it: the codeset after the point in any case and with or
-    /// without hyphens (`en_US.UTF-8` and `en_US.utf8` are one locale). Everything else is
+    /// without hyphens (`en_US.UTF-8` and `en_US.utf8` are one locale), and the encoding in any
+    /// case and with or without hyphens and underscores (`UTF-8` is `UTF8`). Everything else is
     /// compared as written.
     pub(crate) fn is(&self, found: &FoundLocale) -> bool {
         found.provider == self.provider.letter()
             && found.rules.is_none()
             && same_libc_name(self.collate, &found.collate)
             && same_libc_name(self.ctype, &found.ctype)
+            && same_encoding(self.encoding, &found.encoding)
             && match self.provider {
                 Provider::Libc => true,
                 Provider::Icu | Provider::Builtin => found.locale.as_deref() == self.locale,
@@ -246,6 +276,7 @@ impl std::fmt::Display for DatabaseLocale {
             locale: self.locale.map(String::from),
             collate: self.collate.into(),
             ctype: self.ctype.into(),
+            encoding: self.encoding.into(),
             rules: None,
         }
         .fmt(f)
@@ -261,6 +292,8 @@ pub(crate) struct FoundLocale {
     pub(crate) locale: Option<String>,
     pub(crate) collate: String,
     pub(crate) ctype: String,
+    /// `pg_encoding_to_char(encoding)`.
+    pub(crate) encoding: String,
     /// `daticurules`.
     pub(crate) rules: Option<String>,
 }
@@ -277,7 +310,11 @@ impl std::fmt::Display for FoundLocale {
         if let Some(l) = &self.locale {
             write!(f, ", locale {l}")?;
         }
-        write!(f, ", collate {}, ctype {}", self.collate, self.ctype)?;
+        write!(
+            f,
+            ", collate {}, ctype {}, encoding {}",
+            self.collate, self.ctype, self.encoding
+        )?;
         if self.rules.is_some() {
             write!(f, ", with ICU rules of its own")?;
         }
@@ -300,6 +337,16 @@ fn same_libc_name(a: &str, b: &str) -> bool {
             .map(|c| c.to_ascii_lowercase())
             .collect();
         format!("{language}.{codeset}{modifier}")
+    }
+    normal(a) == normal(b)
+}
+
+fn same_encoding(a: &str, b: &str) -> bool {
+    fn normal(name: &str) -> String {
+        name.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
     }
     normal(a) == normal(b)
 }
@@ -375,6 +422,7 @@ mod tests {
             DatabaseLocale::libc("C").ctype(""),
             DatabaseLocale::icu("", "C"),
             DatabaseLocale::builtin("C\n", "C"),
+            DatabaseLocale::libc("C").encoding(""),
         ] {
             let e = SqlSession::new().database_locale(bad).check().unwrap_err();
             assert!(e.contains("database locale"), "{e}");
@@ -387,8 +435,50 @@ mod tests {
             locale: locale.map(String::from),
             collate: collate.into(),
             ctype: ctype.into(),
+            encoding: "UTF8".into(),
             rules: None,
         }
+    }
+
+    #[test]
+    fn a_declared_locale_is_of_one_encoding() {
+        let ascii = FoundLocale {
+            encoding: "SQL_ASCII".into(),
+            ..found("c", None, "C", "C")
+        };
+        assert!(DatabaseLocale::libc("C").is(&found("c", None, "C", "C")));
+        assert!(
+            DatabaseLocale::libc("C")
+                .encoding("utf-8")
+                .is(&found("c", None, "C", "C"))
+        );
+        assert!(!DatabaseLocale::libc("C").is(&ascii));
+        assert!(DatabaseLocale::libc("C").encoding("SQL_ASCII").is(&ascii));
+        assert!(
+            !DatabaseLocale::libc("C")
+                .encoding("SQL_ASCII")
+                .is(&found("c", None, "C", "C"))
+        );
+        assert_eq!(
+            ascii.to_string(),
+            "provider libc, collate C, ctype C, encoding SQL_ASCII"
+        );
+    }
+
+    #[test]
+    fn a_session_says_what_it_declares_in_one_line() {
+        assert_eq!(
+            SqlSession::new().to_string(),
+            "time zone \"UTC\", date style \"ISO, MDY\", any database locale"
+        );
+        assert_eq!(
+            SqlSession::new()
+                .time_zone("Europe/Stockholm")
+                .database_locale(DatabaseLocale::libc("C"))
+                .to_string(),
+            "time zone \"Europe/Stockholm\", date style \"ISO, MDY\", \
+             database locale (provider libc, collate C, ctype C, encoding UTF8)"
+        );
     }
 
     #[test]
@@ -437,11 +527,11 @@ mod tests {
         assert!(!builtin.is(&found("b", Some("C"), "C", "C")));
         assert_eq!(
             builtin.to_string(),
-            "provider builtin, locale C.UTF-8, collate C, ctype C"
+            "provider builtin, locale C.UTF-8, collate C, ctype C, encoding UTF8"
         );
         assert_eq!(
             libc.to_string(),
-            "provider libc, collate en_US.utf8, ctype en_US.utf8"
+            "provider libc, collate en_US.utf8, ctype en_US.utf8, encoding UTF8"
         );
     }
 }

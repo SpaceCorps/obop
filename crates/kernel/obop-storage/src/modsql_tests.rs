@@ -203,6 +203,10 @@ impl World {
     /// As `new`, with the database made again from `template0` with these options of `CREATE
     /// DATABASE`: a locale cannot be changed afterwards.
     fn with_locale(options: &str, ids: &[&str]) -> Option<World> {
+        World::with_encoding("UTF8", options, ids)
+    }
+
+    fn with_encoding(encoding: &str, options: &str, ids: &[&str]) -> Option<World> {
         let db = TestDb::new()?;
         let mut admin = crate::tls::connect(db.admin_url()).unwrap();
         admin
@@ -210,7 +214,7 @@ impl World {
             .unwrap();
         admin
             .batch_execute(&format!(
-                "CREATE DATABASE {} ENCODING 'UTF8' {options} TEMPLATE template0",
+                "CREATE DATABASE {} ENCODING '{encoding}' {options} TEMPLATE template0",
                 db.name()
             ))
             .unwrap();
@@ -1324,19 +1328,19 @@ fn a_database_of_another_locale_refuses_the_pool_and_names_the_module() {
     for (wanted, shown) in [
         (
             DatabaseLocale::libc("en_US.utf8"),
-            "(provider libc, collate en_US.utf8, ctype en_US.utf8)",
+            "(provider libc, collate en_US.utf8, ctype en_US.utf8, encoding UTF8)",
         ),
         (
             DatabaseLocale::libc("C").ctype("en_US.utf8"),
-            "(provider libc, collate C, ctype en_US.utf8)",
+            "(provider libc, collate C, ctype en_US.utf8, encoding UTF8)",
         ),
         (
             DatabaseLocale::icu("sv-SE", "C"),
-            "(provider icu, locale sv-SE, collate C, ctype C)",
+            "(provider icu, locale sv-SE, collate C, ctype C, encoding UTF8)",
         ),
         (
             DatabaseLocale::builtin("C.UTF-8", "C"),
-            "(provider builtin, locale C.UTF-8, collate C, ctype C)",
+            "(provider builtin, locale C.UTF-8, collate C, ctype C, encoding UTF8)",
         ),
     ] {
         let e =
@@ -1344,7 +1348,9 @@ fn a_database_of_another_locale_refuses_the_pool_and_names_the_module() {
         assert!(
             e.starts_with("module notes: declares a database of the locale")
                 && e.contains(shown)
-                && e.contains("this database was created with (provider libc, collate C, ctype C)")
+                && e.contains(
+                    "this database was created with (provider libc, collate C, ctype C, encoding UTF8)"
+                )
                 && !e.contains("module other"),
             "{e}"
         );
@@ -1386,7 +1392,7 @@ fn a_declared_locale_of_each_provider_opens_the_database_that_has_it() {
         for wanted in [DatabaseLocale::icu("de-DE", "C"), DatabaseLocale::libc("C")] {
             let e = ModuleSqlPool::open_with(&w.cfg(), &[one("notes", wanted)]).unwrap_err();
             assert!(
-                e.contains("(provider icu, locale sv-SE, collate C, ctype C)"),
+                e.contains("(provider icu, locale sv-SE, collate C, ctype C, encoding UTF8)"),
                 "{e}"
             );
         }
@@ -1410,6 +1416,42 @@ fn a_declared_locale_of_each_provider_opens_the_database_that_has_it() {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn a_database_of_the_same_locale_in_another_encoding_refuses_the_pool() {
+    let Some(w) = World::with_encoding("SQL_ASCII", LIBC_C, &["notes"]) else {
+        return;
+    };
+    let e =
+        ModuleSqlPool::open_with(&w.cfg(), &[one("notes", DatabaseLocale::libc("C"))]).unwrap_err();
+    assert!(
+        e.starts_with("module notes: declares a database of the locale")
+            && e.contains("(provider libc, collate C, ctype C, encoding UTF8)")
+            && e.contains(
+                "this database was created with (provider libc, collate C, ctype C, encoding SQL_ASCII)"
+            ),
+        "{e}"
+    );
+    // A module that says it wants that encoding opens it, and counts bytes there.
+    let pool = ModuleSqlPool::open_with(
+        &w.cfg(),
+        &[one(
+            "notes",
+            DatabaseLocale::libc("C").encoding("SQL_ASCII"),
+        )],
+    )
+    .unwrap();
+    let rows = pool
+        .handle("notes")
+        .unwrap()
+        .query("SELECT length($1::text)", &[&"\u{e5}"])
+        .unwrap();
+    assert_eq!(
+        rows[0].get::<_, i32>(0),
+        2,
+        "the difference the check is for"
+    );
 }
 
 #[test]

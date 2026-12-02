@@ -696,6 +696,21 @@ impl ModuleSqlPool {
     }
 }
 
+/// Whether the server lists `zone` in `pg_timezone_names`. PostgreSQL takes a text it does not
+/// know as a zone for a POSIX rule when it can read it as one ("XYZ3", "UTC+2"), and says nothing,
+/// so the name is looked up before anything runs under it: when the pool is opened, and before a
+/// module's migration steps. The view reads every zone file, so the default is not asked about.
+pub(crate) fn time_zone_listed(c: &mut Client, zone: &str) -> Result<bool, postgres::Error> {
+    if zone == "UTC" {
+        return Ok(true);
+    }
+    Ok(c.query_one(
+        "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE lower(name) = lower($1::text))",
+        &[&zone],
+    )?
+    .get(0))
+}
+
 /// What of one module's declared session this server and database do not meet, one line each.
 fn session_problems(
     c: &mut Client,
@@ -706,17 +721,7 @@ fn session_problems(
 ) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let zone = session.zone();
-    // PostgreSQL takes a text it does not know as a zone for a POSIX rule when it can read it as
-    // one ("XYZ3"), so the name is looked up first. The view reads every zone file, so the
-    // default is not asked about.
-    let known: bool = zone == "UTC"
-        || c.query_one(
-            "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE lower(name) = lower($1::text))",
-            &[&zone],
-        )
-        .map_err(|e| db_text(&e))?
-        .get(0);
-    if !known {
+    if !time_zone_listed(c, zone).map_err(|e| db_text(&e))? {
         out.push(format!(
             "module {module}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names"
         ));
@@ -738,7 +743,8 @@ fn session_problems(
         let r = c
             .query_one(
                 "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text, \
-                        daticurules::text FROM pg_database WHERE datname = current_database()",
+                        daticurules::text, pg_encoding_to_char(encoding)::text \
+                 FROM pg_database WHERE datname = current_database()",
                 &[],
             )
             .map_err(|e| db_text(&e))?;
@@ -748,6 +754,7 @@ fn session_problems(
             collate: r.get(2),
             ctype: r.get(3),
             rules: r.get(4),
+            encoding: r.get(5),
         };
         if !wanted.is(&found) {
             out.push(format!(

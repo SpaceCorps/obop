@@ -512,10 +512,32 @@ impl Migrator {
         Ok(())
     }
 
-    /// What a run needs to be true of the databases before it writes anything: the module login
-    /// role is named, and the schemas and the groups exist. One line per module that is not ready.
-    pub fn module_problems(&self) -> Result<Vec<String>, String> {
+    /// One line per module with steps to run whose declared time zone the server does not list.
+    /// A step would run under what PostgreSQL makes of the word ("UTC+2" is two hours behind UTC
+    /// to it), its data would be kept, and the step's checksum does not cover the session, so
+    /// fixing the declaration would not run it again. A rehearsal asks this too.
+    pub(crate) fn module_zone_problems(&self) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
+        for m in &self.modules {
+            let current = self.module_stored(&m.module)?;
+            if m.steps.iter().all(|s| s.version <= current) {
+                continue;
+            }
+            if let Some(zone) = self.backend.module_unlisted_time_zone(&m.session)? {
+                out.push(format!(
+                    "module {}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names: no step was run",
+                    m.module
+                ));
+            }
+        }
+        Ok(out)
+    }
+
+    /// What a run needs to be true of the databases before it writes anything: the server lists
+    /// each module's time zone, the module login role is named, and the schemas and the groups
+    /// exist. One line per thing that is not ready.
+    pub fn module_problems(&self) -> Result<Vec<String>, String> {
+        let mut out = self.module_zone_problems()?;
         for m in &self.modules {
             let current = self.module_stored(&m.module)?;
             let tables: Vec<String> = m
