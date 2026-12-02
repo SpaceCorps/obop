@@ -478,13 +478,21 @@ fn a_database_restored_into_a_new_one_serves_and_the_step_makes_the_tables_again
     create_admin(&src);
     let (ok, out) = run(&src, &["migrate", "jobs"]);
     assert!(ok, "{out}");
-    let file = std::env::temp_dir().join(format!("obop-roles-{}.backup", std::process::id()));
-    let _ = std::fs::remove_file(&file);
-    let file_arg = file.to_str().unwrap();
-    let (ok, out) = run(&src, &["backup", "--out", file_arg, "--plain"]);
+    // `--out` names a directory; a plain backup is the .gz file in it, beside its manifest.
+    let dir = std::env::temp_dir().join(format!("obop-roles-backup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (ok, out) = run(&src, &["backup", "--out", dir.to_str().unwrap(), "--plain"]);
     assert!(ok, "{out}");
-    let (ok, out) = run(&dst, &["restore", "--from", file_arg, "--allow-plain"]);
-    let _ = std::fs::remove_file(&file);
+    let file = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "gz"))
+        .expect("the backup file");
+    let (ok, out) = run(
+        &dst,
+        &["restore", "--from", file.to_str().unwrap(), "--allow-plain"],
+    );
+    let _ = std::fs::remove_dir_all(&dir);
     assert!(ok, "{out}");
 
     // The ledger row came with the records and the tables did not: a server with no role named
