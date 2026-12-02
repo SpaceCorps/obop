@@ -1,6 +1,6 @@
 import { useTheme } from "@obop/ui-native";
 import { ActivityIndicator, Pressable, View } from "react-native";
-import { ON_FILL } from "./ScreenHeader.tsx";
+import { ON_FILL, RECORD_RED, RING, ROUND_SIZE } from "../look.ts";
 
 /**
  * The big round button of the home screen (Start, Stop, Resume), drawn as the record button of a
@@ -9,23 +9,6 @@ import { ON_FILL } from "./ScreenHeader.tsx";
  * of the current widget of the home screen, with the small round Pause and Restart at its left (as
  * high as it together).
  */
-export const ROUND_SIZE = 72;
-
-/**
- * The red of recording: the circle and the square of the round button, a small Stop and the dot of
- * Recording.
- */
-export const RECORD_RED = "#ff3b30";
-
-/**
- * Delete trip: the red of recording at 80 % over the dark ground of the screens, as bright to the
- * eye as the square of Stop on its grey disc.
- */
-export const DELETE_RED = "#cf3229";
-
-/** The light ring round the round buttons of a recording, big and small. */
-export const RING = "rgba(255, 255, 255, 0.4)";
-
 export function RoundButton({
   label,
   shape,

@@ -3,18 +3,9 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { Trip } from "../../core/types.ts";
 import { t } from "../../i18n/index.ts";
-import { GROUP_INSET, GROUP_RADIUS } from "./Group.tsx";
+import { DOT_ENDED, DOT_NEW, DOT_PAUSED, GROUP_INSET, GROUP_RADIUS, RECORD_RED } from "../look.ts";
 import { PulsingDot } from "./RecordWidget.tsx";
-import { RECORD_RED } from "./RoundButton.tsx";
 import { tripName } from "../view/trip-label.ts";
-
-/**
- * The dots of the states but Recording (the red of recording), brighter than the soft colours of the
- * theme, so they stand out on the dark card: as the system colours of iOS in the dark.
- */
-const NEW_DOT = "#ffd60a";
-const ENDED_DOT = "#30d158";
-const PAUSED_DOT = "#c7c7cc";
 
 /**
  * The current widget: one white card on the home screen, like the row History, always there. It
@@ -88,10 +79,10 @@ export function CurrentWidget({
     trip.state === "recording"
       ? { text: t("home.recording"), color: RECORD_RED }
       : trip.state === "paused"
-        ? { text: t("home.paused"), color: PAUSED_DOT }
+        ? { text: t("home.paused"), color: DOT_PAUSED }
         : trip.state === "new"
-          ? { text: t("manual.new"), color: NEW_DOT }
-          : { text: t("home.ended"), color: ENDED_DOT };
+          ? { text: t("manual.new"), color: DOT_NEW }
+          : { text: t("home.ended"), color: DOT_ENDED };
   const running = trip.state === "recording" || trip.state === "paused";
   const content = (
     <>

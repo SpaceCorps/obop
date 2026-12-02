@@ -3,9 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, View } from "react-native";
 import type { Trip } from "../../core/types.ts";
 import { t } from "../../i18n/index.ts";
-import { GROUP_INSET } from "./Group.tsx";
-import { RECORD_RED } from "./RoundButton.tsx";
-import { TAB_BAR_LINE } from "./TabBar.tsx";
+import { GROUP_INSET, RECORD_RED, TAB_BAR_LINE } from "../look.ts";
+
 import { tripName } from "../view/trip-label.ts";
 
 /** One fade of the dot of a recording, out or in. */

@@ -11,8 +11,8 @@ import type { Blocked } from "../record/RecordPanel.tsx";
 import type { Warning } from "../view/recording-view.ts";
 import { RecentTrips } from "../components/RecentTrips.tsx";
 import type { Nav } from "../view/router.ts";
-import { GROUP_INSET, GROUP_RADIUS } from "../components/Group.tsx";
-import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { GROUP_INSET, GROUP_RADIUS, HEADER_BUTTON } from "../look.ts";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { SectionHeader } from "../components/SectionHeader.tsx";
 import { recentLine, recentTrips } from "../view/trips-list.ts";
 

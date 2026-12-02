@@ -9,9 +9,10 @@ import { Group } from "../components/Group.tsx";
 import { Icon } from "../components/icons.tsx";
 import { ListRow } from "../components/ListRow.tsx";
 import type { Nav } from "../view/router.ts";
-import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { SectionHeader } from "../components/SectionHeader.tsx";
 import { tripSections, type ListWords } from "../view/trips-list.ts";
+import { HEADER_BUTTON } from "../look.ts";
 
 /**
  * The trips on this phone that ended, called History (D5), a tab of the switcher, by the day of

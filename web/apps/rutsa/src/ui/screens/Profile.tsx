@@ -1,7 +1,8 @@
 import { Screen, Text, useTheme } from "@obop/ui-native";
 import { View } from "react-native";
 import { t } from "../../i18n/index.ts";
-import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
+import { HEADER_BUTTON } from "../look.ts";
 
 const AVATAR = 88;
 

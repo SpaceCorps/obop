@@ -1,6 +1,6 @@
 import { Text } from "@obop/ui-native";
 import { Pressable, View } from "react-native";
-import { GROUP_INSET } from "./Group.tsx";
+import { GROUP_INSET } from "../look.ts";
 
 /**
  * The header of a group of rows, as in iOS: grey, over its card, as far in from the sides as the

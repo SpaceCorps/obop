@@ -466,6 +466,7 @@ Files moved and cut, nothing meant to change: a smoke round after each step.
 - [x] 2026-12-03 `smoke` (by the agent, screenshots and dumps) F0a: Record, History, Profile, a trip with Edit and Delete trip, Manual add open and look as before; Start, Pause, Resume, Stop
 - [x] 2026-12-03 `smoke` (by the agent) F0a: "Smoke" typed in the record widget of a paused trip is kept, also after a force stop and a new start of the app; the test trip deleted after
 - [ ] F0a: the status banner's Open settings opens the location settings or the app's (`onOpenSettings`)
+- [x] 2026-12-03 `smoke` (by the agent, screenshots) F0b: Record, a trip that ended (the green dot) and a paused one (grey), the round buttons with their ring, the red of Record and Stop, Delete trip: the colours and sizes as before; the test trip deleted after
 
 ## The review of the pull request (2026-12-02)
 

@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { appDir, directImports } from "./test-support/imports.ts";
@@ -12,6 +12,8 @@ import { appDir, directImports } from "./test-support/imports.ts";
  * - `native/`: the phone (Expo); never `ui/`.
  * - `ui/view/`: what the screens show, as pure functions; only `core/`, `i18n/` and `ui/view/`.
  * - `ui/components/`: drawn from what they are given; never `native/`.
+ * - The colours of the screens: `ui/look.ts` (and the theme of `@obop/ui-native`), no literal
+ *   anywhere else.
  */
 
 /** The sources of a folder of `src/`, without tests, as paths relative to the app. */
@@ -64,6 +66,20 @@ describe("the layers of the app", () => {
     expect(
       offenders("ui/view", { files: under("core", "i18n", "ui/view"), packages: none }),
     ).toEqual([]);
+  });
+
+  test("the colours of the screens are in ui/look.ts or the theme, nowhere else", () => {
+    const literal = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
+    const found = [...sources("ui"), "App.tsx"]
+      .filter((file) => file !== "src/ui/look.ts")
+      .flatMap((file) =>
+        readFileSync(join(appDir, file), "utf8")
+          .split("\n")
+          .map((line, i) => ({ line, at: `${file}:${i + 1}` }))
+          .filter(({ line }) => literal.test(line))
+          .map(({ at }) => at),
+      );
+    expect(found).toEqual([]);
   });
 
   test("the components draw what they are given and never reach the phone", () => {

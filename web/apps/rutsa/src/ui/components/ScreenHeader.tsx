@@ -1,12 +1,7 @@
 import { Text, useTheme } from "@obop/ui-native";
 import { ActivityIndicator, Pressable, View } from "react-native";
+import { HEADER_BUTTON } from "../look.ts";
 import { Icon, type IconName } from "./icons.tsx";
-
-/** The symbols of the round buttons of a recording: white in both themes. */
-export const ON_FILL = "#ffffff";
-
-/** The height of a button of the header, and so of the header. */
-export const HEADER_BUTTON = 40;
 
 /** A button at a corner of the header: round with a symbol, or a pill with a word ("Edit"). */
 export type HeaderButton = (

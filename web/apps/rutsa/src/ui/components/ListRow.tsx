@@ -1,6 +1,6 @@
 import { Text, useTheme } from "@obop/ui-native";
 import { Pressable, View } from "react-native";
-import { GROUP_INSET } from "./Group.tsx";
+import { GROUP_INSET } from "../look.ts";
 import { Icon } from "./icons.tsx";
 
 /**

@@ -1,7 +1,7 @@
 import { Text, useTheme } from "@obop/ui-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { GROUP_INSET } from "./Group.tsx";
+import { GROUP_INSET } from "../look.ts";
 
 /**
  * A row of the details of a trip (D6, D7): its label at the left, its value at the right (a text

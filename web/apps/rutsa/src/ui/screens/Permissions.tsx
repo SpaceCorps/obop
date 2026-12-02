@@ -25,7 +25,8 @@ import {
   type Step,
 } from "../../core/permission-flow.ts";
 import type { Nav, Route } from "../view/router.ts";
-import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
+import { HEADER_BUTTON } from "../look.ts";
 
 type Next = Extract<Route, { name: "permissions" }>["next"];
 

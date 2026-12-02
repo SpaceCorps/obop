@@ -22,11 +22,12 @@ import { useRegistered, type Check } from "../hooks/recording.ts";
 import { useProgress, useTrips } from "../hooks/trips.ts";
 import { buttonsFor, warningOf, type Warning } from "../view/recording-view.ts";
 import { RecordWidget } from "../components/RecordWidget.tsx";
-import { ROUND_SIZE, RoundButton } from "../components/RoundButton.tsx";
-import { ROUND_ICON_SIZE, RoundIconButton } from "../components/RoundIconButton.tsx";
+import { RoundButton } from "../components/RoundButton.tsx";
+import { RoundIconButton } from "../components/RoundIconButton.tsx";
 import type { Nav } from "../view/router.ts";
 import { TripNameInput } from "../components/TripNameInput.tsx";
 import { widgetValues } from "../view/widget-values.ts";
+import { ROUND_ICON_SIZE, ROUND_SIZE } from "../look.ts";
 
 export type Blocked = Exclude<Readiness, "ready">;
 

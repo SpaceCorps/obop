@@ -18,15 +18,16 @@ import { LANGUAGE, t } from "../../i18n/index.ts";
 import { addManualTrip } from "../../native/actions.ts";
 import { CurrentWidget } from "../components/CurrentWidget.tsx";
 import { DetailRow } from "../components/DetailRow.tsx";
-import { Group, GROUP_INSET, GROUP_RADIUS } from "../components/Group.tsx";
+import { Group } from "../components/Group.tsx";
 import { useSquare } from "../hooks/square.ts";
 import { useTrips } from "../hooks/trips.ts";
 import { InlineText } from "../components/InlineText.tsx";
-import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { IosPicker, pickerInRow, pickOnAndroid, type PickMode } from "../components/pick.tsx";
 import { formatElapsed } from "../view/recording-view.ts";
 import { tripTimes } from "../view/trip-view.ts";
 import type { Nav } from "../view/router.ts";
+import { GROUP_INSET, GROUP_RADIUS, HEADER_BUTTON } from "../look.ts";
 
 /** The words of a problem under its field. */
 function problemText(problem: ManualProblem, field: ManualField): string {

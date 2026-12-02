@@ -2,6 +2,7 @@ import { Fade, Text, useTheme } from "@obop/ui-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { t, type MessageKey } from "../../i18n/index.ts";
+import { SHADOW, TAB_BAR_LINE } from "../look.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { TABS, type Tab } from "../view/router.ts";
 
@@ -15,8 +16,7 @@ const PAD = 4;
 const TAB_WIDTH = 92;
 /** The width of the switcher: its tabs, its padding and its line. */
 const WIDTH = TABS.length * TAB_WIDTH + 2 * PAD + 2;
-/** The thickness of its line. */
-export const TAB_BAR_LINE = 1;
+/** The thickness of its line (`TAB_BAR_LINE`). */
 const LINE = TAB_BAR_LINE;
 /**
  * The distance of the words of the record widget from the top edge of the switcher (with its line):
@@ -121,7 +121,7 @@ export function TabBar({
           borderWidth: LINE,
           borderColor: theme.c.border,
           elevation: 8,
-          shadowColor: "#000",
+          shadowColor: SHADOW,
           shadowOpacity: 0.15,
           shadowRadius: 12,
           shadowOffset: { width: 0, height: 4 },

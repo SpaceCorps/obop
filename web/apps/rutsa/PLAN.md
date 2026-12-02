@@ -247,7 +247,11 @@ or look; the copies of `mileage-app` stay copies, variant A, their differences n
       `core/permission-flow.ts` with `LocationAccess` (`native/` no longer reaches `ui/`);
       `StatusBanner` and `TripNameInput` get their actions as props; `src/layers.test.ts` holds
       the layers
-- [ ] F0b `ui/look.ts`: the colours and sizes of Rutsa in one place
+- [x] F0b `ui/look.ts`: the colours of Rutsa (the red of recording, Delete, the ring, the white
+      of the symbols, the shadow, the dots of the states) and the sizes more than one file shares
+      (cards, round buttons, the header, the line of the switcher); a size one component alone
+      uses stays with it; the layer test refuses a colour literal anywhere else in `ui/` and
+      `App.tsx`
 - [ ] F0c the large files cut: `RecordPanel` (state and actions apart from the controls), the
       parts of the trip form that Manual add and the trip's screen share, the routes out of
       `App.tsx`

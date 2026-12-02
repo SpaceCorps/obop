@@ -1,11 +1,7 @@
 import { useTheme } from "@obop/ui-native";
 import { ActivityIndicator, Pressable } from "react-native";
 import { Icon, type IconName } from "./icons.tsx";
-import { RECORD_RED, RING } from "./RoundButton.tsx";
-import { ON_FILL } from "./ScreenHeader.tsx";
-
-/** The size of a small round button of a recording; two and their gap are as high as the big one. */
-export const ROUND_ICON_SIZE = 32;
+import { ON_FILL, RECORD_RED, RING, ROUND_ICON_SIZE } from "../look.ts";
 
 /**
  * A small round button of the record widget with one symbol (Pause, Restart, Stop while paused), at

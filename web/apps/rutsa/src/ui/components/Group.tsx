@@ -1,22 +1,7 @@
 import { useTheme } from "@obop/ui-native";
 import { Children, Fragment, type ReactNode } from "react";
-import { PixelRatio, View } from "react-native";
-
-/**
- * The rounding of a card of the trip's screen and of Manual add, as the groups of iOS Settings: that
- * of the switcher with the record widget (`TabBar`).
- */
-export const GROUP_RADIUS = 28;
-
-/** The distance of the words of a card from its sides: that of the record widget (`RecordWidget`). */
-export const GROUP_INSET = 22;
-
-/**
- * The thickness of the line between two rows: a whole number of pixels, so every line is as thick
- * (1 dp is 2.625 pixels on many phones, drawn as 2 or 3 by where it falls).
- */
-export const GROUP_LINE = PixelRatio.roundToNearestPixel(1);
-const LINE = GROUP_LINE;
+import { View } from "react-native";
+import { GROUP_INSET, GROUP_LINE, GROUP_RADIUS } from "../look.ts";
 
 /**
  * A group of rows on a rounded card, as the grouped lists of iOS: no line round it, and between two
@@ -40,7 +25,7 @@ export function Group({ children, testID }: { children: ReactNode; testID?: stri
           {i > 0 ? (
             <View
               style={{
-                height: LINE,
+                height: GROUP_LINE,
                 marginHorizontal: GROUP_INSET,
                 backgroundColor: theme.c.border,
               }}

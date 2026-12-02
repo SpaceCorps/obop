@@ -8,11 +8,11 @@ import { LANGUAGE, t, tp } from "../../i18n/index.ts";
 import { deleteTrip, updateTripDetails } from "../../native/actions.ts";
 import { CurrentWidget } from "../components/CurrentWidget.tsx";
 import { DetailRow } from "../components/DetailRow.tsx";
-import { Group, GROUP_INSET, GROUP_RADIUS } from "../components/Group.tsx";
-import { DELETE_RED } from "../components/RoundButton.tsx";
+import { Group } from "../components/Group.tsx";
+
 import { Icon } from "../components/icons.tsx";
 import { InlineText } from "../components/InlineText.tsx";
-import { HEADER_BUTTON, ScreenHeader } from "../components/ScreenHeader.tsx";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { TripNameInput } from "../components/TripNameInput.tsx";
 import { useSquare } from "../hooks/square.ts";
 import { useNow } from "../hooks/phone.ts";
@@ -21,6 +21,7 @@ import type { Nav } from "../view/router.ts";
 import { tripName, typedName } from "../view/trip-label.ts";
 import { tripDate, tripTimes } from "../view/trip-view.ts";
 import { widgetValues } from "../view/widget-values.ts";
+import { DELETE_RED, GROUP_INSET, GROUP_RADIUS, HEADER_BUTTON } from "../look.ts";
 
 /**
  * One trip (D6), the open one too. On top the current widget of the home screen, in the same place
