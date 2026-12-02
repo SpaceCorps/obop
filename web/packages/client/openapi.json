@@ -44624,6 +44624,7 @@
                                     "week",
                                     "iso_week",
                                     "month",
+                                    "quarter",
                                     "year"
                                   ],
                                   "type": "string"
@@ -44650,6 +44651,7 @@
                         "items": {
                           "properties": {
                             "field": {
+                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -44699,6 +44701,7 @@
                             "week",
                             "iso_week",
                             "month",
+                            "quarter",
                             "year"
                           ],
                           "type": "string"
