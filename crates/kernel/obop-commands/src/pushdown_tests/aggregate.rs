@@ -1,7 +1,8 @@
 //! The aggregates of D105 against PostgreSQL: the `GROUP BY` statement (`Push`) and the PostgreSQL
-//! mode of the in-memory evaluator (the forced oracle) must give the same answers, byte for byte
-//! of the JSON, over the hostile data of the pushdown tests, for every principal and every
-//! collation the server has.
+//! mode of the in-memory evaluator (the forced oracle) must give the same answers over the hostile
+//! data of the pushdown tests, for every principal and every collation the server has. The answers
+//! are compared as value trees, of which the JSON is a function; the one allowance is the spelling
+//! of a tie in a `min` or `max` of decimals (`tie_spelled`).
 //!
 //! Tests that need a server run when `OBOP_TEST_POSTGRES_URL` is set. The seeds and counts are
 //! `OBOP_AGGREGATE_SEED` and `OBOP_AGGREGATE_PER_PRINCIPAL`.
@@ -175,12 +176,14 @@ fn aggregate_differential(rig: &Rig, coll: &CollName, seed: u64, per: usize) -> 
         .query_pushdown()
         .set_text_rules(TextRules::Database(coll.clone()));
     let mut c = Counts::default();
+    let stored = stored_spellings(&rig.store, &format!("{}_item", rig.p), "dec");
     for (pi, (kind, who)) in principals().iter().enumerate() {
         let mut r = Rng(seed ^ ((pi as u64 + 1) * 0x9E37_79B9));
         for qi in 0..per {
             let q = gen_aggregate(&mut r, &rig.ids);
             let (want, ws) = call_db(rig, who, &q, true);
             let (got, strategy) = call_db(rig, who, &q, false);
+            let got = tie_spelled(&want, got, &stored);
             c.queries += 1;
             assert!(
                 ws.is_none() || ws == Some(Strategy::Oracle),
@@ -292,6 +295,8 @@ fn aggregate_mutants_are_caught() {
         .set_text_rules(TextRules::Database(coll));
     let mut missed = Vec::new();
     let mut report = Vec::new();
+    // A tie's other spelling is no difference, so it must not count as a caught mutant.
+    let stored = stored_spellings(&rig.store, &format!("{}_item", rig.p), "dec");
     for m in Mutant::AGGREGATE {
         let mut r = Rng(seed);
         let mut caught = None;
@@ -302,6 +307,7 @@ fn aggregate_mutants_are_caught() {
             sql_mutants::set(Some(m));
             let (got, _) = call_db(&rig, p, &q, false);
             sql_mutants::set(None);
+            let got = tie_spelled(&want, got, &stored);
             if want != got {
                 caught = Some(k);
                 break;
@@ -318,6 +324,30 @@ fn aggregate_mutants_are_caught() {
         missed.is_empty(),
         "not caught within 3,000 queries: {missed:?}"
     );
+}
+
+/// The one allowance of the differential: two stored spellings of one number. A scale that no
+/// record has, another number and every other measure stay differences.
+#[test]
+fn only_a_stored_tie_may_differ_in_spelling() {
+    let answer = |name: &str, x: &str| -> Answer {
+        Ok(obj(vec![(
+            "groups",
+            Value::List(vec![obj(vec![("measures", obj(vec![(name, t(x))]))])]),
+        )]))
+    };
+    let stored: BTreeSet<String> = ["1.5", "1.50", "-3.25", "100"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let same = |name: &str, want: &str, got: &str| {
+        tie_spelled(&answer(name, want), answer(name, got), &stored) == answer(name, want)
+    };
+    assert!(same("min:dec", "1.5", "1.50"));
+    assert!(same("max:dec", "1.50", "1.5"));
+    assert!(!same("min:dec", "-3.25", "-3.2500"), "a scale of its own");
+    assert!(!same("max:dec", "100", "1"), "another number");
+    assert!(!same("sum:dec", "1.5", "1.50"), "only min and max");
 }
 
 // ---- hand-made data ----------------------------------------------------------------------
@@ -430,20 +460,13 @@ impl Small {
         let (pushed, strategy) = self.go(&aggregate, false);
         assert_eq!(strategy, Some(Strategy::Push), "{aggregate:?}");
         let (oracle, _) = self.go(&aggregate, true);
-        // Equal values of another spelling in a `min` or `max` of decimals are one answer (Q180).
-        let (same_p, same_o) = (same_spelling(pushed.clone()), same_spelling(oracle));
+        // Of a tie in a `min` or `max` of decimals either stored spelling is the answer (Q180).
+        let stored = stored_spellings(&self.store, &format!("{}_row", self.p), "dec");
         assert_eq!(
-            same_p, same_o,
+            tie_spelled(&oracle, pushed.clone(), &stored),
+            oracle,
             "the statement and the evaluator differ: {aggregate:?}"
         );
-        // The bytes a client reads, not only the value tree.
-        if let (Ok(p), Ok(o)) = (&same_p, &same_o) {
-            assert_eq!(
-                p.to_json().to_string(),
-                o.to_json().to_string(),
-                "the JSON of the statement and of the evaluator differ: {aggregate:?}"
-            );
-        }
         pushed
     }
 

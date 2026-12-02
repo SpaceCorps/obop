@@ -177,8 +177,8 @@ fn aggregate_schema() -> J {
                 "items": {"type": "object", "required": ["op"], "properties": {
                     "op": {"type": "string", "enum": ["count", "sum", "min", "max", "avg"]},
                     "field": {"type": "string", "description": "A number, money or decimal field (avg: decimal only under obop's own text rules). Omit for count of every record; count with a field counts the records where it is not empty. min and max also take date, datetime, text and select fields when the query pushdown follows the database's rules (D105). A decimal measure is a string."},
-                    "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's; under the database's rules, PostgreSQL's own scale)."},
-                    "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even; half_up under the database's rules, with a scale)."}
+                    "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's; under the database's rules, PostgreSQL's own scale, or 0 when a round is given)."},
+                    "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even; half_up under the database's rules, with a scale). Under the database's rules a round with no scale rounds to 0 places."}
                 }}
             }
         }
@@ -523,6 +523,17 @@ pub(crate) fn withheld_from_agents(class: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What agents read about `avg` says what the build does with a `round` and no `scale`
+    /// (D105 Q181): under the database's rules it rounds to 0 places.
+    #[test]
+    fn aggregate_schema_says_what_round_without_scale_does() {
+        let s = aggregate_schema();
+        let measure = &s["properties"]["measures"]["items"]["properties"];
+        let text = |k: &str| measure[k]["description"].as_str().unwrap().to_string();
+        assert!(text("scale").contains("or 0 when a round is given"));
+        assert!(text("round").contains("a round with no scale rounds to 0 places"));
+    }
 
     fn field(kind: &'static str) -> FieldInfo {
         FieldInfo {

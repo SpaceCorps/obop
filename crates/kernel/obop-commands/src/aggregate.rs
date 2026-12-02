@@ -325,22 +325,10 @@ impl Aggregate {
                     // on anything with a value; `sum` on numbers; `avg` on numbers, which obop's
                     // own rules never allowed on whole numbers; `min` and `max` also on dates,
                     // instants, text and selects, which they never allowed either.
-                    let (allowed, legacy_error) = match f {
-                        Agg::CountOf => (
-                            !matches!(kind, FieldKind::Image(_) | FieldKind::File(_)),
-                            None,
-                        ),
-                        Agg::Sum => (numeric, None),
-                        Agg::Avg => (
-                            numeric,
-                            (decimal.is_none()).then(|| {
-                                format!(
-                                    "avg on {}.{name}: only decimal fields have an average (an average of whole numbers needs a scale; use a decimal field)",
-                                    def.name
-                                )
-                            }),
-                        ),
-                        _ => (
+                    let allowed = match f {
+                        Agg::CountOf => !matches!(kind, FieldKind::Image(_) | FieldKind::File(_)),
+                        Agg::Sum | Agg::Avg => numeric,
+                        _ => {
                             numeric
                                 || matches!(
                                     kind,
@@ -349,35 +337,34 @@ impl Aggregate {
                                         | FieldKind::Text
                                         | FieldKind::LongText
                                         | FieldKind::Select(_)
-                                ),
-                            (!numeric).then(|| {
-                                format!(
-                                    "{op} on {}.{name}: only number, money and decimal fields can be summed, minimised or maximised",
-                                    def.name
                                 )
-                            }),
-                        ),
+                        }
+                    };
+                    // The refusal obop's own rules always had, word for word: with the switch
+                    // off the answers, the refusals included, are the ones before D105. It is
+                    // also the refusal of a measure that neither set of rules allows.
+                    let refusal = match f {
+                        Agg::Avg if decimal.is_none() => Some(format!(
+                            "avg on {}.{name}: only decimal fields have an average (an average of whole numbers needs a scale; use a decimal field)",
+                            def.name
+                        )),
+                        Agg::Sum | Agg::Min | Agg::Max if !numeric => Some(format!(
+                            "{op} on {}.{name}: only number, money and decimal fields can be summed, minimised or maximised",
+                            def.name
+                        )),
+                        _ => None,
                     };
                     if !allowed {
-                        return Err(match f {
-                            Agg::CountOf => format!(
+                        // A `count` of a field is the one measure with no refusal from before.
+                        return Err(refusal.unwrap_or_else(|| {
+                            format!(
                                 "count on {}.{name}: an image or a file has no value to count",
                                 def.name
-                            ),
-                            Agg::Avg => format!(
-                                "avg on {}.{name}: only number, money and decimal fields have an average",
-                                def.name
-                            ),
-                            Agg::Sum => format!(
-                                "{op} on {}.{name}: only number, money and decimal fields can be summed",
-                                def.name
-                            ),
-                            _ => format!(
-                                "{op} on {}.{name}: only number, money, decimal, date, datetime, text and select fields can be minimised or maximised",
-                                def.name
-                            ),
-                        });
+                            )
+                        }));
                     }
+                    // Allowed under the database's rules only.
+                    let legacy_error = refusal;
                     let field_scale = decimal.map(|(_, s, _)| s);
                     let scale_given = match given("scale") {
                         None => None,

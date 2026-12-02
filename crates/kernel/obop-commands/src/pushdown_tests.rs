@@ -35,7 +35,7 @@ use obop_storage::pg_sql::Mutant;
 use obop_storage::spec::CollName;
 use obop_types::DataClass;
 use serde_json::Value as J;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 const U: &str = "pd.user";
@@ -1434,38 +1434,75 @@ fn call_db(rig: &Rig, who: &Principal, q: &Q, forced: bool) -> (Answer, Option<S
     pushdown::force::ORACLE.with(|c| c.set(forced));
     let (out, strategy) = call(rig, who, q, Mode::On);
     pushdown::force::ORACLE.with(|c| c.set(false));
-    (same_spelling(out), strategy)
+    (out, strategy)
 }
 
-/// `min` and `max` of decimals are PostgreSQL's plain ones and keep each value's own scale (D105
-/// Q180, OR-48). Of equal values in another spelling (`1.5` and `1.50`) the database returns one
-/// of them and which is its own business, so two answers are compared by value: the trailing
-/// zeros of a fraction in a `min:dec` or `max:dec` measure are dropped before the comparison.
-fn same_spelling(a: Answer) -> Answer {
-    let Ok(Value::Map(mut m)) = a else { return a };
-    if let Some(Value::List(groups)) = m.get_mut("groups") {
-        for g in groups {
-            let Value::Map(g) = g else { continue };
-            let Some(Value::Map(ms)) = g.get_mut("measures") else {
+/// Every text that the records of `model` store in `field`: the spellings of its decimals.
+fn stored_spellings(store: &Store, model: &str, field: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    store
+        .backend
+        .scan(model, &mut |_, f| {
+            if let Some(J::String(s)) = f.get(field) {
+                out.insert(s.clone());
+            }
+            Ok(true)
+        })
+        .unwrap();
+    out
+}
+
+/// `got` as it compares with `want`. `min` and `max` of decimals are PostgreSQL's plain ones and
+/// keep each value's own scale (D105 Q180, OR-48). Of equal values that are stored in two
+/// spellings (`1.5` and `1.50`) the database returns one, and which one is its own business. So a
+/// `min:dec` or `max:dec` that differs is taken as `want`'s only when both texts are stored
+/// spellings of one number. Every other difference stays, a scale that no record has included.
+fn tie_spelled(want: &Answer, mut got: Answer, stored: &BTreeSet<String>) -> Answer {
+    fn number(x: &str) -> &str {
+        if x.contains('.') {
+            x.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            x
+        }
+    }
+    let (Ok(Value::Map(w)), Ok(Value::Map(g))) = (want, &mut got) else {
+        return got;
+    };
+    let (Some(Value::List(wg)), Some(Value::List(gg))) = (w.get("groups"), g.get_mut("groups"))
+    else {
+        return got;
+    };
+    for (w, g) in wg.iter().zip(gg) {
+        let (Value::Map(w), Value::Map(g)) = (w, g) else {
+            continue;
+        };
+        let (Some(Value::Map(wm)), Some(Value::Map(gm))) =
+            (w.get("measures"), g.get_mut("measures"))
+        else {
+            continue;
+        };
+        for name in ["min:dec", "max:dec"] {
+            let (Some(Value::Text(w)), Some(Value::Text(g))) = (wm.get(name), gm.get_mut(name))
+            else {
                 continue;
             };
-            for (name, v) in ms.iter_mut() {
-                if let (true, Value::Text(x)) = (name == "min:dec" || name == "max:dec", &mut *v)
-                    && x.contains('.')
-                    && x.bytes()
-                        .all(|b| b.is_ascii_digit() || b == b'.' || b == b'-')
-                {
-                    *x = x.trim_end_matches('0').trim_end_matches('.').to_string();
-                }
+            if w != g
+                && number(w) == number(g)
+                && stored.contains(w.as_str())
+                && stored.contains(g.as_str())
+            {
+                g.clone_from(w);
             }
         }
     }
-    Ok(Value::Map(m))
+    got
 }
 
 fn differs_db(rig: &Rig, who: &Principal, q: &Q) -> Option<(Answer, Answer)> {
     let (want, _) = call_db(rig, who, q, true);
     let (got, _) = call_db(rig, who, q, false);
+    let stored = stored_spellings(&rig.store, &format!("{}_item", rig.p), "dec");
+    let got = tie_spelled(&want, got, &stored);
     (want != got).then_some((want, got))
 }
 
