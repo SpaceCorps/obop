@@ -10,10 +10,11 @@
 //! instance names it in `OBOP_OPTIONAL_MODULES` (D98 C3). A module that is off registers nothing, so
 //! no surface shows it; its data stays in the store and is there when it is switched on again.
 
-use obop_commands::Dispatcher;
-use obop_native::{Ctx, NATIVE_API_VERSION, NativeModule};
+use obop_commands::{Dispatcher, Store};
+use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
+use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -36,6 +37,8 @@ pub struct Build {
     identity: Option<(String, String)>,
     /// A list of optional modules that replaces the environment (a test, a test kit).
     switched_on: Option<String>,
+    /// The module SQL settings given in code; the environment is read when there are none (D99).
+    module_sql: Option<ModuleSqlConfig>,
 }
 
 /// What registering the native modules of a build left: the ones that are on, which the app keeps
@@ -112,6 +115,15 @@ impl Build {
         self
     }
 
+    /// Give the module SQL pool its settings in code (the address of the module login role, the
+    /// pool size and the time limits) instead of reading them from `OBOP_MODULE_DATABASE_URL` and
+    /// the `OBOP_MODULE_DB_*` variables. For tests and for a binary that gets them elsewhere. It
+    /// changes nothing for a build whose modules declare no SQL.
+    pub fn module_sql(mut self, config: ModuleSqlConfig) -> Self {
+        self.module_sql = Some(config);
+        self
+    }
+
     /// The build that lists no module and gives no identity.
     pub fn is_stock(&self) -> bool {
         self.modules.is_empty() && self.identity.is_none()
@@ -179,8 +191,82 @@ impl Build {
         Ok(on)
     }
 
+    /// The ids of the modules that declare SQL of their own (D99), in the order of the build, on or
+    /// off: the provision command covers a module that is off, so that its roles can be made
+    /// before it is switched on.
+    pub(crate) fn sql_module_ids(&self) -> Vec<String> {
+        self.modules
+            .iter()
+            .filter(|e| e.module.declares_sql())
+            .map(|e| e.module.module().id)
+            .collect()
+    }
+
+    /// The modules that declare SQL and are on (D98 C3): an optional module that the instance
+    /// does not name gets no pool and no role check, like everything else of a module that is
+    /// off. A list that cannot be read counts as naming nothing here; `register_native` refuses
+    /// it, with the reason, before the app is made.
+    fn sql_module_ids_on(&self) -> Vec<String> {
+        let on = self.switched_on(&[]).unwrap_or_default();
+        self.modules
+            .iter()
+            .filter(|e| e.module.declares_sql())
+            .map(|e| e.module.module().id)
+            .filter(|id| !self.is_optional(id) || on.contains(id))
+            .collect()
+    }
+
+    fn is_optional(&self, id: &str) -> bool {
+        self.modules
+            .iter()
+            .any(|e| e.optional && e.module.module().id == id)
+    }
+
+    /// The handles of the modules that declare SQL and are on, for an app over `store` (D99, S1).
+    /// Nothing is opened for a build with no such module, so the stock path never reads
+    /// `OBOP_MODULE_DATABASE_URL`. A module that declares SQL is refused, by name, when the
+    /// database is SQLite or memory (module SQL needs PostgreSQL, D44 as amended by D99), when no
+    /// module login is configured, and when the roles are not as D99 says
+    /// (`ModuleSqlPool::open`).
+    pub(crate) fn open_module_sql(
+        &self,
+        store: &Store,
+    ) -> Result<BTreeMap<String, ModuleSql>, BuildError> {
+        let ids = self.sql_module_ids_on();
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let names = ids.join(", ");
+        let kind = store.backend_kind();
+        if kind != "postgres" {
+            return Err(BuildError::new(format!(
+                "module {names}: declares SQL of its own, and module SQL needs PostgreSQL (D99); this instance's database is {kind}. Give the instance a postgres:// address (OBOP_DATABASE_URL), or take the module out of the build"
+            )));
+        }
+        for id in &ids {
+            obop_storage::modsql::check_module_id(id)
+                .map_err(|e| BuildError::new(format!("module {id}: {e}")))?;
+        }
+        let cfg = match &self.module_sql {
+            Some(c) => c.clone(),
+            None => ModuleSqlConfig::from_env()
+                .map_err(BuildError::new)?
+                .ok_or_else(|| {
+                    BuildError::new(format!(
+                        "module {names}: declares SQL of its own, and OBOP_MODULE_DATABASE_URL is not set: it is the address of the database logged in as the module login role (docs/DEPLOY.md, \"Module SQL\")"
+                    ))
+                })?,
+        };
+        let pool = ModuleSqlPool::open(&cfg, &ids)
+            .map_err(|e| BuildError::new(format!("module {names}: {e}")))?;
+        Ok(ids
+            .iter()
+            .filter_map(|id| pool.handle(id).map(|h| (id.clone(), h)))
+            .collect())
+    }
+
     /// The checks that need no app: the identity, and the native API each module states.
-    fn check(&self) -> Result<(), BuildError> {
+    pub(crate) fn check(&self) -> Result<(), BuildError> {
         if let Some((name, revision)) = &self.identity {
             for (what, text, min) in [("name", name, 1), ("revision", revision, 0)] {
                 if text.chars().count() < min
@@ -277,6 +363,7 @@ impl Build {
         &self,
         ctx: &Ctx,
         modules: &mut Vec<Module>,
+        sql: &BTreeMap<String, ModuleSql>,
     ) -> Result<Registered, BuildError> {
         self.check()?;
         let built_in: Vec<String> = modules.iter().map(|m| m.id.clone()).collect();
@@ -416,7 +503,15 @@ impl Build {
                     (n, owner)
                 })
                 .collect();
-            native.register(ctx);
+            // The module is handed its own context: the same dispatcher, store and connectors,
+            // and the handle of its own SQL, which no other module is given.
+            let own = Ctx::new(
+                ctx.dispatcher.clone(),
+                ctx.store.clone(),
+                ctx.connectors.clone(),
+            )
+            .with_sql(sql.get(&id).cloned());
+            native.register(&own);
             // What `register` did, read back: it bound every model it declared, it did not take
             // over a model of another module, and it added no model that `module()` does not name.
             for model in &m.models {

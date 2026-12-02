@@ -10,6 +10,7 @@ pub mod customer;
 pub mod expr;
 pub mod ext;
 pub mod guard;
+pub mod index;
 pub mod labels;
 pub mod limits;
 pub mod model_rules;
@@ -475,6 +476,22 @@ impl ModelDef {
             self.write_group,
         );
         bulk.needs_approval = create.needs_approval;
+        // Writing many records by key or by id (D103). An upsert may update, so it needs the
+        // approval that either `create` or `update` needs; a bulk delete needs the approval of
+        // `delete`, which an agent never has (it only proposes).
+        let update = crud("update", "Update fields of a record", self.write_group);
+        let mut upsert = crud(
+            "bulk_upsert",
+            "Create or update many records in one call (at most 1000), by id or by a declared unique key: rows as a list of objects, or csv text with field names as headers. key is id (the default: each row names a record that exists, and an unknown id is refused) or a list of field names that is one of the model's unique rules (a row whose key is stored is updated, any other row is created). Every row gets the checks of create or update and the guards of those commands. A row that changes nothing is counted as unchanged and writes no history and no audit entry. All or nothing by default; mode partial keeps the good rows and reports the bad ones; dry_run checks without writing; idempotency_key makes a retried call return the first answer",
+            self.write_group,
+        );
+        upsert.needs_approval = create.needs_approval || update.needs_approval;
+        let bulk_delete = crud(
+            "bulk_delete",
+            "Delete many records in one call (at most 1000), by ids or by a declared unique key (key and rows). Every record gets the checks and guards of delete (a record that is referred to, frozen or numbered gaplessly is refused); a record that does not exist, or that you may not see, is counted as missing. All or nothing by default; mode partial keeps the good rows; dry_run checks without writing; idempotency_key makes a retried call return the first answer. Agents only propose this call",
+            self.write_group,
+        )
+        .approval();
         let mut v = vec![
             crud("get", "Read one record by id", self.read_group),
             crud(
@@ -489,7 +506,7 @@ impl ModelDef {
             ),
             create,
             bulk,
-            crud("update", "Update fields of a record", self.write_group),
+            update,
             crud(
                 "delete",
                 "Delete a record that no other record refers to",
@@ -497,6 +514,14 @@ impl ModelDef {
             )
             .approval(),
         ];
+        // An installed package that has an action of one of these names keeps it, and so has no
+        // generated command of that name (as for `history`).
+        if !self.commands.iter().any(|c| c.name == "bulk_upsert") {
+            v.push(upsert);
+        }
+        if !self.commands.iter().any(|c| c.name == "bulk_delete") {
+            v.push(bulk_delete);
+        }
         if self.history_on() {
             v.push(crud(
                 "history",
@@ -524,7 +549,7 @@ impl ModelDef {
     /// itself (see [`ModelDef::history_on`]), which is that action.
     pub fn is_generated_command(&self, name: &str) -> bool {
         GENERATED_COMMANDS.contains(&name)
-            && !(name == "history" && self.commands.iter().any(|c| c.name == "history"))
+            && !(LATER_GENERATED.contains(&name) && self.commands.iter().any(|c| c.name == name))
     }
 
     /// This definition with the [`system_defs`] appended (the fields the platform adds to every
@@ -559,7 +584,7 @@ impl ModelDef {
 
 /// Command names the platform generates; a custom command cannot use them. `history` is one of
 /// them (D75), but a model has it only when its history is on (`ModelDef::history_on`).
-pub const GENERATED_COMMANDS: [&str; 8] = [
+pub const GENERATED_COMMANDS: [&str; 10] = [
     "get",
     "list",
     "search",
@@ -567,8 +592,16 @@ pub const GENERATED_COMMANDS: [&str; 8] = [
     "bulk_create",
     "update",
     "delete",
+    "bulk_upsert",
+    "bulk_delete",
     "history",
 ];
+
+/// The generated names that were taken after packages could already have used them for an action
+/// of their own: `history` (D75), `bulk_upsert` and `bulk_delete` (D103). The install gate refuses
+/// the name for a new package or version; a package that is installed already keeps its action,
+/// and its model then has no generated command of that name.
+pub const LATER_GENERATED: [&str; 3] = ["history", "bulk_upsert", "bulk_delete"];
 
 /// Record keys the platform sets itself on every tracked record (D75), in storage order. The
 /// install gate refuses a field of this name (see [`RESERVED_FIELDS`]).
@@ -634,9 +667,10 @@ pub const RESERVED_MODELS: [&str; 5] = [
 /// some of these tables. Neither sees a name built at run time, and N17 lists the other gaps.
 /// (`obop_record` and `obop_record_change` are the SQL tables of the SQLite and PostgreSQL stores:
 /// not models, listed because the name is the program's.)
-pub const INTERNAL_TABLES: [&str; 60] = [
+pub const INTERNAL_TABLES: [&str; 61] = [
     "auth_mfa_token",
     "auth_passkey",
+    "auth_service",
     "auth_sso_link",
     "auth_sso_provider",
     "auth_token",
@@ -720,6 +754,18 @@ pub fn rename_hint(name: &str) -> &'static str {
         "id" => "reference",
         // Not a field: the name to use for an action that would be called `history`.
         "history" => "show_history",
+        "bulk_upsert" => "upsert_many",
+        "bulk_delete" => "delete_many",
+        _ => "",
+    }
+}
+
+/// What a generated command of [`LATER_GENERATED`] does, for the refusal of an action of that name.
+pub fn generated_what(name: &str) -> &'static str {
+    match name {
+        "history" => "it reads the change history of a record",
+        "bulk_upsert" => "it creates or updates many records in one call",
+        "bulk_delete" => "it deletes many records in one call",
         _ => "",
     }
 }
@@ -975,6 +1021,8 @@ fn reserved_field_problem(name: &str) -> Option<String> {
 /// (a module being installed or upgraded); `false` for one that is only being registered again.
 fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
     let mut v = Vec::new();
+    // Declared indexes and their caps (D78).
+    index::check(m, &mut v);
     let mut bad = |path: String, problem: &str| {
         v.push(Violation {
             path,
@@ -1002,6 +1050,7 @@ fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
             );
         }
         check_history_setting(model, &mp, &mut bad);
+        check_read_only(model, &mp, &mut bad);
         for f in &model.fields {
             let fp = format!("{mp}.{}", f.name);
             if f.description.trim().is_empty() {
@@ -1061,15 +1110,17 @@ fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
         for c in &model.commands {
             // `history` became a generated name with D75: an action of that name in a package
             // that is already installed is let through, like the reserved field names.
-            let generated =
-                GENERATED_COMMANDS.contains(&c.name) && (reserved || c.name != "history");
+            let generated = GENERATED_COMMANDS.contains(&c.name)
+                && (reserved || !LATER_GENERATED.contains(&c.name));
             let twice = !command_names.insert(c.name);
-            if generated && c.name == "history" && !twice {
+            if generated && LATER_GENERATED.contains(&c.name) && !twice {
                 bad(
-                    format!("{mp}::history"),
+                    format!("{mp}::{}", c.name),
                     &format!(
-                        "an action cannot be named `history`: it is the generated command that reads the change history of a record (call the action `{}` instead)",
-                        rename_hint("history")
+                        "an action cannot be named `{}`: it is a generated command ({}; call the action `{}` instead)",
+                        c.name,
+                        generated_what(c.name),
+                        rename_hint(c.name)
                     ),
                 );
             } else if generated || twice {
@@ -1110,6 +1161,32 @@ fn check_basics(m: &Module, reserved: bool) -> Vec<Violation> {
         }
     }
     v
+}
+
+/// A read-only model (D103, P2) is written by one holder of its write group, the publisher, and
+/// by nobody by hand. That holds only when the write group is a group an account is given by
+/// name, and when no action of the model is a hand-run way to change its records: a governed
+/// record is written by people, so the gate refuses the key on a model that has an action.
+fn check_read_only(model: &ModelDef, mp: &str, bad: &mut impl FnMut(String, &str)) {
+    if !model.ext.read_only {
+        return;
+    }
+    let path = format!("{mp}.read_only");
+    if matches!(model.write_group.trim(), "*" | "platform.admin") {
+        bad(
+            path.clone(),
+            "a read-only model needs a write_group that accounts hold by name: the instance administrator group and `*` are held by everybody who administers or signs in, so nobody would be refused",
+        );
+    }
+    if let Some(a) = model.commands.first() {
+        bad(
+            path,
+            &format!(
+                "a read-only model cannot have an action ({} is one): a record that an action governs is written by people, and a read-only record by its publisher only",
+                a.name
+            ),
+        );
+    }
 }
 
 /// The history setting of a model (D75): turning it off needs a reason, and is refused where the
@@ -1307,19 +1384,23 @@ mod tests {
                 "create",
                 "bulk_create",
                 "update",
-                "delete"
+                "delete",
+                "bulk_upsert",
+                "bulk_delete"
             ]
         );
+        // An agent only proposes a delete, one or many (D103); nothing else needs approval.
+        for c in ["delete", "bulk_delete"] {
+            assert!(cmds.iter().find(|x| x.name == c).unwrap().needs_approval);
+        }
         assert!(
             cmds.iter()
-                .find(|c| c.name == "delete")
-                .unwrap()
-                .needs_approval
+                .filter(|c| !matches!(c.name, "delete" | "bulk_delete"))
+                .all(|c| !c.needs_approval)
         );
         assert!(
             cmds.iter()
-                .filter(|c| c.name != "delete")
-                .all(|c| !c.needs_approval)
+                .all(|c| c.permission_group == "g" && c.surfaces == Surfaces::ALL)
         );
     }
 
@@ -1451,8 +1532,10 @@ mod tests {
             let set: HashSet<_> = list.iter().collect();
             assert_eq!(set.len(), list.len());
         }
-        // `history` is the eighth generated command: its name is taken, but a model has it only
-        // when its history is on (below).
+        // `history` is the last generated command: its name is taken, but a model has it only
+        // when its history is on (below). `bulk_upsert` and `bulk_delete` (D103) are generated
+        // for every model; the three names taken after packages could have used them are the
+        // ones an installed package may keep as an action.
         assert_eq!(
             GENERATED_COMMANDS,
             [
@@ -1463,9 +1546,19 @@ mod tests {
                 "bulk_create",
                 "update",
                 "delete",
+                "bulk_upsert",
+                "bulk_delete",
                 "history"
             ]
         );
+        assert_eq!(LATER_GENERATED, ["history", "bulk_upsert", "bulk_delete"]);
+        assert!(
+            LATER_GENERATED
+                .iter()
+                .all(|n| GENERATED_COMMANDS.contains(n))
+        );
+        assert_eq!(rename_hint("bulk_upsert"), "upsert_many");
+        assert_eq!(rename_hint("bulk_delete"), "delete_many");
         // Every reserved name has a hint for a name to use instead, and the hint is free.
         for n in RESERVED_FIELDS {
             let hint = rename_hint(n);
@@ -1570,7 +1663,7 @@ mod tests {
         };
         // Nothing switches it on yet: no model has it, whatever its settings say.
         assert!(!m.models[0].history_on());
-        assert_eq!(names(&m).len(), 7);
+        assert_eq!(names(&m).len(), 9);
         assert!(!names(&m).contains(&"history"));
         m.models[0].ext.history.retention_days = Some(30);
         assert!(!names(&m).contains(&"history"));
@@ -1590,6 +1683,8 @@ mod tests {
                 "bulk_create",
                 "update",
                 "delete",
+                "bulk_upsert",
+                "bulk_delete",
                 "history",
                 "merge"
             ]
@@ -1656,6 +1751,60 @@ mod tests {
         // A model without such an action sees `history` as a generated name.
         let plain = module(ok_field());
         assert!(plain.models[0].is_generated_command("history"));
+    }
+
+    #[test]
+    fn an_installed_package_with_an_action_called_bulk_upsert_keeps_it() {
+        for name in ["bulk_upsert", "bulk_delete"] {
+            let mut m = module(ok_field());
+            m.models[0].commands = vec![CommandDef::new(name, "Mine", "g")];
+            // A new package or version is refused, and told what to call the action.
+            let v = check_module(&m);
+            assert_eq!(v.len(), 1, "{name}: {v:?}");
+            assert!(
+                v[0].problem.contains(&format!("`{name}`")),
+                "{}",
+                v[0].problem
+            );
+            assert!(
+                v[0].problem.contains(&format!("`{}`", rename_hint(name))),
+                "{}",
+                v[0].problem
+            );
+            // One that is installed already is registered again, keeps its action, and the model
+            // has no generated command of the name.
+            let v = check_installed_module(&m);
+            assert!(v.is_empty(), "{name}: {v:?}");
+            assert!(!m.models[0].is_generated_command(name));
+            let all = m.models[0].all_commands();
+            assert_eq!(
+                all.iter().filter(|c| c.name == name).count(),
+                1,
+                "{name}: its own, and no generated one"
+            );
+            assert_eq!(
+                all.iter().find(|c| c.name == name).unwrap().description,
+                "Mine"
+            );
+            // The other of the two is still generated.
+            let other = if name == "bulk_upsert" {
+                "bulk_delete"
+            } else {
+                "bulk_upsert"
+            };
+            assert!(m.models[0].is_generated_command(other));
+            assert!(all.iter().any(|c| c.name == other));
+            // Twice is still twice.
+            m.models[0]
+                .commands
+                .push(CommandDef::new(name, "Again", "g"));
+            assert_eq!(check_installed_module(&m).len(), 1);
+        }
+        // A model that declares nothing of the kind has both.
+        let plain = module(ok_field());
+        for name in ["bulk_upsert", "bulk_delete"] {
+            assert!(plain.models[0].is_generated_command(name));
+        }
     }
 
     #[test]

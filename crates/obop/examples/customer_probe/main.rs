@@ -3,12 +3,13 @@
 //! other surfaces say about the module. It is not part of the release build (`cargo build` does
 //! not build examples) and not an example for a customer to copy; C4 adds the fixture for that.
 //!
-//! Four environment variables let the test make the module different on purpose: `PROBE_LICENCE`
+//! Five environment variables let the test make the module different on purpose: `PROBE_LICENCE`
 //! changes its licence, `PROBE_API` the native API it says it was written for, `PROBE_GROUP`
-//! the one permission group its model reads and writes with (for example `platform.admin`) and
-//! `PROBE_OPTIONAL=1` compiles it in as an optional module (D98 C3), on only where
-//! `OBOP_OPTIONAL_MODULES` names `probe`. `PROBE_SECOND=1` adds a second, optional module `second`
-//! that depends on `probe` (so that listing it without `probe` is refused).
+//! the one permission group its model reads and writes with (for example `platform.admin`),
+//! `PROBE_SQL=1` makes the module declare SQL of its own (D99, S1) and `PROBE_OPTIONAL=1`
+//! compiles it in as an optional module (D98 C3), on only where `OBOP_OPTIONAL_MODULES` names
+//! `probe`. `PROBE_SECOND=1` adds a second, optional module `second` that depends on `probe`
+//! (so that listing it without `probe` is refused).
 
 mod probe;
 
@@ -29,6 +30,9 @@ fn main() -> std::process::ExitCode {
         let group: &'static str = Box::leak(group.into_boxed_str());
         module.reader = group;
         module.writer = group;
+    }
+    if std::env::var("PROBE_SQL").is_ok_and(|v| v == "1") {
+        module.sql = true;
     }
     let build = obop::Build::stock().identity("Example Customer", "build-1");
     let build = if std::env::var("PROBE_OPTIONAL").is_ok_and(|v| v == "1") {

@@ -99,6 +99,27 @@ pub fn rows(
                 }
             }
         }
+        // A native provider has no model on an allowlist: what it may carry is what its session
+        // purposes declare, and the register says so in the same words as for a field.
+        if let Some(p) = prov
+            .as_ref()
+            .filter(|p| p.engine == crate::catalog::Engine::Native)
+        {
+            for s in &p.sessions {
+                let classes: Vec<&str> = s.classes.iter().map(|c| c.as_str()).collect();
+                categories.push(format!(
+                    "session {} ({}, {}): {}",
+                    s.id,
+                    s.flow.as_str(),
+                    if s.personal_data {
+                        "personal data"
+                    } else {
+                        "no personal data"
+                    },
+                    classes.join(", ")
+                ));
+            }
+        }
         let subjects = match str_of(&f, "owner_scope") {
             "user" => {
                 "the user who connected their own account, and people in the records they send"

@@ -9,9 +9,9 @@ use obop_registry::labels::{LangLabels, ModelShape, Shape, Translations, check_l
 use obop_registry::rules::{MAX_ASSERT_KEY, MAX_EFFECTS, SeqFormat, assert_key_ok};
 use obop_registry::{
     Access, Assertion, Bound, CommandDef, Computed, Effect, EffectKind, FieldDef, FieldKind,
-    GENERATED_COMMANDS, History, Limits, Lit, Locator, MATURITIES, MODULE_CATEGORIES, ModelDef,
-    ModelExt, Module, ModuleMeta, Reset, SequenceSpec, ShowsOption, Src, Target, Unique,
-    check_installed_module, check_module, intern,
+    GENERATED_COMMANDS, History, LATER_GENERATED, Limits, Lit, Locator, MATURITIES,
+    MODULE_CATEGORIES, ModelDef, ModelExt, Module, ModuleMeta, Reset, SequenceSpec, ShowsOption,
+    Src, Target, Unique, check_installed_module, check_module, intern,
 };
 use obop_types::DataClass;
 use serde::Deserialize;
@@ -169,6 +169,43 @@ pub struct ModelM {
     pub rule: Vec<RuleM>,
     /// `[model.no_overlap]` (D88 amendment): no two records of one key with overlapping times.
     pub no_overlap: Option<NoOverlapM>,
+    /// D103 (P2): the records are written by the module's publisher, a principal that holds the
+    /// `write_group` by name, and by nobody by hand; the instance administrator does not hold the
+    /// group by being an administrator. Reading is unchanged. Not with an action, a public
+    /// submission or a write group the administrator holds (the gate refuses those).
+    #[serde(default)]
+    pub read_only: bool,
+    /// `[[model.index]]` (D78): declared indexes. A `unique` one is turned into the D57 `unique`
+    /// and `unique_with` of its first field when the manifest is read, and is not kept here.
+    #[serde(default)]
+    pub index: Vec<IndexM>,
+}
+
+/// `[[model.index]]` (D78): `fields` (one to four stored fields, a leading `-` for descending;
+/// the id is appended), `kind` (`btree`, the default, or `trigram` on exactly one text field),
+/// `unique` (btree only, not with `where`; sugar for D57 `unique` and `unique_with`) and `where`
+/// (at most three conditions).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IndexM {
+    pub fields: Vec<String>,
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub unique: bool,
+    #[serde(default, rename = "where")]
+    pub where_: Vec<WhereM>,
+}
+
+/// One condition of `[[model.index]] where`: `{ field = "state", op = "ne", value = "cancelled" }`,
+/// `{ field = "state", op = "in", values = ["a", "b"] }`, `{ field = "end_on", op = "is_null" }`
+/// (`value = false` for "is not null").
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WhereM {
+    pub field: String,
+    pub op: String,
+    pub value: Option<toml::Value>,
+    pub values: Option<Vec<toml::Value>>,
 }
 
 /// `[[model.rule]]` (D88).
@@ -533,6 +570,9 @@ pub struct FieldM {
     /// `kind = "text"` (K45): a named format every written value must have:
     /// `"currency_code"`, `"iban"` or `"vat_id"`.
     pub pattern: Option<String>,
+    /// D78: one ascending btree index on this stored field.
+    #[serde(default)]
+    pub index: bool,
 }
 
 /// The registry kind of a manifest field (`sequence` is a text field that is numbered).
@@ -910,6 +950,7 @@ impl Manifest {
         let mut m: Manifest =
             toml::from_str(text).map_err(|e| format!("invalid obop.toml: {e}"))?;
         m.text = text.to_string();
+        m.desugar_unique_indexes()?;
         m.validate(installed)?;
         Ok(m)
     }
@@ -1038,6 +1079,16 @@ impl Manifest {
                 return Err(format!("model {} is declared twice", m.name));
             }
             Self::validate_history(m)?;
+            if m.read_only
+                && m.public
+                    .as_ref()
+                    .is_some_and(|p| p.submit || !p.server_adjust.is_empty())
+            {
+                return Err(format!(
+                    "{}: a read-only model cannot take public submissions or server_adjust: an anonymous visitor would write it",
+                    m.name
+                ));
+            }
             for g in [&m.read_group, &m.write_group]
                 .into_iter()
                 .chain(m.field.iter().filter_map(|f| f.group.as_ref()))
@@ -1072,13 +1123,15 @@ impl Manifest {
             }
             let mut actions = std::collections::HashSet::new();
             for a in &m.action {
-                let generated = GENERATED_COMMANDS.contains(&a.name.as_str())
-                    && !(installed && a.name == "history");
+                let later = LATER_GENERATED.contains(&a.name.as_str());
+                let generated =
+                    GENERATED_COMMANDS.contains(&a.name.as_str()) && !(installed && later);
                 if !ident_ok(&a.name) || generated {
-                    let hint = if a.name == "history" {
+                    let hint = if later {
                         format!(
-                            " (it is the generated command that reads the change history of a record; call the action `{}` instead)",
-                            obop_registry::rename_hint("history")
+                            " (it is a generated command: {}; call the action `{}` instead)",
+                            obop_registry::generated_what(&a.name),
+                            obop_registry::rename_hint(&a.name)
                         )
                     } else {
                         String::new()
@@ -1126,6 +1179,146 @@ impl Manifest {
         check_labels(&self.labels, &self.shape())?;
         self.validate_migrations(installed)?;
         Ok(())
+    }
+
+    /// `[[model.index]] unique = true` is D57's `unique` of its first field with the others as
+    /// `unique_with`, so one uniqueness path remains (D78 Decision 1). It is moved out of the
+    /// declared indexes here, before anything else reads the manifest.
+    fn desugar_unique_indexes(&mut self) -> Result<(), String> {
+        for m in &mut self.model {
+            let mut kept = Vec::new();
+            for ix in std::mem::take(&mut m.index) {
+                if !ix.unique {
+                    kept.push(ix);
+                    continue;
+                }
+                let at = format!("{}: index {:?}", m.name, ix.fields);
+                if matches!(ix.kind.as_deref(), Some(k) if k != "btree") {
+                    return Err(format!("{at}: unique needs a btree index"));
+                }
+                if !ix.where_.is_empty() {
+                    return Err(format!(
+                        "{at}: a unique index takes no where (a partial unique index is not supported)"
+                    ));
+                }
+                if ix.fields.is_empty() || ix.fields.len() > 4 {
+                    return Err(format!("{at}: an index has 1 to 4 fields"));
+                }
+                if let Some(d) = ix.fields.iter().find(|f| f.starts_with('-')) {
+                    return Err(format!("{at}: unique has no direction, {d:?}"));
+                }
+                let first = &ix.fields[0];
+                let Some(f) = m.field.iter_mut().find(|f| f.name == *first) else {
+                    return Err(format!("{at}: {first} is not a field of {}", m.name));
+                };
+                if f.unique {
+                    return Err(format!(
+                        "{at}: {first} is already unique; declare one unique rule per field"
+                    ));
+                }
+                f.unique = true;
+                f.unique_with = ix.fields[1..].to_vec();
+            }
+            m.index = kept;
+        }
+        Ok(())
+    }
+
+    /// The declared indexes of a model as registry definitions: `index = true` on fields, then
+    /// each `[[model.index]]`. Their meaning is checked by the gate (`obop_registry::index`).
+    fn declared_indexes(m: &ModelM) -> Result<Vec<obop_registry::IndexDef>, String> {
+        use obop_registry::{CondOp, IndexCond, IndexDef, IndexKind, Lit};
+        let lit = |v: &toml::Value, at: &str| -> Result<Lit, String> {
+            match v {
+                toml::Value::String(s) => Ok(Lit::Text(s.clone())),
+                toml::Value::Integer(i) => Ok(Lit::Int(*i)),
+                toml::Value::Boolean(b) => Ok(Lit::Bool(*b)),
+                _ => Err(format!(
+                    "{at}: a where value is a string, an integer or a boolean"
+                )),
+            }
+        };
+        let mut out = Vec::new();
+        for f in m.field.iter().filter(|f| f.index) {
+            out.push(IndexDef {
+                cols: vec![(intern(&f.name), false)],
+                kind: IndexKind::Btree,
+                filter: Vec::new(),
+            });
+        }
+        for (i, ix) in m.index.iter().enumerate() {
+            let at = format!("{}: index {}", m.name, i + 1);
+            let kind = match ix.kind.as_deref() {
+                None | Some("btree") => IndexKind::Btree,
+                Some("trigram") => IndexKind::Trigram,
+                Some(k) => {
+                    return Err(format!(
+                        "{at}: kind must be btree or trigram, not {k:?} (a members index is made for access.shared_with)"
+                    ));
+                }
+            };
+            let mut cols = Vec::new();
+            for f in &ix.fields {
+                let (name, desc) = match f.strip_prefix('-') {
+                    Some(n) => (n, true),
+                    None => (f.as_str(), false),
+                };
+                if !ident_ok(name) {
+                    return Err(format!("{at}: {f:?} is not a field name"));
+                }
+                cols.push((intern(name), desc));
+            }
+            let mut filter = Vec::new();
+            for w in &ix.where_ {
+                if !ident_ok(&w.field) {
+                    return Err(format!("{at}: where: {:?} is not a field name", w.field));
+                }
+                let (op, values) = match w.op.as_str() {
+                    "eq" | "ne" => {
+                        let v = w.value.as_ref().ok_or_else(|| {
+                            format!("{at}: where: {} on {} needs a value", w.op, w.field)
+                        })?;
+                        (
+                            if w.op == "eq" { CondOp::Eq } else { CondOp::Ne },
+                            vec![lit(v, &at)?],
+                        )
+                    }
+                    "in" => {
+                        let vs = w.values.as_ref().ok_or_else(|| {
+                            format!("{at}: where: in on {} needs values = [...]", w.field)
+                        })?;
+                        (
+                            CondOp::In,
+                            vs.iter().map(|v| lit(v, &at)).collect::<Result<_, _>>()?,
+                        )
+                    }
+                    "is_null" => {
+                        let yes = match &w.value {
+                            None => true,
+                            Some(toml::Value::Boolean(b)) => *b,
+                            Some(_) => {
+                                return Err(format!(
+                                    "{at}: where: is_null takes value = true or false"
+                                ));
+                            }
+                        };
+                        (CondOp::IsNull(yes), Vec::new())
+                    }
+                    o => {
+                        return Err(format!(
+                            "{at}: where: op must be eq, ne, in or is_null, not {o:?}"
+                        ));
+                    }
+                };
+                filter.push(IndexCond {
+                    field: intern(&w.field),
+                    op,
+                    values,
+                });
+            }
+            out.push(IndexDef { cols, kind, filter });
+        }
+        Ok(out)
     }
 
     /// The three history keys of a model (D75) say one thing between them.
@@ -2528,6 +2721,8 @@ impl Manifest {
                     guard,
                     rules,
                     no_overlap,
+                    read_only: m.read_only,
+                    indexes: Self::declared_indexes(m)?,
                     ..ModelExt::default()
                 },
             });
@@ -2699,7 +2894,7 @@ write_group = "fleet.manager"
     fn valid_manifest_becomes_a_module_that_passes_the_gate() {
         let m = Manifest::parse(FLEET).unwrap();
         let module = m.to_module().unwrap();
-        assert_eq!(module.models[0].all_commands().len(), 8);
+        assert_eq!(module.models[0].all_commands().len(), 10);
         assert_eq!(m.groups(), ["fleet.manager", "fleet.user"]);
     }
 
@@ -2933,10 +3128,37 @@ write_group = "fleet.manager"
             "bulk_create",
             "update",
             "delete",
+            "bulk_upsert",
+            "bulk_delete",
             "history",
         ] {
             let bad = FLEET.replace("name = \"dispatch\"", &format!("name = \"{name}\""));
             assert!(err(&bad).contains("bad action name"), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_install_gate_refuses_the_two_names_with_a_hint() {
+        for (name, hint) in [
+            ("bulk_upsert", "upsert_many"),
+            ("bulk_delete", "delete_many"),
+        ] {
+            let text = FLEET.replace("name = \"dispatch\"", &format!("name = \"{name}\""));
+            let e = err(&text);
+            assert!(e.contains(&format!("bad action name \"{name}\"")), "{e}");
+            assert!(e.contains(&format!("`{hint}`")), "{e}");
+            assert!(e.contains("generated command"), "{e}");
+            // A package that is installed already is read, and its action stays an action.
+            let m = Manifest::parse_installed(&text).unwrap();
+            let module = m.to_module_installed().unwrap();
+            let all = module.models[0].all_commands();
+            assert_eq!(all.iter().filter(|c| c.name == name).count(), 1, "{name}");
+            assert!(
+                module.models[0].commands.iter().any(|c| c.name == name),
+                "{name}"
+            );
+            // Only for an installed package.
+            assert!(m.to_module().is_err());
         }
     }
 
@@ -2981,8 +3203,8 @@ write_group = "fleet.manager"
         );
         assert_eq!(
             module.models[0].all_commands().len(),
-            8,
-            "its own, not a ninth"
+            10,
+            "the seven generated, the two bulk writes and its own, and not a second history"
         );
         // Only that name is let through, and only for an installed package; `to_module` still
         // refuses the module built from it.
@@ -3048,7 +3270,7 @@ history_retention_days = 90",
         assert_eq!((h.off_reason, h.retention_days), (None, Some(90)));
         // Nothing enables a model's history from a manifest: the model has no `history` command.
         assert!(!h.enabled && !full.models[0].history_on());
-        assert_eq!(full.models[0].all_commands().len(), 8);
+        assert_eq!(full.models[0].all_commands().len(), 10);
         // `none` with a reason, on a model that has no sensitive field and no state field moved by
         // an action (FLEET has both an action and a state, so take the action away).
         let simple = Manifest::parse(&with_history(
@@ -3114,6 +3336,66 @@ history_retention_days = 5",
             let e = Manifest::parse(&with_history(keys)).unwrap_err();
             assert!(e.contains(wants), "{keys}: {e}");
         }
+    }
+
+    /// D103 (P2): `read_only` reaches the registry, and the gate refuses what would leave a hand
+    /// way round it.
+    #[test]
+    fn the_read_only_key_reaches_the_registry_and_the_gate_refuses_what_defeats_it() {
+        let text_without_action = |keys: &str| {
+            let t = with_history(keys);
+            let cut = t.find("  [[model.action]]").unwrap();
+            t[..cut].to_string()
+        };
+        let no_action = |keys: &str| Manifest::parse(&text_without_action(keys)).unwrap();
+        // Off by default, and `false` says the same.
+        let plain = Manifest::parse(FLEET).unwrap().to_module().unwrap();
+        assert!(!plain.models[0].ext.read_only);
+        let off = no_action("read_only = false").to_module().unwrap();
+        assert!(!off.models[0].ext.read_only);
+        // On: the model carries it, and its commands are the generated ones.
+        let on = no_action("read_only = true").to_module().unwrap();
+        assert!(on.models[0].ext.read_only);
+        assert_eq!(on.models[0].write_group, "fleet.manager");
+        // A model with an action is refused: a record that actions govern is written by people.
+        let e = Manifest::parse(&with_history("read_only = true"))
+            .unwrap()
+            .to_module()
+            .unwrap_err();
+        assert!(e.contains("fleet_vehicle.read_only"), "{e}");
+        assert!(e.contains("cannot have an action"), "{e}");
+        // So is a write group that the administrator, or everybody, holds.
+        for group in ["platform.admin", "*"] {
+            let t = no_action("read_only = true").text.replace(
+                "write_group = \"fleet.manager\"",
+                &format!("write_group = \"{group}\""),
+            );
+            let e = Manifest::parse(&t).and_then(|m| m.to_module()).unwrap_err();
+            assert!(
+                e.contains("write_group") || e.contains("must look like module.role"),
+                "{group}: {e}"
+            );
+        }
+        // A public submission is an anonymous write.
+        let t = text_without_action(
+            "read_only = true
+[model.public]
+submit = true
+submit_fields = [\"plate\"]",
+        );
+        let e = Manifest::parse(&t).unwrap_err();
+        assert!(e.contains("cannot take public submissions"), "{e}");
+        // So is a counter that the server adjusts for an anonymous order.
+        let t = text_without_action(
+            "read_only = true
+[model.public]
+server_adjust = [\"mileage\"]",
+        );
+        let e = Manifest::parse(&t).unwrap_err();
+        assert!(e.contains("server_adjust"), "{e}");
+        // The key is a boolean.
+        let e = Manifest::parse(&with_history("read_only = \"yes\"")).unwrap_err();
+        assert!(e.contains("invalid obop.toml"), "{e}");
     }
 
     #[test]
