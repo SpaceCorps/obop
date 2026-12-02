@@ -2833,3 +2833,84 @@ fn every_store_restores_the_backup_of_every_store() {
         }
     }
 }
+
+// ---- the clock a reader takes a watermark from (D78 Decision 9) ------------------------------
+
+#[test]
+fn the_store_clock_is_the_clock_of_the_stamps() {
+    // `Backend::clock_micros` reads the clock the stamps come from: an instant read between two
+    // writes lies strictly between their stamps, also when the clock stands still and when it
+    // steps back, so a watermark taken from it neither loses the later write nor repeats the
+    // earlier one.
+    each(|fx| {
+        fx.track("deal", false, &[("n", Treat::Plain)]);
+        fx.ok("ann", &[ins("deal", "d1", json!({"n": 1}))]);
+        let w1 = fx.b.clock_micros().unwrap();
+        let s1 = fx.at("deal", "d1", "updated_at");
+        assert!(
+            w1 > s1,
+            "{}: the watermark {w1} follows the stamp {s1}",
+            fx.name
+        );
+        // The clock stands still: the next write still stamps after the watermark.
+        fx.ok("ann", &[ins("deal", "d2", json!({"n": 2}))]);
+        let s2 = fx.at("deal", "d2", "updated_at");
+        assert!(
+            s2 > w1,
+            "{}: the stamp {s2} follows the watermark {w1}",
+            fx.name
+        );
+        // The clock steps back an hour: still one time line.
+        fx.now.fetch_sub(3_600_000_000, SeqCst);
+        let w2 = fx.b.clock_micros().unwrap();
+        assert!(w2 > s2, "{}: {w2} follows {s2}", fx.name);
+        fx.ok("ann", &[merge("deal", "d1", json!({"n": 3}))]);
+        let s3 = fx.at("deal", "d1", "updated_at");
+        assert!(s3 > w2, "{}: {s3} follows {w2}", fx.name);
+    });
+}
+
+#[test]
+fn the_postgres_clock_is_the_database_clock() {
+    // Without a test clock PostgreSQL stamps with `clock_timestamp()` after the row lock, and
+    // `clock_micros` answers `transaction_timestamp()`: the same server clock, in microseconds.
+    let Some(db) = crate::testing::TestDb::new() else {
+        eprintln!(
+            "SKIPPED (not run): OBOP_TEST_POSTGRES_URL is not set, so the database clock of \
+             PostgreSQL was not read"
+        );
+        return;
+    };
+    let cfg = crate::pgpool::PgPoolConfig {
+        size: 3,
+        ..crate::pgpool::PgPoolConfig::one_shot()
+    };
+    let pg = crate::pg::Pg::connect_with(db.url(), cfg).expect("a PostgreSQL store");
+    let b = Tracked::new(Arc::new(pg));
+    b.track(
+        "deal",
+        Track {
+            history: false,
+            ..Track::default()
+        },
+    );
+    let write = |op: Op| {
+        b.apply_ctx(&WriteCtx::new("ann", "rest", "deal.update"), &[op])
+            .unwrap()
+    };
+    let at = |id: &str| {
+        let r = b.get("deal", id).unwrap().expect("the record");
+        parse_micros(r["updated_at"].as_str().unwrap()).unwrap()
+    };
+    write(ins("deal", "d1", json!({"n": 1})));
+    let w = b.clock_micros().unwrap();
+    write(ins("deal", "d2", json!({"n": 2})));
+    let (s1, s2) = (at("d1"), at("d2"));
+    assert!(s1 < w && w < s2, "{s1} < {w} < {s2}");
+    // An instant of this era in microseconds (the server runs on this machine's clock in the
+    // tests, so a day is a loose bound that only catches a wrong unit).
+    let host = sysfields::host_micros();
+    assert!((w - host).abs() < 86_400_000_000, "{w} vs {host}");
+    drop(b);
+    drop(db);
+}

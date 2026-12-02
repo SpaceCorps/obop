@@ -523,6 +523,20 @@ pub trait Backend: Send + Sync {
     }
     /// Short name for logs: `memory`, `sqlite` or `postgres`.
     fn kind(&self) -> &'static str;
+    /// The store's clock now, in microseconds since 1970: the clock the stamps of `updated_at`
+    /// come from (D75), so that an instant read here and a stamp a later write takes are on one
+    /// time line, whatever the clock of the application host says (D78 Decision 9: the
+    /// watermark `next_since`). PostgreSQL reads the database's `transaction_timestamp()`
+    /// (Q225: read as its own statement before the page, so it is earlier than the page's
+    /// snapshot; `transaction_timestamp()` also stays safe if a caller reads it inside a longer
+    /// transaction, which no caller does today). Memory
+    /// and SQLite stamp with a clock of their own, the host clock made monotonic, and answer
+    /// with a tick of it: later than every stamp already taken and earlier than every stamp
+    /// taken after. The default is the clock of the process, the one `TxView::tx_now` defaults
+    /// to.
+    fn clock_micros(&self) -> Result<i64> {
+        Ok(sysfields::process_micros())
+    }
 
     // ---- shared state for several server processes on one database (B1, D59) ---------------
 
