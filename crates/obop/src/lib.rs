@@ -4166,6 +4166,7 @@ mod bundled_packages {
         fn input(&mut self, model: &str, state: Option<&str>, open: &mut Vec<String>) -> Value {
             let fields: Vec<FieldInfo> = self.meta[model].fields.clone();
             let mut m = BTreeMap::new();
+            let mut number_seq: i64 = 0;
             for f in fields {
                 // Computed values, numbers and read-only fields (D95) are the system's to give.
                 if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
@@ -4198,7 +4199,10 @@ mod bundled_packages {
                         Value::Text("sample".chars().take(max).collect())
                     }
                     "longtext" => Value::text("a longer sample text"),
-                    "number" => Value::Int(1),
+                    "number" => {
+                        number_seq += 1;
+                        Value::Int(number_seq)
+                    }
                     "money" => Value::Int(12_345),
                     // The sample periods (2026-01-31) are closed by the walk below, and an entry
                     // dated in a closed period is frozen by its lock date (D77).
