@@ -22,9 +22,11 @@ fn start(url: &str, pushdown: &str, zone: &str) -> Output {
         .env_remove("OBOP_DATABASE_URL")
         .env_remove("OBOP_QUERY_COLLATION")
         .env_remove("OBOP_CURRENCY")
+        .env_remove("OBOP_TOKEN")
         .env("OBOP_QUERY_PUSHDOWN", pushdown)
         .env("OBOP_ZONE", zone)
-        .args(["commands", "--db", url])
+        // The dev token, so that a start that gets past the check ends with success.
+        .args(["commands", "--db", url, "--dev-auth"])
         .output()
         .expect("run obop")
 }
