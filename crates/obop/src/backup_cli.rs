@@ -224,6 +224,35 @@ pub fn backup_fn(url: String, modules: Option<ModuleBackup>) -> obop_update::Bac
     })
 }
 
+/// What a restore or a rollback did for the modules that own SQL, as it is printed.
+pub(crate) fn module_restore_lines(modules: &[obop_ops::modbackup::ModuleRestored]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for m in modules {
+        if m.not_in_backup {
+            lines.push(format!(
+                "module {}: its tables are NOT in this backup (it was made before backups held them, or by a build without the module), so nothing in its schema was changed. The restored records say it is at SQL step {}: make sure its schema holds the tables of that step before `obop serve` or `obop migrate run`",
+                m.module, m.version
+            ));
+            continue;
+        }
+        lines.push(format!(
+            "module {}: schema replayed to SQL step {}, {} table(s), {} rows put back; the count and the md5 digest of each table equal the backup's",
+            m.module,
+            m.version,
+            m.tables.len(),
+            m.tables.iter().map(|t| t.rows).sum::<u64>()
+        ));
+        if !m.left_empty.is_empty() {
+            lines.push(format!(
+                "module {}: empty after the restore (declared Derived or Cache; the module rebuilds or refills them): {}",
+                m.module,
+                m.left_empty.join(", ")
+            ));
+        }
+    }
+    lines
+}
+
 /// What a backup holds of the modules' tables, one line, or `None` when it holds none.
 fn module_line(m: &backup::Manifest) -> Option<String> {
     let mm = m.modules.as_ref().filter(|mm| !mm.order.is_empty())?;
@@ -695,21 +724,8 @@ pub fn restore_cmd(args: &mut Vec<String>, build: &Build) -> Exit {
             String::new()
         }
     );
-    for m in &r.modules {
-        println!(
-            "module {}: schema replayed to SQL step {}, {} table(s), {} rows put back; the count and the md5 digest of each table equal the backup's",
-            m.module,
-            m.version,
-            m.tables.len(),
-            m.tables.iter().map(|t| t.rows).sum::<u64>()
-        );
-        if !m.left_empty.is_empty() {
-            println!(
-                "module {}: empty after the restore (declared Derived or Cache; the module rebuilds or refills them): {}",
-                m.module,
-                m.left_empty.join(", ")
-            );
-        }
+    for line in module_restore_lines(&r.modules) {
+        println!("{line}");
     }
     if r.dry_run
         && let Some(line) = module_line(&r.manifest)

@@ -16,6 +16,11 @@
 //! backup is in the build and not newer than it, that the schema and the group role exist (made by
 //! `obop modules sql provision`), and that the target holds no module table, or that `--force` was
 //! given, which wipes the module's schema first.
+//!
+//! A restore touches the schema of a module only when the backup's manifest names that module. A
+//! backup made before backups held module tables (it has no `modules` section), or by a build
+//! without the module, holds nothing of its tables: the restore leaves that schema as it is, with
+//! `--force` too, and says so.
 
 use crate::backup::Manifest;
 use obop_migrate::ddl::Policy;
@@ -163,6 +168,33 @@ impl ModulesManifest {
         self.order.is_empty() && self.versions.is_empty() && self.tables.is_empty()
     }
 
+    /// No step of any module had run and there is no row or sequence: nothing here needs
+    /// PostgreSQL or a module's steps to be restored. `order` alone only says which modules the
+    /// build had.
+    pub(crate) fn holds_nothing(&self) -> bool {
+        self.tables.is_empty() && self.sequences == 0 && self.versions.values().all(|v| *v == 0)
+    }
+
+    /// Whether the backup was made knowing `module`: what it holds of the module's tables (which
+    /// may be nothing) is what they were.
+    pub(crate) fn covers(&self, module: &str) -> bool {
+        self.order.iter().any(|m| m == module)
+    }
+
+    /// The modules that a restore of what is held needs, for a refusal.
+    fn named_modules(&self) -> String {
+        let mut names: std::collections::BTreeSet<&str> = self
+            .versions
+            .iter()
+            .filter(|(_, v)| **v > 0)
+            .map(|(m, _)| m.as_str())
+            .collect();
+        if names.is_empty() {
+            names = self.order.iter().map(String::as_str).collect();
+        }
+        names.into_iter().collect::<Vec<_>>().join(", ")
+    }
+
     pub(crate) fn to_json(&self) -> J {
         json!({
             "order": self.order,
@@ -221,6 +253,9 @@ pub struct ModuleRestored {
     /// `Derived` and `Cache` tables of the module that exist and are empty: the module's job
     /// rebuilds the first kind, the second starts empty.
     pub left_empty: Vec<String>,
+    /// The backup holds nothing of this module's tables, so nothing in its schema was changed.
+    /// `version` is then the step the restored records name, which the schema may not be at.
+    pub not_in_backup: bool,
 }
 
 /// The lines of a backup after the records, one at a time.
@@ -253,34 +288,20 @@ pub(crate) fn preflight(
     // Module tables live in PostgreSQL only. A target of another kind takes a backup that holds
     // none (the modules of the build have nothing to restore), and refuses one that holds some.
     if backend.kind() != "postgres" {
-        if mm.is_empty() {
+        if mm.holds_nothing() {
             return Ok(());
         }
         return Err(format!(
             "the backup holds module SQL ({}), and module tables can only be restored into PostgreSQL; this target is {} (D44, D99)",
-            mm.order
-                .iter()
-                .chain(mm.versions.keys())
-                .cloned()
-                .collect::<std::collections::BTreeSet<_>>()
-                .into_iter()
-                .collect::<Vec<_>>()
-                .join(", "),
+            mm.named_modules(),
             backend.kind()
         ));
     }
     let Some(mb) = modules else {
-        if !mm.is_empty() {
+        if !mm.holds_nothing() {
             return Err(format!(
                 "the backup holds module SQL ({}), and this restore was given the steps of no module: restore it with the build that has these modules (D99)",
-                mm.order
-                    .iter()
-                    .chain(mm.versions.keys())
-                    .cloned()
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                mm.named_modules()
             ));
         }
         return Ok(());
@@ -298,7 +319,8 @@ pub(crate) fn preflight(
             ));
         }
     }
-    for def in mb.modules() {
+    // A module the backup does not cover is not touched, so there is nothing to ask of it.
+    for def in mb.modules().iter().filter(|d| mm.covers(&d.steps.module)) {
         let (name, schema) = (&def.steps.module, &def.steps.schema);
         let k = mm.versions.get(name).copied().unwrap_or(0);
         let group = mb.group(name)?;
@@ -405,8 +427,24 @@ fn one(
     src: &mut dyn Source,
 ) -> Result<Option<ModuleRestored>, String> {
     let (name, schema) = (&def.steps.module, &def.steps.schema);
+    // What the backup does not hold, a restore does not wipe, replay or load.
+    if !mm.covers(name) {
+        let version = stored_version(backend, name)?;
+        if version == 0 && backend.module_tables(schema)?.is_empty() {
+            return Ok(None);
+        }
+        return Ok(Some(ModuleRestored {
+            module: name.clone(),
+            version,
+            tables: Vec::new(),
+            left_empty: Vec::new(),
+            not_in_backup: true,
+        }));
+    }
     let group = mb.group(name)?;
-    if force && !backend.module_tables(schema)?.is_empty() {
+    // Also when the schema holds no relation: a restore that failed early leaves types or
+    // functions, and the steps would not run over them.
+    if force {
         backend.module_wipe(schema)?;
     }
     let k = stored_version(backend, name)?;
@@ -537,6 +575,7 @@ fn one(
         version: k,
         tables,
         left_empty,
+        not_in_backup: false,
     }))
 }
 

@@ -15,8 +15,8 @@
 //! module of the build owns (a module removed from the build, a schema made by hand): its rows
 //! would be missing from a backup that looks complete. The same is refused without the pool.
 //!
-//! **Rows are opaque text.** Each row of a table is the text of its whole-row value (`t::text`),
-//! read with fixed output settings (`DateStyle`, `IntervalStyle`, `TimeZone`, `extra_float_digits`,
+//! **Rows are opaque text.** Each row of a table is the text of its whole-row value (`w.*::text`:
+//! with the `.*` the name is always the table and never a column of the same name), read with fixed output settings (`DateStyle`, `IntervalStyle`, `TimeZone`, `extra_float_digits`,
 //! `bytea_output`, `lc_monetary`, `xmloption`, see [`TEXT_SETTINGS`]). It is written as the pseudo-row `{"m":
 //! "sql.<schema>.<table>", "i": "<n>", "d": {"row": "<text>"}}`. The text goes back through the
 //! table's own row type (`'<text>'::schema.table`), so each column is read by the input function of
@@ -190,26 +190,27 @@ pub(crate) fn unsupported<T>() -> Result<T> {
     )
 }
 
-/// A name that may go between double quotes without more care: what a module schema, a table or a
-/// sequence of a module is called (the lint of S2 makes modules write names like these; a name
-/// that is not is refused here rather than quoted).
-fn plain(name: &str) -> Result<&str> {
-    let ok = !name.is_empty()
-        && name.len() <= 63
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if ok {
+/// A name of a table or a sequence that a backup can carry. Any name PostgreSQL keeps is one (it
+/// goes into a statement quoted, see [`ident`]), except one that holds `$seq`, which marks the
+/// lines of a backup that carry sequences ([`SEQUENCE`]).
+fn named(name: &str) -> Result<&str> {
+    if !name.is_empty() && name.len() <= 63 && !name.contains(' ') && !name.contains(SEQUENCE) {
         Ok(name)
     } else {
         Err(format!(
-            "the name {name:?} cannot be put into a backup: use lowercase letters, digits and underscores"
+            "the name {name:?} cannot be put into a backup: it is empty, longer than 63 bytes, or holds {SEQUENCE}"
         ))
     }
 }
 
+/// `name` as a quoted identifier.
+fn ident(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+/// `schema` has passed `check_schema`.
 fn qname(schema: &str, table: &str) -> String {
-    format!("\"{schema}\".\"{table}\"")
+    format!("\"{schema}\".{}", ident(table))
 }
 
 /// The statement that counts and digests one table's rows (see the module text). `ONLY`: an
@@ -220,7 +221,7 @@ pub(crate) fn facts_sql(schema: &str, table: &str, kind: char) -> String {
     format!(
         "SELECT coalesce(sum(n), 0)::bigint, coalesce(md5(string_agg(b, '' ORDER BY k COLLATE \"C\")), md5('')) \
          FROM (SELECT left(h, 3) AS k, count(*) AS n, md5(string_agg(h, '' ORDER BY h COLLATE \"C\")) AS b \
-               FROM (SELECT md5(t::text) AS h FROM {only}{} t) r GROUP BY 1) q",
+               FROM (SELECT md5(w.*::text) AS h FROM {only}{} w) r GROUP BY 1) q",
         qname(schema, table)
     )
 }
@@ -303,7 +304,7 @@ pub(crate) fn export(
                     part.left_out.push(format!("{schema}.{}", t.name));
                     continue;
                 }
-                plain(&t.name)?;
+                named(&t.name)?;
                 let r = tx.query_one(&facts_sql(&schema, &t.name, t.kind), &[])?;
                 let facts = TableFacts {
                     schema: schema.clone(),
@@ -315,7 +316,7 @@ pub(crate) fn export(
                 main.batch_execute("SELECT 1")?;
                 let only = if t.kind == 'p' { "" } else { "ONLY " };
                 let stmt = tx.prepare(&format!(
-                    "SELECT t::text FROM {only}{} t",
+                    "SELECT w.*::text FROM {only}{} w",
                     qname(&schema, &t.name)
                 ))?;
                 let portal = tx.bind(&stmt, &[])?;
@@ -350,7 +351,7 @@ pub(crate) fn export(
             // A sequence's position is not part of a snapshot: it is read now, at or after the
             // rows, so it is never behind a value a row holds.
             for t in tables.iter().filter(|t| t.kind == 'S') {
-                plain(&t.name)?;
+                named(&t.name)?;
                 let r = tx.query_one(
                     &format!(
                         "SELECT last_value, is_called FROM {}",
@@ -449,7 +450,7 @@ fn insert_sql(tx: &mut Transaction<'_>, schema: &str, table: &str) -> PR<String>
     let cols: Vec<String> = tx
         .query_one(
             "SELECT array_agg(quote_ident(a.attname) ORDER BY a.attnum)              FROM pg_attribute a WHERE a.attrelid = ($1::text || '.' || $2::text)::regclass                AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''",
-            &[&format!("\"{schema}\""), &format!("\"{table}\"")],
+            &[&format!("\"{schema}\""), &ident(table)],
         )?
         .try_get::<_, Option<Vec<String>>>(0)?
         .ok_or_else(|| PErr::Msg(format!("{schema}.{table} has no columns to load")))?;
@@ -523,7 +524,7 @@ pub(crate) fn load(
     while let Some(chunk) = next().map_err(PErr::Msg)? {
         match chunk {
             Chunk::Rows { table, rows } => {
-                plain(&table)?;
+                named(&table)?;
                 if !data.iter().any(|t| t.name == table) {
                     return Err(PErr::Msg(format!(
                         "the backup has rows for {schema}.{table}, and the schema this build makes has no such table"
@@ -537,7 +538,7 @@ pub(crate) fn load(
                 tx.execute(&inserts[&table], &[&rows])?;
             }
             Chunk::Sequence { name, last, called } => {
-                plain(&name)?;
+                named(&name)?;
                 if !tables.iter().any(|t| t.kind == 'S' && t.name == name) {
                     return Err(PErr::Msg(format!(
                         "the backup has the sequence {schema}.{name}, and the schema this build makes has none"
@@ -582,7 +583,7 @@ pub(crate) fn load(
     // What the tables hold now, against what the backup says they held.
     let mut got = Vec::new();
     for want in &job.expect {
-        plain(&want.table)?;
+        named(&want.table)?;
         let kind = data
             .iter()
             .find(|t| t.name == want.table)

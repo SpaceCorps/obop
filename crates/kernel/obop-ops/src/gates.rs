@@ -31,7 +31,7 @@ use crate::backup::{self, Keys};
 use crate::catalog::{BackupRecord, Catalog};
 use crate::doctor::{Check, Level, human};
 use crate::drill::{self, Scratch};
-use crate::modbackup::ModuleBackup;
+use crate::modbackup::{ModuleBackup, ModuleRestored};
 use crate::pgadmin::ServerInfo;
 use crate::schedule::{self, Clock, Settings};
 use obop_keys::KeyRing;
@@ -1331,6 +1331,8 @@ pub struct RolledBack {
     pub authenticated: bool,
     /// The backup carried no database id, so it could not be checked to be this database's.
     pub unnamed: bool,
+    /// What was done for each module that owns SQL (D99, S3a).
+    pub modules: Vec<ModuleRestored>,
 }
 
 /// Roll back by restore: verify the backup, replace the database with it in one transaction, and
@@ -1441,6 +1443,7 @@ pub fn rollback(
         discarded_rows: discarded.len(),
         authenticated: r.authenticated,
         unnamed,
+        modules: r.modules,
     })
 }
 

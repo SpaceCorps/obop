@@ -424,6 +424,9 @@ fn rollback(url: &str, args: &mut Vec<String>, build: &crate::Build) -> Exit {
         done.schema_before.map_or("?".into(), |v| v.to_string()),
         done.schema_after.map_or("none".into(), |v| v.to_string()),
     );
+    for line in crate::backup_cli::module_restore_lines(&done.modules) {
+        println!("{line}");
+    }
     println!(
         "{}",
         if done.authenticated {

@@ -509,7 +509,7 @@ pub fn run(o: &Options) -> Result<Report, String> {
             if ok {
                 format!(
                     "{got} table(s) of {} module(s), {rows} rows: the count and the md5 digest of each equal the backup's",
-                    r.modules.len()
+                    r.modules.iter().filter(|x| !x.not_in_backup).count()
                 )
             } else {
                 format!(

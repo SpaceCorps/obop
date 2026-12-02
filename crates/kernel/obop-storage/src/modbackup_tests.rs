@@ -139,7 +139,7 @@ impl World {
         .unwrap();
         let r = c
             .query(
-                &format!("SELECT md5(t::text) FROM ONLY mod_notes.{table} t"),
+                &format!("SELECT md5(w.*::text) FROM ONLY mod_notes.{table} w"),
                 &[],
             )
             .unwrap();

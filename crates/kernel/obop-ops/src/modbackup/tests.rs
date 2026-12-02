@@ -136,7 +136,7 @@ impl World {
         .unwrap();
         let r = c
             .query(
-                &format!("SELECT md5(t::text) FROM ONLY mod_notes.{table} t"),
+                &format!("SELECT md5(w.*::text) FROM ONLY mod_notes.{table} w"),
                 &[],
             )
             .unwrap();
@@ -428,8 +428,6 @@ fn a_target_that_holds_module_tables_needs_force_and_force_wipes_them() {
         w2.count("SELECT count(*) FROM mod_notes.notice WHERE title = 'stray'"),
         0
     );
-    // A module schema that holds tables blocks a restore of a backup that has no module, too: the
-    // records are replaced and the tables would be left without a ledger.
 }
 
 #[test]
@@ -776,6 +774,22 @@ fn a_drill_on_the_default_scratch_with_module_sql_in_the_build_passes_a_backup_w
     assert_eq!(dst.total().unwrap(), 15);
     // With --force too (the module part asks nothing of a target that is not PostgreSQL).
     restore(&dst, Some(&mb), &c.data_path, true).unwrap();
+    // A backup made by a build with the module, before any of its steps ran, names the module
+    // and holds nothing of it: it drills and restores into SQLite too.
+    let dir3 = Dir::new();
+    let named_only = backup_of(&b, Some(&mb), &dir3).unwrap();
+    let mm = named_only.manifest.modules.clone().unwrap();
+    assert_eq!(mm.order, ["notes"]);
+    assert!(mm.versions.is_empty() && mm.tables.is_empty() && mm.sequences == 0);
+    let r = drill_into(
+        &named_only.data_path,
+        crate::drill::Scratch::TempSqlite,
+        modules(),
+    );
+    assert!(r.passed(), "{}", r.render());
+    let other = obop_storage::open("memory:").unwrap();
+    restore(&other, None, &named_only.data_path, false).unwrap();
+    assert_eq!(other.total().unwrap(), 15);
     // A backup that holds module rows does not go into SQLite, and says why, before it writes.
     let Some(w) = World::new(true) else { return };
     let src = source(&w);
@@ -787,4 +801,150 @@ fn a_drill_on_the_default_scratch_with_module_sql_in_the_build_passes_a_backup_w
     assert_eq!(sqlite.total().unwrap(), 0, "nothing was written");
     let r = drill_into(&c2.data_path, crate::drill::Scratch::TempSqlite, modules());
     assert!(!r.passed(), "{}", r.render());
+}
+
+/// A backup as a build before S3a wrote it: no `modules` section and no module rows, although the
+/// records say the module's steps have run. The module's schema is out of the way while the
+/// backup is made, which is the only way this build leaves it out.
+fn backup_without_a_modules_section(w: &World, src: &Arc<dyn Backend>, dir: &Dir) -> PathBuf {
+    w.admin()
+        .batch_execute("ALTER SCHEMA mod_notes RENAME TO parked")
+        .unwrap();
+    let c = backup_of(src, None, dir);
+    w.admin()
+        .batch_execute("ALTER SCHEMA parked RENAME TO mod_notes")
+        .unwrap();
+    let c = c.unwrap();
+    assert!(c.manifest.modules.is_none());
+    c.data_path
+}
+
+#[test]
+fn a_backup_that_does_not_cover_a_module_leaves_its_tables_as_they_are_with_force_too() {
+    let Some(w) = World::new(true) else { return };
+    let src = source(&w);
+    let dir = Dir::new();
+    let file = backup_without_a_modules_section(&w, &src, &dir);
+    let before = (w.facts("notice"), w.facts("line"));
+    assert_eq!((before.0.0, before.1.0), (2601, 300));
+    let left_alone = ModuleRestored {
+        module: "notes".into(),
+        version: 4,
+        tables: Vec::new(),
+        left_empty: Vec::new(),
+        not_in_backup: true,
+    };
+    // Into the same database, which only --force replaces.
+    let mb = w.restore_side(&migrations());
+    let r = restore(&src, Some(&mb), &file, true).unwrap();
+    assert_eq!(r.modules, std::slice::from_ref(&left_alone));
+    assert_eq!((w.facts("notice"), w.facts("line")), before);
+    // A rollback by such a backup is the same restore, and says what it did not put back.
+    let done = crate::gates::rollback(
+        &src,
+        None,
+        Some(&mb),
+        &KeyRing::default(),
+        &file,
+        &Keys::none(),
+        "back to the older build",
+        "operator",
+        true,
+        &crate::schedule::FakeClock::at(T0 + 120),
+    )
+    .unwrap();
+    assert_eq!(done.modules, std::slice::from_ref(&left_alone));
+    assert_eq!((w.facts("notice"), w.facts("line")), before);
+    // Into an empty provisioned database: the records go in, the schema stays empty and the
+    // restore says so instead of making empty tables and calling them restored.
+    let Some(w2) = World::new(true) else { return };
+    let dst = w2.backend();
+    let r = restore(&dst, Some(&w2.restore_side(&migrations())), &file, false).unwrap();
+    assert_eq!(r.modules, [left_alone]);
+    assert!(dst.module_tables("mod_notes").unwrap().is_empty());
+}
+
+#[test]
+fn force_wipes_a_module_schema_that_holds_a_type_and_no_relation() {
+    let Some(w) = World::new(true) else { return };
+    let typed = vec![
+        ModuleMigration::sql(
+            "a type",
+            "CREATE TYPE {schema}.mood AS ENUM ('calm', 'busy');",
+        ),
+        ModuleMigration::sql(
+            "a table",
+            "CREATE TABLE {schema}.m (id int PRIMARY KEY, v {schema}.mood);",
+        ),
+    ];
+    let src = w.backend();
+    w.migrator(&src, &typed).run(false).unwrap();
+    w.admin()
+        .batch_execute("INSERT INTO mod_notes.m VALUES (1, 'busy')")
+        .unwrap();
+    let dir = Dir::new();
+    let c = backup_of(&src, Some(&w.backup_side(&typed)), &dir).unwrap();
+    // What a restore that failed after the first step leaves: the type and no relation.
+    let Some(w2) = World::new(true) else { return };
+    w2.admin()
+        .batch_execute("CREATE TYPE mod_notes.mood AS ENUM ('calm', 'busy')")
+        .unwrap();
+    let dst = w2.backend();
+    let mb = w2.restore_side(&typed);
+    let e = restore(&dst, Some(&mb), &c.data_path, false).unwrap_err();
+    assert!(e.starts_with(MODULES_FAILED), "{e}");
+    assert!(e.contains("already exists"), "{e}");
+    // The command the message names completes it.
+    restore(&dst, Some(&mb), &c.data_path, true).unwrap();
+    assert_eq!(
+        w2.count("SELECT count(*) FROM mod_notes.m WHERE id = 1 AND v = 'busy'"),
+        1
+    );
+}
+
+#[test]
+fn a_column_named_like_a_row_alias_and_names_that_need_quotes_come_back() {
+    let Some(w) = World::new(true) else { return };
+    let odd = vec![ModuleMigration::sql(
+        "odd names",
+        "CREATE TABLE {schema}.\"Items\" (\"Id\" serial PRIMARY KEY, t text, w int, amount numeric);
+         CREATE TABLE {schema}.\"Order \"\"lines\"\"\" (t int NOT NULL REFERENCES {schema}.\"Items\" (\"Id\"), note text);",
+    )];
+    let src = w.backend();
+    w.migrator(&src, &odd).run(false).unwrap();
+    w.admin()
+        .batch_execute(
+            "INSERT INTO mod_notes.\"Items\" (t, w, amount) VALUES ('same', 1, 1.50), ('same', 2, 2.25), (NULL, NULL, 3), (NULL, NULL, NULL);
+             INSERT INTO mod_notes.\"Order \"\"lines\"\"\" VALUES (1, 'a'), (2, NULL)",
+        )
+        .unwrap();
+    let rows = |w: &World, table: &str| -> String {
+        w.admin()
+            .query_one(
+                &format!(
+                    "SELECT string_agg(x.*::text, ';' ORDER BY x.*::text) FROM mod_notes.{table} x"
+                ),
+                &[],
+            )
+            .unwrap()
+            .get(0)
+    };
+    let tables = ["\"Items\"", "\"Order \"\"lines\"\"\""];
+    let dir = Dir::new();
+    let c = backup_of(&src, Some(&w.backup_side(&odd)), &dir).unwrap();
+    backup::verify_with(&c.data_path, &Keys::none()).unwrap();
+    let mm = c.manifest.modules.clone().unwrap();
+    assert_eq!(mm.tables.iter().map(|t| t.rows).sum::<u64>(), 6);
+    assert_eq!(mm.sequences, 1);
+    let Some(w2) = World::new(true) else { return };
+    let dst = w2.backend();
+    restore(&dst, Some(&w2.restore_side(&odd)), &c.data_path, false).unwrap();
+    for t in tables {
+        assert_eq!(rows(&w2, t), rows(&w, t), "{t}");
+    }
+    assert_eq!(
+        w2.count("SELECT nextval('mod_notes.\"Items_Id_seq\"')"),
+        5,
+        "the sequence went on from the source's last value"
+    );
 }
