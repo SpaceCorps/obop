@@ -20,6 +20,8 @@ use super::{
     AuthRejection, HttpState, api_error, api_not_found_response, blocking, request_language,
     respond, unavailable,
 };
+use crate::document;
+pub use crate::document::ErrorMap;
 use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Rt, SERVED_BY, Upstream};
 use axum::{
     Router,
@@ -764,6 +766,14 @@ pub enum Render {
     Raw,
     /// No body (204 unless the route says another status).
     Empty,
+    /// The command answers as a document (`obop_commands::document`: a map of `status`, `body`,
+    /// and optionally `content_type` and `headers`) and the route sends it as it is (D102
+    /// Decision 19): the status the command chose, the body text byte for byte, the headers it
+    /// named under the policy of `obop_commands::document::refused_header`. `ok_status` and the
+    /// fields of the other renders do not apply. A command that answers anything else is a 500
+    /// `route_shape`. With `Route::on_error`, the command's refusals can have a chosen status
+    /// and body too.
+    Document,
 }
 
 /// One route of a tree.
@@ -800,6 +810,9 @@ pub struct Route {
     /// Set when an upstream service can answer the route (D102 R3). The tree then needs an
     /// upstream service.
     pub pass: Option<Pass>,
+    /// What a refusal of the command is answered, by the code that starts its text (D102
+    /// Decision 19). Only with `Render::Document`.
+    pub errors: Vec<ErrorMap>,
 }
 
 impl Route {
@@ -827,6 +840,7 @@ impl Route {
             rate_per_minute: None,
             ok_status: None,
             pass: None,
+            errors: Vec::new(),
         }
     }
 
@@ -895,6 +909,12 @@ impl Route {
 
     pub fn ok_status(mut self, status: u16) -> Self {
         self.ok_status = Some(status);
+        self
+    }
+
+    /// Answer a refusal of the command in a way the route chooses (needs `Render::Document`).
+    pub fn on_error(mut self, map: ErrorMap) -> Self {
+        self.errors.push(map);
         self
     }
 
@@ -1298,6 +1318,19 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             if r.ok_status == Some(204) && r.render != Render::Empty {
                 return bad(at("a 204 has no body: use Render::Empty"));
             }
+            document::check_route(r).map_err(|e| RouteError(at(&e)))?;
+            if r.render == Render::Document && !facts.document {
+                return bad(at(&format!(
+                    "Render::Document needs a command registered with `register_document` or `register_document_read`, and {:?} is not one",
+                    r.command
+                )));
+            }
+            if r.render != Render::Document && facts.document {
+                return bad(at(&format!(
+                    "the command {:?} answers as a document, so its route is Render::Document (any other render would answer the key set of a document as a record)",
+                    r.command
+                )));
+            }
             if let Some(c) = &r.cache
                 && (HeaderValue::from_str(c).is_err() || c.is_empty())
             {
@@ -1453,7 +1486,7 @@ fn check_render(r: &Route, facts: &obop_commands::CommandFacts) -> Result<(), St
             }
             fields
         }
-        Render::Raw | Render::Empty => return Ok(()),
+        Render::Raw | Render::Empty | Render::Document => return Ok(()),
     };
     if matches!(r.render, Render::Record(_)) && facts.lists {
         return Err(format!(
@@ -2311,8 +2344,9 @@ fn run(
         Err(e) => return store_unavailable(&e),
     };
     match out {
+        Ok(r) if route.render == Render::Document => document::answer(route, &r.value),
         Ok(r) => render(route, r.value.to_json()),
-        Err(e) => command_refusal(e),
+        Err(e) => document::refusal(route, &e, &input).unwrap_or_else(|| command_refusal(e)),
     }
 }
 
@@ -2487,7 +2521,7 @@ fn pick(row: &J, fields: &[Out]) -> J {
     J::Object(m)
 }
 
-fn shape_error() -> Response {
+pub(crate) fn shape_error() -> Response {
     const TEXT: &str = "the command answered in a shape this route does not render";
     refused(
         api_error(
@@ -2509,6 +2543,8 @@ fn render(route: &Route, value: J) -> Response {
     let status = route.status();
     let body = match &route.render {
         Render::Empty => return (status, Body::empty()).into_response(),
+        // `run` answers a document from the command's own value and never gets here.
+        Render::Document => return shape_error(),
         Render::Raw => json!({"value": value}),
         Render::Record(fields) => {
             if !value.is_object() {

@@ -21,6 +21,7 @@ mod brand;
 pub mod community;
 pub mod connectors;
 pub mod cors;
+mod document;
 pub mod drive;
 pub mod mcp;
 pub mod mfa;
