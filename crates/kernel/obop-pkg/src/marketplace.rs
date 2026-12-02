@@ -158,6 +158,7 @@ const BUNDLED: &[Bundle] = &[
     bundle!("dashboards"),
     bundle!("documents"),
     bundle!("ecommerce"),
+    bundle!("events"),
     bundle!("email_marketing"),
     bundle!("expenses"),
     bundle!("field_service"),

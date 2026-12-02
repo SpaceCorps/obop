@@ -1,0 +1,214 @@
+# German labels of events (machine-drafted).
+
+[labels.de.module]
+name = "Veranstaltungen"
+description = "Veranstaltungen jeder Art mit einem Programm und einer Teilnehmerliste: eine Veranstaltung erstellen, das Programm mit Beiträgen, Referenten und Räumen aufbauen, die Teilnehmerliste pflegen und Personen am Einlass einchecken. Kategorien und Räume werden vom Manager verwaltet."
+
+[labels.de.model.events_category]
+name = "Kategorie"
+description = "Eine Art von Veranstaltung, zum Beispiel Konzert, Vortrag oder Konferenz."
+
+[labels.de.model.events_category.field.name]
+label = "Name"
+description = "Name der Kategorie"
+
+[labels.de.model.events_category.field.description]
+label = "Beschreibung"
+description = "Wofür diese Kategorie gedacht ist"
+
+[labels.de.model.events_category.field.active]
+label = "Aktiv"
+description = "Ob neue Veranstaltungen diese Kategorie verwenden können"
+
+[labels.de.model.events_space]
+name = "Raum"
+description = "Ein Raum, in dem Programmbeiträge stattfinden, zum Beispiel Halle A oder Hauptbühne."
+
+[labels.de.model.events_space.field.name]
+label = "Name"
+description = "Name des Raums"
+
+[labels.de.model.events_space.field.active]
+label = "Aktiv"
+description = "Ob neue Programmbeiträge diesen Raum verwenden können"
+
+[labels.de.model.events_event]
+name = "Veranstaltung"
+description = "Eine Veranstaltung: ein Konzert, ein Vortrag, eine Konferenz oder eine andere Zusammenkunft mit einem Namen, einer Zeit, einem Programm und einer Teilnehmerliste."
+
+[labels.de.model.events_event.guard]
+message = "Eine abgeschlossene oder stornierte Veranstaltung kann nicht geändert werden."
+
+[labels.de.model.events_event.rule.ends_after_start]
+message = "Die Veranstaltung endet vor ihrem Beginn"
+
+[labels.de.model.events_event.section.event]
+label = "Veranstaltung"
+
+[labels.de.model.events_event.section.arrivals]
+label = "Ankünfte"
+
+[labels.de.model.events_event.filter.draft]
+label = "Entwurf"
+
+[labels.de.model.events_event.filter.announced]
+label = "Angekündigt"
+
+[labels.de.model.events_event.field.name]
+label = "Name"
+description = "Name der Veranstaltung"
+
+[labels.de.model.events_event.field.category_id]
+label = "Kategorie"
+description = "Art der Veranstaltung"
+
+[labels.de.model.events_event.field.starts_at]
+label = "Beginn"
+description = "Wann die Veranstaltung beginnt"
+
+[labels.de.model.events_event.field.ends_at]
+label = "Ende"
+description = "Wann die Veranstaltung endet"
+
+[labels.de.model.events_event.field.notes]
+label = "Notizen"
+description = "Hinweise zur Veranstaltung"
+
+[labels.de.model.events_event.field.state]
+label = "Status"
+description = "Status der Veranstaltung"
+
+[labels.de.model.events_event.field.state.options]
+draft = "Entwurf"
+announced = "Angekündigt"
+done = "Abgeschlossen"
+cancelled = "Storniert"
+
+[labels.de.model.events_event.field.expected_people]
+label = "Erwartete Personen"
+description = "Gesamtzahl der erwarteten Personen (Summe der Gruppengrößen nicht stornierter Teilnehmer)"
+
+[labels.de.model.events_event.field.arrived_people]
+label = "Anwesende Personen"
+description = "Gesamtzahl der anwesenden Personen (Summe der Gruppengrößen eingecheckter Teilnehmer)"
+
+[labels.de.model.events_event.action.announce]
+label = "Ankündigen"
+description = "Eine Veranstaltung im Entwurfsstatus ankündigen"
+done = "Angekündigt"
+
+[labels.de.model.events_event.action.mark_done]
+label = "Als abgeschlossen markieren"
+description = "Eine angekündigte Veranstaltung als abgeschlossen markieren"
+confirm = "Diese Veranstaltung als abgeschlossen markieren?"
+done = "Abgeschlossen"
+
+[labels.de.model.events_event.action.cancel_draft]
+label = "Entwurf stornieren"
+description = "Eine Veranstaltung stornieren, die sich noch im Entwurfsstatus befindet"
+confirm = "Diese Veranstaltung stornieren? Sie kann danach nicht mehr geändert werden."
+done = "Storniert"
+
+[labels.de.model.events_event.action.cancel_announced]
+label = "Angekündigte stornieren"
+description = "Eine bereits angekündigte Veranstaltung stornieren"
+confirm = "Diese Veranstaltung stornieren? Sie kann danach nicht mehr geändert werden."
+done = "Storniert"
+
+[labels.de.model.events_programme_item]
+name = "Programmbeitrag"
+description = "Ein Beitrag im Programm: ein Vortrag, eine Darbietung oder eine Session mit einem Referenten, einem Raum, einem Beginn und einem Ende."
+
+[labels.de.model.events_programme_item.rule.ends_after_start]
+message = "Der Programmbeitrag endet vor seinem Beginn"
+
+[labels.de.model.events_programme_item.rule.no_double_booking]
+message = "Der Raum ist zu dieser Zeit bereits belegt"
+
+[labels.de.model.events_programme_item.field.event_id]
+label = "Veranstaltung"
+description = "Die Veranstaltung, zu der dieser Beitrag gehört"
+
+[labels.de.model.events_programme_item.field.title]
+label = "Titel"
+description = "Titel des Programmbeitrags"
+
+[labels.de.model.events_programme_item.field.presenter_name]
+label = "Name Referent"
+description = "Name des Referenten, Sprechers oder Darstellers"
+
+[labels.de.model.events_programme_item.field.space_id]
+label = "Raum"
+description = "Der Raum, in dem dieser Beitrag stattfindet"
+
+[labels.de.model.events_programme_item.field.starts_at]
+label = "Beginn"
+description = "Wann dieser Beitrag beginnt"
+
+[labels.de.model.events_programme_item.field.ends_at]
+label = "Ende"
+description = "Wann dieser Beitrag endet"
+
+[labels.de.model.events_programme_item.field.notes]
+label = "Notizen"
+description = "Hinweise zu diesem Programmbeitrag"
+
+[labels.de.model.events_attendee]
+name = "Teilnehmer"
+description = "Eine Person auf der Teilnehmerliste einer Veranstaltung, mit der Anzahl der Personen, die dieser Eintrag umfasst."
+
+[labels.de.model.events_attendee.rule.party_size_positive]
+message = "Die Gruppengröße muss mindestens 1 betragen"
+
+[labels.de.model.events_attendee.section.attendee]
+label = "Teilnehmer"
+
+[labels.de.model.events_attendee.section.event_and_size]
+label = "Veranstaltung und Größe"
+
+[labels.de.model.events_attendee.filter.expected]
+label = "Erwartet"
+
+[labels.de.model.events_attendee.field.event_id]
+label = "Veranstaltung"
+description = "Die Veranstaltung, zu der dieser Teilnehmer gehört"
+
+[labels.de.model.events_attendee.field.name]
+label = "Name"
+description = "Name des Teilnehmers"
+
+[labels.de.model.events_attendee.field.email]
+label = "E-Mail"
+description = "E-Mail-Adresse des Teilnehmers"
+
+[labels.de.model.events_attendee.field.phone]
+label = "Telefon"
+description = "Telefonnummer des Teilnehmers"
+
+[labels.de.model.events_attendee.field.party_size]
+label = "Gruppengröße"
+description = "Wie viele Personen dieser Eintrag umfasst"
+
+[labels.de.model.events_attendee.field.note]
+label = "Notiz"
+description = "Notiz zu diesem Teilnehmer"
+
+[labels.de.model.events_attendee.field.state]
+label = "Status"
+description = "Status des Teilnehmers"
+
+[labels.de.model.events_attendee.field.state.options]
+expected = "Erwartet"
+checked_in = "Eingecheckt"
+cancelled = "Storniert"
+
+[labels.de.model.events_attendee.action.check_in]
+label = "Einchecken"
+description = "Einen erwarteten Teilnehmer am Einlass einchecken"
+done = "Eingecheckt"
+
+[labels.de.model.events_attendee.action.cancel]
+label = "Stornieren"
+description = "Einen erwarteten Teilnehmereintrag stornieren"
+confirm = "Diesen Teilnehmereintrag stornieren?"
+done = "Storniert"

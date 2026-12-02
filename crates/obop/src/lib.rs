@@ -166,6 +166,8 @@ mod vat_tests;
 // that crate's tests and uses nothing of it): the scan of the tables the program names needs the
 // real `App`, which only this crate has. What this crate's scan does not use is left alone.
 #[cfg(test)]
+mod events_tests;
+#[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../kernel/obop-http/src/src_scan.rs"]
 mod src_scan;
@@ -4044,6 +4046,8 @@ mod bundled_packages {
         ("accounting_se_vat_report", "filed"),
         ("accounting_period", "closed"),
         ("ecommerce_order", "refunded"),
+        ("events_event", "done"),
+        ("events_attendee", "checked_in"),
         ("ecommerce_payment", "failed"),
         ("email_marketing_campaign", "sent"),
         ("field_service_job", "done"),
@@ -4208,7 +4212,10 @@ mod bundled_packages {
                     // dated in a closed period is frozen by its lock date (D77).
                     "date" if model == "accounting_move" => Value::text("2026-02-15"),
                     "date" => Value::text("2026-01-31"),
-                    "datetime" => Value::text("2026-01-31T09:30:00Z"),
+                    "datetime" => {
+                        number_seq += 1;
+                        Value::Text(format!("2026-01-31T{:02}:30:00Z", 9 + number_seq))
+                    }
                     "decimal" => Value::Text(match f.scale.unwrap_or(0) {
                         0 => "1".to_string(),
                         n => format!("1.{}", "5".repeat(usize::from(n))),
