@@ -639,7 +639,7 @@ fn the_snapshot_holder_outlives_a_module_read_longer_than_its_idle_limit() {
 }
 
 #[test]
-fn the_digest_does_not_build_one_text_of_the_whole_table() {
+fn the_digest_statement_groups_row_digests_into_buckets() {
     // The statement groups the row digests into buckets by their first three hex digits, so no
     // text it builds holds more than a bucket's share (PostgreSQL stops a text at 1 GB, about 33
     // million row digests). Read from the statement itself; the digest's value is checked against

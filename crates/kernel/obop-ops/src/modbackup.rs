@@ -324,6 +324,14 @@ pub(crate) fn preflight(
         let (name, schema) = (&def.steps.module, &def.steps.schema);
         let k = mm.versions.get(name).copied().unwrap_or(0);
         let group = mb.group(name)?;
+        // Without the login role no group role is named, so the grants and the isolation check
+        // after the replay would be skipped without a word. `migrate run` refuses in the same
+        // state; a restore fails closed too.
+        if k > 0 && group.is_none() {
+            return Err(format!(
+                "module {name}: the module login role is not named (OBOP_DB_MODULE_ROLE), so a restore could not grant its group role or check isolation; set it, then restore"
+            ));
+        }
         let facts = backend.module_schema_facts(schema, &[], group.as_deref())?;
         if facts.exists {
             let held = backend.module_tables(schema)?;

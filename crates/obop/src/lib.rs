@@ -1977,10 +1977,14 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
         Err(e) => eprintln!("mileage: the routes of private trips were not removed: {e}"),
     }
     // Scheduled backups with an off-host copy and retention, when OBOP_BACKUP_SCHEDULE is set.
-    let scheduled_modules = o
-        .build
-        .module_backup(app.store.backend_kind(), true)
-        .map_err(|e| fail(&format!("error: {e}")))?;
+    // The module pool it needs is opened only when a schedule is set.
+    let scheduled_modules = if scheduler.is_some() {
+        o.build
+            .module_backup(app.store.backend_kind(), true)
+            .map_err(|e| fail(&format!("error: {e}")))?
+    } else {
+        None
+    };
     backup_cli::start_scheduler(
         scheduler,
         app.store.backend(),

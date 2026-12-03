@@ -397,6 +397,12 @@ fn a_restore_refuses_before_it_writes_what_it_cannot_complete() {
     .unwrap();
     assert!(r.dry_run && r.modules.is_empty());
     assert_eq!(dst.total().unwrap(), 0);
+    // The module login role is not named: grants and the isolation check could not run, so the
+    // restore refuses before it writes (the same refusal `migrate run` makes).
+    let no_role = ModuleBackup::new(defs(&migrations()), None);
+    let e = restore(&dst, Some(&no_role), &c.data_path, false).unwrap_err();
+    assert!(e.contains("OBOP_DB_MODULE_ROLE"), "{e}");
+    assert_eq!(dst.total().unwrap(), 0, "nothing was written");
 }
 
 #[test]
