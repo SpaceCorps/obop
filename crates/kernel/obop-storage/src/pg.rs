@@ -781,6 +781,18 @@ impl Backend for Pg {
         }
         c.batch_execute(statement).map_err(e)
     }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        let zone = session.zone();
+        if zone == "UTC" {
+            return Ok(None);
+        }
+        self.main.read(Class::List, |c| {
+            Ok((!crate::modsql::time_zone_listed(c, zone)?).then_some(zone))
+        })
+    }
     fn module_schema_facts(
         &self,
         schema: &str,

@@ -54,7 +54,8 @@ pub struct ModuleBackup {
     modules: Vec<ModuleDef>,
     login_role: Option<String>,
     export: Option<ModuleExport>,
-    limits: DdlLimits,
+    lock_timeout_ms: u64,
+    statement_timeout_ms: u64,
     records_only: bool,
 }
 
@@ -84,10 +85,8 @@ impl ModuleBackup {
             modules,
             login_role,
             export: None,
-            limits: DdlLimits {
-                lock_timeout_ms: p.lock_timeout.as_millis() as u64,
-                statement_timeout_ms: p.statement_timeout.as_millis() as u64,
-            },
+            lock_timeout_ms: p.lock_timeout.as_millis() as u64,
+            statement_timeout_ms: p.statement_timeout.as_millis() as u64,
             records_only: false,
         }
     }
@@ -134,6 +133,18 @@ impl ModuleBackup {
 
     pub(crate) fn export(&self) -> Option<&ModuleExport> {
         self.export.as_ref()
+    }
+
+    /// The limits a replayed step runs under, and the module's own session settings (time zone,
+    /// date style, locale), so a step reads a time or a date as it did when `obop migrate run`
+    /// made the schema (D99 Decision 5). The rows are not read under them: they go in under the
+    /// fixed settings of the backup.
+    fn limits(&self, def: &ModuleDef) -> DdlLimits {
+        DdlLimits {
+            session: def.steps.session,
+            lock_timeout_ms: self.lock_timeout_ms,
+            statement_timeout_ms: self.statement_timeout_ms,
+        }
     }
 
     fn def(&self, module: &str) -> Option<&ModuleDef> {
@@ -332,6 +343,15 @@ pub(crate) fn preflight(
                 "module {name}: the module login role is not named (OBOP_DB_MODULE_ROLE), so a restore could not grant its group role or check isolation; set it, then restore"
             ));
         }
+        // A time zone the server does not list would make the replayed steps run under what
+        // PostgreSQL makes of the word, and `migrate run` refuses it for the same reason.
+        if k > 0
+            && let Some(zone) = backend.module_unlisted_time_zone(&def.steps.session)?
+        {
+            return Err(format!(
+                "module {name}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names: nothing was restored"
+            ));
+        }
         let facts = backend.module_schema_facts(schema, &[], group.as_deref())?;
         if facts.exists {
             let held = backend.module_tables(schema)?;
@@ -479,21 +499,23 @@ fn one(
             ));
         }
     }
-    // The schema: the steps 1 to k, without the statements that write rows.
+    // The schema: the steps 1 to k, without the statements that write rows, under the module's
+    // session as `obop migrate run` ran them.
+    let limits = mb.limits(def);
     for step in def.steps.steps.iter().filter(|s| s.version <= k) {
         let texts = step.schema_texts();
         match step.kind {
             SqlKind::Sql => {
                 if !texts.is_empty() {
                     backend
-                        .module_ddl_step(schema, &texts, &[], &mb.limits, group.as_deref())
+                        .module_ddl_step(schema, &texts, &[], &limits, group.as_deref())
                         .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
                 }
             }
             SqlKind::SqlConcurrent => {
                 for t in &texts {
                     backend
-                        .module_ddl_statement(schema, t, &mb.limits)
+                        .module_ddl_statement(schema, t, &limits)
                         .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
                 }
             }
@@ -571,7 +593,7 @@ fn one(
     let tables = backend.module_load(&job, &mut next)?;
     // The grants of the module's group role, and the check that it still reaches its own schema
     // and nothing more.
-    backend.module_ddl_step(schema, &[], &[], &mb.limits, group.as_deref())?;
+    backend.module_ddl_step(schema, &[], &[], &limits, group.as_deref())?;
     let left_empty = def
         .classes
         .iter()

@@ -1176,6 +1176,12 @@ impl Backend for Flaky {
     ) -> Result<()> {
         self.inner.module_ddl_statement(schema, statement, limits)
     }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        self.inner.module_unlisted_time_zone(session)
+    }
     fn module_schema_facts(
         &self,
         schema: &str,

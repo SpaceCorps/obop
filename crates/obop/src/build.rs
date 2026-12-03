@@ -17,7 +17,7 @@ use obop_http::routes::RouteTree;
 use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
-use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool};
+use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, SqlSession};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -165,6 +165,16 @@ impl Build {
             .collect()
     }
 
+    /// What each module that declares SQL declared its statements run under, in the order of the
+    /// build (D99 Decision 5).
+    pub(crate) fn sql_sessions(&self) -> Vec<(String, SqlSession)> {
+        self.modules
+            .iter()
+            .filter(|m| m.declares_sql())
+            .map(|m| (m.module().id, m.sql_session()))
+            .collect()
+    }
+
     /// The handles of the modules that declare SQL, for an app over `store` (D99, S1). Nothing is
     /// opened for a build with no such module, so the stock path never reads
     /// `OBOP_MODULE_DATABASE_URL`. A module that declares SQL is refused, by name, when the
@@ -200,7 +210,7 @@ impl Build {
                     ))
                 })?,
         };
-        let pool = ModuleSqlPool::open(&cfg, &ids)
+        let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions())
             .map_err(|e| BuildError::new(format!("module {names}: {e}")))?;
         Ok(ids
             .iter()
@@ -231,12 +241,14 @@ impl Build {
                 )));
             }
             out.push(
-                obop_migrate::ModuleSteps::new(&id, &migrations).map_err(|e| {
-                    BuildError::new(format!(
-                        "module {id}: SQL migration steps refused:
+                obop_migrate::ModuleSteps::new(&id, &migrations)
+                    .map_err(|e| {
+                        BuildError::new(format!(
+                            "module {id}: SQL migration steps refused:
 {e}"
-                    ))
-                })?,
+                        ))
+                    })?
+                    .with_session(m.sql_session()),
             );
         }
         Ok(out)
@@ -295,7 +307,9 @@ impl Build {
                     )
                 })?,
             };
-            let pool = ModuleSqlPool::open(&cfg, &ids)
+            // The sessions the modules declare, as the serving pool opens it: a database of a
+            // locale a module did not declare is refused here too.
+            let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions())
                 .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
             mb = mb.with_pool(pool);
         }
@@ -316,7 +330,7 @@ impl Build {
     }
 
     /// The checks that need no app: the identity, the native API each module states, and the SQL
-    /// steps of the modules.
+    /// steps and session settings of the modules.
     pub(crate) fn check(&self) -> Result<(), BuildError> {
         if let Some((name, revision)) = &self.identity {
             for (what, text, min) in [("name", name, 1), ("revision", revision, 0)] {
@@ -336,6 +350,20 @@ impl Build {
             }
         }
         self.module_steps()?;
+        for m in &self.modules {
+            let session = m.sql_session();
+            let refuse =
+                |why: String| Err(BuildError::new(format!("module {}: {why}", m.module().id)));
+            if session != SqlSession::new() && !m.declares_sql() {
+                return refuse(
+                    "declares session settings for SQL (sql_session), but declares_sql() is false: a module that owns SQL says so"
+                        .into(),
+                );
+            }
+            if let Err(e) = session.check() {
+                return refuse(format!("sql_session: {e}"));
+            }
+        }
         for m in &self.modules {
             let wrote = m.native_api();
             if wrote != NATIVE_API_VERSION {

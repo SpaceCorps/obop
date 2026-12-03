@@ -6,7 +6,7 @@ use super::*;
 use crate::backup::{self, Keys, RestoreOptions};
 use obop_keys::KeyRing;
 use obop_migrate::{Migrator, ModuleMigration, ModuleSteps};
-use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, provision};
+use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, SqlSession, provision};
 use obop_storage::testing::TestDb;
 use obop_storage::{Fields, TableClass};
 use std::path::PathBuf;
@@ -952,5 +952,69 @@ fn a_column_named_like_a_row_alias_and_names_that_need_quotes_come_back() {
         w2.count("SELECT nextval('mod_notes.\"Items_Id_seq\"')"),
         5,
         "the sequence went on from the source's last value"
+    );
+}
+
+#[test]
+fn a_restore_replays_the_steps_under_the_session_of_their_module() {
+    // A constant in a column default is read when the step runs, under the session's time zone:
+    // 2020-01-01 00:00 in Tokyo is 1577804400 and in UTC 1577836800.
+    let Some(w) = World::new(true) else { return };
+    let m = vec![
+        ModuleMigration::sql(
+            "stamp",
+            "CREATE TABLE {schema}.stamp (id int PRIMARY KEY, at timestamptz NOT NULL DEFAULT '2020-01-01 00:00:00'::timestamptz);",
+        )
+        .tables(&["stamp"]),
+    ];
+    let steps = |zone: &'static str| {
+        ModuleSteps::new("notes", &m)
+            .unwrap()
+            .with_session(SqlSession::new().time_zone(zone))
+    };
+    let defs = |zone: &'static str| {
+        vec![ModuleDef {
+            steps: steps(zone),
+            classes: Vec::new(),
+        }]
+    };
+    let src = w.backend();
+    Migrator::with_steps(src.clone(), KeyRing::default(), Vec::new())
+        .with_module_steps(vec![steps("Asia/Tokyo")])
+        .with_module_login(Some(w.login.clone()))
+        .by("test")
+        .run(false)
+        .unwrap();
+    let seen = |w: &World, id: i32| {
+        w.count(&format!(
+            "SELECT extract(epoch FROM at)::bigint FROM mod_notes.stamp WHERE id = {id}"
+        ))
+    };
+    w.admin()
+        .batch_execute("INSERT INTO mod_notes.stamp (id) VALUES (1)")
+        .unwrap();
+    assert_eq!(seen(&w, 1), 1_577_804_400, "the source ran under Tokyo");
+    let pool =
+        ModuleSqlPool::open(&ModuleSqlConfig::new(&w.login_url), &["notes".to_string()]).unwrap();
+    let mb = ModuleBackup::new(defs("Asia/Tokyo"), Some(w.login.clone())).with_pool(pool);
+    let dir = Dir::new();
+    let c = backup_of(&src, Some(&mb), &dir).unwrap();
+
+    let Some(w2) = World::new(true) else { return };
+    let dst = w2.backend();
+    let side = |zone: &'static str| ModuleBackup::new(defs(zone), Some(w2.login.clone()));
+    // A zone the server does not list refuses before anything is written.
+    let e = restore(&dst, Some(&side("Mars/Olympus")), &c.data_path, false).unwrap_err();
+    assert!(e.contains("does not list"), "{e}");
+    assert_eq!(dst.total().unwrap(), 0, "nothing was written");
+    restore(&dst, Some(&side("Asia/Tokyo")), &c.data_path, false).unwrap();
+    w2.admin()
+        .batch_execute("INSERT INTO mod_notes.stamp (id) VALUES (2)")
+        .unwrap();
+    assert_eq!(seen(&w2, 1), 1_577_804_400, "the row is the backup's");
+    assert_eq!(
+        seen(&w2, 2),
+        1_577_804_400,
+        "the replayed step ran under the module's session"
     );
 }

@@ -23,6 +23,8 @@
 //! Nothing here runs a module's statement with obop's own credentials, and nothing here makes a
 //! table: creating tables is a migration step of the module (D99, S2).
 
+use crate::modsession::FoundLocale;
+pub use crate::modsession::{DatabaseLocale, SqlSession};
 use crate::pgpool::{Class, PErr, PgPool, PgPoolConfig, Pooler, number, tune};
 use crate::tls::PgConnector;
 pub use postgres::Row;
@@ -554,6 +556,8 @@ struct Inner {
 pub struct ModuleSqlPool {
     inner: Arc<Inner>,
     modules: Vec<(String, String)>,
+    /// The `SET LOCAL` statements of each module's session, in the order of `modules`.
+    sessions: Vec<Arc<str>>,
 }
 
 impl std::fmt::Debug for ModuleSqlPool {
@@ -573,8 +577,30 @@ impl ModuleSqlPool {
     /// what proves the login is not the role the records are served with, nor the owner role (each
     /// of them reaches obop's tables or may create objects), and that the address is of the same
     /// database the owner role made the schemas in (the schemas are there). A refusal names what
-    /// to fix and never the address.
+    /// to fix and never the address. Every module runs under the default [`SqlSession`].
     pub fn open(cfg: &ModuleSqlConfig, modules: &[String]) -> Result<Self, String> {
+        let modules: Vec<(String, SqlSession)> = modules
+            .iter()
+            .map(|m| (m.clone(), SqlSession::new()))
+            .collect();
+        Self::open_with(cfg, &modules)
+    }
+
+    /// [`open`](Self::open) with what each module declared its SQL runs under (D99 Decision 5).
+    /// Besides the roles, the pool is refused, with the module's name, when the server does not
+    /// know the module's time zone or refuses a setting, and when the database was not created
+    /// with the locale the module declared.
+    pub fn open_with(
+        cfg: &ModuleSqlConfig,
+        modules: &[(String, SqlSession)],
+    ) -> Result<Self, String> {
+        let mut sessions: Vec<Arc<str>> = Vec::new();
+        for (m, session) in modules {
+            let text = session
+                .statements(true)
+                .map_err(|e| format!("module {m}: {e}"))?;
+            sessions.push(text.into());
+        }
         let connector = PgConnector::new(&cfg.url)
             .map_err(|e| format!("OBOP_MODULE_DATABASE_URL: {}", scrub(&e, &cfg.url)))?;
         // The address of a pool that goes through a pooler in transaction mode is as good as a
@@ -598,14 +624,15 @@ impl ModuleSqlPool {
             .map_err(|e| db_text(&e))?
             .get(0);
         let mut pairs: Vec<(String, String)> = Vec::new();
-        for m in modules {
+        for (m, _) in modules {
             pairs.push((group_role_of(&login, m)?, schema_of(m)));
         }
         let mut problems = isolation_problems(&mut c, &login, &pairs, true)?;
         for (g, _) in &pairs {
             problems.extend(isolation_problems(&mut c, g, &pairs, false)?);
         }
-        for (m, (g, s)) in modules.iter().zip(&pairs) {
+        let mut unmet = Vec::new();
+        for (((m, session), (g, s)), settings) in modules.iter().zip(&pairs).zip(&sessions) {
             let usage: Option<bool> = c
                 .query_one(
                     "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $2::text) \
@@ -631,12 +658,16 @@ impl ModuleSqlPool {
                         db_text(&e)
                     )
                 })?;
+            unmet.extend(session_problems(&mut c, m, g, session, settings)?);
         }
         if !problems.is_empty() {
             return Err(format!(
                 "the module roles are not as module SQL needs them ({}); the operator runs `obop modules sql provision` with the owner role, or fixes the roles by hand (docs/DEPLOY.md, \"Module SQL\")",
                 problems.join("; ")
             ));
+        }
+        if !unmet.is_empty() {
+            return Err(unmet.join("; "));
         }
         Ok(Self {
             inner: Arc::new(Inner {
@@ -645,6 +676,7 @@ impl ModuleSqlPool {
                 cfg: cfg.clone(),
             }),
             modules: pairs,
+            sessions,
         })
     }
 
@@ -664,8 +696,78 @@ impl ModuleSqlPool {
             pool: self.inner.clone(),
             group,
             schema,
+            settings: self.sessions[i].clone(),
         })
     }
+}
+
+/// Whether the server lists `zone` in `pg_timezone_names`. PostgreSQL takes a text it does not
+/// know as a zone for a POSIX rule when it can read it as one ("XYZ3", "UTC+2"), and says nothing,
+/// so the name is looked up before anything runs under it: when the pool is opened, and before a
+/// module's migration steps. The view reads every zone file, so the default is not asked about.
+pub(crate) fn time_zone_listed(c: &mut Client, zone: &str) -> Result<bool, postgres::Error> {
+    if zone == "UTC" {
+        return Ok(true);
+    }
+    Ok(c.query_one(
+        "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE lower(name) = lower($1::text))",
+        &[&zone],
+    )?
+    .get(0))
+}
+
+/// What of one module's declared session this server and database do not meet, one line each.
+fn session_problems(
+    c: &mut Client,
+    module: &str,
+    group: &str,
+    session: &SqlSession,
+    settings: &str,
+) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let zone = session.zone();
+    if !time_zone_listed(c, zone).map_err(|e| db_text(&e))? {
+        out.push(format!(
+            "module {module}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names"
+        ));
+    } else {
+        // As every call of the module will, so that a refusal stops the start and not a request.
+        let tried = c.batch_execute(&format!(
+            "BEGIN; SET LOCAL ROLE {}; {settings}; ROLLBACK",
+            q(group)
+        ));
+        if let Err(e) = tried {
+            let _ = c.batch_execute("ROLLBACK");
+            out.push(format!(
+                "module {module}: the database server refuses its session settings: {}",
+                db_text(&e)
+            ));
+        }
+    }
+    if let Some(wanted) = session.locale() {
+        let r = c
+            .query_one(
+                "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text, \
+                        daticurules::text, pg_encoding_to_char(encoding)::text \
+                 FROM pg_database WHERE datname = current_database()",
+                &[],
+            )
+            .map_err(|e| db_text(&e))?;
+        let found = FoundLocale {
+            provider: r.get(0),
+            locale: r.get(1),
+            collate: r.get(2),
+            ctype: r.get(3),
+            rules: r.get(4),
+            encoding: r.get(5),
+        };
+        if !wanted.is(&found) {
+            out.push(format!(
+                "module {module}: declares a database of the locale ({wanted}), and this database was created with ({found}). The locale of a database cannot be changed: make a database with the declared locale and move the instance into it (docs/DEPLOY.md, \"Module SQL\")"
+            ));
+        }
+    }
+    Ok(out)
 }
 
 /// What a message may say about a failure to connect: the driver's text with the address taken out
@@ -682,11 +784,11 @@ fn scrub(text: &str, url: &str) -> String {
 }
 
 /// A native module's way to its own SQL: the pool of the instance, narrowed to the module's group
-/// role and schema. Every call is one transaction that begins with `SET LOCAL ROLE` to the group
-/// and a `search_path` of the module's schema alone, so an unqualified name means the module's own
-/// table and nothing of obop's can be reached by accident. The statement is a `&'static str` with
-/// bound parameters (`$1`, `$2`): a value is never put into the text, and SQL built at run time
-/// does not compile.
+/// role and schema. Every call is one transaction that begins with `SET LOCAL ROLE` to the group,
+/// a `search_path` of the module's schema alone, so an unqualified name means the module's own
+/// table and nothing of obop's can be reached by accident, and the module's [`SqlSession`]. The
+/// statement is a `&'static str` with bound parameters (`$1`, `$2`): a value is never put into
+/// the text, and SQL built at run time does not compile.
 ///
 /// The module's code is trusted, as every native module is (D98): this narrows what a bug or an
 /// injection in a statement can reach, and gives the credentials and the connections their own
@@ -696,6 +798,7 @@ pub struct ModuleSql {
     pool: Arc<Inner>,
     group: String,
     schema: String,
+    settings: Arc<str>,
 }
 
 impl std::fmt::Debug for ModuleSql {
@@ -780,19 +883,22 @@ impl ModuleSql {
         })
     }
 
-    /// The transaction every call is. The role, the search path and the two time limits are
-    /// `SET LOCAL`, so they end with it and a pooler that moves a client between server
-    /// connections cannot carry them to another caller. A temporary object that the statement
-    /// makes is not undone here: it stays on the server connection (D99 Decision 5).
+    /// The transaction every call is. The role, the search path, the two time limits and the
+    /// module's session settings are `SET LOCAL`, so they end with it and a pooler that moves a
+    /// client between server connections cannot carry them to another caller. Every call sets
+    /// them, so they hold on a connection that was opened again and after a call that changed a
+    /// setting of its session. A temporary object that the statement makes is not undone here: it
+    /// stays on the server connection (D99 Decision 5).
     fn run<T>(
         &self,
         f: impl FnOnce(&mut Client) -> Result<(T, bool), postgres::Error>,
     ) -> Result<T, String> {
         let prelude = format!(
-            "SET LOCAL ROLE {}; SET LOCAL search_path = {}, pg_temp; SET LOCAL lock_timeout = {}",
+            "SET LOCAL ROLE {}; SET LOCAL search_path = {}, pg_temp; SET LOCAL lock_timeout = {}; {}",
             q(&self.group),
             q(&self.schema),
-            self.pool.cfg.lock_timeout_ms
+            self.pool.cfg.lock_timeout_ms,
+            self.settings
         );
         self.pool.pool.tx_decide(Class::Batch, false, |c| {
             c.batch_execute(&prelude).map_err(PErr::Pg)?;

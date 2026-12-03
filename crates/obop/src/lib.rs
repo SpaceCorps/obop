@@ -218,7 +218,7 @@ const USAGE: &str = "usage: obop <command>
   modules market                                list the marketplace; install with `modules install-from ID`
   modules sql provision [--dry-run]             module SQL (D99): with the owner role (--db URL) and the login role named by OBOP_DB_MODULE_ROLE,
                                                 make the group role, schema and grants of every module of the build that declares
-                                                SQL; --dry-run prints the statements and connects to nothing
+                                                SQL; --dry-run prints each module's declared session and database locale and the statements, and connects to nothing
   sequences backfill [MODEL [FIELD]]            number the records that were created before their sequence field existed
   admin create USER [--groups a,b | --all-groups]
                                                 create a user; the password is read from stdin
@@ -1157,6 +1157,13 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         check_module_id(id).map_err(|e| fail(&format!("error: module {id}: {e}")))?;
     }
     if dry_run {
+        // The only place the binary says what its modules declare, and it connects to nothing:
+        // the locale of a database is fixed when it is made. The values must pass the build's
+        // own check first, so that none of them can end its comment line.
+        o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
+        for (id, session) in o.build.sql_sessions() {
+            println!("-- Module {id} declares: {session}.");
+        }
         println!(
             "-- Run as the owner role of the database. The login role {login} must exist already."
         );
