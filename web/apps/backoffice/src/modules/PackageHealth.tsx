@@ -41,7 +41,11 @@ export function PackageHealth({ health, onRetry }: { health: Health; onRetry: ()
       ) : health.rows.length === 0 ? (
         <p className="mods-health-ok">
           <Icon name="check-circle" size={16} />
-          <span>{t("Nothing is missing on the server that answered: every installed package is loaded there.")}</span>
+          <span>
+            {t(
+              "Nothing is missing on the server that answered: every installed package is loaded there.",
+            )}
+          </span>
         </p>
       ) : (
         <>
