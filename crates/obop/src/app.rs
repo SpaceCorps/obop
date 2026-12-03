@@ -298,73 +298,87 @@ const DEV_GROUPS: &[&str] = &[
     "invoicing.manager",
     "connectors.user",
     "connectors.admin",
+    "jobs.admin",
     "mileage.driver",
     "mileage.reviewer",
     "mileage.admin",
     "api.import_map_read",
 ];
 
-/// Development principals, selected by bearer token. Test values only: the server binds to
-/// localhost and real authentication (D33) replaces this before any non-local use.
-///
-/// `dev-admin` and `dev-agent` hold the fixed built-in groups plus the own-namespace groups of
-/// every installed package and customer module. A group is in a module's own namespace when it
-/// starts with `{module_id}.`. This covers packages like `venue_bookings` (whose
-/// `venue_bookings.booker` was not in the fixed list) without granting groups that belong to
-/// another module's namespace (a publisher group of a read-only model, for example).
-/// `dev-sales` keeps a fixed list (tests rely on its limited groups).
-pub(crate) fn dev_groups(app: &App) -> Vec<String> {
+/// The groups of `dev-admin` and `dev-agent`: the fixed built-in groups plus the own-namespace
+/// groups of the models the modules `modules` (installed packages and customer modules) have
+/// registered in `dispatcher` right now. A group is in a module's own namespace when it starts
+/// with `{module_id}.`, so a group of another module that such a module uses (`platform.admin`,
+/// for example) is not granted. Nor is the write group of a read-only model (D103): only the
+/// account that holds it by name writes there.
+fn dev_groups(dispatcher: &Dispatcher, modules: &[String]) -> Vec<String> {
     let mut g: Vec<String> = DEV_GROUPS.iter().map(|s| s.to_string()).collect();
-    for m in &app.modules {
-        if m.meta.origin == obop_registry::Origin::FirstParty {
-            continue; // already in the fixed list
+    if modules.is_empty() {
+        return g;
+    }
+    let mut extra = std::collections::BTreeSet::new();
+    for name in dispatcher.model_names() {
+        let Some(owner) = dispatcher.model_owner(&name) else {
+            continue;
+        };
+        if !modules.contains(&owner) {
+            continue;
         }
-        let own = format!("{}.", m.id);
-        g.extend(
-            m.permission_groups()
+        let Some(d) = dispatcher.model_def(&name) else {
+            continue;
+        };
+        let own = format!("{owner}.");
+        let held_by_name = d.ext.read_only.then_some(d.write_group);
+        extra.extend(
+            [d.read_group, d.write_group]
                 .into_iter()
-                .filter(|pg| pg.starts_with(&own))
+                .chain(d.fields.iter().map(|f| f.permission_group))
+                .chain(d.commands.iter().map(|c| c.permission_group))
+                .chain(d.access.iter().flat_map(|a| a.see_all.iter().copied()))
+                .filter(|x| x.starts_with(&own) && Some(*x) != held_by_name)
                 .map(String::from),
         );
     }
-    g.sort();
-    g.dedup();
+    for x in extra {
+        if !g.contains(&x) {
+            g.push(x);
+        }
+    }
     g
 }
 
-/// Build a dev principal for a given token, using the app's module list.
+/// Build a dev principal for a given token, as `--dev-auth` resolves it for this app.
 /// Returns `None` for unknown tokens.
 #[cfg(test)]
 pub(crate) fn dev_principal(token: &str, app: &App) -> Option<Principal> {
-    let g = dev_groups(app);
-    let refs: Vec<&str> = g.iter().map(|s| s.as_str()).collect();
-    match token {
-        "dev-admin" => Some(Principal::user("dev-admin", &refs)),
-        "dev-agent" => Some(Principal::agent("dev-agent", &refs, &refs)),
-        "dev-sales" => Some(Principal::user(
-            "dev-sales",
-            &[
-                "base.user",
-                "crm.user",
-                "sales.user",
-                "product.user",
-                "connectors.user",
-            ],
-        )),
-        _ => None,
-    }
+    DevAuth::new(app).resolve(token)
 }
 
-/// `--dev-auth`: the dev principals as an `Authenticator`. Loopback only.
+/// `--dev-auth`: the development principals, selected by bearer token. Test values only: the
+/// server binds to localhost and real authentication (D33) replaces this before any non-local
+/// use. Loopback only.
+///
+/// `dev-admin` and `dev-agent` hold [`dev_groups`], read from the registry at every `resolve`,
+/// so a package installed while the server runs is picked up without a restart. `dev-sales`
+/// keeps a fixed list (tests rely on its limited groups).
 pub(crate) struct DevAuth {
-    /// The groups for dev-admin and dev-agent, computed once at start.
-    groups: Vec<String>,
+    /// The registry and the installer the package groups are read from; `None` holds the fixed
+    /// groups only.
+    registry: Option<(Arc<Dispatcher>, Arc<Installer>)>,
+    /// The ids of the build's modules of origin customer (D98), fixed at start.
+    customer: Vec<String>,
 }
 
 impl DevAuth {
     pub fn new(app: &App) -> Self {
         Self {
-            groups: dev_groups(app),
+            registry: Some((Arc::clone(&app.dispatcher), Arc::clone(&app.installer))),
+            customer: app
+                .modules
+                .iter()
+                .filter(|m| m.meta.origin == obop_registry::Origin::Customer)
+                .map(|m| m.id.clone())
+                .collect(),
         }
     }
 
@@ -373,17 +387,35 @@ impl DevAuth {
     #[cfg(test)]
     pub fn stock() -> Self {
         Self {
-            groups: DEV_GROUPS.iter().map(|s| s.to_string()).collect(),
+            registry: None,
+            customer: Vec::new(),
+        }
+    }
+
+    fn groups(&self) -> Vec<String> {
+        match &self.registry {
+            None => DEV_GROUPS.iter().map(|s| s.to_string()).collect(),
+            Some((dispatcher, installer)) => {
+                let mut modules = installer.package_ids();
+                modules.extend(self.customer.iter().cloned());
+                dev_groups(dispatcher, &modules)
+            }
         }
     }
 }
 
 impl Authenticator for DevAuth {
     fn resolve(&self, token: &str) -> Option<Principal> {
-        let refs: Vec<&str> = self.groups.iter().map(|s| s.as_str()).collect();
         match token {
-            "dev-admin" => Some(Principal::user("dev-admin", &refs)),
-            "dev-agent" => Some(Principal::agent("dev-agent", &refs, &refs)),
+            "dev-admin" | "dev-agent" => {
+                let g = self.groups();
+                let refs: Vec<&str> = g.iter().map(|s| s.as_str()).collect();
+                Some(if token == "dev-admin" {
+                    Principal::user(token, &refs)
+                } else {
+                    Principal::agent(token, &refs, &refs)
+                })
+            }
             "dev-sales" => Some(Principal::user(
                 "dev-sales",
                 &[

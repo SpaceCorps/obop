@@ -217,7 +217,7 @@ async fn the_http_surface_answers_while_every_worker_is_busy() {
     let router = obop_http::router(
         obop_http::HttpState::with_mcp(
             app.dispatcher.clone(),
-            Arc::new(crate::app::DevAuth),
+            Arc::new(crate::app::DevAuth::stock()),
             obop_http::mcp::McpConfig::default(),
         ),
         None,
