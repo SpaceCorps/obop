@@ -716,8 +716,38 @@ pub(crate) fn time_zone_listed(c: &mut Client, zone: &str) -> Result<bool, postg
     .get(0))
 }
 
+/// The line to say when the database was created with another locale than the module declares,
+/// and nothing when it did, or the module declares none. Asked when the pool is opened and before
+/// a module's migration steps: a step builds indexes and keeps text, and that is ordered by the
+/// locale of the database it is built in.
+pub(crate) fn locale_problem(
+    c: &mut Client,
+    module: &str,
+    session: &SqlSession,
+) -> Result<Option<String>, postgres::Error> {
+    let Some(wanted) = session.locale() else {
+        return Ok(None);
+    };
+    let r = c
+        .query_one(
+            "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text,                     daticurules::text, pg_encoding_to_char(encoding)::text              FROM pg_database WHERE datname = current_database()",
+            &[],
+        )?;
+    let found = FoundLocale {
+        provider: r.get(0),
+        locale: r.get(1),
+        collate: r.get(2),
+        ctype: r.get(3),
+        rules: r.get(4),
+        encoding: r.get(5),
+    };
+    Ok((!wanted.is(&found)).then(|| format!(
+        "module {module}: declares a database of the locale ({wanted}), and this database was created with ({found}). The locale of a database cannot be changed: make a database with the declared locale and move the instance into it (docs/DEPLOY.md, \"Module SQL\")"
+    )))
+}
+
 /// What of one module's declared session this server and database do not meet, one line each.
-fn session_problems(
+pub(crate) fn session_problems(
     c: &mut Client,
     module: &str,
     group: &str,
@@ -744,29 +774,7 @@ fn session_problems(
             ));
         }
     }
-    if let Some(wanted) = session.locale() {
-        let r = c
-            .query_one(
-                "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text, \
-                        daticurules::text, pg_encoding_to_char(encoding)::text \
-                 FROM pg_database WHERE datname = current_database()",
-                &[],
-            )
-            .map_err(|e| db_text(&e))?;
-        let found = FoundLocale {
-            provider: r.get(0),
-            locale: r.get(1),
-            collate: r.get(2),
-            ctype: r.get(3),
-            rules: r.get(4),
-            encoding: r.get(5),
-        };
-        if !wanted.is(&found) {
-            out.push(format!(
-                "module {module}: declares a database of the locale ({wanted}), and this database was created with ({found}). The locale of a database cannot be changed: make a database with the declared locale and move the instance into it (docs/DEPLOY.md, \"Module SQL\")"
-            ));
-        }
-    }
+    out.extend(locale_problem(c, module, session).map_err(|e| db_text(&e))?);
     Ok(out)
 }
 

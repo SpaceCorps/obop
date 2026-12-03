@@ -583,6 +583,21 @@ pub trait Backend: Send + Sync {
             modddl::unsupported()
         }
     }
+    /// The line to say when the database was created with another locale than the module's
+    /// session declares, and nothing when it matches or the session declares none. Asked before
+    /// a module's steps run: a step builds indexes and keeps text, which the locale of the
+    /// database orders and folds. A database that is not PostgreSQL has no locale to declare.
+    fn module_locale_problem(
+        &self,
+        _module: &str,
+        session: &modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        if session.has_locale() {
+            modddl::unsupported()
+        } else {
+            Ok(None)
+        }
+    }
     /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
     /// the exact row counts of `tables`, and whether `group_role` exists. PostgreSQL only.
     fn module_schema_facts(

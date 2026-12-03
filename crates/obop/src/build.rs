@@ -329,6 +329,28 @@ impl Build {
             .with_module_login(module_login_from_env()))
     }
 
+    /// The session each module declares for its SQL is one that can be written into a statement,
+    /// and only a module that owns SQL declares one. Needs no database. `obop modules sql
+    /// provision --dry-run` asks only this before it prints the declarations, so that a defect of
+    /// something else in the build (a step the lint refuses) does not hide the script.
+    pub(crate) fn check_sessions(&self) -> Result<(), BuildError> {
+        for m in &self.modules {
+            let session = m.sql_session();
+            let refuse =
+                |why: String| Err(BuildError::new(format!("module {}: {why}", m.module().id)));
+            if session != SqlSession::new() && !m.declares_sql() {
+                return refuse(
+                    "declares session settings for SQL (sql_session), but declares_sql() is false: a module that owns SQL says so"
+                        .into(),
+                );
+            }
+            if let Err(e) = session.check() {
+                return refuse(format!("sql_session: {e}"));
+            }
+        }
+        Ok(())
+    }
+
     /// The checks that need no app: the identity, the native API each module states, and the SQL
     /// steps and session settings of the modules.
     pub(crate) fn check(&self) -> Result<(), BuildError> {
@@ -350,20 +372,7 @@ impl Build {
             }
         }
         self.module_steps()?;
-        for m in &self.modules {
-            let session = m.sql_session();
-            let refuse =
-                |why: String| Err(BuildError::new(format!("module {}: {why}", m.module().id)));
-            if session != SqlSession::new() && !m.declares_sql() {
-                return refuse(
-                    "declares session settings for SQL (sql_session), but declares_sql() is false: a module that owns SQL says so"
-                        .into(),
-                );
-            }
-            if let Err(e) = session.check() {
-                return refuse(format!("sql_session: {e}"));
-            }
-        }
+        self.check_sessions()?;
         for m in &self.modules {
             let wrote = m.native_api();
             if wrote != NATIVE_API_VERSION {

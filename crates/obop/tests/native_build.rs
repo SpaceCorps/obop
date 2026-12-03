@@ -997,6 +997,25 @@ fn the_provision_command_prints_its_statements_and_connects_to_nothing_with_dry_
     );
     assert_eq!(r.code, 1, "{}{}", r.out, r.err);
     assert!(r.err.contains("OBOP_DB_MODULE_ROLE"), "{}", r.err);
+    // The script is for an operator who makes the database before the build is whole: a step the
+    // lint refuses (the build is refused at start-up) does not hide it. Only the declarations
+    // that go into the script are checked.
+    let flawed = [
+        ("PROBE_STEPS", "grant"),
+        ("OBOP_DB_MODULE_ROLE", "modsql_login"),
+    ];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &flawed,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("-- Module probe declares:") && r.out.contains("CREATE SCHEMA"),
+        "{}",
+        r.out
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 

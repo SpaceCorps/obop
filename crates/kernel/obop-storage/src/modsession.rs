@@ -81,6 +81,11 @@ impl SqlSession {
         self.time_zone
     }
 
+    /// Whether the session declares a database locale.
+    pub(crate) fn has_locale(&self) -> bool {
+        self.database_locale.is_some()
+    }
+
     /// The declared database locale, when there is one.
     pub(crate) fn locale(&self) -> Option<DatabaseLocale> {
         self.database_locale

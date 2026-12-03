@@ -1160,7 +1160,9 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         // The only place the binary says what its modules declare, and it connects to nothing:
         // the locale of a database is fixed when it is made. The values must pass the build's
         // own check first, so that none of them can end its comment line.
-        o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
+        o.build
+            .check_sessions()
+            .map_err(|e| fail(&format!("error: {e}")))?;
         for (id, session) in o.build.sql_sessions() {
             println!("-- Module {id} declares: {session}.");
         }
