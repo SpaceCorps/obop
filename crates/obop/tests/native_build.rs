@@ -1866,7 +1866,7 @@ fn switching_a_module_on_needs_a_restart_and_a_migration() {
         .filter_map(|e| e.ok().map(|e| e.path()))
         .find(|p| p.extension().is_some_and(|x| x == "obbk"))
         .expect("the backup file");
-    let mut target = obop_storage::testing::TestDb::new().unwrap();
+    let target = obop_storage::testing::TestDb::new().unwrap();
     let target_url = target.url().to_string();
     let target_env = [
         ("PROBE_OPTIONAL", "1"),
