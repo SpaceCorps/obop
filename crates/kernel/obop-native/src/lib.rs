@@ -17,9 +17,16 @@
 //! Everything else in obop's crates is internal and may change without a bump, even where Rust
 //! lets a customer crate name it.
 //!
+//! The builder methods of `obop::Build` are in the native API too: `stock`, `module`, `optional`,
+//! `with_optional_modules` (D98 C3; the owner's ruling of 2026-12-02, OR-49), `identity`,
+//! `module_sql`, `route_tree`, `provider` and `is_stock`. `tests/surface.rs` lists them by their
+//! signatures, so a new public method of `Build` is an edit of that list, and removing one or
+//! changing a signature or a meaning bumps the number.
+//!
 //! Only this crate's own exports (the trait, `Ctx` and the version, and the eight of a module's own
 //! SQL, D99: its handle, `Row`, `ToSql`, for its session `SqlSession` and `DatabaseLocale`, and for
-//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`) are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
+//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`) and the public methods of
+//! `obop::Build` are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
 //! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. For the types of
 //! the other crates named above the bump is a matter of review until a test compiles a customer
 //! crate against them (the fixture of C4); a change to them that breaks such a crate bumps the

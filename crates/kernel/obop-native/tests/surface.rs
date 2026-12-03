@@ -71,3 +71,64 @@ fn the_number_starts_at_one() {
     // constant, and the record D98, Decision 6.
     assert_eq!(obop_native::NATIVE_API_VERSION, 1);
 }
+
+/// A public function of an `impl` block, by its first line: `pub fn`, and also `pub const fn`,
+/// `pub async fn` and the like.
+fn is_public_method(line: &str) -> bool {
+    line.strip_prefix("    pub ")
+        .and_then(|rest| rest.split_once('('))
+        .is_some_and(|(head, _)| head.split_whitespace().any(|w| w == "fn"))
+}
+
+#[test]
+fn the_scan_of_the_build_sees_every_kind_of_public_method() {
+    for line in [
+        "    pub fn a(self) -> Self {",
+        "    pub const fn b() -> Self {",
+        "    pub async fn c(&self) {",
+        "    pub const async fn d() {}",
+        "    pub fn e<T: Fn(u32)>(t: T) {",
+    ] {
+        assert!(is_public_method(line), "{line}");
+    }
+    for line in [
+        "    pub(crate) fn f(&self) {",
+        "    fn g(&self) {",
+        "pub fn h() {",
+        "        pub fn nested() {}",
+        "    pub field: Option<Box<dyn Fn(u32)>>,",
+    ] {
+        assert!(!is_public_method(line), "{line}");
+    }
+}
+
+/// The builder of a customer build is part of the native API (D98 Decision 6): every public
+/// method of `obop::Build` is listed here by its signature. A new one is an edit of this list on
+/// purpose; a removed one, or a changed signature or meaning, bumps `NATIVE_API_VERSION`.
+/// `with_optional_modules` (D98 C3) is in the list by the owner's ruling of 2026-12-02 (OR-49).
+/// The file is read from the sibling crate, because `obop-native` cannot depend on `obop`.
+#[test]
+fn the_public_methods_of_the_build_are_part_of_the_native_api() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../obop/src/build.rs");
+    let src = std::fs::read_to_string(&path).unwrap();
+    let methods: Vec<&str> = src
+        .lines()
+        .take_while(|l| !l.starts_with("#[cfg(test)]"))
+        .filter(|l| is_public_method(l))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "pub fn stock() -> Self {",
+            "pub fn module(mut self, module: impl NativeModule) -> Self {",
+            "pub fn optional(mut self, module: impl NativeModule) -> Self {",
+            "pub fn with_optional_modules(mut self, list: &str) -> Self {",
+            "pub fn identity(mut self, name: &str, revision: &str) -> Self {",
+            "pub fn module_sql(mut self, config: ModuleSqlConfig) -> Self {",
+            "pub fn route_tree(mut self, tree: RouteTree) -> Self {",
+            "pub fn provider(mut self, provider: Provider) -> Self {",
+            "pub fn is_stock(&self) -> bool {",
+        ]
+    );
+}

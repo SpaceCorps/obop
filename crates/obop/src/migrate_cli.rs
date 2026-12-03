@@ -106,6 +106,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     {
         return Err(usage());
     }
+    optional_list(build)?;
     let backend = open_existing(&url)?;
     let ring = KeyRing::for_backend_read_only(&backend).map_err(|e| fail(&e))?;
     let m = build
@@ -211,7 +212,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
                 module_login: crate::build::module_login_from_env(),
                 module_backup: if takes_backup {
                     build
-                        .module_backup(backend.kind(), true)
+                        .module_backup(backend.kind(), Some(&*backend))
                         .map_err(|e| fail(&format!("error: {e}")))?
                 } else {
                     None
@@ -292,6 +293,15 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     }
 }
 
+/// The steps these commands run are those of the modules that are on (D98 C3), so a list of
+/// optional modules that names something else ends them as it ends a start: with status 2.
+fn optional_list(build: &crate::Build) -> Exit {
+    build.check_optional_list().map_err(|e| {
+        eprintln!("error: {e}");
+        std::process::ExitCode::from(2)
+    })
+}
+
 /// The module steps a run ran, for the security log: `; module steps: notes 0001-0003, other 0001`.
 /// Never a statement's text.
 fn module_summary(applied: &[(String, u32, String, String)]) -> String {
@@ -330,6 +340,7 @@ fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Bu
     if !args.is_empty() {
         return Err(usage());
     }
+    optional_list(build)?;
     let ring = ring_for(db_given.then_some(url));
     if ring.current().is_none() {
         return Err(fail(
@@ -402,7 +413,7 @@ fn rollback(url: &str, args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let blobs = crate::ops::blob_catalog(&backend, url)?;
     // The module pool is not needed to put rows back (the owner role does it).
     let modules = build
-        .module_backup(backend.kind(), false)
+        .module_backup(backend.kind(), None)
         .map_err(|e| fail(&format!("error: {e}")))?;
     let done = gates::rollback(
         &backend,
