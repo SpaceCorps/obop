@@ -18,7 +18,7 @@
 //! lets a customer crate name it.
 //!
 //! The builder methods of `obop::Build` are in the native API too: `stock`, `module`, `optional`,
-//! `with_optional_modules` (D98 C3; the owner's ruling of 2026-12-02, OR-48), `identity`,
+//! `with_optional_modules` (D98 C3; the owner's ruling of 2026-12-02, OR-49), `identity`,
 //! `module_sql`, `route_tree`, `provider` and `is_stock`. `tests/surface.rs` lists them by their
 //! signatures, so a new public method of `Build` is an edit of that list, and removing one or
 //! changing a signature or a meaning bumps the number.

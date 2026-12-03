@@ -9275,12 +9275,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -9298,7 +9299,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -9847,12 +9848,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -9870,7 +9872,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -10723,12 +10725,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -10746,7 +10749,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -11209,12 +11212,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -11232,7 +11236,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -11580,12 +11584,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -11603,7 +11608,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -12109,12 +12114,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -12132,7 +12138,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -14031,12 +14037,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -14054,7 +14061,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -15005,12 +15012,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -15028,7 +15036,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -16138,12 +16146,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -16161,7 +16170,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -17418,12 +17427,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -17441,7 +17451,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -18448,12 +18458,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -18471,7 +18482,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -19457,12 +19468,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -19480,7 +19492,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -19917,12 +19929,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -19940,7 +19953,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -20636,12 +20649,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -20659,7 +20673,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -21900,12 +21914,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -21923,7 +21938,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -22654,12 +22669,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -22677,7 +22693,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -23751,12 +23767,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -23774,7 +23791,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -24698,12 +24715,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -24721,7 +24739,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -25627,12 +25645,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -25650,7 +25669,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -25998,12 +26017,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -26021,7 +26041,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -26789,12 +26809,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -26812,7 +26833,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -27744,12 +27765,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -27767,7 +27789,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -28601,12 +28623,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -28624,7 +28647,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -28994,12 +29017,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -29017,7 +29041,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -30104,12 +30128,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -30127,7 +30152,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -30988,12 +31013,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -31011,7 +31037,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -31730,12 +31756,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -31753,7 +31780,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -32023,12 +32050,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -32046,7 +32074,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -32628,12 +32656,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -32651,7 +32680,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -33311,12 +33340,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -33334,7 +33364,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -34064,12 +34094,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -34087,7 +34118,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -34433,12 +34464,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -34456,7 +34488,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -35268,12 +35300,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -35291,7 +35324,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";

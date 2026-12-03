@@ -322,6 +322,27 @@ pub struct Response {
 
 pub type Handler = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 
+/// How a command's handler is registered.
+#[derive(Clone, Copy)]
+struct Kind {
+    actor: bool,
+    generated: bool,
+    document: bool,
+    /// The handler only reads, whatever the command is named (a document command that a GET route
+    /// calls). The default is the rule of the name: only `get`, `list` and `search` read.
+    reads: bool,
+}
+
+impl Kind {
+    /// A handler a module wrote by hand.
+    const HAND: Kind = Kind {
+        actor: false,
+        generated: false,
+        document: false,
+        reads: false,
+    };
+}
+
 struct Registered {
     /// `model.command`.
     id: String,
@@ -344,6 +365,11 @@ struct Registered {
     /// generated `update` and the generic handler of an action share a unit of work
     /// (`engine::implied`); a handler written by hand reads and writes the store itself.
     generated: bool,
+    /// The command answers as a document (`register_document`, D102 Decision 19): a map of
+    /// `status`, `body`, `content_type` and `headers` that a route with `Render::Document` sends as
+    /// written. A person or a service is given it whole; an agent is given what the model's fields
+    /// let through, which is nothing of it.
+    document: bool,
     /// The command writes a read-only model (D103, P2): besides its own group, the caller must
     /// hold this group, the model's write group, by name. `None` for every other command.
     direct_group: Option<&'static str>,
@@ -488,6 +514,9 @@ pub struct CommandFacts {
     /// system fields), sorted. `None` when no model definition is registered for the command's
     /// model: the shape of its answer is then the command's own and cannot be checked.
     pub output_fields: Option<Vec<String>>,
+    /// The handler answers as a document (`Dispatcher::register_document` or
+    /// `register_document_read`).
+    pub document: bool,
 }
 
 thread_local! {
@@ -1203,7 +1232,56 @@ impl Dispatcher {
     /// Bind a handler to a command declared in `module`'s registry metadata. A handler for an
     /// undeclared command is a programming error: the surface is generated from the registry.
     pub fn register(&self, module: &Module, model: &str, command: &str, handler: Handler) {
-        self.register_inner(module, model, command, handler, false, false);
+        self.register_inner(module, model, command, handler, Kind::HAND);
+    }
+
+    /// Like `register`, for a handler that answers as a document (`crate::document`, D102
+    /// Decision 19). The answer is a map of `status`, `body`, `content_type` and `headers`: the
+    /// body is text that the handler wrote and obop cannot read into, so the output gate that
+    /// withholds every key a model does not declare is not applied to it, for a person or a
+    /// service (whose reading is by the command's group, as for every command). An agent is still
+    /// shaped by the model's fields, so what it is given is nothing of the map. A map whose
+    /// keys are all among the document's four is left whole even when a rule is broken (the route
+    /// refuses it and logs the rule); a map with any other key is shaped like any answer, so
+    /// nothing a handler wrote outside the model gets out. A route with `Render::Document` needs
+    /// such a command.
+    pub fn register_document(&self, module: &Module, model: &str, command: &str, handler: Handler) {
+        self.register_inner(
+            module,
+            model,
+            command,
+            handler,
+            Kind {
+                document: true,
+                ..Kind::HAND
+            },
+        );
+    }
+
+    /// Like `register_document`, for a handler that only reads: it changes no record, so a route
+    /// with the method GET (which also answers HEAD) may call it, whatever the command is named. A
+    /// hand-written command counts as one that changes records unless it is named `get`, `list` or
+    /// `search`, and the check at start of a route refuses GET for such a command. The caller of
+    /// this function says the handler does not write; obop does not enforce it, as it does not for
+    /// the commands with those three names.
+    pub fn register_document_read(
+        &self,
+        module: &Module,
+        model: &str,
+        command: &str,
+        handler: Handler,
+    ) {
+        self.register_inner(
+            module,
+            model,
+            command,
+            handler,
+            Kind {
+                document: true,
+                reads: true,
+                ..Kind::HAND
+            },
+        );
     }
 
     /// Like `register`, for a handler that decides by the roles of the caller: the dispatcher
@@ -1216,7 +1294,16 @@ impl Dispatcher {
         command: &str,
         handler: Handler,
     ) {
-        self.register_inner(module, model, command, handler, true, false);
+        self.register_inner(
+            module,
+            model,
+            command,
+            handler,
+            Kind {
+                actor: true,
+                ..Kind::HAND
+            },
+        );
     }
 
     /// Like `register`, for the generated handlers, which read the caller from their input.
@@ -1227,7 +1314,18 @@ impl Dispatcher {
         command: &str,
         handler: Handler,
     ) {
-        self.register_inner(module, model, command, handler, true, true);
+        self.register_inner(
+            module,
+            model,
+            command,
+            handler,
+            Kind {
+                actor: true,
+                generated: true,
+                document: false,
+                reads: false,
+            },
+        );
     }
 
     fn register_inner(
@@ -1236,9 +1334,14 @@ impl Dispatcher {
         model: &str,
         command: &str,
         handler: Handler,
-        actor: bool,
-        generated: bool,
+        kind: Kind,
     ) {
+        let Kind {
+            actor,
+            generated,
+            document,
+            reads,
+        } = kind;
         self.claim(&module.id);
         // The generated `create` and `update` are what lets an effect write the model.
         let generated_write = generated && matches!(command, "create" | "update");
@@ -1305,8 +1408,9 @@ impl Dispatcher {
                     "search" | "bulk_create" | "bulk_upsert" | "bulk_delete"
                 ),
                 actor,
-                writes: !matches!(command, "get" | "list" | "search"),
+                writes: !reads && !matches!(command, "get" | "list" | "search"),
                 generated,
+                document,
                 // Everything of a read-only model that is not a read is held to the publisher:
                 // the generated writing commands and every action (D103, P2).
                 direct_group: (m.ext.read_only
@@ -1791,6 +1895,7 @@ impl Dispatcher {
             envelope: c.envelope && id.ends_with(".search"),
             report: c.envelope && !id.ends_with(".search"),
             output_fields,
+            document: c.document,
         })
     }
 
@@ -2192,6 +2297,20 @@ impl Dispatcher {
                     );
                 }
                 Value::Map(m)
+            }
+            // A document is opaque text and a status: the output gate has no field to look at, and
+            // the command's own group already decided who may call it. An agent is shaped as
+            // always.
+            //
+            // A map whose keys are only the document's own is left whole, valid or not: a route
+            // that finds it wrong refuses it and logs the rule it breaks (a header, a content
+            // type, a line break). Shaped away, the route would see an empty map and could name
+            // only "`status` is missing". A map with any other key is shaped like any answer.
+            out if c.document
+                && p.kind != PrincipalKind::Agent
+                && document::looks_like_document(&out) =>
+            {
+                out
             }
             out => self.shape(c.model, p, vault, out, &mut denied),
         };
@@ -2913,6 +3032,7 @@ pub mod brand;
 pub mod collate;
 pub mod csv;
 pub mod devices;
+pub mod document;
 mod engine;
 pub mod errors;
 mod guards;
@@ -2924,6 +3044,7 @@ mod kinds;
 mod observe;
 mod paging;
 pub mod pay;
+pub(crate) mod pgnum;
 pub mod plans;
 pub mod public;
 pub mod pushdown;
@@ -2987,6 +3108,8 @@ mod assert_lang_tests;
 mod bulk_write_tests;
 #[cfg(test)]
 mod collation_tests;
+#[cfg(test)]
+mod document_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]

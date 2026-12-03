@@ -60,7 +60,7 @@ use std::path::Path;
 
 /// Where the address may be read: the whole path from `crates/`, the function (`<use>` is a `use`
 /// declaration), the header name (lower case) or identifier, and how many times.
-const ALLOWED: [(&str, &str, &str, usize); 14] = [
+const ALLOWED: [(&str, &str, &str, usize); 16] = [
     // The listener puts the peer on each request for the rule above to read; it decides nothing
     // (O38: `serve_on` replaced `axum::serve`, which did the same out of sight).
     ("kernel/obop-http/src/lib.rs", "serve_on", "ConnectInfo", 1),
@@ -124,6 +124,20 @@ const ALLOWED: [(&str, &str, &str, usize); 14] = [
     ),
     ("kernel/obop-http/src/ops.rs", "authorize", "ConnectInfo", 1),
     ("kernel/obop-http/src/ops.rs", "<use>", "ConnectInfo", 1),
+    // The headers a command may not set on a route's answer (D102 Decision 19): two names of a
+    // list of refusals (`forwarded` and the `x-forwarded-` prefix). It reads no address.
+    (
+        "kernel/obop-commands/src/document.rs",
+        "refused_header",
+        "forwarded",
+        1,
+    ),
+    (
+        "kernel/obop-commands/src/document.rs",
+        "refused_header",
+        "x-forwarded-",
+        1,
+    ),
 ];
 
 /// The headers that carry the address of a client behind some proxy or platform. A closed list.

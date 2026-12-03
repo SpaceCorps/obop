@@ -96,7 +96,7 @@ fn the_scan_of_the_build_sees_every_kind_of_public_method() {
 /// The builder of a customer build is part of the native API (D98 Decision 6): every public
 /// method of `obop::Build` is listed here by its signature. A new one is an edit of this list on
 /// purpose; a removed one, or a changed signature or meaning, bumps `NATIVE_API_VERSION`.
-/// `with_optional_modules` (D98 C3) is in the list by the owner's ruling of 2026-12-02 (OR-48).
+/// `with_optional_modules` (D98 C3) is in the list by the owner's ruling of 2026-12-02 (OR-49).
 /// The file is read from the sibling crate, because `obop-native` cannot depend on `obop`.
 #[test]
 fn the_public_methods_of_the_build_are_part_of_the_native_api() {

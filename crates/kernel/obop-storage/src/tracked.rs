@@ -425,6 +425,12 @@ impl Backend for Tracked {
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.inner.query(spec)
     }
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        self.inner.unknown_time_zones(names)
+    }
+    fn aggregate_query(&self, spec: &crate::AggSpec) -> Result<Option<crate::AggPage>> {
+        self.inner.aggregate_query(spec)
+    }
     fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
         self.inner.text_answers(ask)
     }

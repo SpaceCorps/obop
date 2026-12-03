@@ -121,7 +121,7 @@ impl Build {
     /// tests and test kits: an operator's instance is switched by the environment alone, which no
     /// request, record or administrator can change.
     ///
-    /// Part of the native API (D98 Decision 6; owner's ruling of 2026-12-02, OR-48): removing it
+    /// Part of the native API (D98 Decision 6; owner's ruling of 2026-12-02, OR-49): removing it
     /// or changing its signature or its meaning bumps `NATIVE_API_VERSION`.
     pub fn with_optional_modules(mut self, list: &str) -> Self {
         self.switched_on = Some(list.to_string());
