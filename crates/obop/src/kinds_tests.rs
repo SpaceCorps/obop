@@ -535,6 +535,26 @@ fn cli_import_and_call_round_trip_decimals_and_instants() {
     )
     .unwrap();
     assert_eq!(yearly["groups"][0]["key"]["booked_at"], "2026");
+    // The quarter (D105) and a count of a field reach the same code from the command line: the
+    // thousand rows are in the first quarter, the three called ones in the fourth, and the row
+    // without an instant is counted by `count` and not by `count` of `booked_at`.
+    let (quarterly, _) = crate::call_json(
+        &o,
+        "ledger_entry",
+        "search",
+        &[r#"aggregate={"group_by":[{"field":"booked_at","bucket":"quarter"}],"measures":[{"op":"count","field":"booked_at"}]}"#],
+    )
+    .unwrap();
+    let by_quarter = |label: &str| {
+        quarterly["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["key"]["booked_at"] == label)
+            .map(|g| g["measures"]["count:booked_at"].clone())
+    };
+    assert_eq!(by_quarter("2026-Q1"), Some(1000.into()), "{quarterly}");
+    assert_eq!(by_quarter("2026-Q4"), Some(3.into()), "{quarterly}");
     // Every row, past one page: `--all` reads the pages by the cursor (a page of 300 here), each
     // row once, in the order of the id, and a plain search with a limit and an order says where
     // the next page starts.
@@ -744,7 +764,7 @@ async fn openapi_and_mcp_describe_decimals_as_strings_and_instants_as_date_time(
         .find(|t| t["name"] == "ledger_entry__search")
         .unwrap();
     let text = search["inputSchema"].to_string();
-    for needle in ["iso_week", "\"zone\"", "\"avg\"", "half_even"] {
+    for needle in ["iso_week", "quarter", "\"zone\"", "\"avg\"", "half_even"] {
         assert!(text.contains(needle), "{needle}");
     }
 }

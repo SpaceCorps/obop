@@ -3032,6 +3032,7 @@ mod kinds;
 mod observe;
 mod paging;
 pub mod pay;
+pub(crate) mod pgnum;
 pub mod plans;
 pub mod public;
 pub mod pushdown;

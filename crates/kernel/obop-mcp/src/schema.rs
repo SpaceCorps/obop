@@ -132,7 +132,7 @@ fn query_properties() -> J {
                     "field": {"type": "string"},
                     "op": {"type": "string", "enum": OPS},
                     "value": {"description": "Omit for is_null; an array for in. Decimals and instants are strings; a decimal compares as a number, an instant as a point in time whatever offset it is written with."},
-                    "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "year"], "description": "On a date or datetime field: compare the period it falls in; value is then the period label (2026-04, 2026-W15, 2026-04-01). This is the explicit date-in-zone conversion."},
+                    "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "On a date or datetime field: compare the period it falls in; value is then the period label (2026-04, 2026-Q2, 2026-W15, 2026-04-01). This is the explicit date-in-zone conversion."},
                     "zone": {"type": "string", "description": "With bucket on a datetime: an IANA time zone name (default: the platform zone)."}
                 }
             }
@@ -166,7 +166,7 @@ fn aggregate_schema() -> J {
                     {"type": "string", "description": "A field name."},
                     {"type": "object", "required": ["field"], "properties": {
                         "field": {"type": "string"},
-                        "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "year"], "description": "Required for date and datetime fields. Weeks start on Monday; iso_week is YYYY-Www."},
+                        "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "Required for date and datetime fields. Weeks start on Monday; iso_week is YYYY-Www; quarter is YYYY-Qn."},
                         "zone": {"type": "string", "description": "For a datetime: an IANA time zone name (default: the platform zone)."}
                     }}
                 ]}
@@ -176,9 +176,9 @@ fn aggregate_schema() -> J {
                 "maxItems": 8,
                 "items": {"type": "object", "required": ["op"], "properties": {
                     "op": {"type": "string", "enum": ["count", "sum", "min", "max", "avg"]},
-                    "field": {"type": "string", "description": "A number, money or decimal field (avg: decimal only); omit for count. A decimal measure is a string."},
-                    "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's)."},
-                    "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even)."}
+                    "field": {"type": "string", "description": "A number, money or decimal field (avg: decimal only under obop's own text rules). Omit for count of every record; count with a field counts the records where it is not empty. min and max also take date, datetime, text and select fields when the query pushdown follows the database's rules (D105). A decimal measure is a string."},
+                    "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's; under the database's rules, PostgreSQL's own scale, or 0 when a round is given)."},
+                    "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even; half_up under the database's rules, with a scale). Under the database's rules a round with no scale rounds to 0 places."}
                 }}
             }
         }
@@ -523,6 +523,17 @@ pub(crate) fn withheld_from_agents(class: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What agents read about `avg` says what the build does with a `round` and no `scale`
+    /// (D105 Q181): under the database's rules it rounds to 0 places.
+    #[test]
+    fn aggregate_schema_says_what_round_without_scale_does() {
+        let s = aggregate_schema();
+        let measure = &s["properties"]["measures"]["items"]["properties"];
+        let text = |k: &str| measure[k]["description"].as_str().unwrap().to_string();
+        assert!(text("scale").contains("or 0 when a round is given"));
+        assert!(text("round").contains("a round with no scale rounds to 0 places"));
+    }
 
     fn field(kind: &'static str) -> FieldInfo {
         FieldInfo {

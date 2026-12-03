@@ -406,6 +406,10 @@ impl App {
     /// database does not know stops them before they touch anything.
     pub fn set_zones_from_env(&self) -> Result<(), String> {
         let zones = obop_values::Zones::from_env().map_err(|e| e.to_string())?;
+        // Under the database's rules (D105 Decision 4 (c), Q185) the database must list the zone.
+        self.dispatcher
+            .query_pushdown()
+            .check_platform_zone(self.store.backend().as_ref(), zones.platform().name())?;
         self.dispatcher.set_zones(zones);
         // The instance currency (D95 `$instance.currency`); EUR when unset.
         if let Ok(c) = std::env::var("OBOP_CURRENCY")
