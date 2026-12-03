@@ -474,12 +474,12 @@ impl Small {
         pushdown::trace::LAST.with(|c| c.set(None));
         // A "filter" inside the aggregate map is the search's own filter.
         let mut input = vec![("aggregate", aggregate.clone())];
-        if let Value::Map(m) = aggregate {
-            if let Some(f) = m.get("filter") {
-                let mut rest = m.clone();
-                rest.remove("filter");
-                input = vec![("aggregate", Value::Map(rest)), ("filter", f.clone())];
-            }
+        if let Value::Map(m) = aggregate
+            && let Some(f) = m.get("filter")
+        {
+            let mut rest = m.clone();
+            rest.remove("filter");
+            input = vec![("aggregate", Value::Map(rest)), ("filter", f.clone())];
         }
         let out = self
             .d
