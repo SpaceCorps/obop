@@ -14,7 +14,8 @@ import { expect, test } from "../support/fixtures.ts";
 // with it off, and on again. Its database is in the run directory and goes with it.
 
 const MODULES = "/customize/modules?tab=modules";
-const HEALTHY = "Nothing is missing: every installed package is loaded.";
+const HEALTHY =
+  "Nothing is missing on the server that answered: every installed package is loaded there.";
 const PASSWORD = "a long enough password 1";
 const PACKAGE = `[module]
 id = "pkg_needs"

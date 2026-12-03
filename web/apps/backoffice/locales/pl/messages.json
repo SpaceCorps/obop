@@ -1957,7 +1957,7 @@
   "Nothing is connected yet": "Nic nie jest jeszcze połączone",
   "Nothing is left to match in {journal}.": "W {journal} nie ma nic do uzgodnienia.",
   "Nothing is left to match. New statement lines show up here.": "Nie ma nic do uzgodnienia. Nowe pozycje wyciągu pojawią się tutaj.",
-  "Nothing is missing: every installed package is loaded.": "Niczego nie brakuje: wszystkie zainstalowane pakiety są załadowane.",
+  "Nothing is missing on the server that answered: every installed package is loaded there.": "Na serwerze, który odpowiedział, niczego nie brakuje: wszystkie zainstalowane pakiety są tam załadowane.",
   "Nothing is selected, so nothing would be sent. Choose a model, then its fields.": "Nic nie jest wybrane, więc nic nie zostałoby wysłane. Wybierz model, a potem jego pola.",
   "Nothing is waiting for you.": "Nic na Ciebie nie czeka.",
   "Nothing linked yet": "Na razie nic nie powiązano",

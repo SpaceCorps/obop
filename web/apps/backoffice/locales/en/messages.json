@@ -1992,7 +1992,7 @@
   "Nothing is connected yet": "Nothing is connected yet",
   "Nothing is left to match in {journal}.": "Nothing is left to match in {journal}.",
   "Nothing is left to match. New statement lines show up here.": "Nothing is left to match. New statement lines show up here.",
-  "Nothing is missing: every installed package is loaded.": "Nothing is missing: every installed package is loaded.",
+  "Nothing is missing on the server that answered: every installed package is loaded there.": "Nothing is missing on the server that answered: every installed package is loaded there.",
   "Nothing is selected, so nothing would be sent. Choose a model, then its fields.": "Nothing is selected, so nothing would be sent. Choose a model, then its fields.",
   "Nothing is waiting for you.": "Nothing is waiting for you.",
   "Nothing linked yet": "Nothing linked yet",

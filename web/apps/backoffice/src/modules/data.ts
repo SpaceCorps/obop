@@ -64,18 +64,23 @@ export function useModules(token: string, enabled = true): Loaded {
   const seq = useRef(0);
   const reload = useCallback(async () => {
     const mine = ++seq.current;
-    const [a, b, c] = await Promise.all([
+    // What is not loaded is asked apart and shown when it comes. The server that answers it waits
+    // for a change that is running in the same process (an upgrade is half way through, and the
+    // list must not name a package it is changing), so the page must not wait for it: the
+    // modules and the marketplace are shown as soon as they are there.
+    const asked = call(token, "module.not_loaded");
+    const [a, b] = await Promise.all([
       call(token, "module.list"),
       call(token, "marketplace_listing.list"),
-      call(token, "module.not_loaded"),
     ]);
     if (mine !== seq.current) return;
-    setHealth(healthOf(c));
     if (a.kind === "ok") setInstalled((a.value as Row[]).map(normalize));
     // An unreachable marketplace must not hide what is installed.
     if (b.kind === "ok") setMarket((b.value as Row[]).map(normalize));
     setError(a.kind === "error" ? a.message : b.kind === "error" ? b.message : "");
     setLoading(false);
+    const c = await asked;
+    if (mine === seq.current) setHealth(healthOf(c));
   }, [token]);
   useEffect(() => {
     if (enabled) void reload();

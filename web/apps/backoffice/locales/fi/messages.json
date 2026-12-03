@@ -1957,7 +1957,7 @@
   "Nothing is connected yet": "Mitään ei ole vielä yhdistetty",
   "Nothing is left to match in {journal}.": "Päiväkirjassa {journal} ei ole enää täsmäytettävää.",
   "Nothing is left to match. New statement lines show up here.": "Täsmäytettävää ei ole enää. Uudet tiliotteen rivit näkyvät tässä.",
-  "Nothing is missing: every installed package is loaded.": "Mitään ei puutu: jokainen asennettu paketti on ladattu.",
+  "Nothing is missing on the server that answered: every installed package is loaded there.": "Vastanneelta palvelimelta ei puutu mitään: jokainen asennettu paketti on siellä ladattu.",
   "Nothing is selected, so nothing would be sent. Choose a model, then its fields.": "Mitään ei ole valittu, joten mitään ei lähetettäisi. Valitse malli ja sen kentät.",
   "Nothing is waiting for you.": "Mikään ei odota sinua.",
   "Nothing linked yet": "Mitään ei ole vielä linkitetty",

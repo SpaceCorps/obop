@@ -1957,7 +1957,7 @@
   "Nothing is connected yet": "Inget är anslutet ännu",
   "Nothing is left to match in {journal}.": "Inget kvar att stämma av i {journal}.",
   "Nothing is left to match. New statement lines show up here.": "Inget kvar att stämma av. Nya kontoutdragsrader visas här.",
-  "Nothing is missing: every installed package is loaded.": "Inget saknas: alla installerade paket är inlästa.",
+  "Nothing is missing on the server that answered: every installed package is loaded there.": "På servern som svarade saknas inget: alla installerade paket är inlästa där.",
   "Nothing is selected, so nothing would be sent. Choose a model, then its fields.": "Inget är valt, så inget skulle skickas. Välj en modell och sedan dess fält.",
   "Nothing is waiting for you.": "Inget väntar på dig.",
   "Nothing linked yet": "Inget länkat ännu",

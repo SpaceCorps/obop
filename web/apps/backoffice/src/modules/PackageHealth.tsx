@@ -14,7 +14,9 @@ export type Health =
 /**
  * Customize > Modules, "Package health": whether every installed package is loaded, and for each
  * one that is not, why (a module it needs is switched off, say). "Nothing is missing" is said only
- * for an empty answer; an answer that did not come says that it is not known.
+ * for an empty answer, and only for the one server process that answered (each process answers for
+ * itself, and a rolling restart can leave two with different lists); an answer that did not come
+ * says that it is not known.
  */
 export function PackageHealth({ health, onRetry }: { health: Health; onRetry: () => void }) {
   const id = useId();
@@ -39,7 +41,7 @@ export function PackageHealth({ health, onRetry }: { health: Health; onRetry: ()
       ) : health.rows.length === 0 ? (
         <p className="mods-health-ok">
           <Icon name="check-circle" size={16} />
-          <span>{t("Nothing is missing: every installed package is loaded.")}</span>
+          <span>{t("Nothing is missing on the server that answered: every installed package is loaded there.")}</span>
         </p>
       ) : (
         <>
