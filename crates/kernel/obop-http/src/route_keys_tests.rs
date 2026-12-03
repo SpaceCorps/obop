@@ -498,6 +498,24 @@ fn a_reader_of_a_route_is_checked_at_start_like_the_trees() {
     // A route's reader names real headers.
     let bad = KeyReader::custom("own", &["not a header"], false, |_, _| Credential::Absent);
     assert!(said(plain().route(list("all").reader(bad))).contains("not a header"));
+    // The tree's reader serves its fallback and every preflight, so its names are checked also when
+    // every route has a reader of its own.
+    let bad = || KeyReader::custom("own", &["not a header"], false, |_, _| Credential::Absent);
+    let e = said(
+        plain()
+            .reader(bad())
+            .route(list("all").reader(KeyReader::bearer())),
+    );
+    assert!(e.contains("not a header"), "{e}");
+    assert!(
+        validate(
+            &[plain()
+                .reader(KeyReader::bearer())
+                .route(list("all").reader(KeyReader::bearer()))],
+            &d
+        )
+        .is_ok()
+    );
 }
 
 #[test]

@@ -14,9 +14,8 @@
 //! ([`RouteError`] stops the start). A route, or the fallback of a tree, may also be answered by an
 //! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. A route may have
 //! a key reader of its own, and a reader may give several candidate keys that are tried in a stated
-//! order (Decision 14). Not here: binary
-//! routes and the limit for open routes (R4), the contract documents, `obop routes status` and the
-//! sealed-pepper counters (R5).
+//! order (Decision 14). Not here: binary routes and the limit for open routes (R4), the contract
+//! documents, `obop routes status` and the sealed-pepper counters (R5).
 
 use super::{
     AuthRejection, HttpState, api_error, api_not_found_response, blocking, request_language,
@@ -1296,6 +1295,9 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             )));
         }
         reader_usable(&t.reader).map_err(|e| RouteError(at(&e)))?;
+        // The tree's reader serves the fallback and the preflight of every route, also when each
+        // route has a reader of its own, so its header names are checked here, once.
+        reader_headers_ok(&t.reader).map_err(|e| RouteError(at(&e)))?;
         if t.routes.is_empty() {
             return bad(at("it has no route"));
         }
@@ -1468,13 +1470,7 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                     )));
                 }
                 reader_usable(own).map_err(|e| RouteError(at(&e)))?;
-            }
-            for h in &t.reader_of(r).headers {
-                if HeaderName::from_bytes(h.as_bytes()).is_err() {
-                    return bad(at(&format!(
-                        "the key reader names {h:?}, which is not a header"
-                    )));
-                }
+                reader_headers_ok(own).map_err(|e| RouteError(at(&e)))?;
             }
             let has_body = r.verbs.iter().any(|v| v.has_body());
             let mut inputs: BTreeSet<&str> = BTreeSet::new();
@@ -1549,6 +1545,16 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 )));
             }
             check_render(r, &facts).map_err(|e| RouteError(at(&e)))?;
+        }
+    }
+    Ok(())
+}
+
+/// Every header a key reader names is a header.
+fn reader_headers_ok(r: &KeyReader) -> Result<(), String> {
+    for h in &r.headers {
+        if HeaderName::from_bytes(h.as_bytes()).is_err() {
+            return Err(format!("the key reader names {h:?}, which is not a header"));
         }
     }
     Ok(())
@@ -2617,9 +2623,9 @@ fn build_input(
 
 /// The values of the route's path and query inputs as the request gave them, by the name the route
 /// declares, for the tree's error shape (Q218). Never a header or the body. `reader` is the route's
-/// reader. Every query parameter it may find a key in is left out; a reader of its own that reads the URI leaves out every value,
-/// since obop cannot know where in the URI it found the key. A query parameter given twice, or a
-/// query string that cannot be read, gives no value.
+/// reader. Every query parameter it may find a key in is left out. A reader of its own that reads
+/// the URI leaves out every value, since obop cannot know where in the URI it found the key. A
+/// query parameter given twice, or a query string that cannot be read, gives no value.
 fn shape_inputs(
     reader: &KeyReader,
     route: &Route,
