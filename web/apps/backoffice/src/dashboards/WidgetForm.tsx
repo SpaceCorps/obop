@@ -68,11 +68,15 @@ const OPS_BY_KIND: Record<FieldMeta["kind"], WidgetOp[]> = {
   image: ["empty", "set"],
   file: ["empty", "set"],
   // An unconstrained numeric is only tested for being set, like a decimal. A json value and a list
-  // of texts have no sort key (D104).
+  // of texts have no sort key (D104): the server refuses every filter on them, "is set" included,
+  // so a condition never offers them (`filterable`).
   numeric: ["empty", "set"],
-  json: ["empty", "set"],
-  text_list: ["empty", "set"],
+  json: [],
+  text_list: [],
 };
+
+/** Whether a condition may name the field: the server refuses a filter on a kind with no sort key. */
+export const filterable = (f: FieldMeta) => OPS_BY_KIND[f.kind].length > 0;
 
 type Draft = {
   title: string;
@@ -471,7 +475,7 @@ export function WidgetForm(p: {
               {draft.conds.map((c, i) => (
                 <ConditionRow
                   key={i}
-                  fields={fields}
+                  fields={fields.filter(filterable)}
                   cond={c}
                   onChange={(next) =>
                     set({ conds: draft.conds.map((x, j) => (j === i ? next : x)) })

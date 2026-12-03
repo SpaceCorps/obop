@@ -161,3 +161,34 @@ fn a_no_overlap_rule_is_checked_against_the_model() {
         assert!(p.iter().any(|x| x.contains(want)), "{want:?} not in {p:#?}");
     }
 }
+
+#[test]
+fn a_rule_does_not_read_a_kind_of_d104() {
+    for kind in [FieldKind::Numeric, FieldKind::Json, FieldKind::TextList] {
+        let mut m = booking();
+        m.fields.push(f("extra").kind(kind.clone()));
+        let want = "`extra` is a numeric, json or text_list field, which a rule does not read";
+        // A rule that reads it.
+        let read = rule(m.clone(), "k", "is_set(extra)", "ok");
+        let p = problems(&read, &none());
+        assert!(
+            p.iter().any(|x| x.contains(want)),
+            "{kind:?}: {want:?} not in {p:#?}"
+        );
+        // A no-overlap rule whose key is it.
+        let overlap = m.with_no_overlap(no_overlap(
+            "k",
+            &["extra".into()],
+            "start",
+            "end",
+            None,
+            &[],
+            "m",
+        ));
+        let p = problems(&overlap, &none());
+        assert!(
+            p.iter().any(|x| x.contains(want)),
+            "{kind:?}: {want:?} not in {p:#?}"
+        );
+    }
+}

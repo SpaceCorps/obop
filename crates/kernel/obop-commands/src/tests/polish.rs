@@ -388,7 +388,7 @@ fn aggregate_input_is_validated() {
         assert!(bad(agg(vec![bucketed("tier", "day")], vec![])).contains("only applies to date"));
         assert!(
             bad(agg(vec![bucketed("born", "decade")], vec![]))
-                .contains("day, week, iso_week, month or year")
+                .contains("day, week, iso_week, month, quarter or year")
         );
         assert!(bad(agg(vec![t("tier"), t("tier")], vec![])).contains("twice"));
         assert!(bad(agg(vec![t("id")], vec![])).contains("id"));

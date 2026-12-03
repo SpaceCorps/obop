@@ -79,7 +79,7 @@ Command line flags win over variables. Secrets are set as secret environment var
 | `OBOP_ALLOWED_ORIGINS` | Comma-separated exact browser origins (`https://app.example.com`; `http://localhost:5173` on loopback only) that may call `/api` and `/mcp` from another origin. Off when unset. A wildcard or any other invalid entry stops the server at start. See "Browser clients and allowed origins". |
 | `OBOP_METRICS_TOKEN` | Opens `GET /metrics` to a scraper that sends `Authorization: Bearer <token>` (at least 16 characters, for example `openssl rand -hex 24`; a shorter one stops the server at start). Without it `/metrics` is served only when the server is bound to a loopback address, and then only to direct loopback callers without proxy headers; on any other bind it answers 404. See "Health and metrics". |
 | `OBOP_ALLOWED_ORIGINS` | Comma-separated browser origins allowed to call `/mcp`. |
-| `OBOP_ZONE` | The platform time zone, any IANA name (`Europe/Berlin`, default `UTC`): the zone of `$today` in action effects and of the day, week, month and year buckets of filters and aggregates that name no zone of their own (D72). A name the bundled database does not know stops the server at start, and stops every other `obop` command that opens the database (`call`, `import`, `commands`, `mcp` and so on) with the same message. The database is compiled into the binary (never read from the host), so every instance of one release answers alike; `GET /api/meta` shows the zone and `tzdb_version`. A new database arrives with a release. |
+| `OBOP_ZONE` | The platform time zone, any IANA name (`Europe/Berlin`, default `UTC`): the zone of `$today` in action effects and of the day, week, month and year buckets of filters and aggregates that name no zone of their own (D72). A name the bundled database does not know stops the server at start, and stops every other `obop` command that opens the database (`call`, `import`, `commands`, `mcp` and so on) with the same message. With `OBOP_QUERY_PUSHDOWN=on` under the database's text rules on PostgreSQL, a name that the database's `pg_timezone_names` does not list stops them too, naming the zone (D105, OR-48). obop's bundled database knows old alias names that a PostgreSQL server may not list (the `postgres:18` image has no `Asia/Calcutta`, `Europe/Kiev` or `US/Eastern`, and does have `Asia/Kolkata` and `Europe/Kyiv`; checked 2026-12-02), so use the current name. The database is compiled into the binary (never read from the host), so every instance of one release answers alike; `GET /api/meta` shows the zone and `tzdb_version`. A new database arrives with a release. |
 | `OBOP_DEFAULT_LANGUAGE` | The language of the instance for the screens that come before anyone is signed in (sign-in, second factor, two-factor enrolment, a forced password change), where the instance settings cannot be read yet. One of `en`, `de`, `fr`, `pl`, `fi`, `sv`, `es` (a tag such as `sv-SE` names its language). Unset or empty: none, and the browser's language decides as before. `obop serve --static` (also under `--admin-prefix`) then adds `<meta name="obop-default-language" content="sv">` to the back office page when it serves it; the tag holds the language code and nothing else. An instance with a brand also gets a second tag, `obop-brand`, which is public by design (see "Instance branding"); no other setting is public. The page is always sent with `Cache-Control: no-cache`. After sign-in the language an administrator sets under Customize (`settings.language`) wins, and the variable is the default for everyone while that setting is empty; a person's own saved choice and `?lang=` win over both. Any other value stops the server at start with a message that names the variable. The control plane does not read it: it does not serve the back office. A shell (`index.html`) larger than 4 MiB is served as it is, without the tag, and the server warns about it at start-up. |
 | `OBOP_BULK_PER_MINUTE` | `bulk_create`, `bulk_upsert` and `bulk_delete` calls (and `obop import`, `obop upsert`, `obop bulk-delete`) a person may start per minute, counted across all processes, dry runs included (default 12; `0` turns the limit off). A call takes at most 1,000 rows and 1 MiB, so the default is at most 12,000 rows a minute per person (D70). Over the limit the call is refused with HTTP 429, the code `rate_limited` and `Retry-After: 60`, and nothing is changed; a repeat of a call that was already answered (same idempotency key and rows) is answered from storage and does not count. |
 | `OBOP_MCP_RATE_PER_MINUTE` | Requests per token per minute on `/mcp`, counted across all processes (default 600; `0` is off). |
@@ -248,7 +248,7 @@ DROP ROLE "obop_prod_modsql__old";
 
 ## Query pushdown (D76, RATIFIED by OR-42)
 
-`list`, `search` and the input of an aggregate are evaluated in memory over every record of the model unless the switch is on. With `OBOP_QUERY_PUSHDOWN=on`, a PostgreSQL store answers them with one statement whose `WHERE` holds the filter and the caller's row rule; what the database cannot evaluate exactly as the in-memory evaluator does (a computed field, a `bucket`, a text order in a language without a collation) is finished in memory over at most the candidate cap of records. Memory and SQLite always answer in memory. On first use the server creates eight deterministic ICU collations `obop_l1_<tag>` (tags `und en de fr pl fi sv es`) in its schema when it may run DDL, and probes each against the in-memory order; a collation that is missing or fails the probe is not used, and that language's text order is finished in memory. A server without ICU answers `contains` and every text order in memory.
+`list`, `search` and the input of an aggregate are evaluated in memory over every record of the model unless the switch is on. With `OBOP_QUERY_PUSHDOWN=on`, a PostgreSQL store answers them with one statement whose `WHERE` holds the filter and the caller's row rule; what the database cannot evaluate exactly as the in-memory evaluator does (a computed field, a `bucket`, a text order in a language without a collation) is finished in memory over at most the candidate cap of records. Under the database's text rules (`OBOP_QUERY_COLLATION` not `obop`) an aggregate whose parts all lower is one `GROUP BY` statement (D105: PostgreSQL's own `count`, `sum`, `avg`, `min` and `max`, date buckets with `date_trunc` in a named zone), counted as `push`; with a computed field among its keys or measures it is `finish`. Memory and SQLite always answer in memory. On first use the server creates eight deterministic ICU collations `obop_l1_<tag>` (tags `und en de fr pl fi sv es`) in its schema when it may run DDL, and probes each against the in-memory order; a collation that is missing or fails the probe is not used, and that language's text order is finished in memory. A server without ICU answers `contains` and every text order in memory.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -475,6 +475,59 @@ What is *not* shared: small per-process caches (site settings for a few seconds,
 The locks are PostgreSQL session advisory locks (released by the server when a process dies) or, for SQLite, operating-system file locks named `<database file>.lock-<key>` (harmless to leave behind).
 
 Test it: `OBOP_TEST_POSTGRES_URL=postgres://... cargo test -p obop --test multi_process` starts two real servers on a scratch database and checks that a login on one works on the other, an MCP session continues across them, a plan proposed on one is approved on the other, parallel writes all land once, and rate limits and the lockout are counted across both.
+
+## Background jobs (D100, J3, PROPOSED)
+
+`obop serve` can also run the job runner of D100: a scheduler that puts a job in a queue at each slot of a timetable, and workers that claim jobs and run the handlers registered for them. Built in J1 to J3; the owner has not ruled on D100. No build of obop can run a job yet: core registers no handler, and neither `obop::Build` nor a native module has a way to register one (D100, "Not delivered"). The roles below start, the schedules fire and the queues fill, and the Jobs page shows it, but no job is worked off.
+
+**Roles.** `obop serve --roles http,scheduler,workers` (or `OBOP_ROLES`, the flag wins):
+
+| Role | What the process does |
+|---|---|
+| `http` | The REST API, MCP and the back office, and the background services the server has always run (outbound mail, connector deliveries, scheduled backups, the upload clean-up). |
+| `scheduler` | Calls the scheduler step every second (`OBOP_JOBS_SCHEDULE_TICK_MS`). Any number of processes may have it: one slot makes one job however many race. `cron` is accepted as another name (D37). |
+| `workers` | Claims and runs jobs. |
+| `jobs` | `scheduler` and `workers` together. |
+| `all` | Every role. |
+
+With no `--roles` and no `OBOP_ROLES` a process is `http` only, as before. A process without `http` opens no port and waits for SIGTERM (or Ctrl-C). `bus`, `ext` and `hub` of D37 are not built and are refused by name. Which name the role should have (`jobs` or D37's `cron`) and which role set should be the default are open questions (Q93, Q136).
+
+**The job schema** is installed by the migration step `jobs/0001`, a row of the migration ledger written by this module (it is not a step of the gated plan: the tables are new and empty, the DDL is instant, so there is nothing to back up or rehearse). `obop migrate jobs` applies it (PostgreSQL: run it before starting a process with a jobs role). A starting server with a jobs role applies it itself when it may migrate (SQLite by default, PostgreSQL with `--auto-migrate` or `OBOP_AUTO_MIGRATE=1`) and otherwise refuses to start and names the command. The row holds a digest of the schema SQL; a build whose SQL differs from the recorded one will not start the jobs roles. A process with only `http` opens the job store when the step has run (the Jobs page, the commands of `queue`, `job` and `schedule`), so a web node and a worker node on one database both show the queues; `obop call` and `obop mcp` open it the same way. Without the step the reads are empty and the writes say the job store is not started. A process with no jobs role never stops for the job side: when it cannot open the store it prints `jobs: going on without the job store:` and the reason.
+
+**A serving role that is not the owner** has no rights on the job tables until it is given them. After `obop migrate jobs`, run this as the role that ran it (`obop_serving` is the serving role of "Grants for a serving role that is not the owner" above), and restart the processes of that role:
+
+```sql
+GRANT USAGE ON SCHEMA obop_jobs TO obop_serving;
+GRANT SELECT, INSERT, UPDATE, DELETE
+  ON obop_jobs.queue, obop_jobs.job, obop_jobs.job_run,
+     obop_jobs.schedule, obop_jobs.schedule_fire
+  TO obop_serving;
+```
+
+Until then a process with only `http` serves without the job store, and a process with a jobs role refuses to start and names this section.
+
+**Backups do not carry the job tables.** `obop backup` is a backup of the records. After a restore into a new database the ledger still says `jobs/0001` ran, the tables are not there, and obop treats the step as not run: run `obop migrate jobs` (then the grants above), or let a server that may migrate and has a jobs role make them. The queues start empty. Schedules made with `schedule.create` are gone and have to be made again. Whether the job rows should be part of a backup is an open question (Q94).
+
+| Setting | Meaning |
+|---|---|
+| `OBOP_ROLES` | The roles, as `--roles`. Default `http`. |
+| `OBOP_JOBS_MAX_CONCURRENT` | The most handlers that run at once in this process, 1 to 256, default 4. |
+| `OBOP_JOBS_HTTP_RESERVE` | Connections of the record store's pool (`OBOP_DB_POOL_SIZE`, default 8) that handlers never use, 0 to 32, default 2. The handlers at once are cut to the pool size minus this (at least one), so requests are answered while every worker is busy. SQLite has no pool and no cut. |
+| `OBOP_JOBS_QUEUE_LIMITS` | `queue=n,queue=n`: the most handlers of one queue at once **in this process** (1 to 256). A queue not named has no limit of its own. |
+| `OBOP_JOBS_LEASE_SECS` | The lease of a claimed job, 1 to 86,400, default 60. A heartbeat renews it at a third of this while the handler runs, so a long job keeps its lease and a dead process loses it after at most this long. |
+| `OBOP_JOBS_POLL_MS` | How long all workers of a process wait together after a claim found nothing, 50 to 60,000, default 1,000. |
+| `OBOP_JOBS_DRAIN_SECS` | At SIGTERM, how long running handlers may finish, 0 to 3,600, default 30. |
+| `OBOP_JOBS_SCHEDULE_TICK_MS` | How often the scheduler looks for due schedules, 100 to 60,000, default 1,000. |
+
+A bad value stops the start and names the variable. The limits are per process: two worker processes of four make eight.
+
+**Stopping.** On SIGTERM or Ctrl-C a process with a runner stops claiming and scheduling at once, keeps answering requests, waits up to `OBOP_JOBS_DRAIN_SECS` for the running handlers, gives back the lease of any job still running (the job goes back to the queue, due now, with no failure counted; a handler that ends later has its answer dropped, and the fence refuses any guarded write) and only then ends the process. A process that is killed instead (SIGKILL, power) gives nothing back: the lease of its jobs runs out and another process takes them, the job counting one failed attempt. Every handler must therefore be safe to run twice (delivery is at least once); on PostgreSQL a handler that writes to the database takes the fence guard in the same transaction (`PgJobs::guard`).
+
+**A queue that backs up.** Pause it on the Jobs page (or `obop call queue pause id=NAME reason=TEXT`, with `--db` and `--token` as for any `obop call`): claims stop, jobs still arrive, running jobs finish. Resume it the same way (an agent's resume waits for a person). A dead letter is revived from the page or with `obop call job revive id=ID`. Both are written to the security log (`queue_paused`, `queue_resumed`, `job_revived`).
+
+**What the page shows.** Queue names, kinds, the reasons a job died and, under a job, its payload. A payload is ids and cursors by rule and is stored and shown in clear; the models `queue`, `job` and `schedule` are readable only with the group `jobs.admin` (the instance administrator holds every group).
+
+Test it: `OBOP_TEST_POSTGRES_URL=postgres://... cargo test -p obop-jobs` runs the runner, 1,000 in-process drop trials and 50 real kill trials (a helper process is killed at random while others work); `cargo test -p obop --test jobs_roles` starts real `obop serve --roles` processes (two schedulers, a web node and a worker node, SIGTERM with every role).
 
 ## Connecting Claude Desktop, claude.ai and Claude Code (D64)
 
@@ -1177,6 +1230,19 @@ obop call route_owner set id=parties:fallback owner=local --token $OPERATOR_TOKE
 **Counters.** A forwarded call that is sent is counted per route and day with the owner `upstream` and the caller `relayed` (`routes.calls:<day>:<route>:upstream:relayed`), kept 28 days like the others.
 
 **What is not here.** An answer is read whole, up to its limit, and not streamed. A forwarded call or its refusal writes no line in the data flow log. A second person's approval for flipping a route that relays writes (Q147) is not built: the flip needs one operator. The breaker is per server process, not shared. The route's own per-minute rate does not apply to a forwarded call, which has no principal: the cap on calls on their way does. Binary routes and the limit by address for open routes (R4), the contract documents and `obop routes status` (R5) are not built.
+
+## Routes that answer as their command says (D102 Decision 19, PROPOSED)
+
+A customer that keeps an outside contract (its status codes, its headers, the exact text of its bodies) declares a route with `Render::Document`. The route's command answers with a map of `status`, `body` (text), and optionally `content_type` and `headers`, and the route sends it as written: the key order and the number text of the body are the command's, byte for byte. An operator has nothing to set. It exists only in a customer's build (`Build::route_tree`); the stock binary declares no route.
+
+What to know when you run such a build:
+
+- **A bad answer is a 500, and nothing of it is sent.** If a command answers a map that breaks a rule (a header with a line break, a header that only the server may set such as `Set-Cookie`, `Content-Length`, `Connection`, `Vary`, `Access-Control-*` or a security header, a content type that is a page or a script such as `text/html`, a body on a 204), the caller gets `500` with the code `route_shape` and the log has one line that names the route and the rule (the name of the header, never a value). A key outside `status`, `body`, `content_type` and `headers` is withheld before the route sees the map, and the line then says the answer is empty. The text of the answer is not logged.
+- **Errors are never cached.** An answer of 400 or above says `Cache-Control: no-store`, whatever the command wrote. A command's own `Cache-Control` holds on a success.
+- **Refusals of a command** can be given a status and a body by the build (`Route::on_error`, by the code that starts the refusal's text). A refusal the build does not map keeps obop's answer. A storage fault is still a 503 with `Retry-After` and `X-Obop-Applied`, on every route, and a refused key is still obop's own 401.
+- **A GET route needs a command registered as a read.** A command that a module writes by hand counts as one that changes records unless it is named `get`, `list` or `search`, and GET (which also answers HEAD) is refused at start for such a command. A module that answers a document over GET registers it with `register_document_read`, and so promises that the handler changes no record.
+- **An agent gets nothing of the body.** Over MCP a document command answers an agent through the model's field gate, which holds none of the document's keys.
+- **Nothing in the body is checked.** obop does not read it. A command that builds a body from records reads them under the rules of its principal; what it writes is what the caller gets.
 
 ## Import map (source keys of imported records)
 

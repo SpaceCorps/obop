@@ -321,6 +321,6 @@ fn the_schema_digest_is_pinned() {
     // ledger step that carries the change.
     assert_eq!(
         schema_digest(),
-        "2f13458d9b4bd6ec0799b8032372394f7a6a4e032bc734a3c25db951fefb833e"
+        "c16b9670c866112f9d003c54c181395885377b7685a694e683ce82f23fad0637"
     );
 }

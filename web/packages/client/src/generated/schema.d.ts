@@ -1736,6 +1736,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/job/bulk_create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create up to 1000 job records in one call; all or nothing unless mode is partial */
+        post: operations["job.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a job */
+        post: operations["job.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete a job (agents only propose) */
+        post: operations["job.delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read one job */
+        post: operations["job.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List job records */
+        post: operations["job.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job/revive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a dead job back in its queue, due now, with a fresh failure budget
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["job.revive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search job records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
+        post: operations["job.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/job/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update a job; a status field only moves along a declared action */
+        post: operations["job.update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lead/bulk_create": {
         parameters: {
             query?: never;
@@ -3784,6 +3923,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/queue/bulk_create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create up to 1000 queue records in one call; all or nothing unless mode is partial */
+        post: operations["queue.bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a queue */
+        post: operations["queue.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete a queue (agents only propose) */
+        post: operations["queue.delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read one queue */
+        post: operations["queue.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List queue records */
+        post: operations["queue.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop claims from a queue; the reason is kept. Jobs still arrive and running jobs finish */
+        post: operations["queue.pause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let a paused queue be claimed again
+         * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
+         */
+        post: operations["queue.resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search queue records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
+        post: operations["queue.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update a queue; a status field only moves along a declared action */
+        post: operations["queue.update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/route_owner/get": {
         parameters: {
             query?: never;
@@ -5613,6 +5908,68 @@ export interface components {
             /** @description Price of one unit in minor currency units */
             unit_price_minor?: number;
         };
+        /** @description A unit of background work: a queue, a kind, a payload and a state. Made by code and by schedules, never by hand. The id of a record is the job id */
+        job: {
+            /** @description Attempts started so far */
+            attempts?: number;
+            /** @description Why the job is dead */
+            dead_reason?: string;
+            /** @description Failed attempts since the last progress or revive */
+            failures?: number;
+            /** @description Counts the claims of the job; a holder's writes name the fence it was given */
+            fence?: number;
+            /**
+             * Format: date-time
+             * @description When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+             * @example 2026-03-29T01:30:00.000000Z
+             */
+            finished_at?: string;
+            /** @description The idempotency key, when the job has one */
+            key?: string;
+            /** @description What the job does: the kind a handler is registered for */
+            kind?: string;
+            /** @description Why the latest failed attempt failed */
+            last_error?: string;
+            /** @description The worker that holds the job */
+            lease_owner?: string;
+            /**
+             * Format: date-time
+             * @description When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+             * @example 2026-03-29T01:30:00.000000Z
+             */
+            lease_until?: string;
+            /** @description How many failed attempts end in a dead letter */
+            max_attempts?: number;
+            /**
+             * Format: date-time
+             * @description When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+             * @example 2026-03-29T01:30:00.000000Z
+             */
+            modified_at?: string;
+            /** @description The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only */
+            payload?: string;
+            /** @description Higher runs first */
+            priority?: number;
+            /** @description The queue the job is in */
+            queue?: string;
+            /**
+             * Format: date-time
+             * @description When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+             * @example 2026-03-29T01:30:00.000000Z
+             */
+            recorded_at?: string;
+            /**
+             * Format: date-time
+             * @description When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+             * @example 2026-03-29T01:30:00.000000Z
+             */
+            run_at?: string;
+            /**
+             * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+             * @enum {string}
+             */
+            state?: "queued" | "running" | "done" | "dead";
+        };
         /** @description A prospective deal with a contact */
         lead: {
             /** @description Email of the contact person (personal data: agents see it masked) */
@@ -6177,6 +6534,31 @@ export interface components {
             /** @description Google Drive: permission group that may create folders, Docs and uploads there; empty means platform.admin */
             write_group?: string;
         };
+        /** @description A queue of background jobs: how many are waiting, running, done and dead, and whether claims are paused. A queue exists when a job names it; the id of a record is its name */
+        queue: {
+            /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
+            dead?: number;
+            /** @description Jobs that finished */
+            done?: number;
+            /** @description The name of the queue */
+            name?: string;
+            /**
+             * Format: date-time
+             * @description When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+             * @example 2026-03-29T01:30:00.000000Z
+             */
+            oldest_queued?: string;
+            /** @description A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish */
+            paused?: boolean;
+            /** @description Why it was paused */
+            paused_reason?: string;
+            /** @description Jobs that wait to run */
+            queued?: number;
+            /** @description Input of pause: why the queue is paused; stored as paused_reason */
+            reason?: string;
+            /** @description Jobs a worker holds now */
+            running?: number;
+        };
         /** @description Who answers a route that an upstream service can answer: the instance (local) or the upstream service. A flip takes effect on the next request. Only operators who hold routes.operator themselves may flip a route, and only a person */
         route_owner: {
             /** @description The breaker of the tree's upstream service as the server last reported it: closed, open or half_open, or unknown before a request */
@@ -6301,7 +6683,7 @@ export interface components {
             at?: string;
             /** @description A short note without any code or secret (personal data: agents see it masked) */
             detail?: string;
-            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted */
+            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived */
             kind?: string;
             /** @description The account the event is about */
             user?: string;
@@ -8874,12 +9256,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -8897,7 +9280,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -9446,12 +9829,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -9469,7 +9853,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -10322,12 +10706,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -10345,7 +10730,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -10808,12 +11193,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -10831,7 +11217,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -11179,12 +11565,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -11202,7 +11589,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -11708,12 +12095,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -11731,7 +12119,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -13630,12 +14018,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -13653,7 +14042,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -14604,12 +14993,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -14627,7 +15017,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -15069,6 +15459,885 @@ export interface operations {
                     "application/json": {
                         denied?: string[];
                         value?: unknown;
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.bulk_create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (at most 1 MiB). Number fields take whole numbers, money minor units; a decimal is written with a point and a datetime with an offset or Z; a decimal field that rounds on import takes extra digits */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Attempts started so far */
+                        attempts?: number;
+                        /** @description Why the job is dead */
+                        dead_reason?: string;
+                        /** @description Failed attempts since the last progress or revive */
+                        failures?: number;
+                        /** @description Counts the claims of the job; a holder's writes name the fence it was given */
+                        fence?: number;
+                        /**
+                         * Format: date-time
+                         * @description When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        finished_at?: string;
+                        /** @description The idempotency key, when the job has one */
+                        key?: string;
+                        /** @description What the job does: the kind a handler is registered for */
+                        kind?: string;
+                        /** @description Why the latest failed attempt failed */
+                        last_error?: string;
+                        /** @description The worker that holds the job */
+                        lease_owner?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        lease_until?: string;
+                        /** @description How many failed attempts end in a dead letter */
+                        max_attempts?: number;
+                        /**
+                         * Format: date-time
+                         * @description When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        modified_at?: string;
+                        /** @description The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only */
+                        payload?: string;
+                        /** @description Higher runs first */
+                        priority?: number;
+                        /** @description The queue the job is in */
+                        queue?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        recorded_at?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        run_at?: string;
+                        /**
+                         * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+                         * @enum {string}
+                         */
+                        state?: "queued" | "running" | "done" | "dead";
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            failed?: number;
+                            ids?: (string | null)[];
+                            mode?: string;
+                            ok?: boolean;
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description With dry_run: rows that would be created */
+                            valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Attempts started so far */
+                    attempts?: number;
+                    /** @description Why the job is dead */
+                    dead_reason?: string;
+                    /** @description Failed attempts since the last progress or revive */
+                    failures?: number;
+                    /** @description Counts the claims of the job; a holder's writes name the fence it was given */
+                    fence?: number;
+                    /**
+                     * Format: date-time
+                     * @description When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    finished_at?: string;
+                    /** @description The idempotency key, when the job has one */
+                    key?: string;
+                    /** @description What the job does: the kind a handler is registered for */
+                    kind?: string;
+                    /** @description Why the latest failed attempt failed */
+                    last_error?: string;
+                    /** @description The worker that holds the job */
+                    lease_owner?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    lease_until?: string;
+                    /** @description How many failed attempts end in a dead letter */
+                    max_attempts?: number;
+                    /**
+                     * Format: date-time
+                     * @description When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    modified_at?: string;
+                    /** @description The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only */
+                    payload?: string;
+                    /** @description Higher runs first */
+                    priority?: number;
+                    /** @description The queue the job is in */
+                    queue?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    recorded_at?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    run_at?: string;
+                    /**
+                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+                     * @enum {string}
+                     */
+                    state?: "queued" | "running" | "done" | "dead";
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["job"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["job"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["job"][];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.revive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["job"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
+                    /** @description Groups with counts and sums over every matching record instead of rows */
+                    aggregate?: {
+                        group_by?: (string | {
+                            /** @enum {string} */
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            field: string;
+                            /** @description IANA zone name for a datetime, default the platform zone */
+                            zone?: string;
+                        })[];
+                        measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            field?: string;
+                            /** @enum {string} */
+                            op: "count" | "sum" | "min" | "max" | "avg";
+                            /**
+                             * @description avg only
+                             * @enum {string}
+                             */
+                            round?: "half_even" | "half_up" | "down";
+                            /** @description avg only */
+                            scale?: number;
+                        }[];
+                    };
+                    filter?: {
+                        /**
+                         * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
+                         * @enum {string}
+                         */
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
+                        value?: unknown;
+                        /** @description With bucket on a datetime: an IANA zone name, default the platform zone */
+                        zone?: string;
+                    }[];
+                    /** @description BCP-47 tag that picks the text collation */
+                    lang?: string;
+                    limit?: number;
+                    offset?: number;
+                    order?: {
+                        /** @enum {string} */
+                        dir?: "asc" | "desc";
+                        field?: string;
+                    }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A page of records and the total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            groups?: {
+                                count?: number;
+                                key?: Record<string, never>;
+                                measures?: Record<string, never>;
+                            }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
+                            rows?: components["schemas"]["job"][];
+                            total?: number | null;
+                            total_is_estimate?: boolean;
+                        };
+                    };
+                    "application/x-ndjson": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "job.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Attempts started so far */
+                    attempts?: number;
+                    /** @description Why the job is dead */
+                    dead_reason?: string;
+                    /** @description Failed attempts since the last progress or revive */
+                    failures?: number;
+                    /** @description Counts the claims of the job; a holder's writes name the fence it was given */
+                    fence?: number;
+                    /**
+                     * Format: date-time
+                     * @description When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    finished_at?: string;
+                    id: string;
+                    /** @description The idempotency key, when the job has one */
+                    key?: string;
+                    /** @description What the job does: the kind a handler is registered for */
+                    kind?: string;
+                    /** @description Why the latest failed attempt failed */
+                    last_error?: string;
+                    /** @description The worker that holds the job */
+                    lease_owner?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    lease_until?: string;
+                    /** @description How many failed attempts end in a dead letter */
+                    max_attempts?: number;
+                    /**
+                     * Format: date-time
+                     * @description When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    modified_at?: string;
+                    /** @description The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only */
+                    payload?: string;
+                    /** @description Higher runs first */
+                    priority?: number;
+                    /** @description The queue the job is in */
+                    queue?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    recorded_at?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    run_at?: string;
+                    /**
+                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+                     * @enum {string}
+                     */
+                    state?: "queued" | "running" | "done" | "dead";
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["job"];
                     };
                 };
             };
@@ -16139,12 +17408,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -16162,7 +17432,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -17169,12 +18439,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -17192,7 +18463,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -18178,12 +19449,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -18201,7 +19473,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -18638,12 +19910,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -18661,7 +19934,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -19357,12 +20630,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -19380,7 +20654,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -20621,12 +21895,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -20644,7 +21919,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -21297,12 +22572,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -21320,7 +22596,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -22394,12 +23670,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -22417,7 +23694,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -23341,12 +24618,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -23364,7 +24642,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -24270,12 +25548,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -24293,7 +25572,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -24641,12 +25920,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -24664,7 +25944,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -25432,12 +26712,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -25455,7 +26736,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -26387,12 +27668,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -26410,7 +27692,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -26572,6 +27854,852 @@ export interface operations {
                     "application/json": {
                         denied?: string[];
                         value?: components["schemas"]["provider_policy"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.bulk_create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Instead of rows: the text of a CSV file with field names as headers (at most 1 MiB). Number fields take whole numbers, money minor units; a decimal is written with a point and a datetime with an offset or Z; a decimal field that rounds on import takes extra digits */
+                    csv?: string;
+                    dry_run?: boolean;
+                    idempotency_key?: string;
+                    /** @enum {string} */
+                    mode?: "all_or_nothing" | "partial";
+                    rows?: {
+                        /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
+                        dead?: number;
+                        /** @description Jobs that finished */
+                        done?: number;
+                        /** @description The name of the queue */
+                        name?: string;
+                        /**
+                         * Format: date-time
+                         * @description When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                         * @example 2026-03-29T01:30:00.000000Z
+                         */
+                        oldest_queued?: string;
+                        /** @description A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish */
+                        paused?: boolean;
+                        /** @description Why it was paused */
+                        paused_reason?: string;
+                        /** @description Jobs that wait to run */
+                        queued?: number;
+                        /** @description Input of pause: why the queue is paused; stored as paused_reason */
+                        reason?: string;
+                        /** @description Jobs a worker holds now */
+                        running?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The report of the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            created?: number;
+                            dry_run?: boolean;
+                            errors?: {
+                                error?: string;
+                                line?: number;
+                                row?: number;
+                            }[];
+                            failed?: number;
+                            ids?: (string | null)[];
+                            mode?: string;
+                            ok?: boolean;
+                            replayed?: boolean;
+                            total?: number;
+                            /** @description With dry_run: rows that would be created */
+                            valid?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
+                    dead?: number;
+                    /** @description Jobs that finished */
+                    done?: number;
+                    /** @description The name of the queue */
+                    name?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    oldest_queued?: string;
+                    /** @description A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish */
+                    paused?: boolean;
+                    /** @description Why it was paused */
+                    paused_reason?: string;
+                    /** @description Jobs that wait to run */
+                    queued?: number;
+                    /** @description Input of pause: why the queue is paused; stored as paused_reason */
+                    reason?: string;
+                    /** @description Jobs a worker holds now */
+                    running?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["queue"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["queue"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["queue"][];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["queue"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["queue"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78) */
+                    after?: string;
+                    /** @description Groups with counts and sums over every matching record instead of rows */
+                    aggregate?: {
+                        group_by?: (string | {
+                            /** @enum {string} */
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            field: string;
+                            /** @description IANA zone name for a datetime, default the platform zone */
+                            zone?: string;
+                        })[];
+                        measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            field?: string;
+                            /** @enum {string} */
+                            op: "count" | "sum" | "min" | "max" | "avg";
+                            /**
+                             * @description avg only
+                             * @enum {string}
+                             */
+                            round?: "half_even" | "half_up" | "down";
+                            /** @description avg only */
+                            scale?: number;
+                        }[];
+                    };
+                    filter?: {
+                        /**
+                         * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
+                         * @enum {string}
+                         */
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
+                        value?: unknown;
+                        /** @description With bucket on a datetime: an IANA zone name, default the platform zone */
+                        zone?: string;
+                    }[];
+                    /** @description BCP-47 tag that picks the text collation */
+                    lang?: string;
+                    limit?: number;
+                    offset?: number;
+                    order?: {
+                        /** @enum {string} */
+                        dir?: "asc" | "desc";
+                        field?: string;
+                    }[];
+                    /**
+                     * @description How the total is counted (default exact); total_is_estimate says when it is an estimate
+                     * @enum {string}
+                     */
+                    total?: "exact" | "estimate" | "none";
+                    /** @description A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues */
+                    updated_since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A page of records and the total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        value?: {
+                            groups?: {
+                                count?: number;
+                                key?: Record<string, never>;
+                                measures?: Record<string, never>;
+                            }[];
+                            /** @description Pass as after to get the next page; null on the last page */
+                            next?: string | null;
+                            /** @description With updated_since, on the last page: the instant to continue from */
+                            next_since?: string;
+                            rows?: components["schemas"]["queue"][];
+                            total?: number | null;
+                            total_is_estimate?: boolean;
+                        };
+                    };
+                    "application/x-ndjson": Record<string, never>;
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "queue.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
+                    dead?: number;
+                    /** @description Jobs that finished */
+                    done?: number;
+                    id: string;
+                    /** @description The name of the queue */
+                    name?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
+                     * @example 2026-03-29T01:30:00.000000Z
+                     */
+                    oldest_queued?: string;
+                    /** @description A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish */
+                    paused?: boolean;
+                    /** @description Why it was paused */
+                    paused_reason?: string;
+                    /** @description Jobs that wait to run */
+                    queued?: number;
+                    /** @description Input of pause: why the queue is paused; stored as paused_reason */
+                    reason?: string;
+                    /** @description Jobs a worker holds now */
+                    running?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["queue"];
                     };
                 };
             };
@@ -26792,12 +28920,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -26815,7 +28944,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -27902,12 +30031,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -27925,7 +30055,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -28786,12 +30916,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -28809,7 +30940,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -29528,12 +31659,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -29551,7 +31683,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -29821,12 +31953,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -29844,7 +31977,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -30426,12 +32559,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -30449,7 +32583,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -31109,12 +33243,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -31132,7 +33267,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -31862,12 +33997,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -31885,7 +34021,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -32231,12 +34367,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -32254,7 +34391,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -33066,12 +35203,13 @@ export interface operations {
                     aggregate?: {
                         group_by?: (string | {
                             /** @enum {string} */
-                            bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                            bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
+                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -33089,7 +35227,7 @@ export interface operations {
                          * @description On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion
                          * @enum {string}
                          */
-                        bucket?: "day" | "week" | "iso_week" | "month" | "year";
+                        bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";

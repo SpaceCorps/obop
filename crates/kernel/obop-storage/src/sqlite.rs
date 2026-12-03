@@ -671,7 +671,20 @@ impl Backend for Sqlite {
         if self.typed.get(model).is_none() {
             return Ok(None);
         }
-        let ids: Vec<String> = self.list(model)?.into_iter().map(|(i, _)| i).collect();
+        // The largest integer key stored, read as a number by the database: a draw does not read
+        // and parse every document of the model (a bulk create draws once per row). A key that is
+        // not an integer in its plain form (`7`, not `07`) is no key of an integer-keyed model.
+        let top: Option<i64> = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT max(CAST(id AS INTEGER)) FROM obop_record WHERE model = ?1                  AND CAST(CAST(id AS INTEGER) AS TEXT) = id",
+                (model,),
+                |r| r.get(0),
+            )
+            .map_err(|x| x.to_string())?;
+        let ids: Vec<String> = top.map(|n| n.to_string()).into_iter().collect();
         // The counter of a drawn key is kept in the file, so a restart never hands out a number
         // again, as a PostgreSQL sequence does not (D104, Q175). `obop_counter` never expires a
         // row whose `expires_ms` is 0.

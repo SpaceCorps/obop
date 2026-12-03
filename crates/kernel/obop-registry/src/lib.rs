@@ -574,10 +574,6 @@ impl ModelDef {
             && !(LATER_GENERATED.contains(&name) && self.commands.iter().any(|c| c.name == name))
     }
 
-    /// This definition with the [`system_defs`] appended (the fields the platform adds to every
-    /// tracked model, read by the model's read group), and `ext.system_fields` set. Doing it
-    /// again changes nothing. A model that declares one of the names itself (a module installed
-    /// before the names were reserved) is returned as it is: its field stays its own.
     /// This model with the typed layout of D104: a table of its own on PostgreSQL, and the write
     /// contract of its columns on every backend. The spec's model is this model, and each of its
     /// fields is a stored field of this one (the install gate says otherwise).
@@ -586,6 +582,10 @@ impl ModelDef {
         self
     }
 
+    /// This definition with the [`system_defs`] appended (the fields the platform adds to every
+    /// tracked model, read by the model's read group), and `ext.system_fields` set. Doing it
+    /// again changes nothing. A model that declares one of the names itself (a module installed
+    /// before the names were reserved) is returned as it is: its field stays its own.
     pub fn with_system_fields(&self) -> ModelDef {
         let mut def = self.clone();
         if def.ext.system_fields || self.fields.iter().any(|f| is_system_name(f.name)) {

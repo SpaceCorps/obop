@@ -57,6 +57,8 @@ mod connectors_tests;
 #[cfg(test)]
 mod cors_tests;
 #[cfg(test)]
+mod document_routes_tests;
+#[cfg(test)]
 mod drive_admin_tests;
 mod drive_source;
 #[cfg(test)]
@@ -85,6 +87,7 @@ mod invoice_credit_tests;
 mod invoice_posting;
 #[cfg(test)]
 mod invoice_posting_tests;
+mod jobs_host;
 #[cfg(test)]
 mod kinds_tests;
 #[cfg(test)]
@@ -279,11 +282,15 @@ const USAGE: &str = "usage: obop <command>
   status incident resolve ID [--message M] | status incident list
                                                 manage status-page incidents (--db as for platform serve)
   serve [--addr 127.0.0.1:8080] [--static DIR]  REST API and the backoffice
+      --roles http,scheduler,workers            what this process does (or OBOP_ROLES): http serves the API and the back office, scheduler
+                                                fires schedules, workers runs queued jobs, jobs is both of those, all is every role;
+                                                the default is http, as before (docs/DEPLOY.md, Background jobs)
       --public-site                             also serve the public website and shop at / (or OBOP_PUBLIC_SITE=1);
                                                 the backoffice then moves to --admin-prefix (default /admin)
       --trust-proxy                             take the client address from X-Forwarded-For (OBOP_TRUST_PROXY=1)
       OBOP_DEFAULT_LANGUAGE=sv                  the language of the sign-in screens before anyone is signed in
                                                 (en, de, fr, pl, fi, sv or es; the setting under Customize wins after sign-in)
+  migrate jobs [--db URL]                       install the job schema (ledger step jobs/0001) that the roles scheduler, workers and jobs of `serve` need
   migrate status | verify | plan [--dry-run] | run [--dry-run] [--db URL]
                                                 schema version of a database, the migration ledger (what ran, when, by whom, with
                                                 which checksum) and the steps that upgrade it; `verify` compares ledger, code and
@@ -536,6 +543,7 @@ pub fn run(build: Build) -> ExitCode {
     let (label, args) = take_opt(&args, "--label");
     let (addr, args) = take_opt(&args, "--addr");
     let (static_dir, args) = take_opt(&args, "--static");
+    let (roles, args) = take_opt(&args, "--roles");
     let (provisioner, args) = take_opt(&args, "--provisioner");
     let (instance_static, args) = take_opt(&args, "--instance-static");
     let (title, args) = take_opt(&args, "--title");
@@ -718,7 +726,7 @@ pub fn run(build: Build) -> ExitCode {
         ["admin", "create", user] => admin_create(&opts, user, groups, has("--all-groups")),
         ["agent-token", user] => agent_token(&opts, user, scopes, label),
         ["service-key", "hash"] => service_key_hash(),
-        ["serve"] => serve(&opts, addr, static_dir),
+        ["serve"] => serve(&opts, addr, static_dir, roles),
         ["platform", "serve"] => {
             platform_serve(&opts, addr, static_dir, provisioner, instance_static)
         }
@@ -959,6 +967,15 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     if seed {
         app.seed_demo();
     }
+    Ok(app)
+}
+
+/// [`open_app`] for a command that runs a caller's own commands (`obop call`, `obop mcp`): with
+/// the job store, when this database has it, as a web node has (D100).
+fn open_app_for_calls(o: &Opts) -> Result<App, ExitCode> {
+    let app = open_app(o)?;
+    let url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());
+    jobs_host::attach(&app, &url).map_err(|e| fail(&format!("error: {e}")))?;
     Ok(app)
 }
 
@@ -1575,7 +1592,7 @@ fn call_json(
     command: &str,
     kv: &[&str],
 ) -> Result<(serde_json::Value, Vec<String>), ExitCode> {
-    let app = open_app(o)?;
+    let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
     call_in(&app, &p, model, command, kv)
 }
@@ -1618,7 +1635,7 @@ fn read_all(
     kv: &[&str],
     each: &mut dyn FnMut(&serde_json::Value),
 ) -> Result<Read, ExitCode> {
-    let app = open_app(o)?;
+    let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
     let mut base: Vec<String> = kv
         .iter()
@@ -1669,6 +1686,25 @@ fn read_all(
     }
 }
 
+/// A command-line value as the JSON type its field's kind takes: a number or money field an
+/// integer, a bool field a boolean, a `json` field any JSON value (`'{"a":1}'`, `'"text"'`), a
+/// `text_list` field a JSON array (`'["a","b"]'`). A value that does not parse stays a string, and
+/// the command's own check refuses it where the kind takes no string (a `text_list`); a `json`
+/// field takes a bare word as the JSON string it is, so a text is quoted only to be unambiguous.
+fn cli_value(kind: &str, v: &str) -> Value {
+    let typed = match kind {
+        "number" | "money" => v.parse().map(Value::Int).ok(),
+        "bool" => v.parse().map(Value::Bool).ok(),
+        "json" => serde_json::from_str(v).ok().map(|j| Value::from_json(&j)),
+        "text_list" => serde_json::from_str::<serde_json::Value>(v)
+            .ok()
+            .filter(serde_json::Value::is_array)
+            .map(|j| Value::from_json(&j)),
+        _ => None,
+    };
+    typed.unwrap_or_else(|| Value::text(v))
+}
+
 /// One call of `obop call` against an app that is already open.
 fn call_in(
     app: &App,
@@ -1702,12 +1738,7 @@ fn call_in(
                         _ => {}
                     }
                 }
-                let typed = match kind_of(k) {
-                    "number" | "money" => v.parse().map(Value::Int).ok(),
-                    "bool" => v.parse().map(Value::Bool).ok(),
-                    _ => None,
-                };
-                (k.to_string(), typed.unwrap_or_else(|| Value::text(v)))
+                (k.to_string(), cli_value(kind_of(k), v))
             })
             .collect(),
     );
@@ -1767,7 +1798,41 @@ fn announce_setup(auth: &Auth) {
     }
 }
 
-fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
+/// Resolves when the process is told to stop: SIGTERM or SIGINT (Ctrl-C on Windows).
+async fn told_to_stop() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = term.recv() => {}
+                    _ = tokio::signal::ctrl_c() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+fn report_shutdown(r: &obop_jobs::Shutdown) {
+    eprintln!(
+        "jobs: stopped: {} handler(s) finished while waiting, {} lease(s) given back, {} not given back",
+        r.finished, r.released, r.left
+    );
+}
+
+fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&str>) -> Exit {
+    // The roles and the runner's settings are read before anything is opened, so that a typo
+    // stops the start with nothing written (D100, J3).
+    let roles = jobs_host::Roles::from_args_env(roles).map_err(|e| fail(&e))?;
+    let job_settings = jobs_host::settings(&roles).map_err(|e| fail(&format!("error: {e}")))?;
     let addr = addr.unwrap_or("127.0.0.1:8080");
     // The fixed dev tokens are public knowledge: they never leave this machine.
     if o.dev_auth && !is_loopback(addr) {
@@ -1794,6 +1859,29 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
         obop_ops::indexes::build_enabled_from(std::env::var("OBOP_INDEX_BUILD").ok().as_deref())
             .map_err(|e| fail(&format!("error: {e}")))?;
     let app = open_app(o)?;
+    // The job store, and the scheduler and the workers when this process has those roles.
+    let jobs_url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());
+    let host = jobs_host::start(
+        &app,
+        &jobs_url,
+        &roles,
+        job_settings,
+        ops::auto_migrate(app.store.backend_kind()),
+    )
+    .map_err(|e| fail(&e))?;
+    if !roles.http {
+        // No listener: the process waits to be told to stop, then drains.
+        eprintln!(
+            "obop is running with the roles {} (no HTTP server)",
+            roles.describe()
+        );
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        rt.block_on(told_to_stop());
+        if let Some(r) = host.shutdown() {
+            report_shutdown(&r);
+        }
+        return Ok(());
+    }
     // With `sign` installed and no OBOP_PUBLIC_URL the signer page may refuse every post behind
     // a TLS proxy (docs/ISSUES.md O29).
     if let Some(note) = app
@@ -1961,8 +2049,31 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>) -> Exit {
         }
     );
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    rt.block_on(obop_http::serve(addr, router))
-        .map_err(|e| fail(&format!("error: {e}")))
+    if !host.has_runner() {
+        return rt
+            .block_on(obop_http::serve(addr, router))
+            .map_err(|e| fail(&format!("error: {e}")));
+    }
+    // With a runner the process stops in order (D100, Decision 9): on SIGTERM the workers stop
+    // claiming and finish their jobs or give the leases back, while the server keeps answering;
+    // only then does the process end.
+    let host = Arc::new(host);
+    let result = rt.block_on(async {
+        let server = obop_http::serve(addr, router);
+        tokio::pin!(server);
+        tokio::select! {
+            r = &mut server => r,
+            () = async {
+                told_to_stop().await;
+                eprintln!("obop: told to stop; draining the job runner");
+                let h = host.clone();
+                if let Ok(Some(r)) = tokio::task::spawn_blocking(move || h.shutdown()).await {
+                    report_shutdown(&r);
+                }
+            } => Ok(()),
+        }
+    });
+    result.map_err(|e| fail(&format!("error: {e}")))
 }
 
 /// `obop connectors purge`: retention for flow logs, runs and expired webhook and OAuth entries.
@@ -2302,7 +2413,7 @@ fn status_incident(o: &Opts, verb: &str, a: &IncidentArgs) -> Exit {
 }
 
 fn mcp(o: &Opts) -> Exit {
-    let app = open_app(o)?;
+    let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
     obop_mcp::serve_stdio(&app.dispatcher, &p).map_err(|e| fail(&format!("error: {e}")))
 }
@@ -2314,6 +2425,34 @@ mod tests {
     use http_body_util::BodyExt;
     use serde_json::{Value as J, json};
     use tower::ServiceExt;
+
+    /// `obop call` gives a `json` field any JSON value and a `text_list` field an array, so the
+    /// kinds of D104 can be written from the command line as they are over REST.
+    #[test]
+    fn cli_values_of_the_kinds_of_d104_are_json() {
+        assert_eq!(
+            cli_value("json", r#"{"a":[1,true,null]}"#),
+            Value::from_json(&json!({"a": [1, true, null]}))
+        );
+        assert_eq!(cli_value("json", "5"), Value::Int(5));
+        assert_eq!(cli_value("json", r#""x""#), Value::text("x"));
+        assert_eq!(cli_value("json", "{broken"), Value::text("{broken"));
+        assert_eq!(
+            cli_value("text_list", r#"["a","b"]"#),
+            Value::List(vec![Value::text("a"), Value::text("b")])
+        );
+        // Not an array: stays a string, which the command refuses for a `text_list`.
+        assert_eq!(cli_value("text_list", "a,b"), Value::text("a,b"));
+        assert_eq!(
+            cli_value("text_list", r#"{"a":1}"#),
+            Value::text(r#"{"a":1}"#)
+        );
+        // The kinds that were typed before are unchanged, and a numeric stays its text.
+        assert_eq!(cli_value("number", "7"), Value::Int(7));
+        assert_eq!(cli_value("bool", "true"), Value::Bool(true));
+        assert_eq!(cli_value("numeric", "1.50"), Value::text("1.50"));
+        assert_eq!(cli_value("text", "7"), Value::text("7"));
+    }
 
     /// An app on a fresh in-memory database with real authentication (cheap hashing).
     fn real() -> (axum::Router, Arc<Auth>) {

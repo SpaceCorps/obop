@@ -17,8 +17,8 @@ use crate::pg::Pg;
 use crate::pg_sql::{self, Param, Statement};
 use crate::pgpool::{Class, PErr, PR, connection_failed};
 use crate::spec::{
-    Col, CollName, CollTag, CollationProbe, Ident, Page, Pred, QueryCaps, QuerySpec, Slot,
-    TextAnswer, TextAsk, Total, Vals,
+    AggGroup, AggPage, AggSpec, Cell, Col, CollName, CollTag, CollationProbe, Ident, Page, Pred,
+    QueryCaps, QuerySpec, Slot, TextAnswer, TextAsk, Total, Vals,
 };
 use crate::{Ddl, Fields, J, Result, keyexpr, schema};
 use postgres::Transaction;
@@ -327,6 +327,113 @@ fn query_after(
             rows,
             total,
             total_is_estimate: estimate,
+            overflow: false,
+        }))
+    })
+}
+
+/// The names among `names` that `pg_timezone_names` does not list.
+fn missing_zones(tx: &mut Transaction<'_>, names: &[String]) -> PR<Vec<String>> {
+    let mut names = names.to_vec();
+    names.sort();
+    names.dedup();
+    let known: Vec<String> = tx
+        .query(
+            "SELECT name::text FROM pg_timezone_names WHERE name = ANY($1::text[])",
+            &[&names],
+        )?
+        .iter()
+        .map(|r| r.get::<_, String>(0))
+        .collect();
+    Ok(names.into_iter().filter(|n| !known.contains(n)).collect())
+}
+
+/// `Backend::unknown_time_zones` on PostgreSQL.
+pub(crate) fn unknown_time_zones(pg: &Pg, names: &[String]) -> Result<Vec<String>> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    pg.main.read_tx(Class::Point, |tx| missing_zones(tx, names))
+}
+
+/// A cell of an answer row as its column's type says.
+fn cell_of(row: &postgres::Row, i: usize, ty: pg_sql::Out) -> Result<Cell> {
+    let bad = |e: postgres::Error| format!("the database's answer could not be read: {e}");
+    Ok(match ty {
+        pg_sql::Out::Int => row
+            .try_get::<_, Option<i64>>(i)
+            .map_err(bad)?
+            .map_or(Cell::Null, Cell::Int),
+        pg_sql::Out::Bool => row
+            .try_get::<_, Option<bool>>(i)
+            .map_err(bad)?
+            .map_or(Cell::Null, Cell::Bool),
+        pg_sql::Out::Text => row
+            .try_get::<_, Option<String>>(i)
+            .map_err(bad)?
+            .map_or(Cell::Null, Cell::Text),
+    })
+}
+
+/// `Backend::aggregate_query` on PostgreSQL (D105): one `GROUP BY` statement in one
+/// repeatable-read, read-only transaction. A time zone that the database does not know is an
+/// error that names it, never an answer from obop's own copy of the zone data.
+pub(crate) fn aggregate_query(pg: &Pg, spec: &AggSpec) -> Result<Option<AggPage>> {
+    let layouts = crate::pg_typed::PgLayouts::new(pg.typed.all());
+    let emitted = pg_sql::emit_aggregate(spec, &layouts)?;
+    let strict = spec.query.strict;
+    let nk = emitted.keys.len();
+    let nm = emitted.measures.len();
+    let max = usize::try_from(spec.max_groups).unwrap_or(usize::MAX);
+    pg.main.read_tx(Class::Aggregate, |tx| {
+        tx.batch_execute(LOCAL_SETTINGS)?;
+        if !emitted.zones.is_empty()
+            && let Some(missing) = missing_zones(tx, &emitted.zones)?.first()
+        {
+            return Err(PErr::Msg(format!(
+                "the time zone {missing:?} is not known to the database"
+            )));
+        }
+        let rows = match run(tx, &emitted.stmt) {
+            Ok(r) => r,
+            Err(Failure::DataException(code)) if strict => return Err(strict_error(&code)),
+            Err(Failure::DataException(_)) => return Ok(None),
+            Err(Failure::Error(e)) => return Err(e),
+        };
+        if rows.len() > max {
+            return Ok(Some(AggPage {
+                overflow: true,
+                ..AggPage::default()
+            }));
+        }
+        let mut groups = Vec::with_capacity(rows.len());
+        let mut total = 0u64;
+        for row in &rows {
+            let mut keys = Vec::with_capacity(nk);
+            for (i, ty) in emitted.keys.iter().enumerate() {
+                keys.push(cell_of(row, i, *ty)?);
+            }
+            let count: i64 = row
+                .try_get(nk)
+                .map_err(|e| PErr::Msg(format!("the database's answer could not be read: {e}")))?;
+            let mut measures = Vec::with_capacity(nm);
+            for (i, ty) in emitted.measures.iter().enumerate() {
+                measures.push(cell_of(row, nk + 1 + i, *ty)?);
+            }
+            total = row
+                .try_get::<_, Option<i64>>(nk + 1 + nm)
+                .map_err(|e| PErr::Msg(format!("the database's answer could not be read: {e}")))?
+                .unwrap_or(0)
+                .max(0) as u64;
+            groups.push(AggGroup {
+                keys,
+                count,
+                measures,
+            });
+        }
+        Ok(Some(AggPage {
+            groups,
+            total,
             overflow: false,
         }))
     })

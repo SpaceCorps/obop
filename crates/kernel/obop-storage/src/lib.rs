@@ -427,6 +427,23 @@ pub trait Backend: Send + Sync {
         let _ = spec;
         Ok(None)
     }
+    /// Answer `spec` in the database: one `GROUP BY` statement over the records of the model that
+    /// meet its filter (D105), from one snapshot. `Ok(None)` when the store does not answer it
+    /// (the default, a data exception of the database when the spec is not strict); the caller
+    /// then evaluates the aggregate itself. A zone that the database does not know is an error
+    /// that names it.
+    fn aggregate_query(&self, spec: &spec::AggSpec) -> Result<Option<spec::AggPage>> {
+        let _ = spec;
+        Ok(None)
+    }
+    /// Which of the time zone `names` the database does not know (D105), for an aggregate that
+    /// cuts instants on the wall clock of a zone: under the database's rules a zone the database
+    /// lacks is refused by name, never answered from obop's own copy of the zone data. `None`
+    /// when the store has no such rules (the default: memory and SQLite).
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        let _ = names;
+        Ok(None)
+    }
     /// The database's answers to `ask`, for an evaluation in memory that follows the database's
     /// text rules (D76 Decision 5): the rank of each string in the order of the collation and,
     /// per needle, which strings contain it by the database's `ILIKE`, all from one read.
@@ -1088,7 +1105,7 @@ pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };
 pub use pgpool::{PgPoolConfig, Pooler, statement_timeouts};
-pub use spec::{CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
+pub use spec::{AggPage, AggSpec, CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
 pub use sysfields::ChangeRow;
 pub use tracked::{Sealer, Track, Tracked, Tracking, Treat};
 
