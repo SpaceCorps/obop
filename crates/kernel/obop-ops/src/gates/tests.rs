@@ -84,6 +84,7 @@ fn gate(b: &Arc<dyn Backend>, url: &str, clock: &Arc<FakeClock>, mode: Mode) -> 
         steps: None,
         module_steps: Vec::new(),
         module_login: None,
+        module_backup: None,
     }
 }
 
@@ -694,6 +695,7 @@ fn a_server_that_migrates_itself_takes_a_verified_backup_first_when_it_has_a_dir
                 dir,
                 keys: keys(),
                 need_bytes: need,
+                modules: None,
             },
             clock.clone(),
             say.clone(),
@@ -759,6 +761,7 @@ fn a_crash_loop_takes_one_backup_not_one_per_start() {
                         dir: Some(backups.clone()),
                         keys: keys(),
                         need_bytes: None,
+                        modules: None,
                     },
                     clock.clone(),
                     say,
@@ -829,6 +832,7 @@ fn a_rollback_restores_the_verified_backup_and_records_why_and_what_was_discarde
             rollback(
                 &b,
                 None,
+                None,
                 &ring(),
                 &bk,
                 &keys(),
@@ -844,6 +848,7 @@ fn a_rollback_restores_the_verified_backup_and_records_why_and_what_was_discarde
     let e = rollback(
         &b,
         None,
+        None,
         &ring(),
         &bk,
         &Keys::none(),
@@ -858,6 +863,7 @@ fn a_rollback_restores_the_verified_backup_and_records_why_and_what_was_discarde
     // The rollback.
     let done = rollback(
         &b,
+        None,
         None,
         &ring(),
         &bk,
@@ -1202,6 +1208,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     let e = rollback(
         &b,
         None,
+        None,
         &ring(),
         &theirs,
         &keys(),
@@ -1219,6 +1226,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     // On purpose, with the flag, it goes ahead.
     let done = rollback(
         &b,
+        None,
         None,
         &ring(),
         &theirs,
@@ -1241,6 +1249,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     fb.insert("party", "p2", &f(json!({}))).unwrap();
     let e = rollback(
         &fb,
+        None,
         None,
         &ring(),
         &bkm,
@@ -1266,6 +1275,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     let t = std::thread::spawn(move || {
         rollback(
             &fb2,
+            None,
             None,
             &ring(),
             &bkm2,
@@ -1315,6 +1325,7 @@ fn a_rollback_does_not_skip_the_identity_check_when_the_id_of_this_database_cann
     let fb: Arc<dyn Backend> = flaky.clone();
     let e = rollback(
         &fb,
+        None,
         None,
         &ring(),
         &theirs,
@@ -1402,6 +1413,7 @@ fn a_rollback_whose_ledger_or_status_the_store_would_not_give_changes_nothing() 
         rollback(
             &fb,
             None,
+            None,
             &ring(),
             &backup,
             &keys(),
@@ -1430,6 +1442,7 @@ fn a_rollback_whose_ledger_or_status_the_store_would_not_give_changes_nothing() 
         let fb: Arc<dyn Backend> = flaky.clone();
         match rollback(
             &fb,
+            None,
             None,
             &ring(),
             &backup,
@@ -1500,6 +1513,7 @@ fn the_ledger_and_the_gates_work_on_postgresql_when_a_server_is_given() {
         // Roll back on PostgreSQL: the database is the backup's again.
         let before = rollback(
             &b,
+            None,
             None,
             &ring(),
             &bk,

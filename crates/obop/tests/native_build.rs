@@ -941,6 +941,15 @@ fn the_provision_command_prints_its_statements_and_connects_to_nothing_with_dry_
         "",
     );
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    // What the module declares, for the operator who has not made the database yet: a comment at
+    // the head of the script.
+    assert!(
+        r.out.starts_with(
+            "-- Module probe declares: time zone \"UTC\", date style \"ISO, MDY\", any database locale."
+        ),
+        "{}",
+        r.out
+    );
     assert!(
         r.out.contains("CREATE SCHEMA IF NOT EXISTS \"mod_probe\";")
             && r.out
