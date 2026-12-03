@@ -371,11 +371,15 @@ pub struct PublicApi {
 impl Dispatcher {
     /// A blob for a caller that has no account (D102 R4, an open binary route): the same rule as
     /// the public site's pictures, [`PublicApi::public_blob`], so only a blob that a published record
-    /// holds through a field its package declared public. `None` when there is none, when it is
-    /// private (the two look the same) and when this dispatcher has no blob service yet.
-    pub fn public_blob(self: &Arc<Self>, id: &str) -> Option<crate::blobs::Served> {
-        let store = self.blob_service()?.store().clone();
-        PublicApi::new(self.clone(), store).public_blob(id, None)
+    /// holds through a field its package declared public. `Ok(None)` when there is none, when it is
+    /// private (the two look the same) and when this dispatcher has no blob service yet; `Err` when
+    /// the store could not be read, so that the route can answer 503 and not "not found".
+    pub fn public_blob(self: &Arc<Self>, id: &str) -> Result<Option<crate::blobs::Served>, String> {
+        let Some(svc) = self.blob_service() else {
+            return Ok(None);
+        };
+        let store = svc.store().clone();
+        PublicApi::new(self.clone(), store).public_blob_read(id, None)
     }
 
     /// Register the public declarations of `module`. The models must be registered already; the
@@ -729,35 +733,53 @@ impl PublicApi {
     /// an upload, is not public, and neither is one that merely shares its bytes with a public
     /// one under another owner's name.
     fn blob_is_public(&self, info: &obop_storage::blob::BlobInfo) -> bool {
-        info.owners.iter().any(|o| {
+        self.blob_is_public_read(info).unwrap_or(false)
+    }
+
+    /// [`Self::blob_is_public`], but a store that could not be read is an `Err` and not a "no":
+    /// a caller that answers a person can tell "this file is not public" from "the store is
+    /// busy" (D102 R4 gives an open binary route that difference).
+    fn blob_is_public_read(&self, info: &obop_storage::blob::BlobInfo) -> Result<bool, String> {
+        for o in &info.owners {
             let Some(spec) = self.spec(&o.model) else {
-                return false;
+                continue;
             };
             let Some(read) = spec.read.as_ref() else {
-                return false;
+                continue;
             };
             if !read.fields.contains(&o.field) {
-                return false;
+                continue;
             }
-            let Ok(Some(rec)) = self.store.backend.get(&o.model, &o.record) else {
-                return false;
+            let Some(rec) = self.store.backend.get(&o.model, &o.record)? else {
+                continue;
             };
             if !spec.published(&rec) {
-                return false;
+                continue;
             }
             let Some(def) = self.def(&o.model) else {
-                return false;
+                continue;
             };
-            def.fields.iter().filter(|f| f.required).all(|f| match f.kind {
-                FieldKind::Ref(to) => match (self.spec(to), rec.get(f.name).and_then(J::as_str)) {
-                    (Some(ts), Some(tid)) if ts.read.is_some() => {
-                        matches!(self.store.backend.get(to, tid), Ok(Some(t)) if ts.published(&t))
+            let mut parents_ok = true;
+            for f in def.fields.iter().filter(|f| f.required) {
+                if let FieldKind::Ref(to) = f.kind {
+                    if let (Some(ts), Some(tid)) =
+                        (self.spec(to), rec.get(f.name).and_then(J::as_str))
+                    {
+                        if ts.read.is_some() {
+                            let parent = self.store.backend.get(to, tid)?;
+                            if !parent.is_some_and(|t| ts.published(&t)) {
+                                parents_ok = false;
+                                break;
+                            }
+                        }
                     }
-                    _ => true,
-                },
-                _ => true,
-            })
-        })
+                }
+            }
+            if parents_ok {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Width, height and type of a publicly visible blob (for `width`/`height` attributes).
@@ -770,11 +792,28 @@ impl PublicApi {
     /// A blob for an anonymous visitor, or `None` (answered as not found) unless
     /// [`Self::blob_is_public`]. `width` asks for a cached thumbnail.
     pub fn public_blob(&self, id: &str, width: Option<u32>) -> Option<crate::blobs::Served> {
-        let info = self.store.blobs.info(id).ok().flatten()?;
-        if !self.blob_is_public(&info) {
-            return None;
+        self.public_blob_read(id, width).ok().flatten()
+    }
+
+    /// [`Self::public_blob`] with the one difference a store failure makes: `Ok(None)` is a file
+    /// that is not there or not public, `Err` is a store that could not be read (the text is the
+    /// store's, as `BlobError::Storage` carries it).
+    pub fn public_blob_read(
+        &self,
+        id: &str,
+        width: Option<u32>,
+    ) -> Result<Option<crate::blobs::Served>, String> {
+        let Some(info) = self.store.blobs.info(id)? else {
+            return Ok(None);
+        };
+        if !self.blob_is_public_read(&info)? {
+            return Ok(None);
         }
-        crate::blobs::serve(&self.store, &info, width).ok()
+        match crate::blobs::serve(&self.store, &info, width) {
+            Ok(served) => Ok(Some(served)),
+            Err(crate::blobs::BlobError::Storage(why)) => Err(why),
+            Err(_) => Ok(None),
+        }
     }
 
     /// The `site` object of the instance settings, with the instance brand filled in where the

@@ -199,8 +199,10 @@ pub(super) fn serve_open(
         return not_found();
     }
     match state.dispatcher.public_blob(id) {
-        Some(served) => answer(route, served, h),
-        None => not_found(),
+        Ok(Some(served)) => answer(route, served, h),
+        Ok(None) => not_found(),
+        // A store that cannot be read is not a file that is not there.
+        Err(why) => store_unavailable(&why),
     }
 }
 

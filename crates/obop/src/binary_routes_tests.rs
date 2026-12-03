@@ -218,6 +218,26 @@ fn files() -> RouteTree {
             )
             .bind(Bind::path("id", "id")),
         )
+        // The same files as `files.doc` and `files.pimage`, behind another group: they let a test
+        // hold the blob's own read group apart from the group of the route.
+        .route(Route::blob_by_hash(
+            "files.docmgr",
+            "files@1",
+            "/docmgr/{hash}",
+            "hash",
+            "documents.manager",
+        ))
+        .route(
+            Route::blob_of_field(
+                "files.pimage_docs",
+                "files@1",
+                "/products/{id}/image-docs",
+                "product.get",
+                "documents.user",
+                "image",
+            )
+            .bind(Bind::path("id", "id")),
+        )
         .route(
             Route::blob_by_hash("files.open", "files@1", "/open/{hash}", "hash", "")
                 .open()
@@ -384,8 +404,23 @@ async fn an_authenticated_binary_route_applies_the_groups_and_the_row_rules_of_a
     assert_eq!(plain.json()["code"], "blob_not_found");
     // The manager sees every record.
     assert_eq!(get(&g, &path, Some(&manager_key)).await.status, 200);
-    // The group of the route: an account without `documents.user` is refused before the file is
-    // looked at, as at every route.
+    // The group of the route. A key that holds the manager group, which reads every Document, but
+    // not `documents.user`, the group of this route, is refused at this route and served at the
+    // route that is behind its own group: it is the group of the route that stops it, not the
+    // read of the file (a key with neither group is refused too, but that proves nothing).
+    let manager_only = key_for(&g, "managerial", "documents.manager").await;
+    let gated = get(&g, &path, Some(&manager_only)).await;
+    assert_eq!(gated.status, 404, "{}", gated.text);
+    assert_eq!(
+        get(
+            &g,
+            &format!("/api/files/docmgr/{blob}"),
+            Some(&manager_only)
+        )
+        .await
+        .status,
+        200
+    );
     assert_eq!(get(&g, &path, Some(&product_key)).await.status, 404);
 
     // The same answers as the other door, by a person with the same groups.
@@ -418,8 +453,19 @@ async fn a_field_route_serves_the_file_a_record_holds_and_the_commands_checks_ap
     assert_eq!(got.header("cache-control"), "private, no-cache");
 
     // A key without the group of the route, a record that is not there and a record without a
-    // file are answered as a file that is not there.
+    // file are answered as a file that is not there. The key that holds the group that reads a
+    // product but not the group of this route is refused here and served at the route of the
+    // same file behind its own group, so it is the group of the route that stops it.
     assert_eq!(get(&g, &path, Some(&outsider)).await.status, 404);
+    let readonly = key_for(&g, "readonly", "product.user").await;
+    let gated = get(
+        &g,
+        &format!("/api/files/products/{product}/image-docs"),
+        Some(&readonly),
+    )
+    .await;
+    assert_eq!(gated.status, 404, "{}", gated.text);
+    assert_eq!(get(&g, &path, Some(&readonly)).await.status, 200);
     let missing = get(&g, "/api/files/products/nope/image", Some(&key)).await;
     assert_eq!(missing.status, 404, "{}", missing.text);
     let (s, v) = post(
@@ -681,6 +727,54 @@ async fn an_open_route_serves_a_public_file_and_never_a_private_one() {
         g.state
             .route_calls("files.free", &day, "local", Some("anonymous"))
             >= 6
+    );
+}
+
+/// A store that cannot be read is not a file that is not there: an open route answers it as the
+/// authenticated route does (503, "try again"), and no cache keeps the answer.
+#[tokio::test]
+async fn an_open_route_answers_a_store_that_cannot_be_read_as_unavailable_not_as_missing() {
+    let (flaky, backend) = obop_storage::testing::Flaky::memory();
+    let (app, auth) = equip(
+        App::with_key_ring(Store::over(backend), KeyRing::for_tests()),
+        true,
+    );
+    let state = state_of(&app, auth);
+    state.set_route_trees(vec![files()]).unwrap();
+    let r = obop_http::router(state.clone(), None);
+    let root = token(&r, "root").await;
+    let g = Rig {
+        r,
+        state,
+        app,
+        root,
+    };
+    let public = public_picture(&g);
+    let path = format!("/api/files/free/{public}");
+    assert_eq!(get(&g, &path, None).await.status, 200);
+
+    flaky.refuse_model(
+        obop_storage::blob::MODEL,
+        obop_storage::testing::Mode::Reads,
+    );
+    let down = get(&g, &path, None).await;
+    assert_eq!(down.status, 503, "{}", down.text);
+    assert_ne!(down.json()["code"], "blob_not_found", "{}", down.text);
+    assert!(
+        !down.header("cache-control").contains("max-age"),
+        "{}",
+        down.header("cache-control")
+    );
+
+    // The store comes back: the same address serves the file, and a file that is not public is a
+    // 404 as before.
+    flaky.allow_models();
+    assert_eq!(get(&g, &path, None).await.status, 200);
+    assert_eq!(
+        get(&g, &format!("/api/files/free/{NOBODY}"), None)
+            .await
+            .status,
+        404
     );
 }
 
