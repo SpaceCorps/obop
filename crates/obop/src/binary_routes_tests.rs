@@ -218,15 +218,8 @@ fn files() -> RouteTree {
             )
             .bind(Bind::path("id", "id")),
         )
-        // The same files as `files.doc` and `files.pimage`, behind another group: they let a test
-        // hold the blob's own read group apart from the group of the route.
-        .route(Route::blob_by_hash(
-            "files.docmgr",
-            "files@1",
-            "/docmgr/{hash}",
-            "hash",
-            "documents.manager",
-        ))
+        // The same file as `files.pimage`, behind another group: it lets a test hold the group that
+        // reads the file apart from the group of the route.
         .route(
             Route::blob_of_field(
                 "files.pimage_docs",
@@ -404,18 +397,22 @@ async fn an_authenticated_binary_route_applies_the_groups_and_the_row_rules_of_a
     assert_eq!(plain.json()["code"], "blob_not_found");
     // The manager sees every record.
     assert_eq!(get(&g, &path, Some(&manager_key)).await.status, 200);
-    // The group of the route. A key that holds the manager group, which reads every Document, but
-    // not `documents.user`, the group of this route, is refused at this route and served at the
-    // route that is behind its own group: it is the group of the route that stops it, not the
-    // read of the file (a key with neither group is refused too, but that proves nothing).
-    let manager_only = key_for(&g, "managerial", "documents.manager").await;
-    let gated = get(&g, &path, Some(&manager_only)).await;
-    assert_eq!(gated.status, 404, "{}", gated.text);
+    // The group of the route. A key that reads a product's picture (`product.user`) but does not
+    // hold `documents.user`, the group of this route, is refused at this route and served the same
+    // file at the route of its own group: it is the group of the route that stops it, not the read
+    // of the file (a key with neither group is refused too, but that proves nothing).
+    let (picture, _) = product_with_picture(&g, 11).await;
+    assert_eq!(
+        get(&g, &format!("/api/files/doc/{picture}"), Some(&product_key))
+            .await
+            .status,
+        404
+    );
     assert_eq!(
         get(
             &g,
-            &format!("/api/files/docmgr/{blob}"),
-            Some(&manager_only)
+            &format!("/api/files/product/{picture}"),
+            Some(&product_key)
         )
         .await
         .status,
