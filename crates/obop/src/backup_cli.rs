@@ -1,11 +1,13 @@
 //! `obop backup`, `obop backup verify` and `obop restore` (B4, D59, D73): the command line of
 //! `obop_ops::backup`, including the sealed (format 2) backups of OBR-DAT-046.
 
+use crate::build::Build;
 use crate::ops::{Exit, blob_catalog, db_url, fail, has, open_existing, redact, take, usage};
 use obop_keys::KeyRing;
 use obop_migrate::Migrator;
 use obop_ops::backup::{self, Keys, RestoreOptions};
 use obop_ops::catalog::Catalog;
+use obop_ops::modbackup::{self, ModuleBackup};
 use obop_ops::retention::Retention;
 use obop_ops::schedule::{self, Clock, Schedule, Settings, SystemClock};
 use obop_ops::sink::{BackupSink, FsSink};
@@ -22,6 +24,11 @@ pub const EXIT_NOT_SEALED: u8 = 4;
 /// A restore whose records are in but whose uploaded files could not all be written
 /// (`restore_files_failed`; run it again with `--force`).
 pub const EXIT_FILES_FAILED: u8 = 5;
+/// A restore whose records are in but whose module tables (D99, S3a) were not all put back
+/// (`restore_modules_failed`; run it again with `--force`, which wipes the module's schema).
+/// Not 6: OR-27 keeps 6 for the proposed class `conflict` of cli 2.4, and 8 is the first status
+/// that no class of it names.
+pub const EXIT_MODULES_FAILED: u8 = 8;
 
 /// The keys of this process for backups: `OBOP_BACKUP_KEY`, else the server key from the
 /// environment (never a key generated into the database; see `Keys::from_env`).
@@ -44,6 +51,7 @@ pub(crate) fn exit_for(code: Option<&str>) -> ExitCode {
         Some(backup::KEY_REQUIRED) => ExitCode::from(EXIT_KEY_REQUIRED),
         Some(backup::NOT_SEALED) => ExitCode::from(EXIT_NOT_SEALED),
         Some(backup::FILES_FAILED) => ExitCode::from(EXIT_FILES_FAILED),
+        Some(modbackup::MODULES_FAILED) => ExitCode::from(EXIT_MODULES_FAILED),
         _ => ExitCode::FAILURE,
     }
 }
@@ -72,6 +80,9 @@ pub struct GateSettings {
     pub strict: bool,
     pub dir: Option<std::path::PathBuf>,
     pub keys: Keys,
+    /// The modules that own SQL, with the module pool, so that the backup holds their rows
+    /// (D99, S3a).
+    pub modules: Option<ModuleBackup>,
 }
 
 impl GateSettings {
@@ -97,6 +108,7 @@ impl GateSettings {
                 .filter(|d| !d.trim().is_empty())
                 .map(std::path::PathBuf::from),
             keys: backup_keys()?,
+            modules: None,
         })
     }
 }
@@ -144,7 +156,8 @@ impl obop_pkg::MigrationGate for ModuleGate {
                     what.command
                 )
             })?;
-        let settings = Settings::new(dir, s.keys.clone());
+        let mut settings = Settings::new(dir, s.keys.clone());
+        settings.modules = s.modules.clone();
         let o = schedule::take(
             &self.backend,
             Some(&*self.blobs),
@@ -180,7 +193,7 @@ pub(crate) fn schema_for_backup(backend: &Arc<dyn obop_storage::Backend>) -> Res
 
 /// How the instance takes the backup that comes before an update from inside (D63): the same
 /// consistent, verified backup `obop backup` writes, into a directory.
-pub fn backup_fn(url: String) -> obop_update::BackupFn {
+pub fn backup_fn(url: String, modules: Option<ModuleBackup>) -> obop_update::BackupFn {
     Arc::new(move |dir: &Path| {
         let backend = obop_storage::open(&url).map_err(|e| e.to_string())?;
         let ring = KeyRing::for_backend_read_only(&backend)?;
@@ -190,7 +203,16 @@ pub fn backup_fn(url: String) -> obop_update::BackupFn {
         let schema = u64::from(st.stored.unwrap_or(0));
         let blobs = blob_catalog(&backend, &url).map_err(|_| "cannot open the uploaded files")?;
         let keys = backup_keys()?;
-        let c = backup::create_sealed(&backend, Some(&blobs), schema, dir, &keys, &mut |_| {})?;
+        let c = backup::create_at_with_modules(
+            &backend,
+            Some(&blobs),
+            modules.as_ref(),
+            schema,
+            dir,
+            &keys,
+            SystemClock.now(),
+            &mut |_| {},
+        )?;
         if !c.manifest.sealed() {
             eprintln!(
                 "warning: the backup before the update is NOT encrypted: set OBOP_BACKUP_KEY (or OBOP_SECRET_KEY)"
@@ -200,6 +222,63 @@ pub fn backup_fn(url: String) -> obop_update::BackupFn {
             .map_err(|e| format!("the backup was written but does not verify: {e}"))?;
         Ok(c.data_path.display().to_string())
     })
+}
+
+/// What a restore or a rollback did for the modules that own SQL, as it is printed.
+pub(crate) fn module_restore_lines(modules: &[obop_ops::modbackup::ModuleRestored]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for m in modules {
+        if m.not_in_backup {
+            lines.push(format!(
+                "module {}: its tables are NOT in this backup (it was made before backups held them, or by a build without the module), so nothing in its schema was changed. The restored records say it is at SQL step {}: make sure its schema holds the tables of that step before `obop serve` or `obop migrate run`",
+                m.module, m.version
+            ));
+            continue;
+        }
+        lines.push(format!(
+            "module {}: schema replayed to SQL step {}, {} table(s), {} rows put back; the count and the md5 digest of each table equal the backup's",
+            m.module,
+            m.version,
+            m.tables.len(),
+            m.tables.iter().map(|t| t.rows).sum::<u64>()
+        ));
+        if !m.left_empty.is_empty() {
+            lines.push(format!(
+                "module {}: empty after the restore (declared Derived or Cache; the module rebuilds or refills them): {}",
+                m.module,
+                m.left_empty.join(", ")
+            ));
+        }
+    }
+    lines
+}
+
+/// What a backup holds of the modules' tables, one line, or `None` when it holds none.
+fn module_line(m: &backup::Manifest) -> Option<String> {
+    let mm = m.modules.as_ref().filter(|mm| !mm.order.is_empty())?;
+    let rows: u64 = mm.tables.iter().map(|t| t.rows).sum();
+    Some(format!(
+        "module tables: {} table(s), {rows} rows, {} sequence(s), from the same snapshot as the records; module schema steps {}{}",
+        mm.tables.len(),
+        mm.sequences,
+        if mm.versions.is_empty() {
+            "none".to_string()
+        } else {
+            mm.versions
+                .iter()
+                .map(|(k, v)| format!("{k}:{v}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        },
+        if mm.left_out.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; left out (declared Derived or Cache): {}",
+                mm.left_out.join(", ")
+            )
+        }
+    ))
 }
 
 fn describe(m: &backup::Manifest, authenticated: bool, keys: &Keys) -> String {
@@ -361,10 +440,16 @@ pub fn start_scheduler(
     plan: Option<SchedulerPlan>,
     backend: Arc<dyn obop_storage::Backend>,
     blobs: Arc<dyn obop_storage::blob::Blobs>,
+    modules: Option<ModuleBackup>,
 ) {
-    let Some(SchedulerPlan { settings, every }) = plan else {
+    let Some(SchedulerPlan {
+        mut settings,
+        every,
+    }) = plan
+    else {
         return;
     };
+    settings.modules = modules;
     eprintln!(
         "scheduled backups: every {} into {} ({}); keeping {}{}{}",
         obop_ops::doctor::human(every.as_secs()),
@@ -432,11 +517,11 @@ pub fn start_scheduler(
         }
     });
 }
-pub fn backup_cmd(args: &mut Vec<String>) -> Exit {
+pub fn backup_cmd(args: &mut Vec<String>, build: &Build) -> Exit {
     match args.first().map(String::as_str) {
         Some("run") => {
             args.remove(0);
-            return run_job(args);
+            return run_job(args, build);
         }
         Some("list") => {
             args.remove(0);
@@ -517,12 +602,17 @@ pub fn backup_cmd(args: &mut Vec<String>) -> Exit {
     }
     let mut last = 0usize;
     let blobs = blob_catalog(&backend, &url)?;
-    let c = backup::create_sealed(
+    let modules = build
+        .module_backup(backend.kind(), true)
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    let c = backup::create_at_with_modules(
         &backend,
         Some(&blobs),
+        modules.as_ref(),
         schema,
         Path::new(&out),
         &keys,
+        SystemClock.now(),
         &mut |n| {
             if n / 10_000 > last / 10_000 {
                 eprintln!("  {n} records");
@@ -544,6 +634,9 @@ pub fn backup_cmd(args: &mut Vec<String>) -> Exit {
         c.manifest_path.display()
     );
     println!("{}", describe(&c.manifest, v.authenticated, &keys));
+    if let Some(line) = module_line(&c.manifest) {
+        println!("{line}");
+    }
     if c.manifest.sealed() {
         println!(
             "the records are encrypted with key {} (from {}): store that key apart from the backup; without it the backup cannot be read",
@@ -575,7 +668,7 @@ pub fn backup_cmd(args: &mut Vec<String>) -> Exit {
     Ok(())
 }
 
-pub fn restore_cmd(args: &mut Vec<String>) -> Exit {
+pub fn restore_cmd(args: &mut Vec<String>, build: &Build) -> Exit {
     let url = db_url(take(args, "--db").as_deref());
     let from = take(args, "--from").ok_or_else(usage)?;
     let force = has(args, "--force");
@@ -592,13 +685,20 @@ pub fn restore_cmd(args: &mut Vec<String>) -> Exit {
         obop_storage::open(&url).map_err(|e| fail(&format!("cannot open the database: {e}")))?;
     let latest = obop_migrate::steps().len() as u64;
     let blobs = blob_catalog(&backend, &url)?;
-    let r = backup::restore_sealed(
+    // The module pool is not opened: its address is the instance's own database, and a restore
+    // goes into the database `--db` names. The schemas and roles must exist in that database.
+    let modules = build
+        .module_backup(backend.kind(), false)
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    let r = backup::restore_with_modules(
         &backend,
         Some(&blobs),
+        modules.as_ref(),
         latest,
         Path::new(&from),
         RestoreOptions { force, dry_run },
         &keys,
+        Vec::new(),
         &mut |n| {
             if n % 10_000 < 1000 {
                 eprintln!("  {n} records");
@@ -624,6 +724,14 @@ pub fn restore_cmd(args: &mut Vec<String>) -> Exit {
             String::new()
         }
     );
+    for line in module_restore_lines(&r.modules) {
+        println!("{line}");
+    }
+    if r.dry_run
+        && let Some(line) = module_line(&r.manifest)
+    {
+        println!("{line}");
+    }
     println!(
         "{}",
         if r.authenticated {
@@ -651,7 +759,7 @@ pub fn restore_cmd(args: &mut Vec<String>) -> Exit {
 /// `obop backup run`: the whole job once, as cron or a platform's scheduled job runs it: a
 /// backup, read back and authenticated, recorded, copied off the host with each copy read back,
 /// and the retention policy applied to the scheduled ones.
-fn run_job(args: &mut Vec<String>) -> Exit {
+fn run_job(args: &mut Vec<String>, build: &Build) -> Exit {
     let url = db_url(take(args, "--db").as_deref());
     let out = take(args, "--out")
         .or_else(|| std::env::var("OBOP_BACKUP_DIR").ok())
@@ -686,6 +794,9 @@ fn run_job(args: &mut Vec<String>) -> Exit {
     };
     let blobs = blob_catalog(&backend, &url)?;
     let mut settings = Settings::new(out, keys);
+    settings.modules = build
+        .module_backup(backend.kind(), true)
+        .map_err(|e| fail(&format!("error: {e}")))?;
     settings.sinks = sinks;
     settings.retention = retention;
     settings.max_age = max_age;

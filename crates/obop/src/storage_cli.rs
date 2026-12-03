@@ -28,7 +28,7 @@ use std::process::ExitCode;
 /// has one more check to make (a server on the copy): `--record-from FILE --server ...` then
 /// adds that check to the result and records it, so a drill whose last check failed is never in
 /// the evidence as a pass.
-pub fn drill_cmd(args: &mut Vec<String>) -> Exit {
+pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     if let Some(file) = take(args, "--record-from") {
         return record_from(&file, args);
     }
@@ -54,6 +54,12 @@ pub fn drill_cmd(args: &mut Vec<String>) -> Exit {
             keep,
         },
     };
+    // The module pool is not opened: its address is the instance's own database, and the drill
+    // restores into the scratch database, whose module schemas and roles `obop modules sql
+    // provision` made. A scratch database that is not PostgreSQL cannot hold module tables.
+    let modules = build
+        .module_backup("postgres", false)
+        .map_err(|e| fail(&format!("error: {e}")))?;
     let report = drill::run(&drill::Options {
         backup,
         keys,
@@ -63,6 +69,7 @@ pub fn drill_cmd(args: &mut Vec<String>) -> Exit {
         plane,
         now,
         migrate,
+        modules,
     })
     .map_err(|e| fail(&format!("error: {e}")))?;
     print!("{}", report.render());

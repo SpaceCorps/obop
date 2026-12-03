@@ -197,7 +197,31 @@ struct World {
 
 impl World {
     fn new(ids: &[&str]) -> Option<World> {
-        let mut db = TestDb::new()?;
+        Some(World::on(TestDb::new()?, ids))
+    }
+
+    /// As `new`, with the database made again from `template0` with these options of `CREATE
+    /// DATABASE`: a locale cannot be changed afterwards.
+    fn with_locale(options: &str, ids: &[&str]) -> Option<World> {
+        World::with_encoding("UTF8", options, ids)
+    }
+
+    fn with_encoding(encoding: &str, options: &str, ids: &[&str]) -> Option<World> {
+        let db = TestDb::new()?;
+        let mut admin = crate::tls::connect(db.admin_url()).unwrap();
+        admin
+            .batch_execute(&format!("DROP DATABASE {}", db.name()))
+            .unwrap();
+        admin
+            .batch_execute(&format!(
+                "CREATE DATABASE {} ENCODING '{encoding}' {options} TEMPLATE template0",
+                db.name()
+            ))
+            .unwrap();
+        Some(World::on(db, ids))
+    }
+
+    fn on(mut db: TestDb, ids: &[&str]) -> World {
         let login_url = db
             .role(
                 "modsql",
@@ -218,7 +242,7 @@ impl World {
         };
         let lines = provision(w.db().url(), &w.login, &ids).unwrap();
         assert_eq!(lines.len(), ids.len(), "{lines:?}");
-        Some(w)
+        w
     }
 
     fn db(&self) -> &TestDb {
@@ -1097,4 +1121,370 @@ fn a_module_write_keeps_the_rule_of_the_request_guard() {
             .unwrap(),
         1
     );
+}
+
+// ---- the session of a module (D99 Decision 5) -----------------------------------------------
+
+/// Settings that change what a statement returns or means, as unlike a module's as they can be,
+/// put on the database and on the login role.
+fn hostile_settings(w: &World) {
+    let db = w.db().name().to_string();
+    let mut admin = w.admin();
+    for (name, value) in [
+        ("TimeZone", "'Asia/Kolkata'"),
+        ("DateStyle", "'German, DMY'"),
+        ("IntervalStyle", "'iso_8601'"),
+        ("extra_float_digits", "-10"),
+        ("bytea_output", "'escape'"),
+        ("standard_conforming_strings", "off"),
+    ] {
+        admin
+            .batch_execute(&format!("ALTER DATABASE {db} SET {name} = {value}"))
+            .unwrap();
+    }
+    admin
+        .batch_execute(&format!(
+            "ALTER ROLE {} SET TimeZone = 'America/New_York'",
+            w.login
+        ))
+        .unwrap();
+}
+
+/// Everything the settings decide, as one row of text: the zone, an instant, a date, an
+/// interval, a float, a `bytea`, a backslash in a literal and a date written as numbers.
+const SEEN: &str = r"SELECT current_setting('TimeZone'),
+    ('2026-03-04 05:06:07+00'::timestamptz)::text,
+    ('2026-03-04'::date)::text,
+    ('1 day 02:00:00'::interval)::text,
+    (0.1::float8 + 0.2::float8)::text,
+    decode('41', 'hex')::text,
+    length('a\nb')::text,
+    to_char('03/04/2026'::date, 'YYYY-MM-DD')";
+
+fn seen(sql: &ModuleSql) -> Vec<String> {
+    let rows = sql.query(SEEN, &[]).unwrap();
+    (0..8).map(|i| rows[0].get(i)).collect()
+}
+
+fn pid(sql: &ModuleSql) -> Result<i32, String> {
+    Ok(sql.query("SELECT pg_backend_pid()", &[])?[0].get(0))
+}
+
+const AS_UTC: [&str; 8] = [
+    "UTC",
+    "2026-03-04 05:06:07+00",
+    "2026-03-04",
+    "1 day 02:00:00",
+    "0.30000000000000004",
+    r"\x41",
+    "4",
+    "2026-03-04",
+];
+
+const AS_STOCKHOLM: [&str; 8] = [
+    "Europe/Stockholm",
+    "04/03/2026 06:06:07 CET",
+    "04/03/2026",
+    "1 day 02:00:00",
+    "0.30000000000000004",
+    r"\x41",
+    "4",
+    "2026-04-03",
+];
+
+fn stockholm() -> SqlSession {
+    SqlSession::new()
+        .time_zone("Europe/Stockholm")
+        .date_style("SQL, DMY")
+}
+
+#[test]
+fn every_call_runs_under_the_session_of_its_module_whatever_the_database_and_the_role_say() {
+    let Some(w) = World::new(&["alpha", "beta"]) else {
+        return;
+    };
+    hostile_settings(&w);
+    // The control: the login itself, without the pool, reads otherwise.
+    let mut plain = crate::tls::connect(&w.login_url).unwrap();
+    let r = plain
+        .query_one(
+            "SELECT current_setting('TimeZone'), current_setting('DateStyle'), \
+                    current_setting('extra_float_digits')",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        (r.get::<_, String>(0), r.get::<_, String>(1), r.get(2)),
+        (
+            "America/New_York".to_string(),
+            "German, DMY".to_string(),
+            "-10".to_string()
+        )
+    );
+    let mut cfg = w.cfg();
+    cfg.size = 1;
+    let pool = ModuleSqlPool::open_with(
+        &cfg,
+        &[
+            ("alpha".to_string(), SqlSession::new()),
+            ("beta".to_string(), stockholm()),
+        ],
+    )
+    .unwrap();
+    let alpha = pool.handle("alpha").unwrap();
+    let beta = pool.handle("beta").unwrap();
+    // One connection serves both: what one module set does not reach the other.
+    for _ in 0..2 {
+        assert_eq!(seen(&alpha), AS_UTC);
+        assert_eq!(seen(&beta), AS_STOCKHOLM);
+    }
+    assert_eq!(pid(&alpha).unwrap(), pid(&beta).unwrap());
+    // A statement with parameters, and one that changes rows, run under them too.
+    w.admin()
+        .batch_execute("CREATE TABLE mod_beta.t (at timestamptz, said text)")
+        .unwrap();
+    beta.execute(
+        "INSERT INTO t VALUES (($1::text)::timestamptz, current_setting('TimeZone'))",
+        &[&"05/06/2026 00:00"],
+    )
+    .unwrap();
+    let r = w
+        .admin()
+        .query_one(
+            "SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), said FROM mod_beta.t",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(r.get::<_, String>(0), "2026-06-04 22:00");
+    assert_eq!(r.get::<_, String>(1), "Europe/Stockholm");
+    // `open` gives every module the default session.
+    let pool = ModuleSqlPool::open(&cfg, &["alpha".to_string(), "beta".to_string()]).unwrap();
+    assert_eq!(seen(&pool.handle("beta").unwrap()), AS_UTC);
+}
+
+#[test]
+fn the_session_settings_hold_after_a_statement_changed_them_and_after_a_reconnect() {
+    let Some(w) = World::new(&["notes"]) else {
+        return;
+    };
+    hostile_settings(&w);
+    let mut cfg = w.cfg();
+    cfg.size = 1;
+    let pool = ModuleSqlPool::open_with(&cfg, &[("notes".to_string(), stockholm())]).unwrap();
+    let notes = pool.handle("notes").unwrap();
+    assert_eq!(seen(&notes), AS_STOCKHOLM);
+    // A statement of the module that changes the session of the connection it ran on.
+    let first = pid(&notes).unwrap();
+    notes.execute("SET TimeZone = 'Asia/Tokyo'", &[]).unwrap();
+    notes.execute("SET DateStyle = 'ISO, YMD'", &[]).unwrap();
+    assert_eq!(pid(&notes).unwrap(), first, "the same connection");
+    assert_eq!(seen(&notes), AS_STOCKHOLM);
+    // The server ends the connection; the pool opens another one.
+    let killed: bool = w
+        .admin()
+        .query_one("SELECT pg_terminate_backend($1, 5000)", &[&first])
+        .unwrap()
+        .get(0);
+    assert!(killed);
+    let deadline = std::time::Instant::now() + crate::testing::time_budget(30);
+    let second = loop {
+        match pid(&notes) {
+            Ok(p) => break p,
+            Err(e) => assert!(std::time::Instant::now() < deadline, "{e}"),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert_ne!(second, first, "a new connection");
+    assert_eq!(seen(&notes), AS_STOCKHOLM);
+}
+
+const LIBC_C: &str = "LOCALE_PROVIDER libc LC_COLLATE 'C' LC_CTYPE 'C'";
+
+fn one(id: &str, locale: DatabaseLocale) -> (String, SqlSession) {
+    (id.to_string(), SqlSession::new().database_locale(locale))
+}
+
+#[test]
+fn a_database_of_another_locale_refuses_the_pool_and_names_the_module() {
+    let Some(w) = World::with_locale(LIBC_C, &["notes", "other"]) else {
+        return;
+    };
+    let other = ("other".to_string(), SqlSession::new());
+    // What the database was created with opens the pool, and the order is the database's own.
+    let pool = ModuleSqlPool::open_with(
+        &w.cfg(),
+        &[one("notes", DatabaseLocale::libc("C")), other.clone()],
+    )
+    .unwrap();
+    let rows = pool
+        .handle("notes")
+        .unwrap()
+        .query(
+            "SELECT string_agg(v, ',' ORDER BY v) FROM (VALUES ('b'), ('a'), ('B')) t(v)",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(rows[0].get::<_, String>(0), "B,a,b", "the order of C");
+    for (wanted, shown) in [
+        (
+            DatabaseLocale::libc("en_US.utf8"),
+            "(provider libc, collate en_US.utf8, ctype en_US.utf8, encoding UTF8)",
+        ),
+        (
+            DatabaseLocale::libc("C").ctype("en_US.utf8"),
+            "(provider libc, collate C, ctype en_US.utf8, encoding UTF8)",
+        ),
+        (
+            DatabaseLocale::icu("sv-SE", "C"),
+            "(provider icu, locale sv-SE, collate C, ctype C, encoding UTF8)",
+        ),
+        (
+            DatabaseLocale::builtin("C.UTF-8", "C"),
+            "(provider builtin, locale C.UTF-8, collate C, ctype C, encoding UTF8)",
+        ),
+    ] {
+        let e =
+            ModuleSqlPool::open_with(&w.cfg(), &[one("notes", wanted), other.clone()]).unwrap_err();
+        assert!(
+            e.starts_with("module notes: declares a database of the locale")
+                && e.contains(shown)
+                && e.contains(
+                    "this database was created with (provider libc, collate C, ctype C, encoding UTF8)"
+                )
+                && !e.contains("module other"),
+            "{e}"
+        );
+    }
+    // Two modules that want other databases are both named.
+    let e = ModuleSqlPool::open_with(
+        &w.cfg(),
+        &[
+            one("notes", DatabaseLocale::libc("en_US.utf8")),
+            one("other", DatabaseLocale::libc("sv_SE.utf8")),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        e.contains("module notes:") && e.contains("module other:"),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_declared_locale_of_each_provider_opens_the_database_that_has_it() {
+    // The codeset as another server writes it is the same locale.
+    if let Some(w) = World::with_locale(
+        "LOCALE_PROVIDER libc LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8'",
+        &["notes"],
+    ) {
+        ModuleSqlPool::open_with(
+            &w.cfg(),
+            &[one("notes", DatabaseLocale::libc("en_US.utf8"))],
+        )
+        .unwrap();
+    }
+    if let Some(w) = World::with_locale(
+        "LOCALE_PROVIDER icu ICU_LOCALE 'sv-SE' LC_COLLATE 'C' LC_CTYPE 'C'",
+        &["notes"],
+    ) {
+        ModuleSqlPool::open_with(&w.cfg(), &[one("notes", DatabaseLocale::icu("sv-SE", "C"))])
+            .unwrap();
+        for wanted in [DatabaseLocale::icu("de-DE", "C"), DatabaseLocale::libc("C")] {
+            let e = ModuleSqlPool::open_with(&w.cfg(), &[one("notes", wanted)]).unwrap_err();
+            assert!(
+                e.contains("(provider icu, locale sv-SE, collate C, ctype C, encoding UTF8)"),
+                "{e}"
+            );
+        }
+    }
+    if let Some(w) = World::with_locale(
+        "LOCALE_PROVIDER icu ICU_LOCALE 'sv-SE' ICU_RULES '&a < g' LC_COLLATE 'C' LC_CTYPE 'C'",
+        &["notes"],
+    ) {
+        let e =
+            ModuleSqlPool::open_with(&w.cfg(), &[one("notes", DatabaseLocale::icu("sv-SE", "C"))])
+                .unwrap_err();
+        assert!(e.contains("with ICU rules of its own"), "{e}");
+    }
+    if let Some(w) = World::with_locale(
+        "LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' LC_COLLATE 'C' LC_CTYPE 'C'",
+        &["notes"],
+    ) {
+        ModuleSqlPool::open_with(
+            &w.cfg(),
+            &[one("notes", DatabaseLocale::builtin("C.UTF-8", "C"))],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_database_of_the_same_locale_in_another_encoding_refuses_the_pool() {
+    let Some(w) = World::with_encoding("SQL_ASCII", LIBC_C, &["notes"]) else {
+        return;
+    };
+    let e =
+        ModuleSqlPool::open_with(&w.cfg(), &[one("notes", DatabaseLocale::libc("C"))]).unwrap_err();
+    assert!(
+        e.starts_with("module notes: declares a database of the locale")
+            && e.contains("(provider libc, collate C, ctype C, encoding UTF8)")
+            && e.contains(
+                "this database was created with (provider libc, collate C, ctype C, encoding SQL_ASCII)"
+            ),
+        "{e}"
+    );
+    // A module that says it wants that encoding opens it, and counts bytes there.
+    let pool = ModuleSqlPool::open_with(
+        &w.cfg(),
+        &[one(
+            "notes",
+            DatabaseLocale::libc("C").encoding("SQL_ASCII"),
+        )],
+    )
+    .unwrap();
+    let rows = pool
+        .handle("notes")
+        .unwrap()
+        .query("SELECT length($1::text)", &[&"\u{e5}"])
+        .unwrap();
+    assert_eq!(
+        rows[0].get::<_, i32>(0),
+        2,
+        "the difference the check is for"
+    );
+}
+
+#[test]
+fn a_time_zone_the_server_does_not_list_refuses_the_pool_and_names_the_module() {
+    let Some(w) = World::new(&["notes"]) else {
+        return;
+    };
+    // PostgreSQL would take the second as a POSIX rule without a word.
+    for zone in ["Europe/Atlantis", "XYZ3"] {
+        let e = ModuleSqlPool::open_with(
+            &w.cfg(),
+            &[("notes".to_string(), SqlSession::new().time_zone(zone))],
+        )
+        .unwrap_err();
+        assert!(
+            e.starts_with("module notes: declares the time zone")
+                && e.contains(zone)
+                && e.contains("pg_timezone_names"),
+            "{e}"
+        );
+    }
+}
+
+#[test]
+fn a_session_that_is_not_well_formed_is_refused_before_anything_is_connected() {
+    let cfg = ModuleSqlConfig::new("postgres://nobody:hunter2@127.0.0.1:1/none");
+    let e = ModuleSqlPool::open_with(
+        &cfg,
+        &[(
+            "notes".to_string(),
+            SqlSession::new().time_zone("UTC'; RESET ROLE; --"),
+        )],
+    )
+    .unwrap_err();
+    assert!(e.starts_with("module notes: the time zone"), "{e}");
 }

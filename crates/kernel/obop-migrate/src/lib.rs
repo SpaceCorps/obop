@@ -832,9 +832,14 @@ impl Migrator {
                 ));
             }
         }
-        if !opts.rehearsal
-            && let Some(p) = self.module_problems()?.first()
-        {
+        // A rehearsal makes the schemas it needs itself; the time zones are asked about all the
+        // same, or it would pass steps that had run under another zone than the declared one.
+        let unready = if opts.rehearsal {
+            self.module_zone_problems()?
+        } else {
+            self.module_problems()?
+        };
+        if let Some(p) = unready.first() {
             return Err(p.clone());
         }
         if let Some(st) = self.module_status()?.iter().find(|st| st.ahead) {
