@@ -37,6 +37,7 @@
 //! (`restore_key_required`) and nothing is written. Format 1 backups keep restoring.
 
 use crate::fsutil;
+use crate::modbackup::{self, ModuleBackup, ModuleRestored, ModulesManifest, Source};
 use base64::Engine as _;
 use obop_keys::stream::{self, OpenReader, SealWriter};
 use obop_keys::{KeyRing, hex, random, unhex};
@@ -70,16 +71,26 @@ const MAC_PURPOSE: &str = "backup-manifest";
 /// The stable code named anywhere in a message (a gate lists the failing checks, each with the
 /// error of its own), if there is one.
 pub fn code_in(e: &str) -> Option<&'static str> {
-    [KEY_REQUIRED, NOT_SEALED, FILES_FAILED]
-        .into_iter()
-        .find(|c| e.contains(c))
+    [
+        KEY_REQUIRED,
+        NOT_SEALED,
+        FILES_FAILED,
+        modbackup::MODULES_FAILED,
+    ]
+    .into_iter()
+    .find(|c| e.contains(c))
 }
 
 /// The code at the start of an error of this module (`restore_key_required: ...`), if it has one.
 pub fn error_code(e: &str) -> Option<&'static str> {
-    [KEY_REQUIRED, NOT_SEALED, FILES_FAILED]
-        .into_iter()
-        .find(|c| e.starts_with(c))
+    [
+        KEY_REQUIRED,
+        NOT_SEALED,
+        FILES_FAILED,
+        modbackup::MODULES_FAILED,
+    ]
+    .into_iter()
+    .find(|c| e.starts_with(c))
 }
 
 fn hexs(b: &[u8]) -> String {
@@ -359,6 +370,9 @@ pub struct Manifest {
     /// Format 2: random id of this backup (the data key is wrapped for it).
     pub backup_id: Option<String>,
     pub encryption: Option<Encryption>,
+    /// The module tables of the backup (D99, S3a): present when the instance has modules that own
+    /// SQL. It is part of what the MAC covers.
+    pub modules: Option<ModulesManifest>,
     /// Format 2: HMAC-SHA256 of the rest of the manifest (hex).
     pub mac: Option<String>,
 }
@@ -391,6 +405,9 @@ impl Manifest {
         }
         if !self.blobs_damaged.is_empty() {
             j["blobs_damaged"] = json!(self.blobs_damaged);
+        }
+        if let Some(m) = self.modules.as_ref().filter(|m| !m.is_empty()) {
+            j["modules"] = m.to_json();
         }
         if let (Some(id), Some(e)) = (&self.backup_id, &self.encryption) {
             j["backup_id"] = J::from(id.as_str());
@@ -506,6 +523,10 @@ impl Manifest {
             },
             backup_id: j["backup_id"].as_str().map(String::from),
             encryption,
+            modules: match j.get("modules") {
+                None | Some(J::Null) => None,
+                Some(m) => Some(ModulesManifest::from_json(m)?),
+            },
             mac: j["mac"].as_str().map(String::from),
         })
     }
@@ -637,6 +658,31 @@ pub fn create_at(
     at: u64,
     progress: &mut dyn FnMut(usize),
 ) -> Result<Created, String> {
+    create_at_with_modules(
+        backend,
+        blobs,
+        None,
+        schema_version,
+        out,
+        keys,
+        at,
+        progress,
+    )
+}
+
+/// As [`create_at`], and the rows of the tables of the modules that own SQL when `modules` has a
+/// module pool (D99, S3a). A database that holds module tables is refused when it has none.
+#[allow(clippy::too_many_arguments)]
+pub fn create_at_with_modules(
+    backend: &Arc<dyn Backend>,
+    blobs: Option<&dyn Blobs>,
+    modules: Option<&ModuleBackup>,
+    schema_version: u64,
+    out: &Path,
+    keys: &Keys,
+    at: u64,
+    progress: &mut dyn FnMut(usize),
+) -> Result<Created, String> {
     let sealed = keys.can_seal();
     let data_path = resolve_out(out, sealed, at)?;
     if let Some(dir) = data_path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -664,6 +710,7 @@ pub fn create_at(
     let result = write_backup(
         backend,
         blobs,
+        modules,
         schema_version,
         (&data_path, &part),
         (&manifest_path, &manifest_part),
@@ -698,6 +745,7 @@ struct Published {
 fn write_backup(
     backend: &Arc<dyn Backend>,
     blobs: Option<&dyn Blobs>,
+    modules: Option<&ModuleBackup>,
     schema_version: u64,
     (data_path, part): (&Path, &Path),
     (manifest_path, manifest_part): (&Path, &Path),
@@ -760,22 +808,42 @@ fn write_backup(
         "database_id": database_id,
     });
     writeln!(gz, "{header}").map_err(io)?;
+    // `content` covers every line in file order (records, module rows, blobs); `records_only`
+    // the records alone, which is what a drill compares a restored database with.
     let mut content = Sha256::new();
+    let mut records_only = Sha256::new();
     let mut records = 0usize;
+    let mut module_lines = 0usize;
+    let mut versions: BTreeMap<String, u32> = BTreeMap::new();
     let mut models: BTreeMap<String, usize> = BTreeMap::new();
-    backend.export(BATCH, &mut |batch| {
-        for (m, i, d) in batch {
-            let line = format!("{}\n", json!({"m": m, "i": i, "d": d}));
-            content.update(line.as_bytes());
-            gz.write_all(line.as_bytes())
-                .map_err(|e| format!("write failed: {e}"))?;
-            *models.entry(m.clone()).or_default() += 1;
-        }
-        records += batch.len();
-        progress(records);
-        Ok(())
-    })?;
-    let records_sha256 = hexs(&content.clone().finalize());
+    let exported = backend.export_all(
+        BATCH,
+        modules.and_then(ModuleBackup::export),
+        &mut |batch| {
+            for (m, i, d) in batch {
+                let line = format!("{}\n", json!({"m": m, "i": i, "d": d}));
+                content.update(line.as_bytes());
+                gz.write_all(line.as_bytes())
+                    .map_err(|e| format!("write failed: {e}"))?;
+                if obop_storage::modbackup::is_pseudo(m) {
+                    module_lines += 1;
+                    continue;
+                }
+                records_only.update(line.as_bytes());
+                *models.entry(m.clone()).or_default() += 1;
+                records += 1;
+                if m == obop_migrate::META_MODEL
+                    && let Some(module) = i.strip_prefix("sql-")
+                {
+                    let v = d.get("version").and_then(J::as_u64).unwrap_or(0) as u32;
+                    versions.insert(module.to_string(), v);
+                }
+            }
+            progress(records + module_lines);
+            Ok(())
+        },
+    )?;
+    let records_sha256 = hexs(&records_only.finalize());
     let mut blob_count = 0usize;
     let mut blobs_damaged: Vec<String> = Vec::new();
     if let Some(blobs) = blobs {
@@ -837,6 +905,17 @@ fn write_backup(
         database_id,
         backup_id: None,
         encryption: None,
+        modules: modules.map(|mb| ModulesManifest {
+            order: mb
+                .modules()
+                .iter()
+                .map(|d| d.steps.module.clone())
+                .collect(),
+            versions: versions.clone(),
+            tables: exported.tables.clone(),
+            left_out: exported.left_out.clone(),
+            sequences: exported.sequences,
+        }),
         mac: None,
     };
     if let (Some((backup_id, key_id)), Some(s)) = (seal_info, sealing) {
@@ -1184,6 +1263,7 @@ fn verify_inner(file: &Path, keys: &Keys, structure_only: bool) -> Result<Verifi
     let (mut content, mut n, mut models) =
         (Sha256::new(), 0usize, BTreeMap::<String, usize>::new());
     let mut blobs = 0usize;
+    let mut module_rows = BTreeMap::<String, u64>::new();
     let mut end: Option<J> = None;
     for line in it {
         let line = line.map_err(bad)?;
@@ -1223,9 +1303,23 @@ fn verify_inner(file: &Path, keys: &Keys, structure_only: bool) -> Result<Verifi
         }
         content.update(line.as_bytes());
         content.update(b"\n");
-        *models
-            .entry(j["m"].as_str().unwrap_or("").to_string())
-            .or_default() += 1;
+        let model = j["m"].as_str().unwrap_or("").to_string();
+        if obop_storage::modbackup::is_pseudo(&model) {
+            // A row of a module's table, or a sequence (D99, S3a): counted apart from the records.
+            let ok = match obop_storage::modbackup::split_pseudo(&model) {
+                Some((_, t)) if t == obop_storage::modbackup::SEQUENCE => {
+                    j["d"]["last"].is_i64() && j["d"]["called"].is_boolean()
+                }
+                Some(_) => j["d"]["row"].is_string(),
+                None => false,
+            };
+            if !ok {
+                return Err(format!("a row of module table {model} is malformed"));
+            }
+            *module_rows.entry(model).or_default() += 1;
+            continue;
+        }
+        *models.entry(model).or_default() += 1;
         n += 1;
     }
     let end = end.ok_or("the end marker is missing: the backup is incomplete")?;
@@ -1247,6 +1341,29 @@ fn verify_inner(file: &Path, keys: &Keys, structure_only: bool) -> Result<Verifi
     }
     if models != m.models {
         return Err("the counts per model disagree with the manifest".into());
+    }
+    {
+        // The module rows: each table's count, and the number of sequences, as the manifest says.
+        let seq_suffix = format!(".{}", obop_storage::modbackup::SEQUENCE);
+        let mut want = BTreeMap::<String, u64>::new();
+        let mm = m.modules.clone().unwrap_or_default();
+        for t in &mm.tables {
+            if t.rows > 0 {
+                want.insert(
+                    obop_storage::modbackup::pseudo_model(&t.schema, &t.table),
+                    t.rows,
+                );
+            }
+        }
+        let seqs: u64 = module_rows
+            .iter()
+            .filter(|(k, _)| k.ends_with(&seq_suffix))
+            .map(|(_, v)| *v)
+            .sum();
+        module_rows.retain(|k, _| !k.ends_with(&seq_suffix));
+        if module_rows != want || seqs != mm.sequences as u64 {
+            return Err("the module rows in the data file disagree with the manifest".into());
+        }
     }
     // A sealed stream is read to its last chunk: that is where truncation and extension show.
     let seen = shared.finish().map_err(|e| io_text(&e))?;
@@ -1328,6 +1445,8 @@ pub struct Restored {
     /// The backup was opened with its key and every chunk and the manifest authenticated. A plain
     /// backup is never authenticated.
     pub authenticated: bool,
+    /// What was put back for each module that owns SQL (D99, S3a).
+    pub modules: Vec<ModuleRestored>,
 }
 
 /// Restore `file` into `backend`. `latest_schema` is the schema version this build writes.
@@ -1404,6 +1523,38 @@ pub fn restore_with_rows(
     extra: Vec<Row>,
     progress: &mut dyn FnMut(usize),
 ) -> Result<Restored, String> {
+    restore_with_modules(
+        backend,
+        blobs,
+        None,
+        latest_schema,
+        file,
+        opts,
+        keys,
+        extra,
+        progress,
+    )
+}
+
+/// As [`restore_with_rows`], and the schemas and rows of the modules that own SQL when the backup
+/// holds them (D99, S3a): the records are one transaction as always, then each module's schema is
+/// replayed from its steps and its rows are put back and checked (see `modbackup`). A backup that
+/// holds module SQL is refused, before anything is written, when `modules` is `None`.
+///
+/// What can still fail after the records are in is the modules' part; then the error starts with
+/// `restore_modules_failed` and says the same restore with `force` writes it again.
+#[allow(clippy::too_many_arguments)]
+pub fn restore_with_modules(
+    backend: &Arc<dyn Backend>,
+    blobs: Option<&dyn Blobs>,
+    modules: Option<&ModuleBackup>,
+    latest_schema: u64,
+    file: &Path,
+    opts: RestoreOptions,
+    keys: &Keys,
+    extra: Vec<Row>,
+    progress: &mut dyn FnMut(usize),
+) -> Result<Restored, String> {
     // Every check that can fail without writing happens before anything is written.
     let v = verify_with(file, keys)?;
     let m = v.manifest;
@@ -1415,6 +1566,7 @@ pub fn restore_with_rows(
         ));
     }
     let target_records = backend.total()?;
+    modbackup::preflight(backend, modules, &m, opts.force)?;
     if target_records > 0 && !opts.force {
         return Err(format!(
             "the target database is not empty ({target_records} records). Restore into an empty \
@@ -1430,33 +1582,34 @@ pub fn restore_with_rows(
             needs_migration,
             dry_run: true,
             authenticated: v.authenticated,
+            modules: Vec::new(),
         });
     }
     let (_, data) = read_manifest(file)?;
     let (mut it, _) = open_lines(&data, &m, keys)?;
     it.next(); // the header, checked by verify
+    let mut stream = Stream {
+        it,
+        pending: None,
+        over: false,
+    };
     let extra_len = extra.len();
     let mut extra = Some(extra);
     let mut written = 0usize;
-    let mut first_blob: Option<J> = None;
-    let mut over = false;
     let mut next = || -> Result<Option<Vec<Row>>, String> {
         let mut batch: Vec<Row> = Vec::new();
-        while !over && batch.len() < BATCH {
-            let Some(line) = it.next() else {
-                over = true;
+        while batch.len() < BATCH {
+            let Some(j) = stream.pull()? else {
                 break;
             };
-            let line = line.map_err(|e| format!("read failed: {e}"))?;
-            let j: J = serde_json::from_str(&line).map_err(|_| "a line is not JSON")?;
-            if j["type"] == "end" {
-                over = true;
-                break;
-            }
-            if j["blob"].is_string() {
-                // The blobs follow the records; this is the first of them.
-                first_blob = Some(j);
-                over = true;
+            if j["blob"].is_string()
+                || j["m"]
+                    .as_str()
+                    .is_some_and(obop_storage::modbackup::is_pseudo)
+            {
+                // The rows of the modules and then the blobs follow the records; this is the
+                // first of them.
+                stream.push_back(j);
                 break;
             }
             let fields: Fields = j["d"].as_object().cloned().ok_or("a record is malformed")?;
@@ -1477,7 +1630,16 @@ pub fn restore_with_rows(
     let n = backend.import(opts.force, &mut next)?;
     // The blobs follow the records. Their records were restored above, so what holds each one
     // is read back from the store; a blob without a record keeps what the file says about it.
-    let mut blob_lines: Vec<J> = first_blob.into_iter().collect();
+    //
+    // The modules' schemas and rows come first, as they stand in the file (D99, S3a).
+    let restored_modules = modbackup::restore(
+        backend,
+        modules,
+        &m,
+        opts.force,
+        n.saturating_sub(extra_len),
+        &mut stream,
+    )?;
     if let Some(blobs) = blobs {
         let put = |j: &J| -> Result<(), String> {
             let id = j["blob"].as_str().unwrap_or_default();
@@ -1508,13 +1670,7 @@ pub fn restore_with_rows(
                 n.saturating_sub(extra_len)
             )
         };
-        for j in blob_lines.drain(..) {
-            let id = j["blob"].as_str().unwrap_or_default().to_string();
-            put(&j).map_err(|e| files_failed(&id, e))?;
-        }
-        for line in it {
-            let line = line.map_err(|e| format!("read failed: {e}"))?;
-            let j: J = serde_json::from_str(&line).map_err(|_| "a line is not JSON")?;
+        while let Some(j) = stream.pull()? {
             if j["blob"].is_string() {
                 let id = j["blob"].as_str().unwrap_or_default().to_string();
                 put(&j).map_err(|e| files_failed(&id, e))?;
@@ -1537,7 +1693,46 @@ pub fn restore_with_rows(
         needs_migration,
         dry_run: false,
         authenticated: v.authenticated,
+        modules: restored_modules,
     })
+}
+
+/// The lines of a backup after the header, parsed, with one that can be given back.
+struct Stream {
+    it: Lines,
+    pending: Option<J>,
+    over: bool,
+}
+
+impl Stream {
+    fn pull(&mut self) -> Result<Option<J>, String> {
+        if let Some(j) = self.pending.take() {
+            return Ok(Some(j));
+        }
+        if self.over {
+            return Ok(None);
+        }
+        let Some(line) = self.it.next() else {
+            self.over = true;
+            return Ok(None);
+        };
+        let line = line.map_err(|e| format!("read failed: {e}"))?;
+        let j: J = serde_json::from_str(&line).map_err(|_| "a line is not JSON")?;
+        if j["type"] == "end" {
+            self.over = true;
+            return Ok(None);
+        }
+        Ok(Some(j))
+    }
+}
+
+impl Source for Stream {
+    fn pull(&mut self) -> Result<Option<J>, String> {
+        Stream::pull(self)
+    }
+    fn push_back(&mut self, line: J) {
+        self.pending = Some(line);
+    }
 }
 
 #[cfg(test)]
