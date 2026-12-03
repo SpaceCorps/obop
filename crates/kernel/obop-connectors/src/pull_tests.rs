@@ -197,6 +197,8 @@ struct Dir {
     /// A raw answer for the request with this number (from 1).
     script: Mutex<HashMap<usize, String>>,
     count: Mutex<usize>,
+    /// How the server says that a token is gone, when it is not the Graph-like 410.
+    gone: Mutex<Option<String>>,
 }
 
 impl Dir {
@@ -208,6 +210,7 @@ impl Dir {
             epoch: Mutex::new(1),
             script: Mutex::new(HashMap::new()),
             count: Mutex::new(0),
+            gone: Mutex::new(None),
         })
     }
 
@@ -226,6 +229,12 @@ impl Dir {
         let mut e = self.epoch.lock().unwrap();
         *e += 1;
         *self.expired_before.lock().unwrap() = *e;
+    }
+
+    /// From now on a token that is gone is answered with this raw answer instead of the 410 of a
+    /// Graph-like service (a provider that says it in its own words).
+    fn gone_as(&self, raw: String) {
+        *self.gone.lock().unwrap() = Some(raw);
     }
 
     fn reply(&self, req: &str) -> String {
@@ -251,6 +260,9 @@ impl Dir {
             None => (*self.epoch.lock().unwrap(), 0),
         };
         if epoch < *self.expired_before.lock().unwrap() {
+            if let Some(raw) = self.gone.lock().unwrap().clone() {
+                return raw;
+            }
             return answer(
                 "410 Gone",
                 "",
@@ -1011,6 +1023,303 @@ fn a_410_on_the_first_request_of_a_full_read_is_a_failure_and_not_a_resync() {
     assert!(matches!(res.end, PullEnd::Failed { .. }));
     assert_eq!(sink.resets, 0);
     assert_eq!(r.requests().len(), 1);
+}
+
+// ---- a resync test that the build sets ------------------------------------------------------------
+
+/// How a provider that has its own words says that a checkpoint is gone: a 400 and a sentence.
+fn gone_in_words() -> String {
+    answer(
+        "400 Bad Request",
+        "",
+        r#"{"error":{"code":"invalidRequest","message":"The delta Token is expired, please Resync"}}"#,
+    )
+}
+
+/// The rule of a provider that says it in words: a 410, or a 400 whose text names the token or a
+/// resync, in any case. The build's own code, as a module would write it.
+fn words_rule(status: u16, body: &[u8]) -> bool {
+    status == 410 || {
+        let text = String::from_utf8_lossy(body).to_ascii_lowercase();
+        status == 400 && (text.contains("resync") || text.contains("token"))
+    }
+}
+
+type Asked = Arc<Mutex<Vec<u16>>>;
+
+/// A test of the build that says yes to `yes` and notes every status it was asked about.
+fn noting(
+    yes: impl Fn(u16) -> bool + Send + Sync + 'static,
+) -> (Asked, impl Fn(u16, &[u8]) -> bool) {
+    let seen: Asked = Arc::default();
+    let log = seen.clone();
+    (seen, move |status, _| {
+        log.lock().unwrap().push(status);
+        yes(status)
+    })
+}
+
+#[test]
+fn the_standard_test_is_the_rule_that_was_built_before_the_hook() {
+    let code = |c: &str| json!({"error": {"code": c}}).to_string().into_bytes();
+    for status in [400u16, 404, 409] {
+        for c in ["resyncRequired", "SYNCSTATENOTFOUND", "syncStateInvalid"] {
+            assert!(standard_says_resync(status, &code(c)), "{status} {c}");
+        }
+        assert!(
+            !standard_says_resync(status, &code("badRequest")),
+            "{status}"
+        );
+    }
+    assert!(standard_says_resync(410, b""), "a 410 needs no body");
+    assert!(standard_says_resync(410, b"not json at all"));
+    // A word in a sentence is not enough for the standard test: the build's test says that.
+    let words = br#"{"error":{"code":"invalidRequest","message":"token expired, resync"}}"#;
+    assert!(!standard_says_resync(400, words));
+    for status in [200u16, 304, 401, 403, 429, 500, 503] {
+        assert!(
+            !standard_says_resync(status, &code("resyncRequired")),
+            "{status}"
+        );
+    }
+    assert!(!standard_says_resync(400, b"not json"));
+    // The test of a spec that sets none is that rule, and so is `ResyncTest::standard()`.
+    let spec = PullSpec::odata("users", "http://127.0.0.1:1/users/delta");
+    assert!(spec.resync_test.says(410, b""));
+    assert!(spec.resync_test.says(409, &code("resyncRequired")));
+    assert!(!spec.resync_test.says(400, &code("badRequest")));
+    assert!(ResyncTest::default().says(410, b""));
+    assert_eq!(format!("{:?}", spec.resync_test), "ResyncTest(..)");
+    // A test of the build is never asked, and never believed, below 400.
+    let all = ResyncTest::new(|_, _| true);
+    assert!(all.says(400, b"") && all.says(503, b""));
+    assert!(!all.says(200, b"") && !all.says(304, b"") && !all.says(399, b""));
+}
+
+#[test]
+fn a_400_with_a_word_in_the_text_is_a_failure_until_the_build_says_it_is_a_resync() {
+    // Without a test of the build's own the answer is a request that was wrong.
+    let dir = Dir::new(5, 2);
+    dir.gone_as(gone_in_words());
+    let r = dir_rig(&dir);
+    let (mut cur, mut sink) = full_then_expire(&dir, &r);
+    let n = r.requests().len();
+    let res = r.run(&spec(&r), &mut cur, &mut sink);
+    assert!(matches!(res.end, PullEnd::Failed { .. }), "{:?}", res.end);
+    assert_eq!(sink.resets, 0);
+    assert_eq!(r.requests().len(), n + 1);
+
+    // With it, the same answer clears the state and reads everything, as a 410 does.
+    let dir = Dir::new(5, 2);
+    dir.gone_as(gone_in_words());
+    let r = dir_rig(&dir);
+    let (mut cur, mut sink) = full_then_expire(&dir, &r);
+    dir.add(2);
+    let seen: Arc<Mutex<Vec<(u16, String)>>> = Arc::default();
+    let log = seen.clone();
+    let s = spec(&r).expect_delta().resync_when(move |status, body| {
+        log.lock()
+            .unwrap()
+            .push((status, String::from_utf8_lossy(body).into_owned()));
+        words_rule(status, body)
+    });
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert_eq!(
+        res.end,
+        PullEnd::Done {
+            full: true,
+            delta: true
+        }
+    );
+    assert_eq!(sink.resets, 1, "the module is told once");
+    assert_eq!(sink.ids, vec![1, 2, 3, 4, 5, 6, 7]);
+    // The test was given the status and the whole body of the one answer that was an error.
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen[0].0, 400);
+    assert!(
+        seen[0].1.contains("delta Token is expired"),
+        "{}",
+        seen[0].1
+    );
+    drop(seen);
+    // The delta link of the full read was kept, and the next pull is incremental.
+    let mut sink2 = Collect::default();
+    let res = r.run(&spec(&r), &mut cur, &mut sink2);
+    assert!(matches!(res.end, PullEnd::Done { full: false, .. }));
+    assert_eq!(sink2.resets, 0);
+}
+
+#[test]
+fn the_build_test_replaces_the_standard_one() {
+    // A 410 is not a resync for a build that says it is not.
+    let dir = Dir::new(5, 2);
+    let r = dir_rig(&dir);
+    let (mut cur, mut sink) = full_then_expire(&dir, &r);
+    let s = spec(&r).resync_when(|_, _| false);
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert!(matches!(res.end, PullEnd::Failed { .. }), "{:?}", res.end);
+    assert_eq!(sink.resets, 0);
+    // A build that wants both says so in its own code.
+    let dir = Dir::new(5, 2);
+    let r = dir_rig(&dir);
+    let (mut cur, mut sink) = full_then_expire(&dir, &r);
+    let s = spec(&r)
+        .resync_when(|status, body| standard_says_resync(status, body) || words_rule(status, body));
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert!(
+        matches!(res.end, PullEnd::Done { full: true, .. }),
+        "{:?}",
+        res.end
+    );
+    assert_eq!(sink.resets, 1);
+}
+
+#[test]
+fn the_build_test_is_asked_only_of_an_error_on_a_request_that_carried_a_token() {
+    // A test that says yes to everything it is asked, on a full read of three pages: every
+    // answer is a 200 and the first request carries no token, so it is never asked.
+    let dir = Dir::new(6, 2);
+    let r = dir_rig(&dir);
+    let (seen, test) = noting(|_| true);
+    let s = spec(&r).expect_delta().resync_when(test);
+    let mut sink = Collect::default();
+    let res = r.run(&s, &mut MemoryCursors::default(), &mut sink);
+    assert!(
+        matches!(res.end, PullEnd::Done { full: true, .. }),
+        "{:?}",
+        res.end
+    );
+    assert_eq!(sink.ids.len(), 6);
+    assert_eq!(sink.resets, 0);
+    assert!(seen.lock().unwrap().is_empty(), "a page is never tested");
+
+    // An error on the first request of a full read is an ordinary failure, test or no test.
+    let dir = Dir::new(6, 2);
+    dir.at(
+        1,
+        answer("400 Bad Request", "", r#"{"error":{"code":"x"}}"#),
+    );
+    let r = dir_rig(&dir);
+    let (seen, test) = noting(|_| true);
+    let s = spec(&r).resync_when(test);
+    let mut sink = Collect::default();
+    let res = r.run(&s, &mut MemoryCursors::default(), &mut sink);
+    assert!(matches!(res.end, PullEnd::Failed { .. }), "{:?}", res.end);
+    assert!(seen.lock().unwrap().is_empty());
+    assert_eq!(sink.resets, 0);
+    assert_eq!(r.requests().len(), 1);
+
+    // An error on a request that carried a token is asked, with its status, and the build's
+    // word is taken even for a status that the standard rule would not (a 503 here).
+    let dir = Dir::new(6, 2);
+    let r = dir_rig(&dir);
+    let (mut cur, mut sink) = full_then_expire(&dir, &r);
+    let n = r.requests().len();
+    dir.at(n + 1, answer("503 Service Unavailable", "", "{}"));
+    let (seen, test) = noting(|status| status == 503);
+    let s = spec(&r).resync_when(test);
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert!(
+        matches!(res.end, PullEnd::Done { full: true, .. }),
+        "{:?}",
+        res.end
+    );
+    assert_eq!(*seen.lock().unwrap(), vec![503]);
+    assert_eq!(sink.resets, 1);
+
+    // The same 503 with a test that says no keeps its class: it will be tried again.
+    let dir = Dir::new(6, 2);
+    let r = dir_rig(&dir);
+    let (mut cur, mut sink) = full_then_expire(&dir, &r);
+    let n = r.requests().len();
+    dir.at(n + 1, answer("503 Service Unavailable", "", "{}"));
+    let s = spec(&r).resync_when(|_, _| false);
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert!(matches!(res.end, PullEnd::Retry { .. }), "{:?}", res.end);
+    assert_eq!(sink.resets, 0);
+}
+
+#[test]
+fn a_token_that_expires_on_a_resume_link_is_read_by_the_build_test_too() {
+    // A full read of four pages that stops after two (a page budget), then the provider says in
+    // words that the link of the third page is gone.
+    let dir = Dir::new(8, 2);
+    let r = dir_rig(&dir);
+    let mut cur = MemoryCursors::default();
+    let mut sink = Collect::default();
+    let limits = PageLimits {
+        max_pages: 2,
+        ..PageLimits::default()
+    };
+    let s = spec(&r).expect_delta().limits(limits);
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert_eq!(
+        res.end,
+        PullEnd::More {
+            why: MoreWhy::PageBudget
+        }
+    );
+    assert!(cur.load("users").unwrap().unwrap().resume.is_some());
+    dir.expire_everything();
+    dir.gone_as(gone_in_words());
+    let s = spec(&r)
+        .expect_delta()
+        .resync_when(words_rule)
+        .resync(Resync::Report);
+    let n = r.requests().len();
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert_eq!(res.end, PullEnd::ResyncRequired);
+    assert_eq!(r.requests().len(), n + 1);
+    assert_eq!(sink.resets, 0, "under Report the module is told by the end");
+    assert_eq!(cur.load("users").unwrap().unwrap(), PullState::default());
+    // The module reads everything again with the same spec, and the new token works.
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert!(
+        matches!(
+            res.end,
+            PullEnd::Done {
+                full: true,
+                delta: true
+            }
+        ),
+        "{:?}",
+        res.end
+    );
+}
+
+#[test]
+fn a_build_test_that_says_yes_again_is_stopped_by_max_like_any_other() {
+    // The provider says it in words on the third request (page 3 of the first read) and on the
+    // sixth (page 3 of the second read), as the 410 test above does. With max 1 the call ends in
+    // a retry with the state cleared and the module told twice; with max 2 it gets through.
+    for (max, done, resets) in [(1u32, false, 2u32), (2, true, 2)] {
+        let dir = Dir::new(8, 2);
+        dir.at(3, gone_in_words());
+        dir.at(6, gone_in_words());
+        let r = dir_rig(&dir);
+        let mut cur = MemoryCursors::default();
+        let mut sink = Collect::default();
+        let s = spec(&r)
+            .resync_when(words_rule)
+            .resync(Resync::Automatic { max });
+        let res = r.run(&s, &mut cur, &mut sink);
+        if done {
+            assert!(
+                matches!(res.end, PullEnd::Done { full: true, .. }),
+                "{:?}",
+                res.end
+            );
+            assert_eq!(sink.ids, vec![1, 2, 3, 4, 5, 6, 7, 8]);
+        } else {
+            let PullEnd::Retry { error, .. } = &res.end else {
+                panic!("{:?}", res.end);
+            };
+            assert_eq!(error.class(), RetryClass::Retriable);
+            assert_eq!(cur.load("users").unwrap().unwrap(), PullState::default());
+        }
+        assert_eq!(sink.resets, resets, "max {max}");
+    }
 }
 
 // ---- limits -------------------------------------------------------------------------------------------

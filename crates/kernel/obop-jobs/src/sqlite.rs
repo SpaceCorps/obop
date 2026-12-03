@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS obop_jobs_job (
 CREATE UNIQUE INDEX IF NOT EXISTS obop_jobs_job_idem ON obop_jobs_job (queue, idem_key) WHERE idem_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS obop_jobs_job_due ON obop_jobs_job (queue, priority DESC, run_at_ms) WHERE state = 'queued';
 CREATE INDEX IF NOT EXISTS obop_jobs_job_lease ON obop_jobs_job (lease_until_ms) WHERE state = 'running';
+CREATE INDEX IF NOT EXISTS obop_jobs_job_state_changed ON obop_jobs_job (state, updated_ms DESC);
 CREATE TABLE IF NOT EXISTS obop_jobs_job_run (
     job_id      TEXT NOT NULL REFERENCES obop_jobs_job (id) ON DELETE CASCADE,
     attempt     INTEGER NOT NULL,
@@ -265,6 +266,33 @@ fn load_schedule(tx: &rusqlite::Transaction<'_>, id: &str) -> Result<Option<Sche
         .transpose()
 }
 
+/// The SQL that makes the SQLite tables (idempotent).
+pub fn sqlite_schema_sql() -> &'static str {
+    SCHEMA
+}
+
+/// The SHA-256 of [`sqlite_schema_sql`], lowercase hex (see [`crate::schema_digest`]).
+pub fn sqlite_schema_digest() -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(SCHEMA.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn tables_present(conn: &Connection) -> Result<bool, JobError> {
+    let n: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN \
+             ('obop_jobs_queue', 'obop_jobs_job', 'obop_jobs_job_run', \
+              'obop_jobs_schedule', 'obop_jobs_schedule_fire')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(unavailable)?;
+    Ok(n == 5)
+}
+
 impl SqliteJobs {
     /// Open the store on a file (made when missing) or `:memory:`, and make the tables.
     pub fn open(path: &str) -> Result<SqliteJobs, JobError> {
@@ -272,6 +300,25 @@ impl SqliteJobs {
     }
 
     pub fn open_with(path: &str, opts: Options) -> Result<SqliteJobs, JobError> {
+        SqliteJobs::open_inner(path, opts, true)
+    }
+
+    /// Open the store on a file that already has the tables; nothing is made. `Unavailable` when
+    /// a table is missing, so a process that must not create them (the ledger step has not run)
+    /// says so.
+    pub fn open_existing(path: &str, opts: Options) -> Result<SqliteJobs, JobError> {
+        SqliteJobs::open_inner(path, opts, false)
+    }
+
+    /// Whether the five job tables are in the file; nothing is made.
+    pub fn installed(path: &str) -> Result<bool, JobError> {
+        let conn = Connection::open(path).map_err(unavailable)?;
+        conn.busy_timeout(Duration::from_secs(30))
+            .map_err(unavailable)?;
+        tables_present(&conn)
+    }
+
+    fn open_inner(path: &str, opts: Options, make: bool) -> Result<SqliteJobs, JobError> {
         let conn = Connection::open(path).map_err(unavailable)?;
         conn.busy_timeout(Duration::from_secs(30))
             .map_err(unavailable)?;
@@ -282,9 +329,17 @@ impl SqliteJobs {
             conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))
                 .map_err(unavailable)?;
         }
-        // Several stores may start on one file: the first to get the write lock makes the tables.
-        conn.execute_batch(&format!("BEGIN IMMEDIATE;\n{SCHEMA}\nCOMMIT;"))
-            .map_err(unavailable)?;
+        if make {
+            // Several stores may start on one file: the first to get the write lock makes the
+            // tables.
+            conn.execute_batch(&format!("BEGIN IMMEDIATE;\n{SCHEMA}\nCOMMIT;"))
+                .map_err(unavailable)?;
+        } else if !tables_present(&conn)? {
+            return Err(JobError::Unavailable(
+                "the job tables obop_jobs_* are missing: the migration step jobs/0001 has not run"
+                    .into(),
+            ));
+        }
         Ok(SqliteJobs {
             conn: Mutex::new(conn),
             opts,
@@ -670,6 +725,33 @@ impl JobStore for SqliteJobs {
             let mut st = c.prepare(&sql).map_err(unavailable)?;
             let rows = st
                 .query_map(params![queue, limit as i64], |r| Ok(job_of(r)))
+                .map_err(unavailable)?;
+            let mut v = Vec::new();
+            for row in rows {
+                v.push(row.map_err(unavailable)??);
+            }
+            Ok(v)
+        })
+    }
+
+    fn jobs(
+        &self,
+        state: Option<State>,
+        queue: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Job>, JobError> {
+        let limit = check_limit(limit)?;
+        if let Some(q) = queue {
+            check_name("queue", q)?;
+        }
+        let state = state.map(State::as_str);
+        let sql = format!(
+            "SELECT {COLS} FROM obop_jobs_job WHERE (?1 IS NULL OR state = ?1)              AND (?2 IS NULL OR queue = ?2) ORDER BY updated_ms DESC, id LIMIT ?3"
+        );
+        self.read(|c| {
+            let mut st = c.prepare(&sql).map_err(unavailable)?;
+            let rows = st
+                .query_map(params![state, queue, limit as i64], |r| Ok(job_of(r)))
                 .map_err(unavailable)?;
             let mut v = Vec::new();
             for row in rows {

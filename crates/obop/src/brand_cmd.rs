@@ -140,7 +140,7 @@ impl Flags {
 /// The global options that take a value: the ones `run` takes with `take_opt`, before it looks
 /// at the command. Here to find the words of the area past any of them; a test reads `lib.rs` and
 /// holds this list to the `take_opt` calls in it, so a global option added there is added here.
-pub const VALUE_OPTIONS: [&str; 38] = [
+pub const VALUE_OPTIONS: [&str; 39] = [
     "--db",
     "--token",
     "--by",
@@ -149,6 +149,7 @@ pub const VALUE_OPTIONS: [&str; 38] = [
     "--label",
     "--addr",
     "--static",
+    "--roles",
     "--provisioner",
     "--instance-static",
     "--title",

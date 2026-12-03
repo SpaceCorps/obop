@@ -427,6 +427,23 @@ pub trait Backend: Send + Sync {
         let _ = spec;
         Ok(None)
     }
+    /// Answer `spec` in the database: one `GROUP BY` statement over the records of the model that
+    /// meet its filter (D105), from one snapshot. `Ok(None)` when the store does not answer it
+    /// (the default, a data exception of the database when the spec is not strict); the caller
+    /// then evaluates the aggregate itself. A zone that the database does not know is an error
+    /// that names it.
+    fn aggregate_query(&self, spec: &spec::AggSpec) -> Result<Option<spec::AggPage>> {
+        let _ = spec;
+        Ok(None)
+    }
+    /// Which of the time zone `names` the database does not know (D105), for an aggregate that
+    /// cuts instants on the wall clock of a zone: under the database's rules a zone the database
+    /// lacks is refused by name, never answered from obop's own copy of the zone data. `None`
+    /// when the store has no such rules (the default: memory and SQLite).
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        let _ = names;
+        Ok(None)
+    }
     /// The database's answers to `ask`, for an evaluation in memory that follows the database's
     /// text rules (D76 Decision 5): the rank of each string in the order of the collation and,
     /// per needle, which strings contain it by the database's `ILIKE`, all from one read.
@@ -519,6 +536,48 @@ pub trait Backend: Send + Sync {
     /// to.
     fn clock_micros(&self) -> Result<i64> {
         Ok(sysfields::process_micros())
+    }
+
+    // ---- module SQL migrations (D99, S2; see `modddl`) -------------------------------------
+
+    /// Run the statements of one migration step of a native module and the record writes `ops`
+    /// (its ledger row and its version record) in ONE transaction, on this connection (the
+    /// owner role, for `obop migrate run`). `{schema}` is already replaced in the statements. The
+    /// transaction sets `limits` and a `search_path` of the module's schema and `pg_temp`, and
+    /// nothing outlives it. With a `group` role, the transaction then grants it its DML on the
+    /// schema's tables and sequences, and asks the database whether that role could now reach more
+    /// than its own schema (D99, the check of Decision 4): if it could, nothing is kept.
+    /// PostgreSQL only.
+    fn module_ddl_step(
+        &self,
+        _schema: &str,
+        _statements: &[String],
+        _ops: &[Op],
+        _limits: &DdlLimits,
+        _group: Option<&str>,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// Run one statement of a `SqlConcurrent` step alone: on a connection of its own, in no
+    /// transaction block, with the limits and the `search_path` set for that connection only.
+    /// PostgreSQL only.
+    fn module_ddl_statement(
+        &self,
+        _schema: &str,
+        _statement: &str,
+        _limits: &DdlLimits,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
+    /// the exact row counts of `tables`, and whether `group_role` exists. PostgreSQL only.
+    fn module_schema_facts(
+        &self,
+        _schema: &str,
+        _tables: &[String],
+        _group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        modddl::unsupported()
     }
 
     // ---- shared state for several server processes on one database (B1, D59) ---------------
@@ -963,6 +1022,7 @@ pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
 mod memory;
+pub mod modddl;
 pub mod modsql;
 #[cfg(test)]
 mod modsql_tests;
@@ -1016,11 +1076,12 @@ pub use index::{
     DesiredIndex, Health, IndexFound, IndexOutcome, IndexReport, IndexRow, IndexSpec, Origin,
     SpecCol, SpecCond, SpecKind, SpecLit, SpecOp, classify,
 };
+pub use modddl::{DdlLimits, SchemaFacts};
 pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };
 pub use pgpool::{PgPoolConfig, Pooler, statement_timeouts};
-pub use spec::{CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
+pub use spec::{AggPage, AggSpec, CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
 pub use sysfields::ChangeRow;
 pub use tracked::{Sealer, Track, Tracked, Tracking, Treat};
 

@@ -33,7 +33,11 @@
 //! the store, then go.
 //!
 //! **An expired token.** A 410, or an error body that says the sync state is gone, on a request
-//! that carried a token (a delta link or a resume link) means the token is no longer good. Under
+//! that carried a token (a delta link or a resume link) means the token is no longer good. That
+//! test is [`standard_says_resync`]; a build that reads its provider's answer differently (an
+//! expired checkpoint that arrives as a 400 with a word in the text, say) sets its own with
+//! [`PullSpec::resync_when`], which replaces the standard test for that pull and is asked only
+//! of an answer with a status of 400 or more (a page that arrived is never tested). Under
 //! [`Resync::Automatic`] the pull tells the sink ([`PageSink::reset`]), clears the state and reads
 //! everything again, up to `max` times in one call; under [`Resync::Report`] it clears the state
 //! and ends in [`PullEnd::ResyncRequired`], and the module decides (the end is the module's
@@ -49,6 +53,8 @@
 
 use serde_json::Value;
 use std::collections::HashSet;
+use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 use url::Url;
 
@@ -151,6 +157,47 @@ pub enum Resync {
     Report,
 }
 
+/// The test of an answer that means "the token I sent is no longer good: start over". It is given
+/// the status and the body of the answer (cut to the page limit already) and says yes or no.
+///
+/// It is the build's own code, run in the thread of the pull, between the answer and the page
+/// that would follow it: it must not block, must not call out, and keeps nothing of the body. It
+/// is asked only for an answer with a status of 400 or more, and only on a request that carried a
+/// token (a delta link or a resume link), so it cannot turn a page that arrived, or the first
+/// request of a full read, into a resync.
+#[derive(Clone)]
+pub struct ResyncTest(Arc<TestFn>);
+
+type TestFn = dyn Fn(u16, &[u8]) -> bool + Send + Sync;
+
+impl ResyncTest {
+    /// A test of the build's own.
+    pub fn new(test: impl Fn(u16, &[u8]) -> bool + Send + Sync + 'static) -> Self {
+        ResyncTest(Arc::new(test))
+    }
+
+    /// The test a pull has when the build sets none: [`standard_says_resync`].
+    pub fn standard() -> Self {
+        ResyncTest::new(standard_says_resync)
+    }
+
+    fn says(&self, status: u16, body: &[u8]) -> bool {
+        status >= 400 && (self.0)(status, body)
+    }
+}
+
+impl Default for ResyncTest {
+    fn default() -> Self {
+        ResyncTest::standard()
+    }
+}
+
+impl fmt::Debug for ResyncTest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ResyncTest(..)")
+    }
+}
+
 /// One pull: where it starts and how it is read.
 #[derive(Debug, Clone)]
 pub struct PullSpec {
@@ -162,6 +209,9 @@ pub struct PullSpec {
     pub paging: Paging,
     pub limits: PageLimits,
     pub resync: Resync,
+    /// What an answer must be to mean that the token is gone. The standard test unless the build
+    /// sets its own with [`PullSpec::resync_when`].
+    pub resync_test: ResyncTest,
     /// A pull that must end with a delta token (a delta query of Graph always does): a last page
     /// without one is a failure rather than a pull that will read everything next time.
     pub expect_delta: bool,
@@ -186,6 +236,7 @@ impl PullSpec {
             paging,
             limits: PageLimits::default(),
             resync: Resync::Automatic { max: 1 },
+            resync_test: ResyncTest::standard(),
             expect_delta: false,
             headers: Vec::new(),
         }
@@ -198,6 +249,18 @@ impl PullSpec {
 
     pub fn resync(mut self, resync: Resync) -> Self {
         self.resync = resync;
+        self
+    }
+
+    /// Replace the test of an expired token (see [`ResyncTest`]): `test(status, body)` says whether
+    /// the answer to a request that carried a token means "start over". It replaces the standard
+    /// test and does not add to it; a build that wants both calls [`standard_says_resync`] in its
+    /// own.
+    pub fn resync_when(
+        mut self,
+        test: impl Fn(u16, &[u8]) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.resync_test = ResyncTest::new(test);
         self
     }
 
@@ -553,8 +616,10 @@ fn cursor_ok(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_LINK_LEN && !s.chars().any(char::is_control)
 }
 
-/// Error codes of a service that says that a sync state or delta token is gone.
-fn says_resync(status: u16, body: &[u8]) -> bool {
+/// The standard test of an expired token: a 410, or a 400, 404 or 409 whose JSON error code
+/// (`error.code`, any case) is `resyncRequired`, `syncStateNotFound` or `syncStateInvalid`, the
+/// words of a Graph-like service. A pull that sets no test of its own uses this one.
+pub fn standard_says_resync(status: u16, body: &[u8]) -> bool {
     if status == 410 {
         return true;
     }
@@ -702,7 +767,7 @@ impl Session {
             };
 
             // A token that the provider no longer knows.
-            if pos.token && says_resync(reply.status, &reply.body) {
+            if pos.token && spec.resync_test.says(reply.status, &reply.body) {
                 match spec.resync {
                     Resync::Automatic { max } if resyncs < max => {
                         resyncs += 1;

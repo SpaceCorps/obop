@@ -92,6 +92,8 @@ pub enum Bucket {
     IsoWeek,
     /// `YYYY-MM`
     Month,
+    /// `YYYY-Qn`, `n` from 1 to 4 (D105).
+    Quarter,
     /// `YYYY`
     Year,
 }
@@ -103,6 +105,7 @@ impl Bucket {
             "week" => Some(Self::Week),
             "iso_week" => Some(Self::IsoWeek),
             "month" => Some(Self::Month),
+            "quarter" => Some(Self::Quarter),
             "year" => Some(Self::Year),
             _ => None,
         }
@@ -114,24 +117,45 @@ impl Bucket {
             Self::Week => "week",
             Self::IsoWeek => "iso_week",
             Self::Month => "month",
+            Self::Quarter => "quarter",
             Self::Year => "year",
         }
     }
 
     /// The names, for error messages.
-    pub const NAMES: &'static str = "day, week, iso_week, month or year";
+    pub const NAMES: &'static str = "day, week, iso_week, month, quarter or year";
 }
 
 /// The label of the period a calendar date falls in. Labels sort in time order as text.
 pub fn bucket_label(y: i64, m: i64, d: i64, b: Bucket) -> String {
+    label(y, m, d, b, |y| format!("{y:04}"))
+}
+
+/// The label as PostgreSQL's `to_char` writes it for a date that can be outside years 1 to 9999:
+/// an instant within a day of either end of the range has a local date in year 0 (1 BC, which
+/// PostgreSQL writes `0001`) or year 10000 (five digits). The in-memory evaluator of the
+/// database's rules (D105) uses this so that it gives the label of the statement; obop's own
+/// rules keep the date at the first or last day (`Zone::date_of`).
+pub fn bucket_label_pg(y: i64, m: i64, d: i64, b: Bucket) -> String {
+    label(y, m, d, b, |y| {
+        if y >= 1 {
+            format!("{y:04}")
+        } else {
+            format!("{:04}", 1 - y)
+        }
+    })
+}
+
+fn label(y: i64, m: i64, d: i64, b: Bucket, year: fn(i64) -> String) -> String {
     match b {
-        Bucket::Day => format!("{y:04}-{m:02}-{d:02}"),
-        Bucket::Month => format!("{y:04}-{m:02}"),
-        Bucket::Year => format!("{y:04}"),
+        Bucket::Day => format!("{}-{m:02}-{d:02}", year(y)),
+        Bucket::Month => format!("{}-{m:02}", year(y)),
+        Bucket::Quarter => format!("{}-Q{}", year(y), (m - 1) / 3 + 1),
+        Bucket::Year => year(y),
         Bucket::Week => {
             let days = days_from_civil(y, m, d);
             let (wy, wm, wd) = civil_from_days(days - weekday(days));
-            format!("{wy:04}-{wm:02}-{wd:02}")
+            format!("{}-{wm:02}-{wd:02}", year(wy))
         }
         Bucket::IsoWeek => {
             let days = days_from_civil(y, m, d);
@@ -139,7 +163,7 @@ pub fn bucket_label(y: i64, m: i64, d: i64, b: Bucket) -> String {
             let thursday = days - weekday(days) + 3;
             let (ty, _, _) = civil_from_days(thursday);
             let week = (thursday - days_from_civil(ty, 1, 1)) / 7 + 1;
-            format!("{ty:04}-W{week:02}")
+            format!("{}-W{week:02}", year(ty))
         }
     }
 }
@@ -464,6 +488,26 @@ mod tests {
         assert_eq!(l("2026-10-19", Bucket::Week), "2026-10-19");
         assert_eq!(l("2026-01-01", Bucket::Week), "2025-12-29");
         assert_eq!(l("2026-10-17", Bucket::Month), "2026-10");
+        assert_eq!(l("2026-05-17", Bucket::Quarter), "2026-Q2");
+        // PostgreSQL's labels outside years 1 to 9999: 1 BC is written 0001, year 10000 has five
+        // digits, and the weeks follow the proleptic calendar (checked on PostgreSQL 18.7).
+        let pg = |y, m, d, b| bucket_label_pg(y, m, d, b);
+        assert_eq!(pg(0, 12, 31, Bucket::Day), "0001-12-31");
+        assert_eq!(pg(0, 12, 31, Bucket::Week), "0001-12-25");
+        assert_eq!(pg(0, 12, 31, Bucket::IsoWeek), "0001-W52");
+        assert_eq!(pg(0, 12, 31, Bucket::Month), "0001-12");
+        assert_eq!(pg(0, 12, 31, Bucket::Quarter), "0001-Q4");
+        assert_eq!(pg(0, 12, 31, Bucket::Year), "0001");
+        assert_eq!(pg(0, 1, 1, Bucket::IsoWeek), "0002-W52");
+        assert_eq!(pg(10000, 1, 1, Bucket::Day), "10000-01-01");
+        assert_eq!(pg(10000, 1, 1, Bucket::Week), "9999-12-27");
+        assert_eq!(pg(10000, 1, 1, Bucket::IsoWeek), "9999-W52");
+        assert_eq!(pg(10000, 1, 1, Bucket::Quarter), "10000-Q1");
+        assert_eq!(pg(2026, 5, 17, Bucket::Quarter), "2026-Q2");
+        assert_eq!(l("2026-01-01", Bucket::Quarter), "2026-Q1");
+        assert_eq!(l("2026-03-31", Bucket::Quarter), "2026-Q1");
+        assert_eq!(l("2026-04-01", Bucket::Quarter), "2026-Q2");
+        assert_eq!(l("2026-12-31", Bucket::Quarter), "2026-Q4");
         assert_eq!(l("2026-10-17", Bucket::Year), "2026");
         // ISO weeks: the week of the Thursday decides the year.
         assert_eq!(l("2026-01-01", Bucket::IsoWeek), "2026-W01");
