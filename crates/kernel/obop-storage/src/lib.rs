@@ -587,6 +587,20 @@ pub trait Backend: Send + Sync {
     ) -> Result<()> {
         modddl::unsupported()
     }
+    /// The time zone a module's session declares, when this server does not list it in
+    /// `pg_timezone_names`, and nothing when it does. Asked before a module's steps run, because
+    /// PostgreSQL reads some unknown words as a POSIX rule without a word. `UTC`, the default,
+    /// is every server's; any other zone needs PostgreSQL.
+    fn module_unlisted_time_zone(
+        &self,
+        session: &modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        if session.zone() == "UTC" {
+            Ok(None)
+        } else {
+            modddl::unsupported()
+        }
+    }
     /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
     /// the exact row counts of `tables`, and whether `group_role` exists. PostgreSQL only.
     fn module_schema_facts(
@@ -1041,6 +1055,7 @@ pub mod limit;
 mod lock_wait_tests;
 mod memory;
 pub mod modddl;
+mod modsession;
 pub mod modsql;
 #[cfg(test)]
 mod modsql_tests;

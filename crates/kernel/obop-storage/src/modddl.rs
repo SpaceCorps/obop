@@ -19,24 +19,31 @@
 //! limits and the `search_path` and sends them.
 
 use crate::Result;
+use crate::modsql::SqlSession;
 
-/// The limits one DDL statement runs under (`obop_migrate::ddl::Policy`: five seconds waiting for
-/// a lock, thirty minutes of running).
+/// What one DDL statement runs under: the limits (`obop_migrate::ddl::Policy`: five seconds
+/// waiting for a lock, thirty minutes of running) and the module's session settings, so that a
+/// step reads a time or a date as the module's calls do (D99 Decision 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DdlLimits {
     pub lock_timeout_ms: u64,
     pub statement_timeout_ms: u64,
+    /// The module's [`SqlSession`]. Its database locale is not looked at here.
+    pub session: SqlSession,
 }
 
 impl DdlLimits {
     /// `SET` statements for one transaction (`SET LOCAL`) or one session (`SET`), with the
-    /// `search_path` that puts the module's schema first and nothing else but `pg_temp` after it.
+    /// `search_path` that puts the module's schema first and nothing else but `pg_temp` after it,
+    /// and the session settings. Joined by `"; "`, which no value holds.
     pub(crate) fn settings(&self, schema: &str, local: bool) -> Result<String> {
         check_schema(schema)?;
         let l = if local { " LOCAL" } else { "" };
         Ok(format!(
-            "SET{l} lock_timeout = {}; SET{l} statement_timeout = {}; SET{l} search_path = {schema}, pg_temp",
-            self.lock_timeout_ms, self.statement_timeout_ms
+            "SET{l} lock_timeout = {}; SET{l} statement_timeout = {}; SET{l} search_path = {schema}, pg_temp; {}",
+            self.lock_timeout_ms,
+            self.statement_timeout_ms,
+            self.session.statements(local)?
         ))
     }
 }
