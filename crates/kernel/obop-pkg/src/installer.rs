@@ -4137,6 +4137,7 @@ id = \"fine\"
 version = \"0.1.0\"
 name = \"Fine\"
 description = \"d\"
+requires_core = \"^0.2\"
 
 [[model]]
 name = \"fine_item\"
