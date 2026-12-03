@@ -6,7 +6,7 @@
 use super::*;
 use crate::pg_hist;
 use crate::pgpool::{
-    Class, MAX_REPEATS, PR, PgManager, PgPool, PgPoolConfig, Pooler, Session, describe,
+    Class, MAX_REPEATS, PErr, PR, PgManager, PgPool, PgPoolConfig, Pooler, Session, describe,
     is_retryable_text, repeat_pause, tune,
 };
 use crate::pool::{Pool, Pooled};
@@ -106,6 +106,18 @@ fn identity(c: &mut Client) -> Result<String> {
 }
 
 impl Pg {
+    /// The statement that reads every record of an export, paged by `seq`: the document table, or
+    /// the union of it and each typed table (D104).
+    fn export_sql(&self) -> String {
+        if self.typed.is_empty() {
+            "SELECT seq, model, id, data FROM obop_record WHERE seq > $1
+             ORDER BY seq LIMIT $2"
+                .to_string()
+        } else {
+            crate::pg_typed::export_sql(&self.typed.all())
+        }
+    }
+
     /// As `connect_options` with the schema created when missing: what the tests of the pool
     /// connect with.
     #[cfg(test)]
@@ -1341,33 +1353,69 @@ impl Backend for Pg {
         // snapshot that does not block writers and is paged by `seq`, so memory stays bounded.
         // The change history follows the records, from the same snapshot.
         let limit = batch.max(1) as i64;
-        let export_sql = if self.typed.is_empty() {
-            "SELECT seq, model, id, data FROM obop_record WHERE seq > $1
-             ORDER BY seq LIMIT $2"
-                .to_string()
-        } else {
-            crate::pg_typed::export_sql(&self.typed.all())
-        };
+        let export_sql = self.export_sql();
         self.main.snapshot(Class::Batch, |tx| {
-            let mut after = 0i64;
-            loop {
-                let rows = tx.query(export_sql.as_str(), &[&after, &limit])?;
-                let Some(last) = rows.last() else {
-                    break;
-                };
-                after = last.try_get::<_, i64>(0)?;
-                let mut out: Vec<(String, String, Fields)> = Vec::with_capacity(rows.len());
-                for r in &rows {
-                    out.push((
-                        r.try_get::<_, String>(1)?,
-                        r.try_get::<_, String>(2)?,
-                        pg_fields(r.try_get::<_, J>(3)?)?,
-                    ));
-                }
-                sink(&out)?;
-            }
-            pg_hist::export(tx, limit, sink)
+            export_records(tx, &export_sql, limit, sink)
         })
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        let limit = batch.max(1) as i64;
+        let export_sql = self.export_sql();
+        let mut out = ModuleExported::default();
+        self.main.snapshot(Class::Batch, |tx| {
+            // The name of this transaction's instant is taken before anything is read, for the
+            // module connections to join.
+            let name: Option<String> = match modules {
+                Some(_) => Some(tx.query_one("SELECT pg_export_snapshot()", &[])?.get(0)),
+                None => None,
+            };
+            export_records(tx, &export_sql, limit, sink)?;
+            match (modules, name) {
+                (Some(m), Some(name)) => {
+                    // The module connections read while this transaction waits: its idle limit is
+                    // raised to cover the longest statement one of them may run.
+                    tx.batch_execute(&format!(
+                        "SET LOCAL idle_in_transaction_session_timeout = {}",
+                        crate::modsql::SNAPSHOT_STATEMENT_MS + 60_000
+                    ))?;
+                    out = modbackup::export(tx, &name, m, batch, sink)?;
+                }
+                _ => {
+                    let found = modbackup::schemas_with_tables(tx)?;
+                    if !found.is_empty() {
+                        return Err(PErr::Msg(format!(
+                            "module_rows_not_backed_up: the database holds tables of module SQL ({}), and this backup was given no module pool to read them with; a backup without them would restore a ledger whose tables are gone. Run the backup with a build that has the modules and OBOP_MODULE_DATABASE_URL set (D99)",
+                            found.join(", ")
+                        )));
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        Ok(out)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
+        self.main
+            .read(Class::List, |c| modbackup::tables(c, schema))
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        // The wipe opens its own transaction on the connection it is given.
+        self.main.run(Class::Batch, |c| modbackup::wipe(c, schema))
+    }
+    fn module_load(
+        &self,
+        job: &ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        // The load opens its own transaction (it needs savepoint-free control of the settings),
+        // so it takes the long lane and a connection and leaves the pool's transaction alone.
+        self.main
+            .run(Class::Batch, |c| modbackup::load(c, job, next))
     }
     fn import(
         &self,
@@ -1472,4 +1520,32 @@ impl Backend for Pg {
             Ok(r.get::<_, i64>(0) as usize + typed + pg_hist::count(c)?)
         })
     }
+}
+
+/// The records and then the change history, from the open snapshot transaction.
+/// `export_sql` reads `seq, model, id, data` of every record, document or typed (D104).
+fn export_records(
+    tx: &mut postgres::Transaction<'_>,
+    export_sql: &str,
+    limit: i64,
+    sink: &mut RowSink<'_>,
+) -> PR<()> {
+    let mut after = 0i64;
+    loop {
+        let rows = tx.query(export_sql, &[&after, &limit])?;
+        let Some(last) = rows.last() else {
+            break;
+        };
+        after = last.try_get::<_, i64>(0)?;
+        let mut out: Vec<(String, String, Fields)> = Vec::with_capacity(rows.len());
+        for r in &rows {
+            out.push((
+                r.try_get::<_, String>(1)?,
+                r.try_get::<_, String>(2)?,
+                pg_fields(r.try_get::<_, J>(3)?)?,
+            ));
+        }
+        sink(&out)?;
+    }
+    pg_hist::export(tx, limit, sink)
 }

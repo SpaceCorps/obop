@@ -30,9 +30,9 @@ use crate::history::{
 };
 use crate::sysfields::ChangeRow;
 use crate::{
-    ApplyError, Backend, CollationProbe, DdlLimits, Fields, IndexFound, IndexOutcome, IndexSpec, J,
-    LockGuard, Op, Page, QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Swap, TextAnswer,
-    TextAsk,
+    ApplyError, Backend, Chunk, CollationProbe, DdlLimits, Fields, IndexFound, IndexOutcome,
+    IndexSpec, J, LockGuard, ModuleExport, ModuleExported, ModuleLoad, ModuleTable, Op, Page,
+    QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Swap, TableFacts, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
@@ -49,8 +49,10 @@ use std::sync::{Arc, RwLock};
 /// writes to a model of that name are refused here with this message (docs/ISSUES.md, K21).
 pub const PSEUDO_MODELS: [&str; 1] = ["record_change"];
 
+/// A model name that is not a record: `record_change`, or a name that starts with `sql.` (the
+/// pseudo-rows of a module's table in a backup, D99 S3a; no model name has a dot).
 fn is_pseudo(model: &str) -> bool {
-    PSEUDO_MODELS.contains(&model)
+    PSEUDO_MODELS.contains(&model) || crate::modbackup::is_pseudo(model)
 }
 
 fn pseudo_refusal(model: &str) -> String {
@@ -583,6 +585,27 @@ impl Backend for Tracked {
     }
     fn total(&self) -> Result<usize> {
         self.inner.total()
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        self.inner.export_all(batch, modules, sink)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
+        self.inner.module_tables(schema)
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        self.inner.module_wipe(schema)
+    }
+    fn module_load(
+        &self,
+        job: &ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        self.inner.module_load(job, next)
     }
 
     fn swap_fields(&self, swaps: &[Swap]) -> Result<usize> {

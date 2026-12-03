@@ -560,3 +560,26 @@ fn the_checksum_text_ignores_comments_and_spacing_but_not_what_is_inside_a_strin
         normalise("INSERT INTO {schema}.t VALUES (2);")
     );
 }
+
+#[test]
+fn create_table_as_is_refused_because_a_restore_cannot_replay_it() {
+    // D99, S3a: a restore replays the statements that make objects and then loads the backup's
+    // rows; a table that a step fills while it makes it would hold both.
+    refused(
+        "CREATE TABLE {schema}.t AS SELECT g AS id FROM generate_series(1, 3) g",
+        "create-table-as",
+    );
+    refused(
+        "CREATE TABLE IF NOT EXISTS {schema}.t (id) AS VALUES (1), (2)",
+        "create-table-as",
+    );
+    refused(
+        "CREATE UNLOGGED TABLE {schema}.t AS SELECT 1 AS a WITH NO DATA",
+        "create-table-as",
+    );
+    // `AS` inside the column list (a generated column) is not that form.
+    passes(
+        "CREATE TABLE {schema}.t (a int, b int GENERATED ALWAYS AS (a * 2) STORED, c int GENERATED ALWAYS AS IDENTITY)",
+    );
+    passes("CREATE TABLE {schema}.p (a int) PARTITION BY RANGE (a)");
+}
