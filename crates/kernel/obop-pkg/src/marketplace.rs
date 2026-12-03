@@ -347,6 +347,7 @@ mod tests {
                 "sign_docuseal",
                 "subscriptions",
                 "timesheets",
+                "venue_bookings",
                 "website"
             ]
         );

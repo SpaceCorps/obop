@@ -1,6 +1,6 @@
 [module]
 id = "venue_bookings"
-version = "0.1.0"
+version = "0.2.0"
 name = "Venue Bookings"
 description = "Stages and bookings for a venue: book a performer into a stage slot with a status flow from requested to played or cancelled, with no double booking."
 author = "SpaceCorps"
