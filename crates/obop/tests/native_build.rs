@@ -1810,6 +1810,12 @@ fn switching_a_module_on_needs_a_restart_and_a_migration() {
         .unwrap()
         .get(0);
     assert!(!made, "a module that is off had a step run");
+    // Nothing of the module is in the database yet, so a backup has no module tables to hold.
+    let first = ok(
+        "",
+        &["backup", "--out", dir.join("first").to_str().unwrap()],
+    );
+    assert!(!first.contains("module tables"), "{first}");
 
     // Switched on: a restart alone is not enough.
     let r = run("probe", &["modules", "list"]);
@@ -1839,6 +1845,53 @@ fn switching_a_module_on_needs_a_restart_and_a_migration() {
     ok("", &["migrate", "verify"]);
     assert!(!ok("", &["migrate", "status"]).contains("module probe:"));
     assert!(!ok("", RUN).contains("sql step"));
+
+    // A backup taken while the module is off holds its rows (D98 C3 with D99 S3a): they stay in the
+    // database, and a backup that left them out would look complete. It restores into a build
+    // where the module is off too.
+    let held: i64 = admin
+        .query_one("SELECT count(*) FROM mod_probe.note", &[])
+        .unwrap()
+        .get(0);
+    assert!(held > 0);
+    let backups = dir.join("backups");
+    let made = ok("", &["backup", "--out", backups.to_str().unwrap()]);
+    assert!(
+        made.contains(&format!("module tables: 1 table(s), {held} rows"))
+            && made.contains("probe:2"),
+        "{made}"
+    );
+    let file = std::fs::read_dir(&backups)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .find(|p| p.extension().is_some_and(|x| x == "obbk"))
+        .expect("the backup file");
+    let mut target = obop_storage::testing::TestDb::new().unwrap();
+    let target_url = target.url().to_string();
+    let target_env = [
+        ("PROBE_OPTIONAL", "1"),
+        ("PROBE_STEPS", "ok"),
+        ("OBOP_DB_MODULE_ROLE", login.as_str()),
+        ("OBOP_SECRET_KEY", SECRET),
+        ("OBOP_OPTIONAL_MODULES", ""),
+    ];
+    let on_target = |args: &[&str]| {
+        let mut a = args.to_vec();
+        a.extend(["--db", target_url.as_str()]);
+        let r = run_in(&dir, &a, &target_env, "");
+        assert_eq!(r.code, 0, "{args:?}: {}{}", r.out, r.err);
+        r.out
+    };
+    on_target(&["modules", "sql", "provision"]);
+    let restored = on_target(&["restore", "--from", file.to_str().unwrap()]);
+    assert!(restored.contains("probe"), "{restored}");
+    let back: i64 = target
+        .connect()
+        .query_one("SELECT count(*) FROM mod_probe.note", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(back, held, "the rows came back");
+    drop(target);
 
     // On again: its steps have run, so the restart is enough.
     ok("probe", &["modules", "list"]);
@@ -2172,6 +2225,178 @@ fn the_list_names_what_a_sync_with_another_process_did_not_load() {
     );
     on.installer.uninstall("pkg_three").unwrap();
     assert!(not_loaded(&off).is_empty());
+}
+
+/// A package at a higher version, for an upgrade through `install`.
+fn at_version(text: String, version: &str) -> String {
+    text.replacen(
+        "version = \"0.1.0\"",
+        &format!("version = \"{version}\""),
+        1,
+    )
+}
+
+/// A package that needs the package `needed` (and, with `needs_probe`, the module `probe`).
+fn needing(id: &str, model: &str, needed: &str, needs_probe: bool) -> String {
+    let probe = if needs_probe { "probe = \"*\"\n" } else { "" };
+    package(id, model, false).replace(
+        "[[model]]",
+        &format!("[module.dependencies]\n{needed} = \"*\"\n{probe}\n[[model]]"),
+    )
+}
+
+fn ids_of(rows: &[serde_json::Value]) -> Vec<&str> {
+    rows.iter().map(|r| r["id"].as_str().unwrap()).collect()
+}
+
+/// The indirect rule at a sync (D98 C3): `pkg_e` needs `pkg_d`, and `pkg_d` is upgraded through
+/// the process that has the module on to a version that needs it. The process that has it off
+/// unloads `pkg_d` when it syncs, and must unload `pkg_e` too, as its next start would.
+#[test]
+fn a_sync_that_stops_a_package_from_loading_unloads_the_packages_that_need_it() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    on.installer
+        .install(&package("pkg_d", "pkg_d_note", false), "test", "tester")
+        .unwrap();
+    on.installer
+        .install(
+            &needing("pkg_e", "pkg_e_note", "pkg_d", false),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let off = App::with_build(store.clone(), &optional("")).unwrap();
+    assert!(not_loaded(&off).is_empty());
+    assert!(off.dispatcher.model_owner("pkg_e_note").is_some());
+
+    on.installer
+        .install(
+            &at_version(package("pkg_d", "pkg_d_note", true), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    // The call looks at the other process's change itself.
+    let rows = not_loaded(&off);
+    assert_eq!(ids_of(&rows), ["pkg_d", "pkg_e"], "{rows:?}");
+    assert!(off.dispatcher.model_owner("pkg_d_note").is_none());
+    assert!(
+        off.dispatcher.model_owner("pkg_e_note").is_none(),
+        "pkg_e stayed registered although the package it needs is not loaded"
+    );
+    let why = rows[1]["reason"].as_str().unwrap();
+    assert!(
+        why.contains("the package pkg_d, which is not loaded"),
+        "{why}"
+    );
+    // What a restart makes of the same store.
+    let restarted = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(ids_of(&not_loaded(&restarted)), ["pkg_d", "pkg_e"]);
+    // The process with the module on loaded all of it all along.
+    assert!(not_loaded(&on).is_empty());
+}
+
+/// The same the other way round: the package that did not load is upgraded, elsewhere, to a
+/// version that no longer needs the module. The process that has the module off loads it when it
+/// syncs, loads the package that needs it too, and does not go on naming a reason that is no
+/// longer true.
+#[test]
+fn a_sync_that_lets_a_package_load_loads_the_packages_that_need_it() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(ids_of(&not_loaded(&off)), ["pkg_dep", "pkg_needs"]);
+
+    on.installer
+        .install(
+            &at_version(package("pkg_needs", "pkg_needs_note", false), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let rows = not_loaded(&off);
+    assert!(rows.is_empty(), "{rows:?}");
+    assert_eq!(
+        off.dispatcher.model_owner("pkg_needs_note").as_deref(),
+        Some("pkg_needs")
+    );
+    assert_eq!(
+        off.dispatcher.model_owner("pkg_dep_note").as_deref(),
+        Some("pkg_dep"),
+        "the package that needs it stayed away although nothing holds it back now"
+    );
+}
+
+/// The reason of a package that stays away follows what holds it back: `pkg_g` needs `pkg_h`,
+/// which needs `pkg_i`, which needs the module. When `pkg_h` is upgraded elsewhere to a version
+/// that needs the module itself, the chain is shorter and the words must say so.
+#[test]
+fn a_package_that_stays_away_is_given_the_reason_that_holds_after_a_sync() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    on.installer
+        .install(&package("pkg_i", "pkg_i_note", true), "test", "tester")
+        .unwrap();
+    on.installer
+        .install(
+            &needing("pkg_h", "pkg_h_note", "pkg_i", false),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    on.installer
+        .install(
+            &needing("pkg_g", "pkg_g_note", "pkg_h", false),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let off = App::with_build(store, &optional("")).unwrap();
+    let rows = not_loaded(&off);
+    assert_eq!(ids_of(&rows), ["pkg_g", "pkg_h", "pkg_i"]);
+    let long = rows[0]["reason"].as_str().unwrap().to_string();
+    assert!(
+        long.contains("the package pkg_h") && long.contains("the package pkg_i"),
+        "{long}"
+    );
+
+    on.installer
+        .install(
+            &at_version(needing("pkg_h", "pkg_h_note", "pkg_i", true), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let rows = not_loaded(&off);
+    assert_eq!(ids_of(&rows), ["pkg_g", "pkg_h", "pkg_i"]);
+    let short = rows[0]["reason"].as_str().unwrap();
+    assert!(
+        short.contains("the package pkg_h") && short.contains("module probe"),
+        "{short}"
+    );
+}
+
+/// An upgrade made through the process itself that lets a package load also loads the packages
+/// that need it, as a restart would.
+#[test]
+fn an_upgrade_through_the_process_that_lets_a_package_load_loads_what_needs_it() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(ids_of(&not_loaded(&off)), ["pkg_dep", "pkg_needs"]);
+    off.installer
+        .install(
+            &at_version(package("pkg_needs", "pkg_needs_note", false), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let rows = not_loaded(&off);
+    assert!(rows.is_empty(), "{rows:?}");
+    assert!(off.dispatcher.model_owner("pkg_dep_note").is_some());
 }
 
 /// Over HTTP the list is for an administrator only, and the two open health routes say what they

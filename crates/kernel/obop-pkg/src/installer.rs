@@ -148,6 +148,10 @@ pub struct Installer {
     /// upgrade or a rollback). Only read for a package that is not in `ours`
     /// ([`Installer::not_loaded`]), so an entry that a later success made old is never shown.
     failures: Mutex<BTreeMap<String, String>>,
+    /// The ids of the stored packages this process did not register because they need a module
+    /// that is switched off, or a package that does (D98 C3), so that a sync can load them when
+    /// that stops being true. A package that failed for another reason is never here.
+    held_off: Mutex<BTreeSet<String>>,
     market: Arc<dyn Marketplace>,
     /// Plans are applied one at a time.
     pub(crate) apply: Mutex<()>,
@@ -378,6 +382,7 @@ impl Installer {
             kept_ids,
             ours: Mutex::default(),
             failures: Mutex::default(),
+            held_off: Mutex::default(),
             market,
             apply: Mutex::new(()),
             registered: Mutex::default(),
@@ -656,6 +661,10 @@ impl Installer {
     /// installer did not register: a record that carries the id of another module, however it got
     /// there, can then not take that module's commands with it.
     pub(crate) fn unregister(&self, d: &Dispatcher, id: &str) {
+        self.held_off
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
         let removed = self
             .ours
             .lock()
@@ -722,6 +731,67 @@ impl Installer {
         })
     }
 
+    /// After the installed set changed through another process (a sync) or this one: make what is
+    /// registered here what a restart would register, for the packages that depend on a module
+    /// that is switched off (D98 C3). `register` decides this for the package it is given, and a
+    /// sync gives it only the packages whose record changed; a package that needs a package that
+    /// changed was not given, so it stayed registered when its dependency stopped loading (it
+    /// needs the module now) and stayed away when its dependency started to (it does not need the
+    /// module now). The answer depends only on what is stored, so one pass is enough, and a build
+    /// with no module that is off does nothing here.
+    pub(crate) fn settle_switched_off(&self, d: &Dispatcher) {
+        if self.kept_ids.is_empty() {
+            return;
+        }
+        let stored = self.stored();
+        let manifests: BTreeMap<String, Manifest> = stored
+            .iter()
+            .filter_map(|(k, f)| Self::installed_manifest(k, f).map(|m| (k.clone(), m)))
+            .collect();
+        for (id, f) in &stored {
+            let Some(m) = manifests.get(id) else { continue };
+            let why = self.switched_off_in(m, &manifests, &mut BTreeSet::new());
+            match (self.is_ours(id), why) {
+                (true, Some(why)) => {
+                    self.unregister(d, id);
+                    self.held_off
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(id.clone());
+                    eprintln!("could not load installed module {id}: {why}");
+                    self.note_failure(id, &why);
+                }
+                // Not loaded for this reason, and the reason has changed: say the new one.
+                (false, Some(why)) if self.is_held_off(id) => self.note_failure(id, &why),
+                // Not loaded for this reason, and it is gone: load it, as a restart would.
+                (false, None) if self.is_held_off(id) => {
+                    if let Err(e) = self.register_stored(id, f) {
+                        eprintln!("could not load installed module {id}: {e}");
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn is_held_off(&self, id: &str) -> bool {
+        self.held_off
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id)
+    }
+
+    fn register_stored(&self, id: &str, stored: &Fields) -> Result<(), String> {
+        let r = Self::stored_manifest(id, stored).and_then(|m| {
+            m.to_module_installed()
+                .and_then(|module| self.register(&m, &module))
+        });
+        if let Err(e) = &r {
+            self.note_failure(id, e);
+        }
+        r
+    }
+
     fn register(&self, m: &Manifest, module: &Module) -> Result<(), String> {
         // A model name that a model registered before any package already has (every built-in
         // model: the branding, the log of security events, the settings, the accounts, the devices
@@ -746,8 +816,16 @@ impl Installer {
         // upgrade or a rollback all come through here. Its record and data stay, and it loads
         // again when the module is switched on.
         if let Some(why) = self.needs_switched_off(m) {
+            self.held_off
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(m.module.id.clone());
             return Err(why);
         }
+        self.held_off
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&m.module.id);
         let d = self.d()?;
         match self.id_conflict(Some(&d), &module.id) {
             Some(IdConflict::Program) => return Err(builtin_id_refusal(&module.id)),
@@ -1522,13 +1600,18 @@ impl Installer {
 
     /// Put the registration of a stored package back (after a failed upgrade or a rollback).
     pub(crate) fn reregister(&self, id: &str, stored: &Fields) {
-        let r = Self::stored_manifest(id, stored).and_then(|m| {
-            m.to_module_installed()
-                .and_then(|module| self.register(&m, &module))
-        });
-        if let Err(e) = r {
+        if let Err(e) = self.register_stored(id, stored) {
             eprintln!("could not restore module {id}: {e}");
-            self.note_failure(id, &e);
+        }
+    }
+
+    /// Register a stored package that another process changed (a sync). A failure is logged in the
+    /// words of the start (`could not load installed module ...`), so one search finds both.
+    pub(crate) fn load_changed(&self, id: &str, stored: &Fields) {
+        if let Err(e) = self.register_stored(id, stored) {
+            eprintln!(
+                "could not load installed module {id}: {e} (after a change made through another process)"
+            );
         }
     }
 
@@ -1912,12 +1995,7 @@ impl Installer {
     pub fn load_installed(&self) -> Vec<(String, String)> {
         let mut failed = Vec::new();
         for (id, f) in self.stored() {
-            let r = Self::stored_manifest(&id, &f).and_then(|m| {
-                m.to_module_installed()
-                    .and_then(|module| self.register(&m, &module))
-            });
-            if let Err(e) = r {
-                self.note_failure(&id, &e);
+            if let Err(e) = self.register_stored(&id, &f) {
                 failed.push((id, e));
             }
         }
