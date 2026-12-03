@@ -761,17 +761,15 @@ impl PublicApi {
             };
             let mut parents_ok = true;
             for f in def.fields.iter().filter(|f| f.required) {
-                if let FieldKind::Ref(to) = f.kind {
-                    if let (Some(ts), Some(tid)) =
+                if let FieldKind::Ref(to) = f.kind
+                    && let (Some(ts), Some(tid)) =
                         (self.spec(to), rec.get(f.name).and_then(J::as_str))
-                    {
-                        if ts.read.is_some() {
-                            let parent = self.store.backend.get(to, tid)?;
-                            if !parent.is_some_and(|t| ts.published(&t)) {
-                                parents_ok = false;
-                                break;
-                            }
-                        }
+                    && ts.read.is_some()
+                {
+                    let parent = self.store.backend.get(to, tid)?;
+                    if !parent.is_some_and(|t| ts.published(&t)) {
+                        parents_ok = false;
+                        break;
                     }
                 }
             }
