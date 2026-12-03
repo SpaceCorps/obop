@@ -464,3 +464,36 @@ fn the_installer_names_the_read_only_models_in_its_plan_and_in_the_contents() {
         .unwrap();
     assert!(!text.contains("read-only"), "{text}");
 }
+
+#[test]
+fn dev_auth_gains_a_package_s_own_groups_but_not_the_write_group_of_a_read_only_model() {
+    let app = App::new();
+    let auth = crate::app::DevAuth::new(&app);
+    let groups = |token: &str| auth.resolve(token).unwrap().groups;
+    // The stock app: the sixteen fixed groups, whatever modules the binary registers itself.
+    let stock = groups("dev-admin");
+    assert_eq!(stock.len(), 16, "{stock:?}");
+    assert!(stock.contains("base.user") && stock.contains("api.import_map_read"));
+    // A package installed while the same authenticator is in use adds its read group, and not
+    // the publisher group, which only an account holding it by name may have.
+    app.installer
+        .install(&manifest("read_only = true"), "upload", "root")
+        .unwrap_or_else(|e| panic!("the package: {e}"));
+    for token in ["dev-admin", "dev-agent"] {
+        let with = groups(token);
+        assert!(with.contains(READ), "{token}: {with:?}");
+        assert!(!with.contains(PUBLISH), "{token}: {with:?}");
+        assert_eq!(with.len(), stock.len() + 1, "{token}: {with:?}");
+    }
+    // Without `read_only` the publisher group is the package's own like any other.
+    let other = App::new();
+    other
+        .installer
+        .install(&manifest(""), "upload", "root")
+        .unwrap_or_else(|e| panic!("the package: {e}"));
+    let with = crate::app::DevAuth::new(&other)
+        .resolve("dev-admin")
+        .unwrap()
+        .groups;
+    assert!(with.contains(READ) && with.contains(PUBLISH), "{with:?}");
+}

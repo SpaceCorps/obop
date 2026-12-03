@@ -1461,7 +1461,7 @@ async fn dev_auth_runs_no_authorization_server() {
     let app = App::new();
     app.seed_demo();
     let r = obop_http::router(
-        obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth)),
+        obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth::new(&app))),
         None,
     );
     for path in [

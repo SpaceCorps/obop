@@ -102,7 +102,7 @@ pub(crate) fn mounted_over(app: App, public: bool, language: Option<&'static str
     let build = Build::new(&format!("{prefix}/"));
     let state = obop_http::HttpState::with_mcp(
         app.dispatcher.clone(),
-        Arc::new(DevAuth),
+        Arc::new(DevAuth::new(&app)),
         obop_http::mcp::McpConfig::default(),
     );
     state.set_default_language(language);

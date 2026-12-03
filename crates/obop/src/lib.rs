@@ -166,6 +166,8 @@ mod vat_tests;
 // that crate's tests and uses nothing of it): the scan of the tables the program names needs the
 // real `App`, which only this crate has. What this crate's scan does not use is left alone.
 #[cfg(test)]
+mod events_tests;
+#[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../kernel/obop-http/src/src_scan.rs"]
 mod src_scan;
@@ -992,11 +994,7 @@ fn open_app_for_calls(o: &Opts) -> Result<App, ExitCode> {
 
 fn authenticator(app: &App, o: &Opts) -> Arc<dyn Authenticator> {
     if o.dev_auth {
-        // A customer's build: the dev principals also hold the groups of its modules.
-        match app.customer_groups() {
-            groups if groups.is_empty() => Arc::new(DevAuth),
-            groups => Arc::new(app::DevAuthPlus(groups)),
-        }
+        Arc::new(DevAuth::new(app))
     } else {
         let a = Auth::new(app.store.backend());
         // The set-up page (D96): the first administrator gets what `obop admin create NAME
@@ -2469,7 +2467,7 @@ mod tests {
         let app = App::new();
         app.seed_demo();
         obop_http::router(
-            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth)),
+            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth::new(&app))),
             None,
         )
     }
@@ -2655,7 +2653,7 @@ mod tests {
     fn mcp_lists_and_calls_tools() {
         let app = App::new();
         app.seed_demo();
-        let p = app::dev_principal("dev-agent").unwrap();
+        let p = app::dev_principal("dev-agent", &app).unwrap();
         let mut v = obop_mcp::Session::new();
         let list = obop_mcp::handle(
             &app.dispatcher,
@@ -4048,6 +4046,8 @@ mod bundled_packages {
         ("accounting_se_vat_report", "filed"),
         ("accounting_period", "closed"),
         ("ecommerce_order", "refunded"),
+        ("events_event", "done"),
+        ("events_attendee", "checked_in"),
         ("ecommerce_payment", "failed"),
         ("email_marketing_campaign", "sent"),
         ("field_service_job", "done"),
@@ -4170,6 +4170,8 @@ mod bundled_packages {
         fn input(&mut self, model: &str, state: Option<&str>, open: &mut Vec<String>) -> Value {
             let fields: Vec<FieldInfo> = self.meta[model].fields.clone();
             let mut m = BTreeMap::new();
+            let mut number_seq: i64 = 0;
+            let mut datetime_seq: i64 = 0;
             for f in fields {
                 // Computed values, numbers and read-only fields (D95) are the system's to give.
                 if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
@@ -4202,13 +4204,19 @@ mod bundled_packages {
                         Value::Text("sample".chars().take(max).collect())
                     }
                     "longtext" => Value::text("a longer sample text"),
-                    "number" => Value::Int(1),
+                    "number" => {
+                        number_seq += 1;
+                        Value::Int(number_seq)
+                    }
                     "money" => Value::Int(12_345),
                     // The sample periods (2026-01-31) are closed by the walk below, and an entry
                     // dated in a closed period is frozen by its lock date (D77).
                     "date" if model == "accounting_move" => Value::text("2026-02-15"),
                     "date" => Value::text("2026-01-31"),
-                    "datetime" => Value::text("2026-01-31T09:30:00Z"),
+                    "datetime" => {
+                        datetime_seq += 1;
+                        Value::Text(format!("2026-01-31T{:02}:30:00Z", (9 + datetime_seq) % 24))
+                    }
                     "decimal" => Value::Text(match f.scale.unwrap_or(0) {
                         0 => "1".to_string(),
                         n => format!("1.{}", "5".repeat(usize::from(n))),
@@ -5165,7 +5173,7 @@ mod bundled_packages {
                 }
             }
         }
-        assert_eq!(files.len(), 6 * 34);
+        assert_eq!(files.len(), 6 * 35);
         let refs: Vec<&str> = files.iter().map(String::as_str).collect();
         assert!(modules_check_files(&refs, true).is_ok());
     }
