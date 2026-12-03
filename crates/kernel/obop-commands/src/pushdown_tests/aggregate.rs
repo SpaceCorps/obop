@@ -362,6 +362,13 @@ struct Small {
 }
 
 fn small_rig() -> Option<Small> {
+    small_rig_in(false)
+}
+
+/// The model of `small_rig`, in its own table when `typed` (D104): the same kinds as the real
+/// columns of the typed layout (the select as text), so the aggregate statement reads the columns
+/// and not the document.
+fn small_rig_in(typed: bool) -> Option<Small> {
     let db = obop_storage::testing::TestDb::new()?;
     let store = Store::open(db.url()).unwrap();
     let p = format!("ag{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
@@ -393,6 +400,36 @@ fn small_rig() -> Option<Small> {
         )],
         ..Module::default()
     };
+    let mut m = m;
+    if typed {
+        use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+        let name = m.models[0].name;
+        let col = |n: &str, ty: PgType| TypedField::new(n, ty);
+        let spec = TypedSpec::new(
+            name,
+            IdType::Text,
+            IdDefault::None,
+            vec![
+                col("name", PgType::Text),
+                col("owner", PgType::Text),
+                col("n", PgType::BigInt),
+                col("amt", PgType::BigInt),
+                col(
+                    "dec",
+                    PgType::NumericPs {
+                        precision: 30,
+                        scale: 4,
+                    },
+                ),
+                col("at", PgType::Timestamptz),
+                col("day", PgType::Date),
+                col("st", PgType::Text),
+            ],
+            vec![],
+        )
+        .unwrap();
+        m.models[0].ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+    }
     let v = obop_registry::check_module(&m);
     assert!(v.is_empty(), "{v:?}");
     let d = Arc::new(Dispatcher::new());
@@ -435,6 +472,15 @@ impl Small {
         let who = Principal::user("root", &[U, ADMIN_GROUP]);
         pushdown::force::ORACLE.with(|c| c.set(forced));
         pushdown::trace::LAST.with(|c| c.set(None));
+        // A "filter" inside the aggregate map is the search's own filter.
+        let mut input = vec![("aggregate", aggregate.clone())];
+        if let Value::Map(m) = aggregate {
+            if let Some(f) = m.get("filter") {
+                let mut rest = m.clone();
+                rest.remove("filter");
+                input = vec![("aggregate", Value::Map(rest)), ("filter", f.clone())];
+            }
+        }
         let out = self
             .d
             .call(
@@ -442,7 +488,7 @@ impl Small {
                 &who,
                 &mut Vault::new(),
                 &format!("{}_row.search", self.p),
-                &obj(vec![("aggregate", aggregate.clone())]),
+                &obj(input),
             )
             .map(|r| r.value)
             .map_err(|e| format!("{e:?}"));
@@ -552,6 +598,94 @@ fn with_rows(rows: Rows) -> Small {
     let s = small_rig().expect("a server");
     s.insert(&rows);
     s
+}
+
+/// An aggregate of a typed model (D104, D105): the statement reads the model's own table, and its
+/// answer is the evaluator's, for keys and measures of every kind that takes them (`run` checks the
+/// strategy and the equality). The model has a row rule (`own`), which compiles onto the columns
+/// as well.
+#[test]
+fn a_typed_models_aggregate_is_the_statement_and_the_evaluator() {
+    let Some(s) = small_rig_in(true) else {
+        return;
+    };
+    s.insert(&[
+        serde_json::json!({"name": "b", "owner": "root", "n": 3, "amt": 100, "dec": "1.5000",
+            "at": "2026-03-31T22:30:00.000000Z", "day": "2026-03-31", "st": "a"}),
+        serde_json::json!({"name": "a", "owner": "root", "n": 4, "amt": 250, "dec": "2.2500",
+            "at": "2026-04-01T00:00:00.000000Z", "day": "2026-04-01", "st": "b"}),
+        serde_json::json!({"name": "a", "owner": "root", "n": 5, "amt": 1, "dec": "0.1000",
+            "at": "2026-04-02T12:00:00.000000Z", "day": "2026-04-15", "st": "b"}),
+        serde_json::json!({"name": "c", "owner": "other", "n": 99, "dec": "9.0000",
+            "at": "2026-04-02T12:00:00.000000Z", "day": "2026-04-16", "st": "a"}),
+        serde_json::json!({"name": "a", "owner": "root"}),
+    ]);
+    let g = s.groups(agg(
+        vec![t("name")],
+        vec![
+            obj(vec![("op", t("count"))]),
+            measure("sum", "n"),
+            measure("sum", "amt"),
+            measure("min", "dec"),
+            measure("max", "dec"),
+            measure("sum", "dec"),
+            avg("dec", Some(2), Some("half_up")),
+            measure("min", "day"),
+            measure("max", "at"),
+        ],
+    ));
+    // Whether the caller sees the row of the other owner is the row rule's business and the same
+    // on both paths (`run` compares them); the groups of `a` and `b` are the caller's own rows.
+    let of = |name: &str| {
+        g.iter()
+            .find(|x| key_of(x, "name") == t(name))
+            .unwrap_or_else(|| panic!("{name} in {g:?}"))
+    };
+    let a = of("a");
+    assert_eq!(count_of(a), 3);
+    assert_eq!(measure_of(a, "sum:n"), Value::Int(9));
+    assert_eq!(measure_of(a, "sum:amt"), Value::Int(251));
+    assert_eq!(measure_of(a, "min:dec"), t("0.1000"));
+    assert_eq!(measure_of(a, "max:dec"), t("2.2500"));
+    assert_eq!(measure_of(a, "sum:dec"), t("2.3500"));
+    assert_eq!(measure_of(a, "avg:dec"), t("1.18"));
+    assert_eq!(measure_of(a, "min:day"), t("2026-04-01"));
+    assert_eq!(count_of(of("b")), 1);
+    // Date and instant buckets read the date and timestamptz columns.
+    let months = s.groups(agg(
+        vec![
+            bucketed("day", "month", None),
+            bucketed("at", "month", Some("Europe/Stockholm")),
+        ],
+        vec![obj(vec![("op", t("count"))]), measure("max", "n")],
+    ));
+    let march = months
+        .iter()
+        .find(|x| key_of(x, "day") == t("2026-03"))
+        .unwrap_or_else(|| panic!("{months:?}"));
+    assert_eq!(
+        key_of(march, "at"),
+        t("2026-04"),
+        "22:30Z is 00:30 in Stockholm"
+    );
+    // A filter on a typed column and a select key.
+    let by_state = s.groups(obj(vec![
+        (
+            "filter",
+            Value::List(vec![obj(vec![
+                ("field", t("day")),
+                ("op", t("gte")),
+                ("value", t("2026-04-01")),
+            ])]),
+        ),
+        ("group_by", Value::List(vec![t("st")])),
+        ("measures", Value::List(vec![measure("sum", "n")])),
+    ]));
+    let b = by_state
+        .iter()
+        .find(|x| key_of(x, "st") == t("b"))
+        .unwrap_or_else(|| panic!("{by_state:?}"));
+    assert_eq!(measure_of(b, "sum:n"), Value::Int(9));
 }
 
 #[test]
