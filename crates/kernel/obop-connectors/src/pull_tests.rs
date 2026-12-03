@@ -1151,6 +1151,31 @@ fn a_400_with_a_word_in_the_text_is_a_failure_until_the_build_says_it_is_a_resyn
 }
 
 #[test]
+fn an_expired_token_answer_larger_than_the_page_limit_is_a_failure_and_the_test_is_not_asked() {
+    // The body is never cut for the test: an answer over the limit fails the call as too large.
+    let dir = Dir::new(5, 2);
+    let pad = "x".repeat(4000);
+    dir.gone_as(answer(
+        "400 Bad Request",
+        "",
+        &format!(r#"{{"error":{{"message":"The delta Token is expired, please Resync {pad}"}}}}"#),
+    ));
+    let r = dir_rig(&dir);
+    let (mut cur, mut sink) = full_then_expire(&dir, &r);
+    let asked: Arc<Mutex<u32>> = Arc::default();
+    let log = asked.clone();
+    let mut s = spec(&r).expect_delta().resync_when(move |status, body| {
+        *log.lock().unwrap() += 1;
+        words_rule(status, body)
+    });
+    s.limits.max_page_bytes = 2048;
+    let res = r.run(&s, &mut cur, &mut sink);
+    assert!(matches!(res.end, PullEnd::Failed { .. }), "{:?}", res.end);
+    assert_eq!(*asked.lock().unwrap(), 0, "the test was not asked");
+    assert_eq!(sink.resets, 0);
+}
+
+#[test]
 fn the_build_test_replaces_the_standard_one() {
     // A 410 is not a resync for a build that says it is not.
     let dir = Dir::new(5, 2);
