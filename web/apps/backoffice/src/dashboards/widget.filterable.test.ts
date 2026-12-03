@@ -21,7 +21,16 @@ describe("widget conditions on the kinds of D104", () => {
   });
 
   it("still offers the kinds it offered before", () => {
-    for (const k of ["text", "number", "money", "date", "decimal", "bool", "select", "ref"] as const)
+    for (const k of [
+      "text",
+      "number",
+      "money",
+      "date",
+      "decimal",
+      "bool",
+      "select",
+      "ref",
+    ] as const)
       expect(filterable(field(k))).toBe(true);
   });
 });
