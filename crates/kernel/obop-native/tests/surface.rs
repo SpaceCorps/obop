@@ -20,6 +20,8 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
     assert_eq!(
         items,
         [
+            // D99, S3a: what a module says about each table of its schema, for backup and restore.
+            "pub use obop_storage::TableClass;",
             // D99, S1: a module's own SQL.
             "pub use obop_storage::modsql::{ModuleSql, Row, ToSql};",
             // D99 Decision 5: what a module's SQL runs under.
@@ -55,6 +57,9 @@ fn the_trait_has_seven_methods_and_only_the_last_four_have_a_default() {
             "fn sql_session(&self) -> SqlSession {",
             // Added with D99, S2: a default too.
             "fn migrations(&self) -> Vec<ModuleMigration> {",
+            // Added with D99, S3a: a default too (every table is Authoritative unless it says
+            // otherwise).
+            "fn sql_table_classes(&self) -> Vec<(&'static str, TableClass)> {",
             "fn seed_demo(&self, _ctx: &Ctx) {}",
         ]
     );

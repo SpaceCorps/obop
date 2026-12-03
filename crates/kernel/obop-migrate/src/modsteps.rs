@@ -144,6 +144,17 @@ impl SqlStep {
         ledger::sha256_hex(text.as_bytes())
     }
 
+    /// The statements that make or change objects, as the database gets them (`{schema}`
+    /// replaced), without those that only write rows: what a restore replays, because the rows
+    /// come from the backup (D99, S3a).
+    pub fn schema_texts(&self) -> Vec<String> {
+        self.statements
+            .iter()
+            .filter(|s| !s.writes_rows)
+            .map(|s| s.text.replace("{schema}", &self.schema))
+            .collect()
+    }
+
     /// The statements as the database gets them: `{schema}` replaced.
     pub fn texts(&self) -> Vec<String> {
         self.statements
@@ -817,9 +828,10 @@ impl Migrator {
         Ok(())
     }
 
-    /// A rehearsal runs on a copy of the records that holds no module tables (they are in no
-    /// backup until S3a): make the schema, and run the steps that the copy's version says have run,
-    /// without a ledger row, so that the steps still to run find what they change.
+    /// A rehearsal runs on a copy of the records that holds no module tables (it restores the
+    /// records of a backup only, not its module rows): make the schema, and run the steps that the
+    /// copy's version says have run, without a ledger row, so that the steps still to run find
+    /// what they change.
     fn prepare_rehearsal(&self, m: &ModuleSteps, current: u32) -> Result<(), String> {
         let limits = self.limits(m.session);
         // A rehearsal starts from nothing of the module's: what an earlier one left in the scratch
