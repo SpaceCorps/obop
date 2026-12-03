@@ -493,19 +493,18 @@ impl Build {
             let on = self.sql_module_ids_on();
             let mut kept = Vec::new();
             for d in defs {
-                let holds_tables = || {
-                    backend
+                let keep = on.contains(&d.steps.module)
+                    || backend
                         .module_tables(&d.steps.schema)
-                        .map(|t| t.iter().any(|t| matches!(t.kind, 'r' | 'p')))
-                };
-                if on.contains(&d.steps.module)
-                    || holds_tables().map_err(|e| {
-                        format!(
-                            "module {}: its schema could not be read: {e}",
-                            d.steps.module
-                        )
-                    })?
-                {
+                        .map_err(|e| {
+                            format!(
+                                "module {}: its schema could not be read: {e}",
+                                d.steps.module
+                            )
+                        })?
+                        .iter()
+                        .any(|t| matches!(t.kind, 'r' | 'p'));
+                if keep {
                     kept.push(d);
                 }
             }
