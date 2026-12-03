@@ -4302,10 +4302,10 @@ mod bundled_packages {
             // The evidence fields of a signature request belong to the signer door; only an
             // administrator writes them by hand.
             // venue_bookings: end_minute must be greater than start_minute (end > start).
-            if model == "venue_bookings_booking" {
-                if let Value::Map(m) = &mut input {
-                    m.insert("end_minute".to_string(), Value::Int(2));
-                }
+            if model == "venue_bookings_booking"
+                && let Value::Map(m) = &mut input
+            {
+                m.insert("end_minute".to_string(), Value::Int(2));
             }
             let p = if self.pkg_models.contains(model) && model != "sign_request" {
                 &self.pkg_user
