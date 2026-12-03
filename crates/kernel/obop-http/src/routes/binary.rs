@@ -420,19 +420,25 @@ mod tests {
 
     /// Neither the address nor the pepper is logged: the two files that handle them write no line
     /// at all. It reads the source, so it says nothing about a line a caller of theirs might write.
+    /// It looks for the print and log macros and for `log_line`, the function this crate writes
+    /// its own lines with.
     #[test]
-    fn the_code_of_the_open_limit_and_of_the_address_writes_no_log_line() {
-        const WRITERS: [&str; 10] = [
+    fn the_code_of_the_open_limit_and_of_the_address_writes_no_line_to_a_log() {
+        const MACROS: [&str; 10] = [
             "print", "println", "eprint", "eprintln", "dbg", "info", "warn", "error", "debug",
             "trace",
         ];
+        const FUNCTIONS: [&str; 1] = ["log_line"];
         for (name, source) in [
             ("routes/binary.rs", include_str!("binary.rs")),
             ("addr.rs", include_str!("../addr.rs")),
         ] {
-            for writer in WRITERS {
-                // `api_error(` is a response, not a line of a log: only the macros are looked for.
-                let call = format!("{writer}!(");
+            // `api_error(` is a response, not a line of a log: only these writers are looked for.
+            let calls = MACROS
+                .iter()
+                .map(|writer| format!("{writer}!("))
+                .chain(FUNCTIONS.iter().map(|writer| format!("{writer}(")));
+            for call in calls {
                 assert!(!source.contains(&call), "{name} holds {call}");
             }
         }
