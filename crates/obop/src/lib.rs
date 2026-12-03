@@ -4171,6 +4171,7 @@ mod bundled_packages {
             let fields: Vec<FieldInfo> = self.meta[model].fields.clone();
             let mut m = BTreeMap::new();
             let mut number_seq: i64 = 0;
+            let mut datetime_seq: i64 = 0;
             for f in fields {
                 // Computed values, numbers and read-only fields (D95) are the system's to give.
                 if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
@@ -4213,8 +4214,8 @@ mod bundled_packages {
                     "date" if model == "accounting_move" => Value::text("2026-02-15"),
                     "date" => Value::text("2026-01-31"),
                     "datetime" => {
-                        number_seq += 1;
-                        Value::Text(format!("2026-01-31T{:02}:30:00Z", 9 + number_seq))
+                        datetime_seq += 1;
+                        Value::Text(format!("2026-01-31T{:02}:30:00Z", (9 + datetime_seq) % 24))
                     }
                     "decimal" => Value::Text(match f.scale.unwrap_or(0) {
                         0 => "1".to_string(),
@@ -5172,7 +5173,7 @@ mod bundled_packages {
                 }
             }
         }
-        assert_eq!(files.len(), 6 * 34);
+        assert_eq!(files.len(), 6 * 35);
         let refs: Vec<&str> = files.iter().map(String::as_str).collect();
         assert!(modules_check_files(&refs, true).is_ok());
     }
