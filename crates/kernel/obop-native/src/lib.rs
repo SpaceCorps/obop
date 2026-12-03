@@ -17,9 +17,9 @@
 //! Everything else in obop's crates is internal and may change without a bump, even where Rust
 //! lets a customer crate name it.
 //!
-//! Only this crate's own exports (the trait, `Ctx` and the version, and the six of a module's own
-//! SQL, D99: its handle, `Row`, `ToSql`, and for its migrations `ModuleMigration`, `StepClass` and
-//! `SqlKind`) are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
+//! Only this crate's own exports (the trait, `Ctx` and the version, and the eight of a module's own
+//! SQL, D99: its handle, `Row`, `ToSql`, for its session `SqlSession` and `DatabaseLocale`, and for
+//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`) are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
 //! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. For the types of
 //! the other crates named above the bump is a matter of review until a test compiles a customer
 //! crate against them (the fixture of C4); a change to them that breaks such a crate bumps the
@@ -38,6 +38,10 @@ use std::sync::Arc;
 /// own database role, and the two types a statement's parameters and rows are made of. A module
 /// that declares SQL ([`NativeModule::declares_sql`]) finds its handle in [`Ctx::sql`].
 pub use obop_storage::modsql::{ModuleSql, Row, ToSql};
+
+/// What a module's SQL runs under (D99 Decision 5): what `NativeModule::sql_session` returns. The
+/// time zone and the date style of every statement, and the locale the database must have.
+pub use obop_storage::modsql::{DatabaseLocale, SqlSession};
 
 /// A module's SQL migration steps (D99, S2): what `NativeModule::migrations` returns. A step is
 /// `ModuleMigration::sql(name, text)` (all statements and the ledger row in one transaction) or
@@ -89,6 +93,18 @@ pub trait NativeModule: Send + Sync + 'static {
     /// by the module's migration steps ([`NativeModule::migrations`]).
     fn declares_sql(&self) -> bool {
         false
+    }
+
+    /// What the module's SQL runs under (D99 Decision 5): the time zone and the date style that
+    /// every call of [`Ctx::sql`] and every migration step set for themselves, and, when declared,
+    /// the locale the database must have been created with. An app is refused, with the module's
+    /// name, on a database of another locale or on a server that does not know the time zone.
+    /// Default: `UTC`, `ISO, MDY`, any locale. A module that declares something else must also
+    /// return true from [`declares_sql`]. It must return the same value each time.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    fn sql_session(&self) -> SqlSession {
+        SqlSession::new()
     }
 
     /// The module's SQL migration steps, in order (D99, S2): what makes and changes the tables of
