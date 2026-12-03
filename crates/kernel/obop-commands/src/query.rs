@@ -258,6 +258,14 @@ fn label_ok(bucket: Bucket, s: &str) -> bool {
             parse_date(s).is_some_and(|(y, m, d)| weekday(days_from_civil(y, m, d)) == 0)
         }
         Bucket::Month => s.len() == 7 && parse_date(&format!("{s}-01")).is_some(),
+        Bucket::Quarter => {
+            let b = s.as_bytes();
+            b.len() == 7
+                && b[4] == b'-'
+                && b[5] == b'Q'
+                && matches!(b[6], b'1'..=b'4')
+                && parse_date(&format!("{}-01-01", &s[..4])).is_some()
+        }
         Bucket::Year => s.len() == 4 && parse_date(&format!("{s}-01-01")).is_some(),
         Bucket::IsoWeek => {
             let b = s.as_bytes();
@@ -610,6 +618,25 @@ impl Query {
         self.aggregate
             .as_ref()
             .map(|a| a.run_with(self, &mut |v| scan(v), visible, db))
+    }
+
+    /// The statement of the aggregate over the records `query` selects (D105), when every part of
+    /// it can be written exactly in the database.
+    pub(crate) fn lower_aggregate(
+        &self,
+        query: obop_storage::spec::QuerySpec,
+        coll: &obop_storage::spec::CollName,
+        computed: &dyn Fn(&str) -> bool,
+    ) -> Option<obop_storage::spec::AggSpec> {
+        self.aggregate.as_ref()?.lower(query, coll, computed)
+    }
+
+    /// The groups and the total of the database's answer to the statement of `lower_aggregate`.
+    pub(crate) fn aggregate_answer(
+        &self,
+        page: &obop_storage::AggPage,
+    ) -> Option<Result<(Vec<Value>, usize), String>> {
+        self.aggregate.as_ref().map(|a| a.answer(page))
     }
 
     /// Whether the input asked for an aggregate.
@@ -975,6 +1002,7 @@ fn parse_cond(
                         Bucket::Week => "2026-03-30 (the Monday)",
                         Bucket::IsoWeek => "2026-W14",
                         Bucket::Month => "2026-04",
+                        Bucket::Quarter => "2026-Q2",
                         Bucket::Year => "2026",
                     }
                 )),

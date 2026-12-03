@@ -1061,6 +1061,13 @@ impl Backend for Flaky {
         r.query_rows += page.as_ref().map_or(0, |p| p.rows.len() as u64);
         Ok(page)
     }
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        self.inner.unknown_time_zones(names)
+    }
+    fn aggregate_query(&self, spec: &crate::AggSpec) -> Result<Option<crate::AggPage>> {
+        self.gate_m(false, spec.query.model.as_str())?;
+        self.inner.aggregate_query(spec)
+    }
     fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
         self.inner.text_answers(ask)
     }

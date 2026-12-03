@@ -7,7 +7,7 @@
 //! (`2026e`) is reported by `/api/meta`. Tests can swap the source for a fixture
 //! ([`ZoneDb::fixture`]) that redefines named zones with POSIX rules.
 
-use crate::datetime::{Bucket, Instant, bucket_label};
+use crate::datetime::{Bucket, Instant, bucket_label, bucket_label_pg};
 use jiff::tz::{TimeZone, TimeZoneDatabase};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -170,6 +170,13 @@ impl Zone {
     pub fn bucket(&self, at: Instant, b: Bucket) -> String {
         let (y, m, d) = self.date_of(at);
         bucket_label(y, m, d, b)
+    }
+
+    /// The label as PostgreSQL writes it (D105): the local date is not held inside years 1 to
+    /// 9999 (see [`bucket_label_pg`]).
+    pub fn bucket_pg(&self, at: Instant, b: Bucket) -> String {
+        let (y, m, d) = at.civil_at(self.offset_secs(at));
+        bucket_label_pg(y, m, d, b)
     }
 
     /// `YYYY-MM-DD` of this instant in this zone: the explicit "date in zone" conversion.

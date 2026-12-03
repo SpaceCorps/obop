@@ -328,7 +328,7 @@ fn bucket_input_is_validated() {
         assert!(one(vec![("zone", t("UTC"))]).contains("zone needs a bucket"));
         assert!(
             one(vec![("bucket", t("decade"))])
-                .contains("bucket must be day, week, iso_week, month or year")
+                .contains("bucket must be day, week, iso_week, month, quarter or year")
         );
         assert!(
             one(vec![("bucket", t("month")), ("zone", t("Mars/Base"))]).contains("not a time zone")
