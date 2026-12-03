@@ -398,6 +398,10 @@ description = "Ergebnis von upgrade_all: die Module, deren Update blockiert war,
 label = "Gespeicherte Grenzwerte"
 description = "Ergebnis von stored_limits: je Feld mit einer Grenze die Datensätze, wie viele einen Wert außerhalb der Grenzen halten, und der längste Text (eine Liste)"
 
+[labels.de.model.module.field.not_loaded]
+label = "Nicht geladen"
+description = "Ergebnis von not_loaded: die installierten Pakete, die der antwortende Prozess nicht geladen hat, je mit id, Name, Version und Grund (eine Liste)"
+
 [labels.de.model.module.action.upgrade]
 label = "Aktualisieren"
 description = "Ein installiertes Modul auf die neuere Version aus dem Marktplatz aktualisieren, samt den Abhängigkeiten, die der Plan braucht, in einem atomaren Vorgang. id angeben"
@@ -409,6 +413,10 @@ description = "Jedes Modul aktualisieren, für das diese Instanz eine neuere Ver
 [labels.de.model.module.action.stored_limits]
 label = "Gespeicherte Werte prüfen"
 description = "Nur lesend: für jedes Feld mit einer Länge, einer Grenze oder einem Format, wie viele Datensätze es gibt, wie viele einen Wert außerhalb der jetzt geltenden Grenzen halten (gesetzt oder verschärft, nachdem sie geschrieben wurden), und der längste gespeicherte Text. id angeben, um ein Modul anzusehen; es liest jeden Datensatz jedes betrachteten Modells"
+
+[labels.de.model.module.action.not_loaded]
+label = "Nicht geladene Pakete"
+description = "Nur lesend: die installierten Pakete, die der antwortende Prozess nicht geladen hat, je mit dem Grund, etwa einem benötigten Modul, das ausgeschaltet ist. Eine leere Liste heißt, dass nichts fehlt. Die offenen Zustandsadressen sagen das nie"
 
 [labels.de.model.module.action.rollback]
 label = "Zurücksetzen"

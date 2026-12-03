@@ -962,7 +962,7 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     // their rows (D99, S3a).
     let modules = o
         .build
-        .module_backup(app.store.backend_kind(), true)
+        .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
         .map_err(|e| fail(&format!("error: {e}")))?;
     app.updater
         .set_backup(backup_cli::backup_fn(url.clone(), modules.clone()));
@@ -1161,7 +1161,7 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         // the locale of a database is fixed when it is made. The values must pass the build's
         // own check first, so that none of them can end its comment line.
         o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
-        for (id, session) in o.build.sql_sessions() {
+        for (id, session) in o.build.sql_sessions(&ids) {
             println!("-- Module {id} declares: {session}.");
         }
         println!(
@@ -1987,7 +1987,7 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
     // The module pool it needs is opened only when a schedule is set.
     let scheduled_modules = if scheduler.is_some() {
         o.build
-            .module_backup(app.store.backend_kind(), true)
+            .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
             .map_err(|e| fail(&format!("error: {e}")))?
     } else {
         None

@@ -23,6 +23,8 @@ pub struct Probe {
     pub sql: bool,
     /// The SQL migration steps it lists (D99, S2).
     pub migrations: Vec<ModuleMigration>,
+    /// Declare a btree index (D78) on the title, so that the model owns an `obop_ix_` index.
+    pub indexed: bool,
 }
 
 /// The two steps of the probe: a table and a row, then a column. The example binary and
@@ -60,6 +62,7 @@ impl Probe {
             forget_register: false,
             sql: false,
             migrations: Vec::new(),
+            indexed: false,
         }
     }
 
@@ -92,7 +95,18 @@ impl Probe {
                 c.whole_model = true;
                 c
             }],
-            ext: Default::default(),
+            ext: obop_registry::ModelExt {
+                indexes: if self.indexed {
+                    vec![obop_registry::IndexDef {
+                        cols: vec![("title", false)],
+                        kind: obop_registry::IndexKind::Btree,
+                        filter: Vec::new(),
+                    }]
+                } else {
+                    Vec::new()
+                },
+                ..Default::default()
+            },
         }
     }
 }
