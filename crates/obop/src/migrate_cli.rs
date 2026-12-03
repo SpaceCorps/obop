@@ -77,7 +77,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
         }
         Some("rollback") => {
             args.remove(0);
-            return rollback(&url, args);
+            return rollback(&url, args, build);
         }
         Some("jobs") => {
             args.remove(0);
@@ -210,6 +210,13 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
                 steps: None,
                 module_steps: m.module_steps().to_vec(),
                 module_login: crate::build::module_login_from_env(),
+                module_backup: if takes_backup {
+                    build
+                        .module_backup(backend.kind(), Some(&*backend))
+                        .map_err(|e| fail(&format!("error: {e}")))?
+                } else {
+                    None
+                },
             };
             let gate_mode = gate.options.mode;
             let ran = gate.run(dry, &mut |l| eprintln!("{l}")).map_err(|e| {
@@ -375,7 +382,7 @@ fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Bu
 }
 
 /// `obop migrate rollback --from BACKUP --reason TEXT --yes [--other-database] [--allow-plain] [--db URL]`.
-fn rollback(url: &str, args: &mut Vec<String>) -> Exit {
+fn rollback(url: &str, args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let from = take(args, "--from").ok_or_else(usage)?;
     let reason = take(args, "--reason").ok_or_else(usage)?;
     let yes = has(args, "--yes");
@@ -404,9 +411,14 @@ fn rollback(url: &str, args: &mut Vec<String>) -> Exit {
         return Err(ExitCode::from(2));
     }
     let blobs = crate::ops::blob_catalog(&backend, url)?;
+    // The module pool is not needed to put rows back (the owner role does it).
+    let modules = build
+        .module_backup(backend.kind(), None)
+        .map_err(|e| fail(&format!("error: {e}")))?;
     let done = gates::rollback(
         &backend,
         Some(&blobs),
+        modules.as_ref(),
         &ring,
         file,
         &keys,
@@ -423,6 +435,9 @@ fn rollback(url: &str, args: &mut Vec<String>) -> Exit {
         done.schema_before.map_or("?".into(), |v| v.to_string()),
         done.schema_after.map_or("none".into(), |v| v.to_string()),
     );
+    for line in crate::backup_cli::module_restore_lines(&done.modules) {
+        println!("{line}");
+    }
     println!(
         "{}",
         if done.authenticated {

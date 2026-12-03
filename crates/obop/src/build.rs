@@ -21,7 +21,7 @@ use obop_http::routes::RouteTree;
 use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
-use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool};
+use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, SqlSession};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -319,6 +319,17 @@ impl Build {
             .any(|e| e.optional && e.module.module().id == id)
     }
 
+    /// What each of the modules `ids` that declares SQL declared its statements run under, in the
+    /// order of the build (D99 Decision 5).
+    pub(crate) fn sql_sessions(&self, ids: &[String]) -> Vec<(String, SqlSession)> {
+        self.modules
+            .iter()
+            .filter(|e| e.module.declares_sql())
+            .map(|e| (e.module.module().id, e.module.sql_session()))
+            .filter(|(id, _)| ids.contains(id))
+            .collect()
+    }
+
     /// The handles of the modules that declare SQL and are on, for an app over `store` (D99, S1).
     /// Nothing is opened for a build with no such module, so the stock path never reads
     /// `OBOP_MODULE_DATABASE_URL`. A module that declares SQL is refused, by name, when the
@@ -354,7 +365,7 @@ impl Build {
                     ))
                 })?,
         };
-        let pool = ModuleSqlPool::open(&cfg, &ids)
+        let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions(&ids))
             .map_err(|e| BuildError::new(format!("module {names}: {e}")))?;
         Ok(ids
             .iter()
@@ -387,12 +398,14 @@ impl Build {
                     "module {id}: two modules of the build have this id"
                 )));
             }
-            let steps = obop_migrate::ModuleSteps::new(&id, &migrations).map_err(|err| {
-                BuildError::new(format!(
-                    "module {id}: SQL migration steps refused:
+            let steps = obop_migrate::ModuleSteps::new(&id, &migrations)
+                .map_err(|err| {
+                    BuildError::new(format!(
+                        "module {id}: SQL migration steps refused:
 {err}"
-                ))
-            })?;
+                    ))
+                })?
+                .with_session(m.sql_session());
             out.push((e.optional, steps));
         }
         Ok(out)
@@ -430,6 +443,98 @@ impl Build {
         Ok(())
     }
 
+    /// The modules of this build that own SQL, with their steps and the class each declared for its
+    /// tables, for backup and restore (D99, S3a). Needs no database. A module that is off is here
+    /// too (D98 C3): its schema and its rows stay when it is switched off, so a backup that holds
+    /// them restores into a build where the module is off as well.
+    pub(crate) fn module_defs(&self) -> Result<Vec<obop_ops::modbackup::ModuleDef>, BuildError> {
+        Ok(self
+            .linted_steps()?
+            .into_iter()
+            .map(|(_, steps)| {
+                let classes = self
+                    .modules
+                    .iter()
+                    .find(|e| e.module.module().id == steps.module)
+                    .map(|e| {
+                        e.module
+                            .sql_table_classes()
+                            .into_iter()
+                            .map(|(t, c)| (t.to_string(), c))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                obop_ops::modbackup::ModuleDef { steps, classes }
+            })
+            .collect())
+    }
+
+    /// What `obop backup` and `obop restore` need to know of this build's modules (D99, S3a):
+    /// `None` when no module owns SQL or the database is not PostgreSQL (nothing to back up).
+    /// With `export_from` (the instance's database), the module pool is opened too, because a
+    /// backup reads the modules' rows with it; a restore does not need it and never opens it,
+    /// because the address in `OBOP_MODULE_DATABASE_URL` names the instance's own database, which a
+    /// restore into another database must not touch.
+    ///
+    /// A backup reads the modules that are on, and a module that is off only when its schema holds
+    /// tables (D98 C3): the data of a module that was switched off stays and must be in the
+    /// backup, and a module that never ran has no schema and no role to open a pool for. A restore
+    /// knows every module of the build.
+    pub(crate) fn module_backup(
+        &self,
+        backend_kind: &str,
+        export_from: Option<&dyn obop_storage::Backend>,
+    ) -> Result<Option<obop_ops::modbackup::ModuleBackup>, String> {
+        if backend_kind != "postgres" {
+            return Ok(None);
+        }
+        let mut defs = self.module_defs().map_err(|e| e.to_string())?;
+        if let Some(backend) = export_from {
+            let on = self.sql_module_ids_on();
+            let mut kept = Vec::new();
+            for d in defs {
+                let holds_tables = || {
+                    backend
+                        .module_tables(&d.steps.schema)
+                        .map(|t| t.iter().any(|t| matches!(t.kind, 'r' | 'p')))
+                };
+                if on.contains(&d.steps.module)
+                    || holds_tables().map_err(|e| {
+                        format!(
+                            "module {}: its schema could not be read: {e}",
+                            d.steps.module
+                        )
+                    })?
+                {
+                    kept.push(d);
+                }
+            }
+            defs = kept;
+        }
+        if defs.is_empty() {
+            return Ok(None);
+        }
+        let ids: Vec<String> = defs.iter().map(|d| d.steps.module.clone()).collect();
+        let mut mb = obop_ops::modbackup::ModuleBackup::new(defs, module_login_from_env());
+        if export_from.is_some() {
+            let cfg = match &self.module_sql {
+                Some(c) => c.clone(),
+                None => ModuleSqlConfig::from_env()?.ok_or_else(|| {
+                    format!(
+                        "module {}: owns SQL of its own, and OBOP_MODULE_DATABASE_URL is not set: a backup reads its tables with the module login role (docs/DEPLOY.md, \"Module SQL\")",
+                        ids.join(", ")
+                    )
+                })?,
+            };
+            // The sessions the modules declare, as the serving pool opens it: a database of a
+            // locale a module did not declare is refused here too.
+            let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions(&ids))
+                .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
+            mb = mb.with_pool(pool);
+        }
+        Ok(Some(mb))
+    }
+
     /// A migrator for `backend` that also runs the SQL steps of this build's modules, with the
     /// module login role of `OBOP_DB_MODULE_ROLE` (its group roles receive the grants after each
     /// step).
@@ -444,7 +549,7 @@ impl Build {
     }
 
     /// The checks that need no app: the identity, the native API each module states, and the SQL
-    /// steps of the modules.
+    /// steps and session settings of the modules.
     pub(crate) fn check(&self) -> Result<(), BuildError> {
         if let Some((name, revision)) = &self.identity {
             for (what, text, min) in [("name", name, 1), ("revision", revision, 0)] {
@@ -464,6 +569,21 @@ impl Build {
             }
         }
         self.linted_steps()?;
+        for e in &self.modules {
+            let m = &e.module;
+            let session = m.sql_session();
+            let refuse =
+                |why: String| Err(BuildError::new(format!("module {}: {why}", m.module().id)));
+            if session != SqlSession::new() && !m.declares_sql() {
+                return refuse(
+                    "declares session settings for SQL (sql_session), but declares_sql() is false: a module that owns SQL says so"
+                        .into(),
+                );
+            }
+            if let Err(e) = session.check() {
+                return refuse(format!("sql_session: {e}"));
+            }
+        }
         for e in &self.modules {
             let m = &e.module;
             let wrote = m.native_api();

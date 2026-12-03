@@ -12,6 +12,7 @@ pub mod drill;
 pub mod fsutil;
 pub mod gates;
 pub mod indexes;
+pub mod modbackup;
 pub mod pgadmin;
 pub mod retention;
 pub mod schedule;

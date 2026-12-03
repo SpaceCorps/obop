@@ -218,7 +218,7 @@ const USAGE: &str = "usage: obop <command>
   modules market                                list the marketplace; install with `modules install-from ID`
   modules sql provision [--dry-run]             module SQL (D99): with the owner role (--db URL) and the login role named by OBOP_DB_MODULE_ROLE,
                                                 make the group role, schema and grants of every module of the build that declares
-                                                SQL; --dry-run prints the statements and connects to nothing
+                                                SQL; --dry-run prints each module's declared session and database locale and the statements, and connects to nothing
   sequences backfill [MODEL [FIELD]]            number the records that were created before their sequence field existed
   admin create USER [--groups a,b | --all-groups]
                                                 create a user; the password is read from stdin
@@ -317,7 +317,10 @@ const USAGE: &str = "usage: obop <command>
                                                 restore into an empty database (--force replaces what is there); a sealed backup
                                                 needs its key (exit 3, restore_key_required, and nothing is written, not even the
                                                 target database, without it); exit 5, restore_files_failed: the records are in, an
-                                                uploaded file could not be written, run it again with --force
+                                                uploaded file could not be written, run it again with --force; exit 8,
+                                                restore_modules_failed: the records are in, a module's tables are not (D99), run it
+                                                again with --force, which wipes the module's schema and writes it again. A backup of
+                                                module tables needs the module schemas and roles made first (obop modules sql provision)
   backup run [--db URL] [--out DIR] [--copy-to DIR]... [--copy-delete] [--keep-daily N] [--keep-weekly N] [--keep-monthly N]
       [--max-age-days N] [--reason scheduled|manual] [--plain]
                                                 the whole scheduled job once (cron, or a platform's job): back up, read the backup
@@ -955,10 +958,18 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     })?;
     app.set_zones_from_env()
         .map_err(|e| fail(&format!("error: {e}")))?;
-    app.updater.set_backup(backup_cli::backup_fn(url.clone()));
-    // A module update that rewrites records is preceded by a verified backup (D73).
-    let gate = backup_cli::GateSettings::from_env(app.store.backend_kind())
+    // The modules that own SQL, with the module pool, so that the backups taken from here hold
+    // their rows (D99, S3a).
+    let modules = o
+        .build
+        .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
         .map_err(|e| fail(&format!("error: {e}")))?;
+    app.updater
+        .set_backup(backup_cli::backup_fn(url.clone(), modules.clone()));
+    // A module update that rewrites records is preceded by a verified backup (D73).
+    let mut gate = backup_cli::GateSettings::from_env(app.store.backend_kind())
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    gate.modules = modules;
     app.installer.set_gate(Arc::new(backup_cli::ModuleGate::new(
         store_backend_for_gate(&app),
         app.store.blobs(),
@@ -1146,6 +1157,13 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         check_module_id(id).map_err(|e| fail(&format!("error: module {id}: {e}")))?;
     }
     if dry_run {
+        // The only place the binary says what its modules declare, and it connects to nothing:
+        // the locale of a database is fixed when it is made. The values must pass the build's
+        // own check first, so that none of them can end its comment line.
+        o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
+        for (id, session) in o.build.sql_sessions() {
+            println!("-- Module {id} declares: {session}.");
+        }
         println!(
             "-- Run as the owner role of the database. The login role {login} must exist already."
         );
@@ -1966,7 +1984,20 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
         Err(e) => eprintln!("mileage: the routes of private trips were not removed: {e}"),
     }
     // Scheduled backups with an off-host copy and retention, when OBOP_BACKUP_SCHEDULE is set.
-    backup_cli::start_scheduler(scheduler, app.store.backend(), app.store.blobs());
+    // The module pool it needs is opened only when a schedule is set.
+    let scheduled_modules = if scheduler.is_some() {
+        o.build
+            .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
+            .map_err(|e| fail(&format!("error: {e}")))?
+    } else {
+        None
+    };
+    backup_cli::start_scheduler(
+        scheduler,
+        app.store.backend(),
+        app.store.blobs(),
+        scheduled_modules,
+    );
     // The indexes the models want, at start and every 30 s, when OBOP_INDEX_BUILD=on (default
     // off). A role that does not own the records table is told `needs_owner` and the worker ends.
     if index_build {
