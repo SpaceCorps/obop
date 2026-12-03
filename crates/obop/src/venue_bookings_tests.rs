@@ -634,8 +634,20 @@ fn played_booking_cannot_be_changed() {
     let b = booking(&app, &s);
 
     // requested → confirmed → played.
-    ok(&app, Surface::Rest, &booker(), "venue_bookings_booking.confirm", json!({"id": b}));
-    ok(&app, Surface::Rest, &booker(), "venue_bookings_booking.mark_played", json!({"id": b}));
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b}),
+    );
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.mark_played",
+        json!({"id": b}),
+    );
 
     let err = run(
         &app,
@@ -645,7 +657,10 @@ fn played_booking_cannot_be_changed() {
         json!({"id": b, "notes": "changed"}),
     )
     .unwrap_err();
-    assert!(err.contains("played or cancelled") || err.contains("immutable"), "unexpected: {err}");
+    assert!(
+        err.contains("played or cancelled") || err.contains("immutable"),
+        "unexpected: {err}"
+    );
 }
 
 #[test]
@@ -654,7 +669,13 @@ fn cancelled_booking_cannot_be_changed() {
     let s = stage(&app);
     let b = booking(&app, &s);
 
-    ok(&app, Surface::Rest, &booker(), "venue_bookings_booking.cancel_requested", json!({"id": b}));
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.cancel_requested",
+        json!({"id": b}),
+    );
 
     let err = run(
         &app,
@@ -664,5 +685,8 @@ fn cancelled_booking_cannot_be_changed() {
         json!({"id": b, "notes": "changed"}),
     )
     .unwrap_err();
-    assert!(err.contains("played or cancelled") || err.contains("immutable"), "unexpected: {err}");
+    assert!(
+        err.contains("played or cancelled") || err.contains("immutable"),
+        "unexpected: {err}"
+    );
 }
