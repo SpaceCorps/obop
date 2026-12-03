@@ -554,6 +554,147 @@ pub struct Page {
     pub overflow: bool,
 }
 
+/// The period a date or an instant is cut into (D105): the units of `date_trunc` and the labels
+/// that sort in time order as text. A closed set, so a unit and a label form are written into a
+/// statement as constants and never as values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BucketUnit {
+    Day,
+    /// The Monday of the week, `YYYY-MM-DD`.
+    Week,
+    /// The ISO week, `IYYY-"W"IW`.
+    IsoWeek,
+    Month,
+    /// `YYYY-"Q"Q`.
+    Quarter,
+    Year,
+}
+
+impl BucketUnit {
+    /// The unit `date_trunc` takes.
+    pub fn trunc(self) -> &'static str {
+        match self {
+            BucketUnit::Day => "day",
+            BucketUnit::Week | BucketUnit::IsoWeek => "week",
+            BucketUnit::Month => "month",
+            BucketUnit::Quarter => "quarter",
+            BucketUnit::Year => "year",
+        }
+    }
+
+    /// The `to_char` form of the label.
+    pub fn form(self) -> &'static str {
+        match self {
+            BucketUnit::Day | BucketUnit::Week => "YYYY-MM-DD",
+            BucketUnit::IsoWeek => "IYYY-\"W\"IW",
+            BucketUnit::Month => "YYYY-MM",
+            BucketUnit::Quarter => "YYYY-\"Q\"Q",
+            BucketUnit::Year => "YYYY",
+        }
+    }
+}
+
+/// A key of a `GROUP BY` (D105): what a record is grouped by. An empty value (`NULL`) is the group
+/// `null`, ordered last.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AggKey {
+    /// A column, grouped by equality and ordered in its own order (the database's collation for
+    /// [`Col::Text`], byte order for a ref, the option position for [`Col::SelPos`], the number
+    /// for a number or a decimal). A decimal key is written at the largest scale among the
+    /// values that PostgreSQL holds equal.
+    Col(Col),
+    /// A `date` field cut into periods: the label of the period, as text.
+    DateBucket { field: Ident, unit: BucketUnit },
+    /// A `datetime` field (an instant) cut into periods on the wall clock of `zone`, an IANA name
+    /// that obop checked; it is bound as a value.
+    InstantBucket {
+        field: Ident,
+        unit: BucketUnit,
+        zone: String,
+    },
+}
+
+/// How an `avg` is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AvgForm {
+    /// PostgreSQL's `avg` at the scale of its division.
+    Natural,
+    /// `round(avg, scale)`: half away from zero.
+    Round(u8),
+    /// `trunc(avg, scale)`.
+    Trunc(u8),
+    /// The exact sum and the number of values, for the caller to divide and round once.
+    Parts,
+}
+
+/// A measure of a `GROUP BY` (D105): the PostgreSQL aggregate of the same name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AggMeasure {
+    /// `count(col)`: the records whose value is not empty.
+    CountOf(Col),
+    /// `sum(col)`, a `numeric` written as text.
+    Sum(Col),
+    /// `avg(col)`, a `numeric` written as text (`Parts`: the sum as text, then the count).
+    Avg(Col, AvgForm),
+    Min(Col),
+    Max(Col),
+}
+
+/// A grouped read: the records of `query.model` that meet `query.filter`, grouped by `keys`, each
+/// group with its count and `measures`, ordered by the keys ascending with empty values last
+/// (D105 Decision 4 (d)), at most `max_groups` groups. The order, paging and total of `query` are
+/// not used: the total is the sum of the counts, taken before the cut.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AggSpec {
+    pub query: QuerySpec,
+    pub keys: Vec<AggKey>,
+    pub measures: Vec<AggMeasure>,
+    /// More groups than this is `overflow`; the statement asks for one more.
+    pub max_groups: u64,
+}
+
+impl AggSpec {
+    pub fn new(query: QuerySpec, keys: Vec<AggKey>, measures: Vec<AggMeasure>) -> AggSpec {
+        AggSpec {
+            query,
+            keys,
+            measures,
+            max_groups: 10_000,
+        }
+    }
+}
+
+/// One value of an aggregate answer, as the database typed it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cell {
+    Null,
+    Int(i64),
+    Bool(bool),
+    /// Text, and every `numeric` as PostgreSQL writes it.
+    Text(String),
+}
+
+/// A group of the answer: its keys, the number of records, and its measures (`Parts` of an
+/// `avg` is two cells: the sum, then the count).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AggGroup {
+    pub keys: Vec<Cell>,
+    pub count: i64,
+    pub measures: Vec<Cell>,
+}
+
+/// The answer to an [`AggSpec`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AggPage {
+    pub groups: Vec<AggGroup>,
+    /// The number of records in all groups (the sum of the counts, before the cut).
+    pub total: u64,
+    /// More groups than `max_groups`; `groups` holds none then.
+    pub overflow: bool,
+}
+
 /// What a backend can answer in the database (D76). The default is nothing: memory and SQLite
 /// keep the in-memory evaluator.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

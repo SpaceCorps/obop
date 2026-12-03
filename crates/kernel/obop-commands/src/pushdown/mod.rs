@@ -248,6 +248,31 @@ impl Settings {
         s
     }
 
+    /// The start check of the platform zone (D105 Decision 4 (c), Q185, the owner's ruling of
+    /// 2026-12-02 on section 6). Under the database's rules (the switch on, the text rules not
+    /// `obop`) PostgreSQL's zone data is the reference for a bucket, so a platform zone
+    /// (`OBOP_ZONE`) that `pg_timezone_names` does not list stops the start, naming the zone.
+    /// Nothing is asked when the switch is off or in shadow, under `OBOP_QUERY_COLLATION=obop`,
+    /// or of a store that has no such view (memory, SQLite).
+    pub fn check_platform_zone(&self, backend: &dyn Backend, zone: &str) -> Result<(), String> {
+        if self.mode() != Mode::On || self.text_rules().collation().is_none() {
+            return Ok(());
+        }
+        match backend.unknown_time_zones(&[zone.to_string()]) {
+            Ok(None) => Ok(()),
+            Ok(Some(missing)) if missing.is_empty() => Ok(()),
+            Ok(Some(_)) => Err(format!(
+                "OBOP_ZONE: the time zone {zone:?} is not in the database's pg_timezone_names, and \
+                 under the database's rules (OBOP_QUERY_PUSHDOWN=on) its zone data decides the \
+                 buckets of an aggregate. Name a zone the database lists, or turn the pushdown off"
+            )),
+            Err(e) => Err(format!(
+                "OBOP_ZONE: the database could not be asked whether it lists the time zone \
+                 {zone:?}: {e}"
+            )),
+        }
+    }
+
     /// `OBOP_QUERY_PAGING`: on means the refusals of D78 Decision 7 and the default order by id
     /// of a call that pages.
     pub fn paging(&self) -> bool {
@@ -495,6 +520,8 @@ struct Plan {
     coll: Option<CollName>,
     /// By condition index: in the spec, so the database checked it exactly.
     pushed: Vec<bool>,
+    /// Every condition is in the spec: the database's filter is the query's filter.
+    exact: bool,
 }
 
 impl Plan {
@@ -618,6 +645,7 @@ fn plan(
                 strategy: Strategy::Push,
                 coll,
                 pushed: lowered.pushed,
+                exact: true,
             })
         }
         _ => {
@@ -628,6 +656,7 @@ fn plan(
                 strategy: Strategy::Finish,
                 coll,
                 pushed: lowered.pushed,
+                exact: lowered.exact,
             })
         }
     }
@@ -767,11 +796,37 @@ pub(crate) fn aggregate(
         took(Strategy::Oracle);
         return Ok(None);
     };
+    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
+    // Under the database's text rules an aggregate is one `GROUP BY` statement when every part
+    // of it lowers (D105): the filter and the row rule, each key and each measure. The gate
+    // cannot check the rows of a group, so what stands in for it is the differential test and
+    // shadow mode.
+    if let (true, Some(coll)) = (plan.exact, plan.coll.as_ref())
+        && let Some(spec) = q.lower_aggregate(plan.spec.clone(), coll, &is_computed)
+    {
+        match backend.aggregate_query(&spec)? {
+            Some(page) if page.overflow => {
+                return Err(format!(
+                    "aggregate would produce more than {} groups; narrow the filter or group by a coarser field",
+                    spec.max_groups
+                ));
+            }
+            Some(page) => {
+                let answer = q
+                    .aggregate_answer(&page)
+                    .ok_or("aggregate input could not be read")?;
+                took(Strategy::Push);
+                return answer.map(Some);
+            }
+            None => {
+                NOT_ANSWERED.fetch_add(1, Relaxed);
+            }
+        }
+    }
     let db = plan.rules(backend);
     let reads = Plain(backend);
     let look = lookup_fn(eng);
     let gate = Gate::new(&reads, &look, actor);
-    let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let loads = q.aggregate_fields().iter().any(|n| is_computed(n))
         || q.touches(&is_computed)
         || gate.reads_store(def);
