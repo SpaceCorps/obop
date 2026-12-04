@@ -3114,7 +3114,7 @@ const OAUTH_CORE: &str = "kernel/obop-oauth/src/lib.rs";
 const RUNTIME: &str = "kernel/obop-connectors/src/runtime.rs";
 const BROWSE: &str = "kernel/obop-blob-gdrive/src/browse.rs";
 
-const LITERAL_ALLOWED_S3: [LiteralRow; 35] = [
+const LITERAL_ALLOWED_S3: [LiteralRow; 38] = [
     (
         MCP_HTTP,
         "from_env",
@@ -3291,6 +3291,36 @@ const LITERAL_ALLOWED_S3: [LiteralRow; 35] = [
         "admin",
         "the description of a decimal field, which names the command line `obop import`: a developer's \
          text that names the software they run",
+    ),
+    (
+        OPENAPI,
+        "instance",
+        Some(
+            "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
+        ),
+        1,
+        "env",
+        "the description of the field of an order or a group, which names the environment variable an operator must set for a path to answer (OBOP_QUERY_PUSHDOWN): a developer's text, not an end user's",
+    ),
+    (
+        OPENAPI,
+        "instance",
+        Some(
+            "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
+        ),
+        3,
+        "env",
+        "the description of the field of a filter, a group and a measure, which names the environment variable an operator must set for a path to answer (OBOP_QUERY_PUSHDOWN): a developer's text, not an end user's",
+    ),
+    (
+        OPENAPI,
+        "instance",
+        Some(
+            "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
+        ),
+        1,
+        "env",
+        "the description of the field of a count, which names the environment variable an operator must set for a path to answer (OBOP_QUERY_PUSHDOWN): a developer's text, not an end user's",
     ),
     (
         OPENAPI,
