@@ -324,20 +324,46 @@ pub(crate) struct Shape {
     pub(crate) obj: Fields,
 }
 
-pub(crate) fn shape(spec: &TypedSpec, id: &str, fields: &Fields, restoring: bool) -> Result<Shape> {
+/// `list_plain` is for a restore that writes many records in one statement: it names every
+/// column that has no default, identity or computed value, whether or not the record gives it. An
+/// absent column and a NULL one are the same for such a column (`jsonb_to_record` gives NULL for a
+/// missing key, and `->` does the same for a `json` column), so the result is the same rows, and
+/// records that differ only in which of those columns are NULL share one statement. A column with
+/// a default is named only when the record gives it, as before: absent means the default.
+pub(crate) fn shape(
+    spec: &TypedSpec,
+    id: &str,
+    fields: &Fields,
+    restoring: bool,
+    list_plain: bool,
+) -> Result<Shape> {
     let id = spec
         .canon_id(id)
         .map_err(|e| format!("{} {id}: the id {e}", spec.model))?;
     let mut obj = Fields::new();
     obj.insert("id".into(), J::String(id.clone()));
     let mut cols: Vec<String> = vec!["id".into()];
-    for (k, v) in fields {
-        let Some(f) = spec.field(k) else { continue };
-        if f.generated.is_some() {
-            continue;
+    if list_plain {
+        for f in &spec.fields {
+            if f.generated.is_some() {
+                continue;
+            }
+            if let Some(v) = fields.get(&f.name) {
+                cols.push(f.name.clone());
+                obj.insert(f.name.clone(), v.clone());
+            } else if f.default.is_none() && f.identity.is_none() {
+                cols.push(f.name.clone());
+            }
         }
-        cols.push(f.name.clone());
-        obj.insert(k.clone(), v.clone());
+    } else {
+        for (k, v) in fields {
+            let Some(f) = spec.field(k) else { continue };
+            if f.generated.is_some() {
+                continue;
+            }
+            cols.push(f.name.clone());
+            obj.insert(k.clone(), v.clone());
+        }
     }
     let always = spec
         .fields
@@ -362,7 +388,7 @@ pub(crate) fn insert(
     fields: &Fields,
     restoring: bool,
 ) -> PR<()> {
-    let s = shape(spec, id, fields, restoring)?;
+    let s = shape(spec, id, fields, restoring, false)?;
     let cols: Vec<&str> = s.cols.iter().map(String::as_str).collect();
     let list: Vec<String> = cols.iter().map(|c| q(c)).collect();
     let src: Vec<String> = cols.iter().map(|c| source_expr(spec, c, "$1")).collect();
@@ -382,7 +408,7 @@ pub(crate) fn insert(
     Ok(())
 }
 
-/// `INSERT` of many records of one [`Shape`] in one statement: `$1` is a JSON array of their
+/// `INSERT` of many records of one [`Shape`] in one statement: `$1` is `objs`, a JSON array of their
 /// objects, taken apart in array order (`WITH ORDINALITY ... ORDER BY`), so the sequences of the
 /// table draw in the order of the array, as a loop of [`insert`] would draw. Each value goes
 /// through the same expression as in `insert`.
@@ -391,7 +417,7 @@ pub(crate) fn insert_many(
     spec: &TypedSpec,
     cols: &[String],
     overriding: bool,
-    objs: Vec<J>,
+    objs: &J,
 ) -> PR<()> {
     let cols: Vec<&str> = cols.iter().map(String::as_str).collect();
     let list: Vec<String> = cols.iter().map(|c| q(c)).collect();
@@ -408,7 +434,7 @@ pub(crate) fn insert_many(
         src.join(", "),
         record_def(spec, &cols)
     );
-    c.execute(&sql, &[&J::Array(objs)])?;
+    c.execute(&sql, &[objs])?;
     Ok(())
 }
 

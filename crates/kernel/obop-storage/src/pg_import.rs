@@ -11,20 +11,30 @@
 //!   ORDINALITY ... ORDER BY ord`.
 //! * Typed tables: `INSERT ... SELECT ... FROM jsonb_array_elements($1) WITH ORDINALITY ...
 //!   jsonb_to_record ... ORDER BY ord`, one statement per run of records that write the same
-//!   columns (a record that leaves a column out takes the column's default, so two such records
-//!   are not the same statement). The values that the database computes are read back in one
-//!   statement per run.
+//!   columns. A column without a default, identity or computed value is always named, so records
+//!   that differ only in which of those columns are NULL are one statement; a column with a
+//!   default is named only when the record gives it (absent means the default), so records that
+//!   differ there are different statements. The values that the database computes are read back
+//!   in one statement per run.
 //!
 //! Every value is a bound parameter; the statement text holds only validated identifiers. A run
 //! is written when it holds [`ImportBatch::rows`] records or about [`ImportBatch::bytes`] bytes of
 //! record text, when the next record is for another target, and at the end, so memory stays
 //! bounded whatever the size of the records. The whole restore is still one transaction.
 //!
+//! The order of the sequences inside a statement rests on `INSERT ... SELECT ... ORDER BY` drawing
+//! the default values after the sort. PostgreSQL does not promise that; it holds for the planners
+//! tested, and the differential tests (a restore with one record per statement is the oracle) are
+//! what would notice a change.
+//!
+//! When a statement fails on the data (SQLSTATE class 22 or 23), the run is tried again record by
+//! record inside a savepoint, so that the error names the first record the database refuses.
+//!
 //! `OBOP_RESTORE_BATCH_ROWS=1` gives back the old statement per record (the way back, and the
 //! oracle of the differential tests).
 
 use crate::pg_hist;
-use crate::pgpool::PR;
+use crate::pgpool::{PErr, PR};
 use crate::typed::{Registry, TypedSpec};
 use crate::{Fields, J, Result, Row};
 use postgres::Client;
@@ -38,7 +48,9 @@ pub const ENV_BYTES: &str = "OBOP_RESTORE_BATCH_BYTES";
 const DEFAULT_ROWS: usize = 500;
 const DEFAULT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 100_000;
-const MAX_BYTES: usize = 256 * 1024 * 1024;
+/// Well under what PostgreSQL allows for one `jsonb` value (a little under 256 MiB), which is what
+/// a run of a typed table is sent as.
+const MAX_BYTES: usize = 64 * 1024 * 1024;
 
 /// How much one statement of a restore carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,55 +150,134 @@ impl Run {
     }
 
     /// Write the queued records and say how many there were.
-    fn write(self, c: &mut Client) -> PR<usize> {
+    fn write(mut self, c: &mut Client) -> PR<usize> {
         note_write(self.len(), self.bytes());
+        let n = self.len();
+        if n == 1 {
+            // A single record: an error is already about that record.
+            self.insert_range(c, 0, 1).map_err(|e| self.named(0, e))?;
+        } else {
+            // In a savepoint, so that a refusal of the data can be traced to its record.
+            c.batch_execute("SAVEPOINT obop_restore_run")?;
+            match self.insert_range(c, 0, n) {
+                Ok(()) => c.batch_execute("RELEASE SAVEPOINT obop_restore_run")?,
+                Err(e) if is_data_error(&e) => {
+                    c.batch_execute("ROLLBACK TO SAVEPOINT obop_restore_run")?;
+                    return Err(self.find_failure(c, e));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        self.check_generated(c)?;
+        Ok(n)
+    }
+
+    /// Write the records `from..to` with one statement.
+    fn insert_range(&mut self, c: &mut Client, from: usize, to: usize) -> PR<()> {
         match self {
             Run::Docs {
                 models, ids, data, ..
             } => {
-                let n = ids.len();
                 c.execute(
                     "INSERT INTO obop_record (model, id, data)
                      SELECT t.model, t.id, t.data
                        FROM unnest($1::text[], $2::text[], $3::jsonb[])
                             WITH ORDINALITY AS t(model, id, data, ord)
                       ORDER BY t.ord",
-                    &[&models, &ids, &data],
+                    &[&&models[from..to], &&ids[from..to], &&data[from..to]],
                 )?;
-                Ok(n)
+                Ok(())
             }
             Run::Typed {
                 spec,
                 cols,
                 overriding,
-                ids,
                 objs,
-                generated,
                 ..
             } => {
-                let n = ids.len();
-                crate::pg_typed::insert_many(c, &spec, &cols, overriding, objs)?;
-                // A generated value that the database computes differently refuses the restore
-                // (D104 Decision 12).
-                let check: Vec<usize> = (0..n).filter(|i| !generated[*i].is_empty()).collect();
-                if !check.is_empty() {
-                    let wanted: Vec<String> = check.iter().map(|i| ids[*i].clone()).collect();
-                    let back = crate::pg_typed::get_many(c, &spec, &wanted)?;
-                    for (at, i) in check.iter().enumerate() {
-                        for (k, v) in &generated[*i] {
-                            if back[at].as_ref().and_then(|b| b.get(k)) != Some(v) {
-                                return Err(format!(
-                                    "{} {}: {k} is computed by the database and the backup holds another value",
-                                    spec.model, ids[*i]
-                                )
-                                .into());
-                            }
-                        }
-                    }
+                // The whole run is moved into the array and back, not copied.
+                let whole = from == 0 && to == objs.len();
+                let arr = J::Array(if whole {
+                    std::mem::take(objs)
+                } else {
+                    objs[from..to].to_vec()
+                });
+                let done = crate::pg_typed::insert_many(c, spec, cols, *overriding, &arr);
+                if whole && let J::Array(v) = arr {
+                    *objs = v;
                 }
-                Ok(n)
+                done
             }
         }
+    }
+
+    /// The error of record `i`, with its model and id in front.
+    fn named(&self, i: usize, e: PErr) -> PErr {
+        let (model, id) = match self {
+            Run::Docs { models, ids, .. } => (models[i].as_str(), ids[i].as_str()),
+            Run::Typed { spec, ids, .. } => (spec.model.as_str(), ids[i].as_str()),
+        };
+        match e {
+            PErr::Pg(d) => PErr::Msg(format!("{model} {id}: {}", crate::pgpool::describe(&d))),
+            other => other,
+        }
+    }
+
+    /// A statement of this run was refused for its data (the run is rolled back to its
+    /// savepoint): write the records one at a time and return the error of the first that the
+    /// database refuses, with its model and id; the first error if none is.
+    fn find_failure(&mut self, c: &mut Client, first: PErr) -> PErr {
+        for i in 0..self.len() {
+            if let Err(e) = self.insert_range(c, i, i + 1) {
+                return self.named(i, e);
+            }
+        }
+        first
+    }
+
+    /// A generated value that the database computes differently refuses the restore (D104
+    /// Decision 12).
+    fn check_generated(&self, c: &mut Client) -> PR<()> {
+        let Run::Typed {
+            spec,
+            ids,
+            generated,
+            ..
+        } = self
+        else {
+            return Ok(());
+        };
+        let check: Vec<usize> = (0..ids.len())
+            .filter(|i| !generated[*i].is_empty())
+            .collect();
+        if check.is_empty() {
+            return Ok(());
+        }
+        let wanted: Vec<String> = check.iter().map(|i| ids[*i].clone()).collect();
+        let back = crate::pg_typed::get_many(c, spec, &wanted)?;
+        for (at, i) in check.iter().enumerate() {
+            for (k, v) in &generated[*i] {
+                if back[at].as_ref().and_then(|b| b.get(k)) != Some(v) {
+                    return Err(format!(
+                        "{} {}: {k} is computed by the database and the backup holds another value",
+                        spec.model, ids[*i]
+                    )
+                    .into());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The database refused the data of a statement (a value out of range or of the wrong form, a
+/// duplicate key, a failed check: SQLSTATE class 22 or 23), not the connection or a time limit.
+fn is_data_error(e: &PErr) -> bool {
+    match e {
+        PErr::Pg(d) => d
+            .code()
+            .is_some_and(|c| matches!(c.code().get(..2), Some("22" | "23"))),
+        _ => false,
     }
 }
 
@@ -227,7 +318,7 @@ pub(crate) fn load(
             match typed.get(&model) {
                 Some(spec) => {
                     let (writable, generated) = spec.restore(&id, &fields)?;
-                    let s = crate::pg_typed::shape(&spec, &id, &writable, true)?;
+                    let s = crate::pg_typed::shape(&spec, &id, &writable, true, true)?;
                     let size = weight_of(&s.obj) + s.id.len();
                     let same = matches!(&run, Some(Run::Typed { spec: t, cols, overriding, .. })
                         if t.model == spec.model && *cols == s.cols && *overriding == s.overriding);
@@ -376,7 +467,8 @@ pub(crate) mod tests {
                 .unwrap_err()
                 .starts_with(ENV_BYTES)
         );
-        assert!(ImportBatch::from_values(None, Some("268435457")).is_err());
+        assert!(ImportBatch::from_values(None, Some("67108865")).is_err());
+        assert!(ImportBatch::from_values(None, Some("67108864")).is_ok());
     }
 
     #[test]

@@ -567,6 +567,224 @@ fn the_default_batch_restores_a_large_mixed_file_in_the_order_of_its_records() {
     assert!(ordered);
 }
 
+// ---- sparse typed records and the naming of a refused record ----------------------------------------
+
+/// Twelve nullable columns without a default (two of them `json`), and one with a default: the
+/// shape of a typed table whose records leave out the columns that are NULL.
+fn sparse_typed(with_default: bool) -> TypedSpec {
+    let mut qty = TypedField::new("qty", PgType::Integer);
+    qty.default = Some(crate::typed::DefaultForm::Literal(json!(1)));
+    TypedSpec::new(
+        "t_sparse",
+        IdType::Text,
+        IdDefault::None,
+        vec![
+            TypedField::new("a_text", PgType::Text),
+            TypedField::new("b_int", PgType::Integer),
+            TypedField::new("c_big", PgType::BigInt),
+            TypedField::new("d_small", PgType::SmallInt),
+            TypedField::new("e_bool", PgType::Boolean),
+            TypedField::new("f_date", PgType::Date),
+            TypedField::new("g_json", PgType::Jsonb),
+            TypedField::new("h_json", PgType::Jsonb),
+            TypedField::new("i_uuid", PgType::Uuid),
+            TypedField::new("j_when", PgType::Timestamptz),
+            TypedField::new(
+                "k_num",
+                PgType::NumericPs {
+                    precision: 12,
+                    scale: 2,
+                },
+            ),
+            TypedField::new("l_text", PgType::Text),
+        ]
+        .into_iter()
+        .chain(with_default.then_some(qty))
+        .collect(),
+        vec![],
+    )
+    .unwrap()
+}
+
+/// A sparse typed file: each column is left out of a record on a pseudo-random pattern, a `json`
+/// column is sometimes an explicit JSON null (which is a value) and sometimes absent (which is
+/// NULL), and the column with a default is sometimes given.
+fn sparse_rows(count: usize, null_in_ten: u64) -> Vec<Row> {
+    let db = TestDb::new().expect("a database");
+    let b = store(&db, 1, 1);
+    b.layout_set(&sparse_typed(true), "test").unwrap();
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut roll = move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x % 10
+    };
+    for i in 0..count {
+        let all = json!({
+            "a_text": format!("t{i}"),
+            "b_int": i,
+            "c_big": 5_000_000_000_i64 + i as i64,
+            "d_small": i % 300,
+            "e_bool": i % 2 == 0,
+            "f_date": "2024-02-29",
+            "g_json": {"i": i, "tags": ["x", "y"]},
+            "h_json": null,
+            "i_uuid": "123e4567-e89b-12d3-a456-426614174000",
+            "j_when": "2024-05-06T07:08:09.000000Z",
+            "k_num": "12.50",
+            "l_text": "quote ' and \\ and \u{e9}",
+            "qty": 7,
+        });
+        let mut obj = all.as_object().unwrap().clone();
+        obj.retain(|_, _| roll() >= null_in_ten);
+        insert(&*b, "t_sparse", &format!("r{i:05}"), J::Object(obj)).unwrap();
+    }
+    export(&*b)
+}
+
+fn sparse_target(rows: usize, bytes: usize) -> (TestDb, Arc<dyn Backend>) {
+    let db = TestDb::new().expect("a database");
+    let b = store(&db, rows, bytes);
+    b.layout_set(&sparse_typed(true), "test").unwrap();
+    (db, b)
+}
+
+#[test]
+fn a_sparse_typed_restore_is_few_statements_and_equals_the_one_record_restore() {
+    if TestDb::new().is_none() {
+        return;
+    }
+    for null_in_ten in [1, 3, 6] {
+        let rows = sparse_rows(450, null_in_ten);
+        assert_eq!(rows.len(), 450);
+        let (odb, oracle) = sparse_target(1, 1);
+        assert_eq!(restore(&*oracle, &rows, 100).unwrap(), rows.len());
+        let wanted = dump(&odb, &["t_sparse"]);
+        assert_eq!(export(&*oracle), rows);
+        for (rows_per, chunk) in [(500, 1000), (64, 50), (7, 11)] {
+            let (db, b) = sparse_target(rows_per, 4 << 20);
+            WRITES.with(|w| w.borrow_mut().clear());
+            assert_eq!(restore(&*b, &rows, chunk).unwrap(), rows.len());
+            assert_eq!(
+                dump(&db, &["t_sparse"]),
+                wanted,
+                "nulls {null_in_ten}/10 rows {rows_per}: the table differs"
+            );
+            assert_eq!(export(&*b), rows);
+            let w = WRITES.with(|w| w.borrow().clone());
+            assert_eq!(w.iter().map(|x| x.0).sum::<usize>(), 450);
+            // Only the column with a default splits a run (given or not: two shapes, and a
+            // record that gives it in the middle of a run of those that do not), so the number
+            // of statements stays near the number of changes of that one column, not of the
+            // 12 others. Before, every change of any column was a new statement.
+            let changes = rows
+                .windows(2)
+                .filter(|p| p[0].2.contains_key("qty") != p[1].2.contains_key("qty"))
+                .count();
+            assert!(
+                w.len() <= 450usize.div_ceil(rows_per) + changes + 1,
+                "nulls {null_in_ten}/10 rows {rows_per}: {} statements, {changes} changes of qty",
+                w.len()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_sparse_typed_file_of_plain_columns_is_one_statement_per_batch() {
+    if TestDb::new().is_none() {
+        return;
+    }
+    // The same table without the column that has a default: no pattern of NULLs splits a run.
+    let db = TestDb::new().expect("a database");
+    let b = store(&db, 1, 1);
+    let spec = sparse_typed(false);
+    b.layout_set(&spec, "test").unwrap();
+    let mut x: u64 = 12345;
+    for i in 0..300 {
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let mut obj = serde_json::Map::new();
+        for (k, name) in ["a_text", "b_int", "c_big", "d_small", "e_bool", "k_num"]
+            .iter()
+            .enumerate()
+        {
+            if (x >> (20 + k)) & 1 == 1 {
+                let v = match *name {
+                    "a_text" => json!("x"),
+                    "e_bool" => json!(true),
+                    "k_num" => json!("1.25"),
+                    _ => json!(i),
+                };
+                obj.insert((*name).into(), v);
+            }
+        }
+        insert(&*b, "t_sparse", &format!("r{i:04}"), J::Object(obj)).unwrap();
+    }
+    let rows = export(&*b);
+    let shapes: std::collections::HashSet<Vec<&String>> =
+        rows.iter().map(|r| r.2.keys().collect()).collect();
+    assert!(
+        shapes.len() > 8,
+        "the file has many null patterns: {}",
+        shapes.len()
+    );
+    let tdb = TestDb::new().expect("a database");
+    let t = store(&tdb, 500, 4 << 20);
+    t.layout_set(&spec, "test").unwrap();
+    WRITES.with(|w| w.borrow_mut().clear());
+    assert_eq!(restore(&*t, &rows, 40).unwrap(), 300);
+    let w = WRITES.with(|w| w.borrow().clone());
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!(export(&*t), rows);
+}
+
+#[test]
+fn a_refused_record_in_a_run_is_named() {
+    if TestDb::new().is_none() {
+        return;
+    }
+    // A NUL character is something only the database refuses (jsonb takes no \u0000).
+    let mut docs: Vec<Row> = (0..40)
+        .map(|i| doc("party", &format!("p{i:02}"), json!({"n": i})))
+        .collect();
+    docs[17] = doc("party", "p17", json!({"n": "a\u{0}b"}));
+    let mut typed: Vec<Row> = (0..40)
+        .map(|i| doc("t_small", &format!("s{i:02}"), json!({"name": "x", "n": i})))
+        .collect();
+    typed[23] = doc("t_small", "s23", json!({"name": "a\u{0}b", "n": 1}));
+    // A duplicate inside one run.
+    let mut dup: Vec<Row> = (0..40)
+        .map(|i| doc("party", &format!("p{i:02}"), json!({"n": i})))
+        .collect();
+    dup[31] = doc("party", "p05", json!({"n": 1}));
+    for (feed, want) in [
+        (&docs, "party p17: "),
+        (&typed, "t_small s23: "),
+        (&dup, "party p05: "),
+    ] {
+        for rows_per in [1, 7, 500] {
+            let (db, b) = target(rows_per, 4 << 20);
+            let before = dump(&db, &["t_all", "t_small"]);
+            let e = restore(&*b, feed, 40).unwrap_err();
+            if rows_per == 1 {
+                // The old path: the message is the database's own.
+                assert!(!e.is_empty());
+            } else {
+                assert!(e.contains(want), "rows {rows_per}: {e}");
+            }
+            let strip = |v: Vec<String>| -> Vec<String> {
+                v.into_iter()
+                    .filter(|l| !l.starts_with("sequence "))
+                    .collect()
+            };
+            assert_eq!(strip(dump(&db, &["t_all", "t_small"])), strip(before));
+        }
+    }
+}
+
 // ---- a rate, not a test ----------------------------------------------------------------------------------
 
 /// Not a test: the rate of a restore into a database that is a few milliseconds away, one record per
