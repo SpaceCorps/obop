@@ -16,7 +16,7 @@ import { LOCALES, messages } from "../i18n/index.ts";
 import type { PageRecord } from "./assemble.ts";
 import { loadChangelog } from "./lib/changelog.ts";
 import { appleTouchIcon, cardSvg, renderPng } from "./lib/og.ts";
-import { DIST, GEN, GITHUB, SITE_URL, SRC } from "./lib/paths.ts";
+import { DIST, GEN, GITHUB, REPO_ROOT, SITE_ROOT, SITE_URL, SRC } from "./lib/paths.ts";
 
 function write(rel: string, content: string | Buffer) {
   const file = join(DIST, rel);
@@ -55,10 +55,47 @@ const AI_AGENTS = [
   "YouBot",
 ];
 
+/**
+ * The date each page last changed, for the sitemap's <lastmod>. It must not move on a redeploy:
+ * Google reads a new <lastmod> as "this page changed". The Docker build has no .git, so neither
+ * the build time nor the newest commit can be the source. Each page is matched by a hash of its
+ * title, description and text against data/lastmod.json, which a build in a git checkout keeps up
+ * to date (commit it with the change): an unchanged page keeps its date, a changed one gets the
+ * day of that build. A page the file does not know gets no <lastmod> rather than a wrong one.
+ */
+function pageDates(pages: PageRecord[], seed: string | undefined): Map<string, string> {
+  const file = join(SITE_ROOT, "data", "lastmod.json");
+  const known: Record<string, { hash: string; date: string }> = existsSync(file)
+    ? JSON.parse(readFileSync(file, "utf8"))
+    : {};
+  const inGit = existsSync(join(REPO_ROOT, ".git"));
+  const today = new Date().toISOString().slice(0, 10);
+  const next: Record<string, { hash: string; date: string }> = {};
+  const out = new Map<string, string>();
+  for (const r of pages) {
+    const hash = createHash("sha256")
+      .update(`${r.title}\n${r.description}\n${r.text}`)
+      .digest("hex")
+      .slice(0, 16);
+    const k = known[r.url];
+    const date = k?.hash === hash ? k.date : inGit ? (k ? today : (seed ?? today)) : undefined;
+    if (date) {
+      out.set(r.url, date);
+      next[r.url] = { hash, date };
+    }
+  }
+  if (inGit) {
+    const text = `${JSON.stringify(Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b))), null, 1)}\n`;
+    if (!existsSync(file) || readFileSync(file, "utf8") !== text) writeFileSync(file, text);
+  }
+  return out;
+}
+
 export async function postbuild(records: PageRecord[]): Promise<void> {
   const real = records.filter((r) => !r.fallback);
   const { entries } = loadChangelog();
-  const lastmod = entries[0]?.date ?? new Date().toISOString().slice(0, 10);
+  const dateOf = pageDates(real, entries[0]?.date);
+  const lastmod = [...dateOf.values()].sort().at(-1) ?? entries[0]?.date ?? "";
 
   // 1. No framework JavaScript is shipped (see transformHtml in .vitepress/config.ts).
   rmSync(join(DIST, "hashmap.json"), { force: true });
@@ -147,7 +184,9 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
           alts.push(
             `    <xhtml:link rel="alternate" hreflang="x-default" href="${xml(loc(r.path))}"/>`,
           );
-        return `  <url>\n    <loc>${xml(loc(r.url))}</loc>\n    <lastmod>${lastmod}</lastmod>\n${alts.join("\n")}\n  </url>`;
+        const date = dateOf.get(r.url);
+        const mod = date ? `    <lastmod>${date}</lastmod>\n` : "";
+        return `  <url>\n    <loc>${xml(loc(r.url))}</loc>\n${mod}${alts.join("\n")}\n  </url>`;
       });
     write(
       `sitemap-${l}.xml`,
