@@ -1926,3 +1926,118 @@ async fn a_custom_key_reader_is_the_plug_in_for_a_build_spelling() {
         assert_eq!(r.status, 401, "{}", r.text);
     }
 }
+
+// ---- a reader per route and several candidate keys (Decision 14) ------------------------------
+
+/// The candidates with real service keys: a wrong first one and a right second one, the group
+/// deciding between two keys that both resolve, what is counted, and no key in the security log.
+#[tokio::test]
+async fn several_candidate_keys_are_tried_in_order_with_real_keys() {
+    let reader = KeyReader::in_order([
+        KeyReader::bearer(),
+        KeyReader::header("x-api-key"),
+        KeyReader::query("apikey"),
+    ]);
+    let mut tree = parties().key_in_url();
+    // Only the list route has the reader of its own; the tree keeps the bearer header.
+    tree.routes[0].reader = Some(reader);
+    let g = build(vec![tree], &[]).unwrap();
+    let root = token(&g.r, "root").await;
+    let good = key_for(&g, &root, "cand-good", "base.user", "parties@1").await;
+    let outside = key_for(&g, &root, "cand-outside", "crm.user", "parties@1").await;
+    let elsewhere = key_for(&g, &root, "cand-elsewhere", "base.user", "elsewhere@1").await;
+    let day = || {
+        obop_commands::audit::rfc3339(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+        )[..10]
+            .replace('-', "")
+    };
+    let before = day();
+    let path = "/api/par/parties";
+    let junk = bearer("obop_svc_made_up");
+    // A wrong first candidate and a right second one, in a header and in the query.
+    let ok = call(
+        &g.r,
+        "GET",
+        path,
+        &[("authorization", &junk), ("x-api-key", &good)],
+        None,
+    )
+    .await;
+    assert_eq!(ok.status, 200, "{}", ok.text);
+    let ok = call(
+        &g.r,
+        "GET",
+        &format!("{path}?apikey={good}"),
+        &[("authorization", &bearer(&elsewhere))],
+        None,
+    )
+    .await;
+    assert_eq!(ok.status, 200, "{}", ok.text);
+    // The first key resolves and may not call the route, the second may.
+    let out = bearer(&outside);
+    let ok = call(
+        &g.r,
+        "GET",
+        path,
+        &[("authorization", &out), ("x-api-key", &good)],
+        None,
+    )
+    .await;
+    assert_eq!(ok.status, 200, "{}", ok.text);
+    // Alone it is refused as before, and so is a wrong-door key beside an unknown one.
+    let refused = call(&g.r, "GET", path, &[("authorization", &out)], None).await;
+    assert_eq!(refused.status, 404, "{}", refused.text);
+    let door = call(
+        &g.r,
+        "GET",
+        path,
+        &[("authorization", &junk), ("x-api-key", &elsewhere)],
+        None,
+    )
+    .await;
+    assert_eq!(door.status, 403, "{}", door.text);
+    for r in [&refused, &door] {
+        for key in [&good, &outside, &elsewhere] {
+            let shown = format!("{} {:?}", r.text, r.h);
+            assert!(!shown.contains(&key[9..]), "{shown}");
+        }
+    }
+    // The other routes of the tree still read the bearer header only.
+    let other = call(
+        &g.r,
+        "GET",
+        "/api/par/parties/nope",
+        &[("x-api-key", &good)],
+        None,
+    )
+    .await;
+    assert_eq!(other.status, 401, "{}", other.text);
+    if before == day() {
+        // One count a request, under the caller; not one a candidate.
+        let n = |who: Option<&str>| g.state.route_calls("par.list", &before, "local", who);
+        assert_eq!(n(Some("service:cand-good")), 3);
+        assert_eq!(n(Some("service:cand-outside")), 1);
+        assert_eq!(n(Some("refused")), 1);
+        assert_eq!(n(Some("unknown")), 0);
+        assert_eq!(n(None), 5);
+    }
+    let (s, b) = post(
+        &g.r,
+        Some(&root),
+        "/api/security_event/list",
+        json!({"limit": 200}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let log = b.to_string();
+    for key in [&good, &outside, &elsewhere] {
+        assert!(
+            !log.contains(&key["obop_svc_".len()..]),
+            "a key is in the log"
+        );
+    }
+}
