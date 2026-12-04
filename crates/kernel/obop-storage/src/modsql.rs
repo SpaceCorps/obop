@@ -773,6 +773,30 @@ impl ModuleSqlPool {
         })
     }
 
+    /// A module's group role, its schema and its session statements, for an erase (D99 Decision
+    /// 16), which runs the tables of several modules in one transaction.
+    pub(crate) fn erase_session(&self, module_id: &str) -> Option<(String, String, Arc<str>)> {
+        let i = self
+            .modules
+            .iter()
+            .position(|(_, s)| *s == schema_of(module_id))?;
+        let (group, schema) = self.modules[i].clone();
+        Some((group, schema, self.sessions[i].clone()))
+    }
+
+    pub(crate) fn lock_timeout_ms(&self) -> u64 {
+        self.inner.cfg.lock_timeout_ms
+    }
+
+    /// One transaction on the pool that `f` commits or not, with the batch class's time limit
+    /// (the caller sets its own `SET LOCAL statement_timeout`).
+    pub(crate) fn run_batch<T>(
+        &self,
+        f: impl FnOnce(&mut Client) -> crate::pgpool::PR<(T, bool)>,
+    ) -> Result<T, String> {
+        self.inner.pool.tx_decide(Class::Batch, false, f)
+    }
+
     /// The login role the pool is connected as.
     pub fn login_role(&self) -> &str {
         &self.inner.login_role

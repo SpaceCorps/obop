@@ -67,6 +67,7 @@ mod drive_admin_tests;
 mod drive_source;
 #[cfg(test)]
 mod drive_tests;
+mod erase_cmd;
 #[cfg(test)]
 mod error_seam_tests;
 mod expense_policy;
@@ -231,6 +232,11 @@ const USAGE: &str = "usage: obop <command>
   modules sql provision [--dry-run]             module SQL (D99): with the owner role (--db URL) and the login role named by OBOP_DB_MODULE_ROLE,
                                                 make the group role, schema and grants of every module of the build that declares
                                                 SQL; --dry-run prints each module's declared session and database locale and the statements, and connects to nothing
+  modules sql erase --list | --subject KEY [--dry-run]
+                                                module SQL (D99): erase a person from the tables the modules declared as keyed by a person,
+                                                every module in one transaction (a failure erases nothing); --dry-run counts what it would
+                                                touch and changes nothing; --list prints the declarations and connects to nothing; counts go to
+                                                the security log (module_erase), never the subject. Runs on the module pool (OBOP_MODULE_DATABASE_URL)
   sequences backfill [MODEL [FIELD]]            number the records that were created before their sequence field existed
   admin create USER [--groups a,b | --all-groups]
                                                 create a user; the password is read from stdin
@@ -612,6 +618,7 @@ pub fn run(build: Build) -> ExitCode {
     let (up_type, args) = take_opt(&args, "--content-type");
     let (up_url, args) = take_opt(&args, "--url");
     let (route_caller, args) = take_opt(&args, "--caller");
+    let (erase_subject, args) = take_opt(&args, "--subject");
     let (flags, args): (Vec<&str>, Vec<&str>) = args.into_iter().partition(|a| {
         matches!(
             *a,
@@ -632,6 +639,7 @@ pub fn run(build: Build) -> ExitCode {
                 | "--default-account-types"
                 | "--allow-straight-line"
                 | "--all"
+                | "--list"
         )
     });
     let has = |f: &str| flags.contains(&f);
@@ -699,6 +707,9 @@ pub fn run(build: Build) -> ExitCode {
         }),
         ["modules", "list"] => modules_list(&opts),
         ["modules", "sql", "provision"] => modules_sql_provision(&opts, has("--dry-run")),
+        ["modules", "sql", "erase"] => {
+            erase_cmd::modules_sql_erase(&opts, erase_subject, has("--dry-run"), has("--list"))
+        }
         ["modules", "tree"] => modules_tree(&opts, None),
         ["modules", "tree", id] => modules_tree(&opts, Some(id)),
         ["modules", "plan", target] => modules_plan(&opts, target),
