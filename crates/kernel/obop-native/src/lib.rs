@@ -27,10 +27,11 @@
 //! SQL, D99: its handle, `Row`, `ToSql`, for its session `SqlSession` and `DatabaseLocale`, and for
 //! its migrations `ModuleMigration`, `StepClass` and `SqlKind`) and the public methods of
 //! `obop::Build` are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
-//! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. For the types of
-//! the other crates named above the bump is a matter of review until a test compiles a customer
-//! crate against them (the fixture of C4); a change to them that breaks such a crate bumps the
-//! number.
+//! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. The types of the
+//! other crates named above are pinned by compilation: the fixture `examples/native-build` is a
+//! customer crate that CI builds against them, so a change that breaks it is a change to the
+//! native API and bumps the number. `docs/CUSTOMER-BUILDS.md` is the guide for the author of such
+//! a crate.
 //!
 //! A native module is trusted code. It runs in the same process as the rest of obop, with the
 //! same access to every record and every sealed secret of its own instance, and it is not

@@ -1,5 +1,8 @@
 # Rust
 /target/
+# The fixture of D98 C4 is a workspace of its own; run from its directory without
+# CARGO_TARGET_DIR it makes this folder.
+/examples/native-build/target/
 **/*.rs.bk
 # Cargo.lock IS committed (application workspace)
 
