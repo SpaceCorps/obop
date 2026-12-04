@@ -1568,9 +1568,12 @@ fn child_total_counts_only_visible_children() {
             "bob",
             "deal",
             "search",
-            vec![("order", by("lines_total", "desc"))],
+            vec![("order", by("lines_total", "asc"))],
         );
-        assert_eq!(ids_of(&by_total), ["e1", "e2", "e3"], "{}", h.backend);
+        // Bob sees no line of `e3`, so its total is empty, and empty values come last in an
+        // ascending order under every rule (a descending order puts them first under the
+        // database's rules and last under obop's, D76 Decision 5, which this test does not mix).
+        assert_eq!(ids_of(&by_total), ["e2", "e1", "e3"], "{}", h.backend);
         let grouped = h.all(
             "ann",
             "deal",
