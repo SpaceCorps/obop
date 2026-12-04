@@ -29,8 +29,27 @@ pub(crate) enum Path {
 
 /// The canonical text of `s` for a decimal or datetime kind; `None` for any other kind. The
 /// error is the reason, to follow "must be ...".
-fn canonical_text(kind: &FieldKind, s: &str, path: Path) -> Option<Result<String, String>> {
+///
+/// `wide`: the field belongs to a typed model (D104, OR-47 (e)), whose dates and instants hold
+/// PostgreSQL's whole ranges and `infinity` (`obop_values::wide`); every other model's hold the
+/// years 0001 to 9999, and a date is never rewritten.
+fn canonical_text(
+    kind: &FieldKind,
+    s: &str,
+    path: Path,
+    wide: bool,
+) -> Option<Result<String, String>> {
     match kind {
+        FieldKind::Date if wide => Some(
+            obop_values::wide::date_input(s)
+                .map(obop_values::wide::date_text)
+                .map_err(|e| e.to_string()),
+        ),
+        FieldKind::Datetime if wide => Some(
+            obop_values::wide::instant_input(s)
+                .map(obop_values::wide::instant_text)
+                .map_err(|e| e.to_string()),
+        ),
         FieldKind::Decimal {
             precision,
             scale,
@@ -86,6 +105,7 @@ pub(crate) fn wrong(model: &str, name: &str, kind: &FieldKind, why: Option<&str>
 
 fn not_a_string(kind: &FieldKind) -> &'static str {
     match kind {
+        FieldKind::Date => "a JSON number is not a date; send a string such as 2026-03-29",
         FieldKind::Datetime => "a JSON number is not an instant; send an RFC 3339 string",
         FieldKind::Numeric => "a JSON number is never accepted for a numeric, send it as a string",
         _ => "a JSON number is never accepted for a decimal, send it as a string",
@@ -94,16 +114,18 @@ fn not_a_string(kind: &FieldKind) -> &'static str {
 
 /// Rewrite the decimal and datetime values of `fields` to canonical text; see the module notes.
 pub(crate) fn canonicalise(def: &ModelDef, fields: &mut Fields, path: Path) -> Result<(), String> {
+    let typed = def.ext.typed.is_some();
     for f in &def.fields {
         if !matches!(
             f.kind,
             FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric
-        ) {
+        ) && !(typed && f.kind == FieldKind::Date)
+        {
             continue;
         }
         match fields.get_mut(f.name) {
             None | Some(J::Null) => {}
-            Some(J::String(s)) => match canonical_text(&f.kind, s, path) {
+            Some(J::String(s)) => match canonical_text(&f.kind, s, path, typed) {
                 Some(Ok(c)) => *s = c,
                 Some(Err(e)) => return Err(wrong(def.name, f.name, &f.kind, Some(&e))),
                 None => {}
@@ -229,9 +251,10 @@ pub(crate) fn check_canonical(
     model: &str,
     name: &str,
     kind: &FieldKind,
+    wide: bool,
     s: &str,
 ) -> Result<(), String> {
-    match canonical_text(kind, s, Path::Write) {
+    match canonical_text(kind, s, Path::Write, wide) {
         Some(Ok(c)) if c == s => Ok(()),
         Some(Ok(c)) => Err(wrong(
             model,
@@ -353,20 +376,30 @@ mod tests {
     #[test]
     fn the_stores_accept_only_canonical_text() {
         let k = FieldKind::decimal(8, 2, None).unwrap();
-        assert!(check_canonical("m", "f", &k, "12.30").is_ok());
-        assert!(check_canonical("m", "f", &k, "-0.05").is_ok());
-        let e = check_canonical("m", "f", &k, "12.3").unwrap_err();
+        assert!(check_canonical("m", "f", &k, false, "12.30").is_ok());
+        assert!(check_canonical("m", "f", &k, false, "-0.05").is_ok());
+        let e = check_canonical("m", "f", &k, false, "12.3").unwrap_err();
         assert!(e.contains("canonical form, 12.30"), "{e}");
-        assert!(check_canonical("m", "f", &k, "-0.00").is_err());
+        assert!(check_canonical("m", "f", &k, false, "-0.00").is_err());
         assert!(
             check_canonical(
                 "m",
                 "f",
                 &FieldKind::Datetime,
+                false,
                 "2026-03-29T01:30:00.000000Z"
             )
             .is_ok()
         );
-        assert!(check_canonical("m", "f", &FieldKind::Datetime, "2026-03-29T01:30:00Z").is_err());
+        assert!(
+            check_canonical(
+                "m",
+                "f",
+                &FieldKind::Datetime,
+                false,
+                "2026-03-29T01:30:00Z"
+            )
+            .is_err()
+        );
     }
 }

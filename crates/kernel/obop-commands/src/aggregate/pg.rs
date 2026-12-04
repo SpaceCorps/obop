@@ -39,13 +39,19 @@ pub(super) enum PgVal {
     Int(i64),
     Dec(Decimal),
     Str(String),
+    /// The order key of a date or an instant of a typed model (`obop_values::wide`).
+    Wide(i128),
     /// The 0-based position of a select's option.
     Pos(usize),
     Bool,
 }
 
-pub(super) fn pg_value(kind: &FieldKind, v: Option<&J>) -> Option<PgVal> {
+pub(super) fn pg_value(kind: &FieldKind, wide: bool, v: Option<&J>) -> Option<PgVal> {
     Some(match (kind, v?) {
+        (FieldKind::Date, J::String(s)) if wide => PgVal::Wide(obop_values::wide::date_key(s)?),
+        (FieldKind::Datetime, J::String(s)) if wide => {
+            PgVal::Wide(obop_values::wide::instant_key(s)?)
+        }
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => PgVal::Int(n.as_i64()?),
         (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
             PgVal::Dec(Decimal::parse(s).ok()?)
@@ -81,6 +87,8 @@ enum Seen {
     Int(Option<i64>),
     Dec(Option<PgNum>),
     Str(Option<String>),
+    /// The smallest or largest date or instant of a typed model, by its key.
+    Wide(Option<i128>),
     Pos(Option<usize>),
     /// Text is compared by the database, so every distinct value is kept until it can be ranked.
     Texts(BTreeSet<String>),
@@ -93,6 +101,7 @@ impl Seen {
             (Agg::Sum | Agg::Avg, _) => Seen::Sum { sum: None, n: 0 },
             (_, Some(FieldKind::Number | FieldKind::Money)) => Seen::Int(None),
             (_, Some(FieldKind::Decimal { .. })) => Seen::Dec(None),
+            (_, Some(FieldKind::Date | FieldKind::Datetime)) if m.wide => Seen::Wide(None),
             (_, Some(FieldKind::Date | FieldKind::Datetime)) => Seen::Str(None),
             (_, Some(FieldKind::Select(_))) => Seen::Pos(None),
             _ => Seen::Texts(BTreeSet::new()),
@@ -147,6 +156,11 @@ impl Seen {
                     .is_none_or(|b| better(s.as_str().cmp(b.as_str())))
                 {
                     *best = Some(s);
+                }
+            }
+            (Seen::Wide(best), PgVal::Wide(k)) => {
+                if best.is_none_or(|b| better(k.cmp(&b))) {
+                    *best = Some(k);
                 }
             }
             (Seen::Pos(best), PgVal::Pos(p)) => {
@@ -217,6 +231,7 @@ impl Aggregate {
             if !visible(f) || !q.matches_with(id, f, text, &skip) {
                 return Ok(true);
             }
+            self.wide_range(f)?;
             total += 1;
             let key: GKey = self
                 .group_by
@@ -244,7 +259,7 @@ impl Aggregate {
             }
             for (i, m) in measured.iter().enumerate() {
                 if let Some(kind) = &m.kind
-                    && let Some(v) = pg_value(kind, f.get(&m.field))
+                    && let Some(v) = pg_value(kind, m.wide, f.get(&m.field))
                 {
                     acc.seen[i].see(m, v);
                 }
@@ -334,7 +349,15 @@ fn render_measure(m: &Measure, seen: &Seen, ranks: &DbText) -> Value {
             }
             _ => sum_value(m, s),
         },
-        Seen::Int(None) | Seen::Dec(None) | Seen::Str(None) | Seen::Pos(None) => Value::Null,
+        Seen::Int(None)
+        | Seen::Dec(None)
+        | Seen::Str(None)
+        | Seen::Wide(None)
+        | Seen::Pos(None) => Value::Null,
+        Seen::Wide(Some(k)) => Value::Text(match &m.kind {
+            Some(FieldKind::Datetime) => obop_values::wide::instant_text(*k),
+            _ => obop_values::wide::date_text(*k),
+        }),
         Seen::Int(Some(i)) => Value::Int(*i),
         Seen::Dec(Some(d)) => Value::Text(d.to_text()),
         Seen::Str(Some(s)) => Value::Text(s.clone()),

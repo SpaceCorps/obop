@@ -21,6 +21,8 @@ pub fn field_schema(f: &FieldInfo) -> J {
         "number" => json!({"type": "integer"}),
         "money" => json!({"type": "integer"}),
         "bool" => json!({"type": "boolean"}),
+        // A typed model's dates hold `infinity` and years that no JSON Schema `format` allows.
+        "date" | "datetime" if f.wide_range => json!({"type": "string"}),
         "date" => json!({"type": "string", "format": "date"}),
         "datetime" => json!({"type": "string", "format": "date-time"}),
         "decimal" => json!({"type": "string", "pattern": f.decimal_pattern()}),
@@ -35,6 +37,12 @@ pub fn field_schema(f: &FieldInfo) -> J {
     let mut desc = f.description.to_string();
     match f.kind {
         "money" => desc.push_str(" (integer, minor currency units such as cents; never a float)"),
+        "date" if f.wide_range => desc.push_str(
+            " (a calendar date from 4714-11-24 BC to 5874897-12-31, or infinity or -infinity, in the form PostgreSQL writes it: 2026-03-29, 0044-03-15 BC, 10000-01-01, a year of four digits at least and ' BC' after a year before 1 AD)",
+        ),
+        "datetime" if f.wide_range => desc.push_str(
+            " (an instant from 4714-11-24 BC to 294276-12-31, or infinity or -infinity: RFC 3339 with an offset or Z, such as 2026-03-29T01:30:00Z, a year of four to six digits, and ' BC' after the instant for a year before 1 AD; microsecond precision; returned in UTC as YYYY-MM-DDTHH:MM:SS.ffffffZ)",
+        ),
         "date" => desc.push_str(" (calendar date, YYYY-MM-DD)"),
         "datetime" => desc.push_str(
             " (an instant: RFC 3339 with an offset or Z, such as 2026-03-29T01:30:00Z; microsecond precision; returned in UTC as YYYY-MM-DDTHH:MM:SS.ffffffZ)",
@@ -563,6 +571,7 @@ mod tests {
             labels: Default::default(),
             descriptions: Default::default(),
             option_labels: Default::default(),
+            wide_range: false,
             governed: false,
             computed: false,
             unique: false,
@@ -600,6 +609,23 @@ mod tests {
             "string",
             "the type does not change"
         );
+    }
+
+    /// A date or an instant of a typed model holds PostgreSQL's whole range and `infinity`
+    /// (D104, OR-47 (e)): no `format` of JSON Schema allows that, and the description says what is
+    /// written. Every other date keeps its `format`.
+    #[test]
+    fn a_wide_date_has_no_format_and_says_its_forms() {
+        for (kind, plain) in [("date", "date"), ("datetime", "date-time")] {
+            let mut f = field(kind);
+            assert_eq!(field_schema(&f)["format"], plain);
+            f.wide_range = true;
+            let s = field_schema(&f);
+            assert_eq!(s["type"], "string");
+            assert!(s.get("format").is_none(), "{s}");
+            let d = s["description"].as_str().unwrap();
+            assert!(d.contains("infinity") && d.contains("BC"), "{d}");
+        }
     }
 
     #[test]
@@ -659,6 +685,7 @@ mod tests {
             labels: Default::default(),
             descriptions: Default::default(),
             option_labels: Default::default(),
+            wide_range: false,
             governed: false,
             computed: false,
             unique: false,

@@ -150,6 +150,7 @@ fn check_value(
     store: &Store,
     pending: &[(String, String)],
     model: &str,
+    wide: bool,
     f: &FieldDef,
     v: &Value,
 ) -> Result<(), String> {
@@ -168,10 +169,15 @@ fn check_value(
         (FieldKind::Date, Value::Text(t)) if is_valid_date(t) => {
             crate::kinds::check_date_limits(model, f, t, true)
         }
+        // A date of a typed model over PostgreSQL's whole range (D104, OR-47 (e)).
+        (FieldKind::Date, Value::Text(t)) if wide => {
+            crate::kinds::check_canonical(model, name, kind, true, t)?;
+            crate::kinds::check_date_limits(model, f, t, true)
+        }
         (FieldKind::Json, v) if crate::kinds::json_ok(&v.to_json()) => Ok(()),
         (FieldKind::TextList, v) if crate::kinds::text_list_ok(&v.to_json()) => Ok(()),
         (FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric, Value::Text(t)) => {
-            crate::kinds::check_canonical(model, name, kind, t)?;
+            crate::kinds::check_canonical(model, name, kind, wide, t)?;
             if matches!(kind, FieldKind::Decimal { .. }) {
                 crate::kinds::check_decimal_limits(model, f, t, true)?;
             }
@@ -227,7 +233,7 @@ pub fn validate_with(
                 ));
             }
             Some(Value::Null) => {}
-            Some(v) => check_value(store, pending, def.name, f, v)?,
+            Some(v) => check_value(store, pending, def.name, def.ext.typed.is_some(), f, v)?,
         }
     }
     Ok(())
