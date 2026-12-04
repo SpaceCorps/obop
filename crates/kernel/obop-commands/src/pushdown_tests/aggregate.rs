@@ -635,7 +635,6 @@ fn a_typed_models_aggregate_is_the_statement_and_the_evaluator() {
             measure("sum", "dec"),
             avg("dec", Some(2), Some("half_up")),
             measure("min", "day"),
-            measure("max", "at"),
         ],
     ));
     // Whether the caller sees the row of the other owner is the row rule's business and the same
@@ -661,7 +660,11 @@ fn a_typed_models_aggregate_is_the_statement_and_the_evaluator() {
             bucketed("day", "month", None),
             bucketed("at", "month", Some("Europe/Stockholm")),
         ],
-        vec![obj(vec![("op", t("count"))]), measure("max", "n")],
+        vec![
+            obj(vec![("op", t("count"))]),
+            measure("max", "n"),
+            measure("max", "at"),
+        ],
     ));
     let march = months
         .iter()
