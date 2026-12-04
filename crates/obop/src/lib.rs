@@ -618,7 +618,12 @@ pub fn run(build: Build) -> ExitCode {
     let (up_type, args) = take_opt(&args, "--content-type");
     let (up_url, args) = take_opt(&args, "--url");
     let (route_caller, args) = take_opt(&args, "--caller");
+    let subject_flag = args.contains(&"--subject");
     let (erase_subject, args) = take_opt(&args, "--subject");
+    // `--subject` takes the next word whatever it is, so a forgotten key would swallow `--dry-run`
+    // and turn a dry run into a real erase: the erase command refuses a value that is missing or
+    // is a flag (a key that begins with two hyphens is not a key).
+    let erase_subject_bad = subject_flag && erase_subject.is_none_or(|v| v.starts_with("--"));
     let (flags, args): (Vec<&str>, Vec<&str>) = args.into_iter().partition(|a| {
         matches!(
             *a,
@@ -707,6 +712,9 @@ pub fn run(build: Build) -> ExitCode {
         }),
         ["modules", "list"] => modules_list(&opts),
         ["modules", "sql", "provision"] => modules_sql_provision(&opts, has("--dry-run")),
+        ["modules", "sql", "erase"] if erase_subject_bad => Err(fail(
+            "error: --subject needs a value, the key of the person (not a flag): obop modules sql erase --subject KEY [--dry-run]",
+        )),
         ["modules", "sql", "erase"] => {
             erase_cmd::modules_sql_erase(&opts, erase_subject, has("--dry-run"), has("--list"))
         }

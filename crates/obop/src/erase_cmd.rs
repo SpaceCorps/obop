@@ -16,7 +16,7 @@
 
 use super::{Exit, Opts, fail};
 use crate::build::EraseModule;
-use crate::ops::{db_url, open_existing, record_event};
+use crate::ops::{db_url, open_existing, try_record_event};
 use obop_storage::moderase::{
     EraseFailure, EraseLine, ErasePlan, EraseReport, EraseTx, check_subject,
 };
@@ -102,12 +102,29 @@ pub(super) fn modules_sql_erase(
     match pool.erase(&plans, subject, dry_run) {
         Ok(report) => {
             print_report(&report);
-            log_report(&backend, &report);
+            let logged = log_report(&backend, &report);
             println!("{SCOPE}");
-            Ok(())
+            // The erase is committed before its line is written (two connections cannot commit
+            // together), so a log line that is missing is said loudly and the exit status is not
+            // success: the operator must record the erase by hand.
+            logged.map_err(|e| {
+                fail(&format!(
+                    "error: {} but its security-log line could not be written: {e}",
+                    if dry_run {
+                        "the dry run changed nothing,"
+                    } else {
+                        "the erase above is COMMITTED,"
+                    }
+                ))
+            })
         }
         Err(f) => {
-            log_failure(&backend, &f, dry_run);
+            let logged = log_failure(&backend, &f, dry_run);
+            if let Err(e) = logged {
+                eprintln!(
+                    "warning: the security-log line of this failed run could not be written: {e}"
+                );
+            }
             Err(fail(&format!(
                 "error: the erase was rolled back and nothing was changed: {f}"
             )))
@@ -158,10 +175,14 @@ fn of<'a>(r: &'a EraseReport, module: &'a str) -> impl Iterator<Item = &'a Erase
 
 /// One `module_erase` line per module: the module, the number of tables and rows, and whether it
 /// was a dry run. Counts only: no subject, no table value, no text of a module's own.
-fn log_report(backend: &std::sync::Arc<dyn obop_storage::Backend>, r: &EraseReport) {
+fn log_report(
+    backend: &std::sync::Arc<dyn obop_storage::Backend>,
+    r: &EraseReport,
+) -> Result<(), String> {
+    let mut first_error = None;
     for m in r.modules() {
         let (tables, rows) = of(r, m).fold((0u64, 0u64), |(t, n), l| (t + 1, n + l.rows));
-        record_event(
+        let line = try_record_event(
             backend,
             "module_erase",
             &format!(
@@ -173,13 +194,21 @@ fn log_report(backend: &std::sync::Arc<dyn obop_storage::Backend>, r: &EraseRepo
                 }
             ),
         );
+        if let Err(e) = line {
+            first_error.get_or_insert(e);
+        }
     }
+    first_error.map_or(Ok(()), Err)
 }
 
 /// A failed run, for the log: the names of the module and the table, never the text of the
 /// failure (a module's own code may put a value in it).
-fn log_failure(backend: &std::sync::Arc<dyn obop_storage::Backend>, f: &EraseFailure, dry: bool) {
-    record_event(
+fn log_failure(
+    backend: &std::sync::Arc<dyn obop_storage::Backend>,
+    f: &EraseFailure,
+    dry: bool,
+) -> Result<(), String> {
+    try_record_event(
         backend,
         "module_erase",
         &format!(
@@ -194,5 +223,5 @@ fn log_failure(backend: &std::sync::Arc<dyn obop_storage::Backend>, f: &EraseFai
                 .map(|t| format!(", table {t}"))
                 .unwrap_or_default(),
         ),
-    );
+    )
 }

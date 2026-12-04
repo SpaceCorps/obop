@@ -13,8 +13,8 @@
 //!   module's own code, which is handed an [`EraseTx`] (a table that must be anonymised in place,
 //!   such as an append-only history, is written by the module's own rule);
 //! - with `dry_run` the transaction is READ ONLY and is always rolled back, so a dry run cannot
-//!   change anything, whatever the module's code does; the counts are of the rows an erase would
-//!   touch;
+//!   change anything through [`EraseTx`], which refuses statements that end or re-set the
+//!   transaction (see below); the counts are of the rows an erase would touch;
 //! - when any table of any module fails, the whole transaction is rolled back, nothing of any
 //!   module is erased, and the failure names the module and the table.
 //!
@@ -26,6 +26,11 @@
 //!
 //! A module's code is trusted, as every native module is (D98); the role, the read-only
 //! transaction of a dry run and the rollback narrow what a bug can do, they are not a sandbox.
+//! [`EraseTx`] refuses a statement that begins with a word that ends or re-sets the transaction
+//! (`COMMIT`, `ROLLBACK`, `SAVEPOINT`, `SET`, `RESET` and the like) and fails the erase, so a
+//! module that follows the API cannot commit half of an erase or leave a dry run's read-only
+//! state. Code that goes round the API (a function that changes a setting, a connection of its
+//! own) is not detected.
 
 use crate::modsql::{ModuleSqlPool, Row, ToSql, db_text};
 use crate::pgpool::{PR, describe};
@@ -266,7 +271,8 @@ impl EraseTx<'_> {
     }
 
     /// Whether this is a dry run: the module counts what it would erase and changes nothing (the
-    /// transaction is read only, so a write is refused whatever the code does).
+    /// transaction is read only, so the server refuses a write, and a statement that would end or
+    /// re-set the transaction is refused by obop).
     pub fn dry_run(&self) -> bool {
         self.dry_run
     }
@@ -283,6 +289,7 @@ impl EraseTx<'_> {
         params: &[&(dyn ToSql + Sync)],
     ) -> Result<u64, String> {
         self.guard()?;
+        self.refuse_control(sql)?;
         match self.client.execute(sql, params) {
             Ok(n) => Ok(n),
             Err(e) => Err(self.fail(&e)),
@@ -296,6 +303,7 @@ impl EraseTx<'_> {
         params: &[&(dyn ToSql + Sync)],
     ) -> Result<Vec<Row>, String> {
         self.guard()?;
+        self.refuse_control(sql)?;
         match self.client.query(sql, params) {
             Ok(r) => Ok(r),
             Err(e) => Err(self.fail(&e)),
@@ -310,10 +318,60 @@ impl EraseTx<'_> {
         }
     }
 
+    /// A statement that ends the transaction or changes its mode or role is not the module's to
+    /// run: the erase is one transaction, and a dry run is read only. The erase fails.
+    fn refuse_control(&mut self, sql: &str) -> Result<(), String> {
+        match control_word(sql) {
+            Some(w) => {
+                self.failed = true;
+                Err(format!(
+                    "the statement begins with {w}, which the erase transaction does not allow a module to run: the whole erase is rolled back"
+                ))
+            }
+            None => Ok(()),
+        }
+    }
+
     fn fail(&mut self, e: &postgres::Error) -> String {
         self.failed = true;
         db_text(e)
     }
+}
+
+/// The first word of a statement when it is one that ends the transaction or changes its mode,
+/// role or settings (the words are compared without case, after blanks and comments).
+fn control_word(sql: &str) -> Option<&'static str> {
+    const WORDS: [&str; 12] = [
+        "COMMIT",
+        "END",
+        "ROLLBACK",
+        "ABORT",
+        "BEGIN",
+        "START",
+        "SAVEPOINT",
+        "RELEASE",
+        "PREPARE",
+        "SET",
+        "RESET",
+        "DISCARD",
+    ];
+    let mut rest = sql;
+    loop {
+        rest = rest.trim_start();
+        if let Some(r) = rest.strip_prefix("--") {
+            rest = r.split_once('\n').map_or("", |(_, t)| t);
+        } else if let Some(r) = rest.strip_prefix("/*") {
+            rest = r.split_once("*/").map_or("", |(_, t)| t);
+        } else {
+            break;
+        }
+    }
+    let word: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect::<String>()
+        .to_ascii_uppercase();
+    WORDS.iter().copied().find(|w| *w == word)
 }
 
 /// What the subject is compared as in a column of a delete rule.
@@ -336,21 +394,17 @@ impl Key {
         }
     }
 
-    /// Whether the subject can be a value of this kind at all. A subject that cannot is no row's
-    /// key: the count is 0 and nothing is sent to the server, so no cast can fail and no error
-    /// text can carry the subject.
-    fn fits(self, subject: &str) -> bool {
+    /// The type the server is asked whether the subject is a value of (`pg_input_is_valid`), or
+    /// `None` for text, which every subject is. The server decides, not obop, so every spelling
+    /// PostgreSQL reads as that type (a uuid without hyphens or in braces, an integer with blanks
+    /// or a plus sign) finds its rows. A subject the server says is not a value of the type is no
+    /// row's key: the count is 0 and the cast is never run, so no error text can carry the
+    /// subject.
+    fn checked_type(self) -> Option<&'static str> {
         match self {
-            Key::Text => true,
-            Key::Uuid => {
-                let s = subject.as_bytes();
-                s.len() == 36
-                    && s.iter().enumerate().all(|(i, b)| match i {
-                        8 | 13 | 18 | 23 => *b == b'-',
-                        _ => b.is_ascii_hexdigit(),
-                    })
-            }
-            Key::Int => subject.parse::<i64>().is_ok(),
+            Key::Text => None,
+            Key::Uuid => Some("uuid"),
+            Key::Int => Some("bigint"),
         }
     }
 
@@ -463,8 +517,10 @@ fn erase_module(
         q(schema)
     ))
     .map_err(|e| EraseFailure::new(Some(m), None, describe(&e)))?;
-    // Everything the declarations say is checked before the first row is touched, so a module
-    // that is not as it declared fails the dry run as well.
+    // Every declaration is checked against the database before the first table of this module is
+    // read or deleted from, so a module that is not as it declared fails the dry run as well.
+    // (A hook rule that has no `erase_sql` fails when its turn comes; the transaction is rolled
+    // back, so nothing stays changed.)
     let mut keys = Vec::new();
     for t in plan.tables {
         let k = key_of(c, schema, t).map_err(|e| EraseFailure::new(Some(m), Some(t.table), e))?;
@@ -513,8 +569,16 @@ fn delete_rule(tx: &mut EraseTx<'_>, t: &PersonTable, key: Option<Key>) -> Resul
     let Some(key) = key else {
         return Err("no key column".into());
     };
-    if !key.fits(tx.subject) {
-        return Ok(0);
+    let subject: &str = tx.subject;
+    if let Some(ty) = key.checked_type() {
+        match tx.client.query_one(
+            "SELECT pg_input_is_valid($1::text, $2::text)",
+            &[&subject, &ty],
+        ) {
+            Ok(r) if r.get::<_, bool>(0) => {}
+            Ok(_) => return Ok(0),
+            Err(e) => return Err(tx.fail(&e)),
+        }
     }
     let cond = t
         .columns
@@ -522,7 +586,6 @@ fn delete_rule(tx: &mut EraseTx<'_>, t: &PersonTable, key: Option<Key>) -> Resul
         .map(|c| format!("{} = {}", q(c), key.param()))
         .collect::<Vec<_>>()
         .join(" OR ");
-    let subject: &str = tx.subject;
     if tx.dry_run {
         let sql = format!("SELECT count(*)::bigint FROM {} WHERE {cond}", q(t.table));
         match tx.client.query_one(&sql, &[&subject]) {

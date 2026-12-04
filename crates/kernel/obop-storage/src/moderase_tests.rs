@@ -289,6 +289,46 @@ fn a_uuid_key_and_an_integer_key_are_compared_as_their_own_type() {
 }
 
 #[test]
+fn the_server_decides_which_spellings_of_a_uuid_or_a_number_are_the_subject() {
+    let Some(w) = two_modules() else {
+        return;
+    };
+    let pool = w.pool(&["people", "sales"]);
+    let st = sales_tables();
+    let plan = [ErasePlan {
+        module: "sales",
+        tables: &st,
+        hook: &nothing,
+    }];
+    let count = |subject: &str| {
+        let r = pool.erase(&plan, subject, true).unwrap();
+        let by = |t: &str| r.lines.iter().find(|l| l.table == t).unwrap().rows;
+        (by("by_uuid"), by("by_number"))
+    };
+    // PostgreSQL reads these as the uuid and as 7: so do the rows.
+    for u in [
+        "11111111111111111111111111111111",
+        "{11111111-1111-1111-1111-111111111111}",
+        "11111111-1111-1111-1111-111111111111",
+    ] {
+        assert_eq!(count(u).0, 2, "{u}");
+    }
+    for n in ["7", " 7", "7 ", "+7", " +7 "] {
+        assert_eq!(count(n).1, 2, "{n:?}");
+    }
+    // What it does not read as that type is no row's key.
+    for bad in ["1111", "7x", "99999999999999999999", "7.0"] {
+        assert_eq!(count(bad), (0, 0), "{bad:?}");
+    }
+    // A real erase in one of the spellings deletes the rows.
+    let e = pool
+        .erase(&plan, "{11111111-1111-1111-1111-111111111111}", false)
+        .unwrap();
+    assert_eq!(e.rows(), 2, "{e:?}");
+    assert_eq!(w.count("mod_sales.by_uuid"), 1);
+}
+
+#[test]
 fn a_dry_run_counts_what_an_erase_would_touch_and_changes_nothing() {
     let Some(w) = two_modules() else {
         return;
@@ -382,6 +422,51 @@ fn a_dry_run_is_read_only_even_when_the_modules_code_writes() {
         3,
         "the delete rule that ran first was rolled back too"
     );
+}
+
+#[test]
+fn a_module_cannot_end_or_reset_the_transaction_and_the_erase_is_rolled_back() {
+    let Some(w) = two_modules() else {
+        return;
+    };
+    let pool = w.pool(&["people", "sales"]);
+    let pt = people_tables();
+    for stmt in [
+        "COMMIT",
+        "  commit",
+        "/* x */ ROLLBACK",
+        "-- c\nEND",
+        "SAVEPOINT a",
+        "SET TRANSACTION READ WRITE",
+        "RESET ROLE",
+    ] {
+        let hook = move |tx: &mut EraseTx<'_>, _t: &str| tx.execute(stmt, &[]);
+        let plan = [ErasePlan {
+            module: "people",
+            tables: &pt,
+            hook: &hook,
+        }];
+        for dry in [false, true] {
+            let e = pool.erase(&plan, "p1", dry).unwrap_err();
+            assert_eq!(e.table.as_deref(), Some("history"), "{stmt}: {e}");
+            assert!(e.text.contains("does not allow"), "{stmt}: {e}");
+        }
+        assert_eq!(
+            w.count("mod_people.person_role"),
+            3,
+            "{stmt}: the delete rule that ran first was rolled back"
+        );
+    }
+    // Ordinary statements, and words that only begin like those, are not refused.
+    for stmt in ["SELECT 1", "-- COMMIT\nSELECT 1", "SELECT 'commit'"] {
+        let hook = move |tx: &mut EraseTx<'_>, _t: &str| tx.query(stmt, &[]).map(|_| 0);
+        let plan = [ErasePlan {
+            module: "people",
+            tables: &pt,
+            hook: &hook,
+        }];
+        pool.erase(&plan, "p1", true).unwrap();
+    }
 }
 
 #[test]

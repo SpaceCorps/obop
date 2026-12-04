@@ -256,7 +256,9 @@ impl Pg {
             .collect()
     }
 
-    /// The details of the `module_erase` lines of the security log, oldest first.
+    /// The details of the `module_erase` lines of the security log, sorted by their text (the log's
+    /// own order is by second, which two lines of one run share): a test that cares which line
+    /// is new reads the log before and after the run.
     fn log(&self) -> Vec<String> {
         let b = obop_storage::open(self.db().url()).unwrap();
         let mut all: Vec<(String, String)> = b
@@ -306,6 +308,13 @@ fn a_dry_run_counts_and_changes_nothing_and_an_erase_deletes_and_both_leave_a_li
         r.out
     );
     assert_eq!(pg.titles(), before, "a dry run changed a row");
+    let after_dry = pg.log();
+    assert_eq!(after_dry.len(), 1, "{after_dry:?}");
+    assert!(
+        after_dry[0].contains("dry run, nothing changed")
+            && after_dry[0].contains("2 row(s) in 1 table(s)"),
+        "{after_dry:?}"
+    );
     let r = pg.erase("delete", &["--subject", "alice"]);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     assert!(
@@ -322,12 +331,13 @@ fn a_dry_run_counts_and_changes_nothing_and_an_erase_deletes_and_both_leave_a_li
     let log = pg.log();
     assert_eq!(log.len(), 3, "{log:?}");
     assert!(
-        log[0].contains("dry run, nothing changed") && log[0].contains("2 row(s) in 1 table(s)"),
-        "{log:?}"
-    );
-    assert!(
         log.iter()
             .any(|l| l.contains("erased:") && l.contains("module probe")),
+        "{log:?}"
+    );
+    assert_eq!(
+        log.iter().filter(|l| l.contains("dry run")).count(),
+        1,
         "{log:?}"
     );
     for l in &log {
@@ -336,6 +346,53 @@ fn a_dry_run_counts_and_changes_nothing_and_an_erase_deletes_and_both_leave_a_li
     for text in [&r.out, &r.err] {
         assert!(!text.contains("alice"), "{text}");
     }
+}
+
+#[test]
+fn an_erase_whose_log_line_cannot_be_written_says_it_is_committed_and_does_not_exit_zero() {
+    let Some(pg) = Pg::new("nolog") else {
+        return;
+    };
+    // The security log refuses new lines (a constraint that checks new rows only).
+    pg.db()
+        .connect()
+        .batch_execute(
+            "ALTER TABLE obop_record ADD CONSTRAINT no_new_log CHECK (model <> 'security_event') NOT VALID",
+        )
+        .unwrap();
+    let r = pg.erase("delete", &["--subject", "alice"]);
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("COMMITTED") && r.err.contains("security-log line could not be written"),
+        "{}",
+        r.err
+    );
+    assert!(r.out.contains("erased, in one transaction:"), "{}", r.out);
+    assert_eq!(pg.titles(), ["first", "bob"], "the erase was committed");
+    assert!(!r.err.contains("alice") && !r.out.contains("alice"));
+    // A dry run says the same, with its own words.
+    let r = pg.erase("delete", &["--subject", "bob", "--dry-run"]);
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.err.contains("the dry run changed nothing"), "{}", r.err);
+    assert_eq!(pg.titles(), ["first", "bob"]);
+}
+
+#[test]
+fn a_subject_flag_with_no_value_is_refused_and_never_runs_an_erase() {
+    let Some(pg) = Pg::new("noval") else {
+        return;
+    };
+    for args in [
+        &["--subject", "--dry-run"][..],
+        &["--dry-run", "--subject"][..],
+        &["--subject"][..],
+    ] {
+        let r = pg.erase("delete", args);
+        assert_ne!(r.code, 0, "{args:?}: {}{}", r.out, r.err);
+        assert!(r.err.contains("--subject needs a value"), "{}", r.err);
+    }
+    assert_eq!(pg.titles(), ["first", "alice", "alice", "bob"]);
+    assert!(pg.log().is_empty());
 }
 
 #[test]
