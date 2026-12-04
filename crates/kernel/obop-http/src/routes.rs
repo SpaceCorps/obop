@@ -14,11 +14,12 @@
 //! ([`RouteError`] stops the start). A route, or the fallback of a tree, may also be answered by an
 //! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. A route may have
 //! a key reader of its own, and a reader may give several candidate keys that are tried in a stated
-//! order (Decision 14). A tree, a route and the fallback may write their response headers as literal
-//! pairs instead of taking the generated ones, a tree may leave out `X-Obop-Contract` and
-//! `X-Obop-Served-By`, and a route with literal headers relays an upstream service's headers as they
-//! came (Decision 20, `literal.rs`). Not here: binary routes and the limit for open routes (R4), the contract
-//! documents, `obop routes status` and the sealed-pepper counters (R5).
+//! order (Decision 14). A route may also serve a stored file, for a key or to anybody, and an open
+//! route has a limit per address (R4, `routes/binary.rs`). A tree, a route and the fallback may write
+//! their response headers as literal pairs instead of taking the generated ones, a tree may leave out
+//! `X-Obop-Contract` and `X-Obop-Served-By`, and a route with literal headers relays an upstream
+//! service's headers as they came (Decision 20, `literal.rs`). Not here: the contract documents,
+//! `obop routes status` and the sealed-pepper counters of unknown keys (R5).
 
 use super::{
     AuthRejection, HttpState, api_error, api_not_found_response, blocking, request_language,
@@ -28,6 +29,9 @@ use crate::document;
 pub use crate::document::ErrorMap;
 pub use crate::literal::{Literal, Preflight};
 use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Relayed, Rt, SERVED_BY, Upstream};
+mod binary;
+pub use binary::OpenRoute;
+
 use axum::{
     Router,
     body::Body,
@@ -395,8 +399,8 @@ pub enum RefusalKind {
     UnknownKey,
     /// A key of another contract, or a core key (obop: 403 `service_account`).
     WrongContract,
-    /// The account's calls a minute, the route's own rate, or a rate the command keeps (obop: 429
-    /// with `Retry-After`).
+    /// The account's calls a minute, the route's own rate, a rate the command keeps, or the limit
+    /// of an open route per address and day (obop: 429 with `Retry-After`).
     RateLimited,
     /// The account may not call the route or its command (obop: 404 `not_found`, the answer of the
     /// command route for a command the caller may not see), or the route does not forward a write
@@ -411,7 +415,9 @@ pub enum RefusalKind {
     /// The body of a forwarded call did not arrive in time (obop: 408 `request_timeout`).
     Timeout,
     /// The record the command was asked for does not exist, or the account may not see it (obop:
-    /// 400 `record_not_found`, as on every surface).
+    /// 400 `record_not_found`, as on every surface); or the file a binary route serves does not
+    /// exist or may not be read by the account, or is not public on an open route (obop: 404
+    /// `blob_not_found`).
     NotFound,
     /// Any other refusal of the command (a value it does not take, a version that changed, a
     /// state it cannot leave): obop's status and code are those of the command route.
@@ -887,6 +893,27 @@ pub enum Render {
     Document,
 }
 
+/// Who a route answers to (D102 Decision 16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// A service key of the route's contract, read by the tree's key reader. The default.
+    Service,
+    /// Nobody in particular (`auth = none`): no key is read and no principal exists. Only a binary
+    /// route addressed by a hash may be open, and it serves only a blob that is public.
+    Open,
+}
+
+/// Where a binary route finds the file it serves (D102 Decision 16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BlobFrom {
+    /// The path part of this name is the blob's own id (64 lower case hexadecimal digits, the
+    /// SHA-256 of the stored bytes): the content is addressed by a hash in the path.
+    Hash(String),
+    /// This field of the answer of the route's command holds the blob's id: the file of a record.
+    /// The same address can come to hold another file, so it is not addressed by a hash.
+    Field(String),
+}
+
 /// One route of a tree.
 #[derive(Debug, Clone)]
 pub struct Route {
@@ -929,6 +956,13 @@ pub struct Route {
     /// Set when an upstream service can answer the route (D102 R3). The tree then needs an
     /// upstream service.
     pub pass: Option<Pass>,
+    /// Who the route answers to (D102 R4). `Open` routes read no key and have no group.
+    pub access: Access,
+    /// Set when the route serves a stored file and not the answer of a command (D102 R4).
+    pub blob: Option<BlobFrom>,
+    /// The calls one address may make to an open route in a UTC day. It counts only when the server
+    /// runs with `--trust-proxy`; `None` is no limit, which `obop routes status` names.
+    pub open_limit_per_day: Option<u32>,
     /// What a refusal of the command is answered, by the code that starts its text (D102
     /// Decision 19). Only with `Render::Document`.
     pub errors: Vec<ErrorMap>,
@@ -961,8 +995,54 @@ impl Route {
             rate_per_minute: None,
             ok_status: None,
             pass: None,
+            access: Access::Service,
+            blob: None,
+            open_limit_per_day: None,
             errors: Vec::new(),
         }
+    }
+
+    /// A route that serves the stored file whose id (the hash of its bytes) is the path part
+    /// `param`, to an account that holds `group`. The file is read as the account reads any file:
+    /// the model's group, the field's group and the row rules of a record that holds it decide, and
+    /// a file the account may not read is a 404. GET and HEAD only.
+    pub fn blob_by_hash(id: &str, contract: &str, path: &str, param: &str, group: &str) -> Self {
+        let mut r = Self::new(id, contract, Verb::Get, path, "none.none", group);
+        r.blob = Some(BlobFrom::Hash(param.to_string()));
+        r
+    }
+
+    /// A route that serves the file one field of a record holds: `command` (a `get`, bound with
+    /// `bind`) answers the record and `field` of it holds the file's id. The file is read as the
+    /// account reads any file, and the command's own checks apply too. Not addressed by a hash, so
+    /// the answer is never given a shared cache's header.
+    pub fn blob_of_field(
+        id: &str,
+        contract: &str,
+        path: &str,
+        command: &str,
+        group: &str,
+        field: &str,
+    ) -> Self {
+        let mut r = Self::new(id, contract, Verb::Get, path, command, group);
+        r.blob = Some(BlobFrom::Field(field.to_string()));
+        r
+    }
+
+    /// Answer anybody, with no key (`auth = none`). Only a route made with `blob_by_hash` may be
+    /// open, and it then serves only a blob that a published record holds through a public field,
+    /// as the public site's pictures. The route's group is not used.
+    pub fn open(mut self) -> Self {
+        self.access = Access::Open;
+        self
+    }
+
+    /// Calls one address may make to an open route in a UTC day; over it the route answers 429 with
+    /// `Retry-After`. It counts only when the server runs with `--trust-proxy` (so that the address
+    /// can be believed) and keeps the address hashed, never as it is.
+    pub fn open_limit_per_day(mut self, n: u32) -> Self {
+        self.open_limit_per_day = Some(n);
+        self
     }
 
     /// Let the tree's upstream service answer this route when its owner is `upstream` (D102 R3).
@@ -1463,28 +1543,35 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 params.iter().map(|p| p.to_string()).collect(),
             ));
             entry.0.extend(vs.iter().copied());
-            let facts = d.command_facts(&r.command).ok_or_else(|| {
-                RouteError(at(&format!("the command {:?} does not exist", r.command)))
-            })?;
-            if !facts.rest {
-                return bad(at(&format!(
-                    "the command {:?} is not on the REST surface",
-                    r.command
-                )));
+            // A file addressed by its hash calls no command (D102 R4).
+            let facts = match r.blob {
+                Some(BlobFrom::Hash(_)) => None,
+                _ => Some(d.command_facts(&r.command).ok_or_else(|| {
+                    RouteError(at(&format!("the command {:?} does not exist", r.command)))
+                })?),
+            };
+            if let Some(facts) = &facts {
+                if !facts.rest {
+                    return bad(at(&format!(
+                        "the command {:?} is not on the REST surface",
+                        r.command
+                    )));
+                }
+                if facts.needs_approval {
+                    return bad(at(&format!(
+                        "the command {:?} needs approval, and nobody could approve for a service (D102 Decision 9)",
+                        r.command
+                    )));
+                }
+                if facts.writes && r.verbs.contains(&Verb::Get) {
+                    return bad(at(&format!(
+                        "the command {:?} changes records, and GET (which also answers HEAD) must not: a link, a prefetch or a key in a URL would write. Use POST, PUT, PATCH or DELETE",
+                        r.command
+                    )));
+                }
             }
-            if facts.needs_approval {
-                return bad(at(&format!(
-                    "the command {:?} needs approval, and nobody could approve for a service (D102 Decision 9)",
-                    r.command
-                )));
-            }
-            if facts.writes && r.verbs.contains(&Verb::Get) {
-                return bad(at(&format!(
-                    "the command {:?} changes records, and GET (which also answers HEAD) must not: a link, a prefetch or a key in a URL would write. Use POST, PUT, PATCH or DELETE",
-                    r.command
-                )));
-            }
-            if !groups.contains(&r.group) {
+            check_access(r, facts.as_ref(), &params).map_err(|e| RouteError(at(&e)))?;
+            if r.access == Access::Service && !groups.contains(&r.group) {
                 return bad(at(&format!(
                     "the group {:?} is declared by no module (a route names a group of the instance, not * and not a made-up one)",
                     r.group
@@ -1507,13 +1594,15 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 return bad(at("a 204 has no body: use Render::Empty"));
             }
             document::check_route(r).map_err(|e| RouteError(at(&e)))?;
-            if r.render == Render::Document && !facts.document {
+            // A file addressed by its hash calls no command, so nothing answers as a document.
+            let document = facts.as_ref().is_some_and(|f| f.document);
+            if r.render == Render::Document && !document {
                 return bad(at(&format!(
                     "Render::Document needs a command registered with `register_document` or `register_document_read`, and {:?} is not one",
                     r.command
                 )));
             }
-            if r.render != Render::Document && facts.document {
+            if r.render != Render::Document && document {
                 return bad(at(&format!(
                     "the command {:?} answers as a document, so its route is Render::Document (any other render would answer the key set of a document as a record)",
                     r.command
@@ -1618,13 +1707,91 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                     }
                 }
             }
+            if let Some(BlobFrom::Hash(p)) = &r.blob {
+                // The hash in the path is read by the route itself, as the id of the file.
+                bound_params.insert(p.as_str());
+            }
             if let Some(p) = params.iter().find(|p| !bound_params.contains(*p)) {
                 return bad(at(&format!(
                     "the path parameter {{{p}}} fills no input, so a caller could change it and nothing would notice"
                 )));
             }
-            check_render(r, &facts).map_err(|e| RouteError(at(&e)))?;
+            if let Some(facts) = &facts {
+                check_render(r, facts).map_err(|e| RouteError(at(&e)))?;
+            }
         }
+    }
+    Ok(())
+}
+
+/// What only a binary route or an open route has to satisfy (D102 R4), and what no other route may
+/// have: a limit for an open route, a file, a hash.
+fn check_access(
+    r: &Route,
+    facts: Option<&obop_commands::CommandFacts>,
+    params: &[&str],
+) -> Result<(), String> {
+    if r.open_limit_per_day.is_some() && r.access != Access::Open {
+        return Err("a limit per address is for an open route; a route with a key has its own rate and the account's".into());
+    }
+    if r.open_limit_per_day == Some(0) {
+        return Err("a limit of 0 calls a day would close the route; leave the limit out or remove the route".into());
+    }
+    let Some(from) = &r.blob else {
+        if r.access == Access::Open {
+            return Err("an open route serves a stored file and nothing else: there is no account to call a command as (Q219)".into());
+        }
+        return Ok(());
+    };
+    if r.verbs != [Verb::Get] {
+        return Err("a binary route answers GET (and HEAD) only".into());
+    }
+    if r.pass.is_some() {
+        return Err("a binary route cannot be handed to an upstream service".into());
+    }
+    if r.cache.is_some() {
+        return Err("the cache header of a binary route is obop's: it is decided by whether the content is addressed by a hash in the path and the route is open (Decision 16)".into());
+    }
+    if r.render != Render::Raw || r.ok_status.is_some() {
+        return Err("a binary route sends the file: it has no render and no success status".into());
+    }
+    match from {
+        BlobFrom::Hash(p) => {
+            if !params.contains(&p.as_str()) {
+                return Err(format!(
+                    "the file's id is read from {{{p}}}, which the path does not have"
+                ));
+            }
+            if !r.bind.is_empty() {
+                return Err(
+                    "a route that serves the file of a hash calls no command, so it binds nothing"
+                        .into(),
+                );
+            }
+        }
+        BlobFrom::Field(f) => {
+            if r.access == Access::Open {
+                return Err("an open route serves a file by its hash: a file read from a record's field needs an account (Q219)".into());
+            }
+            let Some(facts) = facts else {
+                return Err("the command is unknown".into());
+            };
+            if facts.lists || facts.report {
+                return Err(format!(
+                    "{:?} answers a list or a report, and a binary route needs one record: use a get",
+                    r.command
+                ));
+            }
+            if !facts.blob_fields.contains(f) {
+                return Err(format!(
+                    "the model {:?} has no image or file field {f:?}, so the answer of {:?} cannot hold a file",
+                    facts.model, r.command
+                ));
+            }
+        }
+    }
+    if r.access == Access::Open && r.rate_per_minute.is_some() {
+        return Err("an open route has no account to count a rate for: its limit is per address and day (open_limit_per_day)".into());
     }
     Ok(())
 }
@@ -2298,9 +2465,12 @@ fn finish(
     }
     // The answer depends on the key, so a cache must tell callers apart by the headers the reader
     // looks at. (A key in the URL is part of the cache key already.)
-    for h in &tree.reader_of(route).headers {
-        if let Ok(v) = HeaderValue::from_str(h) {
-            hs.append(header::VARY, v);
+    // (An open route reads no key: its answer is the same for everybody, so a cache may share it.)
+    if route.access == Access::Service {
+        for h in &tree.reader_of(route).headers {
+            if let Ok(v) = HeaderValue::from_str(h) {
+                hs.append(header::VARY, v);
+            }
         }
     }
     // The route's cache rule is for its own answers. A refusal or an error is never stored, so one
@@ -2513,6 +2683,15 @@ async fn serve_route(
         }
     };
 
+    // An open route has no key and no account (D102 Decision 16): it is counted, limited and
+    // answered from what is public, and nothing is read from the request but its headers.
+    if route.access == Access::Open {
+        drop(body);
+        let (s, t, h) = (state.clone(), tree.clone(), parts.headers.clone());
+        let resp = blocking(move || binary::serve_open(&s, &t.routes[idx], &params, &h)).await;
+        return done(resp);
+    }
+
     // The key first, so that nobody who has none makes the server read a body.
     let (s, t, h, u) = (
         state.clone(),
@@ -2625,25 +2804,41 @@ fn run(
     body: &[u8],
 ) -> Response {
     let route = &tree.routes[idx];
+    if route.blob.is_some() {
+        return binary::serve_blob(state, tree, idx, p, key, lang, h, uri, params);
+    }
     let input = match build_input(route, h, uri, params, body) {
         Ok(v) => v,
         Err(why) => return bad_request(&why),
     };
+    match call_command(state, route, &p, key, lang, &input) {
+        Ok(Ok(r)) if route.render == Render::Document => document::answer(route, &r.value),
+        Ok(Ok(r)) => render(route, r.value.to_json()),
+        Ok(Err(e)) => document::refusal(route, &e, &input).unwrap_or_else(|| command_refusal(e)),
+        Err(unavailable) => unavailable,
+    }
+}
+
+/// The route's command, called as the account with `input`: what the dispatcher answered, or, as
+/// the error, the response of a server whose store did not answer.
+#[allow(clippy::result_large_err)]
+fn call_command(
+    state: &Arc<HttpState>,
+    route: &Route,
+    p: &Principal,
+    key: &str,
+    lang: Option<&'static str>,
+    input: &Value,
+) -> Result<Result<obop_commands::Response, CallError>, Response> {
     let _lang = obop_commands::locale::scope(lang);
     let session = state.shared.vault(key, false);
-    let out = match session.with(|vault| {
-        state
-            .dispatcher
-            .call(Surface::Rest, &p, vault, &route.command, &input)
-    }) {
-        Ok(r) => r,
-        Err(e) => return store_unavailable(&e),
-    };
-    match out {
-        Ok(r) if route.render == Render::Document => document::answer(route, &r.value),
-        Ok(r) => render(route, r.value.to_json()),
-        Err(e) => document::refusal(route, &e, &input).unwrap_or_else(|| command_refusal(e)),
-    }
+    session
+        .with(|vault| {
+            state
+                .dispatcher
+                .call(Surface::Rest, p, vault, &route.command, input)
+        })
+        .map_err(|e| store_unavailable(&e))
 }
 
 fn convert(kind: Kind, text: &str, what: &str) -> Result<J, String> {
