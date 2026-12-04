@@ -19,8 +19,9 @@
 //!   (a computed `public_field`; the over-fetch of D76 is the next package), or the database
 //!   raised a data exception.
 //!
-//! A name of a filter, an order or an aggregate may be a path across up to three references
-//! (D105 Decision 6): each hop is a `LEFT JOIN` whose `ON` holds the target model's row rule for
+//! A name of a filter, an order or an aggregate may be a path across up to three references,
+//! while the switch is `on` (D105 Decision 6, and Q199, answered by the owner on 2026-12-04):
+//! each hop is a `LEFT JOIN` whose `ON` holds the target model's row rule for
 //! the caller, so a record the caller may not see is an empty value and the row stays. A computed
 //! field that is exactly one child aggregate is a correlated subquery over the children the
 //! caller may see (Decision 8). What does not lower is finished in memory, where `engine::paths`
@@ -315,9 +316,9 @@ impl Settings {
     }
     /// Paths in a filter, an order, a group key or a measure (D105 Decision 6) are a field of the
     /// call only while `OBOP_QUERY_PUSHDOWN` is `on`; otherwise a path is a field that does not
-    /// exist, as it is on a server of an older release (Q199 asks the owner whether they may
-    /// answer with the switch off: until he rules, they do not). `shadow` measures and does not
-    /// widen what a caller may ask.
+    /// exist, as it is on a server of an older release (Q199: the owner ruled on 2026-12-04, OR-52,
+    /// that a path answers only while the switch is `on`). `shadow` measures and does not widen
+    /// what a caller may ask.
     pub fn paths(&self) -> bool {
         forced_paths() || self.mode() == Mode::On
     }
