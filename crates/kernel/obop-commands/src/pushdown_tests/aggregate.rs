@@ -504,7 +504,11 @@ impl Small {
             .query_pushdown()
             .set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
         let (pushed, strategy) = self.go(&aggregate, false);
-        assert_eq!(strategy, Some(Strategy::Push), "{aggregate:?}");
+        assert_eq!(
+            strategy,
+            Some(Strategy::Push),
+            "{aggregate:?} answered {pushed:?}"
+        );
         let (oracle, _) = self.go(&aggregate, true);
         // Of a tie in a `min` or `max` of decimals either stored spelling is the answer (Q180).
         let stored = stored_spellings(&self.store, &format!("{}_row", self.p), "dec");
