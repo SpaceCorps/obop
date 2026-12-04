@@ -1059,7 +1059,11 @@ fn a_time_zone_the_server_does_not_list_runs_no_step() {
                     ..RunOptions::default()
                 })
                 .unwrap_err();
-            assert_eq!(e, problems[0], "rehearsal {rehearsal}");
+            assert_eq!(
+                e,
+                format!("{} (no step was run)", problems[0]),
+                "rehearsal {rehearsal}"
+            );
         }
         assert!(w.rows().is_empty(), "no ledger row");
         assert_eq!(m.module_stored("notes").unwrap(), 0);
