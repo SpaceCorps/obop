@@ -581,6 +581,31 @@ impl Layout for TypedLayout {
             _ => format!("(({a}.\"id\"::text) COLLATE \"C\")"),
         })
     }
+    fn out_text(&self, col: &Col, expr: &str) -> String {
+        match col {
+            Col::Field {
+                slot: Slot::Date,
+                field,
+            } if matches!(
+                self.spec.field(field.as_str()).map(|f| &f.ty),
+                Some(PgType::Date)
+            ) =>
+            {
+                date_text_sql(expr)
+            }
+            Col::Field {
+                slot: Slot::Instant,
+                field,
+            } if matches!(
+                self.spec.field(field.as_str()).map(|f| &f.ty),
+                Some(PgType::Timestamptz)
+            ) =>
+            {
+                instant_text_sql(expr)
+            }
+            _ => expr.to_string(),
+        }
+    }
     fn id_cmp(&self, alias: &str) -> Result<String> {
         if self.spec.id_type.is_integer() {
             // One width for the key and the bound value, so that no operand can overflow the key's

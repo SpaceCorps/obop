@@ -104,6 +104,13 @@ pub(crate) trait Layout {
     fn select_pos(&self, alias: &str, field: &Ident, options: &str) -> Result<String>;
     /// The record id in byte order.
     fn id(&self, alias: &str) -> Result<String>;
+    /// `expr`, a value of the column `col` that an aggregate hands back (a group key, a `min` or
+    /// a `max`), as the text the document holds. A document column is text already; a typed
+    /// column of another type (a `date` or a `timestamptz`) is written as its
+    /// document form, so that the answer reads as text (D104, D105).
+    fn out_text(&self, _col: &Col, expr: &str) -> String {
+        expr.to_string()
+    }
     /// The record id as a filter or an order key compares it: its bytes (`id`), except in a typed
     /// model with an integer key, where it is the key as a number (D104 Decision 5 (d)). The ties
     /// of an order end at it too, so the tie arm of a keyset page and the `ORDER BY` agree (Q176).
@@ -800,7 +807,7 @@ impl Emitter<'_> {
                         };
                         (e, written, Out::Text)
                     }
-                    (_, Ty::Text) => (e, k.to_string(), Out::Text),
+                    (_, Ty::Text) => (e, self.layouts.of(model).out_text(col, k), Out::Text),
                 }
             }
             AggKey::DateBucket { field, unit } => {
@@ -841,6 +848,7 @@ impl Emitter<'_> {
     fn agg_measure<'s>(
         &self,
         measure: &'s AggMeasure,
+        model: &Ident,
         m: &str,
         p: &mut Params,
     ) -> Result<(&'s Col, Vec<(String, Out)>)> {
@@ -901,7 +909,10 @@ impl Emitter<'_> {
                     // spelling (1.5 and 1.50) PostgreSQL returns one of them, and which one is
                     // its own business.
                     (_, Ty::Dec) => (format!("{f}({m})::text"), Out::Text),
-                    (_, Ty::Text) => (format!("{f}({m})"), Out::Text),
+                    (_, Ty::Text) => (
+                        self.layouts.of(model).out_text(c, &format!("{f}({m})")),
+                        Out::Text,
+                    ),
                 };
                 (c, vec![out])
             }
@@ -936,7 +947,7 @@ pub(crate) fn emit_aggregate(spec: &AggSpec, layouts: &dyn Layouts) -> Result<Ag
     let mut measures = Vec::new();
     for (i, measure) in spec.measures.iter().enumerate() {
         let m = format!("m{}", i + 1);
-        let (col, outs) = em.agg_measure(measure, &m, &mut p)?;
+        let (col, outs) = em.agg_measure(measure, model, &m, &mut p)?;
         let e = em.col(col, &alias_at(0), model, &mut p)?;
         inner.push(format!("{e} AS {m}"));
         for (e, ty) in outs {

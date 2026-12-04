@@ -615,13 +615,13 @@ fn a_typed_models_aggregate_is_the_statement_and_the_evaluator() {
     };
     s.insert(&[
         serde_json::json!({"name": "b", "owner": "root", "n": 3, "amt": 100, "dec": "1.5000",
-            "at": "2026-03-31T22:30:00.000000Z", "day": "2026-03-31", "st": "a"}),
+            "at": "2026-03-31T22:30:00.000000Z", "day": "2026-03-31", "st": "open"}),
         serde_json::json!({"name": "a", "owner": "root", "n": 4, "amt": 250, "dec": "2.2500",
-            "at": "2026-04-01T00:00:00.000000Z", "day": "2026-04-01", "st": "b"}),
+            "at": "2026-04-01T00:00:00.000000Z", "day": "2026-04-01", "st": "done"}),
         serde_json::json!({"name": "a", "owner": "root", "n": 5, "amt": 1, "dec": "0.1000",
-            "at": "2026-04-02T12:00:00.000000Z", "day": "2026-04-15", "st": "b"}),
+            "at": "2026-04-02T12:00:00.000000Z", "day": "2026-04-15", "st": "done"}),
         serde_json::json!({"name": "c", "owner": "other", "n": 99, "dec": "9.0000",
-            "at": "2026-04-02T12:00:00.000000Z", "day": "2026-04-16", "st": "a"}),
+            "at": "2026-04-02T12:00:00.000000Z", "day": "2026-04-16", "st": "open"}),
         serde_json::json!({"name": "a", "owner": "root"}),
     ]);
     let g = s.groups(agg(
@@ -690,9 +690,21 @@ fn a_typed_models_aggregate_is_the_statement_and_the_evaluator() {
     ]));
     let b = by_state
         .iter()
-        .find(|x| key_of(x, "st") == t("b"))
+        .find(|x| key_of(x, "st") == t("done"))
         .unwrap_or_else(|| panic!("{by_state:?}"));
     assert_eq!(measure_of(b, "sum:n"), Value::Int(9));
+    // The smallest date and the largest instant of a group are the text the document holds (the
+    // columns are a `date` and a `timestamptz`).
+    let extremes = s.groups(agg(
+        vec![t("st")],
+        vec![measure("max", "at"), measure("min", "day")],
+    ));
+    let done = extremes
+        .iter()
+        .find(|x| key_of(x, "st") == t("done"))
+        .unwrap_or_else(|| panic!("{extremes:?}"));
+    assert_eq!(measure_of(done, "max:at"), t("2026-04-02T12:00:00.000000Z"));
+    assert_eq!(measure_of(done, "min:day"), t("2026-04-01"));
 }
 
 #[test]
