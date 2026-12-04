@@ -377,9 +377,6 @@ fn post(port: u16, token: &str, path: &str, body: J) -> Reply {
     http(port, "POST", path, &[("Authorization", &auth)], Some(&body))
 }
 
-/// A customer's binary declares one tree with one route and one provider: its `obop serve` answers
-/// the route to a service key of the route's contract, and its connectors runtime lists the
-/// provider.
 /// `obop routes status` (D102 R5) of the customer's own binary: the routes of its tree, listed from
 /// the command line with no server running, with who answers each, and the same as JSON; a build
 /// with no tree says so.
@@ -502,6 +499,9 @@ fn obop_routes_openapi_writes_the_document_of_a_contract_of_a_customers_build() 
     assert!(!doc("off", "probe-notes@1").status.success());
 }
 
+/// A customer's binary declares one tree with one route and one provider: its `obop serve` answers
+/// the route to a service key of the route's contract, and its connectors runtime lists the
+/// provider.
 #[test]
 fn a_customer_binary_serves_its_route_tree_and_lists_its_provider() {
     let dir = scratch("serve");

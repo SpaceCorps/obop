@@ -19,15 +19,18 @@ fn table(rows: &[serde_json::Value], caller: Option<&str>) -> Vec<String> {
     }
     let mut lines: Vec<Vec<String>> = vec![head.iter().map(|s| s.to_string()).collect()];
     for r in rows {
-        let note = if r["no_limit"] == true {
-            "open route with no limit per address".to_string()
+        // An open route with no call in 28 days says both, so an idle route is seen as idle
+        // whatever its access is.
+        let mut notes: Vec<String> = Vec::new();
+        if r["no_limit"] == true {
+            notes.push("open route with no limit per address".to_string());
         } else if let Some(n) = r["limit_per_day"].as_i64() {
-            format!("open route, {n} calls per address and day")
-        } else if r["idle"] == true {
-            "no call in 28 days".to_string()
-        } else {
-            String::new()
-        };
+            notes.push(format!("open route, {n} calls per address and day"));
+        }
+        if r["idle"] == true {
+            notes.push("no call in 28 days".to_string());
+        }
+        let note = notes.join("; ");
         let mut line = vec![
             text(r, "id"),
             text(r, "owner"),
@@ -158,6 +161,12 @@ mod tests {
             json!({"id": "a.old", "owner": "upstream", "calls": 0, "calls_local": 0,
                    "calls_upstream": 0, "access": "key", "idle": true, "no_limit": false,
                    "limit_per_day": null}),
+            json!({"id": "a.idle_open", "owner": "local", "calls": 0, "calls_local": 0,
+                   "calls_upstream": 0, "access": "open", "idle": true, "no_limit": true,
+                   "limit_per_day": null}),
+            json!({"id": "a.idle_cap", "owner": "local", "calls": 0, "calls_local": 0,
+                   "calls_upstream": 0, "access": "open", "idle": true, "no_limit": false,
+                   "limit_per_day": 20}),
         ];
         let t = table(&rows, None).join("\n");
         assert!(t.starts_with("ROUTE"), "{t}");
@@ -172,6 +181,17 @@ mod tests {
         assert!(
             t.contains("a.old") && t.contains("no call in 28 days"),
             "{t}"
+        );
+        // An idle open route is named idle as well as open, with or without a limit.
+        let o = t.lines().find(|l| l.starts_with("a.idle_open")).unwrap();
+        assert!(
+            o.ends_with("open route with no limit per address; no call in 28 days"),
+            "{o}"
+        );
+        let c = t.lines().find(|l| l.starts_with("a.idle_cap")).unwrap();
+        assert!(
+            c.ends_with("open route, 20 calls per address and day; no call in 28 days"),
+            "{c}"
         );
         // A route with calls and a key says nothing in the note column.
         let a = t.lines().find(|l| l.starts_with("a.list")).unwrap();
