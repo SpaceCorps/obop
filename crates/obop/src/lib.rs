@@ -94,6 +94,7 @@ mod invoice_posting_tests;
 mod jobs_host;
 #[cfg(test)]
 mod kinds_tests;
+mod layout_cli;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
@@ -381,6 +382,18 @@ const USAGE: &str = "usage: obop <command>
                                                 configured). A lent scratch database is emptied again, uploaded files included.
                                                 --record-later keeps the result for a script that has one more check to make;
                                                 --record-from adds that check and records it
+  storage layout plan MODEL [--revert] [--dry-run] | rehearse MODEL --from BACKUP --scratch URL [--revert] [--out FILE]
+  storage layout apply|revert MODEL [--dry-run] [--gates strict|relaxed] [--backup FILE] [--backup-dir DIR]
+                                                [--rehearsal FILE] [--window] [--disk-ok] [--owner-db URL] [--allow-plain]
+                                                convert a model that declares layout = \"typed\" from documents to its own
+                                                PostgreSQL table, and back (D104 Decision 9). CLI only. `plan` lists, without a value,
+                                                every record and field the table cannot hold and stores the plan; `rehearse` runs
+                                                the swap and the way back on a restore of a backup into a scratch database, compares
+                                                the exports and measures the pause of the model's writes; `apply` and `revert` need,
+                                                as `migrate run` does: a verified backup under 24 hours old, the stored plan, room on
+                                                the disk, the receipt, a free migration lock and --window above 1,000,000 records
+                                                (a model with no records needs none). One transaction: a failure leaves the layout
+                                                as it was. The writes of the model wait for it; other models' do not
   storage prune-indexes [--db URL] [--yes]     list the unique indexes (obop_uq_*) that no installed model declares, and
                                                 drop them with --yes (each logged as storage_index_dropped)
   storage indexes [--db URL] [--json]          the declared and automatic indexes: wanted, valid, invalid, building, missing, orphan, unmanaged
