@@ -803,6 +803,8 @@ pub struct Ran {
     pub applied: Vec<(u32, String, String)>,
     /// `(module, version, name, what it did)` of the SQL steps of native modules (D99, S2).
     pub module_applied: Vec<(String, u32, String, String)>,
+    /// What the run granted and revoked between modules (D99 Decision 17), one line each.
+    pub module_links: Vec<String>,
     /// A dry run: the checks that would refuse a real run (`name: why`), and what each step would
     /// do. A real run that is refused is an `Err` instead.
     pub would_refuse: Vec<String>,
@@ -829,6 +831,7 @@ impl Gate {
             restore_point: None,
             applied: Vec::new(),
             module_applied: Vec::new(),
+            module_links: Vec::new(),
             would_refuse: Vec::new(),
             dry_run,
         };
@@ -934,6 +937,7 @@ impl Gate {
                     .iter()
                     .map(|(m, v, n, d)| (m.clone(), *v, (*n).to_string(), d.clone()))
                     .collect();
+                ran.module_links = r.module_links.clone();
                 Ok(ran)
             }
             Err(e) => Err(format!(

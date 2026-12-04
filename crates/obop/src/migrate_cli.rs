@@ -278,6 +278,9 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             for (module, v, name, what) in &ran.module_applied {
                 println!("ran module {module} sql step {v:04}: {name} ({what})");
             }
+            for l in &ran.module_links {
+                println!("module link: {l}");
+            }
             if let Some(b) = &ran.backup {
                 println!(
                     "backup before the run: {} (recorded in the ledger)",

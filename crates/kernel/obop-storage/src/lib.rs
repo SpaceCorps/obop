@@ -562,9 +562,11 @@ pub trait Backend: Send + Sync {
     /// (its ledger row and its version record) in ONE transaction, on this connection (the
     /// owner role, for `obop migrate run`). `{schema}` is already replaced in the statements. The
     /// transaction sets `limits` and a `search_path` of the module's schema and `pg_temp`, and
-    /// nothing outlives it. With a `group` role, the transaction then grants it its DML on the
+    /// nothing outlives it. With a `role`, the transaction then grants its group its DML on the
     /// schema's tables and sequences, and asks the database whether that role could now reach more
-    /// than its own schema (D99, the check of Decision 4): if it could, nothing is kept.
+    /// than its own schema and the views it declared as imports (D99, the check of Decision 4 and
+    /// Decision 17): if it could, nothing is kept; nor is the step kept if it removed an export
+    /// that was there, or, in the module's last step, left one out (`ModuleRole`).
     /// PostgreSQL only.
     fn module_ddl_step(
         &self,
@@ -572,8 +574,23 @@ pub trait Backend: Send + Sync {
         _statements: &[String],
         _ops: &[Op],
         _limits: &DdlLimits,
-        _group: Option<&str>,
+        _role: Option<&ModuleRole>,
     ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// Make the grants that D99 Decision 17 declares between modules, in ONE transaction on this
+    /// connection (the owner role): for each declared import whose view exists, `USAGE` on the
+    /// exporter's schema and `SELECT` on the exact view for the importer's group; revoke what a
+    /// group holds of another module's schema that is not a declared import; then check the
+    /// isolation of every group (with its imports allowed) and the catalogue
+    /// ([`modlink::check`]). `strict` makes a declared import or export that does not exist a
+    /// problem. Nothing is kept when anything is. PostgreSQL only.
+    fn module_links_sync(&self, _plan: &LinkPlan, _strict: bool) -> Result<LinkSynced> {
+        modddl::unsupported()
+    }
+    /// The catalogue's answer to the declared exports and imports (`modlink::check`), without
+    /// changing anything: one line per problem. PostgreSQL only.
+    fn module_links_check(&self, _plan: &LinkPlan, _strict: bool) -> Result<Vec<String>> {
         modddl::unsupported()
     }
     /// Run one statement of a `SqlConcurrent` step alone: on a connection of its own, in no
@@ -1114,6 +1131,7 @@ pub mod modbackup;
 #[cfg(test)]
 mod modbackup_tests;
 pub mod modddl;
+pub mod modlink;
 mod modsession;
 pub mod modsql;
 #[cfg(test)]
@@ -1179,6 +1197,7 @@ pub use modbackup::{
     TableFacts,
 };
 pub use modddl::{DdlLimits, SchemaFacts};
+pub use modlink::{LinkPlan, LinkSynced, ModuleRole};
 pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };

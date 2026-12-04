@@ -813,11 +813,11 @@ impl Backend for Pg {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&crate::ModuleRole>,
     ) -> Result<()> {
         let settings = limits.settings(schema, true)?;
-        let grants = match group {
-            Some(g) => crate::modsql::grants_after_step(schema, g)?,
+        let grants = match role {
+            Some(r) => crate::modsql::grants_after_step(schema, &r.group)?,
             None => Vec::new(),
         };
         let pre = |c: &mut Client| -> std::result::Result<(), String> {
@@ -829,6 +829,22 @@ impl Backend for Pg {
                 .map_err(e)?
                 .get(0);
             c.batch_execute(&settings).map_err(e)?;
+            // The exports that are there before the step: it may not take one away.
+            let mut had = Vec::new();
+            if let Some(r) = role {
+                for v in &r.exports {
+                    let there: bool = c
+                        .query_one(
+                            "SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace                               WHERE n.nspname = $1::text AND c.relname = $2::text)",
+                            &[&schema, v],
+                        )
+                        .map_err(e)?
+                        .get(0);
+                    if there {
+                        had.push(v.clone());
+                    }
+                }
+            }
             for s in statements.iter().chain(grants.iter()) {
                 c.batch_execute(s).map_err(e)?;
             }
@@ -836,16 +852,40 @@ impl Backend for Pg {
                 .map_err(e)?;
             // The step is in this transaction and is not kept if it left the module's role able
             // to reach more than its own schema.
-            if let Some(g) = group {
-                let problems = crate::modsql::isolation_problems(
+            if let Some(r) = role {
+                let module = schema.strip_prefix("mod_").unwrap_or(schema);
+                let mut problems = crate::modsql::isolation_problems_with(
                     c,
-                    g,
-                    &[(g.to_string(), schema.to_string())],
+                    &r.group,
+                    &[(r.group.clone(), schema.to_string())],
                     false,
+                    &r.imports,
                 )?;
+                // Decision 17: what the module exports is still there, and is what it says.
+                for v in &r.exports {
+                    let exists: bool = c
+                        .query_one(
+                            "SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace                               WHERE n.nspname = $1::text AND c.relname = $2::text)",
+                            &[&schema, v],
+                        )
+                        .map_err(e)?
+                        .get(0);
+                    if exists {
+                        problems.extend(crate::modlink::export_problems(c, module, schema, v)?);
+                    } else if had.contains(v) || r.last_step {
+                        problems.push(format!(
+                            "module {module} no longer provides its export {v}{}",
+                            if had.contains(v) {
+                                ": the step removed it, and a module that imports it still declares it (retire an export in a later release, after its importers have dropped the import)"
+                            } else {
+                                ": it declares the export, and no step has made the view"
+                            }
+                        ));
+                    }
+                }
                 if !problems.is_empty() {
                     return Err(format!(
-                        "the step would leave the module's role able to reach more than its schema, so it was not kept: {}",
+                        "the step was not kept, because it would leave the module's role able to reach more than its schema and its declared imports, or the module without an export it declares: {}",
                         problems.join("; ")
                     ));
                 }
@@ -854,6 +894,21 @@ impl Backend for Pg {
         };
         self.apply_tracked_pre(ctx::system_ctx(), ops, Tracking::empty(), Some(&pre))
             .map_err(|x| x.to_string())
+    }
+    fn module_links_sync(&self, plan: &crate::LinkPlan, strict: bool) -> Result<crate::LinkSynced> {
+        // One transaction on the connection the migrator runs on (the owner role), so a group's
+        // grants change together or not at all.
+        self.main.run(Class::Batch, |c| {
+            let mut tx = c.transaction()?;
+            let done = crate::modlink::sync(&mut tx, plan, strict).map_err(PErr::from)?;
+            tx.commit()?;
+            Ok(done)
+        })
+    }
+    fn module_links_check(&self, plan: &crate::LinkPlan, strict: bool) -> Result<Vec<String>> {
+        self.main.read(Class::List, |c| {
+            crate::modlink::check(c, plan, strict).map_err(PErr::from)
+        })
     }
     fn module_ddl_statement(
         &self,

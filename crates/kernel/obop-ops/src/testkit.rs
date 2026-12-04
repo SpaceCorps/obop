@@ -286,13 +286,27 @@ impl Backend for Flaky {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&obop_storage::ModuleRole>,
     ) -> Result<()> {
         if Self::on(&self.fail_apply) {
             return Err("disk full (simulated catalogue write failure)".into());
         }
         self.inner
-            .module_ddl_step(schema, statements, ops, limits, group)
+            .module_ddl_step(schema, statements, ops, limits, role)
+    }
+    fn module_links_sync(
+        &self,
+        plan: &obop_storage::LinkPlan,
+        strict: bool,
+    ) -> Result<obop_storage::LinkSynced> {
+        self.inner.module_links_sync(plan, strict)
+    }
+    fn module_links_check(
+        &self,
+        plan: &obop_storage::LinkPlan,
+        strict: bool,
+    ) -> Result<Vec<String>> {
+        self.inner.module_links_check(plan, strict)
     }
     fn module_ddl_statement(
         &self,

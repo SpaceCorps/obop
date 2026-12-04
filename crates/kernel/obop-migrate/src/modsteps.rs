@@ -42,6 +42,7 @@ use crate::ddl::{self, Policy};
 use crate::ledger::{self, Class, Entry, Status as EntryStatus};
 use crate::sqllint::{self, SqlKind, Statement};
 use crate::{Drift, Migrator, RunOptions, RunReport, Verify};
+use obop_storage::ModuleRole;
 use obop_storage::modsql::SqlSession;
 use obop_storage::{DdlLimits, Fields, Op, SchemaFacts};
 use serde_json::Value as J;
@@ -124,6 +125,9 @@ pub struct SqlStep {
     pub compat_n_minus_1: bool,
     pub downtime: bool,
     pub tables: Vec<String>,
+    /// The imports of other modules the step's text names (`schema.view`), for the hint of a
+    /// step that fails because the view is not there yet. Not part of the checksum.
+    pub reads: Vec<String>,
     pub statements: Vec<Statement>,
     digest: String,
 }
@@ -179,6 +183,18 @@ impl ModuleSteps {
     /// Lint and number a module's steps. The error says which module and step and lists every
     /// problem the lint found, one per line.
     pub fn new(module: &str, migrations: &[ModuleMigration]) -> Result<ModuleSteps, String> {
+        Self::new_linked(module, migrations, &[])
+    }
+
+    /// [`ModuleSteps::new`] for a module that declares imports (D99 Decision 17): `imports` are
+    /// the views of other modules it may read, each as the exporter's schema and the view. The
+    /// steps that name one are noted (`SqlStep::reads`), so that a step that fails because the
+    /// exporting module's step has not run yet can say so.
+    pub fn new_linked(
+        module: &str,
+        migrations: &[ModuleMigration],
+        imports: &[(String, String)],
+    ) -> Result<ModuleSteps, String> {
         let schema = format!("mod_{module}");
         if module.is_empty()
             || module.len() > 40
@@ -212,8 +228,14 @@ impl ModuleSteps {
                     ));
                 }
             }
-            match sqllint::lint_for(module, m.sql, m.kind) {
+            match sqllint::lint_linked(module, imports, m.sql, m.kind) {
                 Ok(statements) => {
+                    let lowered = m.sql.to_lowercase();
+                    let reads: Vec<String> = imports
+                        .iter()
+                        .map(|(s, v)| format!("{s}.{v}"))
+                        .filter(|q| lowered.contains(q.as_str()))
+                        .collect();
                     let ddl = statements
                         .iter()
                         .map(|s| s.class)
@@ -230,6 +252,7 @@ impl ModuleSteps {
                         compat_n_minus_1: m.compat_n_minus_1,
                         downtime: m.downtime,
                         tables: m.tables.iter().map(|t| t.to_string()).collect(),
+                        reads,
                         statements,
                         digest: ledger::sha256_hex(sqllint::normalise(m.sql).as_bytes()),
                     });
@@ -342,6 +365,71 @@ impl Migrator {
     /// The modules this migrator knows steps of.
     pub fn module_steps(&self) -> &[ModuleSteps] {
         &self.modules
+    }
+
+    /// What the modules declare they export and import (D99 Decision 17). The declarations are
+    /// checked before a run writes anything, a step of an importer may name its imports, and when
+    /// the steps have run the grants between modules are made and the catalogue is checked.
+    pub fn with_module_links(mut self, links: obop_storage::modlink::Links) -> Migrator {
+        self.links = links;
+        self
+    }
+
+    /// The declared links.
+    pub fn module_links(&self) -> &obop_storage::modlink::Links {
+        &self.links
+    }
+
+    /// The role a step of `module` runs for: its group, the imports it may reach and the exports it
+    /// must keep. `last` is true for the module's last step.
+    fn role_of(&self, module: &str, last: bool) -> Result<Option<ModuleRole>, String> {
+        let Some(group) = self.group_of(module)? else {
+            return Ok(None);
+        };
+        Ok(Some(ModuleRole {
+            group,
+            imports: self
+                .links
+                .imports_of(module)
+                .iter()
+                .map(|v| v.qualified())
+                .collect(),
+            exports: self.links.exports_of(module),
+            last_step: last,
+        }))
+    }
+
+    /// The grants between modules, made when the steps have run (D99 Decision 17): `SELECT` on each
+    /// declared import for the importer's group, a revoke of what a group holds of another
+    /// module's schema that is not declared, and the check that every declared export is a plain
+    /// view of its own schema and every group still reaches only its own schema and its imports.
+    /// One transaction; nothing is kept when anything fails. Not run in a dry run, nor without the
+    /// module login role (`module_problems` refused such a run before it began, for a module with
+    /// steps to run), nor for a build whose modules declare no SQL.
+    pub(crate) fn sync_links(
+        &self,
+        opts: &RunOptions,
+        report: &mut RunReport,
+    ) -> Result<(), String> {
+        if opts.dry_run || self.links.modules().is_empty() || self.backend.kind() != "postgres" {
+            return Ok(());
+        }
+        let Some(login) = &self.module_login else {
+            return Ok(());
+        };
+        let plan = self.links.plan(login)?;
+        let done = self.backend.module_links_sync(&plan, true).map_err(|e| {
+            format!(
+                "the grants between modules (D99 Decision 17) could not be made, and the module steps that ran are kept: {e}"
+            )
+        })?;
+        report.module_links.extend(
+            done.granted
+                .into_iter()
+                .map(|g| format!("granted {g}"))
+                .chain(done.revoked.into_iter().map(|r| format!("revoked {r}"))),
+        );
+        Ok(())
     }
 
     fn group_of(&self, module: &str) -> Result<Option<String>, String> {
@@ -553,7 +641,8 @@ impl Migrator {
     /// each module's time zone and database locale, the module login role is named, and the
     /// schemas and the groups exist. One line per thing that is not ready.
     pub fn module_problems(&self) -> Result<Vec<String>, String> {
-        let mut out = self.module_session_problems()?;
+        let mut out = self.links.problems();
+        out.extend(self.module_session_problems()?);
         for m in &self.modules {
             let current = self.module_stored(&m.module)?;
             let tables: Vec<String> = m
@@ -669,8 +758,16 @@ impl Migrator {
                 .backend
                 .apply(&[ledger::failed_attempt(&*self.backend, row)]);
         }
+        let hint = if !s.reads.is_empty() && (e.contains("does not exist") || e.contains("42P01")) {
+            format!(
+                "; the step reads {}: if the module that exports it has not made the view yet (its steps run in the order of the build, each module's steps all together), put that module before this one in the build, or read the import only inside a PL/pgSQL function body, which is not looked at until it runs",
+                s.reads.join(", ")
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "module {} sql step {:04} ({}) failed: {e}; {kept}",
+            "module {} sql step {:04} ({}) failed: {e}{hint}; {kept}",
             s.module, s.version, s.name
         )
     }
@@ -731,6 +828,7 @@ impl Migrator {
                 }
                 let limits = self.limits(m.session);
                 let role = facts.current_user.clone();
+                let module_role = self.role_of(&m.module, s.version == m.latest())?;
                 match s.kind {
                     SqlKind::Sql => {
                         let note = format!("{} statement(s)", texts.len());
@@ -747,7 +845,7 @@ impl Migrator {
                                 &texts,
                                 &ops,
                                 &limits,
-                                group.as_deref(),
+                                module_role.as_ref(),
                             )
                         })
                         .map_err(|e| {
@@ -809,7 +907,7 @@ impl Migrator {
                             .put(),
                             self.stamp_module(s),
                         ];
-                        let r = if group.is_none() {
+                        let r = if module_role.is_none() {
                             self.backend.apply(&ops)
                         } else {
                             self.with_lock_retries(|| {
@@ -818,7 +916,7 @@ impl Migrator {
                                     &[],
                                     &ops,
                                     &limits,
-                                    group.as_deref(),
+                                    module_role.as_ref(),
                                 )
                             })
                         };

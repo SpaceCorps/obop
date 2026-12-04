@@ -1167,12 +1167,18 @@ impl Backend for Flaky {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&crate::ModuleRole>,
     ) -> Result<()> {
         self.ask_ops(ops);
         self.gate_apply()?;
         self.inner
-            .module_ddl_step(schema, statements, ops, limits, group)
+            .module_ddl_step(schema, statements, ops, limits, role)
+    }
+    fn module_links_sync(&self, plan: &crate::LinkPlan, strict: bool) -> Result<crate::LinkSynced> {
+        self.inner.module_links_sync(plan, strict)
+    }
+    fn module_links_check(&self, plan: &crate::LinkPlan, strict: bool) -> Result<Vec<String>> {
+        self.inner.module_links_check(plan, strict)
     }
     fn module_ddl_statement(
         &self,

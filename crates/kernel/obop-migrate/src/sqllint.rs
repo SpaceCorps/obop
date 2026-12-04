@@ -375,6 +375,10 @@ struct Ctx<'a> {
     /// The module whose text this is, when the caller said (`lint_for`): the only namespace a
     /// `set_config` may name.
     module: Option<&'a str>,
+    /// The views of other modules that this module declared it imports (D99 Decision 17), as
+    /// the exporter's schema and the view: the only names of another module's schema a statement
+    /// may use, and only for reading.
+    imports: &'a [(String, String)],
 }
 
 impl Ctx<'_> {
@@ -590,12 +594,43 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 || q.starts_with("mod_")
                 || q.starts_with("obop");
             let is_alias = defined_elsewhere(t, i, &q);
-            if bad_name && !is_alias {
-                c.add(
-                    tok.line,
-                    "outside-schema",
-                    format!("the schema {q:?} is not the module's own: write {{schema}}"),
-                );
+            // A declared import (D99 Decision 17): `mod_<exporter>._v<N>_<name>`, read only.
+            let next = t.get(i + 2).and_then(name_of);
+            let import = !is_alias
+                && q.starts_with("mod_")
+                && next
+                    .as_deref()
+                    .is_some_and(|v| c.imports.iter().any(|(s, w)| *s == q && w == v));
+            if import {
+                if let Some(why) = import_misuse(t, i) {
+                    c.add(
+                        tok.line,
+                        "import-write",
+                        format!(
+                            "{q}.{} is an import of another module: {why}",
+                            next.unwrap_or_default()
+                        ),
+                    );
+                }
+            } else if bad_name && !is_alias {
+                let looks_like_export =
+                    q.starts_with("mod_") && next.as_deref().is_some_and(|v| v.starts_with("_v"));
+                if looks_like_export {
+                    c.add(
+                        tok.line,
+                        "outside-schema",
+                        format!(
+                            "{q}.{} is not a declared import of this module: another module's view is read only when this module declares it in NativeModule::sql_imports (D99 Decision 17)",
+                            next.unwrap_or_default()
+                        ),
+                    );
+                } else {
+                    c.add(
+                        tok.line,
+                        "outside-schema",
+                        format!("the schema {q:?} is not the module's own: write {{schema}}"),
+                    );
+                }
             } else if relation && !is_alias && !matches!(q.as_str(), "new" | "old" | "excluded") {
                 c.add(
                     tok.line,
@@ -879,6 +914,51 @@ fn check_body_statement(c: &mut Ctx, t: &[Tok], i: usize) {
     }
 }
 
+/// The word that starts the statement the token `i` is in.
+fn statement_verb(t: &[Tok], i: usize) -> Option<&str> {
+    let mut j = i;
+    while j > 0 && !at_statement_start(t, j) {
+        j -= 1;
+    }
+    match t.get(j).map(|x| &x.t) {
+        Some(T::Word(w)) => Some(w.as_str()),
+        _ => None,
+    }
+}
+
+/// Why the import named at token `i` (the schema) may not be used where it is: the other module's
+/// view is for reading, and a grant of `SELECT` is all its owner gives. `None` when the use is a
+/// read.
+fn import_misuse(t: &[Tok], i: usize) -> Option<&'static str> {
+    if matches!(
+        statement_verb(t, i),
+        Some("drop" | "alter" | "comment" | "analyze" | "reindex" | "truncate")
+    ) {
+        return Some(
+            "DROP, ALTER, COMMENT, ANALYZE, REINDEX and TRUNCATE name only objects of the module's own schema",
+        );
+    }
+    let column_use = sym(t, i + 3, '.');
+    let prev = i.checked_sub(1).map(|k| &t[k].t);
+    match prev {
+        Some(T::Word(w)) => match w.as_str() {
+            "into" | "update" | "table" | "only" | "trigger" | "index" | "view" | "sequence"
+            | "type" | "function" | "procedure" | "references" | "like" | "inherits" | "exists"
+            | "truncate" | "of" | "partition" => {
+                Some("it is read with SELECT, and only read: it is not made, changed or named here")
+            }
+            "on" if !column_use => {
+                Some("it is read with SELECT, and only read: no trigger or index is made on it")
+            }
+            "from" if i >= 2 && word(t, i - 2, "delete") => {
+                Some("it is read with SELECT, and only read: nothing is deleted from it")
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// `FROM a, b.c` and `JOIN (b.c ...`: a relation list after FROM that goes on past a comma.
 fn qualifier_relation_context(t: &[Tok], i: usize) -> bool {
     let mut depth = 0i32;
@@ -1042,6 +1122,7 @@ fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
                     statement: c.statement,
                     problems: &mut sub,
                     module: c.module,
+                    imports: c.imports,
                 };
                 check_references(&mut cc, &inner, true);
                 for mut p in sub {
@@ -1298,16 +1379,36 @@ fn main_verb(t: &[Tok]) -> Option<&str> {
 /// problem found. Without a module there is no namespace of its own, so every `set_config` is
 /// refused (see [`lint_for`]).
 pub fn lint(sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
-    lint_in(None, sql, kind)
+    lint_in(None, &[], sql, kind)
 }
 
 /// Lint the text of one step of the module `module` (its id, as in `mod_<id>`): the same rules as
 /// [`lint`], and `set_config('mod_<id>.<name>', value, true)` is allowed (D99 Decision 11).
 pub fn lint_for(module: &str, sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
-    lint_in(Some(module), sql, kind)
+    lint_in(Some(module), &[], sql, kind)
 }
 
-fn lint_in(module: Option<&str>, sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
+/// [`lint_for`], and with the views of other modules that the module declared it imports (D99
+/// Decision 17), each as the exporter's schema (`mod_<id>`) and the view (`_v<N>_<name>`): a name
+/// qualified with exactly one of these is allowed, for reading. An import may not be the target of
+/// `INSERT`, `UPDATE` or `DELETE`, of `CREATE`, `DROP`, `ALTER`, `COMMENT`, `ANALYZE`, `REINDEX` or
+/// `TRUNCATE`, nor named by `REFERENCES`, `LIKE`, `INHERITS`, `ON` of a trigger or an index (rule
+/// `import-write`). Any other name of another module's schema is refused, as before.
+pub fn lint_linked(
+    module: &str,
+    imports: &[(String, String)],
+    sql: &str,
+    kind: SqlKind,
+) -> Result<Vec<Statement>, Vec<Problem>> {
+    lint_in(Some(module), imports, sql, kind)
+}
+
+fn lint_in(
+    module: Option<&str>,
+    imports: &[(String, String)],
+    sql: &str,
+    kind: SqlKind,
+) -> Result<Vec<Statement>, Vec<Problem>> {
     let toks = match tokenize(sql) {
         Ok(t) => t,
         Err((line, m)) => {
@@ -1347,6 +1448,7 @@ fn lint_in(module: Option<&str>, sql: &str, kind: SqlKind) -> Result<Vec<Stateme
             statement: n + 1,
             problems: &mut problems,
             module,
+            imports,
         };
         let line = g[0].line;
         let known = check_statement_kind(&mut c, g);
@@ -1403,6 +1505,7 @@ fn lint_in(module: Option<&str>, sql: &str, kind: SqlKind) -> Result<Vec<Stateme
                             statement: n + 1,
                             problems: &mut sub,
                             module,
+                            imports,
                         };
                         check_references(&mut cc, &bt, true);
                         check_execute(&mut cc, &bt, true);

@@ -1018,3 +1018,203 @@ fn a_restore_replays_the_steps_under_the_session_of_their_module() {
         "the replayed step ran under the module's session"
     );
 }
+
+// ---- reads between modules (D99 Decision 17) --------------------------------------------------
+
+const ALPHA_STEP: &str = "
+CREATE TABLE {schema}.secret (id int PRIMARY KEY, name text NOT NULL, pay int NOT NULL);
+INSERT INTO {schema}.secret VALUES (1, 'x', 100), (2, 'y', 200);
+CREATE VIEW {schema}._v1_rows AS SELECT id, name FROM {schema}.secret;
+";
+
+const BETA_STEP: &str = "
+CREATE TABLE {schema}.mine (id int PRIMARY KEY, note text NOT NULL);
+INSERT INTO {schema}.mine VALUES (1, 'n1');
+CREATE VIEW {schema}._v1_notes AS SELECT id, note FROM {schema}.mine;
+CREATE VIEW {schema}.joined AS
+  SELECT m.id, m.note, r.name FROM {schema}.mine m JOIN mod_alpha._v1_rows r ON r.id = m.id;
+";
+
+fn cycle() -> obop_storage::modlink::Links {
+    use obop_storage::modlink::{LinkDecl, Links, SqlExport, SqlImport};
+    Links::new(
+        vec![
+            LinkDecl {
+                module: "alpha".into(),
+                exports: vec![SqlExport::new("rows", 1)],
+                imports: vec![SqlImport::new("beta", "notes", 1)],
+            },
+            LinkDecl {
+                module: "beta".into(),
+                exports: vec![SqlExport::new("notes", 1)],
+                imports: vec![SqlImport::new("alpha", "rows", 1)],
+            },
+        ],
+        vec![],
+    )
+}
+
+fn two_defs() -> Vec<ModuleDef> {
+    let links = cycle();
+    let a = [ModuleMigration::sql("alpha", ALPHA_STEP)];
+    let b = [ModuleMigration::sql("beta", BETA_STEP)];
+    vec![
+        ModuleDef {
+            steps: ModuleSteps::new_linked("alpha", &a, &links.import_names("alpha")).unwrap(),
+            classes: vec![],
+        },
+        ModuleDef {
+            steps: ModuleSteps::new_linked("beta", &b, &links.import_names("beta")).unwrap(),
+            classes: vec![],
+        },
+    ]
+}
+
+struct Two {
+    db: Option<TestDb>,
+    login: String,
+    login_url: String,
+    groups: Vec<String>,
+}
+
+impl Two {
+    fn new() -> Option<Two> {
+        let mut db = TestDb::new()?;
+        let login_url = db
+            .role(
+                "modsql",
+                "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+            )
+            .unwrap();
+        let login = db.role_name("modsql");
+        let ids = vec!["alpha".to_string(), "beta".to_string()];
+        provision(db.url(), &login, &ids).unwrap();
+        let groups = ids
+            .iter()
+            .map(|m| group_role_of(&login, m).unwrap())
+            .collect();
+        Some(Two {
+            db: Some(db),
+            login,
+            login_url,
+            groups,
+        })
+    }
+
+    fn db(&self) -> &TestDb {
+        self.db.as_ref().unwrap()
+    }
+
+    fn can_read(&self, group: &str, relation: &str) -> bool {
+        self.db()
+            .connect()
+            .query_one(
+                "SELECT has_table_privilege($1, $2::text::regclass, 'SELECT')",
+                &[&group, &relation],
+            )
+            .unwrap()
+            .get(0)
+    }
+}
+
+impl Drop for Two {
+    fn drop(&mut self) {
+        let admin = self.db.as_ref().map(|d| d.admin_url().to_string());
+        self.db.take();
+        if let Some(url) = admin
+            && let Ok(mut c) = postgres::Client::connect(&url, postgres::NoTls)
+        {
+            for g in &self.groups {
+                let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{g}\""));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_restore_of_two_modules_that_read_each_other_makes_the_grants_between_them_again() {
+    let Some(w) = Two::new() else { return };
+    let src: Arc<dyn Backend> = obop_storage::open(w.db().url()).unwrap();
+    let links = cycle();
+    let migrator = |b: &Arc<dyn Backend>, w: &Two| {
+        Migrator::with_steps(b.clone(), KeyRing::default(), Vec::new())
+            .with_module_steps(
+                two_defs()
+                    .into_iter()
+                    .map(|d| d.steps)
+                    .collect::<Vec<ModuleSteps>>(),
+            )
+            .with_module_links(cycle())
+            .with_module_login(Some(w.login.clone()))
+            .by("test")
+    };
+    let r = migrator(&src, &w).run(false).unwrap();
+    assert_eq!(r.module_applied.len(), 2, "{r:?}");
+    assert!(
+        w.can_read(&w.groups[1], "mod_alpha._v1_rows"),
+        "the run granted it"
+    );
+    // Back up with the pool of the modules, as `obop backup` opens it.
+    let pool = ModuleSqlPool::open_linked(
+        &ModuleSqlConfig::new(&w.login_url),
+        &[
+            ("alpha".to_string(), SqlSession::new()),
+            ("beta".to_string(), SqlSession::new()),
+        ],
+        &links,
+    )
+    .unwrap();
+    let dir = Dir::new();
+    let mb = ModuleBackup::new(two_defs(), Some(w.login.clone()))
+        .with_links(links.clone())
+        .with_pool(pool);
+    let c = backup_of(&src, Some(&mb), &dir).unwrap();
+    let mm = c.manifest.modules.clone().unwrap();
+    assert_eq!(mm.order, ["alpha", "beta"]);
+    // The backup holds the tables; a view is not a table, and no grant is in it.
+    assert_eq!(
+        mm.tables
+            .iter()
+            .map(|t| t.table.as_str())
+            .collect::<Vec<_>>(),
+        ["secret", "mine"]
+    );
+
+    // An empty database on the same server, provisioned.
+    let Some(w2) = Two::new() else { return };
+    let dst: Arc<dyn Backend> = obop_storage::open(w2.db().url()).unwrap();
+    let restore_side =
+        ModuleBackup::new(two_defs(), Some(w2.login.clone())).with_links(links.clone());
+    let r = restore(&dst, Some(&restore_side), &c.data_path, false).unwrap();
+    assert_eq!(r.modules.len(), 2);
+    // The views were made by the steps, and the grants were made at the end of the restore.
+    assert!(
+        w2.can_read(&w2.groups[1], "mod_alpha._v1_rows"),
+        "beta reads alpha's view"
+    );
+    assert!(
+        w2.can_read(&w2.groups[0], "mod_beta._v1_notes"),
+        "alpha reads beta's view"
+    );
+    assert!(
+        !w2.can_read(&w2.groups[1], "mod_alpha.secret"),
+        "never the table"
+    );
+    // And the whole of it is what a start would accept.
+    ModuleSqlPool::open_linked(
+        &ModuleSqlConfig::new(&w2.login_url),
+        &[
+            ("alpha".to_string(), SqlSession::new()),
+            ("beta".to_string(), SqlSession::new()),
+        ],
+        &links,
+    )
+    .unwrap();
+    let joined: i64 = w2
+        .db()
+        .connect()
+        .query_one("SELECT count(*) FROM mod_beta.joined", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(joined, 1);
+}
