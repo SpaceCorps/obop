@@ -1623,7 +1623,8 @@ fn a_where_that_lowers_is_one_subquery_and_a_sum_of_none_is_empty() {
             ("lines_total", "is_null", Value::Bool(true)),
         ] {
             for who in ["ann", "bob", "root", "carl"] {
-                h.all(
+                // `all` asserts that every how gives one answer.
+                let _ = h.all(
                     who,
                     "deal",
                     "search",
@@ -1647,7 +1648,7 @@ fn a_where_that_lowers_is_one_subquery_and_a_sum_of_none_is_empty() {
             ],
         );
         assert_eq!(ids_of(&a), ["e2", "e3"], "{}", h.backend);
-        h.all(
+        let _ = h.all(
             "root",
             "deal",
             "search",
