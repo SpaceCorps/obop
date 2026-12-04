@@ -54,6 +54,8 @@ const ACCESS = buildAccess(
 const ODD: Record<string, { base: string; manage: string | null }> = {
   // The first rung is the agent: Helpdesk has no `helpdesk.user`.
   helpdesk: { base: "helpdesk.agent", manage: "helpdesk.manager" },
+  // The base rung is the door person; there is no `events.user`.
+  events: { base: "events.door", manage: "events.manager" },
 };
 
 describe("the bundled manifests", () => {

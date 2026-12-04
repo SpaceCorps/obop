@@ -1,0 +1,214 @@
+# Polish names, plurals and display labels of events (D52, D95).
+
+[labels.pl.module]
+name = "Wydarzenia"
+description = "Wydarzenia dowolnego rodzaju z programem i listą uczestników: utwórz wydarzenie, zbuduj jego program z punktami, prelegentami i salami, prowadź listę uczestników i rejestruj przybycia przy wejściu. Kategorie i sale dodaje menedżer."
+
+[labels.pl.model.events_category]
+name = "Kategoria"
+description = "Rodzaj wydarzenia, na przykład Koncert, Wykład lub Konferencja."
+
+[labels.pl.model.events_category.field.name]
+label = "Nazwa"
+description = "Nazwa kategorii"
+
+[labels.pl.model.events_category.field.description]
+label = "Opis"
+description = "Do czego służy ta kategoria"
+
+[labels.pl.model.events_category.field.active]
+label = "Aktywna"
+description = "Czy nowe wydarzenia mogą używać tej kategorii"
+
+[labels.pl.model.events_space]
+name = "Sala"
+description = "Sala, w której odbywają się punkty programu, na przykład Sala A lub Scena główna."
+
+[labels.pl.model.events_space.field.name]
+label = "Nazwa"
+description = "Nazwa sali"
+
+[labels.pl.model.events_space.field.active]
+label = "Aktywna"
+description = "Czy nowe punkty programu mogą używać tej sali"
+
+[labels.pl.model.events_event]
+name = "Wydarzenie"
+description = "Wydarzenie: koncert, wykład, konferencja lub inne spotkanie z nazwą, terminem, programem i listą uczestników."
+
+[labels.pl.model.events_event.guard]
+message = "Zakończonego lub anulowanego wydarzenia nie można zmienić."
+
+[labels.pl.model.events_event.rule.ends_after_start]
+message = "Wydarzenie kończy się przed rozpoczęciem"
+
+[labels.pl.model.events_event.section.event]
+label = "Wydarzenie"
+
+[labels.pl.model.events_event.section.arrivals]
+label = "Przybycia"
+
+[labels.pl.model.events_event.filter.draft]
+label = "Szkic"
+
+[labels.pl.model.events_event.filter.announced]
+label = "Ogłoszone"
+
+[labels.pl.model.events_event.field.name]
+label = "Nazwa"
+description = "Nazwa wydarzenia"
+
+[labels.pl.model.events_event.field.category_id]
+label = "Kategoria"
+description = "Rodzaj wydarzenia"
+
+[labels.pl.model.events_event.field.starts_at]
+label = "Początek"
+description = "Kiedy wydarzenie się rozpoczyna"
+
+[labels.pl.model.events_event.field.ends_at]
+label = "Koniec"
+description = "Kiedy wydarzenie się kończy"
+
+[labels.pl.model.events_event.field.notes]
+label = "Notatki"
+description = "Notatki dotyczące wydarzenia"
+
+[labels.pl.model.events_event.field.state]
+label = "Status"
+description = "Status wydarzenia"
+
+[labels.pl.model.events_event.field.state.options]
+draft = "Szkic"
+announced = "Ogłoszone"
+done = "Zakończone"
+cancelled = "Anulowane"
+
+[labels.pl.model.events_event.field.expected_people]
+label = "Oczekiwane osoby"
+description = "Łączna liczba oczekiwanych osób (suma wielkości grup nieanulowanych uczestników)"
+
+[labels.pl.model.events_event.field.arrived_people]
+label = "Przybyłe osoby"
+description = "Łączna liczba osób, które przybyły (suma wielkości grup zameldowanych uczestników)"
+
+[labels.pl.model.events_event.action.announce]
+label = "Ogłoś"
+description = "Ogłoś wydarzenie będące w fazie szkicu"
+done = "Ogłoszone"
+
+[labels.pl.model.events_event.action.mark_done]
+label = "Oznacz jako zakończone"
+description = "Oznacz ogłoszone wydarzenie jako zakończone"
+confirm = "Oznaczyć to wydarzenie jako zakończone?"
+done = "Zakończone"
+
+[labels.pl.model.events_event.action.cancel_draft]
+label = "Anuluj szkic"
+description = "Anuluj wydarzenie będące w fazie szkicu"
+confirm = "Anulować to wydarzenie? Potem nie będzie można go zmienić."
+done = "Anulowane"
+
+[labels.pl.model.events_event.action.cancel_announced]
+label = "Anuluj ogłoszone"
+description = "Anuluj wydarzenie, które zostało już ogłoszone"
+confirm = "Anulować to wydarzenie? Potem nie będzie można go zmienić."
+done = "Anulowane"
+
+[labels.pl.model.events_programme_item]
+name = "Punkt programu"
+description = "Punkt w programie: prelekcja, występ lub sesja z prelegentem, salą, początkiem i końcem."
+
+[labels.pl.model.events_programme_item.rule.ends_after_start]
+message = "Punkt programu kończy się przed rozpoczęciem"
+
+[labels.pl.model.events_programme_item.rule.no_double_booking]
+message = "Sala jest już zajęta w tym czasie"
+
+[labels.pl.model.events_programme_item.field.event_id]
+label = "Wydarzenie"
+description = "Wydarzenie, do którego należy ten punkt"
+
+[labels.pl.model.events_programme_item.field.title]
+label = "Tytuł"
+description = "Tytuł punktu programu"
+
+[labels.pl.model.events_programme_item.field.presenter_name]
+label = "Prelegent"
+description = "Imię i nazwisko prelegenta, mówcy lub wykonawcy"
+
+[labels.pl.model.events_programme_item.field.space_id]
+label = "Sala"
+description = "Sala, w której odbywa się ten punkt"
+
+[labels.pl.model.events_programme_item.field.starts_at]
+label = "Początek"
+description = "Kiedy ten punkt się rozpoczyna"
+
+[labels.pl.model.events_programme_item.field.ends_at]
+label = "Koniec"
+description = "Kiedy ten punkt się kończy"
+
+[labels.pl.model.events_programme_item.field.notes]
+label = "Notatki"
+description = "Notatki dotyczące tego punktu programu"
+
+[labels.pl.model.events_attendee]
+name = "Uczestnik"
+description = "Osoba na liście uczestników wydarzenia wraz z liczbą osób, które obejmuje zgłoszenie."
+
+[labels.pl.model.events_attendee.rule.party_size_positive]
+message = "Liczba osób musi wynosić co najmniej 1"
+
+[labels.pl.model.events_attendee.section.attendee]
+label = "Uczestnik"
+
+[labels.pl.model.events_attendee.section.event_and_size]
+label = "Wydarzenie i liczba osób"
+
+[labels.pl.model.events_attendee.filter.expected]
+label = "Oczekiwani"
+
+[labels.pl.model.events_attendee.field.event_id]
+label = "Wydarzenie"
+description = "Wydarzenie, do którego należy ten uczestnik"
+
+[labels.pl.model.events_attendee.field.name]
+label = "Nazwa"
+description = "Imię i nazwisko uczestnika"
+
+[labels.pl.model.events_attendee.field.email]
+label = "E-mail"
+description = "Adres e-mail uczestnika"
+
+[labels.pl.model.events_attendee.field.phone]
+label = "Telefon"
+description = "Numer telefonu uczestnika"
+
+[labels.pl.model.events_attendee.field.party_size]
+label = "Liczba osób"
+description = "Ile osób obejmuje to zgłoszenie"
+
+[labels.pl.model.events_attendee.field.note]
+label = "Notatka"
+description = "Notatka dotycząca tego uczestnika"
+
+[labels.pl.model.events_attendee.field.state]
+label = "Status"
+description = "Status uczestnika"
+
+[labels.pl.model.events_attendee.field.state.options]
+expected = "Oczekiwany"
+checked_in = "Zameldowany"
+cancelled = "Anulowany"
+
+[labels.pl.model.events_attendee.action.check_in]
+label = "Zamelduj"
+description = "Zamelduj oczekiwanego uczestnika przy wejściu"
+done = "Zameldowany"
+
+[labels.pl.model.events_attendee.action.cancel]
+label = "Anuluj"
+description = "Anuluj wpis oczekiwanego uczestnika"
+confirm = "Anulować wpis tego uczestnika?"
+done = "Anulowany"

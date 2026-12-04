@@ -54,12 +54,12 @@ The long-term idea is an event tool built in small steps. Only phase 1 is propos
 ## Not in the MVP
 
 - Everything in phases 2 and 3.
-- A **capacity limit** ("at most 200 people"), and a refusal of a programme item that falls **outside its event's time**. Both are wanted, but a package may not be able to express them today (SP-001).
+- A **capacity limit** ("at most 200 people"): `no_overlap.capacity` counts overlapping records of one key, not `party_size`; no mechanism exists today. Deferred. A refusal of a programme item that falls **outside its event's time**: parent paths are not built (D88). Deferred.
 - Undoing a check-in, recurring events, events in several venues, sending anything to attendees.
 
 ## Where it lives, how it is hosted and served
 
-- **Repository:** the core repository under `packages/`, developed in the author's fork and contributed by a pull request against `main`. Apache-2.0. Whether it belongs in the bundled catalogue or in `packages/contrib/` (the precedent is `payroll_se`) is the owner's call (open question 1).
+- **Repository:** the core repository under `packages/`, developed in the author's fork and contributed by a pull request against `main`. Apache-2.0. It belongs in the bundled catalogue (general-purpose, no country tie; reviewer answer to open question 1).
 - **Hosting:** none of its own. It runs inside any obop instance (self-hosted, local demo or the sandbox).
 - **Serving:** installed from Customize → Modules or the CLI; it appears as an app in the launcher, and a chat client reaches it through the instance's MCP connection.
 
@@ -88,13 +88,13 @@ The event and its programme items use `datetime` start and end fields, so an ite
 
 | Rule | How | State |
 |---|---|---|
-| An event or an item ends after it starts | `[[model.rule]]` comparing two `datetime` fields | Built (D88 first slice); SP-001 must confirm that the expression compares `datetime` values |
-| Two items cannot use one space at the same time | `[model.no_overlap]` with `key = ["space_id"]`, `start` and `end` as `datetime` | Built (D88 amendment); SP-001 must confirm it works with `datetime` fields (venue_bookings uses `number`) |
-| A done or cancelled event, its programme and its attendees are frozen | `[model.guard]` on the event; `children_of = "event_id"` on items and attendees | Proposed (D77), documented in MODULES 3.11; SP-001 must confirm `children_of` is built, and if not, only the event itself is frozen and items/attendees on a done event could still be changed (a gap) |
-| Expected and arrived people on the event | Computed fields: the sum of `party_size` over the event's attendees, with a `where` on the state | Built (D57); SP-001 must confirm that a computed sum over a child model with a `where` clause is expressible in X1 |
-| A party size of at least 1 | `[[model.rule]]` on the attendee | Built (D88 first slice) |
-| An item falls inside its event's time | A rule that reads the parent record | Not built (D88: "parent paths … are not built"); SP-001 |
-| At most N people on an event | No mechanism found; `no_overlap` capacity counts overlapping intervals of one resource | Unknown; SP-001 |
+| An event or an item ends after it starts | `[[model.rule]]` comparing two `datetime` fields | **Confirmed.** An instant compares with an instant (D88, expression language). |
+| Two items cannot use one space at the same time | `[model.no_overlap]` with `key = ["space_id"]`, `start` and `end` as `datetime` | **Confirmed.** `no_overlap` takes number, date or datetime. |
+| A done or cancelled event, its programme and its attendees are frozen | `[model.guard]` on the event; `children_of = "event_id"` on items and attendees | **Built.** `obop-commands/src/engine/frozen.rs`. The freeze covers the event, its programme and its attendee list. |
+| Expected and arrived people on the event | Computed fields: `sum(events_attendee.party_size where state != "cancelled")`. The full model name is required because `events_attendee` does not start with the parent's name `events_event`. | **Confirmed.** A computed sum over a child model with a `where` clause is expressible in X1. |
+| A party size of at least 1 | `[[model.rule]]` on the attendee | Built (D88 first slice). |
+| An item falls inside its event's time | A rule that reads the parent record | **Not built** (D88: parent paths are not built). Deferred. |
+| At most N people on an event | `no_overlap.capacity` counts overlapping records of one key, not `party_size` | **Not possible today.** Deferred. |
 
 ## Module inheritance
 
@@ -118,56 +118,55 @@ Phase 1 needs none of this.
 
 ## Spikes
 
-Time-boxed, with written findings and no production code. They run before the stories that depend on them.
-
-**SP-001. What a declarative package can check today.** *Question:* can a model rule compare two `datetime` fields; can `no_overlap` work on `datetime` fields; is `children_of` built for `[model.guard]`; can a computed field sum a child model's column with a `where` clause; can a package refuse a programme item outside its event's time; can it limit the people on an event to a capacity? *Time box:* 1 day. *Output:* findings in this document, and for each "no" the smallest core change (likely D88 parent paths). Phase 1 starts with what exists; the answers decide what moves into a later version.
+**SP-001. What a declarative package can check today.** Answered by code review (reviewer, 2026-12-01) before the build. Findings are recorded in the table *What a package can and cannot say today* above. The spike as a time-boxed investigation is no longer needed.
 
 ## Stories
 
 Each story is written from the chat (the user asks the assistant); criteria that only concern the web UI are marked *Back office*. Each story has at most five acceptance criteria and each criterion is one test (see *How the stories are tested*).
 
-**E1. Manage categories.** As a manager, I ask my assistant to add the categories of events we run, so that every event has a kind.
+**E1. Manage categories.** (xavidiaz/obop#10) As a manager, I ask my assistant to add the categories of events we run, so that every event has a kind.
 - Given I am a manager, when I add a category named *Lecture*, then it is active and appears in the category list.
 - Given a category without a name, when it is saved, then it is refused and the assistant says why.
 - Given I take a category out of use, then new events cannot pick it, and events that already have it keep it.
 - Given I am door staff, then I can see the categories but not add or change one.
 
-**E2. Manage spaces.** As a manager, I ask my assistant to add the spaces of the venue, so that the programme says where each item happens.
+**E2. Manage spaces.** (xavidiaz/obop#11) As a manager, I ask my assistant to add the spaces of the venue, so that the programme says where each item happens.
 - Given I am a manager, when I add a space named *Hall A*, then it is active and appears in the space list.
 - Given a space without a name, when it is saved, then it is refused.
 - Given a space taken out of use, then new programme items cannot pick it.
 
-**E3. Create an event.** As a manager, I ask "Create a lecture called *Rust for beginners* on 14 January from 18:00 to 20:00", so that the event exists.
+**E3. Create an event.** (xavidiaz/obop#12) As a manager, I ask "Create a lecture called *Rust for beginners* on 14 January from 18:00 to 20:00", so that the event exists.
 - Given an active category, when the event is saved with a name, a category, a start and an end, then it is *draft*.
 - Given an event that ends at or before its start, when it is saved, then it is refused with "The event ends before it starts".
 - Given an event from 23:00 to 05:00 the next day, or from 9 May 09:00 to 10 May 17:00, then it is accepted.
 - Given no name or no category, then it is refused and the assistant says what is missing.
 
-**E4. Announce, finish or cancel an event.** As a manager, I move an event through its status, so that everyone knows whether it is on.
+**E4. Announce, finish or cancel an event.** (xavidiaz/obop#13) As a manager, I move an event through its status, so that everyone knows whether it is on.
 - Given a *draft* event, when I announce it, then it is *announced*.
 - Given an *announced* event, when I mark it as done, then it is *done*. *Back office:* I am asked to confirm first.
 - Given a *draft* or *announced* event, when I cancel it, then it is *cancelled*. *Back office:* I am asked to confirm first.
-- Given a *done* or *cancelled* event, when I change it, its programme or its attendee list, then it is refused: "A done or cancelled event cannot be changed." (The programme and the attendee list are frozen only if `children_of` is built; SP-001 checks this. If not, only the event record itself is frozen.)
+- Given a *done* or *cancelled* event, when I change it, its programme or its attendee list, then it is refused: "A done or cancelled event cannot be changed." The programme and the attendee list are frozen through `children_of`.
 
-**E5. Build the programme.** As a manager, I ask "Add a talk *Why Rust* by Anna Berg in Hall A from 18:00 to 18:45", so that the programme says who is on, where and when.
+**E5. Build the programme.** (xavidiaz/obop#14) As a manager, I ask "Add a talk *Why Rust* by Anna Berg in Hall A from 18:00 to 18:45", so that the programme says who is on, where and when.
 - Given an event, when I add an item with a title, a presenter, a space, a start and an end, then it appears on the event's programme.
 - When I ask "What is on the programme?", then the items are listed by start, with title, presenter, space, start and end.
 - Given an item in Hall A from 18:00 to 18:45, when I add another in Hall A from 18:30 to 19:00, then it is refused with "The space is already in use at that time"; one from 18:45 (back to back) or in another space is accepted.
 - Given an item that ends at or before its start, then it is refused.
 
-**E6. Keep the attendee list.** As a manager, I ask "Put Lisa Ek plus two on the list", so that the door knows who is expected.
+**E6. Keep the attendee list.** (xavidiaz/obop#15) As a manager, I ask "Put Lisa Ek plus two on the list", so that the door knows who is expected.
 - Given an event, when I add an attendee with a name and a party size of 3, then the entry is *expected* and the event's expected people go up by 3.
 - Given a party size of 0 or less, then it is refused.
 - Given an *expected* attendee, when I cancel the entry, then it is *cancelled* and no longer counts as expected.
-- The name and the contact details are personal data: the assistant sees them masked (D40) and the manager and the door see them in the back office. The door person needs to search by name to check someone in; since the name is masked for agents, check-in by name works in the back office but not in chat (open question 2).
+- The name and the contact details are personal data: the assistant sees them masked (D40) and the manager and the door see them in the back office. The door person needs to search by name to check someone in; since the name is masked for agents, check-in by name works in the back office but not in chat. This is the right line: an attendee is a private person.
 
-**E7. Check in at the door.** As a door person, I check in an attendee who arrives, so that only listed people get in.
+**E7. Check in at the door.** (xavidiaz/obop#16) As a door person, I check in an attendee who arrives, so that only listed people get in.
 - Given an *expected* attendee, when I check them in, then they are *checked_in* and the event's arrived people go up by their party size.
 - Given a *checked_in* or *cancelled* attendee, when I check them in, then it is refused: "This attendee is already checked in or was cancelled."
 - *Back office:* the event's attendee list can be searched by name and opens on the *expected* attendees.
 - Given I am door staff, then I cannot add, change or cancel attendees — only check them in.
+- Note: a done or cancelled event freezes its attendees through `children_of`; no test should attempt a check-in on a done event (E4 covers that refusal).
 
-**E8. See arrivals.** As a manager or a door person, I ask "How many have arrived?", so that I know how full the event is.
+**E8. See arrivals.** (xavidiaz/obop#17) As a manager or a door person, I ask "How many have arrived?", so that I know how full the event is.
 - When I ask, then the assistant answers with the expected and the arrived people of the event.
 - *Back office:* the event shows expected and arrived people, and the list of events shows them as columns.
 
@@ -178,8 +177,8 @@ As in [venue-bookings.md](venue-bookings.md): each story is first tried by hand 
 ## For a later version
 
 1. **Undo a check-in** (a person checked in by mistake): an action `checked_in → expected` for the manager.
-2. **Capacity** and **an item inside its event's time**, once SP-001 says how.
-3. **Attendee names in chat:** keep them masked (open question 2).
+2. **Capacity** and **an item inside its event's time**: deferred; capacity needs a new mechanism, parent paths need D88 work.
+3. **Attendee names in chat:** keep them masked (answered; the right line).
 4. **A no-show state** after the event, for counts afterwards.
 5. **Phase 2:** the link to Venue Bookings, staff shifts, a public page and sign-up, ticket types.
 
@@ -189,18 +188,17 @@ As in [venue-bookings.md](venue-bookings.md): each story is first tried by hand 
 - **D77 and D88 are Proposed.** The guard and the model rules are built but not ratified; if the owner changes them, the package follows.
 
 ## Open questions
-
-1. **Catalogue:** bundled in `packages/` or in `packages/contrib/`?
-2. **Attendee names in chat:** masked as personal data (proposed), so the door checks in from the back office. A performer's name in venue-bookings is not masked because the booker needs it in chat and the performer is on a public programme; an attendee is a private person. Is that the right line?
-3. **Inheritance:** the question of *Question for the owner*.
-4. **Package id:** `events` is short, but "event" already has a technical meaning in obop (outbox events, `CalendarEventChanged`). Keep `events`, or pick another id?
+1. **Catalogue:** answered: bundled in `packages/` (general-purpose, no country tie).
+2. **Attendee names in chat:** answered: masked as personal data (the right line; an attendee is a private person). The door checks in from the back office.
+3. **Inheritance:** a link model in a bridge package is the D27 way (refs and dependencies, no cross-package field injection). Whether a package should one day add fields to another's model remains for the owner.
+4. **Package id:** answered: keep `events`. Module ids, groups (`events.door`) and models (`events_event`) do not collide with PascalCase event types or the outbox.
 
 ## Done when
 
 - The package passes obop's install checks, in English and the six bundled languages (seven label documents).
 - On a local instance, a manager can create a category, a space and an event, build its programme and its attendee list, and a door person can check attendees in: through the CLI and in the back office.
 - Every acceptance criterion of E1 to E8 has a passing module test, run by `cargo test` and CI.
-- SP-001 has written findings in this document.
+- SP-001 findings are recorded in this document (see *What a package can and cannot say today*).
 
 ## Appendix: technical sketch
 
@@ -216,10 +214,10 @@ Details may change during the build.
 
 - File: `packages/events.toml`, `requires_core` at the 0.2 patch that has D88's rules and no-overlap.
 - Event state: `draft → announced → done`; `draft → cancelled` and `announced → cancelled` (`cancel_draft`, `cancel_announced`). `[model.guard] immutable_when = ["done", "cancelled"]`. `mark_done` and both cancel actions carry a `ui.confirm` question.
-- Programme item and attendee: `[model.guard] children_of = "event_id"` (if built; SP-001 checks).
+- Programme item and attendee: `[model.guard] children_of = "event_id"` (built; `obop-commands/src/engine/frozen.rs`).
 - Attendee state: `expected → checked_in` (`check_in`, group `events.door`), `expected → cancelled` (`cancel`, group `events.manager`); `checked_in` and `cancelled` are frozen.
-- Rules: `ends_after_start` on the event and the item (SP-001 must confirm `datetime` comparison); `party_size_positive` on the attendee; `[model.no_overlap]` on the item with `key = ["space_id"]`, `start = "starts_at"`, `end = "ends_at"` (SP-001 must confirm `datetime` works with `no_overlap`).
-- Computed: `expected_people` is the sum of `party_size` over the event's attendees where the state is not `cancelled`; `arrived_people` where it is `checked_in` (SP-001 must confirm a computed sum over a child model with a `where` clause is expressible in X1).
+- Rules: `ends_after_start` on the event and the item (datetime comparison confirmed); `party_size_positive` on the attendee; `[model.no_overlap]` on the item with `key = ["space_id"]`, `start = "starts_at"`, `end = "ends_at"` (datetime confirmed).
+- Computed: `expected_people` is `sum(events_attendee.party_size where state != "cancelled")`; `arrived_people` is `sum(events_attendee.party_size where state == "checked_in")`. The full model name `events_attendee` is required (the child name does not start with the parent's `events_event`).
 - `ref_filter` keeps inactive categories and spaces out of new records.
 - Masking: attendee name, email and phone are `personal_data`, masked for agents (D40). `presenter_name` is class `none`, as a performer's name in venue-bookings: it is on a programme and the assistant needs it.
 - Groups: `events.manager` (write on every model) and `events.door` (read events, programme and attendees; the `check_in` action).

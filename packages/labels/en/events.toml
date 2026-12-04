@@ -1,0 +1,212 @@
+[labels.en.module]
+name = "Events"
+description = "Events of any kind with a programme and an attendee list: create an event, build its programme of items with presenters and spaces, keep the attendee list, and check people in at the door. Categories and spaces are data the manager adds."
+
+[labels.en.model.events_category]
+name = "Category"
+description = "A kind of event, for example Concert, Lecture or Conference."
+
+[labels.en.model.events_category.field.name]
+label = "Name"
+description = "Name of the category"
+
+[labels.en.model.events_category.field.description]
+label = "Description"
+description = "What this category is for"
+
+[labels.en.model.events_category.field.active]
+label = "Active"
+description = "Whether new events can use this category"
+
+[labels.en.model.events_space]
+name = "Space"
+description = "A space where programme items happen, for example Hall A or Main stage."
+
+[labels.en.model.events_space.field.name]
+label = "Name"
+description = "Name of the space"
+
+[labels.en.model.events_space.field.active]
+label = "Active"
+description = "Whether new programme items can use this space"
+
+[labels.en.model.events_event]
+name = "Event"
+description = "An event: a concert, a lecture, a conference or any other gathering with a name, a time, a programme and an attendee list."
+
+[labels.en.model.events_event.guard]
+message = "A done or cancelled event cannot be changed."
+
+[labels.en.model.events_event.rule.ends_after_start]
+message = "The event ends before it starts"
+
+[labels.en.model.events_event.section.event]
+label = "Event"
+
+[labels.en.model.events_event.section.arrivals]
+label = "Arrivals"
+
+[labels.en.model.events_event.filter.draft]
+label = "Draft"
+
+[labels.en.model.events_event.filter.announced]
+label = "Announced"
+
+[labels.en.model.events_event.field.name]
+label = "Name"
+description = "Name of the event"
+
+[labels.en.model.events_event.field.category_id]
+label = "Category"
+description = "Kind of event"
+
+[labels.en.model.events_event.field.starts_at]
+label = "Starts at"
+description = "When the event starts"
+
+[labels.en.model.events_event.field.ends_at]
+label = "Ends at"
+description = "When the event ends"
+
+[labels.en.model.events_event.field.notes]
+label = "Notes"
+description = "Notes about the event"
+
+[labels.en.model.events_event.field.state]
+label = "State"
+description = "Status of the event"
+
+[labels.en.model.events_event.field.state.options]
+draft = "Draft"
+announced = "Announced"
+done = "Done"
+cancelled = "Cancelled"
+
+[labels.en.model.events_event.field.expected_people]
+label = "Expected people"
+description = "Total people expected (sum of party sizes of non-cancelled attendees)"
+
+[labels.en.model.events_event.field.arrived_people]
+label = "Arrived people"
+description = "Total people who have arrived (sum of party sizes of checked-in attendees)"
+
+[labels.en.model.events_event.action.announce]
+label = "Announce"
+description = "Announce a draft event"
+done = "Announced"
+
+[labels.en.model.events_event.action.mark_done]
+label = "Mark done"
+description = "Mark an announced event as done"
+confirm = "Mark this event as done?"
+done = "Done"
+
+[labels.en.model.events_event.action.cancel_draft]
+label = "Cancel draft"
+description = "Cancel an event that is still a draft"
+confirm = "Cancel this event? It can no longer be changed afterwards."
+done = "Cancelled"
+
+[labels.en.model.events_event.action.cancel_announced]
+label = "Cancel announced"
+description = "Cancel an event that was already announced"
+confirm = "Cancel this event? It can no longer be changed afterwards."
+done = "Cancelled"
+
+[labels.en.model.events_programme_item]
+name = "Programme item"
+description = "An item on the programme: a talk, a performance or a session with a presenter, a space, a start and an end."
+
+[labels.en.model.events_programme_item.rule.ends_after_start]
+message = "The programme item ends before it starts"
+
+[labels.en.model.events_programme_item.rule.no_double_booking]
+message = "The space is already in use at that time"
+
+[labels.en.model.events_programme_item.field.event_id]
+label = "Event"
+description = "The event this item belongs to"
+
+[labels.en.model.events_programme_item.field.title]
+label = "Title"
+description = "Title of the programme item"
+
+[labels.en.model.events_programme_item.field.presenter_name]
+label = "Presenter name"
+description = "Name of the presenter, speaker or performer"
+
+[labels.en.model.events_programme_item.field.space_id]
+label = "Space"
+description = "The space where this item takes place"
+
+[labels.en.model.events_programme_item.field.starts_at]
+label = "Starts at"
+description = "When this item starts"
+
+[labels.en.model.events_programme_item.field.ends_at]
+label = "Ends at"
+description = "When this item ends"
+
+[labels.en.model.events_programme_item.field.notes]
+label = "Notes"
+description = "Notes about this programme item"
+
+[labels.en.model.events_attendee]
+name = "Attendee"
+description = "A person on the attendee list of an event, with how many people the entry covers."
+
+[labels.en.model.events_attendee.rule.party_size_positive]
+message = "The party size must be at least 1"
+
+[labels.en.model.events_attendee.section.attendee]
+label = "Attendee"
+
+[labels.en.model.events_attendee.section.event_and_size]
+label = "Event and size"
+
+[labels.en.model.events_attendee.filter.expected]
+label = "Expected"
+
+[labels.en.model.events_attendee.field.event_id]
+label = "Event"
+description = "The event this attendee belongs to"
+
+[labels.en.model.events_attendee.field.name]
+label = "Name"
+description = "Name of the attendee"
+
+[labels.en.model.events_attendee.field.email]
+label = "Email"
+description = "Email of the attendee"
+
+[labels.en.model.events_attendee.field.phone]
+label = "Phone"
+description = "Phone number of the attendee"
+
+[labels.en.model.events_attendee.field.party_size]
+label = "Party size"
+description = "How many people this entry covers"
+
+[labels.en.model.events_attendee.field.note]
+label = "Note"
+description = "Note about this attendee"
+
+[labels.en.model.events_attendee.field.state]
+label = "State"
+description = "Status of the attendee"
+
+[labels.en.model.events_attendee.field.state.options]
+expected = "Expected"
+checked_in = "Checked in"
+cancelled = "Cancelled"
+
+[labels.en.model.events_attendee.action.check_in]
+label = "Check in"
+description = "Check in an expected attendee at the door"
+done = "Checked in"
+
+[labels.en.model.events_attendee.action.cancel]
+label = "Cancel"
+description = "Cancel an expected attendee entry"
+confirm = "Cancel this attendee entry?"
+done = "Cancelled"
