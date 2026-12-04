@@ -144,7 +144,7 @@ route POST /visits/tally binds site_visit.tally, which is on the command line, R
 
 How the kit reads each surface: the command line prints `catalog(Cli)`, `GET /api/commands` is `catalog(Rest)`, MCP is the real `tools/list` of the server over every page, and the OpenAPI document is made the way `obop openapi` makes it. The kit does not start a server and does not run the binary. Run the binary yourself in a test when you want that (`bin/tests/binary.rs`).
 
-Route parity takes the routes from you: a list of `RouteBinding::new("GET /visits", "site_visit.list")`. obop declares no module routes in this version, so the kit cannot read them from the app. Keep the list next to the routes it describes.
+Route parity takes the routes from you: a list of `RouteBinding::new("GET /visits", "site_visit.list")`. A build can declare route trees (`Build::route_tree`, D102), but the kit does not read them from the app in this version, so it takes the list from you. Keep the list next to the routes it describes.
 
 `assert_sources_clean` is a textual scan: it reads string literals (plain, raw and byte strings), skips comments and character literals, and does not see a name built at run time, or a string that goes on over more than one line. It fails when the directory is missing, has no `.rs` file or has a file it cannot read, so a wrong path never passes. It leaves out `device`, the one reserved name that is an everyday word (a field or a label of that name is common); every other table and reserved model name of obop is found. A customer module reaches its data through its models. A literal like `"auth_user"` handed to the store reaches the accounts without a command, a group or the audit trail.
 
@@ -180,7 +180,7 @@ Before 1.0 the native API is not one of obop's public contracts and has no depre
 ## 8. What the kit does not do
 
 - It starts no server and no process. A route is checked by its binding, not by a request.
-- It does not read a module's routes, jobs, providers or SQL migration steps. Those are separate records and each brings its own checks.
+- It does not read a module's route trees, jobs, providers or SQL migration steps. Those are separate records and each brings its own checks.
 - It does not sandbox anything. A customer module is trusted code in the same process, with the same access as obop's own modules to every record and every sealed secret of its instance. A crate you pull in from a third party is your supply chain.
 - A module that panics or blocks shares the process with the rest of obop.
 
