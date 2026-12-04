@@ -667,6 +667,13 @@ impl BucketUnit {
     }
 }
 
+/// What the index of a bucket of a date or an instant of a typed table (D104, OR-47 (e)) is for
+/// `infinity`: above the index of every period, and `-WIDE_INF` below every one for `-infinity`.
+/// A bucket of such a column is the index of its period on the calendar and not a label, because
+/// a date past 294276 AD has no timestamp to cut and a label does not order years beyond 9999 or
+/// before 1 AD (`obop_values::wide::bucket_of_days`).
+pub const WIDE_INF: i64 = 4_611_686_018_427_387_904;
+
 /// A key of a `GROUP BY` (D105): what a record is grouped by. An empty value (`NULL`) is the group
 /// `null`, ordered last.
 #[derive(Clone, Debug, PartialEq, Eq)]
