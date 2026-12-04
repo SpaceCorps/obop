@@ -1130,3 +1130,59 @@ description = "Resultado de set: el propietario de antes"
 [labels.es.model.route_owner.action.set]
 label = "Fijar propietario"
 description = "Decir quién responde a una ruta desde la siguiente petición: indique id (un id de ruta, o ARBOL:fallback para las rutas de un árbol que ninguna ruta posee) y owner (local o upstream). Solo una persona que tenga routes.operator puede ejecutarlo"
+
+[labels.es.model.route_owner.field.contract]
+label = "Contrato"
+description = "Resultado de status: el contrato de la ruta, name@major"
+
+[labels.es.model.route_owner.field.path]
+label = "Camino"
+description = "Resultado de status: el camino de la ruta bajo el prefijo de su árbol"
+
+[labels.es.model.route_owner.field.methods]
+label = "Métodos"
+description = "Resultado de status: los métodos de la ruta, separados por comas"
+
+[labels.es.model.route_owner.field.access]
+label = "Acceso"
+description = "Resultado de status: key si la ruta pide una clave de servicio, open si no pide ninguna"
+
+[labels.es.model.route_owner.field.group]
+label = "Grupo"
+description = "Resultado de status: el grupo que una cuenta necesita para la ruta; vacío en una ruta abierta"
+
+[labels.es.model.route_owner.field.calls]
+label = "Llamadas"
+description = "Resultado de status: las llamadas de los últimos 28 días (hoy y los 27 anteriores), de ambos propietarios juntos"
+
+[labels.es.model.route_owner.field.calls_local]
+label = "Llamadas respondidas aquí"
+description = "Resultado de status: las llamadas de los últimos 28 días que respondió la instancia"
+
+[labels.es.model.route_owner.field.calls_upstream]
+label = "Llamadas respondidas por el servicio externo"
+description = "Resultado de status: las llamadas de los últimos 28 días que respondió el servicio externo"
+
+[labels.es.model.route_owner.field.idle]
+label = "Inactiva"
+description = "Resultado de status: verdadero si la ruta no tuvo ninguna llamada en los últimos 28 días"
+
+[labels.es.model.route_owner.field.limit_per_day]
+label = "Límite por día"
+description = "Resultado de status: las llamadas que una dirección puede hacer a una ruta abierta en un día UTC; vacío si no hay o la ruta no es abierta"
+
+[labels.es.model.route_owner.field.no_limit]
+label = "Sin límite"
+description = "Resultado de status: verdadero en una ruta abierta sin límite por dirección"
+
+[labels.es.model.route_owner.field.caller]
+label = "Llamante"
+description = "Entrada de status: un llamante que contar (el id de una cuenta de servicio, o unknown:XXXXXXXX para una clave desconocida como la muestra el registro). Resultado: lo mismo"
+
+[labels.es.model.route_owner.field.caller_calls]
+label = "Llamadas del llamante"
+description = "Resultado de status si se da caller: las llamadas de ese llamante en los últimos 28 días"
+
+[labels.es.model.route_owner.action.status]
+label = "Estado"
+description = "Solo lectura: cada ruta de los árboles de rutas de los módulos con su propietario, sus llamadas de los últimos 28 días por propietario (la instancia o el servicio externo) y si una ruta abierta no tiene límite por dirección. Con id para una ruta, con caller para las llamadas de un llamante. Una ruta sin llamadas en 28 días es idle"

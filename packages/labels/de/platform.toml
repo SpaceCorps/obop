@@ -1130,3 +1130,59 @@ description = "Ergebnis von set: der Besitzer davor"
 [labels.de.model.route_owner.action.set]
 label = "Besitzer setzen"
 description = "Festlegen, wer eine Route ab der nächsten Anfrage beantwortet: id angeben (eine Routen-ID, oder BAUM:fallback für die Pfade eines Baums, die keine Route besitzt) und owner (local oder upstream). Nur eine Person mit routes.operator darf es ausführen"
+
+[labels.de.model.route_owner.field.contract]
+label = "Vertrag"
+description = "Ergebnis von status: der Vertrag der Route, name@major"
+
+[labels.de.model.route_owner.field.path]
+label = "Pfad"
+description = "Ergebnis von status: der Pfad der Route unterhalb des Präfixes ihres Baums"
+
+[labels.de.model.route_owner.field.methods]
+label = "Methoden"
+description = "Ergebnis von status: die Methoden der Route, durch Kommas getrennt"
+
+[labels.de.model.route_owner.field.access]
+label = "Zugang"
+description = "Ergebnis von status: key, wenn die Route einen Dienstschlüssel verlangt, open, wenn sie keinen verlangt"
+
+[labels.de.model.route_owner.field.group]
+label = "Gruppe"
+description = "Ergebnis von status: die Gruppe, die ein Konto für die Route braucht; leer bei einer offenen Route"
+
+[labels.de.model.route_owner.field.calls]
+label = "Aufrufe"
+description = "Ergebnis von status: die Aufrufe der letzten 28 Tage (heute und die 27 Tage davor), beide Eigentümer zusammen"
+
+[labels.de.model.route_owner.field.calls_local]
+label = "Hier beantwortete Aufrufe"
+description = "Ergebnis von status: die Aufrufe der letzten 28 Tage, die die Instanz beantwortet hat"
+
+[labels.de.model.route_owner.field.calls_upstream]
+label = "Upstream beantwortete Aufrufe"
+description = "Ergebnis von status: die Aufrufe der letzten 28 Tage, die der Upstream-Dienst beantwortet hat"
+
+[labels.de.model.route_owner.field.idle]
+label = "Ungenutzt"
+description = "Ergebnis von status: wahr, wenn die Route in den letzten 28 Tagen keinen Aufruf hatte"
+
+[labels.de.model.route_owner.field.limit_per_day]
+label = "Grenze pro Tag"
+description = "Ergebnis von status: die Aufrufe, die eine Adresse pro UTC-Tag an eine offene Route richten darf; leer, wenn es keine gibt oder die Route nicht offen ist"
+
+[labels.de.model.route_owner.field.no_limit]
+label = "Ohne Grenze"
+description = "Ergebnis von status: wahr bei einer offenen Route ohne Grenze pro Adresse"
+
+[labels.de.model.route_owner.field.caller]
+label = "Aufrufer"
+description = "Eingabe von status: ein zu zählender Aufrufer (die ID eines Dienstkontos oder unknown:XXXXXXXX für einen unbekannten Schlüssel, wie das Protokoll ihn zeigt). Ergebnis: dasselbe"
+
+[labels.de.model.route_owner.field.caller_calls]
+label = "Aufrufe des Aufrufers"
+description = "Ergebnis von status, wenn caller angegeben ist: die Aufrufe dieses Aufrufers in den letzten 28 Tagen"
+
+[labels.de.model.route_owner.action.status]
+label = "Stand"
+description = "Nur lesen: jede Route der Routenbäume der Module mit ihrem Eigentümer, ihren Aufrufen der letzten 28 Tage je Eigentümer (die Instanz oder der Upstream-Dienst) und ob eine offene Route keine Grenze pro Adresse hat. Mit id für eine Route, mit caller für die Aufrufe eines Aufrufers. Eine Route ohne Aufruf in 28 Tagen ist idle"

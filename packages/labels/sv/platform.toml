@@ -1130,3 +1130,59 @@ description = "Resultat av set: ägaren före"
 [labels.sv.model.route_owner.action.set]
 label = "Sätt ägare"
 description = "Ange vem som svarar på en rutt från nästa anrop: ange id (ett rutt-id, eller TRÄD:fallback för de sökvägar i ett träd som ingen rutt äger) och owner (local eller upstream). Bara en person som har routes.operator får köra det"
+
+[labels.sv.model.route_owner.field.contract]
+label = "Kontrakt"
+description = "Resultat av status: ruttens kontrakt, name@major"
+
+[labels.sv.model.route_owner.field.path]
+label = "Sökväg"
+description = "Resultat av status: ruttens sökväg under prefixet för dess träd"
+
+[labels.sv.model.route_owner.field.methods]
+label = "Metoder"
+description = "Resultat av status: ruttens metoder, åtskilda med kommatecken"
+
+[labels.sv.model.route_owner.field.access]
+label = "Åtkomst"
+description = "Resultat av status: key när rutten kräver en tjänstnyckel, open när den inte kräver någon"
+
+[labels.sv.model.route_owner.field.group]
+label = "Grupp"
+description = "Resultat av status: gruppen ett konto behöver för rutten; tom för en öppen rutt"
+
+[labels.sv.model.route_owner.field.calls]
+label = "Anrop"
+description = "Resultat av status: anropen de senaste 28 dagarna (i dag och de 27 dagarna före), båda ägarna tillsammans"
+
+[labels.sv.model.route_owner.field.calls_local]
+label = "Anrop besvarade här"
+description = "Resultat av status: anropen de senaste 28 dagarna som instansen besvarade"
+
+[labels.sv.model.route_owner.field.calls_upstream]
+label = "Anrop besvarade av uppströmstjänsten"
+description = "Resultat av status: anropen de senaste 28 dagarna som uppströmstjänsten besvarade"
+
+[labels.sv.model.route_owner.field.idle]
+label = "Oanvänd"
+description = "Resultat av status: sant när rutten inte hade något anrop de senaste 28 dagarna"
+
+[labels.sv.model.route_owner.field.limit_per_day]
+label = "Gräns per dag"
+description = "Resultat av status: anropen en adress får göra till en öppen rutt per UTC-dag; tom när det inte finns någon gräns eller rutten inte är öppen"
+
+[labels.sv.model.route_owner.field.no_limit]
+label = "Ingen gräns"
+description = "Resultat av status: sant för en öppen rutt utan gräns per adress"
+
+[labels.sv.model.route_owner.field.caller]
+label = "Anropare"
+description = "Indata till status: en anropare att räkna (id för ett tjänstkonto, eller unknown:XXXXXXXX för en okänd nyckel så som loggen visar den). Resultat: samma"
+
+[labels.sv.model.route_owner.field.caller_calls]
+label = "Anroparens anrop"
+description = "Resultat av status när caller anges: den anroparens anrop de senaste 28 dagarna"
+
+[labels.sv.model.route_owner.action.status]
+label = "Läge"
+description = "Bara läsning: varje rutt i modulernas rutträd med sin ägare, sina anrop de senaste 28 dagarna per ägare (instansen eller uppströmstjänsten) och om en öppen rutt saknar gräns per adress. Med id för en rutt, med caller för en anropares anrop. En rutt utan anrop på 28 dagar är idle"

@@ -1130,3 +1130,59 @@ description = "Wynik set: poprzedni właściciel"
 [labels.pl.model.route_owner.action.set]
 label = "Ustaw właściciela"
 description = "Określ, kto odpowiada na trasę od następnego żądania: podaj id (identyfikator trasy albo DRZEWO:fallback dla ścieżek drzewa, których nie posiada żadna trasa) i owner (local lub upstream). Tylko osoba z routes.operator może to uruchomić"
+
+[labels.pl.model.route_owner.field.contract]
+label = "Umowa"
+description = "Wynik status: umowa trasy, name@major"
+
+[labels.pl.model.route_owner.field.path]
+label = "Ścieżka"
+description = "Wynik status: ścieżka trasy pod prefiksem jej drzewa"
+
+[labels.pl.model.route_owner.field.methods]
+label = "Metody"
+description = "Wynik status: metody trasy, oddzielone przecinkami"
+
+[labels.pl.model.route_owner.field.access]
+label = "Dostęp"
+description = "Wynik status: key, gdy trasa wymaga klucza usługi, open, gdy żadnego nie wymaga"
+
+[labels.pl.model.route_owner.field.group]
+label = "Grupa"
+description = "Wynik status: grupa, której konto potrzebuje do trasy; puste dla trasy otwartej"
+
+[labels.pl.model.route_owner.field.calls]
+label = "Wywołania"
+description = "Wynik status: wywołania z ostatnich 28 dni (dziś i 27 dni wcześniej), obaj właściciele razem"
+
+[labels.pl.model.route_owner.field.calls_local]
+label = "Wywołania obsłużone tutaj"
+description = "Wynik status: wywołania z ostatnich 28 dni, na które odpowiedziała instancja"
+
+[labels.pl.model.route_owner.field.calls_upstream]
+label = "Wywołania obsłużone przez usługę nadrzędną"
+description = "Wynik status: wywołania z ostatnich 28 dni, na które odpowiedziała usługa nadrzędna"
+
+[labels.pl.model.route_owner.field.idle]
+label = "Nieużywana"
+description = "Wynik status: prawda, gdy trasa nie miała żadnego wywołania w ostatnich 28 dniach"
+
+[labels.pl.model.route_owner.field.limit_per_day]
+label = "Limit dzienny"
+description = "Wynik status: liczba wywołań, które jeden adres może skierować do trasy otwartej w dobie UTC; puste, gdy limitu nie ma lub trasa nie jest otwarta"
+
+[labels.pl.model.route_owner.field.no_limit]
+label = "Bez limitu"
+description = "Wynik status: prawda dla trasy otwartej bez limitu na adres"
+
+[labels.pl.model.route_owner.field.caller]
+label = "Wywołujący"
+description = "Dane wejściowe status: wywołujący do policzenia (id konta usługi lub unknown:XXXXXXXX dla nieznanego klucza tak, jak pokazuje go dziennik). Wynik: to samo"
+
+[labels.pl.model.route_owner.field.caller_calls]
+label = "Wywołania wywołującego"
+description = "Wynik status, gdy podano caller: wywołania tego wywołującego w ostatnich 28 dniach"
+
+[labels.pl.model.route_owner.action.status]
+label = "Stan"
+description = "Tylko odczyt: każda trasa drzew tras modułów z jej właścicielem, jej wywołaniami z ostatnich 28 dni według właściciela (instancja lub usługa nadrzędna) i informacją, czy trasa otwarta nie ma limitu na adres. Z id dla jednej trasy, z caller dla wywołań jednego wywołującego. Trasa bez wywołania przez 28 dni jest idle"
