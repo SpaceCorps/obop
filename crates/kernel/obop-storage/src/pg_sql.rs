@@ -2399,7 +2399,7 @@ mod tests {
             rule: Pred::True,
         }];
         let sql = rows_sql(&on);
-        assert!(sql.contains("= j1.id AND"), "{sql}");
+        assert!(sql.contains("AND j1.id = ("), "{sql}");
     }
 
     #[test]
