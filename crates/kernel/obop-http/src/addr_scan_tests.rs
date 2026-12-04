@@ -1,6 +1,8 @@
 //! The scan that makes a second reader of the client's address a deliberate act (D92,
 //! docs/ISSUES.md O6): the one rule is `addr::client_address`, which the signer door, the OAuth
-//! pages and endpoints, passkeys, Microsoft sign-in and the public site all go through. A second
+//! pages and endpoints, passkeys, Microsoft sign-in and the public site all go through (the open
+//! limit of binary routes, D102 R4, goes through `addr::forwarded_address`, which wraps the same one
+//! read of the header and has no fallback to the peer). A second
 //! reader of the forwarded header or of the peer could choose its own bucket or record another
 //! address, and the tests of its door would not notice.
 //!
