@@ -33,7 +33,10 @@ struct Rig {
 }
 
 fn make_app() -> (App, Arc<Auth>) {
-    let app = App::new();
+    make_app_over(App::new())
+}
+
+fn make_app_over(app: App) -> (App, Arc<Auth>) {
     app.seed_demo();
     let auth = Arc::new(Auth::with_test_config(
         app.store.backend(),
@@ -56,6 +59,10 @@ fn make_app() -> (App, Arc<Auth>) {
 
 fn build(trees: Vec<RouteTree>) -> Result<Rig, RouteError> {
     let (app, auth) = make_app();
+    build_over(app, auth, trees)
+}
+
+fn build_over(app: App, auth: Arc<Auth>, trees: Vec<RouteTree>) -> Result<Rig, RouteError> {
     let state = HttpState::with_mcp(
         app.dispatcher.clone(),
         auth,
@@ -498,6 +505,166 @@ async fn the_headers_of_obops_own_are_a_switch_per_tree() {
             assert!(!got.has("x-obop-served-by"));
         }
     }
+}
+
+/// A wrong method at a path of a route that has its own list, or the empty one, is answered with
+/// that list and not the tree's (the 405 is an answer of the route's path).
+#[tokio::test]
+async fn the_405_of_a_path_carries_the_list_of_the_route_there() {
+    let tree = RouteTree::new("lit", "lit")
+        .literal(contract_list())
+        .route(list_route("lit.tree", "/tree"))
+        .route(
+            list_route("lit.own", "/own").literal(
+                Literal::new()
+                    .header("Access-Control-Allow-Origin", "https://app.example.com")
+                    .header("x-own", "yes"),
+            ),
+        )
+        .route(list_route("lit.off", "/off").literal(Literal::new()))
+        .route(list_route("lit.generated", "/generated").cors(CorsMode::Open))
+        // Two routes at one path with different lists: no one is the route the caller meant.
+        .route(list_route("lit.a", "/mixed").literal(Literal::new().header("x-a", "1")))
+        .route(
+            Route::new(
+                "lit.b",
+                "lit@1",
+                Verb::Post,
+                "/mixed",
+                "party.search",
+                "base.user",
+            )
+            .bind(Bind::fixed("limit", json!(1)))
+            .render(Render::Rows {
+                fields: vec![Out::same("id")],
+                wrap: Some("items".into()),
+                total: None,
+                carry: vec![],
+            })
+            .literal(Literal::new().header("x-b", "1")),
+        );
+    let g = build(vec![tree]).unwrap();
+    let del = |p: &'static str| {
+        let r = g.r.clone();
+        async move { call(&r, "DELETE", p, &[], None).await }
+    };
+    let tree_405 = del("/api/lit/tree").await;
+    assert_eq!(tree_405.status, 405);
+    expect_text(&tree_405, "access-control-allow-origin", "*");
+    expect_text(&tree_405, "cache-control", "no-store");
+    assert!(!tree_405.has("x-obop-contract"), "never on a 405");
+
+    let own = del("/api/lit/own").await;
+    assert_eq!(own.status, 405);
+    expect_text(
+        &own,
+        "access-control-allow-origin",
+        "https://app.example.com",
+    );
+    expect_text(&own, "x-own", "yes");
+    assert_eq!(
+        names(&own),
+        set(&[
+            "access-control-allow-origin",
+            "x-own",
+            "allow",
+            "content-type",
+            "content-length"
+        ]),
+        "the route's list, not the tree's"
+    );
+
+    let off = del("/api/lit/off").await;
+    assert_eq!(off.status, 405);
+    assert_eq!(
+        names(&off),
+        set(&["allow", "content-type", "content-length"]),
+        "an empty list sends nothing, a 405 included"
+    );
+
+    let generated = del("/api/lit/generated").await;
+    assert_eq!(generated.status, 405);
+    assert!(
+        !generated.has("access-control-allow-methods"),
+        "not the tree's list"
+    );
+
+    let mixed = del("/api/lit/mixed").await;
+    assert_eq!(mixed.status, 405);
+    expect_text(&mixed, "access-control-allow-origin", "*");
+    assert!(!mixed.has("x-a") && !mixed.has("x-b"));
+}
+
+/// `Access-Control-Expose-Headers` of a generated mode does not name a header that is not sent.
+#[tokio::test]
+async fn a_tree_without_the_contract_header_does_not_expose_it() {
+    for (on, want) in [
+        (true, "Retry-After, X-Obop-Contract, ETag, WWW-Authenticate"),
+        (false, "Retry-After, ETag, WWW-Authenticate"),
+    ] {
+        let tree = RouteTree::new("lit", "lit")
+            .obop_headers(on)
+            .route(list_route("lit.open", "/open").cors(CorsMode::Open));
+        let g = build(vec![tree]).unwrap();
+        let auth = auth_of(&g, "lit-x", "lit@1").await;
+        let got = call(
+            &g.r,
+            "GET",
+            "/api/lit/open",
+            &[("authorization", &auth)],
+            None,
+        )
+        .await;
+        assert_eq!(got.status, 200);
+        expect_text(&got, "access-control-expose-headers", want);
+        assert_eq!(got.has("x-obop-contract"), on);
+    }
+}
+
+/// The 503 of a storage fault (D74) on a literal route keeps the `access-control-*`, `Vary` and
+/// security headers of the route and nothing else of the list, is `no-store`, and says what became
+/// of the request, also when the tree sends no header of obop's own.
+#[tokio::test]
+async fn a_storage_fault_on_a_literal_route_keeps_the_cross_origin_headers_and_no_other_pair() {
+    use obop_storage::testing::{Flaky, Mode};
+    let (flaky, backend) = Flaky::memory();
+    let (app, auth) = make_app_over(App::with_store(obop_commands::Store::over(backend)));
+    let tree = RouteTree::new("lit", "lit")
+        .literal(
+            Literal::new()
+                .header("Access-Control-Allow-Origin", "*")
+                .header("Cache-Control", "public, max-age=60")
+                .header("x-pair", "kept-or-not"),
+        )
+        .obop_headers(false)
+        .route(list_route("lit.list", "/parties"));
+    let g = build_over(app, auth, vec![tree]).unwrap();
+    let auth = auth_of(&g, "lit-fault", "lit@1").await;
+    let ok = call(
+        &g.r,
+        "GET",
+        "/api/lit/parties",
+        &[("authorization", &auth)],
+        None,
+    )
+    .await;
+    assert_eq!(ok.status, 200, "healthy: the list as written");
+    expect_text(&ok, "x-pair", "kept-or-not");
+    flaky.refuse_model("party", Mode::Reads);
+    let got = call(
+        &g.r,
+        "GET",
+        "/api/lit/parties",
+        &[("authorization", &auth)],
+        None,
+    )
+    .await;
+    assert_eq!(got.status, 503, "{}", got.text);
+    expect_text(&got, "access-control-allow-origin", "*");
+    expect_text(&got, "cache-control", "no-store");
+    expect_text(&got, "x-obop-applied", "none");
+    assert!(!got.has("x-pair"), "no other pair of the list");
+    assert!(!got.has("x-obop-contract"));
 }
 
 // ---- what a request cannot do ----------------------------------------------------------------

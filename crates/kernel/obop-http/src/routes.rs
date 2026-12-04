@@ -704,10 +704,16 @@ pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape, asked: &Asked) -> 
 /// An answer of the tree that belongs to no route (its 404 and 405, and the fallback's own 404 and
 /// 503): in the tree's shape, if it has one, and then never stored by a cache, whatever status the
 /// shape gives. Without a shape it is obop's answer as before.
-fn bare(tree: &RouteTree, mut resp: Response) -> Response {
-    // The tree's literal headers (Decision 20) are on its own 404 and 405 too, and then the
-    // default `no-store` below is not added: the list says everything.
-    if let Some(l) = &tree.literal {
+fn bare(tree: &RouteTree, resp: Response) -> Response {
+    bare_with(tree, tree.literal.as_ref(), resp)
+}
+
+/// [`bare`] with the literal list that the answer carries: the tree's for its own 404, and for the
+/// 405 of a path the list of the routes at that path (see `list_at`).
+fn bare_with(tree: &RouteTree, literal: Option<&Literal>, mut resp: Response) -> Response {
+    // The literal headers (Decision 20) are on these answers too, and then the default `no-store`
+    // below is not added: the list says everything.
+    if let Some(l) = literal {
         l.apply(resp.headers_mut());
     }
     match &tree.errors {
@@ -715,7 +721,7 @@ fn bare(tree: &RouteTree, mut resp: Response) -> Response {
             let asked = Asked::default();
             let mut r = apply_shape(resp, s, &asked);
             r.extensions_mut().insert(ShapeOf(s.clone(), asked));
-            if tree.literal.is_none() && !r.headers().contains_key(header::CACHE_CONTROL) {
+            if literal.is_none() && !r.headers().contains_key(header::CACHE_CONTROL) {
                 r.headers_mut()
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             }
@@ -2105,6 +2111,9 @@ pub(crate) fn count(state: &HttpState, route: &str, owner: &str, who: &str) {
 
 const OWNER_LOCAL: &str = "local";
 const EXPOSE: &str = "Retry-After, X-Obop-Contract, ETag, WWW-Authenticate";
+/// The same for a tree that sends no `X-Obop-Contract` (Decision 20): it names no header that is
+/// not sent.
+const EXPOSE_BARE: &str = "Retry-After, ETag, WWW-Authenticate";
 
 /// The routes at one path: which routes of the tree, by index.
 fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
@@ -2150,9 +2159,13 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
         });
         let allow_text = allow_header(&allow);
         let t = tree.clone();
+        let here = at.clone();
         mr = mr.fallback(move || {
-            let (allow_text, t) = (allow_text.clone(), t.clone());
-            async move { tag(bare(&t, method_not_allowed(&allow_text))) }
+            let (allow_text, t, here) = (allow_text.clone(), t.clone(), here.clone());
+            async move {
+                let l = list_at(&t, &here);
+                tag(bare_with(&t, l, method_not_allowed(&allow_text)))
+            }
         });
         router = router.route(path, mr);
     }
@@ -2167,6 +2180,21 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
         router
     } else {
         router.layer(axum::middleware::from_fn(without_served_by))
+    }
+}
+
+/// The literal list of the 405 at a path (Decision 20): the list that the routes at the path have,
+/// when they all have the same one (or all have none, which is `None` and the generated answer),
+/// so a route with its own list or with an empty one (the switch-off) is answered by it. When the
+/// routes at one path differ, no one of them is the route the caller meant, and the 405 carries
+/// the tree's list, as the tree's own 404 does.
+fn list_at<'a>(tree: &'a RouteTree, at: &[usize]) -> Option<&'a Literal> {
+    let mut lists = at.iter().map(|&i| tree.literal_of(&tree.routes[i]));
+    let first = lists.next().flatten();
+    if lists.all(|l| l == first) {
+        first
+    } else {
+        tree.literal.as_ref()
     }
 }
 
@@ -2459,7 +2487,14 @@ fn finish(
     // of the upstream service that was relayed with its own headers has said its headers already.
     if let Some(l) = tree.literal_of(route) {
         if !relayed {
+            // A document is never left to be sniffed (Decision 19), whatever the list says.
+            let nosniff = (route.render == Render::Document)
+                .then(|| hs.get(header::X_CONTENT_TYPE_OPTIONS).cloned())
+                .flatten();
             l.apply(hs);
+            if let Some(v) = nosniff {
+                hs.insert(header::X_CONTENT_TYPE_OPTIONS, v);
+            }
         }
         return resp;
     }
@@ -2485,6 +2520,11 @@ fn finish(
             hs.insert(header::CACHE_CONTROL, v);
         }
     }
+    let expose = if tree.obop_headers {
+        EXPOSE
+    } else {
+        EXPOSE_BARE
+    };
     match tree.mode_of(route) {
         CorsMode::None => {}
         CorsMode::Open => {
@@ -2494,7 +2534,7 @@ fn finish(
             );
             hs.insert(
                 header::ACCESS_CONTROL_EXPOSE_HEADERS,
-                HeaderValue::from_static(EXPOSE),
+                HeaderValue::from_static(expose),
             );
         }
         CorsMode::Instance => {
@@ -2506,7 +2546,7 @@ fn finish(
                 hs.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, v);
                 hs.insert(
                     header::ACCESS_CONTROL_EXPOSE_HEADERS,
-                    HeaderValue::from_static(EXPOSE),
+                    HeaderValue::from_static(expose),
                 );
             }
         }

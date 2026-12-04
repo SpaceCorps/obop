@@ -962,6 +962,30 @@ fn literal_tree() -> RouteTree {
         )
 }
 
+/// A list cannot take the `nosniff` off a document (Decision 19): a pair of that name on the list
+/// does not replace it, on a success or on a refusal the route maps.
+#[test]
+fn a_literal_list_cannot_remove_the_nosniff_of_a_document() {
+    each_store(|rt, store| {
+        let mut tree = literal_tree();
+        tree.literal = Some(
+            Literal::new()
+                .header("Access-Control-Allow-Origin", "*")
+                .header("X-Content-Type-Options", ""),
+        );
+        let g = rig_over(store, vec![tree], rt).unwrap();
+        let id = g.account("Ada", "1.50", "0.1000");
+        rt.block_on(async {
+            let ok = g.get(&format!("/api/rtd/accounts/{id}/statement")).await;
+            assert_eq!(ok.status, 200, "{}", ok.text);
+            assert_eq!(ok.header("x-content-type-options"), "nosniff");
+            let nf = g.get("/api/rtd/accounts/missing/statement").await;
+            assert_eq!(nf.status, 404);
+            assert_eq!(nf.header("access-control-allow-origin"), "*");
+        });
+    });
+}
+
 #[test]
 fn a_literal_policy_gives_a_document_exactly_the_headers_the_command_and_the_list_say() {
     each_store(|rt, store| {
