@@ -34,8 +34,12 @@ export interface ObopActionMeta {
 export interface ObopModelMeta {
   name: string;
   description?: string;
+  /** D103 (P2): the records are written by the app that owns the model, never by hand. */
+  read_only?: boolean;
   can_create?: boolean;
   can_bulk_create?: boolean;
+  can_bulk_upsert?: boolean;
+  can_bulk_delete?: boolean;
   can_update?: boolean;
   can_delete?: boolean;
   fields: ObopFieldMeta[];

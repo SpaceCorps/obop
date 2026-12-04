@@ -248,7 +248,7 @@ const FIELD_RULES: Rule[] = [
     },
   ],
   [
-    /^(\w+)\.(\w+) is an image or file; upload it and attach it with create or update, bulk_create does not take those$/,
+    /^(\w+)\.(\w+) is an image or file; upload it and attach it with create or update, a bulk write does not take those$/,
     (m) =>
       t("{field} is an image or a file, which an import cannot fill. Add it on the record.", {
         field: fieldName(m[1]!, m[2]!),

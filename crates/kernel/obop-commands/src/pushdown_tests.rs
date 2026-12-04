@@ -36,7 +36,7 @@ use obop_storage::pg_sql::Mutant;
 use obop_storage::spec::CollName;
 use obop_types::DataClass;
 use serde_json::Value as J;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 const U: &str = "pd.user";
@@ -751,6 +751,22 @@ fn gen_query(r: &mut Rng, ids: &Ids) -> Q {
 
 type Answer = Result<Value, String>;
 
+/// A cursor is sealed with a fresh nonce, so two answers never say it in the same bytes: what is
+/// compared is whether there is one (`paging_tests` follows the cursors).
+fn strip_cursor(v: Value) -> Value {
+    match v {
+        Value::Map(mut m) => {
+            if let Some(n) = m.get_mut("next")
+                && matches!(n, Value::Text(_))
+            {
+                *n = Value::text("(a cursor)");
+            }
+            Value::Map(m)
+        }
+        other => other,
+    }
+}
+
 fn call(rig: &Rig, who: &Principal, q: &Q, mode: Mode) -> (Answer, Option<Strategy>) {
     rig.d.query_pushdown().set_mode(mode);
     pushdown::trace::LAST.with(|c| c.set(None));
@@ -763,7 +779,7 @@ fn call(rig: &Rig, who: &Principal, q: &Q, mode: Mode) -> (Answer, Option<Strate
             &format!("{}_{}.{}", rig.p, q.model, q.cmd),
             &Value::Map(q.input.clone()),
         )
-        .map(|r| r.value)
+        .map(|r| strip_cursor(r.value))
         .map_err(|e| format!("{e:?}"));
     rig.d.query_pushdown().set_mode(Mode::Off);
     (out, pushdown::trace::LAST.with(|c| c.get()))
@@ -972,6 +988,8 @@ fn pushdown_mutants_are_caught() {
     let Some(rig) = pg_rig(seed) else { return };
     let all: Vec<Mistake> = Mutant::ALL
         .iter()
+        // The mistake of the keyset arms needs a cursor: `paging_tests` looks for it.
+        .filter(|m| **m != Mutant::KeysetInclusive)
         .map(|m| Mistake::Sql(*m))
         .chain(pushdown::mutants::ALL.iter().map(|m| Mistake::Cmd(*m)))
         .collect();
@@ -1184,6 +1202,69 @@ fn rule_compile_matches_gate() {
     assert!(records > 0);
 }
 
+/// Records seeded by `rule_compile_matches_gate_at_scale` (`OBOP_RULE_RECORDS`; the plan of Q2
+/// says 100,000).
+const RULE_RECORDS: u64 = 100_000;
+
+#[test]
+fn rule_compile_matches_gate_at_scale() {
+    // The compiled row rule against the gate on 100,000 random records, hostile values among
+    // them: for every kind of caller and every model, the whole answer (every record the caller
+    // may see, in order, and the total) is the same with the rule compiled into the `WHERE` as
+    // with the gate over every record in memory. The rule is also the only thing that decides
+    // here: no condition, no paging, so a record the rule hides or shows wrongly is a difference
+    // of the answer. Seeded: the same records every run (`OBOP_PUSHDOWN_SEED` changes them).
+    let n = env_num("OBOP_RULE_RECORDS", RULE_RECORDS) as usize;
+    let seed = env_num("OBOP_PUSHDOWN_SEED", 0x0D76_0A02);
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the pushdown test is skipped");
+        return;
+    };
+    let sizes = (n * 6 / 100, n * 60 / 100, n * 34 / 100 / LEVELS);
+    // The whole answer of a model of tens of thousands of records can outlast the statement time
+    // limits of a production pool on a loaded machine (a CI runner): this test compares answers,
+    // it does not measure speed, so the limits are off here (the server's own, none).
+    let pool = obop_storage::PgPoolConfig {
+        point_ms: None,
+        list_ms: None,
+        aggregate_ms: None,
+        batch_ms: None,
+        ..Default::default()
+    };
+    let store = Store::over(obop_storage::open_with(db.url(), Some(pool)).unwrap());
+    let rig = new_rig(store, Some(db), seed, sizes);
+    let total = sizes.0 + sizes.1 + sizes.2 * LEVELS;
+    assert!(total * 100 >= n * 99, "{total} records for {n}");
+    let mut seen_rows = 0usize;
+    let mut kinds_with_rows = 0usize;
+    for (kind, who) in principals() {
+        let mut any = false;
+        for model in ["project", "item", "c0", "c1", "c2", "c3", "c4", "c5"] {
+            let q = Q {
+                model,
+                cmd: "search",
+                input: BTreeMap::new(),
+                supported: true,
+            };
+            let (want, _) = call(&rig, &who, &q, Mode::Off);
+            let (got, s) = call(&rig, &who, &q, Mode::On);
+            assert_eq!(want, got, "{kind} {model}");
+            if want.is_ok() {
+                assert_eq!(s, Some(Strategy::Push), "{kind} {model}");
+                let rows = ids_of(&want).len();
+                assert_eq!(total_of(&want), Some(rows as i64), "{kind} {model}");
+                seen_rows += rows;
+                any |= rows > 0;
+            }
+        }
+        kinds_with_rows += usize::from(any);
+    }
+    // The comparison has to have had something to compare, for most callers.
+    assert!(seen_rows > n, "only {seen_rows} records were compared");
+    assert!(kinds_with_rows >= 7, "{kinds_with_rows}");
+    eprintln!("rule_compile_matches_gate_at_scale: {total} records, {seen_rows} rows compared");
+}
+
 #[test]
 fn aggregate_input_identical() {
     let seed = 0x0D76_0006;
@@ -1294,8 +1375,8 @@ fn finish_bounds() {
 }
 
 /// The shadow and collation counters are process-wide: the tests that read them take turns, so
-/// another test's increment cannot satisfy their assertions.
-static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// another test's increment cannot satisfy their assertions (the lookup tests of D76 Q9 too).
+pub(crate) static COUNTERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
 fn shadow_mode_counts_a_mismatch() {
@@ -1388,14 +1469,77 @@ fn database_collations(rig: &Rig) -> Vec<CollName> {
 /// the database for the order and the matches of its strings.
 fn call_db(rig: &Rig, who: &Principal, q: &Q, forced: bool) -> (Answer, Option<Strategy>) {
     pushdown::force::ORACLE.with(|c| c.set(forced));
-    let out = call(rig, who, q, Mode::On);
+    let (out, strategy) = call(rig, who, q, Mode::On);
     pushdown::force::ORACLE.with(|c| c.set(false));
+    (out, strategy)
+}
+
+/// Every text that the records of `model` store in `field`: the spellings of its decimals.
+fn stored_spellings(store: &Store, model: &str, field: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    store
+        .backend
+        .scan(model, &mut |_, f| {
+            if let Some(J::String(s)) = f.get(field) {
+                out.insert(s.clone());
+            }
+            Ok(true)
+        })
+        .unwrap();
     out
+}
+
+/// `got` as it compares with `want`. `min` and `max` of decimals are PostgreSQL's plain ones and
+/// keep each value's own scale (D105 Q180, OR-48). Of equal values that are stored in two
+/// spellings (`1.5` and `1.50`) the database returns one, and which one is its own business. So a
+/// `min:dec` or `max:dec` that differs is taken as `want`'s only when both texts are stored
+/// spellings of one number. Every other difference stays, a scale that no record has included.
+fn tie_spelled(want: &Answer, mut got: Answer, stored: &BTreeSet<String>) -> Answer {
+    fn number(x: &str) -> &str {
+        if x.contains('.') {
+            x.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            x
+        }
+    }
+    let (Ok(Value::Map(w)), Ok(Value::Map(g))) = (want, &mut got) else {
+        return got;
+    };
+    let (Some(Value::List(wg)), Some(Value::List(gg))) = (w.get("groups"), g.get_mut("groups"))
+    else {
+        return got;
+    };
+    for (w, g) in wg.iter().zip(gg) {
+        let (Value::Map(w), Value::Map(g)) = (w, g) else {
+            continue;
+        };
+        let (Some(Value::Map(wm)), Some(Value::Map(gm))) =
+            (w.get("measures"), g.get_mut("measures"))
+        else {
+            continue;
+        };
+        for name in ["min:dec", "max:dec"] {
+            let (Some(Value::Text(w)), Some(Value::Text(g))) = (wm.get(name), gm.get_mut(name))
+            else {
+                continue;
+            };
+            if w != g
+                && number(w) == number(g)
+                && stored.contains(w.as_str())
+                && stored.contains(g.as_str())
+            {
+                g.clone_from(w);
+            }
+        }
+    }
+    got
 }
 
 fn differs_db(rig: &Rig, who: &Principal, q: &Q) -> Option<(Answer, Answer)> {
     let (want, _) = call_db(rig, who, q, true);
     let (got, _) = call_db(rig, who, q, false);
+    let stored = stored_spellings(&rig.store, &format!("{}_item", rig.p), "dec");
+    let got = tie_spelled(&want, got, &stored);
     (want != got).then_some((want, got))
 }
 
@@ -1588,6 +1732,71 @@ fn the_database_rules_are_not_obop_rules() {
     assert!(
         after.shadow_different > before.shadow_different,
         "{before:?} {after:?}"
+    );
+    // The rows of a computed model (`list_rows`, `search_rows`) are in memory too, and follow
+    // the database's rules when the switch is on, as the generated reads do; off, obop's own.
+    let def = rig.d.model_def(&format!("{}_c5", rig.p)).unwrap();
+    let rows = rig.store.backend.list(def.name).unwrap();
+    let mut with_caller = q.input.clone();
+    with_caller.insert("_caller".into(), t("root"));
+    let from_rows = |mode: Mode| -> Vec<String> {
+        rig.d.query_pushdown().set_mode(mode);
+        let out = rig.d.list_rows(
+            &rig.store,
+            &def,
+            &Value::Map(with_caller.clone()),
+            rows.clone(),
+        );
+        rig.d.query_pushdown().set_mode(Mode::Off);
+        out.unwrap()
+            .iter()
+            .map(|r| match r {
+                Value::Map(m) => match m.get("label") {
+                    Some(Value::Text(s)) => s.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            })
+            .collect()
+    };
+    assert_eq!(
+        from_rows(Mode::On),
+        [
+            "Apple", "Item 1", "Zebra", "_x", "apple", "item 10", "item 2"
+        ],
+        "list_rows under the database's byte order"
+    );
+    assert_eq!(
+        from_rows(Mode::Off),
+        [
+            "_x", "Apple", "apple", "Item 1", "item 2", "item 10", "Zebra"
+        ],
+        "list_rows with the switch off keeps obop's own order"
+    );
+    let mut search = with_caller.clone();
+    search.insert("limit".into(), Value::Int(3));
+    rig.d.query_pushdown().set_mode(Mode::On);
+    let found = rig
+        .d
+        .search_rows(&rig.store, &def, &Value::Map(search), rows.clone());
+    rig.d.query_pushdown().set_mode(Mode::Off);
+    let Ok(Value::Map(found)) = found else {
+        panic!("search_rows: {found:?}");
+    };
+    let Some(Value::List(page)) = found.get("rows") else {
+        panic!("no rows: {found:?}");
+    };
+    let page: Vec<_> = page
+        .iter()
+        .map(|r| match r {
+            Value::Map(m) => m.get("label").cloned(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        page,
+        [t("Apple"), t("Item 1"), t("Zebra")].map(Some),
+        "search_rows pages under the database's byte order"
     );
     // A collation the database does not have: obop's own rules, counted; strict, an error.
     rig.d.query_pushdown().set_text_rules(TextRules::Database(

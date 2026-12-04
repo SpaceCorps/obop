@@ -60,6 +60,24 @@ pub(crate) struct Emitted {
     pub count: Option<Statement>,
     /// The number of rows the rows statement asks for at most (`limit`, or `cap + 1`).
     pub fetch: Option<u64>,
+    /// The planner's estimate of the number of matching rows (`EXPLAIN (FORMAT JSON)`), for the
+    /// totals `Capped` and `Estimate` (D78 Decision 7).
+    pub estimate: Option<Statement>,
+}
+
+impl Emitted {
+    /// The rows statement asking for at most `n` rows: the limit is the parameter before the
+    /// offset, the last two of the statement.
+    pub(crate) fn rows_limited(&self, n: u64) -> Result<Statement> {
+        let mut st = self.rows.clone();
+        let at = st
+            .params
+            .len()
+            .checked_sub(2)
+            .ok_or("a rows statement has a limit")?;
+        st.params[at] = Param::OptInt(Some(as_i64(n)?));
+        Ok(st)
+    }
 }
 
 struct Params(Vec<Param>);
@@ -182,6 +200,8 @@ pub enum Mutant {
     ChildRuleDropped,
     /// A child aggregate: the sum of no child is empty, not 0.
     ChildSumNullIsNull,
+    /// The tie arm of a keyset page is inclusive: the last row of a page comes again.
+    KeysetInclusive,
 }
 
 impl Mutant {
@@ -211,7 +231,7 @@ impl Mutant {
         Mutant::ChildSumNullIsNull,
     ];
 
-    pub const ALL: [Mutant; 12] = [
+    pub const ALL: [Mutant; 13] = [
         Mutant::NullsFlipped,
         Mutant::NeDropsEmpty,
         Mutant::GtIsGte,
@@ -224,6 +244,7 @@ impl Mutant {
         Mutant::ParentAnyRecord,
         Mutant::CollationIgnored,
         Mutant::ILikeKeepsCase,
+        Mutant::KeysetInclusive,
     ];
 }
 
@@ -248,7 +269,7 @@ pub mod mutants {
 }
 
 /// Is the mutant `m` switched on (never, outside the tests)?
-fn mutant(m: Mutant) -> bool {
+pub(crate) fn mutant(m: Mutant) -> bool {
     #[cfg(any(test, feature = "test-support"))]
     {
         mutants::is(m)
@@ -655,9 +676,12 @@ impl Emitter<'_> {
         })
     }
 
-    fn order(&self, order: &[OrderKey], p: &mut Params) -> Result<String> {
+    fn order(&self, order: &[OrderKey], id_order: bool, p: &mut Params) -> Result<String> {
         let alias = alias_at(0);
         if order.is_empty() {
+            if id_order {
+                return Ok(format!("ORDER BY {} ASC", self.layout.id(&alias)?));
+            }
             return Ok(format!("ORDER BY {}", self.layout.insertion(&alias)?));
         }
         let mut keys = Vec::new();
@@ -707,7 +731,9 @@ fn as_i64(n: u64) -> Result<i64> {
 /// The statements of `spec`.
 pub(crate) fn emit(spec: &QuerySpec, layout: &dyn Layout) -> Result<Emitted> {
     if spec.after.is_some() {
-        return Err("keyset paging (D78) is not built: a spec with `after` is not answered".into());
+        return Err(
+            "a spec with `after` is answered as its arms (keyset::arms), one statement each".into(),
+        );
     }
     let mut p = Params(Vec::new());
     let from_where = filter(layout, spec, &mut p)?;
@@ -716,7 +742,7 @@ pub(crate) fn emit(spec: &QuerySpec, layout: &dyn Layout) -> Result<Emitted> {
         layout,
         joins: spec.joins.len(),
     };
-    let order = em.order(&spec.order, &mut p)?;
+    let order = em.order(&spec.order, spec.id_order, &mut p)?;
     let fetch = match (spec.limit, spec.cap) {
         (Some(l), Some(c)) => Some(l.min(c.saturating_add(1))),
         (Some(l), None) => Some(l),
@@ -757,11 +783,21 @@ pub(crate) fn emit(spec: &QuerySpec, layout: &dyn Layout) -> Result<Emitted> {
                 params,
             })
         }
-        Total::Estimate => {
-            return Err("the estimated total (D78) is not built".into());
-        }
+        Total::Estimate => None,
     };
-    Ok(Emitted { rows, count, fetch })
+    let estimate = match spec.total {
+        Total::Capped(_) | Total::Estimate => Some(Statement {
+            sql: format!("EXPLAIN (FORMAT JSON) SELECT 1 {from_where}"),
+            params: p.0[..filter_params].to_vec(),
+        }),
+        _ => None,
+    };
+    Ok(Emitted {
+        rows,
+        count,
+        fetch,
+        estimate,
+    })
 }
 
 /// The statement of a streaming read of every record that meets the filter of `spec`, in
@@ -833,7 +869,7 @@ impl Emitter<'_> {
                         let written = if mutant(M::AggKeyScaleLost) {
                             format!("{k}::text")
                         } else {
-                            format!("round({k}, max(scale({k})))::text")
+                            format!("coalesce(round({k}, max(scale({k}))), {k})::text")
                         };
                         (e, written, Out::Text)
                     }
@@ -933,17 +969,11 @@ impl Emitter<'_> {
                     (_, Ty::Bool) => {
                         return Err("min and max of a boolean are not asked for".to_string());
                     }
-                    // PostgreSQL returns any spelling of equal numerics (1.5 or 1.50): take the
-                    // largest scale among the equal values, so that the answer has one spelling.
-                    (_, Ty::Dec) => {
-                        let dir = if max { "DESC" } else { "ASC" };
-                        (
-                            format!(
-                                "(array_agg({m} ORDER BY {m} {dir} NULLS LAST, scale({m}) DESC))[1]::text"
-                            ),
-                            Out::Text,
-                        )
-                    }
+                    // PostgreSQL's plain `min` and `max`: the value keeps its own scale (Q180,
+                    // the owner's ruling of 2026-12-02). Of equal numerics that differ in
+                    // spelling (1.5 and 1.50) PostgreSQL returns one of them, and which one is
+                    // its own business.
+                    (_, Ty::Dec) => (format!("{f}({m})::text"), Out::Text),
                     (_, Ty::Text) => (format!("{f}({m})"), Out::Text),
                 };
                 (c, vec![out])
@@ -1386,14 +1416,26 @@ mod tests {
         assert!(c.sql.ends_with("::int8) c"), "{}", c.sql);
         assert_eq!(c.params.last(), Some(&Param::Int(50_001)));
         assert!(!c.sql.contains("50001"));
+        assert!(emit(&s, &DocLayout).unwrap().estimate.is_some());
         s.total = Total::Estimate;
-        assert!(emit(&s, &DocLayout).is_err());
+        let e = emit(&s, &DocLayout).unwrap();
+        assert!(e.count.is_none());
+        assert!(
+            e.estimate
+                .unwrap()
+                .sql
+                .starts_with("EXPLAIN (FORMAT JSON) SELECT 1 FROM")
+        );
         s.total = Total::Exact;
+        assert!(emit(&s, &DocLayout).unwrap().estimate.is_none());
         s.after = Some(keyset::Bound {
             keys: vec![],
             id: "x".into(),
         });
-        assert!(emit(&s, &DocLayout).is_err(), "keyset paging is D78's");
+        assert!(
+            emit(&s, &DocLayout).is_err(),
+            "the arms are made before emitting"
+        );
     }
 
     #[test]
@@ -1788,12 +1830,54 @@ mod tests {
             vec![],
         );
         let sql = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
-        assert!(sql.contains("round(k1, max(scale(k1)))::text"), "{sql}");
+        assert!(
+            sql.contains("coalesce(round(k1, max(scale(k1))), k1)::text"),
+            "{sql}"
+        );
         use mutants::set;
         set(Some(Mutant::AggKeyScaleLost));
         let lost = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
         set(None);
         assert!(!lost.contains("max(scale(k1))"), "{lost}");
+    }
+
+    /// The key `NaN`, `Infinity` and `-Infinity` of a numeric column stays as it is (D105
+    /// Decision 4 (a), amended 2026-12-02): they have no scale, so `round(k, max(scale(k)))` alone
+    /// would write `null`. The document layout cannot hold them (its decimal slot refuses them),
+    /// so the key expression of the statement is run here over a table of numerics.
+    #[test]
+    fn nan_and_infinities_are_group_keys_unrounded() {
+        let s = AggSpec::new(
+            spec(Pred::True),
+            vec![AggKey::Col(field(Slot::Dec, "price"))],
+            vec![],
+        );
+        let sql = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
+        let key = sql
+            .strip_prefix("SELECT ")
+            .and_then(|r| r.split_once(", count(*)"))
+            .map(|(k, _)| k.to_string())
+            .unwrap();
+        let Some(db) = crate::testing::TestDb::new() else {
+            return;
+        };
+        let q = format!(
+            "SELECT {key}, count(*) FROM (SELECT v::numeric AS k1 FROM unnest(ARRAY['NaN',              'Infinity', '-Infinity', '1.5', '1.50', '2', 'NaN']) AS v) s GROUP BY k1              ORDER BY k1 ASC NULLS LAST"
+        );
+        let rows = db.connect().query(&q, &[]).unwrap();
+        let got: Vec<(String, i64)> = rows
+            .iter()
+            .map(|r| (r.get::<_, String>(0), r.get::<_, i64>(1)))
+            .collect();
+        let want = [
+            ("-Infinity", 1),
+            ("1.50", 2),
+            ("2", 1),
+            ("Infinity", 1),
+            ("NaN", 2),
+        ];
+        let want: Vec<(String, i64)> = want.iter().map(|(k, n)| (k.to_string(), *n)).collect();
+        assert_eq!(got, want, "{q}");
     }
 
     #[test]

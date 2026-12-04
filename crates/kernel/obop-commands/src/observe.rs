@@ -15,7 +15,10 @@ use obop_types::DataClass;
 use std::collections::BTreeMap;
 
 /// Answer fields that a command shows once and never stores, by command id.
-pub const SHOWN_ONCE: &[(&str, &[&str])] = &[("sign_link.create", &["link"])];
+pub const SHOWN_ONCE: &[(&str, &[&str])] = &[
+    ("sign_link.create", &["link"]),
+    ("service_key.issue", &["key"]),
+];
 
 fn is_secret(f: &FieldDef) -> bool {
     f.class == Some(DataClass::Secret)
@@ -44,7 +47,7 @@ pub(crate) fn for_observers(
     let mut out = out.clone();
     if let Value::Map(m) = &mut input {
         strip_map(m, &secret);
-        if command.ends_with(".bulk_create") {
+        if command.ends_with(".bulk_create") || command.ends_with(".bulk_upsert") {
             if let Some(Value::List(rows)) = m.get_mut("rows") {
                 for r in rows {
                     if let Value::Map(r) = r {

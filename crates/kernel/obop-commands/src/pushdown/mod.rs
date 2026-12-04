@@ -52,6 +52,7 @@
 //! `OBOP_QUERY_STRICT` (`1` makes a data exception, a disagreement of the gate and a missing
 //! collation an error).
 
+pub(crate) mod lookup;
 pub(crate) mod lower;
 pub(crate) mod rule;
 
@@ -59,11 +60,11 @@ use crate::Value;
 use crate::collate::{DbRules, TextOrder};
 use crate::engine::access::Gate;
 use crate::engine::computed::Computer;
-use crate::engine::crud::to_row;
 use crate::engine::effects::lookup_fn;
 use crate::engine::unit::Plain;
 use crate::engine::{Actor, Engine};
-use crate::query::Query;
+use crate::paging::Found;
+use crate::query::{Query, TotalMode, slot_of};
 use obop_registry::ModelDef;
 use obop_storage::spec::{
     CollName, CollTag, CollationProbe, Ident, Pred, QueryCaps, QuerySpec, Total,
@@ -165,7 +166,19 @@ pub struct Settings {
     /// When the last check of a store's query support failed (seconds since the epoch), so a
     /// store that cannot be checked is asked again at most once a minute.
     check_failed_at: AtomicU64,
+    /// `OBOP_QUERY_PAGING` (D78 Decision 7): the refusals and the default order of a call that
+    /// pages.
+    paging: AtomicBool,
+    /// `OBOP_SYNC_OVERLAP_MS` (D78 Decision 9).
+    sync_overlap_ms: AtomicU64,
+    /// The key ring of the server, which seals the cursors of paging (`Dispatcher::set_shared`).
+    ring: RwLock<Option<obop_keys::KeyRing>>,
+    /// The ring of a process that has none: random, so a cursor dies with the process.
+    process_ring: std::sync::OnceLock<obop_keys::KeyRing>,
 }
+
+/// The default of `OBOP_SYNC_OVERLAP_MS`: the lock wait plus 5 s (D78 plan K11).
+pub const DEFAULT_SYNC_OVERLAP_MS: u64 = 65_000;
 
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok()
@@ -182,6 +195,10 @@ impl Settings {
             strict: AtomicBool::new(false),
             sampled: AtomicU64::new(0),
             check_failed_at: AtomicU64::new(0),
+            paging: AtomicBool::new(false),
+            sync_overlap_ms: AtomicU64::new(DEFAULT_SYNC_OVERLAP_MS),
+            ring: RwLock::new(None),
+            process_ring: std::sync::OnceLock::new(),
         }
     }
 
@@ -219,7 +236,88 @@ impl Settings {
             }
         }
         s.set_strict(env("OBOP_QUERY_STRICT").is_some_and(|v| v.trim() == "1"));
+        match env("OBOP_QUERY_PAGING")
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            None | Some("" | "off") => {}
+            Some("on") => s.set_paging(true),
+            Some(v) => eprintln!("OBOP_QUERY_PAGING: {v:?} is not on or off; paging stays off"),
+        }
+        if let Some(v) = env("OBOP_SYNC_OVERLAP_MS").filter(|v| !v.trim().is_empty()) {
+            match v.trim().parse::<u64>() {
+                Ok(n) => s.set_sync_overlap_ms(n),
+                Err(_) => eprintln!(
+                    "OBOP_SYNC_OVERLAP_MS: {v:?} is not a whole number; it stays {DEFAULT_SYNC_OVERLAP_MS}"
+                ),
+            }
+        }
         s
+    }
+
+    /// The start check of the platform zone (D105 Decision 4 (c), Q185, the owner's ruling of
+    /// 2026-12-02 on section 6). Under the database's rules (the switch on, the text rules not
+    /// `obop`) PostgreSQL's zone data is the reference for a bucket, so a platform zone
+    /// (`OBOP_ZONE`) that `pg_timezone_names` does not list stops the start, naming the zone.
+    /// Nothing is asked when the switch is off or in shadow, under `OBOP_QUERY_COLLATION=obop`,
+    /// or of a store that has no such view (memory, SQLite).
+    pub fn check_platform_zone(&self, backend: &dyn Backend, zone: &str) -> Result<(), String> {
+        if self.mode() != Mode::On || self.text_rules().collation().is_none() {
+            return Ok(());
+        }
+        match backend.unknown_time_zones(&[zone.to_string()]) {
+            Ok(None) => Ok(()),
+            Ok(Some(missing)) if missing.is_empty() => Ok(()),
+            Ok(Some(_)) => Err(format!(
+                "OBOP_ZONE: the time zone {zone:?} is not in the database's pg_timezone_names, and \
+                 under the database's rules (OBOP_QUERY_PUSHDOWN=on) its zone data decides the \
+                 buckets of an aggregate. Name a zone the database lists, or turn the pushdown off"
+            )),
+            Err(e) => Err(format!(
+                "OBOP_ZONE: the database could not be asked whether it lists the time zone \
+                 {zone:?}: {e}"
+            )),
+        }
+    }
+
+    /// `OBOP_QUERY_PAGING`: on means the refusals of D78 Decision 7 and the default order by id
+    /// of a call that pages.
+    pub fn paging(&self) -> bool {
+        self.paging.load(Relaxed)
+    }
+    pub fn set_paging(&self, on: bool) {
+        self.paging.store(on, Relaxed);
+    }
+    /// `OBOP_SYNC_OVERLAP_MS`.
+    pub fn sync_overlap_ms(&self) -> u64 {
+        self.sync_overlap_ms.load(Relaxed)
+    }
+    pub fn set_sync_overlap_ms(&self, n: u64) {
+        self.sync_overlap_ms
+            .store(n.min(i64::MAX as u64 / 2_000), Relaxed);
+    }
+    /// The key ring that seals cursors (the dispatcher's, once the server has set it).
+    pub fn set_ring(&self, ring: obop_keys::KeyRing) {
+        *self.ring.write().unwrap_or_else(|e| e.into_inner()) = Some(ring);
+    }
+    /// The ring that seals cursors: the server's when it has a key, else one of this process
+    /// alone (a cursor then dies with the process, which is all an embedded instance needs).
+    pub(crate) fn cursor_ring(&self) -> obop_keys::KeyRing {
+        if let Some(r) = self
+            .ring
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|r| r.current().is_some())
+        {
+            return r.clone();
+        }
+        self.process_ring
+            .get_or_init(|| {
+                let secret = obop_keys::hex(&obop_keys::random::<32>());
+                obop_keys::KeyRing::from_secrets(&secret, &[]).unwrap_or_default()
+            })
+            .clone()
     }
 
     pub fn mode(&self) -> Mode {
@@ -351,6 +449,8 @@ static COLLATION_MISSING: AtomicU64 = AtomicU64::new(0);
 static SHADOW_SAME: AtomicU64 = AtomicU64::new(0);
 static SHADOW_DIFFERENT: AtomicU64 = AtomicU64::new(0);
 static SHADOW_FAILED: AtomicU64 = AtomicU64::new(0);
+static LOOKUP_PUSH: AtomicU64 = AtomicU64::new(0);
+static LOOKUP_ORACLE: AtomicU64 = AtomicU64::new(0);
 
 /// The counters of the pushdown since the process started (for `/metrics`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -375,6 +475,11 @@ pub struct Metrics {
     pub shadow_failed: u64,
     /// Data exceptions of the database (each one fell back or, when strict, failed).
     pub data_exceptions: u64,
+    /// Lookups by value (D76 Q9: the public site, a receipt, the sequence backfill, the sweep of
+    /// idempotency answers) answered by the database, or by the whole-model read although the
+    /// switch was on.
+    pub lookup_push: u64,
+    pub lookup_oracle: u64,
 }
 
 pub fn metrics() -> Metrics {
@@ -390,6 +495,8 @@ pub fn metrics() -> Metrics {
         shadow_different: SHADOW_DIFFERENT.load(Relaxed),
         shadow_failed: SHADOW_FAILED.load(Relaxed),
         data_exceptions: obop_storage::pg_query_data_exceptions(),
+        lookup_push: LOOKUP_PUSH.load(Relaxed),
+        lookup_oracle: LOOKUP_ORACLE.load(Relaxed),
     }
 }
 
@@ -474,6 +581,34 @@ pub(crate) fn oracle_rules(eng: &Engine) -> Option<DbRules<'_>> {
     })
 }
 
+/// The bound of a cursor as storage takes it: one value per order key that the database sorts
+/// (a key of an image or a file has none, and an order of nothing else ends at the id, as in
+/// `lower`). `Some(None)` when there is no bound; `None` when it cannot be expressed, and the call
+/// takes the oracle.
+fn storage_bound(q: &Query, keys: usize) -> Option<Option<obop_storage::spec::keyset::Bound>> {
+    let Some(b) = &q.bound else {
+        return Some(None);
+    };
+    let mut out = Vec::new();
+    for (s, k) in q.order.iter().zip(&b.keys) {
+        let id_field = s.field == "id";
+        if !id_field && slot_of(&s.kind).is_none() {
+            continue;
+        }
+        out.push(match k {
+            None => None,
+            Some(k) => Some(lower::val(&s.kind, id_field, k)?),
+        });
+    }
+    if out.is_empty() && !q.order.is_empty() {
+        out.push(Some(obop_storage::spec::Val::Text(b.id.clone())));
+    }
+    (out.len() == keys).then_some(Some(obop_storage::spec::keyset::Bound {
+        keys: out,
+        id: b.id.clone(),
+    }))
+}
+
 fn plan(
     eng: &Engine,
     def: &ModelDef,
@@ -506,9 +641,21 @@ fn plan(
     match lowered.order {
         Some(order) if lowered.exact && !aggregate => {
             spec.order = order;
-            spec.limit = parts.limit.map(|l| l as u64);
+            spec.id_order = q.by_id;
+            spec.limit = parts.limit.map(|l| l as u64 + q.extra as u64);
             spec.offset = parts.offset as u64;
-            spec.total = Total::Exact;
+            spec.total = match q.total {
+                TotalMode::None => Total::Skip,
+                TotalMode::Estimate => Total::Estimate,
+                // Exact up to 50,000, then the planner's estimate: D78 Decision 7, which only
+                // `OBOP_QUERY_PAGING` switches on.
+                TotalMode::Exact if eng.pushdown.paging() => {
+                    Total::Capped(crate::paging::EXACT_TOTAL_UP_TO)
+                }
+                TotalMode::Exact => Total::Exact,
+            };
+            spec.after =
+                storage_bound(q, spec.order.len()).ok_or("the cursor's bound is not pushed")?;
             Ok(Plan {
                 spec,
                 strategy: Strategy::Push,
@@ -577,7 +724,7 @@ pub(crate) fn pushed_list(
     def: &Arc<ModelDef>,
     q: &Query,
     actor: &Actor,
-) -> Result<Option<(Vec<Value>, usize)>, String> {
+) -> Result<Option<Found>, String> {
     let backend = eng.backend();
     let caps = eng.pushdown.caps(backend);
     if !caps.pushdown || forced_oracle() {
@@ -610,15 +757,14 @@ pub(crate) fn pushed_list(
         return Ok(None);
     }
     let has_computed = def.computed_fields().next().is_some();
-    let (rows, total) = match plan.strategy {
+    let (rows, total, estimate) = match plan.strategy {
         Strategy::Push => {
             if has_computed {
                 Computer::new(&reads, &look, rows.len() > 16)
                     .seeing(actor)
                     .fill_all(def, &mut rows);
             }
-            let total = page.total.unwrap_or(0) as usize;
-            (rows, total)
+            (rows, page.total, page.total_is_estimate)
         }
         _ => {
             // The rest is the oracle's own path over the candidates, under the call's text rules.
@@ -642,14 +788,15 @@ pub(crate) fn pushed_list(
                 (page, total)
             };
             crate::engine::paths::strip(&mut page);
-            (page, total)
+            (page, Some(total as u64), false)
         }
     };
     took(plan.strategy);
-    Ok(Some((
-        rows.iter().map(|(id, f)| to_row(id, f)).collect(),
+    Ok(Some(Found {
+        rows,
         total,
-    )))
+        estimate,
+    }))
 }
 
 /// The groups and the total of `search` with an `aggregate`, over a scan the database filters,

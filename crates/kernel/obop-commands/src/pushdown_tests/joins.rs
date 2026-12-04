@@ -1172,6 +1172,69 @@ fn path_to_a_hidden_record_is_empty_and_keeps_the_row() {
     }
 }
 
+/// The `next` of a page, when there is one.
+fn next_of(a: &Answer) -> Option<String> {
+    match a {
+        Ok(Value::Map(m)) => match m.get("next") {
+            Some(Value::Text(c)) => Some(c.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[test]
+fn a_page_ordered_by_a_path_continues_from_its_cursor() {
+    // D78's cursor holds the order keys of the last row of a page. A key that is a path is not in
+    // the row that is shown, so the cursor reads it again; the next page must start where the
+    // last one ended, on every backend, in the evaluator and in the statement of arms.
+    for h in hands() {
+        seed_accounts(&h);
+        for who in ["ann", "root"] {
+            for dir in ["asc", "desc"] {
+                for how in h.hows() {
+                    let whole = ids_of(
+                        &h.go(
+                            who,
+                            "deal",
+                            "search",
+                            vec![("order", by("acct_id.region", dir))],
+                            how,
+                        )
+                        .0,
+                    );
+                    assert_eq!(whole.len(), 7, "{} {who} {dir} {how:?}", h.backend);
+                    for limit in [1, 2, 3] {
+                        let mut got = Vec::new();
+                        let mut after: Option<String> = None;
+                        for _ in 0..20 {
+                            let mut input = vec![
+                                ("order", by("acct_id.region", dir)),
+                                ("limit", Value::Int(limit)),
+                            ];
+                            if let Some(c) = &after {
+                                input.push(("after", Value::Text(c.clone())));
+                            }
+                            let (page, _) = h.go(who, "deal", "search", input, how);
+                            assert!(page.is_ok(), "{page:?}");
+                            got.extend(ids_of(&page));
+                            match next_of(&page) {
+                                Some(c) => after = Some(c),
+                                None => break,
+                            }
+                        }
+                        assert_eq!(
+                            got, whole,
+                            "{} {who} {dir} {how:?} limit {limit}: the pages are not the whole",
+                            h.backend
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn path_through_an_unreadable_field_is_unknown_field() {
     // A path is allowed only when the caller may list every model on it and read every reference

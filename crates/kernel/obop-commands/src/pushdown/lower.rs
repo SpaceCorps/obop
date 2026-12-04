@@ -185,7 +185,7 @@ pub(crate) fn tag_of(lang: Option<&icu_locale::Locale>) -> Option<CollTag> {
 }
 
 /// The value of a key in the form of its slot.
-fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
+pub(crate) fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
     if id_field {
         return match key {
             Key::Str(s) => Some(Val::Text(s.clone())),

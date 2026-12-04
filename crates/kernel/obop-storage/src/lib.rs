@@ -492,8 +492,93 @@ pub trait Backend: Send + Sync {
     fn drop_unique_index(&self, _name: &str) -> Result<()> {
         Ok(())
     }
+
+    // ---- indexes of the record table (D78) ---------------------------------------------------
+
+    /// Every index of the record table as the catalogue has it (valid, building, scans, size).
+    /// Backends that keep no such indexes have none.
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        Ok(Vec::new())
+    }
+    /// Build `spec` on a dedicated direct session, one statement (`CREATE INDEX CONCURRENTLY`),
+    /// under the cross-process lock `obop.indexes`. `owner_db` demands the owner's address
+    /// (`OBOP_DATABASE_OWNER_URL`). The default builds nothing.
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (spec, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// Drop the index `name` (an `obop_ix_` name) concurrently, as [`Backend::index_build`] builds.
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (name, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// `ANALYZE` of the record table, once per pass of index builds.
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        let _ = owner_db;
+        Ok(())
+    }
     /// Short name for logs: `memory`, `sqlite` or `postgres`.
     fn kind(&self) -> &'static str;
+    /// The store's clock now, in microseconds since 1970: the clock the stamps of `updated_at`
+    /// come from (D75), so that an instant read here and a stamp a later write takes are on one
+    /// time line, whatever the clock of the application host says (D78 Decision 9: the
+    /// watermark `next_since`). PostgreSQL reads the database's `transaction_timestamp()`
+    /// (Q225: read as its own statement before the page, so it is earlier than the page's
+    /// snapshot; `transaction_timestamp()` also stays safe if a caller reads it inside a longer
+    /// transaction, which no caller does today). Memory
+    /// and SQLite stamp with a clock of their own, the host clock made monotonic, and answer
+    /// with a tick of it: later than every stamp already taken and earlier than every stamp
+    /// taken after. The default is the clock of the process, the one `TxView::tx_now` defaults
+    /// to.
+    fn clock_micros(&self) -> Result<i64> {
+        Ok(sysfields::process_micros())
+    }
+
+    // ---- module SQL migrations (D99, S2; see `modddl`) -------------------------------------
+
+    /// Run the statements of one migration step of a native module and the record writes `ops`
+    /// (its ledger row and its version record) in ONE transaction, on this connection (the
+    /// owner role, for `obop migrate run`). `{schema}` is already replaced in the statements. The
+    /// transaction sets `limits` and a `search_path` of the module's schema and `pg_temp`, and
+    /// nothing outlives it. With a `group` role, the transaction then grants it its DML on the
+    /// schema's tables and sequences, and asks the database whether that role could now reach more
+    /// than its own schema (D99, the check of Decision 4): if it could, nothing is kept.
+    /// PostgreSQL only.
+    fn module_ddl_step(
+        &self,
+        _schema: &str,
+        _statements: &[String],
+        _ops: &[Op],
+        _limits: &DdlLimits,
+        _group: Option<&str>,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// Run one statement of a `SqlConcurrent` step alone: on a connection of its own, in no
+    /// transaction block, with the limits and the `search_path` set for that connection only.
+    /// PostgreSQL only.
+    fn module_ddl_statement(
+        &self,
+        _schema: &str,
+        _statement: &str,
+        _limits: &DdlLimits,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
+    /// the exact row counts of `tables`, and whether `group_role` exists. PostgreSQL only.
+    fn module_schema_facts(
+        &self,
+        _schema: &str,
+        _tables: &[String],
+        _group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        modddl::unsupported()
+    }
 
     // ---- shared state for several server processes on one database (B1, D59) ---------------
 
@@ -930,15 +1015,26 @@ pub mod fault;
 mod golden_tests;
 mod guard;
 pub mod history;
+pub mod index;
 pub mod keyexpr;
+pub mod keyset;
 pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
 mod memory;
+pub mod modddl;
+pub mod modsql;
+#[cfg(test)]
+mod modsql_tests;
 mod pg;
 mod pg_hist;
 #[cfg(test)]
 mod pg_hist_tests;
+mod pg_index;
+#[cfg(test)]
+mod pg_index_tests;
+#[cfg(test)]
+mod pg_lookup_tests;
 #[cfg(test)]
 mod pg_pool_tests;
 mod pg_query;
@@ -976,6 +1072,11 @@ pub use guard::guarded;
 pub use history::{
     Backfilled, ChangeCursor, ChangePage, ChangeQuery, HistoryQuery, HistoryStats, PartitionEnsured,
 };
+pub use index::{
+    DesiredIndex, Health, IndexFound, IndexOutcome, IndexReport, IndexRow, IndexSpec, Origin,
+    SpecCol, SpecCond, SpecKind, SpecLit, SpecOp, classify,
+};
+pub use modddl::{DdlLimits, SchemaFacts};
 pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };

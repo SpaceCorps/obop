@@ -368,6 +368,51 @@ fn a_measure_asked_for_twice_is_refused_and_a_value_wider_than_its_field_is_not_
     });
 }
 
+/// With the switch off (every rig here) the refusal of a measure is the one from before D105, word
+/// for word: for a measure that only the database's rules allow (`min` of a date, `avg` of a
+/// number) as for one that no rules allow (`sum` of text, `min` of a true or false value).
+#[test]
+fn aggregate_refusals_are_unchanged_under_obops_rules() {
+    each(|r| {
+        let bad = |op: &str, field: &str| {
+            let measure = m(vec![("op", t(op)), ("field", t(field))]);
+            r.err(
+                "item",
+                "search",
+                m(vec![(
+                    "aggregate",
+                    m(vec![("measures", Value::List(vec![measure]))]),
+                )]),
+            )
+        };
+        let refused = |op: &str, field: &str, why: &str| {
+            let e = bad(op, field);
+            assert!(
+                e.starts_with(&format!("{op} on ")) && e.ends_with(&format!(".{field}: {why}")),
+                "{op} of {field}: {e}"
+            );
+        };
+        let not_a_number =
+            "only number, money and decimal fields can be summed, minimised or maximised";
+        for (op, field) in [
+            ("sum", "name"),
+            ("sum", "due"),
+            ("sum", "sum_ok"),
+            ("min", "due"),
+            ("max", "at"),
+            ("min", "name"),
+            ("max", "tier"),
+            ("min", "sum_ok"),
+        ] {
+            refused(op, field, not_a_number);
+        }
+        let no_average = "only decimal fields have an average (an average of whole numbers needs a scale; use a decimal field)";
+        for field in ["qty", "name", "due", "sum_ok"] {
+            refused("avg", field, no_average);
+        }
+    });
+}
+
 #[test]
 fn aggregate_input_for_decimals_is_validated() {
     each(|r| {

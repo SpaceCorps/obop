@@ -13,8 +13,9 @@ use crate::Value;
 use crate::collate::DbRules;
 use crate::guards;
 use crate::kinds::{self, Path};
+use crate::paging::Found;
 use crate::pushdown::{self, Mode};
-use crate::query::{PathEnv, Query};
+use crate::query::{PathEnv, Query, TotalMode};
 use crate::store::{declared_fields, id_of};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
@@ -93,6 +94,21 @@ fn check_json(
             if unchanged {
                 Ok(())
             } else {
+                // A btree row above 2,704 bytes makes an INSERT fail (D78), so a value of an
+                // indexed field is refused above 1,000 bytes before it reaches the database.
+                if s.len() > obop_registry::index::INDEXED_TEXT_MAX_BYTES
+                    && lookup(model).is_some_and(|d| crate::indexes::text_is_indexed(&d, f))
+                {
+                    let size = if say_value {
+                        format!("; this value has {} bytes", s.len())
+                    } else {
+                        String::new()
+                    };
+                    return Err(format!(
+                        "{model}.{name} is indexed and holds at most {} bytes{size}",
+                        obop_registry::index::INDEXED_TEXT_MAX_BYTES
+                    ));
+                }
                 kinds::check_text_limits(model, f, s, say_value)
             }
         }
@@ -265,6 +281,53 @@ fn check_with(
             }
         }
     }
+    check_index_rows(lookup, def, fields, stored, say_value)
+}
+
+/// The text values that one index row holds together are at most 1,000 bytes each (checked per
+/// field) and 2,000 bytes in all (D78 Q126): a btree row above 2,704 bytes makes an INSERT fail
+/// whatever its columns are. A group is checked when one of its values is written and is not the
+/// stored one; a value that is not written is read from the stored record.
+fn check_index_rows(
+    lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    def: &ModelDef,
+    fields: &Fields,
+    stored: Option<&Fields>,
+    say_value: bool,
+) -> R<()> {
+    let Some(m) = lookup(def.name) else {
+        return Ok(());
+    };
+    let text = |fs: &Fields, c: &str| fs.get(c).and_then(J::as_str).map(str::len);
+    for group in obop_registry::index::text_row_groups(&m) {
+        let written = group.iter().any(|c| {
+            text(fields, c).is_some() && stored.is_none_or(|s| s.get(*c) != fields.get(*c))
+        });
+        if !written {
+            continue;
+        }
+        let total: usize = group
+            .iter()
+            .map(|c| {
+                text(fields, c)
+                    .or_else(|| stored.and_then(|s| text(s, c)))
+                    .unwrap_or(0)
+            })
+            .sum();
+        if total > obop_registry::index::INDEXED_ROW_TEXT_MAX_BYTES {
+            let size = if say_value {
+                format!("; these values have {total} bytes")
+            } else {
+                String::new()
+            };
+            return Err(format!(
+                "{}.{} are indexed together and hold at most {} bytes in all{size}",
+                def.name,
+                group.join(", "),
+                obop_registry::index::INDEXED_ROW_TEXT_MAX_BYTES
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -313,22 +376,34 @@ fn parse_query(eng: &Engine, def: &ModelDef, input: &Value) -> R<Query> {
     Query::parse_with(def, input, &|_| true, &eng.zones(), Some(&env))
 }
 
-/// `list` and `search`: the rows of the page and the number of matches before paging, over the
-/// records the caller may see.
+/// `list`: the rows of the page and the number of matches before paging, over the records the
+/// caller may see. (`search` has its own answer, [`search`].)
 pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<Value>, usize)> {
     let actor = Actor::from_input(input);
-    let q = parse_query(eng, def, input)?;
+    let mut q = parse_query(eng, def, input)?;
     q.no_aggregate()?;
+    if eng.pushdown.paging() {
+        // `list` answers a bare array: nobody asks for the count.
+        q.total = TotalMode::None;
+    }
+    crate::paging::prepare(eng, def, &mut q, input, &actor, false)?;
+    Ok(find(eng, def, &q, &actor)?.values())
+}
+
+/// The rows of a call and its total, by the strategy the switch of the pushdown says.
+pub(crate) fn find(eng: &Engine, def: &Arc<ModelDef>, q: &Query, actor: &Actor) -> R<Found> {
     match eng.pushdown.mode() {
-        Mode::Off => oracle_query(eng, def, &q, &actor, None),
-        Mode::On => match pushdown::pushed_list(eng, def, &q, &actor)? {
+        Mode::Off => oracle_query(eng, def, q, actor, None),
+        Mode::On => match pushdown::pushed_list(eng, def, q, actor)? {
             Some(r) => Ok(r),
             // In memory, but with the database's text rules where the store has them.
-            None => oracle_query(eng, def, &q, &actor, pushdown::oracle_rules(eng).as_ref()),
+            None => oracle_query(eng, def, q, actor, pushdown::oracle_rules(eng).as_ref()),
         },
         Mode::Shadow => {
-            let r = oracle_query(eng, def, &q, &actor, None)?;
-            pushdown::shadow(eng, def, &r, || pushdown::pushed_list(eng, def, &q, &actor));
+            let r = oracle_query(eng, def, q, actor, None)?;
+            pushdown::shadow(eng, def, &r.values(), || {
+                Ok(pushdown::pushed_list(eng, def, q, actor)?.map(|f| f.values()))
+            });
             Ok(r)
         }
     }
@@ -343,7 +418,7 @@ pub(crate) fn oracle_query(
     q: &Query,
     actor: &Actor,
     db: Option<&DbRules<'_>>,
-) -> R<(Vec<Value>, usize)> {
+) -> R<Found> {
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
     let mut rows = reads.all(def.name)?;
@@ -366,21 +441,23 @@ pub(crate) fn oracle_query(
         (page, total)
     };
     super::paths::strip(&mut page);
-    Ok((page.iter().map(|(id, f)| to_row(id, f)).collect(), total))
+    Ok(Found {
+        rows: page,
+        total: Some(total as u64),
+        estimate: false,
+    })
 }
 
-/// `search`: a page of visible records and the total, or, with `aggregate`, the groups over the
-/// records the caller may see.
+/// `search`: a page of visible records and the total, with `next` when the call pages by cursor
+/// (D78), or, with `aggregate`, the groups over the records the caller may see.
 pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
-    let q = parse_query(eng, def, input)?;
-    if q.aggregate_fields().is_empty() && !q.has_aggregate() {
-        let (rows, total) = query(eng, def, input)?;
-        return Ok(Value::map([
-            ("rows", Value::List(rows)),
-            ("total", Value::Int(total as i64)),
-        ]));
-    }
+    let mut q = parse_query(eng, def, input)?;
     let actor = Actor::from_input(input);
+    if q.aggregate_fields().is_empty() && !q.has_aggregate() {
+        let prepared = crate::paging::prepare(eng, def, &mut q, input, &actor, true)?;
+        let found = find(eng, def, &q, &actor)?;
+        return crate::paging::answer(eng, def, &q, input, &actor, &prepared, found);
+    }
     let (groups, total) = match eng.pushdown.mode() {
         Mode::Off => oracle_aggregate(eng, def, &q, &actor, None)?,
         Mode::On => match pushdown::aggregate(eng, def, &q, &actor)? {
@@ -537,7 +614,7 @@ pub(crate) fn create_all_checked(
         if !eng.effects_may_write(def.name) {
             return Err(format!("{} is changed by its own commands only", def.name));
         }
-        if !actor.holds(def.write_group) {
+        if !actor.may_write(&def) {
             return Err(format!(
                 "creating a {} needs the {} group",
                 def.name, def.write_group

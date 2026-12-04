@@ -100,7 +100,7 @@ fn measure_of(m: &Measure, loc: &Loc, coll: &CollName) -> Option<AggMeasure> {
         Agg::Max => AggMeasure::Max(col),
         Agg::Avg => AggMeasure::Avg(
             col,
-            match (m.scale_given, m.round_given.unwrap_or(Round::HalfUp)) {
+            match (m.pg_scale(), m.round_given.unwrap_or(Round::HalfUp)) {
                 (None, _) => AvgForm::Natural,
                 (Some(s), Round::HalfUp) => AvgForm::Round(s),
                 (Some(s), Round::Down) => AvgForm::Trunc(s),
@@ -158,14 +158,12 @@ impl Aggregate {
         let mut cells = group.measures.iter();
         for m in measured {
             let value = match (m.f, &m.kind) {
-                (Agg::Avg, _)
-                    if m.scale_given.is_some() && m.round_given == Some(Round::HalfEven) =>
-                {
+                (Agg::Avg, _) if m.round_given == Some(Round::HalfEven) => {
                     let (sum, n) = (cells.next()?, cells.next()?);
                     match (sum, n) {
                         (Cell::Text(s), Cell::Int(n)) if *n > 0 => Value::Text(
                             PgNum::parse(s)?
-                                .div_half_even(u64::try_from(*n).ok()?, u32::from(m.scale_given?))
+                                .div_half_even(u64::try_from(*n).ok()?, u32::from(m.pg_scale()?))
                                 .to_text(),
                         ),
                         _ => Value::Null,

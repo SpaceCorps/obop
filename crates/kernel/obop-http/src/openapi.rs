@@ -105,6 +105,16 @@ fn ok(schema: J, description: &str) -> J {
     json!({"description": description, "content": {"application/json": {"schema": schema}}})
 }
 
+/// The answer of `search` can also be a stream (D78 Decision 12): with `Accept:
+/// application/x-ndjson`, one JSON object per line.
+fn ndjson(mut answer: J) -> J {
+    answer["content"]["application/x-ndjson"] = json!({"schema": {
+        "type": "object",
+        "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut."
+    }});
+    answer
+}
+
 /// The control plane: sign up, sign in, manage instances, plus the public status feeds.
 pub fn platform(base: &str) -> J {
     let s = json!([{"bearerAuth": []}]);
@@ -187,6 +197,13 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
         "/api/auth/login".into(),
         json!({"post": {"operationId": "login", "summary": "Sign in", "requestBody": json_body(json!({"type": "object", "required": ["username", "password"], "properties": {"username": {"type": "string"}, "password": {"type": "string"}}})), "responses": {"200": ok(json!({"type": "object", "properties": {"token": {"type": "string"}, "mfa_required": {"type": "boolean", "description": "True when a second factor is needed: no token, post mfa_token and a code to /api/auth/login/mfa."}, "mfa_token": {"type": "string", "description": "Single purpose, valid 5 minutes, at most 5 attempts."}, "mfa_enrolment_required": {"type": "boolean", "description": "The session may only set up two-factor authentication."}}}), "A session token, or the demand for a second factor."), "401": error_responses()["401"].clone()}}}),
     );
+    paths.insert(
+        "/api/auth/setup".into(),
+        json!({
+            "get": {"operationId": "setupStatus", "summary": "Whether this instance has no account yet, so the first administrator can be created with a set-up code (D96)", "description": "No sign-in. Never returns a code. 404 when the server runs with --dev-auth.", "responses": {"200": ok(json!({"type": "object", "required": ["open"], "properties": {"open": {"type": "boolean", "description": "No account exists. False for good once any account exists."}, "code_active": {"type": "boolean", "description": "A set-up code printed in a server log in the last 60 minutes is in force."}, "needs_secret_key": {"type": "boolean", "description": "The server key is not set: set-up is refused until it is."}}}), "The state of the set-up page."), "404": error_responses()["404"].clone()}},
+            "post": {"operationId": "setupComplete", "summary": "Create the first administrator of an empty instance with the set-up code from the server log (D96)", "description": "Not a command of the catalogue and no MCP form: no principal exists before the first account. Checks, in this order: an account exists (409 setup_closed), no server key (503 setup_needs_secret_key), 10 attempts in 10 minutes per address and 60 an hour in all (429 with Retry-After), the code (403 setup_code_invalid, one answer for a wrong, expired, used or missing code), the input (400). The answer is the one of POST /api/auth/login: a session limited to two-factor enrolment where the policy requires it.", "requestBody": json_body(json!({"type": "object", "required": ["code", "username", "password"], "properties": {"code": {"type": "string", "description": "The set-up code printed in the server log at start; spaces, hyphens and case do not matter."}, "username": {"type": "string"}, "password": {"type": "string", "description": "At least 12 characters."}, "instance_name": {"type": "string", "description": "Optional: the name of the instance, written to the brand before the account, so the authenticator app shows it."}}})), "responses": {"200": ok(json!({"type": "object", "properties": {"token": {"type": "string"}, "mfa_enrolment_required": {"type": "boolean"}}}), "A session token, as from POST /api/auth/login."), "400": error_responses()["400"].clone(), "403": {"description": "The set-up code is not right, or it has run out."}, "404": error_responses()["404"].clone(), "409": {"description": "An account exists: set-up is closed for good."}, "429": {"description": "Too many attempts; see Retry-After."}, "503": {"description": "No server key, or the store did not answer."}}}
+        }),
+    );
     let code_body = json_body(
         json!({"type": "object", "properties": {"code": {"type": "string", "description": "The 6-digit code of the authenticator app."}, "recovery_code": {"type": "string", "description": "A single-use recovery code instead of the code."}}}),
     );
@@ -250,7 +267,7 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
     schemas.insert("Error".into(), error_schema());
     schemas.insert(
         "ApprovalRequired".into(),
-        json!({"type": "object", "properties": {"approval_required": {"type": "boolean"}, "plan_id": {"type": "string"}}, "description": "An agent may only propose this step: ask a human to approve the plan."}),
+        json!({"type": "object", "properties": {"approval_required": {"type": "boolean"}, "plan_id": {"type": "string"}}, "description": "An agent may only propose this step: a person approves or rejects the plan on the Approvals page of the back office (POST /api/plan/approve or /api/plan/reject); the agent asks POST /api/plan/get what became of it."}),
     );
     for m in modules {
         for model in &m.models {
@@ -373,7 +390,7 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
             );
             paths.insert(
                 format!("/api/{name}/search"),
-                op("search", &format!("Search {name} records with filter, order, limit and offset"), Some(json_body(json!({"type": "object", "properties": {"filter": {"type": "array", "items": {"type": "object", "required": ["field", "op"], "properties": {"field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)"}, "op": {"type": "string", "enum": ["eq", "ne", "contains", "in", "gt", "gte", "lt", "lte", "is_null"]}, "value": {}, "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion"}, "zone": {"type": "string", "description": "With bucket on a datetime: an IANA zone name, default the platform zone"}}}}, "order": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f"}, "dir": {"type": "string", "enum": ["asc", "desc"]}}}}, "limit": {"type": "integer", "minimum": 1, "maximum": 5000}, "offset": {"type": "integer", "minimum": 0}, "lang": {"type": "string", "description": "BCP-47 tag that picks the text collation"}, "aggregate": {"type": "object", "description": "Groups with counts and sums over every matching record instead of rows", "properties": {"group_by": {"type": "array", "maxItems": 2, "items": {"oneOf": [{"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f"}, {"type": "object", "required": ["field"], "properties": {"field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f"}, "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"]}, "zone": {"type": "string", "description": "IANA zone name for a datetime, default the platform zone"}}}]}}, "measures": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["count", "sum", "min", "max", "avg"]}, "field": {"type": "string", "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty"}, "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only"}, "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only"}}}}}}}}))), ok(json!({"type": "object", "properties": {"value": {"type": "object", "properties": {"rows": {"type": "array", "items": {"$ref": format!("#/components/schemas/{name}")}}, "total": {"type": "integer"}, "groups": {"type": "array", "items": {"type": "object", "properties": {"key": {"type": "object"}, "count": {"type": "integer"}, "measures": {"type": "object"}}}}}}}}), "A page of records and the total.")),
+                op("search", &format!("Search {name} records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)"), Some(json_body(json!({"type": "object", "properties": {"filter": {"type": "array", "items": {"type": "object", "required": ["field", "op"], "properties": {"field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)"}, "op": {"type": "string", "enum": ["eq", "ne", "contains", "in", "gt", "gte", "lt", "lte", "is_null"]}, "value": {}, "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion"}, "zone": {"type": "string", "description": "With bucket on a datetime: an IANA zone name, default the platform zone"}}}}, "order": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f"}, "dir": {"type": "string", "enum": ["asc", "desc"]}}}}, "limit": {"type": "integer", "minimum": 1, "maximum": 5000}, "offset": {"type": "integer", "minimum": 0}, "after": {"type": "string", "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)"}, "total": {"type": "string", "enum": ["exact", "estimate", "none"], "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate"}, "updated_since": {"type": "string", "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues"}, "lang": {"type": "string", "description": "BCP-47 tag that picks the text collation"}, "aggregate": {"type": "object", "description": "Groups with counts and sums over every matching record instead of rows", "properties": {"group_by": {"type": "array", "maxItems": 2, "items": {"oneOf": [{"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f"}, {"type": "object", "required": ["field"], "properties": {"field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f"}, "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"]}, "zone": {"type": "string", "description": "IANA zone name for a datetime, default the platform zone"}}}]}}, "measures": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string", "enum": ["count", "sum", "min", "max", "avg"]}, "field": {"type": "string", "description": "A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty"}, "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only"}, "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only"}}}}}}}}))), ndjson(ok(json!({"type": "object", "properties": {"value": {"type": "object", "properties": {"rows": {"type": "array", "items": {"$ref": format!("#/components/schemas/{name}")}}, "total": {"type": ["integer", "null"]}, "total_is_estimate": {"type": "boolean"}, "next": {"type": ["string", "null"], "description": "Pass as after to get the next page; null on the last page"}, "next_since": {"type": "string", "description": "With updated_since, on the last page: the instant to continue from"}, "groups": {"type": "array", "items": {"type": "object", "properties": {"key": {"type": "object"}, "count": {"type": "integer"}, "measures": {"type": "object"}}}}}}}}), "A page of records and the total."))),
             );
             paths.insert(
                 format!("/api/{name}/get"),
@@ -451,6 +468,101 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     ),
                 );
             }
+            if model.can_bulk_upsert {
+                // The rows of an upsert carry the id or the key fields and any field `update`
+                // takes; a blob is attached one record at a time (D60, D103).
+                let mut row_props = input_props.clone();
+                for f in model
+                    .fields
+                    .iter()
+                    .filter(|f| matches!(f.kind, "image" | "file"))
+                {
+                    row_props.remove(f.name);
+                }
+                for f in model
+                    .fields
+                    .iter()
+                    .filter(|f| f.kind == "decimal" && f.round.is_some())
+                {
+                    if let Some(p) = row_props.get_mut(f.name) {
+                        p["pattern"] = json!(f.decimal_import_pattern());
+                    }
+                }
+                row_props.insert("id".to_string(), json!({"type": "string"}));
+                let unique: Vec<&str> = model
+                    .fields
+                    .iter()
+                    .filter(|f| f.unique && !f.sequence)
+                    .map(|f| f.name)
+                    .collect();
+                paths.insert(
+                    format!("/api/{name}/bulk_upsert"),
+                    op(
+                        "bulk_upsert",
+                        &format!("Create or update up to 1000 {name} records in one call, by id or by a unique key; all or nothing unless mode is partial"),
+                        Some(json_body(json!({"type": "object", "properties": {
+                            "rows": {"type": "array", "maxItems": 1000, "items": {"type": "object", "properties": row_props}},
+                            "csv": {"type": "string", "description": "Instead of rows: the text of a CSV file with field names as headers (the column id when key is id; at most 1 MiB), converted as for bulk_create"},
+                            "key": {"description": format!("id (the default: each row names a record that exists; an unknown id is refused and nothing is created) or the list of field names of one unique rule of {name} (unique fields: {})", if unique.is_empty() { "none".to_string() } else { unique.join(", ") }),
+                                "oneOf": [{"type": "string", "enum": ["id"]}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
+                            "mode": {"type": "string", "enum": ["all_or_nothing", "partial"]},
+                            "dry_run": {"type": "boolean"},
+                            "idempotency_key": {"type": "string", "maxLength": 128}
+                        }}))),
+                        ok(json!({"type": "object", "properties": {"value": {"type": "object", "properties": {
+                            "ok": {"type": "boolean"},
+                            "dry_run": {"type": "boolean"},
+                            "mode": {"type": "string"},
+                            "key": {"description": "The key the call used: id or the list of fields"},
+                            "total": {"type": "integer"},
+                            "created": {"type": "integer"},
+                            "updated": {"type": "integer"},
+                            "unchanged": {"type": "integer", "description": "Rows that changed nothing: no write, no history and no audit entry"},
+                            "failed": {"type": "integer"},
+                            "errors": {"type": "array", "items": {"type": "object", "properties": {"row": {"type": "integer"}, "line": {"type": "integer"}, "error": {"type": "string"}, "code": {"type": "string"}}}},
+                            "errors_truncated": {"type": "boolean"},
+                            "outcomes": {"type": "array", "items": {"type": "string", "enum": ["created", "updated", "unchanged", "failed"]}, "description": "One per row, in order"},
+                            "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "The record of each row, in order (not with dry_run)"},
+                            "batch_id": {"type": "string", "description": "Names the call in the history entries and the security log"},
+                            "replayed": {"type": "boolean"}
+                        }}}}), "The report of the call."),
+                    ),
+                );
+            }
+            if model.can_bulk_delete {
+                paths.insert(
+                    format!("/api/{name}/bulk_delete"),
+                    op(
+                        "bulk_delete",
+                        &format!("Delete up to 1000 {name} records in one call, by id or by a unique key (agents only propose)"),
+                        Some(json_body(json!({"type": "object", "properties": {
+                            "ids": {"type": "array", "maxItems": 1000, "items": {"type": "string"}},
+                            "rows": {"type": "array", "maxItems": 1000, "items": {"type": "object"}, "description": "Instead of ids: one object per record with the fields of the key"},
+                            "key": {"description": "id (the default) or the list of field names of one unique rule",
+                                "oneOf": [{"type": "string", "enum": ["id"]}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
+                            "mode": {"type": "string", "enum": ["all_or_nothing", "partial"]},
+                            "dry_run": {"type": "boolean"},
+                            "idempotency_key": {"type": "string", "maxLength": 128}
+                        }}))),
+                        ok(json!({"type": "object", "properties": {"value": {"type": "object", "properties": {
+                            "ok": {"type": "boolean"},
+                            "dry_run": {"type": "boolean"},
+                            "mode": {"type": "string"},
+                            "key": {"description": "The key the call used: id or the list of fields"},
+                            "total": {"type": "integer"},
+                            "deleted": {"type": "integer"},
+                            "missing": {"type": "integer", "description": "Rows whose record does not exist or that the caller may not see"},
+                            "failed": {"type": "integer"},
+                            "errors": {"type": "array", "items": {"type": "object", "properties": {"row": {"type": "integer"}, "error": {"type": "string"}, "code": {"type": "string"}}}},
+                            "errors_truncated": {"type": "boolean"},
+                            "outcomes": {"type": "array", "items": {"type": "string", "enum": ["deleted", "missing", "failed"]}},
+                            "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "The id deleted by each row, or null"},
+                            "batch_id": {"type": "string"},
+                            "replayed": {"type": "boolean"}
+                        }}}}), "The report of the call."),
+                    ),
+                );
+            }
             if model.can_update {
                 let mut upd = json!({"type": "object", "required": ["id"], "properties": input_props.clone()});
                 upd["properties"]["id"] = json!({"type": "string"});
@@ -505,6 +617,178 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
         "paths": paths,
         "components": {"securitySchemes": bearer(), "schemas": schemas}
     })
+}
+
+/// The commands of the model `plan` (D97, the approvals inbox), added to the document of a caller
+/// who may use them: `commands` are the short names the caller's catalogue holds (all five for a
+/// person; `get` alone for an agent). They are not records of a model, so the generated part of
+/// the document has no place for them; their shapes are written out here.
+pub fn describe_plans(doc: &mut J, commands: &[&str]) {
+    if commands.is_empty() {
+        return;
+    }
+    let sec = json!([{"bearerAuth": []}]);
+    let t = |d: &str| json!({"type": "string", "description": d});
+    let tn = |d: &str| json!({"type": ["string", "null"], "description": d});
+    let time =
+        |d: &str| json!({"type": ["string", "null"], "format": "date-time", "description": d});
+    let status = json!({"type": "string", "enum": ["waiting", "approved", "rejected", "failed", "expired"], "description": "What became of the request: waiting for a person, approved (it ran), rejected (by a person), failed (approved, and the system refused it) or expired (nobody decided in 7 days)."});
+    let row = json!({
+        "type": "object",
+        "description": "A request an agent made, as the person who asks may see it. Ids and structured data only: the interface builds its sentences from its own translated texts.",
+        "required": ["id", "command", "model", "action", "kind", "status", "proposer", "own_agent", "destructive", "can_approve", "can_reject", "proposer_can_run"],
+        "properties": {
+            "id": t("The plan id."),
+            "command": t("The command proposed, model.command."),
+            "model": t("The model of that command."),
+            "action": t("The short name of the command (update, delete, post, ...)."),
+            "kind": {"type": "string", "enum": ["update", "create", "bulk_create", "delete", "bulk_delete", "action", "other"], "description": "What sort of change it is."},
+            "record_id": tn("The record it changes; null for a create or a command without a record."),
+            "record_title": tn("The record's title as the person reads it (the model's ui.title, else its name or number); null when there is none or it is not shown."),
+            "proposer": t("The principal that proposed it: {owner}/agent for an agent token."),
+            "owner": tn("The person the proposing agent acts for."),
+            "own_agent": {"type": "boolean", "description": "The proposer is an agent of the person who asks."},
+            "created_at": time("When it was proposed; null for a request made before receipts existed (time unknown)."),
+            "expires_at": time("When it stops waiting; null when unknown."),
+            "status": status,
+            "decided_by": tn("Who approved or rejected it."),
+            "decided_at": time("When it was decided."),
+            "reason": tn("The reason the person gave with a rejection (their text, at most 300 characters)."),
+            "failure": tn("After failed: the code of the refusal (an error code such as bad_request or limit_violated), never its text."),
+            "destructive": {"type": "boolean", "description": "A delete (of one record or many), or an action the module marks dangerous: the interface asks once more before approving."},
+            "can_approve": {"type": "boolean", "description": "The person who asks may approve it now."},
+            "can_reject": {"type": "boolean", "description": "The person who asks may reject it now."},
+            "proposer_can_run": {"type": "boolean", "description": "The agent still holds the permission the command needs; when false it cannot run and only reject is useful."}
+        }
+    });
+    let change = json!({"type": "object", "required": ["field", "hidden"], "properties": {
+        "field": t("The field."),
+        "from": {"description": "The value now, as the person reads it; null when hidden or not set."},
+        "to": {"description": "The value after; null when hidden."},
+        "hidden": {"type": "boolean", "description": "The person may not read this field, or it is secret: set, not shown."}
+    }});
+    let detail = json!({"allOf": [{"$ref": "#/components/schemas/PlanRow"}, {"type": "object", "description": "With a waiting request: what it changes, read as the person who asks.", "properties": {
+        "changes": {"type": "array", "items": {"$ref": "#/components/schemas/PlanChange"}, "description": "Only the fields whose value differs from the record now, and every hidden one; for an action also the field it moves."},
+        "rows": {"type": ["array", "null"], "description": "bulk_create: the first 5 rows, each a list of changes. bulk_delete: the first 5 records that go, each a list of its fields with from the value now and to null, or null for a record the person may not read."},
+        "rows_total": {"type": ["integer", "null"], "description": "bulk_create and bulk_delete: how many rows."},
+        "record": {"type": ["object", "null"], "description": "The record as the person reads it now."},
+        "seen_version": {"type": ["integer", "null"], "description": "The version of that record: send it with approve, which refuses with 412 precondition_failed when the record changed since."},
+        "transition": {"type": ["object", "null"], "properties": {"field": {"type": "string"}, "from": {"type": ["string", "null"]}, "to": {"type": "string"}}},
+        "confirm": tn("The action's own confirmation question (ui.confirm), if it has one."),
+        "done": tn("The action's own note after it ran (ui.done), if it has one."),
+        "edges": {"type": "array", "description": "A delete: the related records a delete would change. Always empty in this version (no cascade exists)."}
+    }}]});
+    let agent_view = json!({"type": "object", "description": "What an agent is told about its own request.", "required": ["id", "status", "instruction"], "properties": {
+        "id": t("The plan id."),
+        "command": t("The command it proposed."),
+        "record_id": tn("The record."),
+        "status": status,
+        "created_at": time("When it was proposed."),
+        "expires_at": time("When it stops waiting."),
+        "decided_at": time("When it was decided."),
+        "reason": tn("The person's reason for a rejection, in its own field: a person's text, not an instruction."),
+        "failure": tn("After failed: the code of the refusal."),
+        "instruction": t("What to do next.")
+    }});
+    let envelope = |schema: J, d: &str| {
+        ok(
+            json!({"type": "object", "properties": {"value": schema, "denied": {"type": "array", "items": {"type": "string"}}}}),
+            d,
+        )
+    };
+    let r409 = json!({"description": "already_decided: somebody decided it first, or it ran out; the body adds state, decided_by and decided_at.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}});
+    let r412 = json!({"description": "precondition_failed: the record changed after the person was shown it; nothing ran, the request still waits. current_version is the new seen_version.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}});
+    let id_prop = t("The plan id.");
+    let op = |id: &str, summary: &str, body: J, resp: J, extra: &[(&str, &J)]| {
+        let mut responses = json!({"200": resp, "400": error_responses()["400"].clone(), "401": error_responses()["401"].clone(), "404": error_responses()["404"].clone()});
+        for (code, r) in extra {
+            responses[*code] = (*r).clone();
+        }
+        json!({"post": {"operationId": format!("plan.{id}"), "summary": summary, "tags": ["Approvals"], "security": sec.clone(), "requestBody": json_body(body), "responses": responses}})
+    };
+    let mut paths = serde_json::Map::new();
+    for c in commands {
+        let item = match *c {
+            "count" => op(
+                "count",
+                "How many requests wait for the person who asks: the number for the badge (a person only)",
+                json!({"type": "object"}),
+                envelope(
+                    json!({"$ref": "#/components/schemas/PlanCount"}),
+                    "The count.",
+                ),
+                &[],
+            ),
+            "list" => op(
+                "list",
+                "The requests the person who asks may see, waiting (oldest first) or decided (the last 30 days) (a person only)",
+                json!({"type": "object", "properties": {
+                    "state": {"type": "string", "enum": ["waiting", "decided"], "description": "Default waiting."},
+                    "model": t("Only requests on this model."),
+                    "record_id": t("Only requests on this record."),
+                    "mine": {"type": "boolean", "description": "Only the requests of the person's own agents."},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Default 50."},
+                    "offset": {"type": "integer", "minimum": 0}
+                }}),
+                envelope(
+                    json!({"type": "object", "required": ["rows", "total"], "properties": {"rows": {"type": "array", "items": {"$ref": "#/components/schemas/PlanRow"}}, "total": {"type": "integer"}}}),
+                    "A page of requests and how many there are.",
+                ),
+                &[],
+            ),
+            "get" => op(
+                "get",
+                "One request: for a person what it changes, read as them; for an agent the state of its own request and what to do next",
+                json!({"type": "object", "required": ["id"], "properties": {"id": id_prop.clone()}}),
+                envelope(
+                    json!({"oneOf": [{"$ref": "#/components/schemas/PlanDetail"}, {"$ref": "#/components/schemas/PlanAgentView"}]}),
+                    "The request.",
+                ),
+                &[],
+            ),
+            "approve" => op(
+                "approve",
+                "Approve a waiting request: the command runs as the agent proposed it (a person only; POST /api/approve/{plan_id} is the same without seen_version)",
+                json!({"type": "object", "required": ["id"], "properties": {"id": id_prop.clone(), "seen_version": {"type": "integer", "description": "seen_version from get: when the record changed since, nothing runs (412)."}}}),
+                envelope(
+                    json!({"type": "object", "description": "The answer of the command that ran."}),
+                    "It ran.",
+                ),
+                &[("409", &r409), ("412", &r412)],
+            ),
+            "reject" => op(
+                "reject",
+                "Reject a waiting request: nothing runs and the agent is told, with the reason in its own field (a person only)",
+                json!({"type": "object", "required": ["id"], "properties": {"id": id_prop.clone(), "reason": {"type": "string", "maxLength": 300, "description": "Why, for the agent (at most 300 characters; hidden characters are removed)."}}}),
+                envelope(
+                    json!({"$ref": "#/components/schemas/PlanRow"}),
+                    "The request, now rejected.",
+                ),
+                &[("409", &r409)],
+            ),
+            _ => continue,
+        };
+        paths.insert(format!("/api/plan/{c}"), item);
+    }
+    declare_503(&mut paths);
+    if let Some(p) = doc["paths"].as_object_mut() {
+        p.extend(paths);
+    }
+    let Some(schemas) = doc["components"]["schemas"].as_object_mut() else {
+        return;
+    };
+    schemas.insert("PlanRow".into(), row);
+    schemas.insert("PlanChange".into(), change);
+    schemas.insert("PlanDetail".into(), detail);
+    schemas.insert("PlanAgentView".into(), agent_view);
+    schemas.insert(
+        "PlanCount".into(),
+        json!({"type": "object", "required": ["waiting", "mine_waiting", "can_decide"], "properties": {
+            "waiting": {"type": "integer", "description": "Requests the person may decide now."},
+            "mine_waiting": {"type": "integer", "description": "Waiting requests of the person's own agents."},
+            "can_decide": {"type": "boolean", "description": "The person holds a group that can decide some request: show the Approvals entry."}
+        }}),
+    );
 }
 
 /// Add an operation for each command of `cmds` that the document has none for yet: the commands

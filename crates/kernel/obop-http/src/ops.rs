@@ -216,7 +216,12 @@ fn keep_header(name: &header::HeaderName) -> bool {
 /// a page was coming, the REST error elsewhere). What the 503 says (the code word, the hint, the
 /// seconds to wait, `applied`) is `obop_commands::errors::storage_fault`, the same for every
 /// surface; this only gives it the shape of the route and keeps the route's own headers.
-fn replacement(fault: Fault, applied: Applied, path: &str, original: &Response) -> Response {
+pub(crate) fn replacement(
+    fault: Fault,
+    applied: Applied,
+    path: &str,
+    original: &Response,
+) -> Response {
     let c = errors::storage_fault(fault, applied, None);
     let hint = c.hint.unwrap_or_default();
     let word = applied.word();
@@ -251,7 +256,8 @@ fn replacement(fault: Fault, applied: Applied, path: &str, original: &Response) 
         }
     }
     super::classified_headers(&c, &mut r);
-    no_store(r)
+    // An answer of a route tree with an error shape of its own keeps that shape (D102, Q217).
+    no_store(crate::routes::shape_fault(r, original, c.code))
 }
 
 /// What a request that hit a storage fault is answered (D74). The rule, which the documentation
@@ -285,8 +291,10 @@ pub(crate) async fn storage_faults(req: Request, next: Next) -> Response {
     };
     // An error answer after a commit (a 4xx or 5xx) says the request failed after it changed
     // something. A redirect or any other 2xx or 3xx is an answer that worked: a lost optional step
-    // does not turn a purchase or a consent into a failure. The rule is `errors::applied`.
-    let applied = errors::applied(fault, &outcome, resp.status().as_u16() >= 400);
+    // does not turn a purchase or a consent into a failure. A refusal of obop's that a route tree's
+    // error shape answers with a 2xx or a 3xx is still a refusal (`routes::is_refusal`). The rule
+    // is `errors::applied`.
+    let applied = errors::applied(fault, &outcome, super::routes::is_refusal(&resp));
     let Some(applied) = applied else {
         let n = FAULT_ANSWERS[fault_index(fault)][1].fetch_add(1, Relaxed);
         if n.is_multiple_of(100) {
@@ -697,6 +705,14 @@ fn render_query_pushdown(t: &mut String) {
         ("collation_missing", m.collation_missing),
     ] {
         let _ = writeln!(t, "obop_query_fallback_total{{reason=\"{name}\"}} {n}");
+    }
+    let _ = writeln!(
+        t,
+        "# HELP obop_query_lookup_total Lookups by value that used to read a whole model (the public site, a receipt, the sequence backfill, the sweep of idempotency answers) while OBOP_QUERY_PUSHDOWN was on: push (one query in the database) or oracle (the whole-model read, because the store does not answer)."
+    );
+    let _ = writeln!(t, "# TYPE obop_query_lookup_total counter");
+    for (name, n) in [("push", m.lookup_push), ("oracle", m.lookup_oracle)] {
+        let _ = writeln!(t, "obop_query_lookup_total{{path=\"{name}\"}} {n}");
     }
     let _ = writeln!(
         t,
