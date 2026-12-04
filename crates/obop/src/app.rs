@@ -50,6 +50,8 @@ fn declare_tree(d: &Dispatcher, tree: &obop_http::routes::RouteTree) -> Result<(
     // The routes an upstream service can answer (D102 R3): known in every process of the build,
     // so `route_owner.set` can flip one from the command line as well as from the server.
     d.add_route_targets(obop_http::routes::targets_of(tree));
+    // Every route, so `route_owner.status` (`obop routes status`) lists them from any process.
+    d.add_route_facts(obop_http::routes::facts_of(tree));
     Ok(())
 }
 
