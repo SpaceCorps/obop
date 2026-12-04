@@ -3,12 +3,16 @@
 //! other surfaces say about the module. It is not part of the release build (`cargo build` does
 //! not build examples) and not an example for a customer to copy; C4 adds the fixture for that.
 //!
-//! Three environment variables let the test make the module different on purpose: `PROBE_LICENCE`
-//! changes its licence, `PROBE_API` the native API it says it was written for and `PROBE_GROUP`
-//! the one permission group its model reads and writes with (for example `platform.admin`).
-//! `PROBE_SQL=1` makes the module declare SQL of its own (D99, S1). `PROBE_STEPS=ok` gives it two
-//! SQL migration steps and the declaration (D99, S2); `PROBE_STEPS=grant` makes the second one a
+//! Environment variables let the test make the module different on purpose: `PROBE_LICENCE`
+//! changes its licence, `PROBE_API` the native API it says it was written for, `PROBE_GROUP`
+//! the one permission group its model reads and writes with (for example `platform.admin`),
+//! `PROBE_SQL=1` makes the module declare SQL of its own (D99, S1) and `PROBE_OPTIONAL=1`
+//! compiles it in as an optional module (D98 C3), on only where `OBOP_OPTIONAL_MODULES` names
+//! `probe`. `PROBE_SECOND=1` adds a second, optional module `second` that depends on `probe`
+//! (so that listing it without `probe` is refused). `PROBE_STEPS=ok` gives the probe two SQL
+//! migration steps and the declaration (D99, S2); `PROBE_STEPS=grant` makes the second one a
 //! grant, which the lint refuses; `PROBE_STEPS=undeclared` lists steps without declaring SQL.
+//! `PROBE_INDEX=1` declares an index on the title of the probe's model (D78).
 //! `PROBE_REACH` adds what the build serves and reaches (`reach.rs`): `on` declares the probe's
 //! route tree and adds its provider, `broken` declares a tree that `obop serve` refuses.
 
@@ -36,6 +40,9 @@ fn main() -> std::process::ExitCode {
     if std::env::var("PROBE_SQL").is_ok_and(|v| v == "1") {
         module.sql = true;
     }
+    if std::env::var("PROBE_INDEX").is_ok_and(|v| v == "1") {
+        module.indexed = true;
+    }
     match std::env::var("PROBE_STEPS").as_deref() {
         Ok("ok") => {
             module.sql = true;
@@ -52,9 +59,30 @@ fn main() -> std::process::ExitCode {
         Ok("undeclared") => module.migrations = probe::probe_steps(),
         _ => {}
     }
-    let mut build = obop::Build::stock()
-        .identity("Example Customer", "build-1")
-        .module(module);
+    let build = obop::Build::stock().identity("Example Customer", "build-1");
+    let build = if std::env::var("PROBE_OPTIONAL").is_ok_and(|v| v == "1") {
+        build.optional(module)
+    } else {
+        build.module(module)
+    };
+    let mut build = if std::env::var("PROBE_SECOND").is_ok_and(|v| v == "1") {
+        build.optional(probe::Probe {
+            id: "second",
+            noun: "second_note",
+            reader: "second.reader",
+            writer: "second.writer",
+            meta: obop_registry::ModuleMeta::customer(
+                "Example Customer AB",
+                "LicenseRef-Example-Customer",
+                "A second probe module that needs the first",
+            )
+            .with_version("0.1.0")
+            .with_dependency("probe", "^0.3"),
+            ..probe::Probe::new()
+        })
+    } else {
+        build
+    };
     match std::env::var("PROBE_REACH").as_deref() {
         Ok("on") => build = build.route_tree(reach::tree()).provider(reach::provider()),
         Ok("broken") => build = build.route_tree(reach::broken_tree()),

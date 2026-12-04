@@ -112,7 +112,7 @@ pub fn guard_database_with(backend: &Arc<dyn Backend>, url: &str, build: &crate:
                 keys,
                 need_bytes,
                 modules: build
-                    .module_backup(backend.kind(), true)
+                    .module_backup(backend.kind(), Some(backend.as_ref()))
                     .map_err(|e| fail(&format!("error: {e}")))?,
             },
             Arc::new(obop_ops::schedule::SystemClock),

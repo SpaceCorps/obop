@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Badge, Button, EmptyState, Icon, Notice, Select, Tabs, panelId, t } from "@obop/ui";
 import { productDocsVisible } from "../productDocs.ts";
 import { ModuleCard } from "./ModuleCard.tsx";
+import { PackageHealth } from "./PackageHealth.tsx";
 import { DependencyOverview } from "./DependencyOverview.tsx";
 import { PlanDialog, UninstallDialog } from "./PlanDialog.tsx";
 import { RollbackDialog, UpdateAllDialog } from "./UpdateDialogs.tsx";
@@ -95,6 +96,8 @@ export function ModulesPage({
           {data.error}
         </Notice>
       )}
+
+      <PackageHealth health={data.health} onRetry={() => void data.reload()} />
 
       <Tabs
         label={t("Modules")}
