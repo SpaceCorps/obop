@@ -1,0 +1,214 @@
+# Spanish names, plurals and display labels of events (D52, D95).
+
+[labels.es.module]
+name = "Eventos"
+description = "Eventos de cualquier tipo con un programa y una lista de asistentes: crea un evento, construye su programa con ponentes y espacios, gestiona la lista de asistentes y registra la entrada en la puerta. Las categorías y los espacios son datos que el gestor añade."
+
+[labels.es.model.events_category]
+name = "Categoría"
+description = "Un tipo de evento, por ejemplo Concierto, Conferencia o Charla."
+
+[labels.es.model.events_category.field.name]
+label = "Nombre"
+description = "Nombre de la categoría"
+
+[labels.es.model.events_category.field.description]
+label = "Descripción"
+description = "Para qué sirve esta categoría"
+
+[labels.es.model.events_category.field.active]
+label = "Activo"
+description = "Indica si los nuevos eventos pueden usar esta categoría"
+
+[labels.es.model.events_space]
+name = "Espacio"
+description = "Un espacio donde tienen lugar los elementos del programa, por ejemplo Sala A o Escenario principal."
+
+[labels.es.model.events_space.field.name]
+label = "Nombre"
+description = "Nombre del espacio"
+
+[labels.es.model.events_space.field.active]
+label = "Activo"
+description = "Indica si los nuevos elementos del programa pueden usar este espacio"
+
+[labels.es.model.events_event]
+name = "Evento"
+description = "Un evento: un concierto, una charla, una conferencia o cualquier otro encuentro con un nombre, una fecha, un programa y una lista de asistentes."
+
+[labels.es.model.events_event.guard]
+message = "Un evento finalizado o cancelado no se puede modificar."
+
+[labels.es.model.events_event.rule.ends_after_start]
+message = "El evento termina antes de empezar"
+
+[labels.es.model.events_event.section.event]
+label = "Evento"
+
+[labels.es.model.events_event.section.arrivals]
+label = "Llegadas"
+
+[labels.es.model.events_event.filter.draft]
+label = "Borrador"
+
+[labels.es.model.events_event.filter.announced]
+label = "Anunciado"
+
+[labels.es.model.events_event.field.name]
+label = "Nombre"
+description = "Nombre del evento"
+
+[labels.es.model.events_event.field.category_id]
+label = "Categoría"
+description = "Tipo de evento"
+
+[labels.es.model.events_event.field.starts_at]
+label = "Comienza el"
+description = "Cuándo empieza el evento"
+
+[labels.es.model.events_event.field.ends_at]
+label = "Termina el"
+description = "Cuándo termina el evento"
+
+[labels.es.model.events_event.field.notes]
+label = "Notas"
+description = "Notas sobre el evento"
+
+[labels.es.model.events_event.field.state]
+label = "Estado"
+description = "Estado del evento"
+
+[labels.es.model.events_event.field.state.options]
+draft = "Borrador"
+announced = "Anunciado"
+done = "Finalizado"
+cancelled = "Cancelado"
+
+[labels.es.model.events_event.field.expected_people]
+label = "Personas esperadas"
+description = "Total de personas esperadas (suma de los tamaños de grupo de los asistentes no cancelados)"
+
+[labels.es.model.events_event.field.arrived_people]
+label = "Personas llegadas"
+description = "Total de personas que han llegado (suma de los tamaños de grupo de los asistentes registrados)"
+
+[labels.es.model.events_event.action.announce]
+label = "Anunciar"
+description = "Anunciar un evento en borrador"
+done = "Anunciado"
+
+[labels.es.model.events_event.action.mark_done]
+label = "Marcar como finalizado"
+description = "Marcar un evento anunciado como finalizado"
+confirm = "¿Marcar este evento como finalizado?"
+done = "Finalizado"
+
+[labels.es.model.events_event.action.cancel_draft]
+label = "Cancelar borrador"
+description = "Cancelar un evento que sigue siendo un borrador"
+confirm = "¿Cancelar este evento? Ya no se podrá modificar después."
+done = "Cancelado"
+
+[labels.es.model.events_event.action.cancel_announced]
+label = "Cancelar anunciado"
+description = "Cancelar un evento que ya fue anunciado"
+confirm = "¿Cancelar este evento? Ya no se podrá modificar después."
+done = "Cancelado"
+
+[labels.es.model.events_programme_item]
+name = "Elemento del programa"
+description = "Un elemento del programa: una charla, una actuación o una sesión con un ponente, un espacio, un inicio y un fin."
+
+[labels.es.model.events_programme_item.rule.ends_after_start]
+message = "El elemento del programa termina antes de empezar"
+
+[labels.es.model.events_programme_item.rule.no_double_booking]
+message = "El espacio ya está en uso a esa hora"
+
+[labels.es.model.events_programme_item.field.event_id]
+label = "Evento"
+description = "El evento al que pertenece este elemento"
+
+[labels.es.model.events_programme_item.field.title]
+label = "Título"
+description = "Título del elemento del programa"
+
+[labels.es.model.events_programme_item.field.presenter_name]
+label = "Nombre del ponente"
+description = "Nombre del ponente, orador o intérprete"
+
+[labels.es.model.events_programme_item.field.space_id]
+label = "Espacio"
+description = "El espacio donde tiene lugar este elemento"
+
+[labels.es.model.events_programme_item.field.starts_at]
+label = "Comienza el"
+description = "Cuándo empieza este elemento"
+
+[labels.es.model.events_programme_item.field.ends_at]
+label = "Termina el"
+description = "Cuándo termina este elemento"
+
+[labels.es.model.events_programme_item.field.notes]
+label = "Notas"
+description = "Notas sobre este elemento del programa"
+
+[labels.es.model.events_attendee]
+name = "Asistente"
+description = "Una persona en la lista de asistentes de un evento, con el número de personas que cubre la entrada."
+
+[labels.es.model.events_attendee.rule.party_size_positive]
+message = "El tamaño del grupo debe ser al menos 1"
+
+[labels.es.model.events_attendee.section.attendee]
+label = "Asistente"
+
+[labels.es.model.events_attendee.section.event_and_size]
+label = "Evento y tamaño"
+
+[labels.es.model.events_attendee.filter.expected]
+label = "Esperado"
+
+[labels.es.model.events_attendee.field.event_id]
+label = "Evento"
+description = "El evento al que pertenece este asistente"
+
+[labels.es.model.events_attendee.field.name]
+label = "Nombre"
+description = "Nombre del asistente"
+
+[labels.es.model.events_attendee.field.email]
+label = "Correo electrónico"
+description = "Correo electrónico del asistente"
+
+[labels.es.model.events_attendee.field.phone]
+label = "Teléfono"
+description = "Número de teléfono del asistente"
+
+[labels.es.model.events_attendee.field.party_size]
+label = "Tamaño del grupo"
+description = "Cuántas personas cubre esta entrada"
+
+[labels.es.model.events_attendee.field.note]
+label = "Nota"
+description = "Nota sobre este asistente"
+
+[labels.es.model.events_attendee.field.state]
+label = "Estado"
+description = "Estado del asistente"
+
+[labels.es.model.events_attendee.field.state.options]
+expected = "Esperado"
+checked_in = "Registrado"
+cancelled = "Cancelado"
+
+[labels.es.model.events_attendee.action.check_in]
+label = "Registrar entrada"
+description = "Registrar la entrada de un asistente esperado en la puerta"
+done = "Registrado"
+
+[labels.es.model.events_attendee.action.cancel]
+label = "Cancelar"
+description = "Cancelar una entrada de asistente esperado"
+confirm = "¿Cancelar esta entrada de asistente?"
+done = "Cancelado"
