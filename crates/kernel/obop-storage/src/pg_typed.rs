@@ -22,18 +22,18 @@ use postgres::Client;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-fn q(name: &str) -> String {
+pub(crate) fn q(name: &str) -> String {
     // The names were validated as `[a-z0-9_]{1,64}` when the spec was made.
     debug_assert!(crate::ident(name).is_ok(), "{name}");
     format!("\"{name}\"")
 }
 
-fn lit(s: &str) -> String {
+pub(crate) fn lit(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
 /// The columns of the table of a model, key first.
-fn id_sql_type(spec: &TypedSpec) -> String {
+pub(crate) fn id_sql_type(spec: &TypedSpec) -> String {
     spec.id_type.pg().sql()
 }
 
@@ -41,7 +41,7 @@ fn id_sql_type(spec: &TypedSpec) -> String {
 
 /// The JSON value the document holds for the column `c` of type `ty` (never `NULL`: the caller
 /// leaves out the key of a NULL column).
-fn to_doc_value(ty: &PgType, c: &str) -> String {
+pub(crate) fn to_doc_value(ty: &PgType, c: &str) -> String {
     match ty {
         PgType::Text
         | PgType::Boolean
@@ -704,41 +704,42 @@ pub(crate) const CATALOGUE_SQL: &str = "CREATE TABLE IF NOT EXISTS obop_layout (
          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
      )";
 
+/// Where the records of a model that declares the typed layout are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Placement {
+    /// In its own table.
+    Typed,
+    /// In `obop_record` as documents, until the conversion of Decision 9 runs: the model holds
+    /// documents already, or the process may not make the table.
+    Pending,
+}
+
 /// Make the typed table of `spec` if it is not there, or check that the one that is there is the
 /// one the spec describes. The caller holds the schema lock and a transaction. `make` is false
-/// where the process may not run DDL (`Ddl::Never`): then a missing table is an error that says
-/// what an owner must make.
+/// where the process may not run DDL (`Ddl::Never`): then the model is pending, as it is when it
+/// already holds documents (D104 Decision 9: the owner runs the conversion).
 pub(crate) fn ensure_table(
     c: &mut Client,
     spec: &TypedSpec,
     module: &str,
     make: bool,
-) -> Result<()> {
+) -> Result<Placement> {
     let e = |err: postgres::Error| crate::pgpool::describe(&err);
     let digest = spec.digest();
-    let present = c
-        .query_one("SELECT to_regclass('obop_layout') IS NOT NULL", &[])
-        .map_err(e)?
-        .get::<_, bool>(0);
-    if !present {
-        if !make {
-            return Err(format!(
-                "{}: the catalogue of typed tables (obop_layout) is missing, and this process may not create it",
-                spec.model
-            ));
-        }
-        c.batch_execute(CATALOGUE_SQL).map_err(e)?;
-    }
-    let row = c
-        .query_opt(
+    let present = crate::pg_swap::relation_present(c, "obop_layout").map_err(e)?;
+    let row = if present {
+        c.query_opt(
             "SELECT sha256 FROM obop_layout WHERE model = $1",
             &[&spec.model],
         )
-        .map_err(e)?;
+        .map_err(e)?
+    } else {
+        None
+    };
     if let Some(r) = row {
         let have: String = r.get(0);
         if have == digest {
-            return Ok(());
+            return Ok(Placement::Typed);
         }
         return Err(format!(
             "{}: layout_drift: the typed table was made from another declaration; a change of \
@@ -746,19 +747,7 @@ pub(crate) fn ensure_table(
             spec.model
         ));
     }
-    if !make {
-        return Err(format!(
-            "{}: layout_pending: the typed table is not made, and this process may not create it",
-            spec.model
-        ));
-    }
-    let taken = c
-        .query_one(
-            "SELECT to_regclass($1::text) IS NOT NULL",
-            &[&q(&spec.model)],
-        )
-        .map_err(e)?
-        .get::<_, bool>(0);
+    let taken = crate::pg_swap::relation_present(c, &spec.model).map_err(e)?;
     if taken {
         return Err(format!(
             "{}: a relation of that name already exists in the database",
@@ -772,16 +761,19 @@ pub(crate) fn ensure_table(
         )
         .map_err(e)?
         .get(0);
-    if rows > 0 {
-        return Err(format!(
-            "{}: {rows} records of this model are stored as documents; the conversion of an \
-             existing model to the typed layout is not built (D104 package Q6b)",
-            spec.model
-        ));
+    if rows > 0 || !make {
+        return Ok(Placement::Pending);
     }
-    // A declared collation must exist and be deterministic: a query on the field compares and
-    // orders in it (D104 Decision 5 (c)), and equality in the database must stay byte equality,
-    // as it is in memory.
+    make_table(c, spec, module, present)?;
+    Ok(Placement::Typed)
+}
+
+/// The collations a spec names exist and are deterministic: a query on the field compares and
+/// orders in it (D104 Decision 5 (c)), and equality in the database must stay byte equality, as
+/// it is in memory. The reasons, one per field, never empty strings.
+pub(crate) fn collation_problems(c: &mut Client, spec: &TypedSpec) -> Result<Vec<String>> {
+    let e = |err: postgres::Error| crate::pgpool::describe(&err);
+    let mut out = Vec::new();
     for f in &spec.fields {
         let Some(coll) = &f.collation else { continue };
         let found = c
@@ -791,28 +783,40 @@ pub(crate) fn ensure_table(
             )
             .map_err(e)?;
         match found.map(|r| r.get::<_, bool>(0)) {
-            None => {
-                return Err(format!(
-                    "{}.{}: the collation {coll:?} does not exist in this database",
-                    spec.model, f.name
-                ));
-            }
-            Some(false) => {
-                return Err(format!(
-                    "{}.{}: the collation {coll:?} is not deterministic (it calls different \
-                     strings equal), and a typed field compares text as bytes",
-                    spec.model, f.name
-                ));
-            }
+            None => out.push(format!(
+                "{}.{}: the collation {coll:?} does not exist in this database",
+                spec.model, f.name
+            )),
+            Some(false) => out.push(format!(
+                "{}.{}: the collation {coll:?} is not deterministic (it calls different strings equal), and a typed field compares text as bytes",
+                spec.model, f.name
+            )),
             Some(true) => {}
         }
+    }
+    Ok(out)
+}
+
+/// Make the enum types, the sequence, the table, its indexes and the row of the catalogue of
+/// `spec`. The caller holds the schema lock, a transaction, and has checked that nothing of that
+/// name is there. `catalogue_present`: the catalogue table exists already.
+pub(crate) fn make_table(
+    c: &mut Client,
+    spec: &TypedSpec,
+    module: &str,
+    catalogue_present: bool,
+) -> Result<()> {
+    let e = |err: postgres::Error| crate::pgpool::describe(&err);
+    if !catalogue_present {
+        c.batch_execute(CATALOGUE_SQL).map_err(e)?;
+    }
+    if let Some(first) = collation_problems(c, spec)?.into_iter().next() {
+        return Err(first);
     }
     for en in &spec.enums {
         let have = c
             .query_opt(
-                "SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder) FROM pg_enum e \
-                 JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = $1::text AND \
-                 t.typnamespace = current_schema()::regnamespace GROUP BY t.oid",
+                "SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = $1::text AND t.typnamespace = current_schema()::regnamespace GROUP BY t.oid",
                 &[&en.name],
             )
             .map_err(e)?;
@@ -846,9 +850,8 @@ pub(crate) fn ensure_table(
             .map_err(|err| format!("{}: {}", spec.model, crate::pgpool::describe(&err)))?;
     }
     c.execute(
-        "INSERT INTO obop_layout (model, module, tbl, spec, sha256, state) \
-         VALUES ($1, $2, $1, $3, $4, 'typed')",
-        &[&spec.model, &module, &spec.to_json(), &digest],
+        "INSERT INTO obop_layout (model, module, tbl, spec, sha256, state) VALUES ($1, $2, $1, $3, $4, 'typed')",
+        &[&spec.model, &module, &spec.to_json(), &spec.digest()],
     )
     .map_err(e)?;
     Ok(())

@@ -30,7 +30,9 @@ pub use crate::document::ErrorMap;
 pub use crate::literal::{Literal, Preflight};
 use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Relayed, Rt, SERVED_BY, Upstream};
 mod binary;
-pub use binary::OpenRoute;
+mod contract_doc;
+pub use binary::{OpenRoute, UNKNOWN_CALLERS_PER_DAY};
+pub use contract_doc::document_of_build as contract_document_of;
 
 use axum::{
     Router,
@@ -40,7 +42,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::MethodRouter,
 };
-use obop_commands::route_owner::{self, RouteTarget};
+use obop_commands::route_owner::{self, RouteFacts, RouteTarget};
 use obop_commands::{
     CallError, Dispatcher, Principal, PrincipalKind, ServiceError, ServiceUse, Surface, Value,
 };
@@ -75,7 +77,7 @@ pub const BODY_LIMIT_MAX: usize = 16 * 1024 * 1024;
 /// What a route reads of a request body when it does not say.
 pub const BODY_LIMIT_DEFAULT: usize = 64 * 1024;
 /// How long a day's count of calls is kept after the day ends (Decision 17).
-pub const COUNTER_DAYS: u64 = 28;
+pub const COUNTER_DAYS: u64 = obop_commands::route_owner::COUNTER_DAYS;
 
 /// Why a set of trees is not accepted. Any of these stops the start.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1923,6 +1925,20 @@ fn check_render(r: &Route, facts: &obop_commands::CommandFacts) -> Result<(), St
     Ok(())
 }
 
+/// `GET /api/openapi-<contract>.json` (D102 R5, Decision 17): the OpenAPI document of one contract,
+/// for a principal that holds the group of its routes. The route is `/api/{doc}`; a name that is
+/// not a contract document, and a contract the caller may not see, are the 404 of the layout the
+/// server runs in (`not_found`), as every unknown path under `/api/` was before the route existed.
+pub(crate) async fn contract_document(
+    s: Arc<HttpState>,
+    file: String,
+    method: axum::http::Method,
+    h: HeaderMap,
+    not_found: fn() -> Response,
+) -> Response {
+    blocking(move || contract_doc::serve(&s, &file, &method, &h, not_found)).await
+}
+
 /// The routes of a tree that an upstream service can answer, and its fallback, as the owner switch
 /// knows them (D102 R3). A build declares them in every process with `Build::route_tree` (which
 /// reaches `App::declare_route_tree` when an app is made), so the command line can flip an owner
@@ -1954,6 +1970,29 @@ pub fn targets_of(tree: &RouteTree) -> Vec<RouteTarget> {
         });
     }
     out
+}
+
+/// Every route of a tree as `obop routes status` knows it (D102 R5). A build declares the trees in
+/// every process, so the command line shows the same routes the server serves.
+pub fn facts_of(tree: &RouteTree) -> Vec<RouteFacts> {
+    tree.routes
+        .iter()
+        .map(|r| RouteFacts {
+            id: r.id.clone(),
+            tree: tree.prefix.clone(),
+            contract: r.contract.clone(),
+            methods: r.verbs.iter().map(|v| v.as_str().to_string()).collect(),
+            path: r.path.clone(),
+            group: if r.access == Access::Open {
+                String::new()
+            } else {
+                r.group.clone()
+            },
+            open: r.access == Access::Open,
+            limit_per_day: r.open_limit_per_day,
+            start: r.pass.map(|p| p.start.as_str().to_string()),
+        })
+        .collect()
 }
 
 // ---- the mounted set ------------------------------------------------------------------------
@@ -2034,6 +2073,7 @@ impl HttpState {
         if let Some(m) = self.routes.get() {
             for t in &m.trees {
                 self.dispatcher.add_route_targets(targets_of(t));
+                self.dispatcher.add_route_facts(facts_of(t));
             }
         }
         Ok(())
@@ -2053,10 +2093,7 @@ impl HttpState {
     /// R3's) and, with `who`, by caller: the id of the service account, `unknown` for a key nobody
     /// holds, `refused` for a key at a door it is not for, `anonymous` for no key.
     pub fn route_calls(&self, route: &str, day: &str, owner: &str, who: Option<&str>) -> u64 {
-        let key = match who {
-            Some(w) => format!("routes.calls:{day}:{route}:{owner}:{w}"),
-            None => format!("routes.calls:{day}:{route}:{owner}"),
-        };
+        let key = route_owner::calls_key(day, route, owner, who);
         self.shared.backend.counter_get(&key).unwrap_or(0)
     }
 }
@@ -2078,7 +2115,7 @@ pub(crate) fn mount(state: &Arc<HttpState>, app: Router) -> Router {
 
 /// `YYYYMMDD` of a Unix time.
 pub(crate) fn day_of(secs: u64) -> String {
-    obop_commands::audit::rfc3339(secs)[..10].replace('-', "")
+    route_owner::day_of(secs)
 }
 
 pub(crate) fn now_secs() -> u64 {
@@ -2087,21 +2124,26 @@ pub(crate) fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// How long a count made at `now` lives: until 28 days after the end of its UTC day.
+pub(crate) fn counter_ttl_ms(now: u64) -> u64 {
+    (COUNTER_DAYS * 86_400 + (86_400 - now % 86_400)) * 1000
+}
+
 /// Count one call of `route` today for `who` (Decision 17), and in the total of the route. A day's
 /// count lives until 28 days after the day ends. A store that refuses the count is let go: a count
 /// must not close a route.
 pub(crate) fn count(state: &HttpState, route: &str, owner: &str, who: &str) {
     let now = now_secs();
-    let ttl_ms = (COUNTER_DAYS * 86_400 + (86_400 - now % 86_400)) * 1000;
+    let ttl_ms = counter_ttl_ms(now);
     let day = day_of(now);
     let b = &state.shared.backend;
     let _ = b.counter_add(
-        &format!("routes.calls:{day}:{route}:{owner}"),
+        &route_owner::calls_key(&day, route, owner, None),
         ttl_ms,
         false,
     );
     let _ = b.counter_add(
-        &format!("routes.calls:{day}:{route}:{owner}:{who}"),
+        &route_owner::calls_key(&day, route, owner, Some(who)),
         ttl_ms,
         false,
     );
@@ -2640,11 +2682,13 @@ fn authenticate(
     route: &Route,
     h: &HeaderMap,
     uri: &Uri,
-) -> Result<(Principal, String), (AuthRejection, &'static str)> {
+) -> Result<(Principal, String), (AuthRejection, String)> {
     let candidates = tree.reader_of(route).read(h, uri).candidates();
     if candidates.is_empty() {
-        return Err((AuthRejection::Unauthorized, "anonymous"));
+        return Err((AuthRejection::Unauthorized, "anonymous".into()));
     }
+    // The caller of a key nobody holds is counted by a tag of the first candidate (Decision 17).
+    let first = candidates[0].clone();
     let door = ServiceUse {
         contract: Some(&route.contract),
         via: &route.id,
@@ -2662,17 +2706,20 @@ fn authenticate(
             Ok(_) | Err(ServiceError::Unknown) => {}
             Err(ServiceError::WrongSurface) => wrong_door = true,
             Err(ServiceError::RateLimited { retry_after }) => {
-                return Err((AuthRejection::RateLimited(retry_after), "refused"));
+                return Err((AuthRejection::RateLimited(retry_after), "refused".into()));
             }
             Err(ServiceError::Unavailable(why)) => {
-                return Err((AuthRejection::Unavailable(why), "unavailable"));
+                return Err((AuthRejection::Unavailable(why), "unavailable".into()));
             }
         }
     }
     match without_group {
         Some(caller) => Ok(caller),
-        None if wrong_door => Err((AuthRejection::ServiceNotHere, "refused")),
-        None => Err((AuthRejection::Unauthorized, "unknown")),
+        None if wrong_door => Err((AuthRejection::ServiceNotHere, "refused".into())),
+        None => Err((
+            AuthRejection::Unauthorized,
+            binary::unknown_caller(state, &route.id, &first),
+        )),
     }
 }
 
@@ -2745,7 +2792,7 @@ async fn serve_route(
             Ok(x) => Ok(x),
             Err((rej, who)) => {
                 if who != "unavailable" {
-                    count(&s, &r.id, OWNER_LOCAL, who);
+                    count(&s, &r.id, OWNER_LOCAL, &who);
                 }
                 Err((rej, who))
             }
@@ -2754,7 +2801,7 @@ async fn serve_route(
     .await;
     let (principal, key) = match auth {
         Ok(x) => x,
-        Err((rej, who)) => return done(key_refusal(rej, who)),
+        Err((rej, who)) => return done(key_refusal(rej, &who)),
     };
 
     // The call is counted and the account's group and the route's own rate are checked before the

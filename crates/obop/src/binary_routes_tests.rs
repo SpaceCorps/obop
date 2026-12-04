@@ -1127,20 +1127,21 @@ async fn an_ended_count_of_the_open_limit_is_removed_by_the_sweep() {
     let g = rig(vec![files()]).await;
     g.app.store.backend().purge_expired().unwrap();
     ended(&g);
-    assert!(g.state.sweep_open_limit());
+    assert!(g.state.sweep_route_counters().is_some());
     assert_eq!(
         g.app.store.backend().purge_expired().unwrap(),
         0,
         "the sweep left the row"
     );
-    // With no limit on any open route there is nothing of this kind to remove.
+    // Since R5 every tree has counts to remove (Decision 17), so a tree whose open route has no
+    // limit is swept too.
     let free = RouteTree::new("files", "files")
         .route(Route::blob_by_hash("files.free", "files@1", "/free/{hash}", "hash", "").open());
     let g = rig(vec![free]).await;
     g.app.store.backend().purge_expired().unwrap();
     ended(&g);
-    assert!(!g.state.sweep_open_limit());
-    assert_eq!(g.app.store.backend().purge_expired().unwrap(), 1);
+    assert!(g.state.sweep_route_counters().is_some());
+    assert_eq!(g.app.store.backend().purge_expired().unwrap(), 0);
 }
 
 #[tokio::test]

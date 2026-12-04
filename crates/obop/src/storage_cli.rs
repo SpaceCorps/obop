@@ -180,8 +180,11 @@ pub fn storage_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
         return Err(usage());
     }
     args.remove(0);
-    let url = db_url(take(args, "--db").as_deref());
+    let db_flag = take(args, "--db");
+    let db_given = db_flag.is_some() || std::env::var("OBOP_DATABASE_URL").is_ok();
+    let url = db_url(db_flag.as_deref());
     match verb.as_deref() {
+        Some("layout") => crate::layout_cli::layout_cmd(args, &url, db_given, build),
         Some("check") => {
             let strict = has(args, "--strict");
             let plane = take(args, "--plane").unwrap_or_else(|| "main".into());

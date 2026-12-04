@@ -510,6 +510,30 @@ pub trait Backend: Send + Sync {
         let _ = model;
         Ok(None)
     }
+    /// Every model that declares the typed layout, where its records are now, and the package
+    /// that owns it (D104 package Q6b). Empty on a backend that holds documents only.
+    fn layout_status(&self) -> Result<Vec<LayoutRow>> {
+        Ok(Vec::new())
+    }
+    /// What the conversion of `model` in the direction given would do, and everything that stops
+    /// it: a read that writes nothing and needs no gate (D104 Decision 9). PostgreSQL only.
+    fn layout_plan(&self, model: &str, direction: LayoutDirection) -> Result<LayoutPlan> {
+        let _ = (model, direction);
+        Err(layout_needs_postgres())
+    }
+    /// Convert `model` from documents to its own typed table, in one transaction under the
+    /// model's exclusive lock (D104 Decision 9). The gates of D73 are the caller's: this refuses
+    /// only what makes the copy wrong. PostgreSQL only.
+    fn layout_apply(&self, model: &str, opts: &SwapOptions) -> Result<SwapDone> {
+        let _ = (model, opts);
+        Err(layout_needs_postgres())
+    }
+    /// The way back of [`Backend::layout_apply`]: the typed table to documents, with each record's
+    /// `seq`. PostgreSQL only.
+    fn layout_revert(&self, model: &str, opts: &SwapOptions) -> Result<SwapDone> {
+        let _ = (model, opts);
+        Err(layout_needs_postgres())
+    }
 
     // ---- indexes of the record table (D78) ---------------------------------------------------
 
@@ -725,6 +749,138 @@ pub trait Backend: Send + Sync {
         wipe: bool,
         next: &mut dyn FnMut() -> Result<Option<Vec<Row>>>,
     ) -> Result<usize>;
+}
+
+pub(crate) fn layout_needs_postgres() -> String {
+    "the conversion between the document layout and the typed layout needs PostgreSQL: SQLite and memory keep documents under the same contract (D104 Decision 14)"
+        .to_string()
+}
+
+/// The way a model is converted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutDirection {
+    /// Documents to the typed table.
+    Apply,
+    /// The typed table back to documents.
+    Revert,
+}
+
+impl LayoutDirection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LayoutDirection::Apply => "apply",
+            LayoutDirection::Revert => "revert",
+        }
+    }
+}
+
+/// The most entries each list of a [`LayoutPlan`] holds.
+pub const LAYOUT_LIST_MAX: usize = 1000;
+
+/// One model that declares the typed layout.
+#[derive(Debug, Clone)]
+pub struct LayoutRow {
+    pub model: String,
+    /// The package that owns the model.
+    pub module: String,
+    /// `true`: the records are in the model's own table. `false`: they are documents and the
+    /// conversion is pending.
+    pub typed: bool,
+    pub spec: std::sync::Arc<typed::TypedSpec>,
+}
+
+/// A record and field that the conversion cannot take, with the reason. Never a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayoutFinding {
+    pub id: String,
+    pub field: String,
+    pub reason: String,
+}
+
+/// What a conversion would do and what stops it (D104 Decision 9). Every list holds record ids,
+/// fields and reasons, never a value.
+#[derive(Debug, Clone, Default)]
+pub struct LayoutPlan {
+    pub model: String,
+    pub revert: bool,
+    /// Records to be copied.
+    pub records: u64,
+    /// Bytes of the documents of those records, as the database holds them: a measure of the room
+    /// the new table needs.
+    pub bytes: u64,
+    /// Values that the kind or the declared type cannot hold, undeclared keys, ids the key cannot
+    /// be, and required fields without a value.
+    pub refused: Vec<LayoutFinding>,
+    /// Values that the column would hold in another form (a decimal with more fractional digits
+    /// than its scale, a uuid not in PostgreSQL's form): never rewritten by the conversion.
+    pub other_form: Vec<LayoutFinding>,
+    /// Records whose stored value of a generated field differs from what its expression gives.
+    pub generated_differs: Vec<LayoutFinding>,
+    /// Declared collations the database does not have or that are not deterministic, a table or an
+    /// enum type that is in the way.
+    pub environment: Vec<String>,
+    /// The provider, locale and library version of each declared collation the database has.
+    pub collations: Vec<String>,
+    /// Keys that hold JSON null in a field that is not `json`: they are gone after the
+    /// conversion (the column has one empty value). A JSON null of a `json` field is kept.
+    pub null_keys: u64,
+    /// A list stops at [`LAYOUT_LIST_MAX`] entries: more are there than the lists show.
+    pub listed_more: bool,
+    /// The digest of the column specification, and the id of this plan (a digest of the model, the
+    /// direction, that digest and the record count): what a stored plan and a rehearsal receipt
+    /// are keyed by.
+    pub column_digest: String,
+    pub plan_id: String,
+}
+
+impl LayoutPlan {
+    /// Nothing is listed: a real run would not be stopped by the data.
+    pub fn clean(&self) -> bool {
+        self.refused.is_empty()
+            && self.other_form.is_empty()
+            && self.generated_differs.is_empty()
+            && self.environment.is_empty()
+    }
+
+    /// How many things are listed.
+    pub fn listed(&self) -> usize {
+        self.refused.len()
+            + self.other_form.len()
+            + self.generated_differs.len()
+            + self.environment.len()
+    }
+}
+
+/// What the caller adds to a conversion.
+#[derive(Debug, Clone)]
+pub struct SwapOptions {
+    /// A row for the ledger of D73, written in the transaction of the swap: its model, id and
+    /// fields (the model `obop_migration`).
+    pub ledger: Option<(String, String, Fields)>,
+    /// How long to wait for the model's lock before giving up.
+    pub lock_wait: std::time::Duration,
+}
+
+impl Default for SwapOptions {
+    fn default() -> Self {
+        SwapOptions {
+            ledger: None,
+            lock_wait: std::time::Duration::from_secs(60),
+        }
+    }
+}
+
+/// What a conversion did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwapDone {
+    pub model: String,
+    pub revert: bool,
+    pub records: u64,
+    /// Milliseconds from taking the model's lock to just before the commit: how long the writes
+    /// of the model were paused.
+    pub held_ms: u64,
+    /// Milliseconds of the whole transaction, the wait for the lock included.
+    pub total_ms: u64,
 }
 
 /// What [`Backend::find_in`] answers, read from [`Backend::list`]: the default, and what
@@ -1133,6 +1289,7 @@ mod pg_query;
 #[cfg(test)]
 mod pg_query_tests;
 pub mod pg_sql;
+mod pg_swap;
 mod pg_typed;
 mod pgpool;
 pub mod pool;
@@ -1161,6 +1318,8 @@ pub mod typed;
 pub mod typed_num;
 #[cfg(test)]
 mod typed_pg_tests;
+#[cfg(test)]
+mod typed_swap_tests;
 pub mod typed_time;
 #[cfg(test)]
 mod unique_tests;

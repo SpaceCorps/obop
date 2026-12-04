@@ -140,8 +140,6 @@ pub(crate) struct PathInfo {
     pub(crate) kind: FieldKind,
     /// The collation the last field's typed column declares on its model (D104 Decision 5 (c)).
     pub(crate) coll: Option<CollName>,
-    /// The last field is the key of a model that keys its records by an integer (typed layout).
-    pub(crate) int_id: bool,
 }
 
 /// A path has at most this many references (D105 Decision 6).
@@ -1177,13 +1175,20 @@ fn resolve_path(
                 .and_then(|t| t.fields.iter().find(|f| f.name == *part))
                 .and_then(|f| f.collation.as_deref())
                 .and_then(|c| CollName::new(c).ok());
-            let int_id = *part == "id" && typed.is_some_and(|t| t.id_type.is_integer());
+            // The database reads the key of an integer-keyed model as a number, and the evaluator
+            // reads the value of a path as the text it holds. Rather than answer with a different
+            // order or comparison, the key at the end of such a path is refused (Q254).
+            if *part == "id" && typed.is_some_and(|t| t.id_type.is_integer()) {
+                return Err(format!(
+                    "{}.{name}: a path cannot end at the key of a model whose key is an integer",
+                    def.name
+                ));
+            }
             return Ok(PathInfo {
                 hops,
                 leaf: (*part).to_string(),
                 kind,
                 coll,
-                int_id,
             });
         }
         if !usable(part) {
@@ -1849,7 +1854,50 @@ mod tests {
         match n {
             "t_user" => Some(user()),
             "t_wide" => Some(wide()),
+            "t_keyed" => Some(keyed()),
             _ => None,
+        }
+    }
+
+    /// A typed model whose key is a bigint (D104).
+    fn keyed() -> Arc<ModelDef> {
+        use obop_storage::typed::{IdDefault, IdType, TypedSpec};
+        let mut def = ModelDef {
+            name: "t_keyed",
+            description: "d",
+            read_group: "t.user",
+            write_group: "t.user",
+            fields: vec![field("label", FieldKind::Text)],
+            commands: vec![],
+            access: None,
+            ext: Default::default(),
+        };
+        let spec = TypedSpec::new(
+            def.name,
+            IdType::BigInt,
+            IdDefault::Sequence,
+            vec![obop_storage::typed::TypedField::new(
+                "label",
+                obop_storage::typed::PgType::Text,
+            )],
+            vec![],
+        )
+        .unwrap();
+        def.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+        Arc::new(def)
+    }
+
+    /// A model with a reference to the integer-keyed model.
+    fn tick() -> ModelDef {
+        ModelDef {
+            name: "t_tick",
+            description: "d",
+            read_group: "t.user",
+            write_group: "t.user",
+            fields: vec![field("keyed", FieldKind::Ref("t_keyed"))],
+            commands: vec![],
+            access: None,
+            ext: Default::default(),
         }
     }
 
@@ -1934,6 +1982,23 @@ mod tests {
         assert_eq!(e, "unknown field t_thing.owner.name");
         let e = Query::parse_in(&def, &input, &|_| true, &Zones::default()).unwrap_err();
         assert_eq!(e, "unknown field t_thing.owner.name");
+    }
+
+    #[test]
+    fn a_path_cannot_end_at_the_integer_key_of_a_typed_model() {
+        // The database orders and compares such a key as a number and the evaluator reads the
+        // value of a path as text, so the key is refused (Q254) rather than answered differently.
+        // A text field of the same model is allowed.
+        let def = tick();
+        let f = |p: &str| vec![cond(p, "is_null", Value::Bool(true))];
+        let e = open(&def, f("keyed.id"), vec![]).unwrap_err();
+        assert!(
+            e.contains("cannot end at the key of a model whose key is an integer"),
+            "{e}"
+        );
+        let e = open(&def, vec![], vec![("keyed.id", "asc")]).unwrap_err();
+        assert!(e.contains("whose key is an integer"), "{e}");
+        assert!(open(&def, f("keyed.label"), vec![]).is_ok());
     }
 
     #[test]

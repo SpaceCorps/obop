@@ -61,11 +61,6 @@ impl Ctx<'_> {
     pub(crate) fn locate(&self, joins: &mut Vec<Join>, name: &str) -> Option<Loc> {
         if name.contains('.') {
             let info = self.paths.get(name)?;
-            // The database reads the key of an integer-keyed model as a number, which no operand
-            // of a path is: the key at the end of a path is left to memory.
-            if info.int_id {
-                return None;
-            }
             let mut work = joins.clone();
             let mut from: Option<u8> = None;
             for hop in &info.hops {
