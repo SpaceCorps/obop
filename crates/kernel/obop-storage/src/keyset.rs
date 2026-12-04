@@ -81,16 +81,33 @@ pub fn arms(order: &[OrderKey], bound: &Bound) -> Result<Vec<Arm>> {
     Ok(out)
 }
 
-/// The column an order key compares as. A text field under an ICU collation of obop's own rules
-/// is the column in that collation (`obop_l1_<tag>` is a valid collation name).
-fn col_of(k: &OrderKey) -> Result<Col> {
-    Ok(match &k.col {
-        OrderCol::Col(c) => c.clone(),
-        OrderCol::Text { field, tag } => Col::Text {
-            field: field.clone(),
-            coll: CollName::new(tag.collation())?,
-        },
-    })
+/// The column an order key compares as, and the joins that read it (D105 Decision 6; none for a
+/// field of the model itself). A text field under an ICU collation of obop's own rules is the
+/// column in that collation (`obop_l1_<tag>` is a valid collation name).
+fn col_of(k: &OrderKey) -> Result<(Vec<u8>, Col)> {
+    fn of(c: &OrderCol) -> Result<(Vec<u8>, Col)> {
+        Ok(match c {
+            OrderCol::Col(c) => (Vec::new(), c.clone()),
+            OrderCol::Text { field, tag } => (
+                Vec::new(),
+                Col::Text {
+                    field: field.clone(),
+                    coll: CollName::new(tag.collation())?,
+                },
+            ),
+            OrderCol::At(j, inner) => {
+                let (mut joins, col) = of(inner)?;
+                joins.push(*j);
+                (joins, col)
+            }
+        })
+    }
+    of(&k.col)
+}
+
+/// `p` read on the joined records `joins` (innermost first), as the order key reads its column.
+fn on_joins(joins: &[u8], p: Pred) -> Pred {
+    joins.iter().fold(p, |p, j| Pred::At(*j, Box::new(p)))
 }
 
 impl Arm {
@@ -98,15 +115,18 @@ impl Arm {
     pub fn pred(&self, order: &[OrderKey], bound: &Bound) -> Result<Pred> {
         let mut parts = Vec::new();
         for (key, value) in order.iter().zip(&bound.keys).take(self.prefix) {
-            let col = col_of(key)?;
-            parts.push(match value {
-                Some(v) => Pred::Cmp {
-                    col,
-                    op: CmpOp::Eq,
-                    val: v.clone(),
+            let (joins, col) = col_of(key)?;
+            parts.push(on_joins(
+                &joins,
+                match value {
+                    Some(v) => Pred::Cmp {
+                        col,
+                        op: CmpOp::Eq,
+                        val: v.clone(),
+                    },
+                    None => Pred::IsNull { col, null: true },
                 },
-                None => Pred::IsNull { col, null: true },
-            });
+            ));
         }
         let tail = match self.tail {
             Tail::Id => Pred::Cmp {
@@ -124,20 +144,24 @@ impl Arm {
                 let v = bound.keys[self.prefix]
                     .clone()
                     .ok_or("an arm after an empty value")?;
-                Pred::Cmp {
-                    col: col_of(k)?,
-                    op: if k.desc { CmpOp::Lt } else { CmpOp::Gt },
-                    val: v,
-                }
+                let (joins, col) = col_of(k)?;
+                on_joins(
+                    &joins,
+                    Pred::Cmp {
+                        col,
+                        op: if k.desc { CmpOp::Lt } else { CmpOp::Gt },
+                        val: v,
+                    },
+                )
             }
-            Tail::Empty => Pred::IsNull {
-                col: col_of(&order[self.prefix])?,
-                null: true,
-            },
-            Tail::Set => Pred::IsNull {
-                col: col_of(&order[self.prefix])?,
-                null: false,
-            },
+            Tail::Empty => {
+                let (joins, col) = col_of(&order[self.prefix])?;
+                on_joins(&joins, Pred::IsNull { col, null: true })
+            }
+            Tail::Set => {
+                let (joins, col) = col_of(&order[self.prefix])?;
+                on_joins(&joins, Pred::IsNull { col, null: false })
+            }
         };
         parts.push(tail);
         Ok(Pred::and(parts))

@@ -15,7 +15,7 @@ use crate::guards;
 use crate::kinds::{self, Path};
 use crate::paging::Found;
 use crate::pushdown::{self, Mode};
-use crate::query::{Query, TotalMode};
+use crate::query::{PathEnv, Query, TotalMode};
 use crate::store::{declared_fields, id_of};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
@@ -346,14 +346,16 @@ fn check_index_rows(
     Ok(())
 }
 
-/// A stored record as a row, computed fields filled in.
-pub(crate) fn row(eng: &Engine, def: &ModelDef, id: &str) -> R<Value> {
+/// A stored record as a row, computed fields filled in, over the children `actor` may see.
+pub(crate) fn row(eng: &Engine, def: &ModelDef, id: &str, actor: &Actor) -> R<Value> {
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
     let mut f = reads
         .get(def.name, id)?
         .ok_or_else(|| "record vanished".to_string())?;
-    Computer::new(&reads, &look, false).fill(def, id, &mut f);
+    Computer::new(&reads, &look, false)
+        .for_reader(eng, actor)
+        .fill(def, id, &mut f);
     Ok(to_row(id, &f))
 }
 
@@ -370,17 +372,31 @@ pub(crate) fn get(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> 
     let reads = Plain(eng.backend());
     let look = lookup_fn(eng);
     let mut f = Gate::new(&reads, &look, &actor).load(def, &id)?;
-    Computer::new(&reads, &look, false).fill(def, &id, &mut f);
+    Computer::new(&reads, &look, false)
+        .for_reader(eng, &actor)
+        .fill(def, &id, &mut f);
     Ok(to_row(&id, &f))
+}
+
+/// Parse the input of `list` or `search`. The dispatcher's guard has already refused the fields
+/// and the paths the caller cannot read; the handler only needs the structure, and the registry
+/// to follow a path (D105 Decision 6).
+fn parse_query(eng: &Engine, def: &ModelDef, input: &Value) -> R<Query> {
+    let look = lookup_fn(eng);
+    let env = PathEnv {
+        lookup: &look,
+        may_list: &|_| true,
+        usable: &|_, _| true,
+    };
+    let paths = eng.pushdown.paths().then_some(&env);
+    Query::parse_with(def, input, &|_| true, &eng.zones(), paths)
 }
 
 /// `list`: the rows of the page and the number of matches before paging, over the records the
 /// caller may see. (`search` has its own answer, [`search`].)
 pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<Value>, usize)> {
     let actor = Actor::from_input(input);
-    // The dispatcher's guard has already refused fields the caller cannot read; the handler
-    // only needs the structure.
-    let mut q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
+    let mut q = parse_query(eng, def, input)?;
     q.no_aggregate()?;
     if eng.pushdown.paging() {
         // `list` answers a bare array: nobody asks for the count.
@@ -423,19 +439,24 @@ pub(crate) fn oracle_query(
     let look = lookup_fn(eng);
     let mut rows = reads.all(def.name)?;
     Gate::new(&reads, &look, actor).retain(def, &mut rows);
+    // A path is read into the rows first (D105 Decision 6) and taken out of the page after.
+    super::paths::fill(q, &reads, &look, actor, &mut rows)?;
     let has_computed = def.computed_fields().next().is_some();
     let needs_early = has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
-    let (page, total) = if needs_early {
-        let c = Computer::new(&reads, &look, rows.len() > 16);
+    let (mut page, total) = if needs_early {
+        let c = Computer::new(&reads, &look, rows.len() > 16).for_reader(eng, actor);
         c.fill_all(def, &mut rows);
         q.apply_rules(rows, db)?
     } else {
         let (mut page, total) = q.apply_rules(rows, db)?;
         if has_computed {
-            Computer::new(&reads, &look, page.len() > 16).fill_all(def, &mut page);
+            Computer::new(&reads, &look, page.len() > 16)
+                .for_reader(eng, actor)
+                .fill_all(def, &mut page);
         }
         (page, total)
     };
+    super::paths::strip(&mut page);
     Ok(Found {
         rows: page,
         total: Some(total as u64),
@@ -446,7 +467,7 @@ pub(crate) fn oracle_query(
 /// `search`: a page of visible records and the total, with `next` when the call pages by cursor
 /// (D78), or, with `aggregate`, the groups over the records the caller may see.
 pub(crate) fn search(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
-    let mut q = Query::parse_in(def, input, &|_| true, &eng.zones())?;
+    let mut q = parse_query(eng, def, input)?;
     let actor = Actor::from_input(input);
     if q.aggregate_fields().is_empty() && !q.has_aggregate() {
         let prepared = crate::paging::prepare(eng, def, &mut q, input, &actor, true)?;
@@ -491,15 +512,20 @@ pub(crate) fn oracle_aggregate(
     let visible = |f: &Fields| gate.visible(def, f);
     let result = if q.aggregate_fields().iter().any(|n| is_computed(n))
         || q.touches(&|n| is_computed(n))
+        || q.has_paths()
         || gate.reads_store(def)
     {
-        // A computed field exists only once evaluated, and a row rule that follows a parent
-        // (`via`) or a computed `public_field` reads the store to decide; the streaming scan
-        // cannot read the store while it holds it (it would wait for itself). So the records
-        // are loaded, the rule is applied to them and they are filled first.
+        // A computed field exists only once evaluated, a path is read from other records, and a
+        // row rule that follows a parent (`via`) or a computed `public_field` reads the store to
+        // decide; the streaming scan cannot read the store while it holds it (it would wait for
+        // itself). So the records are loaded, the rule is applied to them and they are filled
+        // first.
         let mut rows = reads.all(def.name)?;
         gate.retain(def, &mut rows);
-        Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
+        super::paths::fill(q, &reads, &look, actor, &mut rows)?;
+        Computer::new(&reads, &look, rows.len() > 16)
+            .for_reader(eng, actor)
+            .fill_all(def, &mut rows);
         q.run_aggregate_rows(&rows, &|_| true, db)
     } else {
         q.run_aggregate_with(&mut |v| eng.backend().scan(def.name, v), &visible, db)
@@ -529,7 +555,7 @@ pub(crate) fn create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
     let held = create_in(eng, &mut unit, def, &actor, input, &id)?;
     commit(eng, unit)?;
     crate::blobs::hold_created(&eng.store, def, &id, &held, &actor.caller);
-    row_after_commit(eng, def, &id, &held)
+    row_after_commit(eng, def, &id, &held, &actor)
 }
 
 /// What the generated `create` checks and writes, inside `unit` under the id given: the declared
@@ -625,8 +651,14 @@ pub(crate) fn create_all_checked(
 /// computed fields are filled. If the store refuses that read (a full pool, D74) the change has
 /// been made all the same, and failing the call would only tempt a client to repeat it; the answer
 /// is then built from what was written (computed fields missing).
-fn row_after_commit(eng: &Engine, def: &ModelDef, id: &str, written: &Fields) -> R<Value> {
-    match row(eng, def, id) {
+fn row_after_commit(
+    eng: &Engine,
+    def: &ModelDef,
+    id: &str,
+    written: &Fields,
+    actor: &Actor,
+) -> R<Value> {
+    match row(eng, def, id, actor) {
         Err(e) if obop_storage::fault::Fault::is_transient(&e) => Ok(to_row(id, written)),
         other => other,
     }
@@ -665,7 +697,10 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
         .collect();
     if !system.is_empty() {
         let mut shown = cur.clone();
-        Computer::new(&unit, &look, false).fill(def, &id, &mut shown);
+        // The value the caller was shown: over the children it may see.
+        Computer::new(&unit, &look, false)
+            .for_reader(eng, &actor)
+            .fill(def, &id, &mut shown);
         for k in system {
             if shown.get(&k) == patch.get(&k)
                 || (shown.get(&k).is_none_or(J::is_null) && patch[&k].is_null())
@@ -741,7 +776,7 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
     }
     if steps.is_empty() {
         if !edited {
-            return row(eng, def, &id);
+            return row(eng, def, &id, &actor);
         }
         for op in take_also(def.name, &id) {
             unit.push_op(op);
@@ -778,7 +813,7 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
     if edited {
         crate::blobs::hold_updated(&eng.store, def, &id, &cur, &after, &actor.caller);
     }
-    row_after_commit(eng, def, &id, &after)
+    row_after_commit(eng, def, &id, &after, &actor)
 }
 
 thread_local! {

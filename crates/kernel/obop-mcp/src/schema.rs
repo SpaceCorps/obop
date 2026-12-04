@@ -140,7 +140,7 @@ fn query_properties() -> J {
                 "type": "object",
                 "required": ["field", "op"],
                 "properties": {
-                    "field": {"type": "string"},
+                    "field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f: a reference field of this model, then of the model it names, then a field (or id) of the last. A hop the caller may not see leaves the path empty and the row stays."},
                     "op": {"type": "string", "enum": OPS},
                     "value": {"description": "Omit for is_null; an array for in. Decimals and instants are strings; a decimal compares as a number, an instant as a point in time whatever offset it is written with."},
                     "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "On a date or datetime field: compare the period it falls in; value is then the period label (2026-04, 2026-Q2, 2026-W15, 2026-04-01). This is the explicit date-in-zone conversion."},
@@ -154,7 +154,7 @@ fn query_properties() -> J {
                 "type": "object",
                 "required": ["field"],
                 "properties": {
-                    "field": {"type": "string"},
+                    "field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f: a reference field of this model, then of the model it names, then a field (or id) of the last. A hop the caller may not see leaves the path empty and the row stays."},
                     "dir": {"type": "string", "enum": ["asc", "desc"]}
                 }
             }
@@ -174,9 +174,9 @@ fn aggregate_schema() -> J {
                 "type": "array",
                 "maxItems": 2,
                 "items": {"oneOf": [
-                    {"type": "string", "description": "A field name."},
+                    {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty)."},
                     {"type": "object", "required": ["field"], "properties": {
-                        "field": {"type": "string"},
+                        "field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f."},
                         "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "Required for date and datetime fields. Weeks start on Monday; iso_week is YYYY-Www; quarter is YYYY-Qn."},
                         "zone": {"type": "string", "description": "For a datetime: an IANA time zone name (default: the platform zone)."}
                     }}
@@ -187,7 +187,7 @@ fn aggregate_schema() -> J {
                 "maxItems": 8,
                 "items": {"type": "object", "required": ["op"], "properties": {
                     "op": {"type": "string", "enum": ["count", "sum", "min", "max", "avg"]},
-                    "field": {"type": "string", "description": "A number, money or decimal field (avg: decimal only under obop's own text rules). Omit for count of every record; count with a field counts the records where it is not empty. min and max also take date, datetime, text and select fields when the query pushdown follows the database's rules (D105). A decimal measure is a string."},
+                    "field": {"type": "string", "description": "A path across up to 3 references, r1.r2.f, may stand for the field. A number, money or decimal field (avg: decimal only under obop's own text rules). Omit for count of every record; count with a field counts the records where it is not empty. min and max also take date, datetime, text and select fields when the query pushdown follows the database's rules (D105). A decimal measure is a string."},
                     "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's; under the database's rules, PostgreSQL's own scale, or 0 when a round is given)."},
                     "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even; half_up under the database's rules, with a scale). Under the database's rules a round with no scale rounds to 0 places."}
                 }}

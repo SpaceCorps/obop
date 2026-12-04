@@ -261,6 +261,16 @@ pub(crate) fn seal(
     last: &(String, Fields),
     next_since: Option<&str>,
 ) -> Result<String, String> {
+    // The page was shown without the values of paths (D105 Decision 6), and a key of the order
+    // may be one: read them again for this one row, as the page's own read did.
+    let mut row = [last.clone()];
+    if q.has_paths() {
+        let reads = crate::engine::unit::Plain(eng.backend());
+        let look = crate::engine::effects::lookup_fn(eng);
+        crate::engine::paths::fill(q, &reads, &look, actor, &mut row)
+            .map_err(|e| format!("could not read the path of the last row: {e}"))?;
+    }
+    let last = &row[0];
     let keys = q.order_keys(&last.0, &last.1);
     let mut ks = Vec::new();
     for k in &keys {
