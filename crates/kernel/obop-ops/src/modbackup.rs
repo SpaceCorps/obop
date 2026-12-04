@@ -26,6 +26,7 @@ use crate::backup::Manifest;
 use obop_migrate::ddl::Policy;
 use obop_migrate::{ModuleSteps, SqlKind};
 use obop_storage::modbackup::{self, Chunk, ModuleExport, ModuleExportSpec, ModuleLoad};
+use obop_storage::modlink::{Links, ModuleRole};
 use obop_storage::modsql::{ModuleSqlPool, group_role_of};
 use obop_storage::{Backend, DdlLimits, TableClass, TableFacts};
 use serde_json::{Value as J, json};
@@ -57,6 +58,9 @@ pub struct ModuleBackup {
     lock_timeout_ms: u64,
     statement_timeout_ms: u64,
     records_only: bool,
+    /// What the modules export and import (D99 Decision 17): a restore makes the grants between
+    /// modules when every module's schema is back.
+    links: Links,
 }
 
 impl std::fmt::Debug for ModuleBackup {
@@ -88,7 +92,16 @@ impl ModuleBackup {
             lock_timeout_ms: p.lock_timeout.as_millis() as u64,
             statement_timeout_ms: p.statement_timeout.as_millis() as u64,
             records_only: false,
+            links: Links::default(),
         }
+    }
+
+    /// What the modules export and import (D99 Decision 17). A restore replays each module's
+    /// steps, loads its rows and, when all of them are back, makes the grants between modules and
+    /// checks them; the views are made by the steps and the grants are not in a backup.
+    pub fn with_links(mut self, links: Links) -> Self {
+        self.links = links;
+        self
     }
 
     /// A restore that puts the records back and leaves the modules' schemas and rows out, and
@@ -156,6 +169,36 @@ impl ModuleBackup {
             Some(l) => group_role_of(l, module).map(Some),
             None => Ok(None),
         }
+    }
+
+    /// The role a replayed step of `module` runs for: its group and the imports it may reach. The
+    /// exports are looked at only in the final check of the module (`exports` true): a replay
+    /// passes through states in which a view is not made yet. `last_step` says the schema is at
+    /// the build's last step, so every export must be there.
+    fn role(
+        &self,
+        module: &str,
+        exports: bool,
+        last_step: bool,
+    ) -> Result<Option<ModuleRole>, String> {
+        let Some(group) = self.group(module)? else {
+            return Ok(None);
+        };
+        Ok(Some(ModuleRole {
+            group,
+            imports: self
+                .links
+                .imports_of(module)
+                .iter()
+                .map(|v| v.qualified())
+                .collect(),
+            exports: if exports {
+                self.links.exports_of(module)
+            } else {
+                Vec::new()
+            },
+            last_step,
+        }))
     }
 }
 
@@ -421,13 +464,61 @@ pub(crate) fn restore(
                 order.push(d);
             }
         }
+        // --force: every module the backup covers is wiped before any is replayed, the last of
+        // the order first. A view of one covered module that reads another (D99 Decision 17) goes
+        // with the wipe and is made again when its module is replayed, which happens after the
+        // module it reads; a view of a module the backup does not cover is not dropped: the wipe
+        // is refused, and nothing is replayed.
+        if force {
+            let covered: Vec<String> = order
+                .iter()
+                .filter(|d| mm.covers(&d.steps.module))
+                .map(|d| d.steps.schema.clone())
+                .collect();
+            for d in order.iter().rev().filter(|d| mm.covers(&d.steps.module)) {
+                backend
+                    .module_wipe(&d.steps.schema, &covered)
+                    .map_err(|e| failed(&d.steps.module, &e, records))?;
+            }
+        }
         for def in order {
             let name = def.steps.module.clone();
             if let Some(r) =
-                one(backend, mb, def, mm, force, src).map_err(|e| failed(&name, &e, records))?
+                one(backend, mb, def, mm, src).map_err(|e| failed(&name, &e, records))?
             {
                 done.push(r);
             }
+        }
+        // Every module's schema is back: the grants between modules, which a backup does not
+        // hold, are made and checked (D99 Decision 17). Only when the backup covers all the
+        // modules that take part: a restore of some does not guess at the others.
+        if let Some(login) = &mb.login_role
+            && !mb.links.modules().is_empty()
+            && mb
+                .links
+                .modules()
+                .iter()
+                .filter(|d| mb.def(&d.module).is_some())
+                .all(|d| done.iter().any(|r| r.module == d.module))
+        {
+            let plan = mb
+                .links
+                .plan(login)
+                .map_err(|e| failed("(links)", &e, records))?;
+            // A module restored from an older step has not made every view yet: `obop migrate
+            // run` does, and grants then; until then a missing view is not a failure.
+            let current = mb.modules().iter().all(|d| {
+                !mb.links
+                    .modules()
+                    .iter()
+                    .any(|l| l.module == d.steps.module)
+                    || done
+                        .iter()
+                        .any(|r| r.module == d.steps.module && r.version == d.steps.latest())
+            });
+            backend
+                .module_links_sync(&plan, current)
+                .map_err(|e| failed("(links)", &e, records))?;
         }
     }
     // Nothing of the module rows may be left unread: a row that was not put back is a loss.
@@ -451,7 +542,6 @@ fn one(
     mb: &ModuleBackup,
     def: &ModuleDef,
     mm: &ModulesManifest,
-    force: bool,
     src: &mut dyn Source,
 ) -> Result<Option<ModuleRestored>, String> {
     let (name, schema) = (&def.steps.module, &def.steps.schema);
@@ -469,12 +559,9 @@ fn one(
             not_in_backup: true,
         }));
     }
-    let group = mb.group(name)?;
-    // Also when the schema holds no relation: a restore that failed early leaves types or
-    // functions, and the steps would not run over them.
-    if force {
-        backend.module_wipe(schema)?;
-    }
+    let group = mb.role(name, false, false)?;
+    // (With --force the schema was wiped before, also when it holds no relation: a restore that
+    // failed early leaves types or functions, and the steps would not run over them.)
     let k = stored_version(backend, name)?;
     if k == 0 {
         return Ok(None);
@@ -508,7 +595,7 @@ fn one(
             SqlKind::Sql => {
                 if !texts.is_empty() {
                     backend
-                        .module_ddl_step(schema, &texts, &[], &limits, group.as_deref())
+                        .module_ddl_step(schema, &texts, &[], &limits, group.as_ref())
                         .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
                 }
             }
@@ -593,7 +680,8 @@ fn one(
     let tables = backend.module_load(&job, &mut next)?;
     // The grants of the module's group role, and the check that it still reaches its own schema
     // and nothing more.
-    backend.module_ddl_step(schema, &[], &[], &limits, group.as_deref())?;
+    let group = mb.role(name, true, k == def.steps.latest())?;
+    backend.module_ddl_step(schema, &[], &[], &limits, group.as_ref())?;
     let left_empty = def
         .classes
         .iter()

@@ -239,6 +239,8 @@ pub struct RunReport {
     pub applied: Vec<(u32, &'static str, String)>,
     /// `(module, version, name, what it did)` for each SQL step of a native module (D99, S2).
     pub module_applied: Vec<(String, u32, &'static str, String)>,
+    /// What the run granted and revoked between modules (D99 Decision 17), one line each.
+    pub module_links: Vec<String>,
     pub dry_run: bool,
 }
 
@@ -344,6 +346,8 @@ pub struct Migrator {
     module_login: Option<String>,
     /// The limits and retries of module DDL.
     policy: ddl::Policy,
+    /// What the modules export and import (D99 Decision 17; see `obop_storage::modlink`).
+    links: obop_storage::modlink::Links,
 }
 
 fn now_secs() -> u64 {
@@ -373,6 +377,7 @@ impl Migrator {
             modules: Vec::new(),
             module_login: None,
             policy: ddl::Policy::default(),
+            links: obop_storage::modlink::Links::default(),
         }
     }
 
@@ -947,6 +952,7 @@ impl Migrator {
             }
         }
         self.run_modules(opts, &mut report)?;
+        self.sync_links(opts, &mut report)?;
         Ok(report)
     }
 
@@ -1124,6 +1130,8 @@ impl Migrator {
 
 #[cfg(test)]
 mod ledger_tests;
+#[cfg(test)]
+mod modlink_tests;
 #[cfg(test)]
 mod modsteps_tests;
 #[cfg(test)]
