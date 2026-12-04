@@ -5,9 +5,11 @@
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
 //! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError`,
-//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`; the native module
-//! API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate `obop-native`, and the
-//! version number counts the breaking changes of both.
+//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`, and with the `testkit`
+//! feature (off in every release build) `testkit`, the test kit of a customer build (D98 C4). The
+//! native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate
+//! `obop-native`, and the version number counts the breaking changes of both.
+//! `docs/CUSTOMER-BUILDS.md` is the guide for the author of a customer crate.
 
 #[cfg(test)]
 mod account_tests;
@@ -27,6 +29,8 @@ mod backup_gate_tests;
 mod bank_matching;
 #[cfg(test)]
 mod bank_matching_tests;
+#[cfg(test)]
+mod binary_routes_tests;
 #[cfg(test)]
 mod blobs_tests;
 mod brand_cmd;
@@ -175,6 +179,8 @@ mod stock_count;
 #[cfg(test)]
 mod stock_count_tests;
 mod storage_cli;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 mod update_cmd;
 #[cfg(test)]
 mod update_move_tests;
@@ -1160,7 +1166,9 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         // The only place the binary says what its modules declare, and it connects to nothing:
         // the locale of a database is fixed when it is made. The values must pass the build's
         // own check first, so that none of them can end its comment line.
-        o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
+        o.build
+            .check_sessions()
+            .map_err(|e| fail(&format!("error: {e}")))?;
         for (id, session) in o.build.sql_sessions(&ids) {
             println!("-- Module {id} declares: {session}.");
         }
@@ -1958,6 +1966,22 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
         Err(e) => return Err(fail(&format!("error: {e}"))),
     }
     state.set_trust_proxy(o.trust_proxy);
+    // The open routes a build declared (D102 R4, Q148): say which are not limited, and which have a
+    // limit that cannot count, because the server does not run behind a proxy it trusts or has no
+    // secret key from the environment.
+    for line in state.open_routes().iter().filter_map(|o| o.start_line()) {
+        eprintln!("{line}");
+    }
+    // The counts of the open limit are removed after their day: at start, then every hour.
+    if state.sweep_open_limit() {
+        let state = state.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+                state.sweep_open_limit();
+            }
+        });
+    }
     state.set_back_office_path(if o.public_site { &o.admin_prefix } else { "/" });
     state.set_default_language(default_language);
     if let Some(l) = default_language {

@@ -1,0 +1,47 @@
+# A customer's build of obop in miniature (D98 C4): a Rust workspace of its own that depends on
+# obop's crates and on its own module crate, and calls `obop::run` with a `Build` that lists the
+# module. It is the layout that docs/CUSTOMER-BUILDS.md describes, and CI builds and tests it, so
+# that a change to the native API that breaks a customer crate stops here.
+#
+# A real customer's workspace names obop's crates by git, at one full commit hash:
+#
+#   obop = { git = "https://github.com/SpaceCorps/obop", rev = "<the 40 digit hash>" }
+#
+# Here they are paths into this checkout, the same relative layout, so that the fixture always
+# builds against the commit that CI checks out. Nothing else differs: Cargo reads neither the
+# lock file nor the profiles of a dependency, so this workspace carries its own copies of what
+# obop's root carries (the toolchain file, the lock entries of the packages both have, and the two
+# profile settings below). `bin/tests/layout.rs` checks that they have not drifted.
+
+[workspace]
+resolver = "3"
+members = ["native/visits", "bin"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+publish = false
+version = "0.1.0"
+
+[workspace.dependencies]
+obop = { path = "../../crates/obop" }
+obop-native = { path = "../../crates/kernel/obop-native" }
+obop-registry = { path = "../../crates/kernel/obop-registry" }
+obop-commands = { path = "../../crates/kernel/obop-commands" }
+obop-types = { path = "../../crates/kernel/obop-types" }
+example-visits = { path = "native/visits" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Integer overflow checks stay on in the release binary, as in obop's own (a default release build
+# of a customer's workspace would switch them off).
+[profile.release]
+overflow-checks = true
+
+# Dependencies are compiled with optimisation even in debug builds, as in obop's root.
+[profile.dev.package."*"]
+opt-level = 2

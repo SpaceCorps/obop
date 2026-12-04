@@ -514,6 +514,9 @@ pub struct CommandFacts {
     /// system fields), sorted. `None` when no model definition is registered for the command's
     /// model: the shape of its answer is then the command's own and cannot be checked.
     pub output_fields: Option<Vec<String>>,
+    /// The fields of the command's model that hold a stored file (an `image` or a `file`, D60),
+    /// sorted: what a binary route (D102 R4) may serve from the answer.
+    pub blob_fields: Vec<String>,
     /// The handler answers as a document (`Dispatcher::register_document` or
     /// `register_document_read`).
     pub document: bool,
@@ -1681,6 +1684,36 @@ impl Dispatcher {
             .insert(id.to_string(), module.to_string());
     }
 
+    /// The ids of the commands that a module refuses for every caller (`refuse_always`), and the
+    /// bulk commands that only run the guards of single commands that are all refused: a
+    /// `bulk_delete` of a model whose `delete` is refused, and a `bulk_upsert` of a model whose
+    /// `create` and `update` both are (D103, the same rule as `can_bulk_delete` and
+    /// `can_bulk_upsert` of the metadata). They are on the command line, in REST and in MCP, where
+    /// the refusal is the answer, and the metadata and the OpenAPI document leave them out (D95).
+    /// The test kit of a customer build reads it to tell that omission from a command that is
+    /// missing.
+    pub fn refused_for_everyone(&self) -> std::collections::BTreeSet<String> {
+        // The same order of the two locks as `commands_outside_meta`.
+        let cmds = self.commands.read().unwrap();
+        let never = self.never.read().unwrap();
+        let mut out: std::collections::BTreeSet<String> = never.keys().cloned().collect();
+        let refused =
+            |model: &str, command: &str| never.contains_key(&format!("{model}.{command}"));
+        for id in cmds.keys() {
+            let hidden = match id.rsplit_once('.') {
+                Some((model, "bulk_delete")) => refused(model, "delete"),
+                Some((model, "bulk_upsert")) => {
+                    refused(model, "create") && refused(model, "update")
+                }
+                _ => false,
+            };
+            if hidden {
+                out.insert(id.clone());
+            }
+        }
+        out
+    }
+
     /// Say that the transition `id` of `module`, which declares no `from`, can start only in
     /// `states`, because a guard of its own refuses it elsewhere (a driver discards a trip that is
     /// recording, ended or rejected, never a confirmed one). The guard still decides; this only
@@ -1872,6 +1905,22 @@ impl Dispatcher {
     pub fn command_facts(&self, id: &str) -> Option<CommandFacts> {
         self.sync();
         let c = self.commands.read().unwrap().get(id).cloned()?;
+        let blob_fields = self
+            .models
+            .read()
+            .unwrap()
+            .get(c.model)
+            .map(|m| {
+                let mut v: Vec<String> = m
+                    .fields
+                    .iter()
+                    .filter(|f| f.kind.is_blob())
+                    .map(|f| f.name.to_string())
+                    .collect();
+                v.sort();
+                v
+            })
+            .unwrap_or_default();
         let output_fields = self.models.read().unwrap().get(c.model).map(|m| {
             let mut v: Vec<String> = m
                 .fields
@@ -1895,6 +1944,7 @@ impl Dispatcher {
             envelope: c.envelope && id.ends_with(".search"),
             report: c.envelope && !id.ends_with(".search"),
             output_fields,
+            blob_fields,
             document: c.document,
         })
     }

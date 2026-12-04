@@ -1263,6 +1263,7 @@ dependencies = [
  "http-body-util",
  "invoicing",
  "mileage",
+ "obop",
  "obop-auth",
  "obop-blob-gdrive",
  "obop-brand",
