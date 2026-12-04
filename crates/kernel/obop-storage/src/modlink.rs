@@ -474,6 +474,20 @@ fn import_problems(
     strict: bool,
 ) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
+    // The server refuses a privilege question about a role that is not there.
+    let role_there: bool = c
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1::text)",
+            &[&m.group],
+        )
+        .map_err(|e| db_text(&e))?
+        .get(0);
+    if !role_there && !m.imports.is_empty() {
+        return Ok(vec![format!(
+            "module {}: the group role {} does not exist: run `obop modules sql provision` as the owner role",
+            m.module, m.group
+        )]);
+    }
     for i in &m.imports {
         let what = format!("module {}: the import {}.{}", m.module, i.schema, i.view);
         match exists(c, &i.schema, &i.view)? {

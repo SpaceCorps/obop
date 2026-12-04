@@ -624,13 +624,7 @@ fn an_up_to_date_database_gets_the_grants_the_declarations_say_and_loses_the_one
         "CREATE TABLE {schema}.secret (id int PRIMARY KEY, name text);\nCREATE VIEW {schema}._v1_rows AS SELECT id, name FROM {schema}.secret;",
     );
     let beta_1 = ModuleMigration::sql("beta 1", "CREATE TABLE {schema}.mine (id int);");
-    let m1 = w.migrator(
-        vec![
-            alpha(&[alpha_1.clone()], &one),
-            beta(&[beta_1.clone()], &one),
-        ],
-        &one,
-    );
+    let m1 = w.migrator(vec![alpha(&[alpha_1], &one), beta(&[beta_1], &one)], &one);
     m1.run(false).unwrap();
     // Release 2: beta imports `rows`. No step is pending in either module: the run is only the
     // grant, and it is made.
@@ -641,13 +635,7 @@ fn an_up_to_date_database_gets_the_grants_the_declarations_say_and_loses_the_one
         ],
         vec![],
     );
-    let m2 = w.migrator(
-        vec![
-            alpha(&[alpha_1.clone()], &two),
-            beta(&[beta_1.clone()], &two),
-        ],
-        &two,
-    );
+    let m2 = w.migrator(vec![alpha(&[alpha_1], &two), beta(&[beta_1], &two)], &two);
     assert!(w.pool(&two).is_err(), "not granted yet");
     let lines = m2.sync_module_links().unwrap();
     assert!(
