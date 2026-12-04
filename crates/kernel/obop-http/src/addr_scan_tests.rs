@@ -1,6 +1,8 @@
 //! The scan that makes a second reader of the client's address a deliberate act (D92,
 //! docs/ISSUES.md O6): the one rule is `addr::client_address`, which the signer door, the OAuth
-//! pages and endpoints, passkeys, Microsoft sign-in and the public site all go through. A second
+//! pages and endpoints, passkeys, Microsoft sign-in and the public site all go through (the open
+//! limit of binary routes, D102 R4, goes through `addr::forwarded_address`, which wraps the same one
+//! read of the header and has no fallback to the peer). A second
 //! reader of the forwarded header or of the peer could choose its own bucket or record another
 //! address, and the tests of its door would not notice.
 //!
@@ -60,7 +62,7 @@ use std::path::Path;
 
 /// Where the address may be read: the whole path from `crates/`, the function (`<use>` is a `use`
 /// declaration), the header name (lower case) or identifier, and how many times.
-const ALLOWED: [(&str, &str, &str, usize); 12] = [
+const ALLOWED: [(&str, &str, &str, usize); 16] = [
     // The listener puts the peer on each request for the rule above to read; it decides nothing
     // (O38: `serve_on` replaced `axum::serve`, which did the same out of sight).
     ("kernel/obop-http/src/lib.rs", "serve_on", "ConnectInfo", 1),
@@ -78,6 +80,20 @@ const ALLOWED: [(&str, &str, &str, usize); 12] = [
         1,
     ),
     ("kernel/obop-http/src/addr.rs", "<use>", "ConnectInfo", 1),
+    // The chain a call forwarded to an upstream service carries (D102 R3, F12): the lines the caller
+    // sent and the peer after them, as a proxy would extend it. It decides nothing.
+    (
+        "kernel/obop-http/src/addr.rs",
+        "outgoing_chain",
+        "x-forwarded-for",
+        2,
+    ),
+    (
+        "kernel/obop-http/src/addr.rs",
+        "outgoing_chain",
+        "ConnectInfo",
+        1,
+    ),
     // The log entry of the signer door: the lines as they came and the peer, beside the address
     // the rule gave. The address itself is `client_ip`, three lines above the peer.
     (
@@ -110,6 +126,20 @@ const ALLOWED: [(&str, &str, &str, usize); 12] = [
     ),
     ("kernel/obop-http/src/ops.rs", "authorize", "ConnectInfo", 1),
     ("kernel/obop-http/src/ops.rs", "<use>", "ConnectInfo", 1),
+    // The headers a command may not set on a route's answer (D102 Decision 19): two names of a
+    // list of refusals (`forwarded` and the `x-forwarded-` prefix). It reads no address.
+    (
+        "kernel/obop-commands/src/document.rs",
+        "refused_header",
+        "forwarded",
+        1,
+    ),
+    (
+        "kernel/obop-commands/src/document.rs",
+        "refused_header",
+        "x-forwarded-",
+        1,
+    ),
 ];
 
 /// The headers that carry the address of a client behind some proxy or platform. A closed list.

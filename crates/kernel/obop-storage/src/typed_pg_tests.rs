@@ -872,3 +872,401 @@ fn a_declared_collation_must_exist_and_be_deterministic() {
         .collect();
     assert_eq!(order, ["A", "B", "a", "b"]);
 }
+
+/// The three backends with `spec` declared on each.
+fn every_backend(spec: &TypedSpec) -> Option<(TestDb, Vec<Arc<dyn Backend>>)> {
+    let (db, pg) = store()?;
+    let mem = crate::open("memory:").unwrap();
+    let lite = crate::open("sqlite::memory:").unwrap();
+    let all = vec![mem, lite, pg];
+    for b in &all {
+        b.layout_set(spec, "test").unwrap();
+    }
+    Some((db, all))
+}
+
+/// D104 Decision 2, amended 2026-12-02 (OR-47, point a): in a `jsonb` field a JSON null is a value
+/// (`'null'`) and an absent key is SQL NULL, and the two stay apart in every answer; in a field of
+/// any other kind they are one value and a typed model stores no null there.
+#[test]
+fn json_null_and_an_absent_key_stay_apart_in_a_json_field_and_are_one_value_in_other_kinds() {
+    let mut meta = field("meta", PgType::Jsonb);
+    meta.not_null = true;
+    let spec = TypedSpec::new(
+        "t_jn",
+        IdType::Text,
+        IdDefault::None,
+        vec![
+            field("code", PgType::Text),
+            meta,
+            field("loose", PgType::Jsonb),
+            field("note", PgType::Text),
+        ],
+        vec![],
+    )
+    .unwrap();
+    let Some((db, all)) = every_backend(&spec) else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    for b in &all {
+        let kind = b.kind();
+        insert(
+            &**b,
+            "t_jn",
+            "1",
+            json!({"code": "a", "meta": null, "loose": null, "note": null}),
+        )
+        .unwrap();
+        insert(&**b, "t_jn", "2", json!({"code": "b", "meta": {"k": null}})).unwrap();
+        // 'null' satisfies NOT NULL; a missing `meta` does not.
+        assert!(
+            insert(&**b, "t_jn", "3", json!({"code": "c"})).is_err(),
+            "{kind}"
+        );
+        let one = b.get("t_jn", "1").unwrap().unwrap();
+        assert_eq!(
+            one.get("meta"),
+            Some(&J::Null),
+            "{kind}: a JSON null is kept"
+        );
+        assert_eq!(one.get("loose"), Some(&J::Null), "{kind}");
+        assert!(!one.contains_key("note"), "{kind}: no null in a text field");
+        let two = b.get("t_jn", "2").unwrap().unwrap();
+        assert!(
+            !two.contains_key("loose"),
+            "{kind}: an absent key stays absent"
+        );
+        assert_eq!(
+            two["meta"],
+            json!({"k": null}),
+            "{kind}: a null inside a value stays"
+        );
+        // An update: a null sets the value, a key left out leaves it.
+        merge(&**b, "t_jn", "2", json!({"loose": null, "note": null})).unwrap();
+        let two = b.get("t_jn", "2").unwrap().unwrap();
+        assert_eq!(two.get("loose"), Some(&J::Null), "{kind}");
+        assert!(!two.contains_key("note"), "{kind}");
+        merge(&**b, "t_jn", "2", json!({"code": "bb"})).unwrap();
+        assert_eq!(
+            b.get("t_jn", "2").unwrap().unwrap().get("loose"),
+            Some(&J::Null),
+            "{kind}: a write that leaves the key out keeps the null"
+        );
+        merge(&**b, "t_jn", "2", json!({"loose": {"a": 1}})).unwrap();
+        merge(&**b, "t_jn", "2", json!({"loose": null})).unwrap();
+        assert_eq!(
+            b.get("t_jn", "2").unwrap().unwrap().get("loose"),
+            Some(&J::Null),
+            "{kind}"
+        );
+        // The list answers the same.
+        let listed = b.list("t_jn").unwrap();
+        assert_eq!(listed.len(), 2, "{kind}");
+        assert!(
+            listed.iter().all(|(_, f)| f.get("meta").is_some()),
+            "{kind}"
+        );
+        assert!(
+            listed.iter().all(|(_, f)| !f.contains_key("note")),
+            "{kind}"
+        );
+    }
+    // On PostgreSQL the column holds the jsonb value 'null', not SQL NULL.
+    let mut c = client(&db);
+    let r = c
+        .query_one(
+            "SELECT meta::text, meta IS NULL, loose::text, loose IS NULL FROM t_jn WHERE id = '1'",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(r.get::<_, String>(0), "null");
+    assert!(!r.get::<_, bool>(1));
+    assert_eq!(r.get::<_, String>(2), "null");
+    assert!(!r.get::<_, bool>(3));
+}
+
+/// D104 Decision 2, amended 2026-12-02 (OR-47, point b): a `text[]` holds NULL elements, each in
+/// its place, on every backend as PostgreSQL does.
+#[test]
+fn text_lists_keep_their_order_and_their_null_elements() {
+    let spec = TypedSpec::new(
+        "t_tl",
+        IdType::Text,
+        IdDefault::None,
+        vec![field("tags", PgType::TextArray)],
+        vec![],
+    )
+    .unwrap();
+    let Some((db, all)) = every_backend(&spec) else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    let cases = [
+        json!(["b", null, "a"]),
+        json!([null]),
+        json!([null, null]),
+        json!([]),
+        json!(["", "NULL", "null", "a,b", "{x}", "\"q\"", "\\"]),
+    ];
+    for (i, v) in cases.iter().enumerate() {
+        for b in &all {
+            insert(&**b, "t_tl", &i.to_string(), json!({ "tags": v })).unwrap();
+            let got = b.get("t_tl", &i.to_string()).unwrap().unwrap();
+            assert_eq!(&got["tags"], v, "{}: {v}", b.kind());
+        }
+    }
+    for b in &all {
+        // A number, a nested list and a NUL are still refused.
+        for bad in [
+            json!([1]),
+            json!([["a"]]),
+            json!([{"a": 1}]),
+            json!(["a\u{0}b"]),
+        ] {
+            assert!(
+                insert(&**b, "t_tl", "x", json!({ "tags": bad })).is_err(),
+                "{}",
+                b.kind()
+            );
+        }
+    }
+    let mut c = client(&db);
+    let r = c
+        .query_one("SELECT tags::text FROM t_tl WHERE id = '0'", &[])
+        .unwrap();
+    assert_eq!(r.get::<_, String>(0), "{b,NULL,a}");
+    let n: i64 = c
+        .query_one(
+            "SELECT count(*) FROM t_tl WHERE tags = ARRAY[NULL]::text[]",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 1, "an array of one NULL element is not an empty array");
+}
+
+/// D104 Decisions 2 and 3, amended 2026-12-02 (OR-47, point e): a date and an instant are held as
+/// PostgreSQL holds them, over the whole range of the type and as `infinity` and `-infinity`, in
+/// the text PostgreSQL's own forms give, and the ends of the ranges are the database's.
+#[test]
+fn dates_and_instants_outside_0001_to_9999_and_infinity_equal_postgresql() {
+    let spec = TypedSpec::new(
+        "t_time",
+        IdType::Text,
+        IdDefault::None,
+        vec![field("day", PgType::Date), field("at", PgType::Timestamptz)],
+        vec![],
+    )
+    .unwrap();
+    let Some((db, all)) = every_backend(&spec) else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    let reads = |sql: &str, text: &str| -> bool {
+        let mut c = client(&db);
+        c.query_opt(sql, &[&text]).is_ok()
+    };
+    let dates = [
+        "2026-03-29",
+        "0001-01-01",
+        "9999-12-31",
+        "10000-01-01",
+        "99996-02-29",
+        "5874897-12-31",
+        "0001-01-01 BC",
+        "0044-03-15 BC",
+        "0005-02-29 BC",
+        "4713-01-01 BC",
+        "4714-11-24 BC",
+        "infinity",
+        "-infinity",
+    ];
+    let bad_dates = [
+        "5874898-01-01",
+        "4714-11-23 BC",
+        "4714-01-01 BC",
+        "0000-01-01",
+        "0000-01-01 BC",
+        "2026-02-30",
+        "0004-02-29 BC",
+        "0003-02-29 BC",
+        "99998-02-29",
+        "2026-03-29 BC ",
+        "+infinity",
+        "Infinity",
+        "epoch",
+    ];
+    for d in dates {
+        assert!(
+            reads("SELECT (($1::text)::date)::text", d),
+            "PostgreSQL reads {d}"
+        );
+        assert!(crate::typed_time::date_key(d).is_some(), "{d} is a date");
+        for b in &all {
+            let id = format!("d {d}");
+            insert(&**b, "t_time", &id, json!({ "day": d })).unwrap();
+            let got = b.get("t_time", &id).unwrap().unwrap();
+            assert_eq!(
+                got["day"],
+                d,
+                "{}: the text the database writes is the text obop keeps",
+                b.kind()
+            );
+        }
+    }
+    for d in bad_dates {
+        assert!(crate::typed_time::date_key(d).is_none(), "{d}");
+        for b in &all {
+            assert!(
+                insert(&**b, "t_time", "bad", json!({ "day": d })).is_err(),
+                "{} refuses {d}",
+                b.kind()
+            );
+        }
+    }
+    // What PostgreSQL itself refuses at the ends of the range.
+    for edge in ["5874898-01-01", "4714-11-23 BC", "0000-01-01"] {
+        assert!(
+            !reads("SELECT (($1::text)::date)::text", edge),
+            "PostgreSQL refuses {edge}"
+        );
+    }
+    let instants = [
+        "2026-03-29T01:30:00.123456Z",
+        "0001-01-01T00:00:00.000000Z",
+        "9999-12-31T23:59:59.999999Z",
+        "10000-01-01T00:00:00.000000Z",
+        "294276-12-31T23:59:59.999999Z",
+        "0044-03-15T10:00:00.000000Z BC",
+        "0001-12-31T23:59:59.999999Z BC",
+        "4714-11-24T00:00:00.000000Z BC",
+        "infinity",
+        "-infinity",
+    ];
+    let bad_instants = [
+        "294277-01-01T00:00:00.000000Z",
+        "5874897-12-31T00:00:00.000000Z",
+        "4714-11-23T23:59:59.999999Z BC",
+        "2026-03-29T01:30:00Z",
+        "2026-03-29T01:30:00.000000+01:00",
+        "2026-03-29T24:00:00.000000Z",
+        "Infinity",
+    ];
+    for t in instants {
+        assert!(
+            reads("SELECT (($1::text)::timestamptz)::text", t),
+            "PostgreSQL reads {t}"
+        );
+        assert!(
+            crate::typed_time::instant_key(t).is_some(),
+            "{t} is an instant"
+        );
+        for b in &all {
+            let id = format!("t {t}");
+            insert(&**b, "t_time", &id, json!({ "at": t })).unwrap();
+            let got = b.get("t_time", &id).unwrap().unwrap();
+            assert_eq!(got["at"], t, "{}", b.kind());
+        }
+    }
+    for t in bad_instants {
+        assert!(crate::typed_time::instant_key(t).is_none(), "{t}");
+        for b in &all {
+            assert!(
+                insert(&**b, "t_time", "bad", json!({ "at": t })).is_err(),
+                "{} refuses {t}",
+                b.kind()
+            );
+        }
+    }
+    for edge in [
+        "294277-01-01T00:00:00.000000Z",
+        "4714-11-23T23:59:59.999999Z BC",
+    ] {
+        assert!(
+            !reads("SELECT (($1::text)::timestamptz)::text", edge),
+            "PostgreSQL refuses {edge}"
+        );
+    }
+    // The order of the column is the order of the keys of obop, `-infinity` first and `infinity`
+    // last.
+    let mut c = client(&db);
+    let mut by_key: Vec<&str> = dates.to_vec();
+    by_key.sort_by_key(|d| crate::typed_time::date_key(d).unwrap());
+    let by_key: Vec<String> = by_key.iter().map(|d| format!("d {d}")).collect();
+    let in_db: Vec<String> = c
+        .query(
+            "SELECT id FROM t_time WHERE day IS NOT NULL ORDER BY day",
+            &[],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(in_db, by_key);
+    let mut by_key: Vec<&str> = instants.to_vec();
+    by_key.sort_by_key(|t| crate::typed_time::instant_key(t).unwrap());
+    let by_key: Vec<String> = by_key.iter().map(|t| format!("t {t}")).collect();
+    let in_db: Vec<String> = c
+        .query(
+            "SELECT id FROM t_time WHERE at IS NOT NULL ORDER BY at",
+            &[],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(in_db, by_key);
+}
+
+/// D104 Q175 (the owner's ruling of 2026-12-02, section 6): on SQLite the counter of a drawn key is
+/// kept in the file, so a restart never gives a number out again, as a PostgreSQL sequence does
+/// not. Before, a delete of the largest id followed by a restart gave that id again.
+#[test]
+fn a_drawn_key_is_not_drawn_again_after_a_restart_on_sqlite() {
+    let spec = TypedSpec::new(
+        "t_seq",
+        IdType::BigInt,
+        IdDefault::Sequence,
+        vec![field("name", PgType::Text)],
+        vec![],
+    )
+    .unwrap();
+    let dir = crate::testing::TempPath::dir("obop-typed-seq");
+    let url = format!("sqlite://{}", dir.path().join("seq.db").display());
+    {
+        let b = crate::open(&url).unwrap();
+        b.layout_set(&spec, "test").unwrap();
+        for want in ["1", "2", "3"] {
+            let id = b.next_key("t_seq").unwrap().unwrap();
+            assert_eq!(id, want);
+            insert(&*b, "t_seq", &id, json!({"name": id})).unwrap();
+        }
+        // The largest id is deleted, and a drawn id that was never used leaves a gap, as it does
+        // in PostgreSQL.
+        b.apply_checked(&[Op::Delete {
+            model: "t_seq".into(),
+            id: "3".into(),
+        }])
+        .unwrap();
+        assert_eq!(b.next_key("t_seq").unwrap().unwrap(), "4");
+    }
+    let b = crate::open(&url).unwrap();
+    b.layout_set(&spec, "test").unwrap();
+    assert_eq!(
+        b.next_key("t_seq").unwrap().unwrap(),
+        "5",
+        "after a restart the counter goes on from the last number drawn"
+    );
+    // A model that draws nothing has no counter.
+    let plain = TypedSpec::new(
+        "t_plain",
+        IdType::Text,
+        IdDefault::None,
+        vec![field("name", PgType::Text)],
+        vec![],
+    )
+    .unwrap();
+    b.layout_set(&plain, "test").unwrap();
+    assert_eq!(b.next_key("t_plain").unwrap(), None);
+}

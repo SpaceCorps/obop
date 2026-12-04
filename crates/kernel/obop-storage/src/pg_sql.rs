@@ -23,7 +23,10 @@
 
 use crate::Result;
 use crate::keyexpr::{self, Slot};
-use crate::spec::{CmpOp, Col, Ident, OrderCol, OrderKey, Pred, QuerySpec, Total, Val, Vals};
+use crate::spec::{
+    AggKey, AggMeasure, AggSpec, AvgForm, BucketUnit, CmpOp, Col, Ident, OrderCol, OrderKey, Pred,
+    QuerySpec, Total, Val, Vals,
+};
 
 /// How deep [`Pred::Parent`] may nest: the hop limit of the row rules (D58, `MAX_HOPS` of the
 /// command layer).
@@ -101,9 +104,16 @@ pub(crate) trait Layout {
     fn select_pos(&self, alias: &str, field: &Ident, options: &str) -> Result<String>;
     /// The record id in byte order.
     fn id(&self, alias: &str) -> Result<String>;
+    /// `expr`, a value of the column `col` that an aggregate hands back (a group key, a `min` or
+    /// a `max`), as the text the document holds. A document column is text already; a typed
+    /// column of another type (a `date` or a `timestamptz`) is written as its
+    /// document form, so that the answer reads as text (D104, D105).
+    fn out_text(&self, _col: &Col, expr: &str) -> String {
+        expr.to_string()
+    }
     /// The record id as a filter or an order key compares it: its bytes (`id`), except in a typed
     /// model with an integer key, where it is the key as a number (D104 Decision 5 (d)). The ties
-    /// of an order still end at `id`.
+    /// of an order end at it too, so the tie arm of a keyset page and the `ORDER BY` agree (Q176).
     fn id_cmp(&self, alias: &str) -> Result<String> {
         self.id(alias)
     }
@@ -205,6 +215,21 @@ pub enum Mutant {
     CollationIgnored,
     /// The database's text rules: `contains` as `LIKE`, which keeps case.
     ILikeKeepsCase,
+    /// An aggregate (D105): the empty group sorts first.
+    AggNullsFirst,
+    /// An aggregate: the zone of a datetime bucket is dropped (the bucket is cut in UTC).
+    AggZoneDropped,
+    /// An aggregate: a decimal key is written as the database happens to spell it, not at the
+    /// largest scale of its group.
+    AggKeyScaleLost,
+    /// An aggregate: `count` of a field counts every record.
+    AggCountFieldAsAll,
+    /// An aggregate: the sum of nothing is 0, not empty.
+    AggSumNullIsZero,
+    /// An aggregate: the bucket `quarter` is cut as a month.
+    AggQuarterIsMonth,
+    /// An aggregate: an average is cut where it should round.
+    AggAvgTruncates,
     /// The tie arm of a keyset page is inclusive: the last row of a page comes again.
     KeysetInclusive,
 }
@@ -213,6 +238,18 @@ impl Mutant {
     /// The mistakes that only the database's text rules can show (the others show under obop's
     /// own rules).
     pub const DATABASE_RULES: [Mutant; 2] = [Mutant::CollationIgnored, Mutant::ILikeKeepsCase];
+
+    /// The mistakes of the aggregate statement (D105), each of which the differential test of
+    /// aggregates finds.
+    pub const AGGREGATE: [Mutant; 7] = [
+        Mutant::AggNullsFirst,
+        Mutant::AggZoneDropped,
+        Mutant::AggKeyScaleLost,
+        Mutant::AggCountFieldAsAll,
+        Mutant::AggSumNullIsZero,
+        Mutant::AggQuarterIsMonth,
+        Mutant::AggAvgTruncates,
+    ];
 
     pub const ALL: [Mutant; 13] = [
         Mutant::NullsFlipped,
@@ -572,7 +609,7 @@ impl Emitter<'_> {
         let layout = self.layouts.of(model);
         if order.is_empty() {
             if id_order {
-                return Ok(format!("ORDER BY {} ASC", layout.id(&alias)?));
+                return Ok(format!("ORDER BY {} ASC", layout.id_cmp(&alias)?));
             }
             return Ok(format!("ORDER BY {}", layout.insertion(&alias)?));
         }
@@ -604,7 +641,7 @@ impl Emitter<'_> {
         } else {
             "ASC"
         };
-        keys.push(format!("{} {tie}", layout.id(&alias)?));
+        keys.push(format!("{} {tie}", layout.id_cmp(&alias)?));
         Ok(format!("ORDER BY {}", keys.join(", ")))
     }
 }
@@ -710,6 +747,243 @@ pub(crate) fn emit_scan(spec: &QuerySpec, layouts: &dyn Layouts) -> Result<State
             layout.insertion(&alias)?
         ),
         params: p.0,
+    })
+}
+
+// ---- aggregates (D105) --------------------------------------------------------------------
+
+/// The type of one column of an aggregate statement's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Out {
+    Int,
+    Bool,
+    Text,
+}
+
+/// The statement of an [`AggSpec`] and the types of its columns: the keys, then the count of the
+/// group, then the measures, then the total of all groups.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AggEmitted {
+    pub stmt: Statement,
+    pub keys: Vec<Out>,
+    pub measures: Vec<Out>,
+    /// The zones that the statement binds, for the check that the database knows them.
+    pub zones: Vec<String>,
+}
+
+impl Emitter<'_> {
+    /// The inner expression of a key, its outer expression over the key's column `k`, and its type.
+    fn agg_key(
+        &self,
+        key: &AggKey,
+        model: &Ident,
+        k: &str,
+        p: &mut Params,
+        zones: &mut Vec<String>,
+    ) -> Result<(String, String, Out)> {
+        let alias = alias_at(0);
+        let quarter_as_month =
+            |unit: BucketUnit| mutant(M::AggQuarterIsMonth) && unit == BucketUnit::Quarter;
+        let unit_of = |unit: BucketUnit| {
+            if quarter_as_month(unit) {
+                BucketUnit::Month
+            } else {
+                unit
+            }
+        };
+        Ok(match key {
+            AggKey::Col(col) => {
+                let ty = col_ty(col)?;
+                let e = self.col(col, &alias, model, p)?;
+                match (col, ty) {
+                    (Col::SelPos { .. }, _) => (e, format!("{k}::int8"), Out::Int),
+                    (_, Ty::Int) => (e, k.to_string(), Out::Int),
+                    (_, Ty::Bool) => (e, k.to_string(), Out::Bool),
+                    (_, Ty::Dec) => {
+                        let written = if mutant(M::AggKeyScaleLost) {
+                            format!("{k}::text")
+                        } else {
+                            format!("coalesce(round({k}, max(scale({k}))), {k})::text")
+                        };
+                        (e, written, Out::Text)
+                    }
+                    (_, Ty::Text) => (e, self.layouts.of(model).out_text(col, k), Out::Text),
+                }
+            }
+            AggKey::DateBucket { field, unit } => {
+                let unit = unit_of(*unit);
+                let d = self.layouts.of(model).field(&alias, Slot::Date, field)?;
+                let ts = format!("date_trunc('{}', ({d})::date::timestamp)", unit.trunc());
+                (
+                    format!("(to_char({ts}, '{}') COLLATE \"C\")", unit.form()),
+                    k.to_string(),
+                    Out::Text,
+                )
+            }
+            AggKey::InstantBucket { field, unit, zone } => {
+                let unit = unit_of(*unit);
+                let i = self.layouts.of(model).field(&alias, Slot::Instant, field)?;
+                let z = if mutant(M::AggZoneDropped) {
+                    "UTC".to_string()
+                } else {
+                    zone.clone()
+                };
+                zones.push(zone.clone());
+                let z1 = p.push(Param::Text(z.clone()));
+                let z2 = p.push(Param::Text(z));
+                let ts = format!(
+                    "date_trunc('{}', ({i})::timestamptz, {z1}::text) AT TIME ZONE {z2}::text",
+                    unit.trunc()
+                );
+                (
+                    format!("(to_char({ts}, '{}') COLLATE \"C\")", unit.form()),
+                    k.to_string(),
+                    Out::Text,
+                )
+            }
+        })
+    }
+
+    /// The outer expressions of a measure over its column `m`, and their types.
+    fn agg_measure<'s>(
+        &self,
+        measure: &'s AggMeasure,
+        model: &Ident,
+        m: &str,
+        p: &mut Params,
+    ) -> Result<(&'s Col, Vec<(String, Out)>)> {
+        let all = mutant(M::AggCountFieldAsAll);
+        Ok(match measure {
+            AggMeasure::CountOf(c) => (
+                c,
+                vec![(
+                    if all {
+                        "count(*)".to_string()
+                    } else {
+                        format!("count({m})")
+                    },
+                    Out::Int,
+                )],
+            ),
+            AggMeasure::Sum(c) => {
+                let sum = format!("sum({m})");
+                let e = if mutant(M::AggSumNullIsZero) {
+                    format!("coalesce({sum}, 0)::text")
+                } else {
+                    format!("{sum}::text")
+                };
+                (c, vec![(e, Out::Text)])
+            }
+            AggMeasure::Avg(c, form) => {
+                let avg = format!("avg({m})");
+                let outs = match form {
+                    AvgForm::Natural => vec![(format!("{avg}::text"), Out::Text)],
+                    AvgForm::Round(s) | AvgForm::Trunc(s) => {
+                        let ph = p.push(Param::Int(i64::from(*s)));
+                        let f = if matches!(form, AvgForm::Round(_)) && !mutant(M::AggAvgTruncates)
+                        {
+                            "round"
+                        } else {
+                            "trunc"
+                        };
+                        vec![(format!("{f}({avg}, ({ph}::int8)::int4)::text"), Out::Text)]
+                    }
+                    AvgForm::Parts => vec![
+                        (format!("sum({m})::text"), Out::Text),
+                        (format!("count({m})"), Out::Int),
+                    ],
+                };
+                (c, outs)
+            }
+            AggMeasure::Min(c) | AggMeasure::Max(c) => {
+                let max = matches!(measure, AggMeasure::Max(_));
+                let f = if max { "max" } else { "min" };
+                let out = match (c, col_ty(c)?) {
+                    (Col::SelPos { .. }, _) => (format!("{f}({m})::int8"), Out::Int),
+                    (_, Ty::Int) => (format!("{f}({m})"), Out::Int),
+                    (_, Ty::Bool) => {
+                        return Err("min and max of a boolean are not asked for".to_string());
+                    }
+                    // PostgreSQL's plain `min` and `max`: the value keeps its own scale (Q180,
+                    // the owner's ruling of 2026-12-02). Of equal numerics that differ in
+                    // spelling (1.5 and 1.50) PostgreSQL returns one of them, and which one is
+                    // its own business.
+                    (_, Ty::Dec) => (format!("{f}({m})::text"), Out::Text),
+                    (_, Ty::Text) => (
+                        self.layouts.of(model).out_text(c, &format!("{f}({m})")),
+                        Out::Text,
+                    ),
+                };
+                (c, vec![out])
+            }
+        })
+    }
+}
+
+/// The statement of a grouped read.
+pub(crate) fn emit_aggregate(spec: &AggSpec, layouts: &dyn Layouts) -> Result<AggEmitted> {
+    if spec.query.after.is_some() {
+        return Err("keyset paging (D78) is not built: a spec with `after` is not answered".into());
+    }
+    if spec.keys.len() > 8 || spec.measures.len() > 16 {
+        return Err("an aggregate has at most 8 keys and 16 measures".into());
+    }
+    let mut p = Params(Vec::new());
+    let from_where = filter(layouts, &spec.query, &mut p)?;
+    let em = Emitter { layouts };
+    let model = &spec.query.model;
+    let mut inner = Vec::new();
+    let mut outer = Vec::new();
+    let mut keys = Vec::new();
+    let mut zones = Vec::new();
+    for (i, key) in spec.keys.iter().enumerate() {
+        let k = format!("k{}", i + 1);
+        let (e, o, ty) = em.agg_key(key, model, &k, &mut p, &mut zones)?;
+        inner.push(format!("{e} AS {k}"));
+        outer.push(o);
+        keys.push(ty);
+    }
+    outer.push("count(*)".to_string());
+    let mut measures = Vec::new();
+    for (i, measure) in spec.measures.iter().enumerate() {
+        let m = format!("m{}", i + 1);
+        let (col, outs) = em.agg_measure(measure, model, &m, &mut p)?;
+        let e = em.col(col, &alias_at(0), model, &mut p)?;
+        inner.push(format!("{e} AS {m}"));
+        for (e, ty) in outs {
+            outer.push(e);
+            measures.push(ty);
+        }
+    }
+    outer.push("(sum(count(*)) OVER ())::int8".to_string());
+    if inner.is_empty() {
+        // Nothing but the count: the inner select still needs a column.
+        inner.push("1 AS k0".to_string());
+    }
+    let group = if spec.keys.is_empty() {
+        "HAVING count(*) > 0".to_string()
+    } else {
+        let ks: Vec<String> = (1..=spec.keys.len()).map(|i| format!("k{i}")).collect();
+        let nulls = if mutant(M::AggNullsFirst) {
+            "NULLS FIRST"
+        } else {
+            "NULLS LAST"
+        };
+        let order: Vec<String> = ks.iter().map(|k| format!("{k} ASC {nulls}")).collect();
+        format!("GROUP BY {} ORDER BY {}", ks.join(", "), order.join(", "))
+    };
+    // One more than the cap, so that a group beyond it is seen and refused, never cut.
+    let lim = p.push(Param::Int(as_i64(spec.max_groups.saturating_add(1))?));
+    let sql = format!(
+        "SELECT {} FROM (SELECT {} {from_where}) s {group} LIMIT {lim}::int8",
+        outer.join(", "),
+        inner.join(", ")
+    );
+    Ok(AggEmitted {
+        stmt: Statement { sql, params: p.0 },
+        keys,
+        measures,
+        zones,
     })
 }
 
@@ -1454,6 +1728,116 @@ mod tests {
         }
     }
 
+    // ---- aggregates (D105) ------------------------------------------------------------------
+
+    fn agg_spec(zone: &str, scale: u8, needle: &str) -> AggSpec {
+        let q = spec(Pred::Cmp {
+            col: field(Slot::Str, "name"),
+            op: CmpOp::Eq,
+            val: Val::Text(needle.into()),
+        });
+        let coll = CollName::new("C").unwrap();
+        AggSpec::new(
+            q,
+            vec![
+                AggKey::Col(Col::Text {
+                    field: id("city"),
+                    coll: coll.clone(),
+                }),
+                AggKey::InstantBucket {
+                    field: id("at"),
+                    unit: BucketUnit::Quarter,
+                    zone: zone.into(),
+                },
+                AggKey::DateBucket {
+                    field: id("due"),
+                    unit: BucketUnit::IsoWeek,
+                },
+            ],
+            vec![
+                AggMeasure::CountOf(field(Slot::Int, "n")),
+                AggMeasure::Sum(field(Slot::Dec, "price")),
+                AggMeasure::Avg(field(Slot::Dec, "price"), AvgForm::Round(scale)),
+                AggMeasure::Avg(field(Slot::Int, "n"), AvgForm::Parts),
+                AggMeasure::Min(field(Slot::Dec, "price")),
+                AggMeasure::Max(Col::Text {
+                    field: id("city"),
+                    coll,
+                }),
+            ],
+        )
+    }
+
+    #[test]
+    fn aggregate_statement_is_one_group_by_over_a_subselect() {
+        let e = emit_aggregate(&agg_spec("Europe/Stockholm", 2, "x"), &DocLayout).unwrap();
+        let sql = &e.stmt.sql;
+        assert!(sql.starts_with("SELECT "), "{sql}");
+        assert!(sql.contains(" FROM (SELECT "), "{sql}");
+        assert!(sql.contains(") s GROUP BY k1, k2, k3 ORDER BY k1 ASC NULLS LAST, k2 ASC NULLS LAST, k3 ASC NULLS LAST LIMIT $"), "{sql}");
+        // The unit, the label form and the zone: closed constants and bound values.
+        assert!(sql.contains("date_trunc('quarter', "), "{sql}");
+        assert!(sql.contains("to_char("), "{sql}");
+        assert!(sql.contains("'YYYY-\"Q\"Q'"), "{sql}");
+        assert!(sql.contains("'IYYY-\"W\"IW'"), "{sql}");
+        assert!(sql.contains("AT TIME ZONE $"), "{sql}");
+        assert!(!sql.contains("Europe/Stockholm"), "{sql}");
+        assert!(
+            e.stmt
+                .params
+                .contains(&Param::Text("Europe/Stockholm".into()))
+        );
+        // The total comes from the same statement, before the cut.
+        assert!(sql.contains("(sum(count(*)) OVER ())::int8"), "{sql}");
+        assert_eq!(e.zones, ["Europe/Stockholm"]);
+        // Three keys, the count, then the measures: count of, sum, avg, the sum and the count
+        // of the third average, min, max, then the total.
+        assert_eq!(e.keys, [Out::Text, Out::Text, Out::Text]);
+        assert_eq!(
+            e.measures,
+            [
+                Out::Int,
+                Out::Text,
+                Out::Text,
+                Out::Text,
+                Out::Int,
+                Out::Text,
+                Out::Text
+            ]
+        );
+    }
+
+    #[test]
+    fn aggregate_without_keys_asks_for_no_group_that_is_empty() {
+        let s = AggSpec::new(
+            spec(Pred::True),
+            vec![],
+            vec![AggMeasure::Sum(field(Slot::Int, "n"))],
+        );
+        let sql = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
+        assert!(sql.contains(") s HAVING count(*) > 0 LIMIT $"), "{sql}");
+        assert!(!sql.contains("GROUP BY"), "{sql}");
+        let none = AggSpec::new(spec(Pred::True), vec![], vec![]);
+        assert!(emit_aggregate(&none, &DocLayout).is_ok());
+    }
+
+    #[test]
+    fn aggregate_sql_text_is_value_independent() {
+        let mut r = Rng(105);
+        let reference = emit_aggregate(&agg_spec("Europe/Stockholm", 2, "x"), &DocLayout).unwrap();
+        for i in 0..100 {
+            let needle = if i % 25 == 0 {
+                "'".repeat(1 << 16)
+            } else {
+                r.text(40)
+            };
+            let zone = r.text(30);
+            let e = emit_aggregate(&agg_spec(&zone, (r.next() % 13) as u8, &needle), &DocLayout)
+                .unwrap();
+            assert_eq!(e.stmt.sql, reference.stmt.sql, "operand set {i}");
+        }
+    }
+
     #[test]
     fn typed_no_operand_bytes_in_sql() {
         let layouts = typed_layouts();
@@ -1465,8 +1849,107 @@ mod tests {
             let e = emit(&every_shape(&t, 3, list), &layouts).unwrap();
             for sql in [&e.rows.sql, &e.count.as_ref().unwrap().sql] {
                 assert!(!sql.contains(&marker), "{sql}");
-                assert!(!sql.contains(' '));
+                assert!(!sql.contains('\0'));
             }
+        }
+    }
+
+    #[test]
+    fn aggregate_names_only_closed_constants() {
+        // A hostile zone, scale or needle never reaches the text: they are parameters.
+        let hostile = "x'); DROP TABLE obop_record; --";
+        let e = emit_aggregate(&agg_spec(hostile, 3, hostile), &DocLayout).unwrap();
+        assert!(!e.stmt.sql.contains("DROP"), "{}", e.stmt.sql);
+        assert!(e.stmt.params.contains(&Param::Text(hostile.into())));
+        // The count of every placeholder is the number of parameters.
+        let n = e.stmt.params.len();
+        assert!(e.stmt.sql.contains(&format!("${n}")));
+        assert!(!e.stmt.sql.contains(&format!("${}", n + 1)));
+    }
+
+    #[test]
+    fn a_decimal_key_is_written_at_the_largest_scale_of_its_group() {
+        let s = AggSpec::new(
+            spec(Pred::True),
+            vec![AggKey::Col(field(Slot::Dec, "price"))],
+            vec![],
+        );
+        let sql = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
+        assert!(
+            sql.contains("coalesce(round(k1, max(scale(k1))), k1)::text"),
+            "{sql}"
+        );
+        use mutants::set;
+        set(Some(Mutant::AggKeyScaleLost));
+        let lost = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
+        set(None);
+        assert!(!lost.contains("max(scale(k1))"), "{lost}");
+    }
+
+    /// The key `NaN`, `Infinity` and `-Infinity` of a numeric column stays as it is (D105
+    /// Decision 4 (a), amended 2026-12-02): they have no scale, so `round(k, max(scale(k)))` alone
+    /// would write `null`. The document layout cannot hold them (its decimal slot refuses them),
+    /// so the key expression of the statement is run here over a table of numerics.
+    #[test]
+    fn nan_and_infinities_are_group_keys_unrounded() {
+        let s = AggSpec::new(
+            spec(Pred::True),
+            vec![AggKey::Col(field(Slot::Dec, "price"))],
+            vec![],
+        );
+        let sql = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
+        let key = sql
+            .strip_prefix("SELECT ")
+            .and_then(|r| r.split_once(", count(*)"))
+            .map(|(k, _)| k.to_string())
+            .unwrap();
+        let Some(db) = crate::testing::TestDb::new() else {
+            return;
+        };
+        let q = format!(
+            "SELECT {key}, count(*) FROM (SELECT v::numeric AS k1 FROM unnest(ARRAY['NaN',              'Infinity', '-Infinity', '1.5', '1.50', '2', 'NaN']) AS v) s GROUP BY k1              ORDER BY k1 ASC NULLS LAST"
+        );
+        let rows = db.connect().query(&q, &[]).unwrap();
+        let got: Vec<(String, i64)> = rows
+            .iter()
+            .map(|r| (r.get::<_, String>(0), r.get::<_, i64>(1)))
+            .collect();
+        let want = [
+            ("-Infinity", 1),
+            ("1.50", 2),
+            ("2", 1),
+            ("Infinity", 1),
+            ("NaN", 2),
+        ];
+        let want: Vec<(String, i64)> = want.iter().map(|(k, n)| (k.to_string(), *n)).collect();
+        assert_eq!(got, want, "{q}");
+    }
+
+    #[test]
+    fn each_aggregate_mutant_changes_the_text_only_while_it_is_on() {
+        use mutants::set;
+        let s = agg_spec("Europe/Stockholm", 2, "x");
+        let plain = emit_aggregate(&s, &DocLayout).unwrap().stmt;
+        assert_eq!(plain, emit_aggregate(&s, &DocLayout).unwrap().stmt);
+        let with_count = {
+            let mut s = s.clone();
+            s.keys = vec![AggKey::Col(field(Slot::Dec, "price"))];
+            s
+        };
+        for m in Mutant::AGGREGATE {
+            let target = if m == Mutant::AggKeyScaleLost {
+                &with_count
+            } else {
+                &s
+            };
+            let base = emit_aggregate(target, &DocLayout).unwrap().stmt;
+            set(Some(m));
+            let mutated = emit_aggregate(target, &DocLayout).unwrap().stmt;
+            set(None);
+            let sum_is_zero = m == Mutant::AggSumNullIsZero;
+            let _ = sum_is_zero;
+            assert_ne!(base, mutated, "{m:?} does not change the statement");
+            assert_eq!(base, emit_aggregate(target, &DocLayout).unwrap().stmt);
         }
     }
 }

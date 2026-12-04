@@ -170,15 +170,43 @@ impl Dispatcher {
                     .map(|t| t.field);
                 let mut unit = eng.unit_unbounded();
                 let mut n = 0;
-                for (id, rec) in eng.backend().list(def.name)? {
+                // D76 Q9: only the records that still need a number are read, not the whole
+                // model, and a second run reads none. `needs` is the definition of which they
+                // are; the database's form of it is checked against it in every read.
+                let needs = |rec: &Fields| {
                     if matches!(rec.get(f.name), Some(J::String(s)) if !s.is_empty()) {
-                        continue;
+                        return false;
                     }
-                    if let (Some(ok), Some(sf)) = (&passed, state_field) {
-                        let cur = rec.get(sf).and_then(J::as_str).unwrap_or_default();
-                        if !ok.iter().any(|s| s == cur) {
-                            continue;
+                    match (&passed, state_field) {
+                        (Some(ok), Some(sf)) => {
+                            let cur = rec.get(sf).and_then(J::as_str).unwrap_or_default();
+                            ok.iter().any(|s| s == cur)
                         }
+                        _ => true,
+                    }
+                };
+                let state_in = match (&passed, state_field) {
+                    // A state that is the empty text would also match a record without one.
+                    (Some(ok), _) if ok.iter().any(String::is_empty) => None,
+                    (Some(ok), Some(sf)) => Some((sf, ok.as_slice())),
+                    _ => None,
+                };
+                let ask = if matches!((&passed, state_in), (Some(_), None)) {
+                    None
+                } else {
+                    obop_storage::spec::QuerySpec::text_unset(def.name, f.name, state_in).ok()
+                };
+                let todo = crate::pushdown::lookup::rows(
+                    &eng.pushdown,
+                    eng.backend(),
+                    def.name,
+                    ask,
+                    None,
+                    &needs,
+                )?;
+                for (id, rec) in todo {
+                    if !needs(&rec) {
+                        continue;
                     }
                     let number = next(&mut unit, def.name, f, &spec, eng.now())?;
                     let mut patch = Fields::new();

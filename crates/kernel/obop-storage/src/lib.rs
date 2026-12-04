@@ -427,6 +427,23 @@ pub trait Backend: Send + Sync {
         let _ = spec;
         Ok(None)
     }
+    /// Answer `spec` in the database: one `GROUP BY` statement over the records of the model that
+    /// meet its filter (D105), from one snapshot. `Ok(None)` when the store does not answer it
+    /// (the default, a data exception of the database when the spec is not strict); the caller
+    /// then evaluates the aggregate itself. A zone that the database does not know is an error
+    /// that names it.
+    fn aggregate_query(&self, spec: &spec::AggSpec) -> Result<Option<spec::AggPage>> {
+        let _ = spec;
+        Ok(None)
+    }
+    /// Which of the time zone `names` the database does not know (D105), for an aggregate that
+    /// cuts instants on the wall clock of a zone: under the database's rules a zone the database
+    /// lacks is refused by name, never answered from obop's own copy of the zone data. `None`
+    /// when the store has no such rules (the default: memory and SQLite).
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        let _ = names;
+        Ok(None)
+    }
     /// The database's answers to `ask`, for an evaluation in memory that follows the database's
     /// text rules (D76 Decision 5): the rank of each string in the order of the collation and,
     /// per needle, which strings contain it by the database's `ILIKE`, all from one read.
@@ -517,8 +534,163 @@ pub trait Backend: Send + Sync {
         let _ = (model, opts);
         Err(layout_needs_postgres())
     }
+
+    // ---- indexes of the record table (D78) ---------------------------------------------------
+
+    /// Every index of the record table as the catalogue has it (valid, building, scans, size).
+    /// Backends that keep no such indexes have none.
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        Ok(Vec::new())
+    }
+    /// Build `spec` on a dedicated direct session, one statement (`CREATE INDEX CONCURRENTLY`),
+    /// under the cross-process lock `obop.indexes`. `owner_db` demands the owner's address
+    /// (`OBOP_DATABASE_OWNER_URL`). The default builds nothing.
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (spec, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// Drop the index `name` (an `obop_ix_` name) concurrently, as [`Backend::index_build`] builds.
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        let _ = (name, owner_db);
+        Ok(IndexOutcome::Unsupported(
+            "this store keeps no declared indexes".into(),
+        ))
+    }
+    /// `ANALYZE` of the record table, once per pass of index builds.
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        let _ = owner_db;
+        Ok(())
+    }
     /// Short name for logs: `memory`, `sqlite` or `postgres`.
     fn kind(&self) -> &'static str;
+    /// The store's clock now, in microseconds since 1970: the clock the stamps of `updated_at`
+    /// come from (D75), so that an instant read here and a stamp a later write takes are on one
+    /// time line, whatever the clock of the application host says (D78 Decision 9: the
+    /// watermark `next_since`). PostgreSQL reads the database's `transaction_timestamp()`
+    /// (Q225: read as its own statement before the page, so it is earlier than the page's
+    /// snapshot; `transaction_timestamp()` also stays safe if a caller reads it inside a longer
+    /// transaction, which no caller does today). Memory
+    /// and SQLite stamp with a clock of their own, the host clock made monotonic, and answer
+    /// with a tick of it: later than every stamp already taken and earlier than every stamp
+    /// taken after. The default is the clock of the process, the one `TxView::tx_now` defaults
+    /// to.
+    fn clock_micros(&self) -> Result<i64> {
+        Ok(sysfields::process_micros())
+    }
+
+    // ---- module SQL migrations (D99, S2; see `modddl`) -------------------------------------
+
+    /// Run the statements of one migration step of a native module and the record writes `ops`
+    /// (its ledger row and its version record) in ONE transaction, on this connection (the
+    /// owner role, for `obop migrate run`). `{schema}` is already replaced in the statements. The
+    /// transaction sets `limits` and a `search_path` of the module's schema and `pg_temp`, and
+    /// nothing outlives it. With a `group` role, the transaction then grants it its DML on the
+    /// schema's tables and sequences, and asks the database whether that role could now reach more
+    /// than its own schema (D99, the check of Decision 4): if it could, nothing is kept.
+    /// PostgreSQL only.
+    fn module_ddl_step(
+        &self,
+        _schema: &str,
+        _statements: &[String],
+        _ops: &[Op],
+        _limits: &DdlLimits,
+        _group: Option<&str>,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// Run one statement of a `SqlConcurrent` step alone: on a connection of its own, in no
+    /// transaction block, with the limits and the `search_path` set for that connection only.
+    /// PostgreSQL only.
+    fn module_ddl_statement(
+        &self,
+        _schema: &str,
+        _statement: &str,
+        _limits: &DdlLimits,
+    ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// The time zone a module's session declares, when this server does not list it in
+    /// `pg_timezone_names`, and nothing when it does. Asked before a module's steps run, because
+    /// PostgreSQL reads some unknown words as a POSIX rule without a word. `UTC`, the default,
+    /// is every server's; any other zone needs PostgreSQL.
+    fn module_unlisted_time_zone(
+        &self,
+        session: &modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        if session.zone() == "UTC" {
+            Ok(None)
+        } else {
+            modddl::unsupported()
+        }
+    }
+    /// The line to say when the database was created with another locale than the module's
+    /// session declares, and nothing when it matches or the session declares none. Asked before
+    /// a module's steps run: a step builds indexes and keeps text, which the locale of the
+    /// database orders and folds. A database that is not PostgreSQL has no locale to declare.
+    fn module_locale_problem(
+        &self,
+        _module: &str,
+        session: &modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        if session.has_locale() {
+            modddl::unsupported()
+        } else {
+            Ok(None)
+        }
+    }
+    /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
+    /// the exact row counts of `tables`, and whether `group_role` exists. PostgreSQL only.
+    fn module_schema_facts(
+        &self,
+        _schema: &str,
+        _tables: &[String],
+        _group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        modddl::unsupported()
+    }
+
+    // ---- module tables in a backup (D99, S3a; see `modbackup`) -----------------------------
+
+    /// As [`Backend::export`], and with `modules` the rows of the tables of the modules that own
+    /// SQL, read at the same instant as the records and only with the modules' own role. They
+    /// follow the records (and the change history) as pseudo-rows named `sql.<schema>.<table>`.
+    /// Without `modules`, a database that holds tables in a `mod_*` schema is refused: a backup
+    /// that left them out would look complete and restore a ledger without its tables.
+    /// Returns what was written besides the records. PostgreSQL only for `modules`.
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        if modules.is_some() {
+            return modbackup::unsupported();
+        }
+        self.export(batch, sink)?;
+        Ok(ModuleExported::default())
+    }
+    /// The relations of a module's schema (what a restore checks for emptiness). PostgreSQL only.
+    fn module_tables(&self, _schema: &str) -> Result<Vec<ModuleTable>> {
+        modbackup::unsupported()
+    }
+    /// Drop everything a module's schema holds, keeping the schema and its grants (the `--force`
+    /// of a restore). On this connection (the owner role). PostgreSQL only.
+    fn module_wipe(&self, _schema: &str) -> Result<()> {
+        modbackup::unsupported()
+    }
+    /// Put the rows of one module's schema back, in ONE transaction, on this connection (the owner
+    /// role): `next` is called until it returns `None`. The tables and sequences exist already (the
+    /// module's steps were replayed). Afterwards every table the job expects is counted and
+    /// digested, and the transaction is kept only if they equal the backup's. PostgreSQL only.
+    fn module_load(
+        &self,
+        _job: &ModuleLoad,
+        _next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        modbackup::unsupported()
+    }
 
     // ---- shared state for several server processes on one database (B1, D59) ---------------
 
@@ -1086,16 +1258,30 @@ pub mod fault;
 mod golden_tests;
 mod guard;
 pub mod history;
+pub mod index;
 pub mod keyexpr;
 pub mod keyset;
 pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
 mod memory;
+pub mod modbackup;
+#[cfg(test)]
+mod modbackup_tests;
+pub mod modddl;
+mod modsession;
+pub mod modsql;
+#[cfg(test)]
+mod modsql_tests;
 mod pg;
 mod pg_hist;
 #[cfg(test)]
 mod pg_hist_tests;
+mod pg_index;
+#[cfg(test)]
+mod pg_index_tests;
+#[cfg(test)]
+mod pg_lookup_tests;
 #[cfg(test)]
 mod pg_pool_tests;
 mod pg_query;
@@ -1133,6 +1319,7 @@ pub mod typed_num;
 mod typed_pg_tests;
 #[cfg(test)]
 mod typed_swap_tests;
+pub mod typed_time;
 #[cfg(test)]
 mod unique_tests;
 
@@ -1141,11 +1328,20 @@ pub use guard::guarded;
 pub use history::{
     Backfilled, ChangeCursor, ChangePage, ChangeQuery, HistoryQuery, HistoryStats, PartitionEnsured,
 };
+pub use index::{
+    DesiredIndex, Health, IndexFound, IndexOutcome, IndexReport, IndexRow, IndexSpec, Origin,
+    SpecCol, SpecCond, SpecKind, SpecLit, SpecOp, classify,
+};
+pub use modbackup::{
+    Chunk, ModuleExport, ModuleExportSpec, ModuleExported, ModuleLoad, ModuleTable, TableClass,
+    TableFacts,
+};
+pub use modddl::{DdlLimits, SchemaFacts};
 pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };
 pub use pgpool::{PgPoolConfig, Pooler, statement_timeouts};
-pub use spec::{CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
+pub use spec::{AggPage, AggSpec, CollationProbe, Page, QueryCaps, QuerySpec, TextAnswer, TextAsk};
 pub use sysfields::ChangeRow;
 pub use tracked::{Sealer, Track, Tracked, Tracking, Treat};
 

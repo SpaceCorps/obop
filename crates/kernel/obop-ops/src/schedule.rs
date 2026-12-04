@@ -26,6 +26,7 @@
 
 use crate::backup::{self, Keys};
 use crate::catalog::{BackupRecord, Catalog, Copy};
+use crate::modbackup::ModuleBackup;
 use crate::retention::{self, Retention};
 use crate::sink::{self, BackupSink};
 use obop_storage::Backend;
@@ -107,6 +108,9 @@ pub struct Settings {
     pub ignore_recorded_sinks: bool,
     /// The identity of this machine in the catalogue (`OBOP_HOST_ID`).
     pub host: Option<String>,
+    /// The modules that own SQL, with the module pool, so that their rows are in the backup
+    /// (D99, S3a). A database that holds module tables is not backed up without it.
+    pub modules: Option<ModuleBackup>,
 }
 
 impl Settings {
@@ -120,6 +124,7 @@ impl Settings {
             keys,
             ignore_recorded_sinks: false,
             host: this_host(),
+            modules: None,
         }
     }
 }
@@ -222,9 +227,10 @@ fn take_inner(
     // second backup in the same second gets a `-2` (the one before a module update and the one
     // before its rollback can fall in the same second).
     let target = backup::free_path(&settings.dir, clock.now(), settings.keys.can_seal());
-    let c = backup::create_at(
+    let c = backup::create_at_with_modules(
         backend,
         blobs,
+        settings.modules.as_ref(),
         schema_version,
         &target,
         &settings.keys,

@@ -49,19 +49,19 @@ use std::sync::Arc;
 /// Table of the stored answers of calls that carried an idempotency key.
 pub const IDEMPOTENCY_TABLE: &str = "bulk_idempotency";
 /// How long a retried call gets the first answer.
-const IDEMPOTENCY_SECS: u64 = 24 * 3600;
-const MAX_KEY_CHARS: usize = 128;
+pub(super) const IDEMPOTENCY_SECS: u64 = 24 * 3600;
+pub(super) const MAX_KEY_CHARS: usize = 128;
 /// Errors listed in an answer; `failed` always counts them all.
-const MAX_LISTED_ERRORS: usize = 100;
+pub(super) const MAX_LISTED_ERRORS: usize = 100;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+pub(super) enum Mode {
     AllOrNothing,
     Partial,
 }
 
 impl Mode {
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Mode::AllOrNothing => "all_or_nothing",
             Mode::Partial => "partial",
@@ -70,12 +70,12 @@ impl Mode {
 }
 
 /// The lookup of a model by name.
-type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<ModelDef>>;
+pub(super) type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<ModelDef>>;
 
 /// A refusal of a row, with the code the answer lists for it (`already_imported` and the like).
-type Coded = (Option<&'static str>, String);
+pub(super) type Coded = (Option<&'static str>, String);
 /// A row of the answer's list of problems: row, CSV line, text and code.
-type ListedError = (usize, Option<usize>, String, Option<&'static str>);
+pub(super) type ListedError = (usize, Option<usize>, String, Option<&'static str>);
 
 enum Outcome {
     Created(String),
@@ -158,22 +158,22 @@ fn import_row(
 }
 
 /// One row as it arrived: its place in the input and either the fields or why it is unusable.
-struct Incoming {
+pub(super) struct Incoming {
     /// 1 based position among the rows.
-    row: usize,
+    pub row: usize,
     /// The line of the CSV file the row starts on.
-    line: Option<usize>,
-    fields: Result<BTreeMap<String, Value>, String>,
+    pub line: Option<usize>,
+    pub fields: Result<BTreeMap<String, Value>, String>,
 }
 
-fn per_minute() -> u64 {
+pub(super) fn per_minute() -> u64 {
     std::env::var("OBOP_BULK_PER_MINUTE")
         .ok()
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(12)
 }
 
-fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str) -> Option<&'a str> {
     match m.get(k) {
         Some(Value::Text(t)) => Some(t),
         _ => None,
@@ -183,6 +183,11 @@ fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str) -> Option<&'a str> {
 /// One cell of a CSV file as the field's kind wants it. `None`: the cell is empty, the field is
 /// left out (a default or "required" decides).
 fn cell(def: &ModelDef, name: &str, raw: &str) -> Result<Option<Value>, String> {
+    // The column `id` is let through only for a call that names records by id (`check_header`).
+    if name == "id" {
+        let t = raw.trim();
+        return Ok((!t.is_empty()).then(|| Value::Text(t.to_string())));
+    }
     let f = def
         .fields
         .iter()
@@ -214,22 +219,33 @@ fn cell(def: &ModelDef, name: &str, raw: &str) -> Result<Option<Value>, String> 
         // they are refused as everywhere else); `create_row` checks it, and rounds it when the
         // field declares a mode, with the very code every other write uses (D72).
         FieldKind::Decimal { .. } | FieldKind::Datetime => Value::Text(raw.to_string()),
+        // A numeric stays text, checked and printed as PostgreSQL does by the write (D104).
+        FieldKind::Numeric => Value::Text(t.to_string()),
+        // A json value or a list of texts is the JSON text of the cell.
+        FieldKind::Json | FieldKind::TextList => {
+            let j: serde_json::Value = serde_json::from_str(t)
+                .map_err(|_| bad(&format!("{} written as JSON", f.kind.describe())))?;
+            Value::from_json(&j)
+        }
         FieldKind::Image(_) | FieldKind::File(_) => {
             return Err(blob_error(def, name));
         }
     }))
 }
 
-fn blob_error(def: &ModelDef, name: &str) -> String {
+pub(super) fn blob_error(def: &ModelDef, name: &str) -> String {
     format!(
-        "{}.{name} is an image or file; upload it and attach it with create or update, bulk_create does not take those",
+        "{}.{name} is an image or file; upload it and attach it with create or update, a bulk write does not take those",
         def.name
     )
 }
 
 /// The header of a CSV file must name fields a caller may set.
-fn check_header(def: &ModelDef, headers: &[String]) -> R<()> {
+pub(super) fn check_header(def: &ModelDef, headers: &[String], allow_id: bool) -> R<()> {
     for h in headers {
+        if h == "id" && allow_id {
+            continue;
+        }
         if h == "id" {
             return Err(
                 "the column \"id\" cannot be imported: ids are assigned by the system, and references are written as the id of the record they point to".into(),
@@ -259,6 +275,16 @@ fn check_header(def: &ModelDef, headers: &[String]) -> R<()> {
 
 /// The input as rows: a list of objects, or the converted lines of the CSV text.
 fn incoming(def: &ModelDef, m: &BTreeMap<String, Value>) -> R<(Vec<Incoming>, bool)> {
+    incoming_with(def, m, false)
+}
+
+/// As `incoming`; with `allow_id` a CSV file may have the column `id` (a call that names records
+/// by their ids, D103).
+pub(super) fn incoming_with(
+    def: &ModelDef,
+    m: &BTreeMap<String, Value>,
+    allow_id: bool,
+) -> R<(Vec<Incoming>, bool)> {
     match (m.get("rows"), m.get("csv")) {
         (Some(_), Some(_)) => Err("give rows or csv, not both".into()),
         (None | Some(Value::Null), None | Some(Value::Null)) => {
@@ -289,7 +315,7 @@ fn incoming(def: &ModelDef, m: &BTreeMap<String, Value>) -> R<(Vec<Incoming>, bo
         (Some(_), _) => Err("rows must be a list of objects".into()),
         (_, Some(Value::Text(t))) => {
             let table = csv::parse(t.as_bytes(), MAX_BULK_ROWS)?;
-            check_header(def, &table.headers)?;
+            check_header(def, &table.headers, allow_id)?;
             Ok((
                 table
                     .rows
@@ -346,7 +372,7 @@ fn fingerprint(model: &str, mode: Mode, m: &BTreeMap<String, Value>) -> String {
     hex(&h.finalize())
 }
 
-fn hex(b: &[u8]) -> String {
+pub(super) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -385,14 +411,14 @@ pub fn has_stored_answer(
             == Some(fingerprint(model, mode, m).as_str())
 }
 
-fn idempotency_id(model: &str, actor: &Actor, key: &str) -> String {
+pub(super) fn idempotency_id(model: &str, actor: &Actor, key: &str) -> String {
     let mut h = Sha256::new();
     h.update(format!("{model}\0{}\0{key}", actor.id).as_bytes());
     hex(&h.finalize())
 }
 
 /// One row, checked and added to `unit` exactly as `create` does it.
-fn create_row(
+pub(super) fn create_row(
     eng: &Engine,
     def: &Arc<ModelDef>,
     look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
@@ -463,7 +489,7 @@ fn create_row(
     Ok(id)
 }
 
-fn now_secs(eng: &Engine) -> u64 {
+pub(super) fn now_secs(eng: &Engine) -> u64 {
     eng.now().max(0) as u64
 }
 
@@ -550,7 +576,14 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
 
     // A person may start only so many calls a minute, whatever their size. Over the limit the call
     // is refused with a code and a wait, and nothing was changed: the same call can be repeated.
-    let limit = per_minute();
+    // A service account has its own number (D102); `Some(0)` allows no bulk call at all.
+    if actor.bulk_limit == Some(0) {
+        return Err(crate::errors::coded(
+            crate::errors::code::RATE_LIMITED,
+            "this service account may not make bulk calls (its limit is 0)",
+        ));
+    }
+    let limit = actor.bulk_limit.unwrap_or_else(per_minute);
     if limit > 0 {
         let n = eng
             .backend()
@@ -754,7 +787,7 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
 }
 
 /// Forget stored answers that expired; at most once every ten minutes across all processes.
-fn purge_expired(eng: &Engine) {
+pub(super) fn purge_expired(eng: &Engine) {
     let first = eng
         .backend()
         .counter_add("bulk.purge", 600_000, false)
@@ -763,9 +796,50 @@ fn purge_expired(eng: &Engine) {
         return;
     }
     let now = now_secs(eng);
-    for (id, rec) in eng.backend().list(IDEMPOTENCY_TABLE).unwrap_or_default() {
-        if rec.get("expires_at").and_then(J::as_u64).unwrap_or(0) <= now {
-            let _ = eng.backend().delete(IDEMPOTENCY_TABLE, &id);
+    let expired = |rec: &Fields| rec.get("expires_at").and_then(J::as_u64).unwrap_or(0) <= now;
+    // D76 Q9: the expired answers are asked for by their expiry, a batch at a time, not read with
+    // every answer of the last day: the whole numbers at most now, the oldest first (an index of
+    // the field gives that order), and the values that are no whole number that fits. The
+    // database's form is a superset (a value out of range is a candidate); each candidate is
+    // checked again with `expired` before it is deleted. A pass that deletes nothing ends the
+    // sweep, so a candidate that is not expired can never keep it going.
+    let specs = i64::try_from(now).ok().and_then(|bound| {
+        use obop_storage::spec::QuerySpec;
+        let limit = Some(PURGE_BATCH as u64);
+        Some(vec![
+            QuerySpec::int_at_most(IDEMPOTENCY_TABLE, "expires_at", bound, limit).ok()?,
+            QuerySpec::int_unset(IDEMPOTENCY_TABLE, "expires_at", limit).ok()?,
+        ])
+    });
+    loop {
+        let (rows, complete) = crate::pushdown::lookup::candidates(
+            &eng.pushdown,
+            eng.backend(),
+            IDEMPOTENCY_TABLE,
+            specs.clone(),
+            PURGE_BATCH,
+            &expired,
+        )
+        .unwrap_or_default();
+        let asked = rows.len();
+        let mut deleted = 0;
+        for (id, rec) in rows {
+            if expired(&rec)
+                && eng
+                    .backend()
+                    .delete(IDEMPOTENCY_TABLE, &id)
+                    .unwrap_or(false)
+            {
+                deleted += 1;
+            }
+        }
+        // `complete`: the whole-model read handed over every expired answer, so a second pass
+        // would only read the model again to find none.
+        if complete || asked < PURGE_BATCH || deleted == 0 {
+            break;
         }
     }
 }
+
+/// Answers forgotten per statement of the sweep of expired idempotency answers.
+const PURGE_BATCH: usize = 500;

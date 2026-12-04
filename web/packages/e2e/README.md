@@ -9,6 +9,7 @@ From the repository root, build what is under test once, then run the suite:
 
 ```sh
 cargo build                              # target/debug/obop, obop.exe on Windows (or point OBOP_BIN at another binary)
+cargo build -p obop --example customer_probe  # for modules-not-loaded.spec.ts (or OBOP_E2E_PROBE_BIN); left out without it, except in CI
 (cd web/apps/backoffice && vp build)     # web/apps/backoffice/dist
 (cd web/apps/backoffice && OBOP_ADMIN_BASE=/admin/ vp build --outDir dist-admin)  # the same for /admin/ (the shop and brand specs)
 deploy/build-site.sh                     # web/site: the website + sign-up app
@@ -58,6 +59,13 @@ HTML report goes to `playwright-report/`. `OBOP_E2E_KEEP=1` keeps the temp direc
   starts a real listener with `support/callback.ts` and registers its address, instead of routing an invented one.
   A route-based version passes on a desktop Chrome, which reloads its error page, and times out in CI's headless shell.
 - `test.fixme` marks a known application bug with its reproduction in a comment; fix the app, then remove it.
+
+## The set-up page of an empty instance
+
+`tests/setup.spec.ts` (D96) starts an instance of its own with an empty database and no `obop admin create`, with
+`OBOP_SECRET_KEY` set and the default two-factor policy (it removes `OBOP_REQUIRE_MFA_FOR_ADMINS`), reads the set-up
+code from the server's standard error, creates the first administrator on the page at 390 px, enrols an authenticator
+app and reaches the launcher; a second visit shows the sign-in form. The server is stopped at the end of the spec.
 
 ## Languages
 

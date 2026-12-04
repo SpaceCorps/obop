@@ -33,6 +33,41 @@ pub(crate) fn client_address(
         .unwrap_or_default()
 }
 
+/// The address the trusted proxy wrote, and only that: `None` when there is no usable entry, where
+/// `client_address` would fall back to the peer. For a limit that must not put every caller of a
+/// misconfigured proxy into one bucket (the open limit of D102 Decision 16): the caller has first
+/// made sure that the server runs behind a proxy it trusts.
+pub(crate) fn forwarded_address(headers: &HeaderMap) -> Option<String> {
+    forwarded_entry(headers)
+}
+
+/// The address chain a forwarded call carries to an upstream service (D102 R3): the
+/// `X-Forwarded-For` lines the caller sent, as they came (bytes that are not text are dropped), with
+/// the address of the socket peer added last, the way a proxy extends it. The upstream service reads
+/// it as it would from any proxy; nothing here decides anything about the client. The name of the
+/// header comes back with the value so that the caller does not spell it again. `None` when there is
+/// neither a line nor a peer (a call that did not come over a socket).
+pub(crate) fn outgoing_chain(
+    headers: &HeaderMap,
+    extensions: &Extensions,
+) -> Option<(&'static str, String)> {
+    let mut chain: Vec<String> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .map(|v| {
+            String::from_utf8_lossy(v.as_bytes())
+                .chars()
+                .filter(|c| c.is_ascii_graphic() || *c == ' ')
+                .collect::<String>()
+        })
+        .filter(|s| !s.trim().is_empty())
+        .collect();
+    if let Some(c) = extensions.get::<ConnectInfo<SocketAddr>>() {
+        chain.push(c.0.ip().to_string());
+    }
+    (!chain.is_empty()).then(|| ("x-forwarded-for", chain.join(", ")))
+}
+
 /// The entry the proxy wrote, when it is an address.
 fn forwarded_entry(headers: &HeaderMap) -> Option<String> {
     // The proxy's entry is the last and is ASCII; what precedes it may be any bytes the client
@@ -119,6 +154,24 @@ mod tests {
                 "{what}"
             );
         }
+    }
+
+    #[test]
+    fn the_chain_a_forwarded_call_carries_is_the_callers_lines_and_then_the_peer() {
+        let peer = with_peer("198.51.100.7:4000");
+        let h = headers(&[b"203.0.113.9", b"\xe9", b"192.0.2.1"]);
+        let (name, value) = outgoing_chain(&h, &peer).unwrap();
+        assert_eq!(name, "x-forwarded-for");
+        assert_eq!(value, "203.0.113.9, 192.0.2.1, 198.51.100.7");
+        assert_eq!(
+            outgoing_chain(&HeaderMap::new(), &peer).unwrap().1,
+            "198.51.100.7"
+        );
+        assert_eq!(
+            outgoing_chain(&h, &Extensions::new()).unwrap().1,
+            "203.0.113.9, 192.0.2.1"
+        );
+        assert_eq!(outgoing_chain(&HeaderMap::new(), &Extensions::new()), None);
     }
 
     #[test]

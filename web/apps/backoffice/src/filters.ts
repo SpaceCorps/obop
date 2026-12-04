@@ -185,6 +185,32 @@ const PERSON =
 
 const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
 
+/** The set of operators the custom filter offers for a field; "none": nothing to filter on. */
+export type CustomOps = "text" | "select" | "ref" | "bool" | "range" | "set" | "none";
+
+/**
+ * The operators of a custom filter by kind. A picture and a file have nothing to filter on, and the
+ * server refuses a filter on a json value or a list of texts (D104). An unconstrained numeric is
+ * only asked whether it is set, as in the dashboard widgets.
+ */
+export const CUSTOM_OPS: Record<FieldMeta["kind"], CustomOps> = {
+  text: "text",
+  longtext: "text",
+  number: "range",
+  money: "range",
+  date: "range",
+  datetime: "range",
+  decimal: "range",
+  bool: "bool",
+  select: "select",
+  ref: "ref",
+  numeric: "set",
+  image: "none",
+  file: "none",
+  json: "none",
+  text_list: "none",
+};
+
 /**
  * The open states of the model's governed status field: those that still have a move forward (an
  * action from the state, or from any state, to a later option that is not a bad end such as

@@ -159,14 +159,12 @@ impl PgType {
                 _ => Err("must be a decimal written as text"),
             },
             PgType::Date => match v {
-                J::String(s) if obop_values::datetime::parse_date(s).is_some() => Ok(v.clone()),
-                _ => Err("must be a calendar date, YYYY-MM-DD"),
+                J::String(s) if crate::typed_time::date_key(s).is_some() => Ok(v.clone()),
+                _ => Err("must be a calendar date, YYYY-MM-DD, or infinity"),
             },
             PgType::Timestamptz => match v {
-                J::String(s) if obop_values::datetime::canonical(s).is_ok_and(|c| c == *s) => {
-                    Ok(v.clone())
-                }
-                _ => Err("must be an instant in the form YYYY-MM-DDTHH:MM:SS.ffffffZ"),
+                J::String(s) if crate::typed_time::instant_key(s).is_some() => Ok(v.clone()),
+                _ => Err("must be an instant in the form YYYY-MM-DDTHH:MM:SS.ffffffZ, or infinity"),
             },
             PgType::Boolean => match v {
                 J::Bool(_) => Ok(v.clone()),
@@ -180,10 +178,15 @@ impl PgType {
                 }
             }
             PgType::TextArray => match v {
-                J::Array(a) if a.iter().all(|e| matches!(e, J::String(s) if no_nul(s))) => {
+                // A PostgreSQL array holds NULL elements, each kept in its place (D104 Decision 2,
+                // amended 2026-12-02, OR-47).
+                J::Array(a)
+                    if a.iter()
+                        .all(|e| e.is_null() || matches!(e, J::String(s) if no_nul(s))) =>
+                {
                     Ok(v.clone())
                 }
-                _ => Err("must be a list of texts"),
+                _ => Err("must be a list of texts or nulls"),
             },
             PgType::Enum(_) => match v {
                 J::String(s) if labels.iter().any(|l| l == s) => Ok(v.clone()),
@@ -580,7 +583,13 @@ impl TypedSpec {
                 return refuse(k, "is not a field of this typed model");
             };
             if v.is_null() {
-                // A JSON null and an absent key are one value; a typed model stores neither.
+                // A JSON null and an absent key are one value in a field of every kind but
+                // `jsonb`, and a typed model stores neither there. In a `jsonb` field a JSON null
+                // is a value of its own, stored as `'null'`, and stays apart from an absent key
+                // (D104 Decision 2, amended 2026-12-02, OR-47).
+                if f.ty == PgType::Jsonb && !f.read_only() {
+                    out.insert(k.clone(), J::Null);
+                }
                 continue;
             }
             let old = existing.and_then(|e| e.get(k));
@@ -683,6 +692,9 @@ impl TypedSpec {
                 ));
             };
             if v.is_null() {
+                if f.ty == PgType::Jsonb && f.generated.is_none() {
+                    writable.insert(k.clone(), J::Null);
+                }
                 continue;
             }
             let c = self
@@ -877,6 +889,14 @@ impl Registry {
                 Some(next.to_string())
             }
         }
+    }
+
+    /// Tell the registry that `model` has drawn up to `n` already (a counter that a backend kept
+    /// across a restart): the next draw is after it.
+    pub fn seed(&self, model: &str, n: i64) {
+        let mut g = self.drawn.lock().unwrap_or_else(|e| e.into_inner());
+        let last = g.entry(model.to_string()).or_insert(0);
+        *last = (*last).max(n);
     }
 
     pub fn is_empty(&self) -> bool {

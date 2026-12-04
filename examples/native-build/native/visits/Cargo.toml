@@ -1,0 +1,21 @@
+[package]
+name = "example-visits"
+description = "A small native module of an example customer build of obop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The module names the native API and the registry and command types it has to, and nothing else:
+# not the `obop` library, which is the build's business and not the module's.
+[dependencies]
+obop-native.workspace = true
+obop-registry.workspace = true
+obop-commands.workspace = true
+obop-types.workspace = true
+
+[dev-dependencies]
+obop = { workspace = true, features = ["testkit"] }
+
+[lints]
+workspace = true

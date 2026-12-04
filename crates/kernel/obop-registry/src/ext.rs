@@ -30,6 +30,11 @@ pub struct ModelExt {
     /// `layout = "typed"` (D104): the model has a table of its own on PostgreSQL, with the columns
     /// this declares; `None`: the records are documents. Set by `ModelDef::with_typed`.
     pub typed: Option<TypedDecl>,
+    /// `read_only = true` (D103, P2): the records are written by the owning module's publisher and
+    /// by nobody else. Only a direct holder of the model's write group, a principal that holds the
+    /// group by name, may call a command that writes the model. The instance administrator does
+    /// not hold the group by being an administrator. Reading is unchanged.
+    pub read_only: bool,
 }
 
 /// The declaration of a typed model (D104): the table, as `obop-storage` builds it.
@@ -58,6 +63,15 @@ pub struct History {
     pub off_reason: Option<&'static str>,
     /// Days to keep history entries; `None` keeps them for ever.
     pub retention_days: Option<u32>,
+}
+
+impl crate::ModelDef {
+    /// `read_only = true` (D103, P2): the records are written by a direct holder of the model's
+    /// write group only. See [`ModelExt::read_only`].
+    pub fn read_only(mut self) -> Self {
+        self.ext.read_only = true;
+        self
+    }
 }
 
 // ---- declared indexes (D78) ----------------------------------------------------------------
@@ -187,6 +201,13 @@ pub(crate) fn check_typed(m: &crate::Module) -> Vec<crate::Violation> {
         {
             bad(lp.clone(), "a typed model's name is at most 63 characters and does not begin with obop_ or pg_".into());
         }
+        if !model.ext.indexes.is_empty() {
+            bad(
+                lp.clone(),
+                "a typed model cannot declare an index yet (D104 Decision 8: the indexes of a typed table are not built)"
+                    .into(),
+            );
+        }
         if model.history_on() || model.ext.guard.is_some() {
             // Tracking and guards on a typed table are packages of their own (D104 Decision 11).
             bad(
@@ -267,14 +288,14 @@ fn kind_problem(
     spec: &obop_storage::typed::TypedSpec,
 ) -> Option<String> {
     use crate::FieldKind as K;
-    if matches!(tf.ty, PgType::Jsonb | PgType::TextArray) {
-        return Some(format!(
-            "no field kind can be the column type {} yet (the manifest kinds json and text_list are not built)",
-            tf.ty.sql()
-        ));
-    }
     let ok = match (&f.kind, &tf.ty) {
-        (K::Text | K::LongText | K::Ref(_), PgType::Text | PgType::Uuid | PgType::Numeric) => true,
+        (K::Text | K::LongText | K::Ref(_), PgType::Text | PgType::Uuid) => true,
+        // The kinds of D104 Decision 2: an unconstrained `numeric` column holds a `numeric` field
+        // (and no text field: a text field would compare and order it as text), `jsonb` a `json`
+        // field and `text[]` a `text_list` field.
+        (K::Numeric, PgType::Numeric)
+        | (K::Json, PgType::Jsonb)
+        | (K::TextList, PgType::TextArray) => true,
         (K::Image(_) | K::File(_), PgType::Text) => true,
         (K::Number | K::Money, PgType::SmallInt | PgType::Integer | PgType::BigInt) => true,
         (K::Date, PgType::Date)

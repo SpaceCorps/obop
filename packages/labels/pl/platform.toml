@@ -398,6 +398,10 @@ description = "Wynik upgrade_all: moduły, których aktualizacja była zablokowa
 label = "Zapisane wartości poza limitami"
 description = "Wynik stored_limits: dla każdego pola z limitem rekordy, ile z nich ma wartość poza limitami i najdłuższy tekst (lista)"
 
+[labels.pl.model.module.field.not_loaded]
+label = "Niezaładowane"
+description = "Wynik not_loaded: zainstalowane pakiety, których odpowiadający proces nie załadował, każdy z id, nazwą, wersją i powodem (lista)"
+
 [labels.pl.model.module.action.upgrade]
 label = "Uaktualnij"
 description = "Zaktualizuj zainstalowany moduł do nowszej wersji oferowanej przez marketplace razem z zależnościami potrzebnymi planowi, w jednej atomowej operacji. Podaj id"
@@ -409,6 +413,10 @@ description = "Zaktualizuj każdy moduł, który ma nowszą wersję możliwą do
 [labels.pl.model.module.action.stored_limits]
 label = "Sprawdź zapisane wartości"
 description = "Tylko odczyt: dla każdego pola z długością, granicą lub formatem liczba rekordów, ile z nich ma wartość poza obecnie obowiązującymi limitami (ustawionymi lub zaostrzonymi po zapisie) oraz najdłuższy zapisany tekst. Podaj id, aby sprawdzić jeden moduł; odczytuje każdy rekord każdego sprawdzanego modelu"
+
+[labels.pl.model.module.action.not_loaded]
+label = "Niezaładowane pakiety"
+description = "Tylko odczyt: zainstalowane pakiety, których odpowiadający proces nie załadował, każdy z powodem, na przykład wymaganym modułem, który jest wyłączony. Pusta lista oznacza, że niczego nie brakuje. Otwarte adresy stanu nigdy tego nie podają"
 
 [labels.pl.model.module.action.rollback]
 label = "Wycofaj"
@@ -882,3 +890,243 @@ description = "Kiedy rekord został zaimportowany"
 [labels.pl.model.import_map.field.imported_by]
 label = "Zaimportował"
 description = "Kto go zaimportował"
+
+[labels.pl.model.service_account]
+name = "Konto usługi"
+description = "Wywołujący maszynowy z grupami uprawnień i kluczami, które wygasają, bez hasła i logowania. Zmieniają go tylko administratorzy; agent może tylko zaproponować zmianę"
+
+[labels.pl.model.service_account.field.description]
+label = "Opis"
+description = "Do czego służy konto, w jednym wierszu"
+
+[labels.pl.model.service_account.field.groups]
+label = "Grupy"
+description = "Grupy uprawnień konta, oddzielone przecinkami. Nigdy grupy platformy ani grupy o nazwie admin"
+
+[labels.pl.model.service_account.field.per_minute]
+label = "Wywołania na minutę"
+description = "Ile wywołań na minutę może wykonać konto, od 1 do 100000"
+
+[labels.pl.model.service_account.field.bulk_per_minute]
+label = "Wywołania zbiorcze na minutę"
+description = "Ile wywołań bulk_create na minutę; 0 nie pozwala na żadne"
+
+[labels.pl.model.service_account.field.uploads_per_10_minutes]
+label = "Przesyłania w ciągu dziesięciu minut"
+description = "Ile przesłań w ciągu dziesięciu minut; 0 nie pozwala na żadne"
+
+[labels.pl.model.service_account.field.disabled]
+label = "Wyłączone"
+description = "Czy jego klucze są wstrzymane do czasu włączenia"
+
+[labels.pl.model.service_account.field.retired]
+label = "Wycofane"
+description = "Czy zostało wycofane na stałe, z unieważnieniem wszystkich kluczy"
+
+[labels.pl.model.service_account.field.live_keys]
+label = "Działające klucze"
+description = "Ile kluczy działa teraz, najwyżej 2"
+
+[labels.pl.model.service_account.field.last_used_at]
+label = "Ostatnio użyto"
+description = "Kiedy ostatnio użyto klucza, w sekundach od 1970"
+
+[labels.pl.model.service_account.field.made_at]
+label = "Utworzono"
+description = "Kiedy je utworzono, w sekundach od 1970"
+
+[labels.pl.model.service_account.field.made_by]
+label = "Utworzył"
+description = "Kto je utworzył"
+
+[labels.pl.model.service_account.field.previous_groups]
+label = "Poprzednie grupy"
+description = "Wynik set_groups: grupy, które miało wcześniej"
+
+[labels.pl.model.service_account.field.note]
+label = "Notatka"
+description = "Dane wejściowe retire: krótki powód do dziennika bezpieczeństwa, bez tajnych danych"
+
+[labels.pl.model.service_account.field.revoked_keys]
+label = "Unieważnione klucze"
+description = "Wynik retire: ile kluczy unieważniono"
+
+[labels.pl.model.service_account.action.add]
+label = "Dodaj"
+description = "Utwórz konto usługi. Podaj: id, description, groups i opcjonalnie limity"
+
+[labels.pl.model.service_account.action.set_groups]
+label = "Ustaw grupy"
+description = "Zastąp grupy. Podaj: id i groups"
+
+[labels.pl.model.service_account.action.set_limits]
+label = "Ustaw limity"
+description = "Zmień limity. Podaj: id i dowolny z trzech"
+
+[labels.pl.model.service_account.action.disable]
+label = "Wyłącz"
+description = "Wstrzymaj jego klucze do czasu włączenia. Podaj: id"
+
+[labels.pl.model.service_account.action.enable]
+label = "Włącz"
+description = "Przywróć działanie jego kluczy. Podaj: id"
+
+[labels.pl.model.service_account.action.retire]
+label = "Wycofaj"
+description = "Wyłącz je na stałe i unieważnij każdy klucz. Podaj: id i opcjonalnie note"
+
+[labels.pl.model.service_key]
+name = "Klucz usługi"
+description = "Klucz konta usługi: wygasa w określonym dniu, jednocześnie działają najwyżej dwa, a przechowywany jest tylko skrót. Zmieniają go tylko administratorzy; agent może tylko zaproponować zmianę"
+
+[labels.pl.model.service_key.field.account]
+label = "Konto"
+description = "Konto usługi, do którego należy klucz"
+
+[labels.pl.model.service_key.field.label]
+label = "Etykieta"
+description = "Do czego służy klucz, w jednym wierszu, bez tajnych danych"
+
+[labels.pl.model.service_key.field.days]
+label = "Dni"
+description = "Dane wejściowe issue i import: ile dni działa klucz, od 1 do 180"
+
+[labels.pl.model.service_key.field.contracts]
+label = "Kontrakty"
+description = "Kontrakty, do których ograniczono klucz, oddzielone przecinkami; puste dla klucza wywołującego polecenia"
+
+[labels.pl.model.service_key.field.hash]
+label = "Skrót klucza"
+description = "Dane wejściowe import: wiersz narzędzia skrótu dla istniejącego klucza, nigdy sam klucz"
+
+[labels.pl.model.service_key.field.unchecked]
+label = "Niesprawdzony"
+description = "Dane wejściowe import: true dla gołego skrótu, którego nikt nie sprawdził"
+
+[labels.pl.model.service_key.field.key]
+label = "Klucz"
+description = "Wynik issue: pokazany raz osobie zatwierdzającej, nigdy nie zapisywany"
+
+[labels.pl.model.service_key.field.imported]
+label = "Zaimportowany"
+description = "Czy zaimportowano go przez skrót"
+
+[labels.pl.model.service_key.field.status]
+label = "Stan"
+description = "live (działa), ended (wygasł) lub revoked (unieważniony)"
+
+[labels.pl.model.service_key.field.expires_at]
+label = "Wygasa"
+description = "Kiedy wygasa, w sekundach od 1970"
+
+[labels.pl.model.service_key.field.days_left]
+label = "Pozostałe dni"
+description = "Dni do wygaśnięcia"
+
+[labels.pl.model.service_key.field.expiring_soon]
+label = "Wkrótce wygasa"
+description = "Czy wygasa w ciągu 14 dni"
+
+[labels.pl.model.service_key.field.last_used_at]
+label = "Ostatnio użyto"
+description = "Kiedy ostatnio go użyto, z dokładnością do pięciu minut, w sekundach od 1970"
+
+[labels.pl.model.service_key.field.made_at]
+label = "Utworzono"
+description = "Kiedy je utworzono, w sekundach od 1970"
+
+[labels.pl.model.service_key.field.made_by]
+label = "Utworzył"
+description = "Kto je utworzył"
+
+[labels.pl.model.service_key.action.issue]
+label = "Wystaw"
+description = "Utwórz klucz, który wygasa za days dni, od 1 do 180. Podaj: account, days i opcjonalnie label i contracts. Odpowiedź pokazuje klucz raz"
+
+[labels.pl.model.service_key.action.import]
+label = "Importuj"
+description = "Przejmij istniejący klucz przez jego skrót. Podaj: account, hash, days i opcjonalnie label i contracts"
+
+[labels.pl.model.service_key.action.revoke]
+label = "Unieważnij"
+description = "Zakończ klucz na stałe. Podaj: account i id"
+
+[labels.pl.model.plan]
+name = "Prośba o zatwierdzenie"
+description = "Prośba agenta, która czeka na osobę albo została rozstrzygnięta: kto zaproponował które polecenie dla którego rekordu, kiedy i co się z nią stało. Osoba widzi prośby, które mogłaby rozstrzygnąć, oraz prośby własnych agentów; agent widzi tylko swoje, przez get"
+
+[labels.pl.model.plan.field.seen_version]
+label = "Widziana wersja"
+description = "Dane wejściowe approve: wersja rekordu pokazana osobie (seen_version w odpowiedzi get); jeśli rekord od tego czasu się zmienił, nic nie zostaje wykonane, a prośba dalej czeka"
+
+[labels.pl.model.plan.field.reason]
+label = "Powód"
+description = "Dane wejściowe reject: dlaczego, najwyżej 300 znaków, do przeczytania przez agenta; trzymane osobno od wszelkich instrukcji"
+
+[labels.pl.model.plan.action.count]
+label = "Policz"
+description = "Ile próśb czeka na pytającą osobę (waiting), ile z nich złożyli jej własni agenci (mine_waiting) i czy może którąś rozstrzygnąć (can_decide). Tylko dla osoby"
+
+[labels.pl.model.plan.action.approve]
+label = "Zatwierdź"
+description = "Zatwierdź czekającą prośbę: polecenie zostaje wykonane tak, jak zaproponował je agent. Podaj id oraz, z get, seen_version: jeśli rekord od tego czasu się zmienił, nic nie zostaje wykonane. Tylko dla osoby"
+
+[labels.pl.model.plan.action.reject]
+label = "Odrzuć"
+description = "Odrzuć czekającą prośbę: nic nie zostaje wykonane, a agent się o tym dowiaduje. Podaj id i, jeśli chcesz, powód (najwyżej 300 znaków). Tylko dla osoby"
+
+[labels.pl.model.route_owner]
+name = "Właściciel trasy"
+description = "Kto odpowiada na trasę, na którą może odpowiadać usługa nadrzędna: instancja (local) czy usługa nadrzędna. Zmiana działa od następnego żądania. Trasę może przełączyć tylko operator, który sam ma routes.operator, i tylko osoba"
+
+[labels.pl.model.route_owner.field.owner]
+label = "Właściciel"
+description = "local lub upstream. Wejście set: kto odpowiada na trasę od teraz"
+
+[labels.pl.model.route_owner.field.tree]
+label = "Drzewo tras"
+description = "Prefiks drzewa tras, do którego należy trasa"
+
+[labels.pl.model.route_owner.field.kind]
+label = "Rodzaj"
+description = "route, albo fallback dla ścieżek drzewa, których nie posiada żadna trasa"
+
+[labels.pl.model.route_owner.field.source]
+label = "Źródło"
+description = "record, gdy operator ustawił właściciela, start, gdy jest to właściciel zadeklarowany przez build"
+
+[labels.pl.model.route_owner.field.start]
+label = "Właściciel początkowy"
+description = "Właściciel zadeklarowany przez build"
+
+[labels.pl.model.route_owner.field.relay_writes]
+label = "Przekazuje zapisy"
+description = "Czy trasa przekazuje metodę inną niż GET i HEAD, gdy posiada ją usługa nadrzędna"
+
+[labels.pl.model.route_owner.field.writes]
+label = "Zapisuje"
+description = "Czy trasa odpowiada na metodę inną niż GET i HEAD"
+
+[labels.pl.model.route_owner.field.breaker]
+label = "Wyłącznik"
+description = "Wyłącznik usługi nadrzędnej drzewa tak, jak serwer zgłosił go ostatnio: closed, open lub half_open, albo unknown przed pierwszym żądaniem"
+
+[labels.pl.model.route_owner.field.breaker_since]
+label = "Wyłącznik od"
+description = "Kiedy wyłącznik ostatnio zmienił stan, w sekundach od 1970"
+
+[labels.pl.model.route_owner.field.changed_at]
+label = "Zmieniono"
+description = "Kiedy operator ostatnio ustawił właściciela, w sekundach od 1970"
+
+[labels.pl.model.route_owner.field.changed_by]
+label = "Zmienił"
+description = "Kto ostatnio ustawił właściciela"
+
+[labels.pl.model.route_owner.field.previous]
+label = "Poprzedni"
+description = "Wynik set: poprzedni właściciel"
+
+[labels.pl.model.route_owner.action.set]
+label = "Ustaw właściciela"
+description = "Określ, kto odpowiada na trasę od następnego żądania: podaj id (identyfikator trasy albo DRZEWO:fallback dla ścieżek drzewa, których nie posiada żadna trasa) i owner (local lub upstream). Tylko osoba z routes.operator może to uruchomić"

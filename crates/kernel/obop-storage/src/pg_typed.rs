@@ -52,12 +52,33 @@ pub(crate) fn to_doc_value(ty: &PgType, c: &str) -> String {
         PgType::Uuid | PgType::Numeric | PgType::NumericPs { .. } | PgType::Enum(_) => {
             format!("{c}::text")
         }
-        PgType::Date => format!("to_char({c}, 'YYYY-MM-DD')"),
-        PgType::Timestamptz => {
-            format!("to_char({c} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')")
-        }
+        PgType::Date => date_text_sql(c),
+        PgType::Timestamptz => instant_text_sql(c),
         PgType::TextArray => format!("to_jsonb({c})"),
     }
+}
+
+/// The text of a `date` column as PostgreSQL's own under `DateStyle` ISO, for any date it holds
+/// (D104 Decision 4, amended 2026-12-02, OR-47): the year, month and day come from `extract` (a
+/// `to_char` of a date converts it to a timestamp, which fails past 294276 AD, and leaves the era
+/// off a BC date), the year is padded to four digits only when it is shorter (`lpad` cuts a
+/// longer one), ` BC` follows a year before 1 AD, and `infinity` and `-infinity` are written as
+/// such. For the years 0001 to 9999 it is what `to_char(c, 'YYYY-MM-DD')` gives.
+fn date_text_sql(c: &str) -> String {
+    let year = format!("abs(extract(year FROM {c}))::bigint::text");
+    format!(
+        "(CASE WHEN {c} = 'infinity'::date THEN 'infinity' WHEN {c} = '-infinity'::date THEN '-infinity' ELSE          lpad({year}, greatest(4, char_length({year})), '0') || '-' ||          lpad(extract(month FROM {c})::int::text, 2, '0') || '-' ||          lpad(extract(day FROM {c})::int::text, 2, '0') ||          (CASE WHEN extract(year FROM {c}) < 0 THEN ' BC' ELSE '' END) END)"
+    )
+}
+
+/// The text of a `timestamptz` column: its time in UTC in the canonical form of D72, with the year
+/// and era rules of [`date_text_sql`] and the special values written as such.
+fn instant_text_sql(c: &str) -> String {
+    let u = format!("({c} AT TIME ZONE 'UTC')");
+    let year = format!("abs(extract(year FROM {u}))::bigint::text");
+    format!(
+        "(CASE WHEN {c} = 'infinity'::timestamptz THEN 'infinity' WHEN {c} = '-infinity'::timestamptz THEN '-infinity' ELSE          lpad({year}, greatest(4, char_length({year})), '0') || '-' ||          lpad(extract(month FROM {u})::int::text, 2, '0') || '-' ||          lpad(extract(day FROM {u})::int::text, 2, '0') || 'T' ||          to_char({u}::time, 'HH24:MI:SS.US') || 'Z' ||          (CASE WHEN extract(year FROM {u}) < 0 THEN ' BC' ELSE '' END) END)"
+    )
 }
 
 /// The document of the row of the table aliased `a`, as a `jsonb` expression: the fields whose
@@ -79,6 +100,17 @@ pub(crate) fn doc_expr(spec: &TypedSpec, a: &str) -> String {
         })
         .collect();
     format!("({})", parts.join(" || "))
+}
+
+/// The value the column `c` gets from the record document `param` (`$1`, `$2`): the column of
+/// `jsonb_to_record(...) AS x`, except for a `jsonb` column, which reads its key with `->`: the
+/// record function turns a JSON null into SQL NULL, and `->` keeps `'null'` apart from an absent
+/// key (D104 Decision 2, amended 2026-12-02, OR-47).
+fn source_expr(spec: &TypedSpec, c: &str, param: &str) -> String {
+    match spec.field(c) {
+        Some(f) if f.ty == PgType::Jsonb => format!("({param}::jsonb) -> {}", lit(c)),
+        _ => format!("x.{}", q(c)),
+    }
 }
 
 /// `jsonb_to_record(...) AS x(col type, ...)` over the named columns.
@@ -303,7 +335,7 @@ pub(crate) fn insert(
         obj.insert(k.clone(), v.clone());
     }
     let list: Vec<String> = cols.iter().map(|c| q(c)).collect();
-    let src: Vec<String> = cols.iter().map(|c| format!("x.{}", q(c))).collect();
+    let src: Vec<String> = cols.iter().map(|c| source_expr(spec, c, "$1")).collect();
     let overriding = (restoring
         && (spec.id_default == IdDefault::Identity
             || spec
@@ -350,7 +382,7 @@ pub(crate) fn put(c: &mut Client, spec: &TypedSpec, id: &str, fields: &Fields) -
     }
     let sets: Vec<String> = names
         .iter()
-        .map(|n| format!("{} = x.{}", q(n), q(n)))
+        .map(|n| format!("{} = {}", q(n), source_expr(spec, n, "$2")))
         .collect();
     let sql = format!(
         "UPDATE {} SET {} FROM jsonb_to_record($2::jsonb) AS x({}) WHERE {}.\"id\" = {}",
@@ -548,6 +580,31 @@ impl Layout for TypedLayout {
             IdType::Text => format!("({a}.\"id\" COLLATE \"C\")"),
             _ => format!("(({a}.\"id\"::text) COLLATE \"C\")"),
         })
+    }
+    fn out_text(&self, col: &Col, expr: &str) -> String {
+        match col {
+            Col::Field {
+                slot: Slot::Date,
+                field,
+            } if matches!(
+                self.spec.field(field.as_str()).map(|f| &f.ty),
+                Some(PgType::Date)
+            ) =>
+            {
+                date_text_sql(expr)
+            }
+            Col::Field {
+                slot: Slot::Instant,
+                field,
+            } if matches!(
+                self.spec.field(field.as_str()).map(|f| &f.ty),
+                Some(PgType::Timestamptz)
+            ) =>
+            {
+                instant_text_sql(expr)
+            }
+            _ => expr.to_string(),
+        }
     }
     fn id_cmp(&self, alias: &str) -> Result<String> {
         if self.spec.id_type.is_integer() {

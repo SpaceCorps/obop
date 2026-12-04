@@ -304,6 +304,86 @@ fn cursor_roundtrip() {
     assert_eq!(field(&last, "next"), &Value::Null);
 }
 
+/// `search_rows` and `list_rows` (a computed model's reads) answer what the generated reads
+/// answer over the same rows: the same pages, the same cursors' chain, the same groups, with the
+/// paging switch off and on.
+#[test]
+fn computed_rows_page_like_the_generated_search() {
+    for paging in [false, true] {
+        let r = memory(40);
+        r.d.query_pushdown().set_paging(paging);
+        let who = admin();
+        let def = r.d.model_def(&format!("{}_item", r.p)).unwrap();
+        let rows = r.store.backend().list(def.name).unwrap();
+        let computed = |input: Vec<(&str, Value)>| {
+            let mut input = input;
+            input.push(("_caller", t("root")));
+            r.d.search_rows(&r.store, &def, &m(input), rows.clone())
+        };
+        for base in [
+            vec![("order", order(&[("n", false), ("title", true)]))],
+            vec![
+                ("order", order(&[("d", true)])),
+                (
+                    "filter",
+                    Value::List(vec![m(vec![
+                        ("field", t("st")),
+                        ("op", t("ne")),
+                        ("value", t("done")),
+                    ])]),
+                ),
+            ],
+        ] {
+            let mut after: Option<String> = None;
+            let mut got = Vec::new();
+            for _ in 0..100 {
+                let mut input = base.clone();
+                input.push(("limit", Value::Int(6)));
+                if let Some(a) = &after {
+                    input.push(("after", Value::Text(a.clone())));
+                }
+                let mine = computed(input.clone()).unwrap();
+                let theirs = r.search(&who, input).unwrap();
+                assert_eq!(ids(&mine), ids(&theirs), "paging {paging}");
+                assert_eq!(field(&mine, "total"), field(&theirs, "total"));
+                assert_eq!(next(&mine).is_some(), next(&theirs).is_some());
+                got.extend(ids(&mine));
+                match next(&mine) {
+                    Some(n) => after = Some(n),
+                    None => break,
+                }
+            }
+            assert_eq!(got, whole(&r, &who, &base), "paging {paging}");
+        }
+        // A made-up cursor is refused, as on the generated search.
+        let e = computed(vec![("limit", Value::Int(6)), ("after", t("made-up"))]).unwrap_err();
+        assert!(e.starts_with(errors::code::CURSOR_INVALID), "{e}");
+        // The groups of an aggregate are the generated search's.
+        let agg = vec![(
+            "aggregate",
+            m(vec![
+                ("group_by", Value::List(vec![t("st")])),
+                ("measures", Value::List(vec![m(vec![("op", t("count"))])])),
+            ]),
+        )];
+        assert_eq!(computed(agg.clone()).unwrap(), r.search(&who, agg).unwrap());
+        // `list_rows` refuses search's arguments and answers the generated list's array.
+        let mut list_in = vec![("order", order(&[("n", false)])), ("limit", Value::Int(5))];
+        let listed =
+            r.d.list_rows(&r.store, &def, &m(list_in.clone()), rows.clone())
+                .unwrap();
+        assert_eq!(
+            Value::List(listed),
+            r.call(&who, "item", "list", m(list_in.clone())).unwrap()
+        );
+        list_in.push(("total", t("none")));
+        let e =
+            r.d.list_rows(&r.store, &def, &m(list_in), rows.clone())
+                .unwrap_err();
+        assert!(e.starts_with(errors::code::USE_SEARCH), "{e}");
+    }
+}
+
 #[test]
 fn cursor_expires_after_24h_410() {
     let r = memory(10);
@@ -561,6 +641,244 @@ fn ties_straddling_page_boundary() {
         let got = chain(&r, &who, &[("order", order(&[("n", true)]))], limit).unwrap();
         let want: Vec<String> = (0..9).map(|i| format!("t{i}")).collect();
         assert_eq!(got, want, "pages of {limit}");
+    }
+}
+
+/// D104 Decision 2 (OR-47, OR-48 Q174): the kinds `numeric`, `json` and `text_list` through the
+/// generated commands. A numeric is stored as PostgreSQL prints it and ordered as a number, a JSON
+/// null stays apart from an absent key, a list keeps its null elements, and a filter on a json
+/// value is refused.
+#[test]
+fn the_kinds_of_d104_go_through_the_commands() {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    for on_pg in [false, true] {
+        let (store, db) = if on_pg {
+            let Some(db) = obop_storage::testing::TestDb::new() else {
+                eprintln!("OBOP_TEST_POSTGRES_URL is not set: the PostgreSQL half is skipped");
+                continue;
+            };
+            (Store::open(db.url()).unwrap(), Some(db))
+        } else {
+            (Store::open("memory:").unwrap(), None)
+        };
+        let p = format!("pg{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+        let mut model = ModelDef {
+            name: intern(&format!("{p}_item")),
+            description: "d",
+            read_group: U,
+            write_group: U,
+            access: None,
+            fields: vec![
+                f("price").kind(FieldKind::Numeric),
+                f("meta").kind(FieldKind::Json),
+                f("tags").kind(FieldKind::TextList),
+            ],
+            commands: vec![],
+            ext: Default::default(),
+        };
+        let spec = TypedSpec::new(
+            model.name,
+            IdType::BigInt,
+            IdDefault::Sequence,
+            vec![
+                TypedField::new("price", PgType::Numeric),
+                TypedField::new("meta", PgType::Jsonb),
+                TypedField::new("tags", PgType::TextArray),
+            ],
+            vec![],
+        )
+        .unwrap();
+        model.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+        let module = Module {
+            id: p.clone(),
+            name: "Kinds".into(),
+            models: vec![model],
+            ..Module::default()
+        };
+        assert!(obop_registry::check_module(&module).is_empty());
+        let d = Arc::new(Dispatcher::new());
+        d.register_crud(&module, &store);
+        d.query_pushdown().set_strict(true);
+        d.query_pushdown()
+            .set_mode(if on_pg { Mode::On } else { Mode::Off });
+        d.query_pushdown().set_text_rules(TextRules::Obop);
+        let r = Rig {
+            d,
+            p,
+            store,
+            _db: db,
+        };
+        let who = admin();
+        let stored = |id: &str| {
+            let model = format!("{}_item", r.p);
+            r.store.backend.get(&model, id).unwrap().unwrap()
+        };
+        let create = |input: Vec<(&str, Value)>| {
+            let row = r.call(&who, "item", "create", m(input)).unwrap();
+            match field(&row, "id") {
+                Value::Text(s) => s.clone(),
+                other => panic!("no id: {other:?}"),
+            }
+        };
+        let list = Value::List(vec![t("a"), Value::Null]);
+        let first = create(vec![
+            ("price", t("1.0e1")),
+            ("meta", Value::Null),
+            ("tags", list),
+        ]);
+        let second = create(vec![("price", t("2.50"))]);
+        let kept = stored(&first);
+        assert_eq!(kept["price"], J::from("10"), "postgres {on_pg}");
+        assert_eq!(kept.get("meta"), Some(&J::Null), "postgres {on_pg}");
+        assert_eq!(kept["tags"], serde_json::json!(["a", null]));
+        assert_eq!(stored(&second)["price"], J::from("2.50"));
+        assert!(!stored(&second).contains_key("meta"), "postgres {on_pg}");
+        // An update that sets a JSON null makes a key that was absent present.
+        r.call(
+            &who,
+            "item",
+            "update",
+            m(vec![("id", t(&second)), ("meta", Value::Null)]),
+        )
+        .unwrap();
+        assert_eq!(stored(&second).get("meta"), Some(&J::Null));
+        // 2.50 before 10, as numbers.
+        let page = r
+            .search(&who, vec![("order", order(&[("price", false)]))])
+            .unwrap();
+        assert_eq!(ids(&page), [second.clone(), first.clone()]);
+        let filter = Value::List(vec![m(vec![("field", t("meta")), ("op", t("is_null"))])]);
+        let refused = r.search(&who, vec![("filter", filter)]).unwrap_err();
+        assert!(refused.contains("cannot be filtered"), "{refused}");
+    }
+}
+
+/// The ties of an order end at the key as a number for a typed model with an integer key, in
+/// memory and in the database, so a keyset page of such a model follows the database's order and is
+/// answered by it (the owner's ruling of 2026-12-02, Q176). Before, the ties ended at the key's
+/// bytes and such a page was answered in memory.
+#[test]
+fn integer_key_ties_page_by_number_on_both_paths() {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let keys = ["2", "10", "9", "100", "1", "20", "33", "7"];
+    let want: Vec<String> = ["1", "2", "7", "9", "10", "20", "33", "100"]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    for on_pg in [false, true] {
+        let (store, db) = if on_pg {
+            let Some(db) = obop_storage::testing::TestDb::new() else {
+                eprintln!("OBOP_TEST_POSTGRES_URL is not set: the PostgreSQL half is skipped");
+                continue;
+            };
+            (Store::open(db.url()).unwrap(), Some(db))
+        } else {
+            (Store::open("memory:").unwrap(), None)
+        };
+        let p = format!("pg{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+        let mut model = ModelDef {
+            name: intern(&format!("{p}_item")),
+            description: "d",
+            read_group: U,
+            write_group: U,
+            access: None,
+            fields: vec![f("n").kind(FieldKind::Number)],
+            commands: vec![],
+            ext: Default::default(),
+        };
+        let spec = TypedSpec::new(
+            model.name,
+            IdType::BigInt,
+            IdDefault::None,
+            vec![TypedField::new("n", PgType::BigInt)],
+            vec![],
+        )
+        .unwrap();
+        model.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+        let module = Module {
+            id: p.clone(),
+            name: "Ties".into(),
+            models: vec![model],
+            ..Module::default()
+        };
+        assert!(obop_registry::check_module(&module).is_empty());
+        let d = Arc::new(Dispatcher::new());
+        d.register_crud(&module, &store);
+        d.query_pushdown().set_strict(true);
+        d.query_pushdown()
+            .set_mode(if on_pg { Mode::On } else { Mode::Off });
+        d.query_pushdown().set_text_rules(TextRules::Obop);
+        d.query_pushdown().set_paging(false);
+        let ops: Vec<Op> = keys
+            .iter()
+            .map(|k| Op::Insert {
+                model: format!("{p}_item"),
+                id: (*k).to_string(),
+                fields: [("n".to_string(), J::from(1))].into_iter().collect(),
+            })
+            .collect();
+        store.backend.apply(&ops).unwrap();
+        let r = Rig {
+            d,
+            p,
+            store,
+            _db: db,
+        };
+        let who = admin();
+        // Every record ties on `n`, so the order is the ties: ascending ids as numbers, whichever
+        // way `n` is ordered, in every size of page.
+        for desc in [false, true] {
+            let base = vec![("order", order(&[("n", desc)]))];
+            for limit in 1..=8 {
+                assert_eq!(
+                    chain(&r, &who, &base, limit).unwrap(),
+                    want,
+                    "pages of {limit}, desc {desc}, postgres {on_pg}"
+                );
+            }
+        }
+        // The same when the id is an order key of the call: the cursor then holds the key as a
+        // number, and the next page reads it back.
+        for desc in [false, true] {
+            let base = vec![("order", order(&[("id", desc)]))];
+            let mut by_id = want.clone();
+            if desc {
+                by_id.reverse();
+            }
+            for limit in 1..=8 {
+                assert_eq!(
+                    chain(&r, &who, &base, limit),
+                    Ok(by_id.clone()),
+                    "ordered by id, pages of {limit}, desc {desc}, postgres {on_pg}"
+                );
+            }
+        }
+        if on_pg {
+            // The page after a cursor is the database's own, not the evaluator's.
+            let first = r
+                .search(
+                    &who,
+                    vec![("order", order(&[("n", false)])), ("limit", Value::Int(3))],
+                )
+                .unwrap();
+            let cursor = next(&first).expect("more rows follow");
+            pushdown::trace::LAST.with(|c| c.set(None));
+            let second = r
+                .search(
+                    &who,
+                    vec![
+                        ("order", order(&[("n", false)])),
+                        ("limit", Value::Int(3)),
+                        ("after", Value::Text(cursor)),
+                    ],
+                )
+                .unwrap();
+            assert_eq!(ids(&second), want[3..6]);
+            assert_eq!(
+                pushdown::trace::LAST.with(|c| c.get()),
+                Some(pushdown::Strategy::Push)
+            );
+        }
     }
 }
 
@@ -1127,4 +1445,138 @@ fn updated_since_on_a_tracked_model() {
     ])
     .unwrap_err();
     assert!(e.contains("include_deleted"), "{e}");
+}
+
+/// D78 Decision 9: `next_since` is read from the store's clock, the clock the stamps of
+/// `updated_at` come from, never from the engine's. With the engine clock an hour ahead and an
+/// hour behind (the overlap set to 0, so the answer is exact), a client that resumes from each
+/// `next_since` gets every change once: none is lost and none comes back. On memory, SQLite and,
+/// with `OBOP_TEST_POSTGRES_URL`, PostgreSQL, with the pushdown off and on.
+#[test]
+fn next_since_follows_the_store_clock_not_a_skewed_engine_clock() {
+    let mut stores: Vec<(&str, Store, Option<obop_storage::testing::TestDb>)> = vec![
+        ("memory", Store::open("memory:").unwrap(), None),
+        ("sqlite", Store::open("sqlite::memory:").unwrap(), None),
+    ];
+    match obop_storage::testing::TestDb::new() {
+        Some(db) => {
+            let store = Store::open(db.url()).unwrap();
+            stores.push(("postgresql", store, Some(db)));
+        }
+        None => eprintln!(
+            "SKIPPED (not run): OBOP_TEST_POSTGRES_URL is not set, so the PostgreSQL leg of the \
+             next_since clock test did not run"
+        ),
+    }
+    for (kind, store, _db) in &stores {
+        for skew in [3_600i64, -3_600] {
+            for mode in [Mode::Off, Mode::On] {
+                resume_round(kind, store, skew, mode);
+            }
+        }
+    }
+}
+
+/// One client's reads of a tracked model, each from the `next_since` of the one before, around
+/// writes the store stamps, with the engine clock `skew_s` seconds away from the host's.
+fn resume_round(kind: &str, store: &Store, skew_s: i64, mode: Mode) {
+    let p = format!("ns{}", &uuid::Uuid::now_v7().simple().to_string()[20..]);
+    let model = format!("{p}_log");
+    let def = ModelDef {
+        name: intern(&model),
+        description: "d",
+        read_group: U,
+        write_group: U,
+        access: None,
+        fields: vec![f("title")],
+        commands: vec![],
+        ext: Default::default(),
+    }
+    .with_system_fields();
+    let module = Module {
+        id: p.clone(),
+        name: "Tracked".into(),
+        models: vec![def],
+        ..Module::default()
+    };
+    let d = Arc::new(Dispatcher::new());
+    d.register_crud(&module, store);
+    // The store stamps this model (nothing in core tracks a model yet, D75).
+    store.backend.track(
+        &model,
+        obop_storage::Track {
+            history: false,
+            ..Default::default()
+        },
+    );
+    d.query_pushdown().set_mode(mode);
+    d.query_pushdown().set_sync_overlap_ms(0);
+    let host_s = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+    };
+    d.set_clock(Arc::new(move || host_s() + skew_s));
+    let who = admin();
+    let call = |command: &str, input: Vec<(&str, Value)>| {
+        d.call(
+            Surface::Rest,
+            &who,
+            &mut Vault::new(),
+            &format!("{model}.{command}"),
+            &m(input),
+        )
+        .map(|r| r.value)
+        .unwrap_or_else(|e| panic!("{kind}: {command}: {}", text_of(&e)))
+    };
+    let create = |title: &str| match field(&call("create", vec![("title", t(title))]), "id") {
+        Value::Text(id) => id.clone(),
+        other => panic!("{kind}: create answered no id: {other:?}"),
+    };
+    let label = format!("{kind}, engine clock {skew_s:+} s, pushdown {mode:?}");
+    // Read from `since`: the ids of the changes, and the next watermark.
+    let read = |since: &str| {
+        let v = call("search", vec![("updated_since", t(since))]);
+        let Value::Text(ns) = field(&v, "next_since") else {
+            panic!("{label}: a last page carries next_since: {v:?}")
+        };
+        let mut got = ids(&v);
+        got.sort();
+        (got, ns.clone())
+    };
+    let sorted = |mut v: Vec<String>| {
+        v.sort();
+        v
+    };
+    let a = create("a");
+    let (got, ns1) = read("2000-01-01T00:00:00.000000Z");
+    assert_eq!(got, [a.as_str()], "{label}: the first read");
+    let b = create("b");
+    let (got, ns2) = read(&ns1);
+    assert_eq!(
+        got,
+        [b.as_str()],
+        "{label}: b is not lost and a does not come back"
+    );
+    call(
+        "update",
+        vec![("id", Value::Text(a.clone())), ("title", t("a2"))],
+    );
+    let c = create("c");
+    let (got, ns3) = read(&ns2);
+    assert_eq!(got, sorted(vec![a, c]), "{label}: the update of a and c");
+    let (got, ns4) = read(&ns3);
+    assert!(got.is_empty(), "{label}: nothing comes back: {got:?}");
+    assert!(ns4 >= ns3, "{label}: the watermark does not go back");
+    // Every watermark is on the store's clock: within minutes of the host, an hour away from
+    // the engine.
+    let host_us = host_s() * 1_000_000;
+    for ns in [&ns1, &ns2, &ns3, &ns4] {
+        let at = obop_storage::sysfields::parse_micros(ns).expect("an instant");
+        assert!(
+            (at - host_us).abs() < 600_000_000,
+            "{label}: next_since {ns} is not on the store's clock"
+        );
+    }
 }

@@ -48,8 +48,32 @@ fn canonical_text(kind: &FieldKind, s: &str, path: Path) -> Option<Result<String
                 .map(Instant::canonical)
                 .map_err(|e| e.to_string()),
         ),
+        // PostgreSQL's unconstrained `numeric` as it prints a value (D104 Decision 2): every form
+        // its input accepts, and the one text it writes back.
+        FieldKind::Numeric => Some(
+            obop_storage::typed_num::Num::parse(s)
+                .map(|n| n.print())
+                .ok_or_else(|| "it is not a number that PostgreSQL's numeric accepts".to_string()),
+        ),
         _ => None,
     }
+}
+
+/// Whether `v` is a value of the kind `json`: any JSON value, no text in it with a NUL (which
+/// `jsonb` cannot store).
+pub(crate) fn json_ok(v: &J) -> bool {
+    match v {
+        J::String(s) => !s.contains('\0'),
+        J::Array(a) => a.iter().all(json_ok),
+        J::Object(o) => o.iter().all(|(k, v)| !k.contains('\0') && json_ok(v)),
+        _ => true,
+    }
+}
+
+/// Whether `v` is a value of the kind `text_list`: an array whose elements are strings without a
+/// NUL, or null (PostgreSQL's `text[]` holds NULL elements).
+pub(crate) fn text_list_ok(v: &J) -> bool {
+    matches!(v, J::Array(a) if a.iter().all(|e| e.is_null() || matches!(e, J::String(s) if !s.contains('\0'))))
 }
 
 /// `model.field must be <what a value is>` with the reason after a semicolon.
@@ -63,6 +87,7 @@ pub(crate) fn wrong(model: &str, name: &str, kind: &FieldKind, why: Option<&str>
 fn not_a_string(kind: &FieldKind) -> &'static str {
     match kind {
         FieldKind::Datetime => "a JSON number is not an instant; send an RFC 3339 string",
+        FieldKind::Numeric => "a JSON number is never accepted for a numeric, send it as a string",
         _ => "a JSON number is never accepted for a decimal, send it as a string",
     }
 }
@@ -70,7 +95,10 @@ fn not_a_string(kind: &FieldKind) -> &'static str {
 /// Rewrite the decimal and datetime values of `fields` to canonical text; see the module notes.
 pub(crate) fn canonicalise(def: &ModelDef, fields: &mut Fields, path: Path) -> Result<(), String> {
     for f in &def.fields {
-        if !matches!(f.kind, FieldKind::Decimal { .. } | FieldKind::Datetime) {
+        if !matches!(
+            f.kind,
+            FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric
+        ) {
             continue;
         }
         match fields.get_mut(f.name) {
@@ -117,7 +145,10 @@ pub(crate) fn canonicalise_values(
             def.fields.iter().any(|f| {
                 f.name == k.as_str()
                     && (def.ext.typed.is_some()
-                        || matches!(f.kind, FieldKind::Decimal { .. } | FieldKind::Datetime))
+                        || matches!(
+                            f.kind,
+                            FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric
+                        ))
             })
         })
         .map(|(k, v)| (k.clone(), v.to_json()))

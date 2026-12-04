@@ -227,6 +227,9 @@ fn gate_for(app: &crate::app::App, url: &str, plan_only: bool) -> Result<Gate, E
             window_rows: None,
         },
         steps: None,
+        module_steps: Vec::new(),
+        module_login: None,
+        module_backup: None,
     })
 }
 
@@ -256,6 +259,13 @@ fn run(verb: &str, url: &str, args: &mut Vec<String>, build: &crate::Build) -> E
     };
     let mut gate = gate_for(&app, url, false)?;
     gate.blobs = blobs;
+    // A backup that this run takes holds the rows of the modules that own SQL too (D99, S3a), as
+    // the backup of `obop migrate run` does.
+    if takes_backup {
+        gate.module_backup = build
+            .module_backup(backend.kind(), Some(&*backend))
+            .map_err(|e| fail(&format!("error: {e}")))?;
+    }
     gate.options = Options {
         mode: mode(gates_flag, backend.kind())?,
         actor: operator_name(),

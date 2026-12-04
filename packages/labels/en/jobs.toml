@@ -1,0 +1,93 @@
+# English names and plurals of the built-in Jobs module that differ from the ones derived from
+# the identifiers (D52, D95).
+
+[labels.en.model.schedule]
+name = "Schedule"
+plural = "Schedules"
+
+[labels.en.model.schedule.field.name]
+label = "Name"
+
+[labels.en.model.schedule.field.grace_seconds]
+label = "Grace period (seconds)"
+
+[labels.en.model.schedule.field.missed]
+label = "Missed runs"
+
+[labels.en.model.schedule.field.missed.options]
+skip = "Skip"
+catch_up = "Catch up once"
+
+[labels.en.model.schedule.field.next_slot]
+label = "Next slot"
+
+[labels.en.model.schedule.field.last_slot]
+label = "Last slot"
+
+[labels.en.model.schedule.field.declared]
+label = "Declared in code"
+
+[labels.en.model.schedule.action.pause]
+label = "Pause"
+
+[labels.en.model.schedule.action.resume]
+label = "Resume"
+
+[labels.en.model.queue]
+name = "Queue"
+plural = "Queues"
+
+[labels.en.model.queue.field.paused_reason]
+label = "Pause reason"
+
+[labels.en.model.queue.field.queued]
+label = "Waiting"
+
+[labels.en.model.queue.field.oldest_queued]
+label = "Oldest waiting"
+
+[labels.en.model.queue.action.pause]
+label = "Pause"
+
+[labels.en.model.queue.action.resume]
+label = "Resume"
+
+[labels.en.model.job]
+name = "Job"
+plural = "Jobs"
+
+[labels.en.model.job.field.run_at]
+label = "Due"
+
+[labels.en.model.job.field.max_attempts]
+label = "Most attempts"
+
+[labels.en.model.job.field.lease_owner]
+label = "Held by"
+
+[labels.en.model.job.field.lease_until]
+label = "Lease ends"
+
+[labels.en.model.job.field.dead_reason]
+label = "Why it is dead"
+
+[labels.en.model.job.field.key]
+label = "Idempotency key"
+
+[labels.en.model.job.field.recorded_at]
+label = "Created"
+
+[labels.en.model.job.field.modified_at]
+label = "Changed"
+
+[labels.en.model.job.field.finished_at]
+label = "Finished"
+
+[labels.en.model.job.field.state.options]
+queued = "Waiting"
+running = "Running"
+done = "Done"
+dead = "Dead"
+
+[labels.en.model.job.action.revive]
+label = "Revive"

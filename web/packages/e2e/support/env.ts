@@ -20,6 +20,17 @@ export function obopBinary(): string {
   return bin;
 }
 
+/**
+ * A customer's binary in miniature (D98): the stock obop plus a probe module that can be compiled
+ * in as optional (`crates/obop/examples/customer_probe`). `$OBOP_E2E_PROBE_BIN`, else the debug
+ * example at the repository root; `null` when it was not built.
+ */
+export function probeBinary(platform: NodeJS.Platform = process.platform): string | null {
+  const exe = platform === "win32" ? "customer_probe.exe" : "customer_probe";
+  const bin = process.env.OBOP_E2E_PROBE_BIN ?? resolve(repoRoot, "target/debug/examples", exe);
+  return existsSync(bin) ? bin : null;
+}
+
 /** The core version under test: the workspace version in Cargo.toml (D55). */
 const [coreMajor, coreMinor, corePatch] = (() => {
   const m = /^version = "(\d+)\.(\d+)\.(\d+)"/m.exec(
@@ -141,6 +152,13 @@ export const users = {
     name: "mel",
     password: "e2e mel password 1",
     groups: "base.user,mail.admin,mail.sender",
+  },
+  // The publisher of a read-only model: holds the write group of the fixed-id module "ropub" by name
+  // (tests/read-only-models.spec.ts), which root, holding every group, does not.
+  roy: {
+    name: "roy",
+    password: "e2e roy password 1",
+    groups: "ropub.user,ropub.manager",
   },
   cora: {
     name: "cora",

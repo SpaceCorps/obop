@@ -769,6 +769,21 @@ pub struct Scope<'a> {
 impl Scope<'_> {
     fn field_ty(&self, name: &str) -> Result<Ty, String> {
         match self.model.fields.iter().find(|f| f.name == name) {
+            // The language has no exact type for the kinds of D104: a `numeric` would compare as
+            // text (`10` before `2`), and a `json` value or a list would count as empty. So no
+            // expression reads one yet: it is refused, never answered wrongly.
+            Some(f)
+                if matches!(
+                    f.kind,
+                    FieldKind::Numeric | FieldKind::Json | FieldKind::TextList
+                ) =>
+            {
+                Err(format!(
+                    "{}.{name} is a {} field, which an expression does not read",
+                    self.model.name,
+                    f.kind.name()
+                ))
+            }
             Some(f) => Ok(Ty::of_kind(&f.kind)),
             None => Err(format!("{} has no field `{name}`", self.model.name)),
         }

@@ -201,7 +201,9 @@ fn preflight(cors: &Cors, h: &HeaderMap) -> Response {
 /// The CORS layer. With the list empty (the default) or off `/api/`, it does nothing at all.
 pub(crate) async fn layer(State(s): State<Arc<HttpState>>, req: Request, next: Next) -> Response {
     let cors = &s.cors;
-    if cors.is_off() || !is_api_path(req.uri().path()) {
+    // A path under a module route tree (D102 R1) is answered by the tree's own CORS rules; this
+    // layer steps aside there, so a tree can answer a preflight for PUT or a header of its own.
+    if cors.is_off() || !is_api_path(req.uri().path()) || s.under_tree(req.uri().path()) {
         return next.run(req).await;
     }
     let origin = header_str(req.headers(), &header::ORIGIN).map(str::to_string);

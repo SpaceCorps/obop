@@ -358,7 +358,8 @@ impl Gate {
 
     /// A verified backup, taken for a conversion.
     fn take_layout_backup(&self, dir: &Path) -> Result<BackupRef, String> {
-        let settings = Settings::new(dir, self.options.keys.clone());
+        let mut settings = Settings::new(dir, self.options.keys.clone());
+        settings.modules = self.module_backup.clone();
         let blobs: Option<&dyn Blobs> = self.blobs.as_deref();
         let o = schedule::take(
             &self.backend,

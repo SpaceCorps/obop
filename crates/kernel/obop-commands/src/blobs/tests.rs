@@ -1285,3 +1285,45 @@ fn a_save_spends_only_the_savers_own_claim() {
     assert_eq!(holders(&e, &a).len(), 2);
     assert!(e.s.blobs().info(&a).unwrap().unwrap().pending.is_empty());
 }
+
+/// D103 (P2): the files of a read-only model are the publisher's. An administrator holds every
+/// group without holding the write group by name, so the upload is refused; the holder uploads.
+#[test]
+fn an_upload_to_a_read_only_model_is_the_publishers_only() {
+    let gallery = ModelDef {
+        name: "gallery",
+        description: "d",
+        read_group: "g.user",
+        write_group: "g.publisher",
+        access: None,
+        fields: vec![
+            FieldDef::new("photo", "d", DataClass::None, false, "g.user").kind(FieldKind::Image(0)),
+        ],
+        commands: vec![],
+        ext: Default::default(),
+    }
+    .read_only();
+    let module = Module {
+        id: "g".into(),
+        name: "G".into(),
+        models: vec![gallery],
+        network_destinations: vec![],
+        description: String::new(),
+        translations: Default::default(),
+        meta: Default::default(),
+    };
+    let (d, s) = (Arc::new(Dispatcher::new()), Store::new());
+    d.register_crud(&module, &s);
+    let svc = d.blob_service().unwrap();
+    let png = fx::png(64, 48, 7);
+    let admin = Principal::user("root", &[crate::ADMIN_GROUP]);
+    assert!(matches!(
+        svc.upload(&admin, "gallery.photo", "image/png", "a.png", &png),
+        Err(BlobError::Forbidden)
+    ));
+    let publisher = Principal::user("svc", &["g.user", "g.publisher"]);
+    assert!(
+        svc.upload(&publisher, "gallery.photo", "image/png", "a.png", &png)
+            .is_ok()
+    );
+}
