@@ -44,6 +44,9 @@ pub(crate) struct Pg {
     /// (`pg_index.rs`), which opens a connection of its own. Never printed.
     pub(crate) url: String,
     pub(crate) cfg: Arc<PgPoolConfig>,
+    /// The statement size of a restore when a test sets it; otherwise the environment decides
+    /// (`pg_import.rs`).
+    pub(crate) import_batch: Option<crate::pg_import::ImportBatch>,
 }
 
 /// What a module SQL step runs inside the transaction of a batch, before its record writes.
@@ -125,6 +128,14 @@ impl Pg {
     #[cfg(test)]
     pub(crate) fn connect_with(url: &str, cfg: PgPoolConfig) -> Result<Self> {
         Self::connect_options(url, Some(cfg), Ddl::IfMissing)
+    }
+
+    /// As `connect_with`, with the statement size of a restore given instead of read from the
+    /// environment (`pg_import.rs`).
+    #[cfg(test)]
+    pub(crate) fn with_import_batch(mut self, batch: crate::pg_import::ImportBatch) -> Self {
+        self.import_batch = Some(batch);
+        self
     }
 
     /// As `connect_with`, with stamps that read `clock` instead of the database's (the statements
@@ -226,6 +237,7 @@ impl Pg {
             migrate_connector,
             url: url.to_string(),
             cfg: cfg.clone(),
+            import_batch: None,
         })
     }
 
@@ -1524,6 +1536,12 @@ impl Backend for Pg {
         // The model may have moved since this process looked (the rows are streamed from `next`,
         // so a failed restore is not run again here: the operator runs it again).
         self.fresh();
+        // The size of a statement: read before anything is written, so that a bad setting refuses
+        // the restore with the old data in place.
+        let batch = match self.import_batch {
+            Some(b) => b,
+            None => crate::pg_import::ImportBatch::from_env()?,
+        };
         // A restore is a long write: it takes a long-read permit, so a few of them at once can
         // never take every connection.
         self.main.tx_decide(Class::Batch, true, |c| {
@@ -1540,42 +1558,7 @@ impl Backend for Pg {
                 }
                 history.wipe(c)?;
             }
-            let mut n = 0;
-            while let Some(batch) = next()? {
-                for (model, id, fields) in batch {
-                    if history.take(&model, &id, &fields)? {
-                        n += 1;
-                        continue;
-                    }
-                    if let Some(spec) = self.typed.get(&model) {
-                        // A typed model's records go to its own table, each value through the
-                        // check of its column; a generated value that the database computes
-                        // differently refuses the restore (D104 Decision 12).
-                        let (writable, generated) = spec.restore(&id, &fields)?;
-                        crate::pg_typed::insert(c, &spec, &id, &writable, true)?;
-                        if !generated.is_empty() {
-                            let back = crate::pg_typed::get(c, &spec, &id, false)?;
-                            for (k, v) in &generated {
-                                if back.as_ref().and_then(|b| b.get(k)) != Some(v) {
-                                    return Err(format!(
-                                        "{model} {id}: {k} is computed by the database and the backup holds another value"
-                                    )
-                                    .into());
-                                }
-                            }
-                        }
-                        n += 1;
-                        continue;
-                    }
-                    let data = J::Object(fields);
-                    c.execute(
-                        "INSERT INTO obop_record (model, id, data) VALUES ($1, $2, $3)",
-                        &[&model, &id, &data],
-                    )?;
-                    n += 1;
-                }
-                history.flush(c)?;
-            }
+            let n = crate::pg_import::load(c, &self.typed, &mut history, batch, next)?;
             for spec in self.typed.all() {
                 crate::pg_typed::reset_sequences(c, &spec)?;
             }
