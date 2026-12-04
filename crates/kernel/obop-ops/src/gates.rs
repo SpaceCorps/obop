@@ -472,7 +472,8 @@ impl Gate {
         if plan.is_empty() {
             return Ok((plan, v));
         }
-        // The module SQL of D99: its schema and its group role must be made.
+        // The module SQL of D99: its schema and its group role must be made, and the database must
+        // meet the session each module declares (time zone and locale).
         if !plan.module_steps.is_empty() {
             let problems = m.module_problems()?;
             let mut ids: Vec<&str> = plan
@@ -491,7 +492,7 @@ impl Gate {
                 },
                 if problems.is_empty() {
                     format!(
-                        "{} SQL step(s) of module(s) {} are pending: the schemas and group roles exist",
+                        "{} SQL step(s) of module(s) {} are pending: the schemas and group roles exist, the time zones are listed and the database has the declared locales",
                         plan.module_steps.len(),
                         ids.join(", ")
                     )

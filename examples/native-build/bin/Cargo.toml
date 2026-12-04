@@ -1,0 +1,19 @@
+[package]
+name = "example-obop"
+description = "The binary of an example customer build of obop: stock obop plus one native module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+obop.workspace = true
+example-visits.workspace = true
+
+[dev-dependencies]
+obop = { workspace = true, features = ["testkit"] }
+obop-commands.workspace = true
+obop-native.workspace = true
+
+[lints]
+workspace = true

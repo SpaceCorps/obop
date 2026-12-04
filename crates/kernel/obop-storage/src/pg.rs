@@ -793,6 +793,18 @@ impl Backend for Pg {
             Ok((!crate::modsql::time_zone_listed(c, zone)?).then_some(zone))
         })
     }
+    fn module_locale_problem(
+        &self,
+        module: &str,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        if !session.has_locale() {
+            return Ok(None);
+        }
+        self.main.read(Class::List, |c| {
+            crate::modsql::locale_problem(c, module, session).map_err(Into::into)
+        })
+    }
     fn module_schema_facts(
         &self,
         schema: &str,
