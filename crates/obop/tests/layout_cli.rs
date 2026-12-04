@@ -1,4 +1,4 @@
-//! `obop storage layout status|plan|rehearse|apply|revert` through the real binary (D104 Decision 9,
+//! `obop storage layout plan|rehearse|apply|revert` through the real binary (D104 Decision 9,
 //! package Q6b): the flag parsing, the plan that is stored, the gates, the refusals, the exit codes,
 //! the audit events and the conversion both ways. The refusals run on SQLite, which cannot hold a
 //! typed table; the conversion runs on a scratch PostgreSQL database and is skipped unless
@@ -55,6 +55,12 @@ fn typed_package() -> String {
     "[module]\nid = \"tl\"\nversion = \"0.1.0\"\nname = \"tl\"\ndescription = \"A typed module\"\nlicense = \"MIT\"\nrequires_core = \"^0.2\"\n\n[[model]]\nname = \"tl_item\"\ndescription = \"An item\"\nread_group = \"tl.user\"\nwrite_group = \"tl.user\"\nlayout = \"typed\"\n[[model.field]]\nname = \"title\"\ndescription = \"Title\"\nclass = \"none\"\n".to_string()
 }
 
+fn has_table(c: &mut postgres::Client, name: &str) -> bool {
+    c.query_one("SELECT to_regclass($1::text) IS NOT NULL", &[&name])
+        .unwrap()
+        .get(0)
+}
+
 struct Dir(std::path::PathBuf);
 
 impl Dir {
@@ -89,17 +95,13 @@ fn the_layout_verbs_refuse_wrong_use_and_a_database_that_cannot_hold_a_table() {
     fails(&run(&[
         "storage", "layout", "plan", "tl_item", "--nope", "--db", &url,
     ]));
-    fails(&run(&[
-        "storage", "layout", "status", "extra", "--db", &url,
-    ]));
+    // There is no `status` verb: the owner's exemption covers these four commands and no other.
+    fails(&run(&["storage", "layout", "status", "--db", &url]));
     // `rehearse` needs a scratch PostgreSQL database and says so.
     let t = fails(&run(&[
         "storage", "layout", "rehearse", "tl_item", "--from", "x", "--db", &url,
     ]));
     assert!(t.contains("--scratch"), "{t}");
-    // Nothing is typed on a database that declares nothing.
-    let t = ok(&run(&["storage", "layout", "status", "--db", &url]));
-    assert!(t.contains("no installed model declares"), "{t}");
     // A model that is not declared typed cannot be planned, applied or reverted.
     for verb in ["plan", "apply", "revert"] {
         let t = fails(&run(&["storage", "layout", verb, "tl_item", "--db", &url]));
@@ -158,9 +160,9 @@ fn convert_both_ways(url: &str) {
         &[("OBOP_MIGRATION_GATES", "relaxed")],
         &["modules", "install", &pkg, "--db", url],
     ));
-    // It waits for its conversion: the records stay documents.
-    let t = ok(&run(&["storage", "layout", "status", "--db", url]));
-    assert!(t.contains("tl_item") && t.contains("pending"), "{t}");
+    // It waits for its conversion: the records stay documents, and there is no table.
+    let mut c = postgres::Client::connect(url, postgres::NoTls).unwrap();
+    assert!(!has_table(&mut c, "tl_item"));
     assert_eq!(b.list("tl_item").unwrap().len(), 3);
     // The plan lists nothing in the way, and a dry run stores nothing.
     let t = ok(&run(&[
@@ -179,8 +181,7 @@ fn convert_both_ways(url: &str) {
         "storage", "layout", "apply", "tl_item", "--db", url,
     ]));
     assert!(!t.trim().is_empty(), "{t}");
-    let t = ok(&run(&["storage", "layout", "status", "--db", url]));
-    assert!(t.contains("pending"), "{t}");
+    assert!(!has_table(&mut c, "tl_item"), "nothing moved");
     // The plan is stored, then the conversion runs under relaxed gates.
     let t = ok(&run(&["storage", "layout", "plan", "tl_item", "--db", url]));
     assert!(t.contains("stored in the database"), "{t}");
@@ -197,12 +198,7 @@ fn convert_both_ways(url: &str) {
     ]));
     assert!(t.contains("converted to its own table"), "{t}");
     assert!(t.contains("3 records"), "{t}");
-    let t = ok(&run(&["storage", "layout", "status", "--db", url]));
-    assert!(
-        t.contains("tl_item") && t.contains("typed") && !t.contains("pending"),
-        "{t}"
-    );
-    let mut c = postgres::Client::connect(url, postgres::NoTls).unwrap();
+    assert!(has_table(&mut c, "tl_item"));
     let n: i64 = c
         .query_one("SELECT count(*) FROM tl_item", &[])
         .unwrap()
@@ -239,8 +235,7 @@ fn convert_both_ways(url: &str) {
         url,
     ]));
     assert!(t.contains("reverted to documents"), "{t}");
-    let t = ok(&run(&["storage", "layout", "status", "--db", url]));
-    assert!(t.contains("pending"), "{t}");
+    assert!(!has_table(&mut c, "tl_item"));
     let n: i64 = c
         .query_one(
             "SELECT count(*) FROM obop_record WHERE model = 'tl_item'",

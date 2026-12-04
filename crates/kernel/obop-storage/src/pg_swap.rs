@@ -24,7 +24,7 @@
 use crate::pg::Pg;
 use crate::pg_typed::{doc_expr, id_sql_type, lit, q, to_doc_value};
 use crate::pgpool::{Class, PErr, PR};
-use crate::typed::{IdDefault, Identity, TypedField, TypedSpec};
+use crate::typed::{IdDefault, Identity, PgType, TypedField, TypedSpec};
 use crate::{
     Fields, J, LAYOUT_LIST_MAX, LayoutDirection, LayoutFinding, LayoutPlan, LayoutRow, Result,
     SwapDone, SwapOptions,
@@ -58,6 +58,10 @@ pub(crate) fn model_key(model: &str) -> i32 {
     h as i32
 }
 
+/// What the error of a read says when the registry of the process is stale: [`Pg::moved`] looks
+/// for it.
+pub(crate) const LAYOUT_MOVED: &str = "layout_moved";
+
 /// Take the lock of each model shared, in ascending key order. A swap holds it exclusively, so a
 /// write that names the model waits for the swap.
 pub(crate) fn lock_models(c: &mut Client, models: &[&str]) -> PR<()> {
@@ -79,7 +83,7 @@ pub(crate) fn lock_models(c: &mut Client, models: &[&str]) -> PR<()> {
 /// that looked for the name before it existed keeps answering "no" inside a transaction that began
 /// before the table was committed (a write that waited for a swap's lock is exactly that).
 pub(crate) fn relations_present(
-    c: &mut Client,
+    c: &mut impl postgres::GenericClient,
     names: &[String],
 ) -> std::result::Result<BTreeSet<String>, postgres::Error> {
     Ok(c.query(
@@ -96,7 +100,7 @@ pub(crate) fn relations_present(
 
 /// One relation: see [`relations_present`].
 pub(crate) fn relation_present(
-    c: &mut Client,
+    c: &mut impl postgres::GenericClient,
     name: &str,
 ) -> std::result::Result<bool, postgres::Error> {
     Ok(!relations_present(c, &[name.to_string()])?.is_empty())
@@ -153,6 +157,44 @@ impl Pg {
         Ok(())
     }
 
+    /// Check, on the connection and the snapshot of a read that must not miss a model, that the
+    /// catalogue of the database and this process's registry agree about where each declared
+    /// model is. When a swap committed since the registry was loaded they do not, and the answer
+    /// is the error that [`Pg::moved`] looks for: it loads the new places and runs the read again.
+    /// An export or a count built from the stale registry would leave a whole model out and say
+    /// nothing, so these reads do not rely on the one-second look of [`Pg::fresh`].
+    pub(crate) fn check_layout(&self, c: &mut impl postgres::GenericClient) -> PR<()> {
+        let declared = self.typed.declared();
+        if declared.is_empty() {
+            return Ok(());
+        }
+        let names: Vec<String> = declared.iter().map(|s| s.model.clone()).collect();
+        let have = relations_present(c, &names).map_err(|err| PErr::Msg(e(err)))?;
+        for spec in declared {
+            let in_table = have.contains(&spec.model);
+            let typed_now = self.typed.get(&spec.model).is_some();
+            if in_table == typed_now {
+                continue;
+            }
+            if in_table {
+                // A relation of that name that the catalogue does not list is not the model's
+                // table: the model stays documents, as `refresh_layouts` reads it.
+                let listed = relation_present(c, "obop_layout").map_err(|err| PErr::Msg(e(err)))?
+                    && c.query_opt("SELECT 1 FROM obop_layout WHERE model = $1", &[&spec.model])
+                        .map_err(|err| PErr::Msg(e(err)))?
+                        .is_some();
+                if !listed {
+                    continue;
+                }
+            }
+            return Err(PErr::Msg(format!(
+                "{}: {LAYOUT_MOVED} (the model changed place since this process looked)",
+                spec.model
+            )));
+        }
+        Ok(())
+    }
+
     /// A read that has not looked for a second looks whether a model moved. A failure to look is
     /// not the read's: the next write or read asks again.
     pub(crate) fn fresh(&self) {
@@ -179,7 +221,10 @@ impl Pg {
     /// second 42P01, is the caller's.
     pub(crate) fn moved<T>(&self, mut f: impl FnMut() -> Result<T>) -> Result<T> {
         match f() {
-            Err(m) if self.typed.any_declared() && m.contains("(SQLSTATE 42P01)") => {
+            Err(m)
+                if self.typed.any_declared()
+                    && (m.contains("(SQLSTATE 42P01)") || m.contains(LAYOUT_MOVED)) =>
+            {
                 if self.refresh_now().is_err() {
                     return Err(m);
                 }
@@ -308,7 +353,12 @@ fn prepare(spec: &TypedSpec, seq: i64, id: &str, doc: &Fields, found: &mut Found
             continue;
         };
         if v.is_null() {
-            found.null_keys += 1;
+            if spec.keeps_null(k) {
+                // A JSON null of a `json` field is a value: the column holds `'null'` (OR-47).
+                object.insert(k.clone(), json_cell(v.clone()));
+            } else {
+                found.null_keys += 1;
+            }
             continue;
         }
         match spec.canon_reason(k, v) {
@@ -319,6 +369,8 @@ fn prepare(spec: &TypedSpec, seq: i64, id: &str, doc: &Fields, found: &mut Found
                 }
                 if f.generated.is_some() {
                     claims.insert(k.clone(), c);
+                } else if f.ty == PgType::Jsonb {
+                    object.insert(k.clone(), json_cell(c));
                 } else {
                     object.insert(k.clone(), c);
                 }
@@ -346,6 +398,15 @@ fn prepare(spec: &TypedSpec, seq: i64, id: &str, doc: &Fields, found: &mut Found
     }
 }
 
+/// A value for a `json` column inside the object `jsonb_to_recordset` reads. The record function
+/// turns a JSON null into SQL NULL, so the value rides in a wrapper and the insert takes it out
+/// with `->`, which keeps `'null'` apart from an absent key (as `source_expr` does for a write).
+fn json_cell(v: J) -> J {
+    let mut m = Fields::new();
+    m.insert("v".into(), v);
+    J::Object(m)
+}
+
 fn insert_sql(spec: &TypedSpec) -> String {
     let cols: Vec<&TypedField> = spec
         .fields
@@ -361,7 +422,19 @@ fn insert_sql(spec: &TypedSpec) -> String {
             .map(|f| format!("{} {}", q(&f.name), f.ty.sql())),
     );
     defs.push("\"obop_seq\" bigint".into());
-    let src: Vec<String> = names.iter().map(|n| format!("x.{n}")).collect();
+    let src: Vec<String> = names
+        .iter()
+        .map(|n| {
+            if cols
+                .iter()
+                .any(|f| f.ty == PgType::Jsonb && &q(&f.name) == n)
+            {
+                format!("x.{n} -> 'v'")
+            } else {
+                format!("x.{n}")
+            }
+        })
+        .collect();
     let overriding = spec.id_default == IdDefault::Identity
         || cols.iter().any(|f| f.identity == Some(Identity::Always));
     format!(
@@ -729,13 +802,19 @@ fn write_ledger(c: &mut Client, opts: &SwapOptions) -> PR<()> {
 }
 
 /// The SQL that counts the records of the model whose documents differ between the two places,
-/// or are in one only. The document side drops its top-level JSON nulls, which a typed record
-/// does not keep; every other value is compared as `jsonb` compares it.
+/// or are in one only. The document side drops its top-level JSON nulls, except those of a `json`
+/// field, which a typed record keeps (OR-47); every other value is compared as `jsonb` compares it.
 fn difference_sql(spec: &TypedSpec) -> String {
+    let keep: Vec<String> = spec.null_keeping_fields().iter().map(|n| lit(n)).collect();
+    let keep_sql = if keep.is_empty() {
+        String::new()
+    } else {
+        format!(" OR x.key IN ({})", keep.join(", "))
+    };
     format!(
         "SELECT count(*) FROM \
          (SELECT o.id, o.seq, coalesce((SELECT jsonb_object_agg(x.key, x.value) \
-            FROM jsonb_each(o.data) x WHERE x.value <> 'null'::jsonb), '{{}}'::jsonb) AS data \
+            FROM jsonb_each(o.data) x WHERE x.value <> 'null'::jsonb{keep_sql}), '{{}}'::jsonb) AS data \
           FROM obop_record o WHERE o.model = $1) o \
          FULL JOIN (SELECT t.\"id\"::text AS id, t.\"obop_seq\" AS seq, {} AS data FROM {} t) n \
            ON o.id = n.id \

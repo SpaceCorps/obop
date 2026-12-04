@@ -96,7 +96,7 @@ pub fn describe_plan(plan: &LayoutPlan) -> String {
     }
     if plan.null_keys > 0 {
         s.push_str(&format!(
-            "  {} key(s) hold JSON null: they are gone after the conversion (a typed record has no null key)\n",
+            "  {} key(s) hold JSON null in a field that is not json: they are gone after the conversion (a column of that kind has one empty value; a JSON null of a json field is kept)\n",
             plan.null_keys
         ));
     }
@@ -522,7 +522,8 @@ pub fn layout_rehearse(o: &LayoutRehearseOptions) -> Result<LayoutRehearsal, Str
         &mut |_| {},
     )?;
     scratch.backend.layout_set(&o.spec, &o.module)?;
-    let before = export_digest(&*scratch.backend, &o.model)?;
+    let keep_null = o.spec.null_keeping_fields();
+    let before = export_digest(&*scratch.backend, &o.model, &keep_null)?;
     let plan = scratch
         .backend
         .layout_plan(&o.model, LayoutDirection::Apply)?;
@@ -581,7 +582,7 @@ pub fn layout_rehearse(o: &LayoutRehearseOptions) -> Result<LayoutRehearsal, Str
                     Level::Pass,
                     format!("{} records copied", d.records),
                 );
-                let after = export_digest(&*scratch.backend, &o.model)?;
+                let after = export_digest(&*scratch.backend, &o.model, &keep_null)?;
                 add(
                     &mut checks,
                     "export_identical",
@@ -606,7 +607,7 @@ pub fn layout_rehearse(o: &LayoutRehearseOptions) -> Result<LayoutRehearsal, Str
                 {
                     Ok(_) => {
                         revert_ms = started.elapsed().as_millis() as u64;
-                        let back = export_digest(&*scratch.backend, &o.model)?;
+                        let back = export_digest(&*scratch.backend, &o.model, &keep_null)?;
                         add(
                             &mut checks,
                             "round_trip",
@@ -648,7 +649,8 @@ pub fn layout_rehearse(o: &LayoutRehearseOptions) -> Result<LayoutRehearsal, Str
 
 /// The records of every model in the database as an export lists them, in order: a count and a
 /// SHA-256 over each record's model, id and document. The JSON null keys of the model's
-/// documents are not part of it: a typed record has none.
+/// documents are not part of it, but those of a `json` field: a typed record keeps those and has
+/// no other (D104 Decision 9, amended by OR-47).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportDigest {
     pub records: u64,
@@ -662,8 +664,12 @@ impl ExportDigest {
 }
 
 /// The digest of the export of the whole database, with the top-level JSON nulls of `model`'s
-/// documents left out.
-pub fn export_digest(backend: &dyn Backend, model: &str) -> Result<ExportDigest, String> {
+/// documents left out, except those of the fields named in `keep_null` (its `json` fields).
+pub fn export_digest(
+    backend: &dyn Backend,
+    model: &str,
+    keep_null: &[String],
+) -> Result<ExportDigest, String> {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     let mut n = 0u64;
@@ -677,7 +683,7 @@ pub fn export_digest(backend: &dyn Backend, model: &str) -> Result<ExportDigest,
             let doc = if m == model {
                 let kept: serde_json::Map<String, J> = fields
                     .iter()
-                    .filter(|(_, v)| !v.is_null())
+                    .filter(|(k, v)| !v.is_null() || keep_null.contains(k))
                     .map(|(k, v)| (k.clone(), v.clone()))
                     .collect();
                 J::Object(kept)

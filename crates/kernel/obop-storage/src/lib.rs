@@ -821,7 +821,8 @@ pub struct LayoutPlan {
     pub environment: Vec<String>,
     /// The provider, locale and library version of each declared collation the database has.
     pub collations: Vec<String>,
-    /// Keys that hold JSON null: they are gone after the conversion, as the record says.
+    /// Keys that hold JSON null in a field that is not `json`: they are gone after the
+    /// conversion (the column has one empty value). A JSON null of a `json` field is kept.
     pub null_keys: u64,
     /// A list stops at [`LAYOUT_LIST_MAX`] entries: more are there than the lists show.
     pub listed_more: bool,

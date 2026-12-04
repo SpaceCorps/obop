@@ -368,7 +368,7 @@ const USAGE: &str = "usage: obop <command>
                                                 configured). A lent scratch database is emptied again, uploaded files included.
                                                 --record-later keeps the result for a script that has one more check to make;
                                                 --record-from adds that check and records it
-  storage layout status | plan MODEL [--revert] [--dry-run] | rehearse MODEL --from BACKUP --scratch URL [--revert] [--out FILE]
+  storage layout plan MODEL [--revert] [--dry-run] | rehearse MODEL --from BACKUP --scratch URL [--revert] [--out FILE]
   storage layout apply|revert MODEL [--dry-run] [--gates strict|relaxed] [--backup FILE] [--backup-dir DIR]
                                                 [--rehearsal FILE] [--window] [--disk-ok] [--owner-db URL] [--allow-plain]
                                                 convert a model that declares layout = \"typed\" from documents to its own

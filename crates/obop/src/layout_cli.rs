@@ -1,4 +1,4 @@
-//! `obop storage layout status|plan|rehearse|apply|revert` (D104 Decision 9, package Q6b): the
+//! `obop storage layout plan|rehearse|apply|revert` (D104 Decision 9, package Q6b): the
 //! conversion of a model between the document layout and its own typed table, and the way back.
 //!
 //! The commands are CLI-only, as `migrate run` is: they need the credential that may make a table
@@ -45,33 +45,6 @@ pub fn layout_cmd(args: &mut Vec<String>, url: &str, db_given: bool, build: &cra
     let db_given = db_given || owner.is_some();
     let url = owner.unwrap_or_else(|| url.to_string());
     match verb.as_str() {
-        "status" => {
-            if !args.is_empty() {
-                return Err(usage());
-            }
-            let app = open(&url, build)?;
-            let rows = app
-                .store
-                .backend()
-                .layout_status()
-                .map_err(|e| fail(&format!("error: {e}")))?;
-            if rows.is_empty() {
-                println!("no installed model declares layout = \"typed\"");
-            }
-            for r in rows {
-                println!(
-                    "{:<32} {:<10} module {}",
-                    r.model,
-                    if r.typed {
-                        "typed"
-                    } else {
-                        "pending (documents until `obop storage layout apply`)"
-                    },
-                    r.module
-                );
-            }
-            Ok(())
-        }
         "plan" => {
             let dry = has(args, "--dry-run");
             let revert = has(args, "--revert");

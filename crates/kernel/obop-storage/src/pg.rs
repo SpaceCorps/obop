@@ -1446,6 +1446,9 @@ impl Backend for Pg {
             let limit = batch.max(1) as i64;
             let export_sql = self.export_sql();
             self.main.snapshot(Class::Batch, |tx| {
+                // The first statement takes the snapshot: the places of the models are checked
+                // against it, so the export never leaves a model out.
+                self.check_layout(tx)?;
                 export_records(tx, &export_sql, limit, &mut *sink)
             })
         })
@@ -1464,6 +1467,7 @@ impl Backend for Pg {
             self.main.snapshot(Class::Batch, |tx| {
             // The name of this transaction's instant is taken before anything is read, for the
             // module connections to join.
+            self.check_layout(tx)?;
             let name: Option<String> = match modules {
                 Some(_) => Some(tx.query_one("SELECT pg_export_snapshot()", &[])?.get(0)),
                 None => None,
@@ -1616,6 +1620,7 @@ impl Backend for Pg {
         self.fresh();
         self.moved(|| {
             self.main.read(Class::Aggregate, |c| {
+                self.check_layout(c)?;
                 let r = c.query_one("SELECT COUNT(*) FROM obop_record", &[])?;
                 let mut typed = 0;
                 for spec in self.typed.all() {

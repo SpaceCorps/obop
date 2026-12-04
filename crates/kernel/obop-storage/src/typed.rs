@@ -482,6 +482,24 @@ impl TypedSpec {
         self.fields.iter().find(|f| f.name == name)
     }
 
+    /// Whether a JSON null of the field `name` is a value of its own: it is in a written `json`
+    /// field, stored as `'null'` and apart from an absent key (D104 Decision 2, amended
+    /// 2026-12-02, OR-47). In a field of every other kind, and in a generated one, a null is
+    /// the one empty value and is not kept.
+    pub fn keeps_null(&self, name: &str) -> bool {
+        self.field(name)
+            .is_some_and(|f| f.ty == PgType::Jsonb && f.generated.is_none())
+    }
+
+    /// The fields whose JSON null is kept ([`TypedSpec::keeps_null`]).
+    pub fn null_keeping_fields(&self) -> Vec<String> {
+        self.fields
+            .iter()
+            .filter(|f| self.keeps_null(&f.name))
+            .map(|f| f.name.clone())
+            .collect()
+    }
+
     fn labels(&self, ty: &PgType) -> &[String] {
         match ty {
             PgType::Enum(n) => self
@@ -685,7 +703,8 @@ impl TypedSpec {
     /// computed (a value for one is a claim that the plan of the swap compares with the
     /// database's), a required field may still be missing (the plan lists it) and a JSON null
     /// stays as it is. `existing` is the stored record of an update; a value the write does not
-    /// change is not checked again.
+    /// change is not checked again, and neither is a null: so an undeclared key that the record
+    /// already holds can be left or dropped (drop_field), but not given a new value.
     pub fn check_waiting(
         &self,
         id: &str,
@@ -694,16 +713,20 @@ impl TypedSpec {
     ) -> Result<Fields> {
         let mut out = Fields::new();
         for (k, v) in rec {
+            // A null, and a value the write leaves as it is, pass whatever the key is: a record
+            // that holds an undeclared key must stay repairable (a package migration's drop_field
+            // writes a null there), and a write that does not touch the key is not about it. The
+            // plan of the swap lists the key while it stays.
+            if v.is_null() || existing.and_then(|e| e.get(&k)) == Some(&v) {
+                out.insert(k, v);
+                continue;
+            }
             let Some(f) = self.field(&k) else {
                 return Err(format!(
                     "{} {id}: {k} is not a field of this typed model",
                     self.model
                 ));
             };
-            if v.is_null() || existing.and_then(|e| e.get(&k)) == Some(&v) {
-                out.insert(k, v);
-                continue;
-            }
             let c = self
                 .canon_field(f, &v)
                 .map_err(|why| format!("{} {id}: {k} {why}", self.model))?;

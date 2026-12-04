@@ -919,3 +919,128 @@ fn bench_layout_swap() {
         back.total_ms
     );
 }
+
+#[test]
+fn a_json_null_of_a_json_field_is_kept_by_the_swap_and_the_way_back() {
+    // D104 Decision 2 as amended 2026-12-02 (OR-47): in a `json` field a JSON null is a value of
+    // its own, apart from an absent key. The swap keeps it, and so does the way back.
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 3);
+    let mut nul = doc(2);
+    nul["meta"] = J::Null;
+    b.apply_checked(&[Op::Put {
+        model: "swap_a".into(),
+        id: "2".into(),
+        fields: fields(nul),
+    }])
+    .unwrap();
+    let mut absent = doc(3);
+    absent.as_object_mut().unwrap().remove("meta");
+    b.apply_checked(&[Op::Put {
+        model: "swap_a".into(),
+        id: "3".into(),
+        fields: fields(absent),
+    }])
+    .unwrap();
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let before = export_all(&*b);
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    assert_eq!(plan.null_keys, 0, "a JSON null of a json field is not lost");
+    b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    // The column holds `'null'` for record 2 and SQL NULL for record 3.
+    let rows = client(&db)
+        .query(
+            "SELECT id::text, meta IS NULL, meta = 'null'::jsonb FROM swap_a ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    let got: Vec<(String, bool, Option<bool>)> = rows
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(got[1], ("2".to_string(), false, Some(true)), "{got:?}");
+    assert_eq!(got[2], ("3".to_string(), true, None), "{got:?}");
+    assert_eq!(b.get("swap_a", "2").unwrap().unwrap()["meta"], J::Null);
+    assert!(!b.get("swap_a", "3").unwrap().unwrap().contains_key("meta"));
+    assert_eq!(export_all(&*b), before, "the export after the swap");
+    b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(export_all(&*b), before, "and after the way back");
+}
+
+#[test]
+fn an_undeclared_key_of_a_waiting_model_can_be_left_or_dropped_but_not_set() {
+    // Q171: a record that holds a key the model does not declare stays repairable. A write that
+    // leaves the key alone, or drops it (a package migration's drop_field writes a null), is not
+    // refused; a new value for an undeclared key is.
+    let (_db, b) = need_db!();
+    seed(&*b, "swap_a", 2);
+    let mut extra = doc(3);
+    extra["zzz"] = json!("legacy");
+    b.insert("swap_a", "3", &fields(extra)).unwrap();
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.refused.iter().any(|f| f.id == "3" && f.field == "zzz"));
+    b.apply_checked(&[Op::Patch {
+        model: "swap_a".into(),
+        id: "3".into(),
+        patch: fields(json!({"qty": 5})),
+        expect: Vec::new(),
+    }])
+    .expect("a write that leaves the key alone");
+    match b.apply_checked(&[Op::Patch {
+        model: "swap_a".into(),
+        id: "1".into(),
+        patch: fields(json!({"zzz": "new"})),
+        expect: Vec::new(),
+    }]) {
+        Err(crate::ApplyError::Conflict { reason, .. }) => {
+            assert!(
+                reason.contains("zzz") && reason.contains("not a field"),
+                "{reason}"
+            );
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    b.apply_checked(&[Op::Patch {
+        model: "swap_a".into(),
+        id: "3".into(),
+        patch: fields(json!({"zzz": null})),
+        expect: Vec::new(),
+    }])
+    .expect("drop_field writes a null");
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "the repaired record converts: {plan:?}");
+}
+
+#[test]
+fn an_export_just_after_a_swap_in_another_process_leaves_no_model_out() {
+    // The second process looked at the catalogue less than a second ago, so its registry is
+    // stale. Its export, its count and its next read must still see the model, in either place.
+    let (db, a) = need_db!();
+    seed(&*a, "swap_a", 5);
+    a.layout_set(&spec("swap_a"), "test").unwrap();
+    let b = another(&db);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    assert_eq!(b.list("swap_a").unwrap().len(), 5);
+    let rows_of = |x: &dyn Backend| {
+        export_all(x)
+            .iter()
+            .filter(|(m, _, _)| m == "swap_a")
+            .count()
+    };
+    a.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(rows_of(&*b), 5, "after the swap, in the same second");
+    assert_eq!(b.total().unwrap(), 6);
+    a.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(rows_of(&*b), 5, "after the way back, in the same second");
+    assert_eq!(b.total().unwrap(), 6);
+    a.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    let mut seen = 0;
+    b.export_all(7, None, &mut |rows| {
+        seen += rows.iter().filter(|(m, _, _)| m == "swap_a").count();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(seen, 5, "export_all too");
+}
