@@ -21,7 +21,7 @@ pub const BASE_URL: &str = "http://localhost:8080";
 
 /// The same value with the keys of every object in sorted order, whatever features `serde_json`
 /// was built with. Arrays keep their order: the document builds them in a fixed order.
-fn sorted(v: J) -> J {
+pub(crate) fn sorted(v: J) -> J {
     match v {
         J::Object(map) => {
             let mut entries: Vec<(String, J)> = map.into_iter().collect();
