@@ -58,6 +58,8 @@ mod passthrough_tests;
 #[cfg(test)]
 mod platform_health_tests;
 #[cfg(test)]
+mod route_keys_tests;
+#[cfg(test)]
 mod serve_tests;
 #[cfg(test)]
 mod src_scan;
@@ -1026,8 +1028,10 @@ mod log_capture {
     }
 
     /// Runs `f` and returns, with its result, the lines any thread gave to `log_line` meanwhile
-    /// (those of tests running at the same time too). Not for two tests at once.
+    /// (those of tests running at the same time too). A second test that asks waits for the first.
     pub(crate) fn captured_everywhere<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         *EVERYWHERE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
         let out = f();
         let lines = EVERYWHERE
