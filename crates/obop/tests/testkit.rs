@@ -340,10 +340,18 @@ fn a_command_that_the_module_refuses_for_everyone_is_not_a_missing_command() {
         Value::map([("id", Value::text("x"))]),
     );
     assert!(refused.is_err());
+    let refused_ids = app.dispatcher.refused_for_everyone();
+    assert!(refused_ids.contains("kit_note.delete"));
+    // D103: `bulk_delete` runs the guards of `delete` per row, so a model whose `delete` is refused
+    // offers it to nobody, and the metadata and the OpenAPI document leave it out with `delete`.
+    // It is on the other three surfaces, and it is refused for everyone, not missing.
     assert!(
-        app.dispatcher
-            .refused_for_everyone()
-            .contains("kit_note.delete")
+        refused_ids.contains("kit_note.bulk_delete"),
+        "{refused_ids:?}"
+    );
+    assert!(
+        !refused_ids.contains("kit_note.bulk_create"),
+        "{refused_ids:?}"
     );
 }
 

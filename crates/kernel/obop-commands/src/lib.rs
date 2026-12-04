@@ -1681,12 +1681,34 @@ impl Dispatcher {
             .insert(id.to_string(), module.to_string());
     }
 
-    /// The ids of the commands that a module refuses for every caller (`refuse_always`). They are
-    /// on the command line, in REST and in MCP, where the refusal is the answer, and the metadata
-    /// and the OpenAPI document leave them out (D95). The test kit of a customer build reads it to
-    /// tell that omission from a command that is missing.
+    /// The ids of the commands that a module refuses for every caller (`refuse_always`), and the
+    /// bulk commands that only run the guards of single commands that are all refused: a
+    /// `bulk_delete` of a model whose `delete` is refused, and a `bulk_upsert` of a model whose
+    /// `create` and `update` both are (D103, the same rule as `can_bulk_delete` and
+    /// `can_bulk_upsert` of the metadata). They are on the command line, in REST and in MCP, where
+    /// the refusal is the answer, and the metadata and the OpenAPI document leave them out (D95).
+    /// The test kit of a customer build reads it to tell that omission from a command that is
+    /// missing.
     pub fn refused_for_everyone(&self) -> std::collections::BTreeSet<String> {
-        self.never.read().unwrap().keys().cloned().collect()
+        // The same order of the two locks as `commands_outside_meta`.
+        let cmds = self.commands.read().unwrap();
+        let never = self.never.read().unwrap();
+        let mut out: std::collections::BTreeSet<String> = never.keys().cloned().collect();
+        let refused =
+            |model: &str, command: &str| never.contains_key(&format!("{model}.{command}"));
+        for id in cmds.keys() {
+            let hidden = match id.rsplit_once('.') {
+                Some((model, "bulk_delete")) => refused(model, "delete"),
+                Some((model, "bulk_upsert")) => {
+                    refused(model, "create") && refused(model, "update")
+                }
+                _ => false,
+            };
+            if hidden {
+                out.insert(id.clone());
+            }
+        }
+        out
     }
 
     /// Say that the transition `id` of `module`, which declares no `from`, can start only in
