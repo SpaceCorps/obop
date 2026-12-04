@@ -614,7 +614,8 @@ fn typed_restore_rate() {
             json!({"name": format!("name {i}"), "text": "y".repeat(400), "n": i}),
         )
     };
-    let cases: [(&str, Box<dyn Fn(usize) -> Row>); 3] = [
+    type Make = Box<dyn Fn(usize) -> Row>;
+    let cases: [(&str, Make); 3] = [
         ("typed only", Box::new(typed_row)),
         ("documents only", Box::new(doc_row)),
         (
