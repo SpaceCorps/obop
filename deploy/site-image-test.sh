@@ -90,6 +90,26 @@ has "a file is not rewritten" "$(header content-type)" "text/plain"
 req GET /privacy.md
 is "mirror status" "$(status)" 200
 is "mirror type" "$(header content-type)" "text/markdown; charset=utf-8"
+req GET "/?mode=agent"
+has "mode=agent is markdown" "$(header content-type)" "text/markdown"
+req GET /privacy/ -A "Claude-User/1.0" -H "Accept: */*"
+has "an agent's user agent gets markdown" "$(header content-type)" "text/markdown"
+has "user agent in vary" "$H" "^vary:.*user-agent"
+req GET /privacy/ -A "Claude-User/1.0" -H "Accept: text/html"
+has "an agent asking for html gets html" "$(header content-type)" "text/html"
+req GET /no-such-page/ -H "Accept: text/markdown"
+is "markdown 404 status" "$(status)" 404
+is "markdown 404 type" "$(header content-type)" "text/markdown; charset=utf-8"
+has "markdown 404 body" "$B" "llms.txt"
+
+# Discovery for agents
+req GET /
+has "home link header" "$(header link)" 'rel="describedby"'
+has "link names llms.txt" "$(header link)" "/llms.txt"
+for p in /.well-known/ard.json /.well-known/agent-skills/index.json /.well-known/agent-skills/obop/SKILL.md /404.md; do
+  req GET "$p"
+  is "$p status" "$(status)" 200
+done
 
 # Files
 req GET /robots.txt

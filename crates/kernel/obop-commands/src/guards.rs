@@ -14,7 +14,7 @@ use crate::engine::crud::check_fields_against;
 use crate::engine::effects::{lookup_fn, precheck, reachable, required_missing};
 use crate::engine::unit::{Plain, Reads};
 use crate::engine::{Actor, Engine};
-use crate::query::Query;
+use crate::query::{PathEnv, Query};
 use crate::store::{Store, declared_fields, id_of};
 use crate::{Dispatcher, Guard, Pre, Value, Verdict};
 use obop_masking::mode_for;
@@ -328,9 +328,10 @@ pub(crate) fn query_guard(def: &ModelDef, eng: &Engine, list: bool) -> Guard {
         if list {
             crate::paging::refuse_for_list(input)?;
         }
-        let usable = |name: &str| {
+        // May the caller read `name` of `m` in clear?
+        let readable = |m: &ModelDef, name: &str| {
             name == "id"
-                || def.fields.iter().any(|f| {
+                || m.fields.iter().any(|f| {
                     f.name == name
                         && p.allows(f.permission_group)
                         && mode_for(
@@ -340,7 +341,18 @@ pub(crate) fn query_guard(def: &ModelDef, eng: &Engine, list: bool) -> Guard {
                         ) == MaskMode::Allow
                 })
         };
-        Query::parse_in(&def, input, &usable, &eng.zones()).map(|_| Verdict::default())
+        let usable = |name: &str| readable(&def, name);
+        // A path (D105 Decision 6) is allowed only when the caller may list every model it
+        // follows and read every reference and the last field in clear; otherwise it is a field
+        // that does not exist.
+        let look = lookup_fn(&eng);
+        let env = PathEnv {
+            lookup: &look,
+            may_list: &|m| p.allows(m.read_group),
+            usable: &readable,
+        };
+        let paths = eng.pushdown.paths().then_some(&env);
+        Query::parse_with(&def, input, &usable, &eng.zones(), paths).map(|_| Verdict::default())
     })
 }
 

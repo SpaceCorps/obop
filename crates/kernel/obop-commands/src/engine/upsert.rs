@@ -458,7 +458,9 @@ fn update_row(
         .collect();
     if !system.is_empty() {
         let mut shown = cur.clone();
-        Computer::new(&*unit, look, false).fill(def, id, &mut shown);
+        Computer::new(&*unit, look, false)
+            .for_reader(eng, actor)
+            .fill(def, id, &mut shown);
         for k in system {
             if shown.get(&k) == patch.get(&k)
                 || (shown.get(&k).is_none_or(J::is_null) && patch[&k].is_null())
