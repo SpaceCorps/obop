@@ -39,6 +39,11 @@ const NAMEDATALEN: usize = 63;
 /// How many names a problem line lists before it says "and N more".
 const LISTED: usize = 8;
 
+/// The statement limit of a backup's read of a module's rows (D99, S3a): one statement counts and
+/// digests a whole table. The backup's main transaction waits that long at most between two of its
+/// own statements, so its idle limit is raised to cover it.
+pub(crate) const SNAPSHOT_STATEMENT_MS: u64 = 3_600_000;
+
 /// The login role, the pool and the time limits of the module SQL of one instance, as an operator
 /// sets them (docs/DEPLOY.md, "Module SQL"). A customer's binary gets it as
 /// `obop::ModuleSqlConfig`, makes it with [`ModuleSqlConfig::new`] and changes a field after that:
@@ -711,8 +716,38 @@ pub(crate) fn time_zone_listed(c: &mut Client, zone: &str) -> Result<bool, postg
     .get(0))
 }
 
+/// The line to say when the database was created with another locale than the module declares,
+/// and nothing when it did, or the module declares none. Asked when the pool is opened and before
+/// a module's migration steps: a step builds indexes and keeps text, and that is ordered by the
+/// locale of the database it is built in.
+pub(crate) fn locale_problem(
+    c: &mut Client,
+    module: &str,
+    session: &SqlSession,
+) -> Result<Option<String>, postgres::Error> {
+    let Some(wanted) = session.locale() else {
+        return Ok(None);
+    };
+    let r = c
+        .query_one(
+            "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text,                     daticurules::text, pg_encoding_to_char(encoding)::text              FROM pg_database WHERE datname = current_database()",
+            &[],
+        )?;
+    let found = FoundLocale {
+        provider: r.get(0),
+        locale: r.get(1),
+        collate: r.get(2),
+        ctype: r.get(3),
+        rules: r.get(4),
+        encoding: r.get(5),
+    };
+    Ok((!wanted.is(&found)).then(|| format!(
+        "module {module}: declares a database of the locale ({wanted}), and this database was created with ({found}). The locale of a database cannot be changed: make a database with the declared locale and move the instance into it (docs/DEPLOY.md, \"Module SQL\")"
+    )))
+}
+
 /// What of one module's declared session this server and database do not meet, one line each.
-fn session_problems(
+pub(crate) fn session_problems(
     c: &mut Client,
     module: &str,
     group: &str,
@@ -739,29 +774,7 @@ fn session_problems(
             ));
         }
     }
-    if let Some(wanted) = session.locale() {
-        let r = c
-            .query_one(
-                "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text, \
-                        daticurules::text, pg_encoding_to_char(encoding)::text \
-                 FROM pg_database WHERE datname = current_database()",
-                &[],
-            )
-            .map_err(|e| db_text(&e))?;
-        let found = FoundLocale {
-            provider: r.get(0),
-            locale: r.get(1),
-            collate: r.get(2),
-            ctype: r.get(3),
-            rules: r.get(4),
-            encoding: r.get(5),
-        };
-        if !wanted.is(&found) {
-            out.push(format!(
-                "module {module}: declares a database of the locale ({wanted}), and this database was created with ({found}). The locale of a database cannot be changed: make a database with the declared locale and move the instance into it (docs/DEPLOY.md, \"Module SQL\")"
-            ));
-        }
-    }
+    out.extend(locale_problem(c, module, session).map_err(|e| db_text(&e))?);
     Ok(out)
 }
 
@@ -843,6 +856,39 @@ impl ModuleSql {
         params: &[&(dyn ToSql + Sync)],
     ) -> Result<Vec<Row>, String> {
         self.run(|c| Ok((c.query(sql, params)?, true)))
+    }
+
+    /// One read-only transaction at the instant of an exported snapshot (`pg_export_snapshot()` of
+    /// the backup's main connection), as the module's group role (D99, S3a). The module's rows are
+    /// read here for a backup: the group already has `SELECT` on them and nothing of obop's does.
+    /// The statement limit is [`SNAPSHOT_STATEMENT_MS`], because a backup reads a whole table, and a transaction idle
+    /// for ten minutes is ended.
+    pub(crate) fn snapshot_read<T>(
+        &self,
+        snapshot: &str,
+        f: impl FnOnce(&mut postgres::Transaction<'_>) -> crate::pgpool::PR<T>,
+    ) -> Result<T, String> {
+        // The name comes from the server; refuse anything that is not the shape of one rather than
+        // put it into a statement.
+        if snapshot.is_empty()
+            || snapshot.len() > 64
+            || !snapshot.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+        {
+            return Err("the snapshot name is not one the server gives".into());
+        }
+        let prelude = format!(
+            "SET LOCAL ROLE {}; SET LOCAL search_path = {}, pg_temp; SET LOCAL statement_timeout = {};              SET LOCAL idle_in_transaction_session_timeout = 600000; SET LOCAL lock_timeout = {}",
+            q(&self.group),
+            q(&self.schema),
+            SNAPSHOT_STATEMENT_MS,
+            self.pool.cfg.lock_timeout_ms
+        );
+        self.pool.pool.snapshot(Class::Batch, |tx| {
+            // The first statement after BEGIN: it names the instant this transaction reads at.
+            tx.batch_execute(&format!("SET TRANSACTION SNAPSHOT '{snapshot}'"))?;
+            tx.batch_execute(&prelude)?;
+            f(tx)
+        })
     }
 
     /// The transaction every call is. The role, the search path, the two time limits and the

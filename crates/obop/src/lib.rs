@@ -5,9 +5,11 @@
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
 //! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError`,
-//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`; the native module
-//! API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate `obop-native`, and the
-//! version number counts the breaking changes of both.
+//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`, and with the `testkit`
+//! feature (off in every release build) `testkit`, the test kit of a customer build (D98 C4). The
+//! native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate
+//! `obop-native`, and the version number counts the breaking changes of both.
+//! `docs/CUSTOMER-BUILDS.md` is the guide for the author of a customer crate.
 
 #[cfg(test)]
 mod account_tests;
@@ -27,6 +29,8 @@ mod backup_gate_tests;
 mod bank_matching;
 #[cfg(test)]
 mod bank_matching_tests;
+#[cfg(test)]
+mod binary_routes_tests;
 #[cfg(test)]
 mod blobs_tests;
 mod brand_cmd;
@@ -175,6 +179,8 @@ mod stock_count;
 #[cfg(test)]
 mod stock_count_tests;
 mod storage_cli;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 mod update_cmd;
 #[cfg(test)]
 mod update_move_tests;
@@ -317,7 +323,10 @@ const USAGE: &str = "usage: obop <command>
                                                 restore into an empty database (--force replaces what is there); a sealed backup
                                                 needs its key (exit 3, restore_key_required, and nothing is written, not even the
                                                 target database, without it); exit 5, restore_files_failed: the records are in, an
-                                                uploaded file could not be written, run it again with --force
+                                                uploaded file could not be written, run it again with --force; exit 8,
+                                                restore_modules_failed: the records are in, a module's tables are not (D99), run it
+                                                again with --force, which wipes the module's schema and writes it again. A backup of
+                                                module tables needs the module schemas and roles made first (obop modules sql provision)
   backup run [--db URL] [--out DIR] [--copy-to DIR]... [--copy-delete] [--keep-daily N] [--keep-weekly N] [--keep-monthly N]
       [--max-age-days N] [--reason scheduled|manual] [--plain]
                                                 the whole scheduled job once (cron, or a platform's job): back up, read the backup
@@ -955,10 +964,18 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     })?;
     app.set_zones_from_env()
         .map_err(|e| fail(&format!("error: {e}")))?;
-    app.updater.set_backup(backup_cli::backup_fn(url.clone()));
-    // A module update that rewrites records is preceded by a verified backup (D73).
-    let gate = backup_cli::GateSettings::from_env(app.store.backend_kind())
+    // The modules that own SQL, with the module pool, so that the backups taken from here hold
+    // their rows (D99, S3a).
+    let modules = o
+        .build
+        .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
         .map_err(|e| fail(&format!("error: {e}")))?;
+    app.updater
+        .set_backup(backup_cli::backup_fn(url.clone(), modules.clone()));
+    // A module update that rewrites records is preceded by a verified backup (D73).
+    let mut gate = backup_cli::GateSettings::from_env(app.store.backend_kind())
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    gate.modules = modules;
     app.installer.set_gate(Arc::new(backup_cli::ModuleGate::new(
         store_backend_for_gate(&app),
         app.store.blobs(),
@@ -1149,8 +1166,10 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         // The only place the binary says what its modules declare, and it connects to nothing:
         // the locale of a database is fixed when it is made. The values must pass the build's
         // own check first, so that none of them can end its comment line.
-        o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
-        for (id, session) in o.build.sql_sessions() {
+        o.build
+            .check_sessions()
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        for (id, session) in o.build.sql_sessions(&ids) {
             println!("-- Module {id} declares: {session}.");
         }
         println!(
@@ -1933,6 +1952,22 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
         Err(e) => return Err(fail(&format!("error: {e}"))),
     }
     state.set_trust_proxy(o.trust_proxy);
+    // The open routes a build declared (D102 R4, Q148): say which are not limited, and which have a
+    // limit that cannot count, because the server does not run behind a proxy it trusts or has no
+    // secret key from the environment.
+    for line in state.open_routes().iter().filter_map(|o| o.start_line()) {
+        eprintln!("{line}");
+    }
+    // The counts of the open limit are removed after their day: at start, then every hour.
+    if state.sweep_open_limit() {
+        let state = state.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+                state.sweep_open_limit();
+            }
+        });
+    }
     state.set_back_office_path(if o.public_site { &o.admin_prefix } else { "/" });
     state.set_default_language(default_language);
     if let Some(l) = default_language {
@@ -1973,7 +2008,20 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
         Err(e) => eprintln!("mileage: the routes of private trips were not removed: {e}"),
     }
     // Scheduled backups with an off-host copy and retention, when OBOP_BACKUP_SCHEDULE is set.
-    backup_cli::start_scheduler(scheduler, app.store.backend(), app.store.blobs());
+    // The module pool it needs is opened only when a schedule is set.
+    let scheduled_modules = if scheduler.is_some() {
+        o.build
+            .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
+            .map_err(|e| fail(&format!("error: {e}")))?
+    } else {
+        None
+    };
+    backup_cli::start_scheduler(
+        scheduler,
+        app.store.backend(),
+        app.store.blobs(),
+        scheduled_modules,
+    );
     // The indexes the models want, at start and every 30 s, when OBOP_INDEX_BUILD=on (default
     // off). A role that does not own the records table is told `needs_owner` and the worker ends.
     if index_build {

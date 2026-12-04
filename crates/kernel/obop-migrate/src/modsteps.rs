@@ -144,6 +144,17 @@ impl SqlStep {
         ledger::sha256_hex(text.as_bytes())
     }
 
+    /// The statements that make or change objects, as the database gets them (`{schema}`
+    /// replaced), without those that only write rows: what a restore replays, because the rows
+    /// come from the backup (D99, S3a).
+    pub fn schema_texts(&self) -> Vec<String> {
+        self.statements
+            .iter()
+            .filter(|s| !s.writes_rows)
+            .map(|s| s.text.replace("{schema}", &self.schema))
+            .collect()
+    }
+
     /// The statements as the database gets them: `{schema}` replaced.
     pub fn texts(&self) -> Vec<String> {
         self.statements
@@ -512,11 +523,13 @@ impl Migrator {
         Ok(())
     }
 
-    /// One line per module with steps to run whose declared time zone the server does not list.
+    /// One line per module with steps to run whose declared session the database does not meet:
+    /// a time zone the server does not list, or another locale than the declared one.
     /// A step would run under what PostgreSQL makes of the word ("UTC+2" is two hours behind UTC
-    /// to it), its data would be kept, and the step's checksum does not cover the session, so
-    /// fixing the declaration would not run it again. A rehearsal asks this too.
-    pub(crate) fn module_zone_problems(&self) -> Result<Vec<String>, String> {
+    /// to it), or build its indexes and keep its text in the order of another locale, its data
+    /// would be kept, and the step's checksum does not cover the session, so fixing the
+    /// declaration would not run it again. A rehearsal asks this too.
+    pub(crate) fn module_session_problems(&self) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for m in &self.modules {
             let current = self.module_stored(&m.module)?;
@@ -525,19 +538,22 @@ impl Migrator {
             }
             if let Some(zone) = self.backend.module_unlisted_time_zone(&m.session)? {
                 out.push(format!(
-                    "module {}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names: no step was run",
+                    "module {}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names",
                     m.module
                 ));
+            }
+            if let Some(line) = self.backend.module_locale_problem(&m.module, &m.session)? {
+                out.push(line);
             }
         }
         Ok(out)
     }
 
     /// What a run needs to be true of the databases before it writes anything: the server lists
-    /// each module's time zone, the module login role is named, and the schemas and the groups
-    /// exist. One line per thing that is not ready.
+    /// each module's time zone and database locale, the module login role is named, and the
+    /// schemas and the groups exist. One line per thing that is not ready.
     pub fn module_problems(&self) -> Result<Vec<String>, String> {
-        let mut out = self.module_zone_problems()?;
+        let mut out = self.module_session_problems()?;
         for m in &self.modules {
             let current = self.module_stored(&m.module)?;
             let tables: Vec<String> = m
@@ -817,9 +833,10 @@ impl Migrator {
         Ok(())
     }
 
-    /// A rehearsal runs on a copy of the records that holds no module tables (they are in no
-    /// backup until S3a): make the schema, and run the steps that the copy's version says have run,
-    /// without a ledger row, so that the steps still to run find what they change.
+    /// A rehearsal runs on a copy of the records that holds no module tables (it restores the
+    /// records of a backup only, not its module rows): make the schema, and run the steps that the
+    /// copy's version says have run, without a ledger row, so that the steps still to run find
+    /// what they change.
     fn prepare_rehearsal(&self, m: &ModuleSteps, current: u32) -> Result<(), String> {
         let limits = self.limits(m.session);
         // A rehearsal starts from nothing of the module's: what an earlier one left in the scratch

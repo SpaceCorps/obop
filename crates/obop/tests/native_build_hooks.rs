@@ -12,6 +12,7 @@ mod reach;
 use obop::app::App;
 use obop::{Build, BuildError};
 use obop_commands::{ADMIN_GROUP, Principal, Store, Surface, Value, Vault};
+use obop_http::routes::RouteTree;
 use probe::Probe;
 use serde_json::{Value as J, json};
 use std::io::{Read, Write};
@@ -487,4 +488,33 @@ fn a_route_tree_that_fails_the_check_stops_the_start() {
         }
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+// ---- a route tree of an optional module (D98 C3) ---------------------------------------------
+
+#[test]
+fn a_route_tree_of_an_optional_module_that_is_off_is_not_served_and_keeps_its_prefix() {
+    let build = |list: &str| {
+        Build::stock()
+            .optional(Probe::new())
+            .route_tree(reach::tree())
+            .with_optional_modules(list)
+    };
+    // Off: the module registers nothing, so the tree is not served and no route is known to
+    // `route_owner`, but the prefix stays kept from every model, so that a package cannot take
+    // it while the module is off.
+    let app = make(&build("")).unwrap();
+    assert!(app.route_trees().is_empty());
+    assert!(app.dispatcher.route_targets().is_empty());
+    assert!(app.dispatcher.model_name_reserved("probe-api"));
+    // On: the tree is declared as it is for a module that is always on.
+    let app = make(&build("probe")).unwrap();
+    assert_eq!(app.route_trees().len(), 1);
+    assert_eq!(app.dispatcher.route_targets().len(), 1);
+    // A tree that names a module that is not a module of the build is refused, off or on.
+    let stranger = Build::stock()
+        .optional(Probe::new())
+        .route_tree(RouteTree::new("nobody", "nobody-api"))
+        .with_optional_modules("");
+    assert!(refused(&stranger).contains("is not a module of this build"));
 }

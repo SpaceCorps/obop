@@ -158,7 +158,8 @@ pub enum Resync {
 }
 
 /// The test of an answer that means "the token I sent is no longer good: start over". It is given
-/// the status and the body of the answer (cut to the page limit already) and says yes or no.
+/// the status and the whole body of the answer and says yes or no. An answer larger than the page
+/// limit of the pull is not cut: it fails the call as too large, and the test is not asked.
 ///
 /// It is the build's own code, run in the thread of the pull, between the answer and the page
 /// that would follow it: it must not block, must not call out, and keeps nothing of the body. It
