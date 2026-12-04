@@ -672,3 +672,86 @@ fn a_sealed_backup_moves_between_postgres_and_sqlite_when_a_server_is_given() {
     .unwrap();
     assert_eq!(all(&lite), all(&pg_a));
 }
+
+/// A typed model that holds the dates and instants PostgreSQL stores beyond the years 0001 to 9999
+/// and `infinity` (D104, OR-47 (e)): a sealed backup of it keeps every value in its canonical text,
+/// a restore into a database that has the model's table puts every one back, and a backup of the
+/// restored database holds the same records (the same hash over the record lines).
+#[test]
+fn a_sealed_backup_of_a_typed_model_with_wide_dates_round_trips_and_hashes_the_same() {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let Ok(base) = std::env::var("OBOP_TEST_POSTGRES_URL") else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    let spec = TypedSpec::new(
+        "wide_events",
+        IdType::BigInt,
+        IdDefault::Sequence,
+        vec![
+            TypedField::new("label", PgType::Text),
+            TypedField::new("day", PgType::Date),
+            TypedField::new("at", PgType::Timestamptz),
+        ],
+        vec![],
+    )
+    .unwrap();
+    let values = [
+        ("-infinity", "-infinity"),
+        ("4714-11-24 BC", "4714-11-24T00:00:00.000000Z BC"),
+        ("0044-03-15 BC", "0044-03-15T10:00:00.000000Z BC"),
+        ("0001-12-31 BC", "0001-12-31T23:59:59.999999Z BC"),
+        ("0001-01-01", "0001-01-01T00:00:00.000000Z"),
+        ("2026-03-29", "2026-03-29T01:30:00.000000Z"),
+        ("9999-12-31", "9999-12-31T23:59:59.999999Z"),
+        ("10000-01-01", "10000-01-01T00:00:00.000000Z"),
+        ("200000-07-01", "200000-07-01T12:00:00.000000Z"),
+        ("5874897-12-31", "294276-12-31T23:59:59.999999Z"),
+        ("infinity", "infinity"),
+    ];
+    let dir = Dir::new();
+    let (a, b) = (PgScratch::new(&base), PgScratch::new(&base));
+    let pg_a = obop_storage::open(&a.url).unwrap();
+    pg_a.layout_set(&spec, "wide").unwrap();
+    for (i, (day, at)) in values.iter().enumerate() {
+        pg_a.apply_checked(&[obop_storage::Op::Insert {
+            model: "wide_events".into(),
+            id: (i + 1).to_string(),
+            fields: fields(json!({"label": format!("v{i}"), "day": day, "at": at})),
+        }])
+        .unwrap();
+    }
+    let c = sealed(&pg_a, &dir, "wide.obbk", &keys(KA));
+    assert_eq!(c.manifest.models.get("wide_events"), Some(&values.len()));
+    assert!(verify_with(&c.data_path, &keys(KA)).unwrap().authenticated);
+    let pg_b = obop_storage::open(&b.url).unwrap();
+    pg_b.layout_set(&spec, "wide").unwrap();
+    let restored = restore_sealed(
+        &pg_b,
+        None,
+        2,
+        &c.data_path,
+        RestoreOptions::default(),
+        &keys(KA),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(restored.records, values.len());
+    assert_eq!(all(&pg_b), all(&pg_a), "every value is back as it was");
+    let rows = all(&pg_b);
+    for (i, (day, at)) in values.iter().enumerate() {
+        let row = rows
+            .iter()
+            .find(|(m, id, _)| m == "wide_events" && *id == (i + 1).to_string());
+        let (_, _, f) = row.unwrap_or_else(|| panic!("row {i}"));
+        assert_eq!(
+            (f["day"].as_str(), f["at"].as_str()),
+            (Some(*day), Some(*at))
+        );
+    }
+    // A backup of the restored database holds the same record lines.
+    let c2 = sealed(&pg_b, &dir, "wide2.obbk", &keys(KA));
+    assert!(c.manifest.records_sha256.is_some());
+    assert_eq!(c2.manifest.records_sha256, c.manifest.records_sha256);
+    assert_eq!(c2.manifest.models, c.manifest.models);
+}
