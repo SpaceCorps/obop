@@ -60,7 +60,7 @@ pub(crate) fn model_key(model: &str) -> i32 {
 
 /// What the error of a read says when the registry of the process is stale: [`Pg::moved`] looks
 /// for it.
-pub(crate) const LAYOUT_MOVED: &str = "layout_moved";
+pub(crate) const LAYOUT_MOVED: &str = "the model changed place since this process looked";
 
 /// Take the lock of each model shared, in ascending key order. A swap holds it exclusively, so a
 /// write that names the model waits for the swap.
@@ -187,10 +187,7 @@ impl Pg {
                     continue;
                 }
             }
-            return Err(PErr::Msg(format!(
-                "{}: {LAYOUT_MOVED} (the model changed place since this process looked)",
-                spec.model
-            )));
+            return Err(PErr::Msg(format!("{}: {LAYOUT_MOVED}", spec.model)));
         }
         Ok(())
     }
