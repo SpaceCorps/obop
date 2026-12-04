@@ -58,7 +58,7 @@ pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     // restores into the scratch database, whose module schemas and roles `obop modules sql
     // provision` made. A scratch database that is not PostgreSQL cannot hold module tables.
     let modules = build
-        .module_backup("postgres", false)
+        .module_backup("postgres", None)
         .map_err(|e| fail(&format!("error: {e}")))?;
     let report = drill::run(&drill::Options {
         backup,
@@ -427,8 +427,16 @@ Waiting for the browser (5 minutes)..."
             }
             let (app, backend) = open_for_indexes(&url, build)?;
             let desired = app.dispatcher.desired_indexes();
-            let rep = obop_ops::indexes::report(&*backend, &desired)
+            let mut rep = obop_ops::indexes::report(&*backend, &desired)
                 .map_err(|e| fail(&format!("error: {e}")))?;
+            // The indexes of a module that is switched off are kept, not orphaned (D98 C3).
+            let kept: Vec<String> = app
+                .dispatcher
+                .kept_desired_indexes()
+                .iter()
+                .map(|d| d.spec.name())
+                .collect();
+            rep.orphans.retain(|o| !kept.contains(&o.name));
             print_indexes(&rep, backend.kind(), json);
             Ok(())
         }
@@ -512,8 +520,11 @@ Waiting for the browser (5 minutes)..."
                             ids.join(", ")
                         )));
                     }
-                    let desired = app.dispatcher.desired_indexes();
-                    let done = obop_ops::indexes::prune(&*backend, &desired, owner_db, !yes)
+                    // What a module that is switched off wants is kept too (D98 C3): its data
+                    // stays, and so do its indexes.
+                    let mut wanted = app.dispatcher.desired_indexes();
+                    wanted.extend(app.dispatcher.kept_desired_indexes());
+                    let done = obop_ops::indexes::prune(&*backend, &wanted, owner_db, !yes)
                         .map_err(|e| fail(&format!("error: {e}")))?;
                     if done.is_empty() {
                         println!("no orphaned index: every obop_ix_ index is wanted by a model");

@@ -398,6 +398,10 @@ description = "Wynik upgrade_all: moduły, których aktualizacja była zablokowa
 label = "Zapisane wartości poza limitami"
 description = "Wynik stored_limits: dla każdego pola z limitem rekordy, ile z nich ma wartość poza limitami i najdłuższy tekst (lista)"
 
+[labels.pl.model.module.field.not_loaded]
+label = "Niezaładowane"
+description = "Wynik not_loaded: zainstalowane pakiety, których odpowiadający proces nie załadował, każdy z id, nazwą, wersją i powodem (lista)"
+
 [labels.pl.model.module.action.upgrade]
 label = "Uaktualnij"
 description = "Zaktualizuj zainstalowany moduł do nowszej wersji oferowanej przez marketplace razem z zależnościami potrzebnymi planowi, w jednej atomowej operacji. Podaj id"
@@ -409,6 +413,10 @@ description = "Zaktualizuj każdy moduł, który ma nowszą wersję możliwą do
 [labels.pl.model.module.action.stored_limits]
 label = "Sprawdź zapisane wartości"
 description = "Tylko odczyt: dla każdego pola z długością, granicą lub formatem liczba rekordów, ile z nich ma wartość poza obecnie obowiązującymi limitami (ustawionymi lub zaostrzonymi po zapisie) oraz najdłuższy zapisany tekst. Podaj id, aby sprawdzić jeden moduł; odczytuje każdy rekord każdego sprawdzanego modelu"
+
+[labels.pl.model.module.action.not_loaded]
+label = "Niezaładowane pakiety"
+description = "Tylko odczyt: zainstalowane pakiety, których odpowiadający proces nie załadował, każdy z powodem, na przykład wymaganym modułem, który jest wyłączony. Pusta lista oznacza, że niczego nie brakuje. Otwarte adresy stanu nigdy tego nie podają"
 
 [labels.pl.model.module.action.rollback]
 label = "Wycofaj"
