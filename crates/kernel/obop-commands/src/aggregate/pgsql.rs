@@ -30,7 +30,7 @@ fn unit(b: Bucket) -> BucketUnit {
 
 /// The column a field of `kind` is read as, in the database: `Slot` by kind, a select by option
 /// position, text in the collation of the database's text rules.
-fn column(field: &str, kind: &FieldKind, coll: &CollName) -> Option<Col> {
+fn column(field: &str, kind: &FieldKind, coll: &dyn Fn(&str) -> CollName) -> Option<Col> {
     let f = Ident::new(field).ok()?;
     let slot = |slot| {
         Some(Col::Field {
@@ -40,8 +40,8 @@ fn column(field: &str, kind: &FieldKind, coll: &CollName) -> Option<Col> {
     };
     match kind {
         FieldKind::Text | FieldKind::LongText => Some(Col::Text {
+            coll: coll(field),
             field: f,
-            coll: coll.clone(),
         }),
         FieldKind::Select(o) => Some(Col::SelPos {
             field: f,
@@ -52,12 +52,14 @@ fn column(field: &str, kind: &FieldKind, coll: &CollName) -> Option<Col> {
         FieldKind::Bool => slot(Slot::Bool),
         FieldKind::Date => slot(Slot::Date),
         FieldKind::Datetime => slot(Slot::Instant),
-        FieldKind::Decimal { .. } => slot(Slot::Dec),
-        FieldKind::Image(_) | FieldKind::File(_) => None,
+        FieldKind::Decimal { .. } | FieldKind::Numeric => slot(Slot::Dec),
+        // A kind with no sort key (D104) is neither a key nor a measure: refused when the
+        // aggregate is read, so it never gets here.
+        FieldKind::Json | FieldKind::TextList | FieldKind::Image(_) | FieldKind::File(_) => None,
     }
 }
 
-fn key_of(g: &GroupBy, coll: &CollName) -> Option<AggKey> {
+fn key_of(g: &GroupBy, coll: &dyn Fn(&str) -> CollName) -> Option<AggKey> {
     let field = Ident::new(&g.field).ok()?;
     Some(match (&g.kind, g.bucket) {
         (FieldKind::Date, Some(b)) => AggKey::DateBucket {
@@ -74,7 +76,7 @@ fn key_of(g: &GroupBy, coll: &CollName) -> Option<AggKey> {
     })
 }
 
-fn measure_of(m: &Measure, coll: &CollName) -> Option<AggMeasure> {
+fn measure_of(m: &Measure, coll: &dyn Fn(&str) -> CollName) -> Option<AggMeasure> {
     let col = column(&m.field, m.kind.as_ref()?, coll)?;
     Some(match m.f {
         Agg::CountOf => AggMeasure::CountOf(col),
@@ -98,11 +100,11 @@ impl Aggregate {
     /// The statement of this aggregate over the records that `query` selects, or `None` when a
     /// part of it cannot be written exactly in the database (a computed field among the keys or
     /// measures, a name that is not an identifier). `coll` is the collation of the database's
-    /// text rules.
+    /// text rules for a field: the instance's, or the one a typed column declares.
     pub(crate) fn lower(
         &self,
         query: QuerySpec,
-        coll: &CollName,
+        coll: &dyn Fn(&str) -> CollName,
         computed: &dyn Fn(&str) -> bool,
     ) -> Option<AggSpec> {
         let mut keys = Vec::new();

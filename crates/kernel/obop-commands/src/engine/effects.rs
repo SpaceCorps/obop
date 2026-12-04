@@ -666,7 +666,7 @@ impl Runner<'_> {
         if let Some(why) = creator_blocked(&Gate::new(&*unit, &look, self.actor), def, &f) {
             return Err(why);
         }
-        let id = uuid::Uuid::now_v7().to_string();
+        let id = unit.new_id(def)?;
         unit.insert(def.name, &id, f)?;
         Ok(id)
     }

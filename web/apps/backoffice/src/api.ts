@@ -206,7 +206,10 @@ export type Kind =
   | "select"
   | "ref"
   | "image"
-  | "file";
+  | "file"
+  | "numeric"
+  | "json"
+  | "text_list";
 export type FieldMeta = {
   name: string;
   description: string;

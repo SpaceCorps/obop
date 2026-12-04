@@ -5,6 +5,7 @@ import { loadFavorites, saveFavorites, type Favorite } from "./favorites.ts";
 import { FieldInput } from "./fields.tsx";
 import {
   boolFields,
+  CUSTOM_OPS,
   dateFilters,
   isOn,
   optionFields,
@@ -13,6 +14,7 @@ import {
   rangeFields,
   todayIn,
   toggleQuick,
+  type CustomOps,
   type QuickFilter,
 } from "./filters.ts";
 import { optionLabel } from "./format.ts";
@@ -215,7 +217,7 @@ function FiltersSection({
   );
 }
 
-const OPS: Record<string, [string, string][]> = {
+const OPS: Record<Exclude<CustomOps, "none">, [string, string][]> = {
   text: [
     ["contains", msg("contains")],
     ["empty", msg("is empty")],
@@ -234,23 +236,13 @@ const OPS: Record<string, [string, string][]> = {
     ["range", msg("between")],
     ["empty", msg("is empty")],
   ],
+  set: [["empty", msg("is empty")]],
 };
-const opsFor = (f: FieldMeta) =>
-  OPS[
-    f.kind === "number" ||
-    f.kind === "money" ||
-    f.kind === "date" ||
-    f.kind === "datetime" ||
-    f.kind === "decimal"
-      ? "range"
-      : f.kind === "longtext"
-        ? "text"
-        : f.kind
-  ]!;
+// Only a field with operators reaches this: the list of fields leaves the others out.
+const opsFor = (f: FieldMeta) => OPS[CUSTOM_OPS[f.kind] as Exclude<CustomOps, "none">];
 
 function CustomFilter({ fields, onAdd }: { fields: FieldMeta[]; onAdd: (c: Cond) => void }) {
-  // Images and files have nothing to filter on.
-  const usable = fields.filter((x) => x.kind !== "image" && x.kind !== "file");
+  const usable = fields.filter((x) => CUSTOM_OPS[x.kind] !== "none");
   const [open, setOpen] = useState(false);
   const [fname, setFname] = useState(usable[0]?.name ?? "");
   const f = usable.find((x) => x.name === fname) ?? usable[0];

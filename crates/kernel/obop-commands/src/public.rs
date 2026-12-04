@@ -1033,7 +1033,17 @@ impl PublicApi {
                 .map_err(SubmitError::Rejected)?;
             validate_with(&def, &self.store, &fields, true, &pending)
                 .map_err(|e| SubmitError::Rejected(crate::errors::plain(&e).to_string()))?;
-            let id = uuid::Uuid::now_v7().to_string();
+            // A typed model whose key draws its own value (D104) gives the id: a number, not a
+            // version 7 uuid.
+            let drawn = if def.ext.typed.as_ref().is_some_and(|t| t.0.id_is_drawn()) {
+                self.store
+                    .backend
+                    .next_key(def.name)
+                    .map_err(SubmitError::Rejected)?
+            } else {
+                None
+            };
+            let id = drawn.unwrap_or_else(|| uuid::Uuid::now_v7().to_string());
             pending.push((s.model.clone(), id.clone()));
             rows.push((
                 s.model.clone(),

@@ -104,10 +104,51 @@ pub(crate) trait Layout {
     fn select_pos(&self, alias: &str, field: &Ident, options: &str) -> Result<String>;
     /// The record id in byte order.
     fn id(&self, alias: &str) -> Result<String>;
+    /// `expr`, a value of the column `col` that an aggregate hands back (a group key, a `min` or
+    /// a `max`), as the text the document holds. A document column is text already; a typed
+    /// column of another type (a `date` or a `timestamptz`) is written as its
+    /// document form, so that the answer reads as text (D104, D105).
+    fn out_text(&self, _col: &Col, expr: &str) -> String {
+        expr.to_string()
+    }
+    /// The record id as a filter or an order key compares it: its bytes (`id`), except in a typed
+    /// model with an integer key, where it is the key as a number (D104 Decision 5 (d)). The ties
+    /// of an order end at it too, so the tie arm of a keyset page and the `ORDER BY` agree (Q176).
+    fn id_cmp(&self, alias: &str) -> Result<String> {
+        self.id(alias)
+    }
     /// The record id as the primary key holds it, for an equality the key serves.
     fn id_key(&self, alias: &str) -> Result<String>;
     /// The insertion order.
     fn insertion(&self, alias: &str) -> Result<String>;
+    /// The condition that this table's key equals the text expression `text` (a reference to a
+    /// record of this layout): `id = text`, and for a typed key of another type a guarded cast.
+    fn id_matches(&self, alias: &str, text: &str) -> Result<String> {
+        Ok(format!("{} = {text}", self.id_key(alias)?))
+    }
+    /// A bound text value `ph` (a placeholder, `$n`), or a bound list of them, as the type that
+    /// `col` compares as: `$n::text` for every column of the document layout; a typed column of
+    /// another type casts it (`($n::text)::date`).
+    fn bound_text(&self, col: &Col, ph: &str, list: bool) -> Result<String> {
+        let _ = col;
+        Ok(if list {
+            format!("{ph}::text[]")
+        } else {
+            format!("{ph}::text")
+        })
+    }
+}
+
+/// The layout of each model a statement touches: the root of the spec and every parent a row rule
+/// follows (a typed model may have a document parent and the reverse, D104 Decision 5 (a)).
+pub(crate) trait Layouts {
+    fn of(&self, model: &Ident) -> &dyn Layout;
+}
+
+impl Layouts for DocLayout {
+    fn of(&self, _model: &Ident) -> &dyn Layout {
+        self
+    }
 }
 
 /// The JSON-document table `obop_record(seq, model, id, data)` (D44).
@@ -362,7 +403,7 @@ fn bind_vals(v: &Vals, p: &mut Params) -> Result<String> {
 }
 
 struct Emitter<'a> {
-    layout: &'a dyn Layout,
+    layouts: &'a dyn Layouts,
 }
 
 fn alias_at(depth: usize) -> String {
@@ -374,18 +415,18 @@ fn alias_at(depth: usize) -> String {
 }
 
 impl Emitter<'_> {
-    fn col(&self, col: &Col, alias: &str, p: &mut Params) -> Result<String> {
+    fn col(&self, col: &Col, alias: &str, model: &Ident, p: &mut Params) -> Result<String> {
         col_ty(col)?;
+        let layout = self.layouts.of(model);
         match col {
-            Col::Id => self.layout.id(alias),
-            Col::Field { slot, field } => self.layout.field(alias, *slot, field),
+            Col::Id => layout.id_cmp(alias),
+            Col::Field { slot, field } => layout.field(alias, *slot, field),
             Col::SelPos { field, options } => {
                 let ph = p.push(Param::Texts(options.clone()));
-                self.layout
-                    .select_pos(alias, field, &format!("{ph}::text[]"))
+                layout.select_pos(alias, field, &format!("{ph}::text[]"))
             }
             Col::Text { field, coll } => {
-                let raw = self.layout.field(alias, Slot::Raw, field)?;
+                let raw = layout.field(alias, Slot::Raw, field)?;
                 if mutant(M::CollationIgnored) {
                     Ok(format!("({raw} COLLATE \"C\")"))
                 } else {
@@ -395,8 +436,35 @@ impl Emitter<'_> {
         }
     }
 
-    fn pred(&self, pred: &Pred, depth: usize, p: &mut Params) -> Result<String> {
+    /// A value bound with the cast its column needs: the layout says what a text becomes.
+    fn bind_one(&self, model: &Ident, col: &Col, v: &Val, p: &mut Params) -> Result<String> {
+        match v {
+            Val::Text(t) => {
+                let ph = p.push(Param::Text(t.clone()));
+                self.layouts.of(model).bound_text(col, &ph, false)
+            }
+            other => bind_val(other, p),
+        }
+    }
+
+    fn bind_many(&self, model: &Ident, col: &Col, v: &Vals, p: &mut Params) -> Result<String> {
+        match v {
+            Vals::Text(t) => {
+                let cut = if mutant(M::InLosesLast) {
+                    t.len().saturating_sub(1)
+                } else {
+                    t.len()
+                };
+                let ph = p.push(Param::Texts(t[..cut].to_vec()));
+                self.layouts.of(model).bound_text(col, &ph, true)
+            }
+            other => bind_vals(other, p),
+        }
+    }
+
+    fn pred(&self, pred: &Pred, depth: usize, model: &Ident, p: &mut Params) -> Result<String> {
         let alias = alias_at(depth);
+        let layout = self.layouts.of(model);
         Ok(match pred {
             Pred::True => "TRUE".into(),
             Pred::False => "FALSE".into(),
@@ -410,14 +478,14 @@ impl Emitter<'_> {
             Pred::And(ps) => {
                 let parts: Vec<String> = ps
                     .iter()
-                    .map(|x| self.pred(x, depth, p))
+                    .map(|x| self.pred(x, depth, model, p))
                     .collect::<Result<_>>()?;
                 format!("({})", parts.join(" AND "))
             }
             Pred::Or(ps) => {
                 let parts: Vec<String> = ps
                     .iter()
-                    .map(|x| self.pred(x, depth, p))
+                    .map(|x| self.pred(x, depth, model, p))
                     .collect::<Result<_>>()?;
                 format!("({})", parts.join(" OR "))
             }
@@ -429,8 +497,8 @@ impl Emitter<'_> {
                         val_ty(val)
                     ));
                 }
-                let c = self.col(col, &alias, p)?;
-                let v = bind_val(val, p)?;
+                let c = self.col(col, &alias, model, p)?;
+                let v = self.bind_one(model, col, val, p)?;
                 let o = match op {
                     CmpOp::Eq => "=",
                     CmpOp::Ne if mutant(M::NeDropsEmpty) => "<>",
@@ -450,12 +518,12 @@ impl Emitter<'_> {
                         vals_ty(vals)
                     ));
                 }
-                let c = self.col(col, &alias, p)?;
-                let v = bind_vals(vals, p)?;
+                let c = self.col(col, &alias, model, p)?;
+                let v = self.bind_many(model, col, vals, p)?;
                 format!("({c} = ANY({v}))")
             }
             Pred::IsNull { col, null } => {
-                let c = self.col(col, &alias, p)?;
+                let c = self.col(col, &alias, model, p)?;
                 if *null {
                     format!("({c} IS NULL)")
                 } else {
@@ -463,7 +531,7 @@ impl Emitter<'_> {
                 }
             }
             Pred::Contains { field, needle } => {
-                let e = self.layout.field(&alias, Slot::Lower, field)?;
+                let e = layout.field(&alias, Slot::Lower, field)?;
                 let pattern = if mutant(M::ContainsUnescaped) {
                     format!("%{needle}%")
                 } else {
@@ -479,7 +547,7 @@ impl Emitter<'_> {
             } => {
                 // The database folds the case of both sides under the collation; the needle is
                 // only escaped (`like_pattern` adds the `%` and escapes `\`, `%` and `_`).
-                let raw = self.layout.field(&alias, Slot::Raw, field)?;
+                let raw = layout.field(&alias, Slot::Raw, field)?;
                 let ph = p.push(Param::Text(keyexpr::like_pattern(needle)));
                 let op = if mutant(M::ILikeKeepsCase) {
                     "LIKE"
@@ -493,15 +561,19 @@ impl Emitter<'_> {
                     return Err("an empty id is a member of no list".into());
                 }
                 if mutant(M::MemberAsSubstring) {
-                    let e = self.layout.field(&alias, Slot::Raw, field)?;
+                    let e = layout.field(&alias, Slot::Raw, field)?;
                     let ph = p.push(Param::Text(format!("%{who}%")));
                     return Ok(format!("({e} LIKE {ph}::text)"));
                 }
-                let e = self.layout.field(&alias, Slot::Members, field)?;
+                let e = layout.field(&alias, Slot::Members, field)?;
                 let ph = p.push(Param::Text(who.clone()));
                 format!("({e} @> ARRAY[{ph}::text])")
             }
-            Pred::Parent { via, model, pred } => {
+            Pred::Parent {
+                via,
+                model: parent,
+                pred,
+            } => {
                 let next = depth + 1;
                 if next > MAX_PARENT_DEPTH {
                     return Err(format!(
@@ -509,37 +581,45 @@ impl Emitter<'_> {
                     ));
                 }
                 let pa = alias_at(next);
-                let fk = self.layout.field(&alias, Slot::Raw, via)?;
-                let inner = self.pred(pred, next, p)?;
+                let player = self.layouts.of(parent);
+                let fk = layout.field(&alias, Slot::Raw, via)?;
+                let inner = self.pred(pred, next, parent, p)?;
                 let join = if mutant(M::ParentAnyRecord) {
                     String::new()
                 } else {
-                    format!(" AND {} = {fk}", self.layout.id_key(&pa)?)
+                    format!(" AND {}", player.id_matches(&pa, &fk)?)
                 };
                 format!(
                     "EXISTS (SELECT 1 FROM {} WHERE {}{join} AND {fk} <> '' AND {inner})",
-                    self.layout.from(&pa)?,
-                    self.layout.model(&pa, model)?,
+                    player.from(&pa)?,
+                    player.model(&pa, parent)?,
                 )
             }
         })
     }
 
-    fn order(&self, order: &[OrderKey], id_order: bool, p: &mut Params) -> Result<String> {
+    fn order(
+        &self,
+        order: &[OrderKey],
+        model: &Ident,
+        id_order: bool,
+        p: &mut Params,
+    ) -> Result<String> {
         let alias = alias_at(0);
+        let layout = self.layouts.of(model);
         if order.is_empty() {
             if id_order {
-                return Ok(format!("ORDER BY {} ASC", self.layout.id(&alias)?));
+                return Ok(format!("ORDER BY {} ASC", layout.id_cmp(&alias)?));
             }
-            return Ok(format!("ORDER BY {}", self.layout.insertion(&alias)?));
+            return Ok(format!("ORDER BY {}", layout.insertion(&alias)?));
         }
         let mut keys = Vec::new();
         let mut last_desc = false;
         for k in order {
             let e = match &k.col {
-                OrderCol::Col(c) => self.col(c, &alias, p)?,
+                OrderCol::Col(c) => self.col(c, &alias, model, p)?,
                 OrderCol::Text { field, tag } => {
-                    let raw = self.layout.field(&alias, Slot::Raw, field)?;
+                    let raw = layout.field(&alias, Slot::Raw, field)?;
                     if mutant(M::TextOrderBytewise) {
                         format!("({raw} COLLATE \"C\")")
                     } else {
@@ -561,16 +641,17 @@ impl Emitter<'_> {
         } else {
             "ASC"
         };
-        keys.push(format!("{} {tie}", self.layout.id(&alias)?));
+        keys.push(format!("{} {tie}", layout.id_cmp(&alias)?));
         Ok(format!("ORDER BY {}", keys.join(", ")))
     }
 }
 
 /// The `WHERE` of a spec over the root alias `r`, its parameters starting at `$1`.
-fn filter(layout: &dyn Layout, spec: &QuerySpec, p: &mut Params) -> Result<String> {
-    let em = Emitter { layout };
+fn filter(layouts: &dyn Layouts, spec: &QuerySpec, p: &mut Params) -> Result<String> {
+    let em = Emitter { layouts };
+    let layout = layouts.of(&spec.model);
     let alias = alias_at(0);
-    let pred = em.pred(&spec.filter, 0, p)?;
+    let pred = em.pred(&spec.filter, 0, &spec.model, p)?;
     Ok(format!(
         "FROM {} WHERE {} AND {pred}",
         layout.from(&alias)?,
@@ -583,17 +664,18 @@ fn as_i64(n: u64) -> Result<i64> {
 }
 
 /// The statements of `spec`.
-pub(crate) fn emit(spec: &QuerySpec, layout: &dyn Layout) -> Result<Emitted> {
+pub(crate) fn emit(spec: &QuerySpec, layouts: &dyn Layouts) -> Result<Emitted> {
+    let layout = layouts.of(&spec.model);
     if spec.after.is_some() {
         return Err(
             "a spec with `after` is answered as its arms (keyset::arms), one statement each".into(),
         );
     }
     let mut p = Params(Vec::new());
-    let from_where = filter(layout, spec, &mut p)?;
+    let from_where = filter(layouts, spec, &mut p)?;
     let filter_params = p.0.len();
-    let em = Emitter { layout };
-    let order = em.order(&spec.order, spec.id_order, &mut p)?;
+    let em = Emitter { layouts };
+    let order = em.order(&spec.order, &spec.model, spec.id_order, &mut p)?;
     let fetch = match (spec.limit, spec.cap) {
         (Some(l), Some(c)) => Some(l.min(c.saturating_add(1))),
         (Some(l), None) => Some(l),
@@ -653,9 +735,10 @@ pub(crate) fn emit(spec: &QuerySpec, layout: &dyn Layout) -> Result<Emitted> {
 
 /// The statement of a streaming read of every record that meets the filter of `spec`, in
 /// insertion order (order, paging and total of the spec are not used).
-pub(crate) fn emit_scan(spec: &QuerySpec, layout: &dyn Layout) -> Result<Statement> {
+pub(crate) fn emit_scan(spec: &QuerySpec, layouts: &dyn Layouts) -> Result<Statement> {
+    let layout = layouts.of(&spec.model);
     let mut p = Params(Vec::new());
-    let from_where = filter(layout, spec, &mut p)?;
+    let from_where = filter(layouts, spec, &mut p)?;
     let alias = alias_at(0);
     Ok(Statement {
         sql: format!(
@@ -693,6 +776,7 @@ impl Emitter<'_> {
     fn agg_key(
         &self,
         key: &AggKey,
+        model: &Ident,
         k: &str,
         p: &mut Params,
         zones: &mut Vec<String>,
@@ -710,7 +794,7 @@ impl Emitter<'_> {
         Ok(match key {
             AggKey::Col(col) => {
                 let ty = col_ty(col)?;
-                let e = self.col(col, &alias, p)?;
+                let e = self.col(col, &alias, model, p)?;
                 match (col, ty) {
                     (Col::SelPos { .. }, _) => (e, format!("{k}::int8"), Out::Int),
                     (_, Ty::Int) => (e, k.to_string(), Out::Int),
@@ -723,12 +807,12 @@ impl Emitter<'_> {
                         };
                         (e, written, Out::Text)
                     }
-                    (_, Ty::Text) => (e, k.to_string(), Out::Text),
+                    (_, Ty::Text) => (e, self.layouts.of(model).out_text(col, k), Out::Text),
                 }
             }
             AggKey::DateBucket { field, unit } => {
                 let unit = unit_of(*unit);
-                let d = self.layout.field(&alias, Slot::Date, field)?;
+                let d = self.layouts.of(model).field(&alias, Slot::Date, field)?;
                 let ts = format!("date_trunc('{}', ({d})::date::timestamp)", unit.trunc());
                 (
                     format!("(to_char({ts}, '{}') COLLATE \"C\")", unit.form()),
@@ -738,7 +822,7 @@ impl Emitter<'_> {
             }
             AggKey::InstantBucket { field, unit, zone } => {
                 let unit = unit_of(*unit);
-                let i = self.layout.field(&alias, Slot::Instant, field)?;
+                let i = self.layouts.of(model).field(&alias, Slot::Instant, field)?;
                 let z = if mutant(M::AggZoneDropped) {
                     "UTC".to_string()
                 } else {
@@ -764,6 +848,7 @@ impl Emitter<'_> {
     fn agg_measure<'s>(
         &self,
         measure: &'s AggMeasure,
+        model: &Ident,
         m: &str,
         p: &mut Params,
     ) -> Result<(&'s Col, Vec<(String, Out)>)> {
@@ -824,7 +909,10 @@ impl Emitter<'_> {
                     // spelling (1.5 and 1.50) PostgreSQL returns one of them, and which one is
                     // its own business.
                     (_, Ty::Dec) => (format!("{f}({m})::text"), Out::Text),
-                    (_, Ty::Text) => (format!("{f}({m})"), Out::Text),
+                    (_, Ty::Text) => (
+                        self.layouts.of(model).out_text(c, &format!("{f}({m})")),
+                        Out::Text,
+                    ),
                 };
                 (c, vec![out])
             }
@@ -833,7 +921,7 @@ impl Emitter<'_> {
 }
 
 /// The statement of a grouped read.
-pub(crate) fn emit_aggregate(spec: &AggSpec, layout: &dyn Layout) -> Result<AggEmitted> {
+pub(crate) fn emit_aggregate(spec: &AggSpec, layouts: &dyn Layouts) -> Result<AggEmitted> {
     if spec.query.after.is_some() {
         return Err("keyset paging (D78) is not built: a spec with `after` is not answered".into());
     }
@@ -841,15 +929,16 @@ pub(crate) fn emit_aggregate(spec: &AggSpec, layout: &dyn Layout) -> Result<AggE
         return Err("an aggregate has at most 8 keys and 16 measures".into());
     }
     let mut p = Params(Vec::new());
-    let from_where = filter(layout, &spec.query, &mut p)?;
-    let em = Emitter { layout };
+    let from_where = filter(layouts, &spec.query, &mut p)?;
+    let em = Emitter { layouts };
+    let model = &spec.query.model;
     let mut inner = Vec::new();
     let mut outer = Vec::new();
     let mut keys = Vec::new();
     let mut zones = Vec::new();
     for (i, key) in spec.keys.iter().enumerate() {
         let k = format!("k{}", i + 1);
-        let (e, o, ty) = em.agg_key(key, &k, &mut p, &mut zones)?;
+        let (e, o, ty) = em.agg_key(key, model, &k, &mut p, &mut zones)?;
         inner.push(format!("{e} AS {k}"));
         outer.push(o);
         keys.push(ty);
@@ -858,8 +947,8 @@ pub(crate) fn emit_aggregate(spec: &AggSpec, layout: &dyn Layout) -> Result<AggE
     let mut measures = Vec::new();
     for (i, measure) in spec.measures.iter().enumerate() {
         let m = format!("m{}", i + 1);
-        let (col, outs) = em.agg_measure(measure, &m, &mut p)?;
-        let e = em.col(col, &alias_at(0), &mut p)?;
+        let (col, outs) = em.agg_measure(measure, model, &m, &mut p)?;
+        let e = em.col(col, &alias_at(0), model, &mut p)?;
         inner.push(format!("{e} AS {m}"));
         for (e, ty) in outs {
             outer.push(e);
@@ -1546,6 +1635,99 @@ mod tests {
         assert!(rows_sql(&s).contains("(r.id COLLATE \"C\") DESC"));
         set(None);
     }
+
+    // ---- the typed layout (D104 Decision 15) ----------------------------------------------
+
+    /// `t_thing` typed (text columns, a bigint, an enum-free state as text) and `t_parent` a
+    /// document: a typed child that follows a document parent.
+    fn typed_layouts() -> crate::pg_typed::PgLayouts {
+        use crate::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+        let fields = vec![
+            TypedField::new("name", PgType::Text),
+            TypedField::new("n", PgType::BigInt),
+            TypedField::new("title", PgType::Text),
+            TypedField::new("members", PgType::Text),
+            TypedField::new("parent_id", PgType::Text),
+            TypedField::new("owner", PgType::Text),
+            TypedField::new("state", PgType::Text),
+        ];
+        let spec = TypedSpec::new("t_thing", IdType::Uuid, IdDefault::None, fields, vec![])
+            .expect("a typed spec");
+        crate::pg_typed::PgLayouts::new(vec![std::sync::Arc::new(spec)])
+    }
+
+    #[test]
+    fn typed_emit_golden_each_comparison() {
+        let layouts = typed_layouts();
+        let sql = |p: Pred| emit(&spec(p), &layouts).unwrap().rows.sql;
+        let cmp = |col: Col, op, val| Pred::Cmp { col, op, val };
+        let eq = sql(cmp(
+            field(Slot::Str, "name"),
+            CmpOp::Eq,
+            Val::Text("x".into()),
+        ));
+        assert!(
+            eq.contains(
+                "FROM \"t_thing\" r WHERE TRUE AND ((r.\"name\" COLLATE \"C\") = $1::text)"
+            ),
+            "{eq}"
+        );
+        let int = sql(cmp(field(Slot::Int, "n"), CmpOp::Lt, Val::Int(5)));
+        assert!(int.contains("((r.\"n\"::bigint) < $1::int8)"), "{int}");
+        // The key is a uuid: it compares as its text in byte order, whatever the operand.
+        let key = sql(cmp(Col::Id, CmpOp::Gt, Val::Text("x".into())));
+        assert!(
+            key.contains("(((r.\"id\"::text) COLLATE \"C\") > $1::text)"),
+            "{key}"
+        );
+        // The order of the table is the insertion counter, not a document's `seq`.
+        let all = sql(Pred::True);
+        assert!(all.contains("ORDER BY r.\"obop_seq\""), "{all}");
+        assert!(!all.contains("obop_record"), "{all}");
+    }
+
+    #[test]
+    fn a_parent_in_the_other_layout_joins_its_own_table_in_sql() {
+        let layouts = typed_layouts();
+        let s = spec(Pred::Parent {
+            via: id("parent_id"),
+            model: id("t_parent"),
+            pred: Box::new(Pred::Cmp {
+                col: field(Slot::Str, "owner"),
+                op: CmpOp::Eq,
+                val: Val::Text("x".into()),
+            }),
+        });
+        let text = emit(&s, &layouts).unwrap().rows.sql;
+        // The child is a typed table, the parent a document: the join reads `obop_record` for the
+        // parent only.
+        assert!(text.contains("FROM \"t_thing\" r"), "{text}");
+        assert!(text.contains("obop_record"), "{text}");
+        assert!(text.contains("model = 't_parent'"), "{text}");
+    }
+
+    #[test]
+    fn typed_sql_text_is_value_independent() {
+        let layouts = typed_layouts();
+        let mut r = Rng(104);
+        let reference = emit(&every_shape("x", 1, vec!["a".into()]), &layouts).unwrap();
+        for i in 0..200 {
+            let t = if i % 50 == 0 {
+                "'".repeat(1 << 20)
+            } else {
+                r.text(40)
+            };
+            let n = r.next() as i64;
+            let list: Vec<String> = (0..(r.next() % 1001)).map(|_| r.text(12)).collect();
+            let e = emit(&every_shape(&t, n | 1, list), &layouts).unwrap();
+            assert_eq!(e.rows.sql, reference.rows.sql, "operand set {i}");
+            assert_eq!(
+                e.count.as_ref().unwrap().sql,
+                reference.count.as_ref().unwrap().sql
+            );
+        }
+    }
+
     // ---- aggregates (D105) ------------------------------------------------------------------
 
     fn agg_spec(zone: &str, scale: u8, needle: &str) -> AggSpec {
@@ -1653,6 +1835,22 @@ mod tests {
             let e = emit_aggregate(&agg_spec(&zone, (r.next() % 13) as u8, &needle), &DocLayout)
                 .unwrap();
             assert_eq!(e.stmt.sql, reference.stmt.sql, "operand set {i}");
+        }
+    }
+
+    #[test]
+    fn typed_no_operand_bytes_in_sql() {
+        let layouts = typed_layouts();
+        let mut r = Rng(10_404);
+        for _ in 0..200 {
+            let marker = format!("zq{}qz", r.next());
+            let t = format!("{marker}{}", r.text(20));
+            let list = vec![format!("{marker}l"), t.clone()];
+            let e = emit(&every_shape(&t, 3, list), &layouts).unwrap();
+            for sql in [&e.rows.sql, &e.count.as_ref().unwrap().sql] {
+                assert!(!sql.contains(&marker), "{sql}");
+                assert!(!sql.contains('\0'));
+            }
         }
     }
 

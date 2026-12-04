@@ -271,6 +271,12 @@ impl Backend for Flaky {
         self.refused(model)?;
         self.inner.find_unique_many(model, fields, keys)
     }
+    fn layout_set(&self, spec: &obop_storage::typed::TypedSpec, module: &str) -> Result<()> {
+        self.inner.layout_set(spec, module)
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        self.inner.next_key(model)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
     }
