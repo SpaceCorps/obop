@@ -1114,6 +1114,13 @@ BEGIN
     RETURN n;
 END
 $$;
+CREATE FUNCTION {schema}.lift() RETURNS void
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp
+AS $$
+BEGIN
+    PERFORM set_config('mod_notes.retention', 'on', true);
+END
+$$;
 CREATE FUNCTION {schema}.try_delete(p bigint) RETURNS text
     LANGUAGE plpgsql SET search_path = {schema}, pg_temp
 AS $$
@@ -1169,6 +1176,26 @@ fn partitions_generated_columns_a_local_setting_and_diagnostics_run_as_the_lint_
         .unwrap()
         .get(0);
     assert_eq!(said, "obs is append only / true");
+    // `lift()` sets the setting and returns, and the statement is its own transaction: the
+    // next statement on the same connection finds the setting gone. (A session-scoped setting,
+    // `false` in `set_config`, would still say `on` here; the lint refuses that.)
+    c.batch_execute("SELECT mod_notes.lift()").unwrap();
+    let lifted: Option<String> = c
+        .query_one("SELECT current_setting('mod_notes.retention', true)", &[])
+        .unwrap()
+        .get(0);
+    assert!(
+        lifted.as_ref().is_none_or(|f| f.is_empty()),
+        "a setting set with true ends with its transaction: {lifted:?}"
+    );
+    let mut tx = c.transaction().unwrap();
+    tx.batch_execute("SELECT mod_notes.lift()").unwrap();
+    let inside: Option<String> = tx
+        .query_one("SELECT current_setting('mod_notes.retention', true)", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(inside.as_deref(), Some("on"), "it holds inside the transaction");
+    tx.commit().unwrap();
     // The function sets the module's setting for its own transaction, counts with `GET
     // DIAGNOSTICS`, and the setting is gone with the transaction.
     let n: i64 = c

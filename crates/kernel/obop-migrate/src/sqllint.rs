@@ -520,7 +520,12 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
             {
                 j += 1;
             }
-            if word(t, j, "role") || words(t, j, &["session", "authorization"]) {
+            // The name may be quoted: `SET LOCAL "role"` is the same setting as `SET LOCAL role`.
+            let quoted_role = matches!(
+                t.get(j).and_then(name_of).as_deref(),
+                Some("role" | "session_authorization")
+            );
+            if quoted_role || words(t, j, &["session", "authorization"]) {
                 c.add(
                     tok.line,
                     "role-change",
@@ -530,7 +535,10 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
             if in_body && word(t, i, "set") {
                 check_set_clause(c, t, i, false);
             }
-            if in_body && word(t, i, "set") && word(t, i + 1, "search_path") {
+            if in_body
+                && word(t, i, "set")
+                && t.get(j).and_then(name_of).as_deref() == Some("search_path")
+            {
                 c.add(
                     tok.line,
                     "search-path",
@@ -720,16 +728,25 @@ fn check_set_config(c: &mut Ctx, t: &[Tok], i: usize) {
     }
 }
 
-/// A `SET [LOCAL | SESSION] name ...` of a function: the clause in its header, or a statement in
-/// its body. The built-in settings stay as they were (a function may say `SET timezone = 'UTC'`:
-/// it ends with the function and gives no right to anything), except the ones that hand out
-/// rights or switch off what the database enforces: `role`, `session_authorization` and
-/// `session_replication_role`. A setting with a dot in its name belongs to somebody (`obop.ctx`,
-/// `mod_<id>.<name>`): a function sets one with `set_config('mod_<id>.<name>', value, true)`,
-/// which says whose it is and that it ends with the transaction, and with nothing else.
-fn check_set_clause(c: &mut Ctx, t: &[Tok], i: usize, say_role: bool) {
+/// A `SET [LOCAL | SESSION] name ...` of a function: the clause in its header (`header`), or a
+/// statement in its body.
+///
+/// The clause in the header ends with the function. A statement in the body ends with the
+/// transaction only when it says `LOCAL`: a plain `SET` or `SET SESSION` lasts as long as the
+/// connection, and the next caller of a pooled connection would start with it, so the body must
+/// say `SET LOCAL` (as `set_config` must say `true`).
+///
+/// The built-in settings are otherwise free (a function may say `SET timezone = 'UTC'`: it gives
+/// no right to anything), except the ones that hand out rights or switch off what the database
+/// enforces: `role`, `session_authorization` and `session_replication_role`. A setting with a
+/// dot in its name belongs to somebody (`obop.ctx`, `mod_<id>.<name>`): a function sets one with
+/// `set_config('mod_<id>.<name>', value, true)`, which says whose it is and that it ends with the
+/// transaction, and with nothing else.
+fn check_set_clause(c: &mut Ctx, t: &[Tok], i: usize, header: bool) {
     let mut j = i + 1;
+    let mut local = false;
     while word(t, j, "local") || (word(t, j, "session") && !word(t, j + 1, "authorization")) {
+        local = word(t, j, "local");
         j += 1;
     }
     let Some(first) = t.get(j).and_then(name_of) else {
@@ -746,8 +763,8 @@ fn check_set_clause(c: &mut Ctx, t: &[Tok], i: usize, say_role: bool) {
     }
     let line = t[i].line;
     if name == "role" || name == "session_authorization" || word(t, j, "session") {
-        // A statement of a body is read for these in `check_references`.
-        if say_role {
+        // A statement of a body is read for these in `check_references`, quoted or not.
+        if header {
             c.add(
                 line,
                 "role-change",
@@ -766,6 +783,15 @@ fn check_set_clause(c: &mut Ctx, t: &[Tok], i: usize, say_role: bool) {
             "setting",
             format!(
                 "SET {name} names a setting that is somebody's own: write set_config('mod_<id>.<name>', value, true) for the module's own setting, which no other name may be"
+            ),
+        );
+    } else if !header && !local && name != "search_path" {
+        // (`search_path` has its own rule, in `check_references`.)
+        c.add(
+            line,
+            "setting",
+            format!(
+                "SET {name} in a function body lasts as long as the connection and reaches the next caller of it: write SET LOCAL {name}, which ends with the transaction, or put the SET clause in the function's header"
             ),
         );
     }

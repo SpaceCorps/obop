@@ -653,6 +653,66 @@ fn a_function_may_say_set_timezone_and_the_other_built_in_settings_but_not_the_o
             Refused("search-path"),
         ),
         (
+            "body, SET LOCAL search_path",
+            body("SET LOCAL search_path = public;"),
+            Refused("search-path"),
+        ),
+        (
+            "body, SET LOCAL with a quoted search_path",
+            body(r#"SET LOCAL "search_path" = public;"#),
+            Refused("search-path"),
+        ),
+        // A quoted name is the same setting: the server folds the case of the name inside the
+        // quotes, so `"role"` switches role as `role` does.
+        (
+            "body, a quoted role",
+            body(r#"SET LOCAL "role" = 'victim';"#),
+            Refused("role-change"),
+        ),
+        (
+            "body, a quoted role in capitals",
+            body(r#"SET "ROLE" = 'victim';"#),
+            Refused("role-change"),
+        ),
+        (
+            "body, a quoted session_authorization",
+            body(r#"SET "session_authorization" = 'x';"#),
+            Refused("role-change"),
+        ),
+        (
+            "body, RESET of a quoted role",
+            body(r#"RESET "role";"#),
+            Refused("role-change"),
+        ),
+        (
+            "header, a quoted role",
+            header(r#"SET "role" = 'victim'"#),
+            Refused("role-change"),
+        ),
+        // A plain SET (or SET SESSION) in a body lasts as long as the connection: the next
+        // caller of a pooled connection would start with it. The header clause ends with the
+        // function and SET LOCAL ends with the transaction.
+        (
+            "body, plain SET timezone",
+            body("SET timezone = 'Asia/Tokyo';"),
+            Refused("setting"),
+        ),
+        (
+            "body, SET SESSION timeout",
+            body("SET SESSION statement_timeout = 0;"),
+            Refused("setting"),
+        ),
+        (
+            "body, plain SET of row_security",
+            body("SET row_security = off;"),
+            Refused("setting"),
+        ),
+        (
+            "body, SET LOCAL TIME ZONE",
+            body("SET LOCAL TIME ZONE 'UTC';"),
+            Pass,
+        ),
+        (
             "a second search_path in the header",
             header("SET search_path = public"),
             Refused("search-path"),
