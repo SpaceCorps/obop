@@ -351,7 +351,8 @@ pub(crate) fn query_guard(def: &ModelDef, eng: &Engine, list: bool) -> Guard {
             may_list: &|m| p.allows(m.read_group),
             usable: &readable,
         };
-        Query::parse_with(&def, input, &usable, &eng.zones(), Some(&env))
+        let paths = eng.pushdown.paths().then_some(&env);
+        Query::parse_with(&def, input, &usable, &eng.zones(), paths)
             .map(|_| Verdict::default())
     })
 }

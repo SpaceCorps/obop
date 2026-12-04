@@ -388,7 +388,8 @@ fn parse_query(eng: &Engine, def: &ModelDef, input: &Value) -> R<Query> {
         may_list: &|_| true,
         usable: &|_, _| true,
     };
-    Query::parse_with(def, input, &|_| true, &eng.zones(), Some(&env))
+    let paths = eng.pushdown.paths().then_some(&env);
+    Query::parse_with(def, input, &|_| true, &eng.zones(), paths)
 }
 
 /// `list`: the rows of the page and the number of matches before paging, over the records the

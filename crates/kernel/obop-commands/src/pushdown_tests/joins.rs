@@ -429,6 +429,8 @@ fn new_rig_j(
     assert!(v.is_empty(), "{v:?}");
     d.register_crud(&m, &store);
     d.query_pushdown().set_strict(true);
+    // The oracle of a path is the evaluator with the switch off (the gate is tested on its own).
+    d.query_pushdown().set_paths_whatever_the_mode(true);
     // Decision 8 is on: the totals over children are the subject of these tests.
     d.query_pushdown().set_child_totals(true);
     d.query_pushdown().set_mode(Mode::Off);
@@ -940,6 +942,7 @@ fn hands() -> Vec<Hand> {
         assert!(v.is_empty(), "{v:?}");
         d.register_crud(&m, &store);
         d.query_pushdown().set_strict(true);
+        d.query_pushdown().set_paths_whatever_the_mode(true);
         // Decision 8 is on: the totals over children are the subject of these tests.
         d.query_pushdown().set_child_totals(true);
         out.push(Hand {
@@ -1401,6 +1404,59 @@ fn a_page_ordered_by_a_path_continues_from_its_cursor() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn a_path_is_a_field_that_does_not_exist_unless_the_pushdown_is_on() {
+    // Q199, as built: paths answer only while `OBOP_QUERY_PUSHDOWN` is `on`. With the switch off
+    // or in `shadow` (which measures and widens nothing) a path is unknown, as on an older
+    // server, in a filter, an order, a group key and a measure, for `list` and for `search`.
+    for h in hands() {
+        seed_accounts(&h);
+        // The gate itself is under test: the rigs of the differentials turn it off.
+        h.d.query_pushdown().set_paths_whatever_the_mode(false);
+        let name = "acct_id.region";
+        let want = format!("unknown field {}_deal.{name}", h.p);
+        let inputs: Vec<(&str, Vec<(&str, Value)>)> = vec![
+            ("search", vec![("filter", filter(name, "eq", t("north")))]),
+            ("search", vec![("order", by(name, "asc"))]),
+            ("list", vec![("order", by(name, "asc"))]),
+            ("search", vec![("aggregate", agg(vec![t(name)], vec![]))]),
+            (
+                "search",
+                vec![("aggregate", agg(vec![], vec![measure("max", name)]))],
+            ),
+        ];
+        let call = |mode: Mode, cmd: &str, input: Vec<(&str, Value)>| {
+            h.d.query_pushdown().set_mode(mode);
+            let out = h
+                .d
+                .call(
+                    Surface::Rest,
+                    &principal("ann"),
+                    &mut Vault::new(),
+                    &format!("{}_deal.{cmd}", h.p),
+                    &obj(input),
+                )
+                .map(|r| r.value)
+                .map_err(|e| format!("{e:?}"));
+            h.d.query_pushdown().set_mode(Mode::Off);
+            out
+        };
+        for (cmd, input) in inputs {
+            for mode in [Mode::Off, Mode::Shadow] {
+                let e = call(mode, cmd, input.clone()).unwrap_err();
+                assert!(e.contains(&want), "{} {mode:?} {cmd} {input:?}: {e}", h.backend);
+            }
+            assert!(
+                call(Mode::On, cmd, input.clone()).is_ok(),
+                "{} on {cmd} {input:?}",
+                h.backend
+            );
+        }
+        // A name without a dot is not touched by the gate.
+        assert!(call(Mode::Off, "search", vec![("filter", filter("title", "eq", t("d1")))]).is_ok());
     }
 }
 

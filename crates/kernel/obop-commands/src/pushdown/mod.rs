@@ -173,6 +173,9 @@ pub struct Settings {
     /// the whole of Decision 8 (what a child total counts, a sum of no child, and the totals
     /// computed in the database). Off: child totals are what they were before D105.
     child_totals: AtomicBool,
+    /// A test of the paths that compares the evaluator, with the switch off, with the database.
+    #[cfg(test)]
+    paths_whatever_the_mode: AtomicBool,
     /// `OBOP_SYNC_OVERLAP_MS` (D78 Decision 9).
     sync_overlap_ms: AtomicU64,
     /// The key ring of the server, which seals the cursors of paging (`Dispatcher::set_shared`).
@@ -201,6 +204,8 @@ impl Settings {
             check_failed_at: AtomicU64::new(0),
             paging: AtomicBool::new(false),
             child_totals: AtomicBool::new(false),
+            #[cfg(test)]
+            paths_whatever_the_mode: AtomicBool::new(false),
             sync_overlap_ms: AtomicU64::new(DEFAULT_SYNC_OVERLAP_MS),
             ring: RwLock::new(None),
             process_ring: std::sync::OnceLock::new(),
@@ -312,6 +317,23 @@ impl Settings {
     }
     pub fn set_child_totals(&self, on: bool) {
         self.child_totals.store(on, Relaxed);
+    }
+    /// Paths in a filter, an order, a group key or a measure (D105 Decision 6) are a field of the
+    /// call only while `OBOP_QUERY_PUSHDOWN` is `on`; otherwise a path is a field that does not
+    /// exist, as it is on a server of an older release (Q199 asks the owner whether they may
+    /// answer with the switch off: until he rules, they do not). `shadow` measures and does not
+    /// widen what a caller may ask.
+    pub fn paths(&self) -> bool {
+        #[cfg(test)]
+        if self.paths_whatever_the_mode.load(Relaxed) {
+            return true;
+        }
+        self.mode() == Mode::On
+    }
+    /// For the tests that compare the evaluator with the switch off to the database.
+    #[cfg(test)]
+    pub(crate) fn set_paths_whatever_the_mode(&self, on: bool) {
+        self.paths_whatever_the_mode.store(on, Relaxed);
     }
     /// `OBOP_SYNC_OVERLAP_MS`.
     pub fn sync_overlap_ms(&self) -> u64 {
