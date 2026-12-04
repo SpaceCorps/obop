@@ -179,8 +179,8 @@ pub enum Col {
 pub enum ChildFn {
     /// `count(child)`: every visible child.
     Count,
-    /// `sum(child.field)`: a whole number; `NULL` when it does not fit 64 bits; `0` over no
-    /// child, as the expression language says.
+    /// `sum(child.field)`: a whole number; `NULL` when it does not fit 64 bits, and `NULL` over
+    /// no child, as PostgreSQL's `sum` is (Q195, the owner's ruling of 2026-12-02).
     Sum,
     Min,
     Max,
@@ -197,6 +197,9 @@ pub struct ChildAgg {
     /// The whole-number field that is summed, minimised or maximised; none for `Count`.
     pub field: Option<Ident>,
     pub rule: Pred,
+    /// The `where` of the aggregate, a condition on the child (`Pred::True` for none). It is
+    /// never `NULL` (see [`Pred::Not`]) and is ANDed to `rule`.
+    pub filter: Pred,
 }
 
 /// A join of a read (D105 Decision 6): `LEFT JOIN` of the records of `model` that the reference
@@ -304,6 +307,10 @@ pub enum Pred {
     /// `pred` about the joined record `join` of [`QuerySpec::joins`] (a field of a record that a
     /// reference chain leads to).
     At(u8, Box<Pred>),
+    /// Not `pred`. Only for a `pred` that is never empty (`NULL`) in the database: the `where` of
+    /// a child aggregate (D105 Decision 8) is written so, every comparison taking an empty value
+    /// as the expression language does. Anything else is three-valued and must not be negated.
+    Not(Box<Pred>),
 }
 
 impl Pred {
@@ -360,6 +367,7 @@ impl Pred {
             Pred::Parent { via, .. } => out.push(via.to_string()),
             // A field of another record: not a column of this one.
             Pred::At(..) => {}
+            Pred::Not(p) => p.columns(out),
         }
     }
 }

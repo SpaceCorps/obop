@@ -169,6 +169,10 @@ pub struct Settings {
     /// `OBOP_QUERY_PAGING` (D78 Decision 7): the refusals and the default order of a call that
     /// pages.
     paging: AtomicBool,
+    /// `OBOP_CHILD_TOTALS_IN_DATABASE` (D105 Decision 8, the owner's ruling of 2026-12-02, OR-46):
+    /// the whole of Decision 8 (what a child total counts, a sum of no child, and the totals
+    /// computed in the database). Off: child totals are what they were before D105.
+    child_totals: AtomicBool,
     /// `OBOP_SYNC_OVERLAP_MS` (D78 Decision 9).
     sync_overlap_ms: AtomicU64,
     /// The key ring of the server, which seals the cursors of paging (`Dispatcher::set_shared`).
@@ -196,6 +200,7 @@ impl Settings {
             sampled: AtomicU64::new(0),
             check_failed_at: AtomicU64::new(0),
             paging: AtomicBool::new(false),
+            child_totals: AtomicBool::new(false),
             sync_overlap_ms: AtomicU64::new(DEFAULT_SYNC_OVERLAP_MS),
             ring: RwLock::new(None),
             process_ring: std::sync::OnceLock::new(),
@@ -244,6 +249,16 @@ impl Settings {
             Some("on") => s.set_paging(true),
             Some(v) => eprintln!("OBOP_QUERY_PAGING: {v:?} is not on or off; paging stays off"),
         }
+        match env("OBOP_CHILD_TOTALS_IN_DATABASE")
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            None | Some("" | "off") => {}
+            Some("on") => s.set_child_totals(true),
+            Some(v) => eprintln!(
+                "OBOP_CHILD_TOTALS_IN_DATABASE: {v:?} is not on or off; child totals stay as they were"
+            ),
+        }
         if let Some(v) = env("OBOP_SYNC_OVERLAP_MS").filter(|v| !v.trim().is_empty()) {
             match v.trim().parse::<u64>() {
                 Ok(n) => s.set_sync_overlap_ms(n),
@@ -287,6 +302,16 @@ impl Settings {
     }
     pub fn set_paging(&self, on: bool) {
         self.paging.store(on, Relaxed);
+    }
+    /// `OBOP_CHILD_TOTALS_IN_DATABASE` (D105 Decision 8): on means a computed child total counts
+    /// only the children the reader may see, a sum of no child is empty (Q195), a reference
+    /// filter counts the caller's children (Q198), and the totals a statement can compute are
+    /// computed in the database (Q197). Off, the default, changes nothing of today's totals.
+    pub fn child_totals(&self) -> bool {
+        self.child_totals.load(Relaxed)
+    }
+    pub fn set_child_totals(&self, on: bool) {
+        self.child_totals.store(on, Relaxed);
     }
     /// `OBOP_SYNC_OVERLAP_MS`.
     pub fn sync_overlap_ms(&self) -> u64 {
@@ -631,6 +656,7 @@ fn plan(
         look: &look,
         actor,
         computed: &computed,
+        child_totals: eng.pushdown.child_totals(),
     };
     let mut joins = Vec::new();
     let lowered = lower::lower(&parts, caps, &ctx, &mut joins, coll.as_ref());
@@ -761,7 +787,7 @@ pub(crate) fn pushed_list(
         Strategy::Push => {
             if has_computed {
                 Computer::new(&reads, &look, rows.len() > 16)
-                    .seeing(actor)
+                    .for_reader(eng, actor)
                     .fill_all(def, &mut rows);
             }
             (rows, page.total, page.total_is_estimate)
@@ -775,14 +801,14 @@ pub(crate) fn pushed_list(
                 has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
             let (mut page, total) = if needs_early {
                 Computer::new(&reads, &look, rows.len() > 16)
-                    .seeing(actor)
+                    .for_reader(eng, actor)
                     .fill_all(def, &mut rows);
                 q.apply_rules(rows, db.as_ref())?
             } else {
                 let (mut page, total) = q.apply_rules(rows, db.as_ref())?;
                 if has_computed {
                     Computer::new(&reads, &look, page.len() > 16)
-                        .seeing(actor)
+                        .for_reader(eng, actor)
                         .fill_all(def, &mut page);
                 }
                 (page, total)
@@ -829,6 +855,7 @@ pub(crate) fn aggregate(
         look: &look,
         actor,
         computed: &is_computed,
+        child_totals: eng.pushdown.child_totals(),
     };
     // Under the database's text rules an aggregate is one `GROUP BY` statement when every part
     // of it lowers (D105): the filter and the row rule, each key and each measure. The gate
@@ -883,7 +910,7 @@ pub(crate) fn aggregate(
         }
         crate::engine::paths::fill(q, &reads, &look, actor, &mut rows)?;
         Computer::new(&reads, &look, rows.len() > 16)
-            .seeing(actor)
+            .for_reader(eng, actor)
             .fill_all(def, &mut rows);
         q.run_aggregate_rows(&rows, &|_| true, db.as_ref())
     } else {

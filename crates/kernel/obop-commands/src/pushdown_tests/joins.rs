@@ -50,6 +50,28 @@ fn module_j(p: &str) -> Module {
             FieldKind::Number,
             format!("count({item} where n > 0)"),
         ),
+        // `where` forms that lower (Q197): a select and a number, `||`, `&&`, `!`, `is_set`, an
+        // empty number read as 0 and a literal on the left.
+        total(
+            "item_open",
+            FieldKind::Number,
+            format!("count({item} where st == \"open\")"),
+        ),
+        total(
+            "item_open_amt",
+            FieldKind::Money,
+            format!("sum({item}.amt where st == \"open\" || n < -3)"),
+        ),
+        total(
+            "item_hi_set",
+            FieldKind::Number,
+            format!("max({item}.n where is_set(title) && !(n == 0) && 5 >= n)"),
+        ),
+        total(
+            "item_lo_text",
+            FieldKind::Number,
+            format!("min({item}.n where title >= \"m\" && !is_set(body))"),
+        ),
         // Children whose rule is the owner's alone: the item's rule also lets a visible project
         // show its items (`via`), so only these totals differ from reader to reader.
         total(
@@ -115,6 +137,10 @@ fn jfields(model: &str) -> Vec<(&'static str, K)> {
             ("item_lo", K::Computed),
             ("item_x2", K::Computed),
             ("item_pos", K::Computed),
+            ("item_open", K::Computed),
+            ("item_open_amt", K::Computed),
+            ("item_hi_set", K::Computed),
+            ("item_lo_text", K::Computed),
             ("memo_count", K::Computed),
             ("memo_sum", K::Computed),
         ]),
@@ -141,6 +167,11 @@ fn pushable(name: &str) -> bool {
             | "item_amt"
             | "item_hi"
             | "item_lo"
+            | "item_pos"
+            | "item_open"
+            | "item_open_amt"
+            | "item_hi_set"
+            | "item_lo_text"
             | "link_count"
             | "link_sum"
             | "memo_count"
@@ -398,6 +429,8 @@ fn new_rig_j(
     assert!(v.is_empty(), "{v:?}");
     d.register_crud(&m, &store);
     d.query_pushdown().set_strict(true);
+    // Decision 8 is on: the totals over children are the subject of these tests.
+    d.query_pushdown().set_child_totals(true);
     d.query_pushdown().set_mode(Mode::Off);
     d.query_pushdown().set_text_rules(TextRules::Obop);
     d.query_pushdown()
@@ -786,6 +819,16 @@ fn hand_module(p: &str) -> Module {
             f("lines_double")
                 .kind(FieldKind::Number)
                 .computed(&format!("count({line}) * 2")),
+            // Totals with a `where` that lowers (Q197).
+            f("lines_big")
+                .kind(FieldKind::Number)
+                .computed(&format!("count({line} where qty >= 5)")),
+            f("lines_bob")
+                .kind(FieldKind::Number)
+                .computed(&format!("sum({line}.qty where owner == \"bob\")")),
+            f("lines_none")
+                .kind(FieldKind::Number)
+                .computed(&format!("sum({line}.qty where qty > 100)")),
         ],
         Access {
             own: Some("owner"),
@@ -897,6 +940,8 @@ fn hands() -> Vec<Hand> {
         assert!(v.is_empty(), "{v:?}");
         d.register_crud(&m, &store);
         d.query_pushdown().set_strict(true);
+        // Decision 8 is on: the totals over children are the subject of these tests.
+        d.query_pushdown().set_child_totals(true);
         out.push(Hand {
             d,
             p,
@@ -1493,11 +1538,12 @@ fn child_total_counts_only_visible_children() {
                 h.backend
             );
         }
-        // A deal with no line the caller sees has the sum 0 and the count 0, as one with none.
+        // A deal with no line the caller sees has an empty sum (Q195, the owner's ruling of
+        // 2026-12-02: PostgreSQL's `sum` of no row is `NULL`) and the count 0.
         let a = h.all("ann", "deal", "search", vec![("order", by("id", "asc"))]);
         assert_eq!(
             field_of(&a, "e2", "lines_total"),
-            Value::Int(0),
+            Value::Null,
             "{}",
             h.backend
         );
@@ -1540,6 +1586,118 @@ fn child_total_counts_only_visible_children() {
             "{}",
             h.backend
         );
+    }
+}
+
+#[test]
+fn a_where_that_lowers_is_one_subquery_and_a_sum_of_none_is_empty() {
+    // Q197 and Q195 (the owner's ruling of 2026-12-02): a total with a `where` of comparisons,
+    // `&&`, `||`, `!` and `is_set` is a subquery under the children's row rule; a `sum` of no
+    // child is empty, with or without a `where`, on every backend.
+    for h in hands() {
+        seed_lines(&h);
+        for (who, big, bob_sum) in [
+            ("ann", Value::Int(1), Value::Null),
+            ("bob", Value::Int(1), Value::Int(5)),
+            ("root", Value::Int(2), Value::Int(5)),
+        ] {
+            for cmd in ["list", "search"] {
+                let a = h.all(who, "deal", cmd, vec![("order", by("id", "asc"))]);
+                for (field, want) in [("lines_big", &big), ("lines_bob", &bob_sum)] {
+                    assert_eq!(
+                        &field_of(&a, "e1", field),
+                        want,
+                        "{} {who} {cmd} {field}",
+                        h.backend
+                    );
+                }
+                assert_eq!(field_of(&a, "e1", "lines_none"), Value::Null);
+                assert_eq!(field_of(&a, "e3", "lines_big"), Value::Int(0));
+            }
+        }
+        // A filter, an order and a group on them, under every how, are one answer.
+        for (field, op, v) in [
+            ("lines_big", "gte", Value::Int(1)),
+            ("lines_bob", "eq", Value::Int(5)),
+            ("lines_none", "is_null", Value::Bool(true)),
+            ("lines_total", "is_null", Value::Bool(true)),
+        ] {
+            for who in ["ann", "bob", "root", "carl"] {
+                h.all(
+                    who,
+                    "deal",
+                    "search",
+                    vec![
+                        ("filter", filter(field, op, v.clone())),
+                        ("order", by(field, "desc")),
+                    ],
+                );
+            }
+        }
+        let a = h.all(
+            "ann",
+            "deal",
+            "search",
+            vec![
+                (
+                    "filter",
+                    filter("lines_total", "is_null", Value::Bool(true)),
+                ),
+                ("order", by("id", "asc")),
+            ],
+        );
+        assert_eq!(ids_of(&a), ["e2", "e3"], "{}", h.backend);
+        h.all(
+            "root",
+            "deal",
+            "search",
+            vec![(
+                "aggregate",
+                agg(vec![t("lines_big")], vec![measure("sum", "lines_bob")]),
+            )],
+        );
+        if h.backend.starts_with("pg") {
+            for field in ["lines_big", "lines_bob", "lines_none"] {
+                let (a, s) = h.go(
+                    "ann",
+                    "deal",
+                    "search",
+                    vec![("filter", filter(field, "is_null", Value::Bool(false)))],
+                    How::OnC,
+                );
+                assert_eq!(s, Some(Strategy::Push), "{field}: {a:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn child_totals_are_unchanged_while_the_switch_is_off() {
+    // OR-46: with `OBOP_CHILD_TOTALS_IN_DATABASE` off, a total counts every child whoever reads,
+    // a sum of no child is 0, and a filter on a total is not pushed.
+    for h in hands() {
+        h.d.query_pushdown().set_child_totals(false);
+        seed_lines(&h);
+        for who in ["ann", "bob", "root"] {
+            let a = h.all(who, "deal", "search", vec![("order", by("id", "asc"))]);
+            assert_eq!(field_of(&a, "e1", "lines_total"), Value::Int(14), "{who}");
+            assert_eq!(field_of(&a, "e1", "lines_n"), Value::Int(3), "{who}");
+            assert_eq!(field_of(&a, "e3", "lines_total"), Value::Int(0), "{who}");
+            assert_eq!(field_of(&a, "e1", "lines_big"), Value::Int(2), "{who}");
+            assert_eq!(field_of(&a, "e1", "lines_bob"), Value::Int(5), "{who}");
+            assert_eq!(field_of(&a, "e3", "lines_none"), Value::Int(0), "{who}");
+        }
+        if h.backend.starts_with("pg") {
+            let (a, s) = h.go(
+                "ann",
+                "deal",
+                "search",
+                vec![("filter", filter("lines_total", "gte", Value::Int(14)))],
+                How::OnC,
+            );
+            assert_eq!(s, Some(Strategy::Finish), "{a:?}");
+            assert_eq!(ids_of(&a), ["e1"]);
+        }
     }
 }
 

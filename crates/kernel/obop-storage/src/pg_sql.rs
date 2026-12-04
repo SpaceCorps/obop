@@ -239,8 +239,8 @@ pub enum Mutant {
     JoinRuleDropped,
     /// A child aggregate: the children's row rule is left out, so hidden children count.
     ChildRuleDropped,
-    /// A child aggregate: the sum of no child is empty, not 0.
-    ChildSumNullIsNull,
+    /// A child aggregate: the sum of no child is 0, not empty (the answer before Q195).
+    ChildSumNullIsZero,
     /// The tie arm of a keyset page is inclusive: the last row of a page comes again.
     KeysetInclusive,
 }
@@ -269,7 +269,7 @@ impl Mutant {
         Mutant::JoinRuleInWhere,
         Mutant::JoinRuleDropped,
         Mutant::ChildRuleDropped,
-        Mutant::ChildSumNullIsNull,
+        Mutant::ChildSumNullIsZero,
     ];
 
     pub const ALL: [Mutant; 13] = [
@@ -659,6 +659,7 @@ impl Emitter<'_> {
                 let (a, m) = self.at(*j)?;
                 self.pred(inner, &a, 0, m, p)?
             }
+            Pred::Not(inner) => format!("(NOT {})", self.pred(inner, alias, depth, model, p)?),
         })
     }
 
@@ -676,8 +677,9 @@ impl Emitter<'_> {
         } else {
             self.pred(&c.rule, ca, 0, &c.child, p)?
         };
+        let filter = self.pred(&c.filter, ca, 0, &c.child, p)?;
         let from = format!(
-            "FROM {} WHERE {} AND {} AND {rule}",
+            "FROM {} WHERE {} AND {} AND {rule} AND {filter}",
             clayout.from(ca)?,
             clayout.model(ca, &c.child)?,
             layout.id_matches(alias, &fk)?
@@ -692,11 +694,11 @@ impl Emitter<'_> {
             ChildFn::Count => format!("(SELECT count(*) {from})"),
             ChildFn::Sum => {
                 // The sum is a whole number, or empty when it leaves 64 bits; a sum of no child
-                // is 0, as the expression language says.
-                let total = if mutant(M::ChildSumNullIsNull) {
-                    format!("sum({})", slot(&c.field)?)
-                } else {
+                // is empty too, as PostgreSQL's `sum` is (Q195, the owner's ruling of 2026-12-02).
+                let total = if mutant(M::ChildSumNullIsZero) {
                     format!("coalesce(sum({}), 0)", slot(&c.field)?)
+                } else {
+                    format!("sum({})", slot(&c.field)?)
                 };
                 format!(
                     "(SELECT CASE WHEN t.s BETWEEN -9223372036854775808 AND 9223372036854775807 \
@@ -2334,6 +2336,7 @@ mod tests {
             via: id("order_id"),
             field: field.map(id),
             rule: own("ann"),
+            filter: Pred::True,
         }))
     }
 
@@ -2351,7 +2354,7 @@ mod tests {
         let amount = keyexpr::field_expr(Slot::Int, "amount", Some("c1")).unwrap();
         let rule = keyexpr::field_expr(Slot::Str, "owner", Some("c1")).unwrap();
         let from = format!(
-            "FROM obop_record c1 WHERE c1.model = 't_line' AND r.id = {via} AND ({rule} = $1::text)"
+            "FROM obop_record c1 WHERE c1.model = 't_line' AND r.id = {via} AND ({rule} = $1::text) AND TRUE"
         );
         let sql = |col: Col| rows_sql(&child_cmp(col));
         assert!(
@@ -2367,7 +2370,7 @@ mod tests {
         );
         let sum = sql(child(ChildFn::Sum, Some("amount")));
         assert!(
-            sum.contains(&format!("coalesce(sum({amount}), 0) AS s {from}) t)")),
+            sum.contains(&format!("(SELECT sum({amount}) AS s {from}) t)")),
             "{sum}"
         );
         assert!(
@@ -2403,11 +2406,55 @@ mod tests {
     }
 
     #[test]
+    fn a_child_where_is_anded_to_the_rule_and_a_not_negates_it() {
+        let amount = keyexpr::field_expr(Slot::Int, "amount", Some("c1")).unwrap();
+        let rule = keyexpr::field_expr(Slot::Str, "owner", Some("c1")).unwrap();
+        let big = Pred::Cmp {
+            col: Col::Field {
+                slot: Slot::Int,
+                field: id("amount"),
+            },
+            op: CmpOp::Gt,
+            val: Val::Int(3),
+        };
+        let child = |filter: Pred| {
+            Col::Child(Box::new(ChildAgg {
+                func: ChildFn::Count,
+                child: id("t_line"),
+                via: id("order_id"),
+                field: None,
+                rule: own("ann"),
+                filter,
+            }))
+        };
+        let plain = rows_sql(&child_cmp(child(big.clone())));
+        assert!(
+            plain.contains(&format!(
+                "AND ({rule} = $1::text) AND ({amount} > $2::int8)"
+            )),
+            "{plain}"
+        );
+        let negated = rows_sql(&child_cmp(child(Pred::Not(Box::new(big)))));
+        assert!(
+            negated.contains(&format!(
+                "AND ({rule} = $1::text) AND (NOT ({amount} > $2::int8))"
+            )),
+            "{negated}"
+        );
+        // No `where`: the constant, and the rule still comes first.
+        let none = rows_sql(&child_cmp(child(Pred::True)));
+        assert!(
+            none.contains(&format!("AND ({rule} = $1::text) AND TRUE")),
+            "{none}"
+        );
+    }
+
+    #[test]
     fn a_child_mutant_changes_the_text_only_while_it_is_on() {
         use mutants::set;
         let s = child_cmp(child(ChildFn::Sum, Some("amount")));
         let plain = rows_sql(&s);
-        for m in [Mutant::ChildRuleDropped, Mutant::ChildSumNullIsNull] {
+        for m in [Mutant::ChildRuleDropped, Mutant::ChildSumNullIsZero] {
             set(Some(m));
             let mutated = rows_sql(&s);
             set(None);

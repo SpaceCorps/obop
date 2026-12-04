@@ -9,10 +9,12 @@
 //! are put into the record before filtering and sorting, they can be filtered and sorted on like
 //! stored fields.
 //!
-//! A total that is computed for a caller counts the children the caller may see (D105 Decision 8,
-//! D79: computed totals follow row visibility). `Computer::seeing` says who is reading; without it
-//! every child counts, which is what an assertion, a guard, an effect and a delete rule need,
-//! because a rule of the data must not depend on who writes.
+//! While the switch of D105 Decision 8 is on (`OBOP_CHILD_TOTALS_IN_DATABASE`, `Computer::totals`),
+//! a total that is computed for a caller counts the children the caller may see (D79: computed
+//! totals follow row visibility) and a `sum` of no child is empty. `Computer::seeing` says who is
+//! reading; without it every child counts, which is what an assertion, a guard, an effect and a
+//! delete rule need, because a rule of the data must not depend on who writes. With the switch off
+//! a total is what it was before D105.
 
 use super::Actor;
 use super::access::Gate;
@@ -99,6 +101,34 @@ fn context_of(kind: &FieldKind) -> DecCtx {
 
 type Groups = HashMap<String, Vec<Fields>>;
 
+/// A child row as the `where` of a child aggregate reads it while Decision 8 is on (Q197, the
+/// owner's ruling of 2026-12-02): a whole-number field holds a JSON whole number of 64 bits or is
+/// empty, and a text, long text, reference, date or select field holds a JSON string or is empty,
+/// which is what the database's slots (`Int`, `Str`) read. A value of another shape is data that
+/// bypassed validation; the evaluator and the statement then agree that it is empty.
+fn where_view(def: &ModelDef, row: &Fields) -> Fields {
+    let mut view = row.clone();
+    for f in def.fields.iter().filter(|f| f.computed.is_none()) {
+        let keep = match (&f.kind, row.get(f.name)) {
+            (FieldKind::Number | FieldKind::Money, Some(J::Number(n))) => n.as_i64().is_some(),
+            (FieldKind::Number | FieldKind::Money, _) => false,
+            (
+                FieldKind::Text
+                | FieldKind::LongText
+                | FieldKind::Ref(_)
+                | FieldKind::Date
+                | FieldKind::Select(_),
+                v,
+            ) => matches!(v, Some(J::String(_))),
+            _ => true,
+        };
+        if !keep {
+            view.remove(f.name);
+        }
+    }
+    view
+}
+
 pub(crate) struct Computer<'a> {
     reads: &'a dyn Reads,
     lookup: Lookup<'a>,
@@ -108,6 +138,10 @@ pub(crate) struct Computer<'a> {
     grouped: RefCell<HashMap<(String, String), Rc<Groups>>>,
     /// The reader whose visibility the children are counted under; none counts every child.
     actor: Option<&'a Actor>,
+    /// The switch of D105 Decision 8 (`OBOP_CHILD_TOTALS_IN_DATABASE`) is on: a reader counts
+    /// only the children it may see, and a `sum` of no child is empty (Q195). Off, a total is what
+    /// it was before D105, whoever reads.
+    db_totals: bool,
 }
 
 struct RecEnv<'a, 'b> {
@@ -165,11 +199,20 @@ impl Env for RecEnv<'_, '_> {
             Some(w) => {
                 let mut keep = Vec::new();
                 for r in rows.iter() {
+                    // While Decision 8 is on, a `where` reads a stored value as the database's
+                    // slot does, so a pushed `where` and this one agree on every row.
+                    let view;
+                    let read: &Fields = if self.c.db_totals {
+                        view = where_view(&cm, r);
+                        &view
+                    } else {
+                        r
+                    };
                     let env = RecEnv {
                         c: self.c,
                         def: &cm,
                         id: "",
-                        rec: r,
+                        rec: read,
                         memo: RefCell::new(HashMap::new()),
                         busy: RefCell::new(Vec::new()),
                     };
@@ -199,6 +242,8 @@ impl Env for RecEnv<'_, '_> {
                 }
             }
             return Ok(match func {
+                // A `sum` of no value is empty while Decision 8 is on (Q195), as PostgreSQL's.
+                AggFn::Sum if vals.is_empty() && self.c.db_totals => V::Null,
                 AggFn::Sum => {
                     let scale = vals.iter().map(|d| d.scale()).max().unwrap_or(0);
                     let mut sum = Decimal::zero(scale);
@@ -213,19 +258,28 @@ impl Env for RecEnv<'_, '_> {
             });
         }
         let mut sum: i128 = 0;
+        let mut seen = 0usize;
         let (mut min, mut max): (Option<i64>, Option<i64>) = (None, None);
         for r in rows {
-            // A number that is not a whole number of 64 bits is data that bypassed validation: it
-            // is empty, as in a filter, a group and the SQL slot (D105 Decision 8).
-            let n = match r.get(field).and_then(J::as_i64) {
-                Some(n) => n,
-                None => continue,
+            // A number that is not a whole number of 64 bits is data that bypassed validation:
+            // while Decision 8 is on it is empty, as in a filter, a group and the SQL slot (Q196);
+            // off, it counts as 0, as it did before D105.
+            let n = match r.get(field) {
+                Some(J::Number(n)) if self.c.db_totals => match n.as_i64() {
+                    Some(n) => n,
+                    None => continue,
+                },
+                Some(J::Number(n)) => n.as_i64().unwrap_or(0),
+                _ => continue,
             };
             sum += i128::from(n);
+            seen += 1;
             min = Some(min.map_or(n, |m| m.min(n)));
             max = Some(max.map_or(n, |m| m.max(n)));
         }
         Ok(match func {
+            // Q195: a `sum` of no whole number is empty while Decision 8 is on, as PostgreSQL's.
+            AggFn::Sum if seen == 0 && self.c.db_totals => V::Null,
             AggFn::Sum => V::Int(
                 i64::try_from(sum).map_err(|_| "the sum does not fit in 64 bits".to_string())?,
             ),
@@ -245,18 +299,33 @@ impl<'a> Computer<'a> {
             depth: RefCell::new(0),
             grouped: RefCell::new(HashMap::new()),
             actor: None,
+            db_totals: false,
         }
     }
 
-    /// Count only the children `actor` may see (D105 Decision 8).
+    /// Whether D105 Decision 8 is on (`OBOP_CHILD_TOTALS_IN_DATABASE`): a `sum` of no child is
+    /// empty, as PostgreSQL's `sum` is (Q195, the owner's ruling of 2026-12-02), and a reader named
+    /// by [`Computer::seeing`] counts only the children it may see. Off, nothing changes.
+    pub fn totals(mut self, on: bool) -> Self {
+        self.db_totals = on;
+        self
+    }
+
+    /// Count only the children `actor` may see (D105 Decision 8). Only while the switch of
+    /// [`Computer::totals`] is on; off, every child counts, as before D105.
     pub fn seeing(mut self, actor: &'a Actor) -> Self {
         self.actor = Some(actor);
         self
     }
 
+    /// The reader of a read: the switch of the engine decides what its totals count.
+    pub fn for_reader(self, eng: &super::Engine, actor: &'a Actor) -> Self {
+        self.totals(eng.pushdown.child_totals()).seeing(actor)
+    }
+
     /// Keep the child rows that the reader may see, before their computed fields are filled.
     fn visible_children(&self, child: &ModelDef, rows: &mut Vec<(String, Fields)>) {
-        if let Some(actor) = self.actor {
+        if let (Some(actor), true) = (self.actor, self.db_totals) {
             Gate::new(self.reads, self.lookup, actor).retain(child, rows);
         }
     }
@@ -588,7 +657,7 @@ mod tests {
         let (ann, bob, root) = (actor("ann", false), actor("bob", false), actor("", true));
         for preload in [false, true] {
             let total = |who: Option<&Actor>, id: &str| {
-                let mut c = Computer::new(&reads, &lookup, preload);
+                let mut c = Computer::new(&reads, &lookup, preload).totals(true);
                 if let Some(a) = who {
                     c = c.seeing(a);
                 }
@@ -614,9 +683,39 @@ mod tests {
             );
             // The administrator sees every child.
             assert_eq!(total(Some(&root), "o1").0, J::from(14));
-            // A reader who sees no child has the sum 0 and the count 0.
-            assert_eq!(total(Some(&ann), "o2").0, J::from(0));
+            // A reader who sees no child has an empty sum (Q195) and the count 0.
+            assert_eq!(total(Some(&ann), "o2").0, J::Null);
             assert_eq!(total(Some(&ann), "o2").1, J::from(0));
+        }
+    }
+
+    /// With the switch off (the default) a reader counts every child and a sum of no child is 0,
+    /// as before D105 (the owner's ruling of 2026-12-02, OR-46).
+    #[test]
+    fn child_totals_are_unchanged_with_the_switch_off() {
+        let (order, line) = owned();
+        let lookup = move |n: &str| match n {
+            "t_order" => Some(order.clone()),
+            "t_order_line" => Some(line.clone()),
+            _ => None,
+        };
+        let def = lookup("t_order").unwrap();
+        let b = owned_store();
+        b.insert("t_order", "o3", &rec(&[("title", "C".into())]))
+            .unwrap();
+        let reads = Plain(&*b);
+        let ann = actor("ann", false);
+        for preload in [false, true] {
+            let total = |id: &str| {
+                let mut r = reads.get("t_order", id).unwrap().unwrap();
+                Computer::new(&reads, &lookup, preload)
+                    .totals(false)
+                    .seeing(&ann)
+                    .fill(&def, id, &mut r);
+                (r["total"].clone(), r["n"].clone())
+            };
+            assert_eq!(total("o1"), (J::from(14), J::from(3)), "preload={preload}");
+            assert_eq!(total("o3"), (J::from(0), J::from(0)));
         }
     }
 
@@ -644,7 +743,9 @@ mod tests {
             "14 in all"
         );
         // A reader's own evaluation counts 9, which is what its reads show, not what a rule needs.
-        let seen = Computer::new(&reads, &lookup, false).seeing(&ann);
+        let seen = Computer::new(&reads, &lookup, false)
+            .totals(true)
+            .seeing(&ann);
         assert_eq!(
             seen.evaluate(&order, "o1", &rec, &cap),
             Ok(V::Bool(true)),
@@ -686,7 +787,9 @@ mod tests {
         }
         let reads = Plain(&*b);
         let mut r = reads.get("t_order", "o1").unwrap().unwrap();
-        Computer::new(&reads, &lookup, false).fill(&order, "o1", &mut r);
+        Computer::new(&reads, &lookup, false)
+            .totals(true)
+            .fill(&order, "o1", &mut r);
         assert_eq!(r["total"], J::from(1), "3 and -2");
         assert_eq!(r["n"], J::from(6), "a count counts every child");
     }

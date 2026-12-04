@@ -354,7 +354,7 @@ pub(crate) fn row(eng: &Engine, def: &ModelDef, id: &str, actor: &Actor) -> R<Va
         .get(def.name, id)?
         .ok_or_else(|| "record vanished".to_string())?;
     Computer::new(&reads, &look, false)
-        .seeing(actor)
+        .for_reader(eng, actor)
         .fill(def, id, &mut f);
     Ok(to_row(id, &f))
 }
@@ -373,7 +373,7 @@ pub(crate) fn get(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> 
     let look = lookup_fn(eng);
     let mut f = Gate::new(&reads, &look, &actor).load(def, &id)?;
     Computer::new(&reads, &look, false)
-        .seeing(&actor)
+        .for_reader(eng, &actor)
         .fill(def, &id, &mut f);
     Ok(to_row(&id, &f))
 }
@@ -443,14 +443,14 @@ pub(crate) fn oracle_query(
     let has_computed = def.computed_fields().next().is_some();
     let needs_early = has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
     let (mut page, total) = if needs_early {
-        let c = Computer::new(&reads, &look, rows.len() > 16).seeing(actor);
+        let c = Computer::new(&reads, &look, rows.len() > 16).for_reader(eng, actor);
         c.fill_all(def, &mut rows);
         q.apply_rules(rows, db)?
     } else {
         let (mut page, total) = q.apply_rules(rows, db)?;
         if has_computed {
             Computer::new(&reads, &look, page.len() > 16)
-                .seeing(actor)
+                .for_reader(eng, actor)
                 .fill_all(def, &mut page);
         }
         (page, total)
@@ -523,7 +523,7 @@ pub(crate) fn oracle_aggregate(
         gate.retain(def, &mut rows);
         super::paths::fill(q, &reads, &look, actor, &mut rows)?;
         Computer::new(&reads, &look, rows.len() > 16)
-            .seeing(actor)
+            .for_reader(eng, actor)
             .fill_all(def, &mut rows);
         q.run_aggregate_rows(&rows, &|_| true, db)
     } else {
@@ -698,7 +698,7 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
         let mut shown = cur.clone();
         // The value the caller was shown: over the children it may see.
         Computer::new(&unit, &look, false)
-            .seeing(&actor)
+            .for_reader(eng, &actor)
             .fill(def, &id, &mut shown);
         for k in system {
             if shown.get(&k) == patch.get(&k)

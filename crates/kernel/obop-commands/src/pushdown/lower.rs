@@ -39,6 +39,9 @@ pub(crate) struct Ctx<'a> {
     pub look: &'a dyn Fn(&str) -> Option<Arc<ModelDef>>,
     pub actor: &'a Actor,
     pub computed: &'a dyn Fn(&str) -> bool,
+    /// `OBOP_CHILD_TOTALS_IN_DATABASE` (D105 Decision 8): while it is off, a computed field that
+    /// aggregates children is left to memory.
+    pub child_totals: bool,
 }
 
 /// Where a name is read: on a joined record or on the searched one, as a field of that record or
@@ -94,6 +97,9 @@ impl Ctx<'_> {
             });
         }
         if (self.computed)(name) {
+            if !self.child_totals {
+                return None;
+            }
             let col = self.child_col(name)?;
             return Some(Loc {
                 join: None,
@@ -109,10 +115,11 @@ impl Ctx<'_> {
     }
 
     /// The column of the computed field `name` when its expression is exactly the count, sum,
-    /// minimum or maximum of the children (no `where`, a whole number held in a stored field of
-    /// the child), which the database computes over the children the caller may see
-    /// (D105 Decision 8). Every other computed field, and a `where`, an amount of decimals or
-    /// arithmetic around the aggregate, is evaluated in memory.
+    /// minimum or maximum of the children (a whole number held in a stored field of the child),
+    /// with or without a `where` that lowers (see [`where_pred`]), which the database computes
+    /// over the children the caller may see (D105 Decision 8). Every other computed field, a
+    /// `where` that does not lower, an amount of decimals or arithmetic around the aggregate, is
+    /// evaluated in memory.
     fn child_col(&self, name: &str) -> Option<Col> {
         let field = self.def.fields.iter().find(|f| f.name == name)?;
         if !matches!(field.kind, FieldKind::Number | FieldKind::Money) {
@@ -124,7 +131,7 @@ impl Ctx<'_> {
             child,
             via,
             field: measured,
-            filter: None,
+            filter,
         } = &computed.expr
         else {
             return None;
@@ -132,6 +139,10 @@ impl Ctx<'_> {
         let (cm, via) =
             obop_registry::expr::resolve_child(self.def, child, via.as_deref(), self.look).ok()?;
         let rule = super::rule::compile(&cm, self.actor, self.look).ok()?;
+        let filter = match filter {
+            None => Pred::True,
+            Some(w) => where_pred(&cm, w)?,
+        };
         let whole = |f: &str| {
             cm.fields.iter().any(|d| {
                 d.name == f
@@ -152,8 +163,177 @@ impl Ctx<'_> {
             via: Ident::new(via).ok()?,
             field: measured,
             rule,
+            filter,
         })))
     }
+}
+
+/// The `where` of a child aggregate as a condition on the child, when it uses only comparisons of
+/// a stored field of the child with a literal, `&&`, `||`, `!` and `is_set` (D105 Decision 8, Q197
+/// as the owner ruled it on 2026-12-02); `None` for anything else, which memory evaluates.
+///
+/// Every part takes an empty value as the expression language does, so the condition is never
+/// `NULL` in the database (which is what makes `!` safe): an empty number is `0`, so
+/// `qty == 0` holds for an empty `qty`; an empty text is `""`; text compares by code point
+/// (`Slot::Str` is `COLLATE "C"`). A whole-number field is compared with a whole-number literal
+/// and a text, long text, reference, date or select field with a text literal; any other pair is
+/// left to memory. The condition equals the evaluator for values that validation lets in; for a
+/// stored value of the wrong shape (a float in a whole-number field, an object in a text field)
+/// the database reads the slot's empty value where the evaluator reads its own.
+pub(crate) fn where_pred(cm: &ModelDef, e: &Expr) -> Option<Pred> {
+    use obop_registry::expr::BinOp;
+    match e {
+        Expr::Bool(b) => Some(if *b { Pred::True } else { Pred::False }),
+        Expr::Not(a) => Some(Pred::Not(Box::new(where_pred(cm, a)?))),
+        Expr::Bin(BinOp::And, a, b) => {
+            Some(Pred::and(vec![where_pred(cm, a)?, where_pred(cm, b)?]))
+        }
+        Expr::Bin(BinOp::Or, a, b) => Some(Pred::or(vec![where_pred(cm, a)?, where_pred(cm, b)?])),
+        Expr::IsSet(f) => {
+            let (col, kind) = stored(cm, f)?;
+            Some(match kind {
+                Lit::Int => Pred::IsNull { col, null: false },
+                // An empty text is not set either.
+                Lit::Text => Pred::and(vec![
+                    Pred::IsNull {
+                        col: col.clone(),
+                        null: false,
+                    },
+                    Pred::Cmp {
+                        col,
+                        op: CmpOp::Ne,
+                        val: Val::Text(String::new()),
+                    },
+                ]),
+            })
+        }
+        Expr::Bin(
+            op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge),
+            a,
+            b,
+        ) => {
+            let (op, field, lit) = match (&**a, &**b) {
+                (Expr::Field(f), l) => (*op, f, literal(l)?),
+                (l, Expr::Field(f)) => (flip(*op), f, literal(l)?),
+                _ => return None,
+            };
+            let (col, kind) = stored(cm, field)?;
+            let (val, empty) = match (kind, lit) {
+                (Lit::Int, Literal::Int(n)) => (Val::Int(n), Val::Int(0)),
+                (Lit::Text, Literal::Text(t)) => (Val::Text(t), Val::Text(String::new())),
+                _ => return None,
+            };
+            let cmp = match op {
+                BinOp::Eq => CmpOp::Eq,
+                BinOp::Ne => CmpOp::Ne,
+                BinOp::Lt => CmpOp::Lt,
+                BinOp::Le => CmpOp::Lte,
+                BinOp::Gt => CmpOp::Gt,
+                _ => CmpOp::Gte,
+            };
+            // An empty value compares as `0` or `""` does: the comparison of that is a constant.
+            let when_empty = if holds(cmp, &empty, &val) {
+                Pred::True
+            } else {
+                Pred::False
+            };
+            Some(Pred::or(vec![
+                Pred::and(vec![
+                    Pred::IsNull {
+                        col: col.clone(),
+                        null: true,
+                    },
+                    when_empty,
+                ]),
+                Pred::and(vec![
+                    Pred::IsNull {
+                        col: col.clone(),
+                        null: false,
+                    },
+                    Pred::Cmp { col, op: cmp, val },
+                ]),
+            ]))
+        }
+        _ => None,
+    }
+}
+
+/// How a stored field of a child is read in a `where`.
+enum Lit {
+    Int,
+    Text,
+}
+
+enum Literal {
+    Int(i64),
+    Text(String),
+}
+
+fn literal(e: &Expr) -> Option<Literal> {
+    match e {
+        Expr::Int(n) => Some(Literal::Int(*n)),
+        Expr::Neg(a) => match &**a {
+            Expr::Int(n) => n.checked_neg().map(Literal::Int),
+            _ => None,
+        },
+        Expr::Text(t) => Some(Literal::Text(t.clone())),
+        _ => None,
+    }
+}
+
+/// `l op r` with the operands swapped.
+fn flip(op: obop_registry::expr::BinOp) -> obop_registry::expr::BinOp {
+    use obop_registry::expr::BinOp;
+    match op {
+        BinOp::Lt => BinOp::Gt,
+        BinOp::Le => BinOp::Ge,
+        BinOp::Gt => BinOp::Lt,
+        BinOp::Ge => BinOp::Le,
+        other => other,
+    }
+}
+
+/// Whether `a op b` holds for two values of one type.
+fn holds(op: CmpOp, a: &Val, b: &Val) -> bool {
+    let ord = match (a, b) {
+        (Val::Int(x), Val::Int(y)) => x.cmp(y),
+        (Val::Text(x), Val::Text(y)) => x.as_bytes().cmp(y.as_bytes()),
+        _ => return false,
+    };
+    match op {
+        CmpOp::Eq => ord.is_eq(),
+        CmpOp::Ne => ord.is_ne(),
+        CmpOp::Lt => ord.is_lt(),
+        CmpOp::Lte => ord.is_le(),
+        CmpOp::Gt => ord.is_gt(),
+        CmpOp::Gte => ord.is_ge(),
+    }
+}
+
+/// The column of the stored field `name` of the child `cm` and how a `where` reads it: a
+/// whole-number field as `Slot::Int`, a text-like field as `Slot::Str` (`COLLATE "C"`). A computed
+/// field, an `id` and any other kind are left to memory.
+fn stored(cm: &ModelDef, name: &str) -> Option<(Col, Lit)> {
+    let f = cm.fields.iter().find(|f| f.name == name)?;
+    if f.computed.is_some() {
+        return None;
+    }
+    let (slot, lit) = match f.kind {
+        FieldKind::Number | FieldKind::Money => (Slot::Int, Lit::Int),
+        FieldKind::Text
+        | FieldKind::LongText
+        | FieldKind::Ref(_)
+        | FieldKind::Date
+        | FieldKind::Select(_) => (Slot::Str, Lit::Text),
+        _ => return None,
+    };
+    Some((
+        Col::Field {
+            slot,
+            field: Ident::new(name).ok()?,
+        },
+        lit,
+    ))
 }
 
 /// `pred` about the joined record `join`, when there is one.
@@ -628,6 +808,7 @@ mod tests {
             look: &|_| None,
             actor: &actor,
             computed,
+            child_totals: true,
         };
         let mut joins = Vec::new();
         lower(&query.parts(), caps, &ctx, &mut joins, coll)
@@ -639,6 +820,69 @@ mod tests {
         c.lower = lower;
         c.collations = tags.to_vec();
         c
+    }
+
+    fn wp(src: &str) -> Option<Pred> {
+        where_pred(&model(), &Expr::parse(src).unwrap())
+    }
+
+    /// The `where` of a child aggregate (Q197): only comparisons of a stored whole-number or text
+    /// field with a literal, `&&`, `||`, `!` and `is_set` lower, and an empty value compares as
+    /// `0` or `""` does, so the condition is never empty in the database.
+    #[test]
+    fn a_where_lowers_only_the_forms_the_decision_names() {
+        // `n == 0` holds for an empty `n`: the empty case is the constant `true`.
+        let p = wp("n == 0").unwrap();
+        assert!(
+            matches!(&p, Pred::Or(ps) if ps.len() == 2
+                && matches!(&ps[0], Pred::IsNull { null: true, .. })
+                && matches!(&ps[1], Pred::And(a) if a.len() == 2
+                    && matches!(&a[1], Pred::Cmp { op: CmpOp::Eq, val: Val::Int(0), .. }))),
+            "{p:?}"
+        );
+        // `n > 3` does not hold for an empty `n`: only a set `n` can match.
+        let p = wp("n > 3").unwrap();
+        assert!(
+            matches!(&p, Pred::And(a) if a.len() == 2
+                && matches!(&a[0], Pred::IsNull { null: false, .. })
+                && matches!(&a[1], Pred::Cmp { op: CmpOp::Gt, val: Val::Int(3), .. })),
+            "{p:?}"
+        );
+        // A literal on the left reads the same comparison turned round; a text compares with a
+        // text literal in byte order, and an empty text is `""`.
+        assert_eq!(wp("3 < n"), wp("n > 3"));
+        assert_eq!(wp("-2 <= n"), wp("n >= -2"));
+        assert!(matches!(
+            wp("state == \"open\" || title > \"m\""),
+            Some(Pred::Or(_))
+        ));
+        assert!(matches!(wp("!(n > 3)"), Some(Pred::Not(_))));
+        assert!(matches!(wp("is_set(title) && n != 1"), Some(Pred::And(_))));
+        assert!(matches!(
+            wp("is_set(n)"),
+            Some(Pred::IsNull { null: false, .. })
+        ));
+        // A date and a reference are texts.
+        assert!(wp("due >= \"2026-01-01\"").is_some());
+        assert!(wp("owner == \"u1\"").is_some());
+        // Everything else is left to memory: arithmetic, a text with a number, a boolean field,
+        // a decimal, an instant, an unknown field, `id`, a field against a field, `if`.
+        for src in [
+            "n + 1 > 2",
+            "title == 3",
+            "n == \"3\"",
+            "ok == true",
+            "ok",
+            "price > 1",
+            "at > \"2026-01-01T00:00:00.000000Z\"",
+            "nope == 1",
+            "id == \"a\"",
+            "n > n",
+            "if(n > 1, 1, 0)",
+            "n",
+        ] {
+            assert!(wp(src).is_none(), "{src}");
+        }
     }
 
     #[test]

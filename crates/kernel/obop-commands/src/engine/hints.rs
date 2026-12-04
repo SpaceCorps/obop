@@ -300,7 +300,7 @@ fn copied(
         // The total a caller copies counts the children the caller may read, as its own read of
         // the record does.
         Computer::new(cx.reads, cx.look, false)
-            .seeing(cx.actor)
+            .for_reader(cx.eng, cx.actor)
             .fill(&target, id, &mut rec);
     }
     Ok(rec.get(field).filter(|v| !v.is_null()).cloned())
@@ -398,7 +398,11 @@ pub(crate) fn check_ref_filters(
                 .iter()
                 .any(|f| f.name == c.field && f.computed.is_some())
         }) {
-            Computer::new(cx.reads, cx.look, false).fill(&target, id, &mut rec);
+            // Q198 (the owner's ruling of 2026-12-02): while Decision 8 is on, a reference filter
+            // counts only the children the caller may see; off, it counts every child.
+            Computer::new(cx.reads, cx.look, false)
+                .for_reader(cx.eng, cx.actor)
+                .fill(&target, id, &mut rec);
         }
         let holds = rf.clauses.iter().all(|c| {
             let want = match &c.value {
