@@ -411,25 +411,43 @@ impl Migrator {
         opts: &RunOptions,
         report: &mut RunReport,
     ) -> Result<(), String> {
-        if opts.dry_run || self.links.modules().is_empty() || self.backend.kind() != "postgres" {
+        if opts.dry_run {
             return Ok(());
         }
+        report.module_links.extend(self.sync_module_links()?);
+        Ok(())
+    }
+
+    /// The grants between modules (D99 Decision 17), made now: the declarations are checked, then
+    /// `SELECT` on each declared import for the importer's group is granted, what a group holds of
+    /// another module's schema beyond its imports is revoked, and every declared export and import
+    /// is checked in the catalogue. One transaction on the owner role's connection; nothing is kept
+    /// when anything is wrong. Idempotent. Nothing happens for a build with no module that owns
+    /// SQL, on a database that is not PostgreSQL, or without the module login role. `obop migrate
+    /// run` calls it at the end of every run, also when no step was pending. One line per change.
+    pub fn sync_module_links(&self) -> Result<Vec<String>, String> {
+        if self.links.modules().is_empty() || self.backend.kind() != "postgres" {
+            return Ok(Vec::new());
+        }
         let Some(login) = &self.module_login else {
-            return Ok(());
+            return Ok(Vec::new());
         };
+        let declared = self.links.problems();
+        if !declared.is_empty() {
+            return Err(declared.join("; "));
+        }
         let plan = self.links.plan(login)?;
         let done = self.backend.module_links_sync(&plan, true).map_err(|e| {
             format!(
                 "the grants between modules (D99 Decision 17) could not be made, and the module steps that ran are kept: {e}"
             )
         })?;
-        report.module_links.extend(
-            done.granted
-                .into_iter()
-                .map(|g| format!("granted {g}"))
-                .chain(done.revoked.into_iter().map(|r| format!("revoked {r}"))),
-        );
-        Ok(())
+        Ok(done
+            .granted
+            .into_iter()
+            .map(|g| format!("granted {g}"))
+            .chain(done.revoked.into_iter().map(|r| format!("revoked {r}")))
+            .collect())
     }
 
     fn group_of(&self, module: &str) -> Result<Option<String>, String> {

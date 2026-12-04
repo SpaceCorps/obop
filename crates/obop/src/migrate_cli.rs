@@ -210,6 +210,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
                 steps: None,
                 module_steps: m.module_steps().to_vec(),
                 module_login: crate::build::module_login_from_env(),
+                module_links: m.module_links().clone(),
                 module_backup: if takes_backup {
                     build
                         .module_backup(backend.kind(), Some(&*backend))
@@ -227,6 +228,9 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             })?;
             if ran.plan.is_empty() {
                 println!("{}", st.describe());
+                for l in &ran.module_links {
+                    println!("module link: {l}");
+                }
                 return Ok(());
             }
             for c in &ran.checks {

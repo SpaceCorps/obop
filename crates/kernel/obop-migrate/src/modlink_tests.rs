@@ -606,3 +606,94 @@ fn an_export_that_the_exporter_retires_while_an_importer_declares_it_is_refused_
     assert!(lines.iter().any(|l| l.contains("revoked")), "{lines:?}");
     w.pool(&both).unwrap();
 }
+
+#[test]
+fn an_up_to_date_database_gets_the_grants_the_declarations_say_and_loses_the_ones_they_no_longer_say()
+ {
+    let Some(w) = World::new() else { return };
+    // Release 1: alpha exports `rows`, nothing is imported.
+    let one = Links::new(
+        vec![
+            decl("alpha", &[SqlExport::new("rows", 1)], &[]),
+            decl("beta", &[], &[]),
+        ],
+        vec![],
+    );
+    let alpha_1 = ModuleMigration::sql(
+        "alpha 1",
+        "CREATE TABLE {schema}.secret (id int PRIMARY KEY, name text);\nCREATE VIEW {schema}._v1_rows AS SELECT id, name FROM {schema}.secret;",
+    );
+    let beta_1 = ModuleMigration::sql("beta 1", "CREATE TABLE {schema}.mine (id int);");
+    let m1 = w.migrator(
+        vec![
+            alpha(&[alpha_1.clone()], &one),
+            beta(&[beta_1.clone()], &one),
+        ],
+        &one,
+    );
+    m1.run(false).unwrap();
+    // Release 2: beta imports `rows`. No step is pending in either module: the run is only the
+    // grant, and it is made.
+    let two = Links::new(
+        vec![
+            decl("alpha", &[SqlExport::new("rows", 1)], &[]),
+            decl("beta", &[], &[SqlImport::new("alpha", "rows", 1)]),
+        ],
+        vec![],
+    );
+    let m2 = w.migrator(
+        vec![
+            alpha(&[alpha_1.clone()], &two),
+            beta(&[beta_1.clone()], &two),
+        ],
+        &two,
+    );
+    assert!(w.pool(&two).is_err(), "not granted yet");
+    let lines = m2.sync_module_links().unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("select on mod_alpha._v1_rows")),
+        "{lines:?}"
+    );
+    let pool = w.pool(&two).unwrap();
+    assert!(
+        pool.handle("beta")
+            .unwrap()
+            .query("SELECT id FROM mod_alpha._v1_rows", &[])
+            .unwrap()
+            .is_empty()
+    );
+    // The same again: nothing changes (the same grant is made again, nothing is revoked).
+    let again = m2.sync_module_links().unwrap();
+    assert!(again.iter().all(|l| l.starts_with("granted ")), "{again:?}");
+    // Release 3 drops the import: the grant goes, and the use of the schema with it.
+    let gone = m1.sync_module_links().unwrap();
+    assert!(
+        gone.iter()
+            .any(|l| l.starts_with("revoked mod_alpha._v1_rows from"))
+            && gone
+                .iter()
+                .any(|l| l.contains("revoked usage of mod_alpha")),
+        "{gone:?}"
+    );
+    denied(
+        w.pool(&one)
+            .unwrap()
+            .handle("beta")
+            .unwrap()
+            .query("SELECT id FROM mod_alpha._v1_rows", &[]),
+        "the import taken out",
+    );
+    // A build that declares an import its exporter does not offer is refused before anything.
+    let bad = Links::new(
+        vec![
+            decl("alpha", &[], &[]),
+            decl("beta", &[], &[SqlImport::new("alpha", "rows", 1)]),
+        ],
+        vec![],
+    );
+    let m3 = w.migrator(vec![alpha(&[alpha_1], &bad), beta(&[beta_1], &bad)], &bad);
+    let e = m3.sync_module_links().unwrap_err();
+    assert!(e.contains("does not export _v1_rows"), "{e}");
+}

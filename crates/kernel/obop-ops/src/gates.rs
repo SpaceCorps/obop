@@ -120,6 +120,9 @@ pub struct Gate {
     pub module_steps: Vec<obop_migrate::ModuleSteps>,
     /// The module login role (`OBOP_DB_MODULE_ROLE`), whose group roles receive the grants.
     pub module_login: Option<String>,
+    /// What the modules export and import (D99 Decision 17): the grants between them are made at
+    /// the end of a run, also when no step is pending.
+    pub module_links: obop_storage::modlink::Links,
     /// The modules that own SQL, with the module pool, so that the backup before the run holds
     /// their rows (D99, S3a).
     pub module_backup: Option<ModuleBackup>,
@@ -352,6 +355,7 @@ impl Gate {
         }
         .with_module_steps(self.module_steps.clone())
         .with_module_login(self.module_login.clone())
+        .with_module_links(self.module_links.clone())
         .by(&self.options.actor);
         match self.options.window_rows {
             Some(n) => m.with_window_rows(n),
@@ -877,6 +881,9 @@ impl Gate {
                     "note: could not record the ledger rows or the database id: {e}"
                 )),
             }
+            // The grants between modules follow the declarations of the build, so they are made
+            // (and what is no longer declared is taken back) on an up-to-date database too.
+            ran.module_links = m.sync_module_links()?;
             return Ok(ran);
         }
         // A verified backup first.
