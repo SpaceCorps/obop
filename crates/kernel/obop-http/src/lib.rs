@@ -23,6 +23,7 @@ pub mod connectors;
 pub mod cors;
 mod document;
 pub mod drive;
+pub mod literal;
 pub mod mcp;
 pub mod mfa;
 pub mod oauth;
