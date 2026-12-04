@@ -339,22 +339,21 @@ fn hostile_values_land_exactly_and_never_reach_the_statement_text() {
             .unwrap()
             .get(0);
         assert_eq!(t as usize, rows.len());
-        let kept: String = c
-            .query_one(
-                "SELECT data->>'d' FROM obop_record WHERE id = 'id''; DROP TABLE obop_record; --'",
-                &[],
-            )
-            .unwrap()
-            .get(0);
-        assert_eq!(kept, "$1 $2 ${x} %s {}");
-        let len: i32 = c
-            .query_one(
-                "SELECT length(data->>'long') FROM obop_record WHERE id = 'long'",
-                &[],
-            )
-            .unwrap()
-            .get(0);
-        assert_eq!(len, 1_500_000);
+        let text_of = |c: &mut postgres::Client, id: &str| -> J {
+            let t: String = c
+                .query_one("SELECT data::text FROM obop_record WHERE id = $1", &[&id])
+                .unwrap()
+                .get(0);
+            serde_json::from_str(&t).unwrap()
+        };
+        assert_eq!(
+            text_of(&mut c, "id'; DROP TABLE obop_record; --")["d"],
+            "$1 $2 ${x} %s {}"
+        );
+        assert_eq!(
+            text_of(&mut c, "long")["long"].as_str().unwrap().len(),
+            1_500_000
+        );
     }
 }
 
@@ -555,12 +554,15 @@ fn the_default_batch_restores_a_large_mixed_file_in_the_order_of_its_records() {
     assert_eq!(restore(&*b, &rows, 1000).unwrap(), 3000);
     assert_eq!(export(&*b), rows);
     let mut c = client(&db);
-    let ordered: bool = c
-        .query_one(
-            "SELECT bool_and(i::int = rn - 1) FROM (SELECT (data->>'i') AS i, row_number() OVER (ORDER BY seq) AS rn FROM obop_record) s",
-            &[],
-        )
+    let texts: Vec<String> = c
+        .query("SELECT data::text FROM obop_record ORDER BY seq", &[])
         .unwrap()
-        .get(0);
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    let ordered = texts
+        .iter()
+        .enumerate()
+        .all(|(n, t)| serde_json::from_str::<J>(t).unwrap()["i"] == json!(n));
     assert!(ordered);
 }
