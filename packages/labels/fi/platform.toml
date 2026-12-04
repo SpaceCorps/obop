@@ -398,6 +398,10 @@ description = "upgrade_all-toiminnon tulos: moduulit, joiden päivitys oli estet
 label = "Tallennetut arvot rajojen ulkopuolella"
 description = "stored_limits-komennon tulos: jokaiselle rajatulle kentälle tietueet, kuinka monessa on arvo rajojen ulkopuolella, ja pisin teksti (luettelo)"
 
+[labels.fi.model.module.field.not_loaded]
+label = "Lataamattomat"
+description = "not_loaded-komennon tulos: asennetut paketit, joita vastaava prosessi ei ole ladannut, kustakin id, nimi, versio ja syy (luettelo)"
+
 [labels.fi.model.module.action.upgrade]
 label = "Päivitä"
 description = "Päivitä asennettu moduuli moduulikaupan tarjoamaan uudempaan versioon suunnitelman tarvitsemine riippuvuuksineen yhtenä atomisena toimintona. Anna id"
@@ -409,6 +413,10 @@ description = "Päivitä jokainen moduuli, jolla on uudempi versio, jonka tämä
 [labels.fi.model.module.action.stored_limits]
 label = "Tarkista tallennetut arvot"
 description = "Vain luku: jokaiselle kentälle, jolla on pituus, raja tai muoto, tietueiden määrä, kuinka monessa on arvo nyt voimassa olevien rajojen ulkopuolella (asetettu tai tiukennettu kirjoittamisen jälkeen), ja pisin tallennettu teksti. Anna id tarkastellaksesi yhtä moduulia; komento lukee jokaisen tarkasteltavan mallin jokaisen tietueen"
+
+[labels.fi.model.module.action.not_loaded]
+label = "Lataamattomat paketit"
+description = "Vain luku: asennetut paketit, joita vastaava prosessi ei ole ladannut, kustakin syy, esimerkiksi tarvittu moduuli, joka on pois päältä. Tyhjä luettelo tarkoittaa, ettei mitään puutu. Avoimet tilaosoitteet eivät koskaan kerro tätä"
 
 [labels.fi.model.module.action.rollback]
 label = "Palauta"

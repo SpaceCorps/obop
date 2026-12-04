@@ -6,7 +6,7 @@
 use crate::modsteps::{ModuleMigration, ModuleSteps};
 use crate::tests::{marking, mem, ring};
 use crate::{EntryStatus, Migrator, RunOptions, ddl, ledger};
-use obop_storage::modsql::{group_role_of, provision};
+use obop_storage::modsql::{DatabaseLocale, SqlSession, group_role_of, provision};
 use obop_storage::testing::TestDb;
 use obop_storage::{Backend, Fields, Op};
 use serde_json::Value as J;
@@ -881,4 +881,313 @@ fn a_second_rehearsal_in_the_same_scratch_database_works_and_the_schema_is_dropp
         2,
         "the schema the last one left is replaced"
     );
+}
+
+/// What a step reads of its session: the zone, how it reads a date written as numbers, the
+/// instant it takes a time without a zone for, the text of an interval, a float and a `bytea`, and
+/// how it reads a backslash in a literal.
+const SESSION_STEP: &str = "
+CREATE TABLE {schema}.seen (n int PRIMARY KEY, v text NOT NULL);
+INSERT INTO {schema}.seen (n, v) VALUES (1, current_setting('TimeZone') || ' '
+    || to_char('03/04/2026'::date, 'YYYY-MM-DD') || ' '
+    || to_char('2026-03-04 00:00'::timestamptz AT TIME ZONE 'UTC', 'HH24:MI') || ' | '
+    || '1 day 02:00'::interval::text || ' | '
+    || (0.1::float8 + 0.2::float8)::text || ' | '
+    || decode('4142', 'hex')::text || ' | '
+    || current_setting('standard_conforming_strings'));
+";
+
+const SESSION_BACKFILL: &str = "
+INSERT INTO {schema}.seen (n, v)
+SELECT 2, current_setting('TimeZone') || ' '
+    || to_char('03/04/2026'::date, 'YYYY-MM-DD') || ' '
+    || to_char('2026-03-04 00:00'::timestamptz AT TIME ZONE 'UTC', 'HH24:MI') || ' | '
+    || '1 day 02:00'::interval::text || ' | '
+    || (0.1::float8 + 0.2::float8)::text || ' | '
+    || decode('4142', 'hex')::text || ' | '
+    || current_setting('standard_conforming_strings')
+WHERE NOT EXISTS (SELECT 1 FROM {schema}.seen WHERE n = 2);
+";
+
+/// The settings of Decision 5, each as unlike a module's as it can be, to put on a database.
+const HOSTILE: [(&str, &str); 6] = [
+    ("TimeZone", "'Asia/Kolkata'"),
+    ("DateStyle", "'German, DMY'"),
+    ("IntervalStyle", "'iso_8601'"),
+    ("extra_float_digits", "-10"),
+    ("bytea_output", "'escape'"),
+    ("standard_conforming_strings", "off"),
+];
+
+/// What a connection of the store says of the same settings, written by a trigger on every record
+/// the store writes, with the server process that served the write.
+const WATCH_THE_STORE: &str = "
+CREATE TABLE public.store_session (pid int, v text);
+CREATE FUNCTION public.note_store_session() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO public.store_session VALUES (pg_backend_pid(), concat_ws(' | ',
+        current_setting('TimeZone'), current_setting('DateStyle'),
+        current_setting('IntervalStyle'), current_setting('extra_float_digits'),
+        current_setting('bytea_output'), current_setting('standard_conforming_strings')));
+    RETURN NEW;
+END $$;
+CREATE TRIGGER note_store_session AFTER INSERT OR UPDATE ON obop_record
+    FOR EACH ROW EXECUTE FUNCTION public.note_store_session();
+";
+
+const AS_THE_DATABASE_SAYS: &str = "Asia/Kolkata | German, DMY | iso_8601 | -10 | escape | off";
+
+#[test]
+fn a_step_of_either_kind_runs_under_the_session_of_its_module() {
+    for (session, expected) in [
+        (SqlSession::new(), "UTC 2026-03-04 00:00"),
+        (
+            SqlSession::new()
+                .time_zone("Europe/Stockholm")
+                .date_style("SQL, DMY"),
+            "Europe/Stockholm 2026-04-03 23:00",
+        ),
+    ] {
+        let expected = format!("{expected} | 1 day 02:00:00 | 0.30000000000000004 | \\x4142 | on");
+        let Some(w) = World::new(true) else { return };
+        for (name, value) in HOSTILE {
+            w.admin()
+                .batch_execute(&format!(
+                    "ALTER DATABASE {} SET {name} = {value}",
+                    w.db().name()
+                ))
+                .unwrap();
+        }
+        let modules = vec![
+            ModuleSteps::new(
+                "notes",
+                &[
+                    ModuleMigration::sql("see the session", SESSION_STEP).tables(&["seen"]),
+                    ModuleMigration::concurrent("see it again", SESSION_BACKFILL),
+                ],
+            )
+            .unwrap()
+            .with_session(session),
+        ];
+        // The connections of the store were opened before the database was changed or after it:
+        // open the store again, so that they start with the database's settings.
+        let backend = obop_storage::open(w.db().url()).unwrap();
+        w.admin().batch_execute(WATCH_THE_STORE).unwrap();
+        let m = Migrator::with_steps(backend.clone(), ring(), Vec::new())
+            .with_module_steps(modules)
+            .with_module_login(Some(w.login.clone()))
+            .by("test");
+        assert_eq!(m.run(false).unwrap().module_applied.len(), 2);
+        let rows = w
+            .admin()
+            .query("SELECT v FROM mod_notes.seen ORDER BY n", &[])
+            .unwrap();
+        let got: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+        assert_eq!(got, [expected.clone(), expected]);
+        assert!(m.verify().unwrap().ok(), "{:?}", m.verify().unwrap());
+        // The settings ended with the step. The records of the run were written inside and after
+        // the step's transaction by the same connections of the store; what they write from now
+        // on, they write as the database says.
+        let mut admin = w.admin();
+        let during: Vec<i32> = admin
+            .query("SELECT DISTINCT pid FROM public.store_session", &[])
+            .unwrap()
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        admin
+            .batch_execute("TRUNCATE public.store_session")
+            .unwrap();
+        for i in 0..8 {
+            backend
+                .apply(&[Op::Put {
+                    model: "probe.after".into(),
+                    id: format!("{i}"),
+                    fields: Fields::new(),
+                }])
+                .unwrap();
+        }
+        let after: Vec<(i32, String)> = admin
+            .query("SELECT pid, v FROM public.store_session", &[])
+            .unwrap()
+            .iter()
+            .map(|r| (r.get(0), r.get(1)))
+            .collect();
+        assert_eq!(after.len(), 8);
+        assert!(
+            after.iter().any(|(pid, _)| during.contains(pid)),
+            "none of the connections of the run was used again"
+        );
+        for (_, v) in &after {
+            assert_eq!(v, AS_THE_DATABASE_SAYS);
+        }
+    }
+}
+
+#[test]
+fn a_time_zone_the_server_does_not_list_runs_no_step() {
+    let Some(w) = World::new(true) else { return };
+    // PostgreSQL reads the first two as POSIX rules without a word.
+    for zone in ["UTC+2", "XYZ3", "Europe/Atlantis"] {
+        let modules = vec![
+            ModuleSteps::new(
+                "notes",
+                &[
+                    ModuleMigration::sql("see the session", SESSION_STEP).tables(&["seen"]),
+                    ModuleMigration::concurrent("see it again", SESSION_BACKFILL),
+                ],
+            )
+            .unwrap()
+            .with_session(SqlSession::new().time_zone(zone)),
+        ];
+        let m = Migrator::with_steps(w.backend.clone(), ring(), Vec::new())
+            .with_module_steps(modules)
+            .with_module_login(Some(w.login.clone()))
+            .by("test");
+        let problems = m.module_problems().unwrap();
+        assert!(
+            problems.len() == 1
+                && problems[0].starts_with("module notes: declares the time zone")
+                && problems[0].contains(zone)
+                && problems[0].contains("pg_timezone_names"),
+            "{problems:?}"
+        );
+        for rehearsal in [false, true] {
+            let e = m
+                .run_with(&RunOptions {
+                    rehearsal,
+                    ..RunOptions::default()
+                })
+                .unwrap_err();
+            assert_eq!(
+                e,
+                format!("{} (no step was run)", problems[0]),
+                "rehearsal {rehearsal}"
+            );
+        }
+        assert!(w.rows().is_empty(), "no ledger row");
+        assert_eq!(m.module_stored("notes").unwrap(), 0);
+        assert_eq!(
+            w.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'mod_notes'"),
+            0
+        );
+    }
+}
+
+#[test]
+fn a_rehearsal_runs_the_steps_of_either_kind_under_the_session_of_its_module() {
+    let Some(w) = World::new(false) else { return };
+    for (name, value) in HOSTILE {
+        w.admin()
+            .batch_execute(&format!(
+                "ALTER DATABASE {} SET {name} = {value}",
+                w.db().name()
+            ))
+            .unwrap();
+    }
+    let modules = vec![
+        ModuleSteps::new(
+            "notes",
+            &[
+                ModuleMigration::sql("see the session", SESSION_STEP).tables(&["seen"]),
+                ModuleMigration::concurrent("see it again", SESSION_BACKFILL),
+            ],
+        )
+        .unwrap()
+        .with_session(
+            SqlSession::new()
+                .time_zone("Europe/Stockholm")
+                .date_style("SQL, DMY"),
+        ),
+    ];
+    let m = Migrator::with_steps(w.backend.clone(), ring(), Vec::new())
+        .with_module_steps(modules)
+        .by("rehearsal");
+    let r = m
+        .run_with(&RunOptions {
+            window: true,
+            rehearsal: true,
+            ..RunOptions::default()
+        })
+        .unwrap();
+    assert_eq!(r.module_applied.len(), 2);
+    let expected =
+        "Europe/Stockholm 2026-04-03 23:00 | 1 day 02:00:00 | 0.30000000000000004 | \\x4142 | on";
+    let rows = w
+        .admin()
+        .query("SELECT v FROM mod_notes.seen ORDER BY n", &[])
+        .unwrap();
+    let got: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(got, [expected, expected]);
+}
+
+/// The locale this test server made the scratch database with, as a module declares it.
+fn locale_of(w: &World) -> DatabaseLocale {
+    let r = w
+        .admin()
+        .query_one(
+            "SELECT datlocprovider::text, datcollate::text, datctype::text FROM pg_database              WHERE datname = current_database()",
+            &[],
+        )
+        .unwrap();
+    let provider: String = r.get(0);
+    assert_eq!(provider, "c", "the test server's databases are libc");
+    let collate: &'static str = Box::leak(r.get::<_, String>(1).into_boxed_str());
+    let ctype: &'static str = Box::leak(r.get::<_, String>(2).into_boxed_str());
+    DatabaseLocale::libc(collate).ctype(ctype)
+}
+
+#[test]
+fn a_database_of_another_locale_runs_no_step_and_the_declared_one_runs_them() {
+    let Some(w) = World::new(true) else { return };
+    let here = locale_of(&w);
+    let migrations = [
+        ModuleMigration::sql("see the session", SESSION_STEP).tables(&["seen"]),
+        ModuleMigration::concurrent("see it again", SESSION_BACKFILL),
+    ];
+    let with = |locale: DatabaseLocale| {
+        Migrator::with_steps(w.backend.clone(), ring(), Vec::new())
+            .with_module_steps(vec![
+                ModuleSteps::new("notes", &migrations)
+                    .unwrap()
+                    .with_session(SqlSession::new().database_locale(locale)),
+            ])
+            .with_module_login(Some(w.login.clone()))
+            .by("test")
+    };
+    // Another locale, and the same locale in another encoding: each is refused by the module's
+    // name, by the plan's gate and by a run, before any step, schema object or ledger row.
+    for wanted in [DatabaseLocale::libc("tlh_QO.utf8"), here.encoding("LATIN1")] {
+        let m = with(wanted);
+        let problems = m.module_problems().unwrap();
+        assert!(
+            problems.len() == 1
+                && problems[0].starts_with("module notes: declares a database of the locale")
+                && problems[0].contains("this database was created with ("),
+            "{problems:?}"
+        );
+        for rehearsal in [false, true] {
+            let e = m
+                .run_with(&RunOptions {
+                    rehearsal,
+                    ..RunOptions::default()
+                })
+                .unwrap_err();
+            assert_eq!(
+                e,
+                format!("{} (no step was run)", problems[0]),
+                "rehearsal {rehearsal}"
+            );
+        }
+        assert!(w.rows().is_empty(), "no ledger row");
+        assert_eq!(m.module_stored("notes").unwrap(), 0);
+        assert_eq!(
+            w.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'mod_notes'"),
+            0
+        );
+    }
+    // The database's own locale, and a module that declares none: nothing in the way.
+    let m = with(here);
+    assert_eq!(m.module_problems().unwrap(), Vec::<String>::new());
+    assert_eq!(m.run(false).unwrap().module_applied.len(), 2);
 }

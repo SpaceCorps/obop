@@ -1366,3 +1366,38 @@ async fn every_refusal_of_a_forwarded_call_takes_the_trees_shape_or_stays_obops(
         }
     }
 }
+
+/// A route's own key reader replaces the tree's also for a forwarded call (D102 Decision 14): what
+/// goes to the upstream service is the headers of the route's reader, not those of the tree's.
+#[tokio::test]
+async fn a_forwarded_call_carries_the_headers_of_the_routes_own_reader() {
+    use obop_http::routes::KeyReader;
+    let up = start_upstream();
+    let mut tree = ext(&up.origin);
+    tree.routes[0].reader = Some(KeyReader::in_order([
+        KeyReader::bearer(),
+        KeyReader::header("x-route-key"),
+    ]));
+    let g = build(vec![tree]).unwrap();
+    let (s, b) = flip(&g, "opr", "ext.list", "upstream").await;
+    assert_eq!(s, 200, "{b}");
+    let a = call(
+        &g.r,
+        "GET",
+        "/api/ext/parties",
+        &[
+            ("authorization", "Bearer one"),
+            ("x-route-key", "two"),
+            // The tree's reader reads this one; the route's does not.
+            ("x-api-key", "three"),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(served_by(&a), "upstream");
+    let seen = up.last();
+    assert_eq!(seen.header("authorization"), Some("Bearer one"));
+    assert_eq!(seen.header("x-route-key"), Some("two"));
+    assert_eq!(seen.header("x-api-key"), None, "{seen:?}");
+}

@@ -402,7 +402,7 @@ fn new_rig_j(
     d.query_pushdown().set_text_rules(TextRules::Obop);
     d.query_pushdown()
         .set_candidate_cap(pushdown::DEFAULT_CANDIDATE_CAP);
-    let mut ids = seed_data(&store, &p, seed, sizes);
+    let mut ids = seed_data(&store, &p, seed, sizes, None);
     let mut r = Rng(seed ^ 0x51_4B);
     // The lead of a project is a record of the first level of the chain, now and then another
     // kind of record, a word or nothing, and sometimes missing.
@@ -815,6 +815,40 @@ fn hand_module(p: &str) -> Module {
     }
 }
 
+/// `m` with every model in the typed layout (D104): a table of its own, a text key, real columns
+/// (`bigint` for the whole numbers, `boolean` for a flag, `text` for the rest, a reference
+/// included, so that the hostile references of the scenario still fit). A join and a child total
+/// then read tables, and the reference text meets a text key.
+fn typed_hand_module(p: &str) -> Module {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let mut m = hand_module(p);
+    for def in m.models.iter_mut() {
+        let fields: Vec<TypedField> = def
+            .fields
+            .iter()
+            .filter(|f| f.computed.is_none())
+            .map(|f| {
+                let ty = match &f.kind {
+                    FieldKind::Number | FieldKind::Money => PgType::BigInt,
+                    FieldKind::Bool => PgType::Boolean,
+                    _ => PgType::Text,
+                };
+                let mut tf = TypedField::new(f.name, ty);
+                // The name of an account declares byte order, whatever the instance's rules say
+                // (D104 Decision 5 (c)).
+                if def.name.ends_with("_acct") && f.name == "name" {
+                    tf.collation = Some("C".into());
+                }
+                tf
+            })
+            .collect();
+        let spec = TypedSpec::new(def.name, IdType::Text, IdDefault::None, fields, vec![])
+            .expect("a typed spec");
+        def.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+    }
+    m
+}
+
 struct Hand {
     d: Arc<Dispatcher>,
     p: String,
@@ -832,10 +866,11 @@ impl Drop for Hand {
     }
 }
 
-/// The backends the hand-made tests run on: memory, SQLite, and PostgreSQL when there is a server.
+/// The backends the hand-made tests run on: memory, SQLite, and PostgreSQL when there is a
+/// server, with the document layout and with every model typed (`pg-typed`).
 fn hands() -> Vec<Hand> {
     let mut out = Vec::new();
-    for backend in ["memory", "sqlite", "pg"] {
+    for backend in ["memory", "sqlite", "pg", "pg-typed"] {
         let (store, db, file) = match backend {
             "memory" => (Store::open("memory:").unwrap(), None, None),
             "sqlite" => {
@@ -853,7 +888,11 @@ fn hands() -> Vec<Hand> {
         };
         let p = format!("jt{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
         let d = Arc::new(Dispatcher::new());
-        let m = hand_module(&p);
+        let m = if backend == "pg-typed" {
+            typed_hand_module(&p)
+        } else {
+            hand_module(&p)
+        };
         let v = obop_registry::check_module(&m);
         assert!(v.is_empty(), "{v:?}");
         d.register_crud(&m, &store);
@@ -889,6 +928,10 @@ enum How {
     OnOwn,
     /// The switch on, the database's text rules in the collation `C`.
     OnC,
+    /// The database's text rules in the collation `und-x-icu`: the oracle in memory, and the switch
+    /// on.
+    OffIcu,
+    OnIcu,
 }
 
 impl Hand {
@@ -923,6 +966,13 @@ impl Hand {
                 pd.set_mode(Mode::On);
                 pd.set_text_rules(TextRules::Database(CollName::new("C").unwrap()));
             }
+            How::OffIcu | How::OnIcu => {
+                pd.set_mode(Mode::On);
+                pd.set_text_rules(TextRules::Database(CollName::new("und-x-icu").unwrap()));
+                // The oracle follows the database's rules in memory, asking it for the order and
+                // the matches of the strings.
+                pushdown::force::ORACLE.with(|c| c.set(matches!(how, How::OffIcu)));
+            }
         }
         pushdown::trace::LAST.with(|c| c.set(None));
         let out = self
@@ -937,12 +987,13 @@ impl Hand {
             .map(|r| r.value)
             .map_err(|e| format!("{e:?}"));
         pd.set_mode(Mode::Off);
+        pushdown::force::ORACLE.with(|c| c.set(false));
         (out, pushdown::trace::LAST.with(|c| c.get()))
     }
 
     /// The hows this backend has: the database's own only when there is a database.
     fn hows(&self) -> Vec<How> {
-        if self.backend == "pg" {
+        if self.backend.starts_with("pg") {
             vec![How::Off, How::OnOwn, How::OnC]
         } else {
             vec![How::Off, How::OnOwn]
@@ -1053,6 +1104,79 @@ fn seed_accounts(h: &Hand) {
             v["acct_id"] = a.into();
         }
         h.insert("deal", id, v);
+    }
+}
+
+#[test]
+fn a_path_follows_the_collation_its_own_model_declares() {
+    // D104 Decision 5 (c) reaches across a reference: the text at the end of a path has the
+    // collation of the column of the model it is read on. Under the instance's rules `und-x-icu`
+    // the names `acme`, `Bolt` and `core` order as `acme`, `Bolt`, `core`; an account table that
+    // declares `C` orders them `Bolt`, `acme`, `core`, whichever model the search starts from.
+    let mut seen = 0;
+    for h in hands().into_iter().filter(|h| h.backend.starts_with("pg")) {
+        for (id, name) in [("a1", "acme"), ("a2", "Bolt"), ("a3", "core")] {
+            h.insert(
+                "acct",
+                id,
+                serde_json::json!({"name": name, "owner": "ann", "region": "north", "rev": 1}),
+            );
+        }
+        for (id, acct) in [("d1", "a1"), ("d2", "a2"), ("d3", "a3")] {
+            h.insert(
+                "deal",
+                id,
+                serde_json::json!({"title": id, "owner": "ann", "amount": 1, "acct_id": acct}),
+            );
+        }
+        let input = || {
+            vec![
+                ("order", by("acct_id.name", "asc")),
+                ("filter", filter("acct_id.name", "gt", t("a"))),
+            ]
+        };
+        let (want, _) = h.go("ann", "deal", "search", input(), How::OffIcu);
+        let (got, strategy) = h.go("ann", "deal", "search", input(), How::OnIcu);
+        assert_eq!(strategy, Some(Strategy::Push), "{}: {got:?}", h.backend);
+        assert_eq!(want, got, "{}", h.backend);
+        // `a` < `acme`, and under `C` `Bolt` < `a`: so `Bolt` is not above `a` there.
+        let typed = h.backend == "pg-typed";
+        let expect: &[&str] = if typed {
+            &["d1", "d3"]
+        } else {
+            &["d1", "d2", "d3"]
+        };
+        assert_eq!(ids_of(&got), expect, "{}", h.backend);
+        let by_name = |h: &Hand| {
+            let (a, s) = h.go(
+                "ann",
+                "deal",
+                "search",
+                vec![("order", by("acct_id.name", "asc"))],
+                How::OnIcu,
+            );
+            assert_eq!(s, Some(Strategy::Push), "{}: {a:?}", h.backend);
+            let (o, _) = h.go(
+                "ann",
+                "deal",
+                "search",
+                vec![("order", by("acct_id.name", "asc"))],
+                How::OffIcu,
+            );
+            assert_eq!(a, o, "{}", h.backend);
+            ids_of(&a)
+        };
+        let order = by_name(&h);
+        let expect: &[&str] = if typed {
+            &["d2", "d1", "d3"]
+        } else {
+            &["d1", "d2", "d3"]
+        };
+        assert_eq!(order, expect, "{}", h.backend);
+        seen += 1;
+    }
+    if seen == 0 {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the path collation test is skipped");
     }
 }
 
@@ -1424,7 +1548,7 @@ fn expression_around_aggregates_is_finish() {
     // A total with arithmetic around the aggregate keeps the expression language's semantics, so
     // a filter or an order on it is finished in memory over the children the caller may see; a
     // bare total is one subquery.
-    for h in hands().into_iter().filter(|h| h.backend == "pg") {
+    for h in hands().into_iter().filter(|h| h.backend.starts_with("pg")) {
         seed_lines(&h);
         let (bare, s) = h.go(
             "ann",

@@ -28,6 +28,10 @@
 //! class, tables and the normalised text of its SQL, and an applied step whose checksum differs from
 //! its row is drift.
 //!
+//! **The session.** A step runs under the module's [`SqlSession`] (time zone, date style and the
+//! fixed settings of D99 Decision 5), as the module's calls do, so a time or a date written in a
+//! step is read the same way whatever the operator's connection is configured with.
+//!
 //! **The role.** The steps run on the connection that runs the migrator. For `obop migrate run` that
 //! is the owner role (`--db` its address). The ledger row names `current_user`. The group role of S1
 //! receives its grants in the same transaction as the step (`GRANT ... ON ALL TABLES IN SCHEMA`),
@@ -38,6 +42,7 @@ use crate::ddl::{self, Policy};
 use crate::ledger::{self, Class, Entry, Status as EntryStatus};
 use crate::sqllint::{self, SqlKind, Statement};
 use crate::{Drift, Migrator, RunOptions, RunReport, Verify};
+use obop_storage::modsql::SqlSession;
 use obop_storage::{DdlLimits, Fields, Op, SchemaFacts};
 use serde_json::Value as J;
 use std::time::Instant;
@@ -139,6 +144,17 @@ impl SqlStep {
         ledger::sha256_hex(text.as_bytes())
     }
 
+    /// The statements that make or change objects, as the database gets them (`{schema}`
+    /// replaced), without those that only write rows: what a restore replays, because the rows
+    /// come from the backup (D99, S3a).
+    pub fn schema_texts(&self) -> Vec<String> {
+        self.statements
+            .iter()
+            .filter(|s| !s.writes_rows)
+            .map(|s| s.text.replace("{schema}", &self.schema))
+            .collect()
+    }
+
     /// The statements as the database gets them: `{schema}` replaced.
     pub fn texts(&self) -> Vec<String> {
         self.statements
@@ -154,6 +170,9 @@ pub struct ModuleSteps {
     pub module: String,
     pub schema: String,
     pub steps: Vec<SqlStep>,
+    /// What the module's statements run under (D99 Decision 5): the steps run under it too. It
+    /// is not part of a step's checksum.
+    pub session: SqlSession,
 }
 
 impl ModuleSteps {
@@ -227,10 +246,17 @@ impl ModuleSteps {
                 module: module.to_string(),
                 schema,
                 steps,
+                session: SqlSession::new(),
             })
         } else {
             Err(errors.join("\n"))
         }
+    }
+
+    /// The session settings the module declared, for its steps to run under.
+    pub fn with_session(mut self, session: SqlSession) -> ModuleSteps {
+        self.session = session;
+        self
     }
 
     pub fn latest(&self) -> u32 {
@@ -325,8 +351,9 @@ impl Migrator {
         }
     }
 
-    fn limits(&self) -> DdlLimits {
+    fn limits(&self, session: SqlSession) -> DdlLimits {
         DdlLimits {
+            session,
             lock_timeout_ms: self.policy.lock_timeout.as_millis() as u64,
             statement_timeout_ms: self.policy.statement_timeout.as_millis() as u64,
         }
@@ -496,10 +523,37 @@ impl Migrator {
         Ok(())
     }
 
-    /// What a run needs to be true of the databases before it writes anything: the module login
-    /// role is named, and the schemas and the groups exist. One line per module that is not ready.
-    pub fn module_problems(&self) -> Result<Vec<String>, String> {
+    /// One line per module with steps to run whose declared session the database does not meet:
+    /// a time zone the server does not list, or another locale than the declared one.
+    /// A step would run under what PostgreSQL makes of the word ("UTC+2" is two hours behind UTC
+    /// to it), or build its indexes and keep its text in the order of another locale, its data
+    /// would be kept, and the step's checksum does not cover the session, so fixing the
+    /// declaration would not run it again. A rehearsal asks this too.
+    pub(crate) fn module_session_problems(&self) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
+        for m in &self.modules {
+            let current = self.module_stored(&m.module)?;
+            if m.steps.iter().all(|s| s.version <= current) {
+                continue;
+            }
+            if let Some(zone) = self.backend.module_unlisted_time_zone(&m.session)? {
+                out.push(format!(
+                    "module {}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names",
+                    m.module
+                ));
+            }
+            if let Some(line) = self.backend.module_locale_problem(&m.module, &m.session)? {
+                out.push(line);
+            }
+        }
+        Ok(out)
+    }
+
+    /// What a run needs to be true of the databases before it writes anything: the server lists
+    /// each module's time zone and database locale, the module login role is named, and the
+    /// schemas and the groups exist. One line per thing that is not ready.
+    pub fn module_problems(&self) -> Result<Vec<String>, String> {
+        let mut out = self.module_session_problems()?;
         for m in &self.modules {
             let current = self.module_stored(&m.module)?;
             let tables: Vec<String> = m
@@ -675,7 +729,7 @@ impl Migrator {
                     ));
                     continue;
                 }
-                let limits = self.limits();
+                let limits = self.limits(m.session);
                 let role = facts.current_user.clone();
                 match s.kind {
                     SqlKind::Sql => {
@@ -779,11 +833,12 @@ impl Migrator {
         Ok(())
     }
 
-    /// A rehearsal runs on a copy of the records that holds no module tables (they are in no
-    /// backup until S3a): make the schema, and run the steps that the copy's version says have run,
-    /// without a ledger row, so that the steps still to run find what they change.
+    /// A rehearsal runs on a copy of the records that holds no module tables (it restores the
+    /// records of a backup only, not its module rows): make the schema, and run the steps that the
+    /// copy's version says have run, without a ledger row, so that the steps still to run find
+    /// what they change.
     fn prepare_rehearsal(&self, m: &ModuleSteps, current: u32) -> Result<(), String> {
-        let limits = self.limits();
+        let limits = self.limits(m.session);
         // A rehearsal starts from nothing of the module's: what an earlier one left in the scratch
         // database (it was killed, or its clean-up failed) would make the first step fail.
         self.drop_rehearsal_schemas()?;
@@ -812,7 +867,7 @@ impl Migrator {
         if self.backend.kind() != "postgres" {
             return Ok(());
         }
-        let limits = self.limits();
+        let limits = self.limits(SqlSession::new());
         for m in &self.modules {
             self.backend.module_ddl_statement(
                 &m.schema,

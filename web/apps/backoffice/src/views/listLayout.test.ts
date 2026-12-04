@@ -458,6 +458,11 @@ describe("what a list may be sorted by (#89, R13)", () => {
     ],
     { ui: { order: "started_at desc" } },
   );
+  it("never by a json value or a list of texts, which have no order", () => {
+    expect(canSortBy(f("meta", "json"))).toBe(false);
+    expect(canSortBy(f("tags", "text_list"))).toBe(false);
+    expect(canSortBy(f("amount", "numeric"))).toBe(true);
+  });
   it("never by a picture or a file, a masked value or a secret", () => {
     const by = (name: string) => trip.fields.find((x) => x.name === name)!;
     expect(canSortBy(by("photo"))).toBe(false);

@@ -148,6 +148,19 @@ pub(crate) struct Held {
     tickets: Vec<(String, String, &'static str)>,
 }
 
+impl Unit<'_> {
+    /// The id of a new record of `def`: a version 7 uuid, or, for a typed model whose key draws
+    /// its own (D104), the next value the key gives (a random uuid, a sequence or an identity).
+    pub(crate) fn new_id(&self, def: &obop_registry::ModelDef) -> R<String> {
+        if def.ext.typed.as_ref().is_some_and(|t| t.0.id_is_drawn())
+            && let Some(id) = self.backend.next_key(def.name)?
+        {
+            return Ok(id);
+        }
+        Ok(uuid::Uuid::now_v7().to_string())
+    }
+}
+
 pub(crate) struct Unit<'a> {
     backend: &'a dyn Backend,
     /// `None`: deleted in this unit.

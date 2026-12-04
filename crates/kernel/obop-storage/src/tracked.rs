@@ -30,9 +30,9 @@ use crate::history::{
 };
 use crate::sysfields::ChangeRow;
 use crate::{
-    ApplyError, Backend, CollationProbe, DdlLimits, Fields, IndexFound, IndexOutcome, IndexSpec, J,
-    LockGuard, Op, Page, QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Swap, TextAnswer,
-    TextAsk,
+    ApplyError, Backend, Chunk, CollationProbe, DdlLimits, Fields, IndexFound, IndexOutcome,
+    IndexSpec, J, LockGuard, ModuleExport, ModuleExported, ModuleLoad, ModuleTable, Op, Page,
+    QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Swap, TableFacts, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
@@ -49,8 +49,10 @@ use std::sync::{Arc, RwLock};
 /// writes to a model of that name are refused here with this message (docs/ISSUES.md, K21).
 pub const PSEUDO_MODELS: [&str; 1] = ["record_change"];
 
+/// A model name that is not a record: `record_change`, or a name that starts with `sql.` (the
+/// pseudo-rows of a module's table in a backup, D99 S3a; no model name has a dot).
 fn is_pseudo(model: &str) -> bool {
-    PSEUDO_MODELS.contains(&model)
+    PSEUDO_MODELS.contains(&model) || crate::modbackup::is_pseudo(model)
 }
 
 fn pseudo_refusal(model: &str) -> String {
@@ -181,6 +183,9 @@ impl Tracking {
 pub struct Tracked {
     inner: Arc<dyn Backend>,
     tracking: Tracking,
+    /// The typed models (D104): their writes go through `apply_ctx` like a tracked model's, where
+    /// the contract of a typed model is kept.
+    typed: RwLock<BTreeSet<String>>,
 }
 
 impl Tracked {
@@ -188,6 +193,7 @@ impl Tracked {
         Arc::new(Tracked {
             inner,
             tracking: Tracking::new(),
+            typed: RwLock::new(BTreeSet::new()),
         })
     }
 
@@ -201,7 +207,14 @@ impl Tracked {
     }
 
     fn any_tracked<'a>(&self, models: impl IntoIterator<Item = &'a str>) -> bool {
-        !self.tracking.is_empty() && models.into_iter().any(|m| self.tracking.contains(m))
+        let typed = self.typed.read().unwrap_or_else(|e| e.into_inner());
+        let tracking = !self.tracking.is_empty();
+        if !tracking && typed.is_empty() {
+            return false;
+        }
+        models
+            .into_iter()
+            .any(|m| (tracking && self.tracking.contains(m)) || typed.contains(m))
     }
 
     /// The first op that writes a pseudo-model, as the refusal of a batch.
@@ -235,7 +248,10 @@ impl Backend for Tracked {
             return self
                 .apply_ctx(&ctx::current_or_system(), &[op])
                 .map_err(|e| match e {
-                    ApplyError::Conflict { .. } => format!("duplicate {model} {id}"),
+                    ApplyError::Conflict { reason, .. } if reason == "already exists" => {
+                        format!("duplicate {model} {id}")
+                    }
+                    ApplyError::Conflict { reason, .. } => reason,
                     ApplyError::Storage(m) => m,
                 });
         }
@@ -266,8 +282,10 @@ impl Backend for Tracked {
             };
             return match self.apply_ctx(&ctx::current_or_system(), &[op]) {
                 Ok(()) => Ok(true),
-                // The only step of the batch was refused: there is no such record.
-                Err(ApplyError::Conflict { .. }) => Ok(false),
+                // The only step of the batch was refused: there is no such record, or (a typed
+                // model, D104) its contract refuses the value.
+                Err(ApplyError::Conflict { reason, .. }) if reason == "no such record" => Ok(false),
+                Err(ApplyError::Conflict { reason, .. }) => Err(reason),
                 Err(ApplyError::Storage(m)) => Err(m),
             };
         }
@@ -309,10 +327,11 @@ impl Backend for Tracked {
             return self
                 .apply_ctx(&ctx::current_or_system(), &ops)
                 .map_err(|e| match e {
-                    ApplyError::Conflict { index, .. } => {
+                    ApplyError::Conflict { index, reason } if reason == "already exists" => {
                         let (m, i, _) = &rows[index.min(rows.len() - 1)];
                         format!("duplicate {m} {i}")
                     }
+                    ApplyError::Conflict { reason, .. } => reason,
                     ApplyError::Storage(m) => m,
                 });
         }
@@ -459,6 +478,17 @@ impl Backend for Tracked {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.inner.drop_unique_index(name)
     }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, module: &str) -> Result<()> {
+        self.inner.layout_set(spec, module)?;
+        self.typed
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(spec.model.clone());
+        Ok(())
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        self.inner.next_key(model)
+    }
     fn index_inventory(&self) -> Result<Vec<IndexFound>> {
         self.inner.index_inventory()
     }
@@ -495,6 +525,19 @@ impl Backend for Tracked {
         limits: &DdlLimits,
     ) -> Result<()> {
         self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_locale_problem(
+        &self,
+        module: &str,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        self.inner.module_locale_problem(module, session)
     }
     fn module_schema_facts(
         &self,
@@ -549,6 +592,27 @@ impl Backend for Tracked {
     }
     fn total(&self) -> Result<usize> {
         self.inner.total()
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        self.inner.export_all(batch, modules, sink)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
+        self.inner.module_tables(schema)
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        self.inner.module_wipe(schema)
+    }
+    fn module_load(
+        &self,
+        job: &ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        self.inner.module_load(job, next)
     }
 
     fn swap_fields(&self, swaps: &[Swap]) -> Result<usize> {

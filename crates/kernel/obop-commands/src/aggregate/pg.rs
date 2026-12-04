@@ -47,7 +47,9 @@ pub(super) enum PgVal {
 pub(super) fn pg_value(kind: &FieldKind, v: Option<&J>) -> Option<PgVal> {
     Some(match (kind, v?) {
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => PgVal::Int(n.as_i64()?),
-        (FieldKind::Decimal { .. }, J::String(s)) => PgVal::Dec(Decimal::parse(s).ok()?),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
+            PgVal::Dec(Decimal::parse(s).ok()?)
+        }
         (FieldKind::Date, J::String(s)) => {
             parse_date(s)?;
             PgVal::Str(s.clone())
@@ -233,7 +235,7 @@ impl Aggregate {
             });
             acc.count += 1;
             for (i, g) in self.group_by.iter().enumerate() {
-                if matches!(g.kind, FieldKind::Decimal { .. })
+                if matches!(g.kind, FieldKind::Decimal { .. } | FieldKind::Numeric)
                     && let Some(J::String(s)) = f.get(&g.field)
                     && let Ok(d) = Decimal::parse(s)
                 {
@@ -252,27 +254,40 @@ impl Aggregate {
         let mut entries: Vec<(GKey, PgAcc)> = groups.into_iter().collect();
         // Text keys and text extremes are ranked by the database, in one read.
         let ruled = |k: &FieldKind| matches!(k, FieldKind::Text | FieldKind::LongText);
-        let mut strings = BTreeSet::new();
+        // One set of strings per collation: the instance's, and each one a typed field declares
+        // (D104 Decision 5 (c)).
+        let mut strings: BTreeMap<_, BTreeSet<String>> = BTreeMap::new();
         for (key, acc) in &entries {
             for (g, part) in self.group_by.iter().zip(key) {
                 if let (true, Some(Key::Str(s))) = (ruled(&g.kind), part) {
-                    strings.insert(s.clone());
+                    strings
+                        .entry(q.coll_of(&g.field, &rules.coll).clone())
+                        .or_default()
+                        .insert(s.clone());
                 }
             }
-            for s in &acc.seen {
+            for (m, s) in measured.iter().zip(&acc.seen) {
                 if let Seen::Texts(set) = s {
-                    strings.extend(set.iter().cloned());
+                    strings
+                        .entry(q.coll_of(&m.field, &rules.coll).clone())
+                        .or_default()
+                        .extend(set.iter().cloned());
                 }
             }
         }
-        let ask = TextAsk {
-            coll: None,
-            rank: strings.into_iter().collect(),
-            contains: Vec::new(),
-        };
-        let answer = rules.ask(ask.clone())?;
-        let ranks = DbText::new(ask, &[], answer)?;
-        entries.sort_by(|(a, _), (b, _)| self.cmp_keys(&|x, y| ranks.compare(x, y), &ruled, a, b));
+        let mut ranks = DbText::new(rules.coll.clone(), q.colls().clone());
+        for (coll, set) in strings {
+            let ask = TextAsk {
+                coll: None,
+                rank: set.into_iter().collect(),
+                contains: Vec::new(),
+            };
+            let answer = rules.ask_in(&coll, ask.clone())?;
+            ranks.add(&coll, ask, &[], answer)?;
+        }
+        entries.sort_by(|(a, _), (b, _)| {
+            self.cmp_keys(&|f, x, y| ranks.compare(f, x, y), &ruled, a, b)
+        });
         let mut out = Vec::with_capacity(entries.len());
         for (key, acc) in entries {
             let mut k = BTreeMap::new();
@@ -328,7 +343,7 @@ fn render_measure(m: &Measure, seen: &Seen, ranks: &DbText) -> Value {
             _ => Value::Null,
         },
         Seen::Texts(set) => {
-            let pick = |a: &&String, b: &&String| ranks.compare(a, b);
+            let pick = |a: &&String, b: &&String| ranks.compare(&m.field, a, b);
             let best = if m.f == Agg::Max {
                 set.iter().max_by(pick)
             } else {

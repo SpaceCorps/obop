@@ -6,7 +6,7 @@
 use super::*;
 use crate::pg_hist;
 use crate::pgpool::{
-    Class, MAX_REPEATS, PR, PgManager, PgPool, PgPoolConfig, Pooler, Session, describe,
+    Class, MAX_REPEATS, PErr, PR, PgManager, PgPool, PgPoolConfig, Pooler, Session, describe,
     is_retryable_text, repeat_pause, tune,
 };
 use crate::pool::{Pool, Pooled};
@@ -34,6 +34,8 @@ pub(crate) struct Pg {
     pub(crate) hist: pg_hist::State,
     /// What this process knows of the query pushdown of its database (D76).
     pub(crate) query: crate::pg_query::State,
+    /// The typed models of this process (D104): each has a table of its own.
+    pub(crate) typed: crate::typed::Registry,
     /// How a module migration statement gets a connection of its own (D99, S2).
     migrate_connector: PgConnector,
     /// The runtime address and the pool settings, for the DDL session of the index builder
@@ -72,6 +74,20 @@ pub(crate) fn e(err: postgres::Error) -> String {
     describe(&err)
 }
 
+/// A pooled error as the text of a `TxView` call.
+pub(crate) fn e_of(err: crate::pgpool::PErr) -> String {
+    match err {
+        crate::pgpool::PErr::Pg(x) | crate::pgpool::PErr::Setup(x) => describe(&x),
+        crate::pgpool::PErr::Msg(m) => m,
+    }
+}
+
+fn typed_write_refused(model: &str) -> String {
+    format!(
+        "{model} is a typed model: it is written through apply, which keeps the contract of its columns (D104)"
+    )
+}
+
 /// What identifies the server a connection reached: the database and when its server started.
 fn identity(c: &mut Client) -> Result<String> {
     // The simple protocol: one round trip, no named statement that a pooler in transaction mode
@@ -90,6 +106,18 @@ fn identity(c: &mut Client) -> Result<String> {
 }
 
 impl Pg {
+    /// The statement that reads every record of an export, paged by `seq`: the document table, or
+    /// the union of it and each typed table (D104).
+    fn export_sql(&self) -> String {
+        if self.typed.is_empty() {
+            "SELECT seq, model, id, data FROM obop_record WHERE seq > $1
+             ORDER BY seq LIMIT $2"
+                .to_string()
+        } else {
+            crate::pg_typed::export_sql(&self.typed.all())
+        }
+    }
+
     /// As `connect_options` with the schema created when missing: what the tests of the pool
     /// connect with.
     #[cfg(test)]
@@ -191,6 +219,7 @@ impl Pg {
             batches: std::sync::RwLock::new(()),
             hist: pg_hist::State::new(ddl, history_ready),
             query: crate::pg_query::State::new(ddl),
+            typed: crate::typed::Registry::default(),
             migrate_connector,
             url: url.to_string(),
             cfg: cfg.clone(),
@@ -211,9 +240,19 @@ impl Pg {
         struct P<'a> {
             c: &'a mut Client,
             h: pg_hist::Tx<'a>,
+            typed: &'a crate::typed::Registry,
         }
         impl TxView for P<'_> {
+            fn typed(&self, model: &str) -> Option<Arc<crate::typed::TypedSpec>> {
+                self.typed.get(model)
+            }
+            fn side(&self) -> crate::typed::Side {
+                crate::typed::Side::Database
+            }
             fn tx_get(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
+                if let Some(spec) = self.typed.get(model) {
+                    return crate::pg_typed::get(self.c, &spec, id, true).map_err(e_of);
+                }
                 // Row lock: another process applying a batch to the same record waits here.
                 let row = self
                     .c
@@ -225,6 +264,9 @@ impl Pg {
                 row.map(|r| pg_fields(r.get::<_, J>(0))).transpose()
             }
             fn tx_insert(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()> {
+                if let Some(spec) = self.typed.get(model) {
+                    return crate::pg_typed::insert(self.c, &spec, id, fields, false).map_err(e_of);
+                }
                 let data = J::Object(fields.clone());
                 self.c
                     .execute(
@@ -235,6 +277,11 @@ impl Pg {
                     .map_err(e)
             }
             fn tx_put(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()> {
+                if let Some(spec) = self.typed.get(model) {
+                    return crate::pg_typed::put(self.c, &spec, id, fields)
+                        .map(|_| ())
+                        .map_err(e_of);
+                }
                 let data = J::Object(fields.clone());
                 self.c
                     .execute(
@@ -245,6 +292,11 @@ impl Pg {
                     .map_err(e)
             }
             fn tx_delete(&mut self, model: &str, id: &str) -> Result<()> {
+                if let Some(spec) = self.typed.get(model) {
+                    return crate::pg_typed::delete(self.c, &spec, id)
+                        .map(|_| ())
+                        .map_err(e_of);
+                }
                 self.c
                     .execute(
                         "DELETE FROM obop_record WHERE model = $1 AND id = $2",
@@ -335,6 +387,7 @@ impl Pg {
                     &mut P {
                         c,
                         h: pg_hist::Tx::new(&self.hist),
+                        typed: &self.typed,
                     },
                     ops,
                     ctx,
@@ -607,6 +660,9 @@ fn unique_texts(values: &[J]) -> Option<Vec<String>> {
 
 impl Backend for Pg {
     fn insert(&self, model: &str, id: &str, fields: &Fields) -> Result<()> {
+        if self.typed.get(model).is_some() {
+            return Err(typed_write_refused(model));
+        }
         let data = J::Object(fields.clone());
         self.main.run(Class::Point, |c| {
             c.execute(
@@ -617,6 +673,11 @@ impl Backend for Pg {
         })
     }
     fn get(&self, model: &str, id: &str) -> Result<Option<Fields>> {
+        if let Some(spec) = self.typed.get(model) {
+            return self
+                .main
+                .read(Class::Point, |c| crate::pg_typed::get(c, &spec, id, false));
+        }
         self.main.read(Class::Point, |c| {
             let row = c.query_opt(
                 "SELECT data FROM obop_record WHERE model = $1 AND id = $2",
@@ -626,6 +687,11 @@ impl Backend for Pg {
         })
     }
     fn list(&self, model: &str) -> Result<Vec<(String, Fields)>> {
+        if let Some(spec) = self.typed.get(model) {
+            return self
+                .main
+                .read(Class::List, |c| crate::pg_typed::list(c, &spec));
+        }
         self.main.read(Class::List, |c| {
             let rows = c.query(
                 "SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq",
@@ -635,6 +701,9 @@ impl Backend for Pg {
         })
     }
     fn update(&self, model: &str, id: &str, patch: &Fields) -> Result<bool> {
+        if self.typed.get(model).is_some() {
+            return Err(typed_write_refused(model));
+        }
         let patch = J::Object(patch.clone());
         self.main.run(Class::Point, |c| {
             let n = c.execute(
@@ -645,6 +714,11 @@ impl Backend for Pg {
         })
     }
     fn count(&self, model: &str) -> Result<usize> {
+        if let Some(spec) = self.typed.get(model) {
+            return self
+                .main
+                .read(Class::List, |c| crate::pg_typed::count(c, &spec));
+        }
         self.main.read(Class::List, |c| {
             let r = c.query_one(
                 "SELECT COUNT(*) FROM obop_record WHERE model = $1",
@@ -654,6 +728,11 @@ impl Backend for Pg {
         })
     }
     fn delete(&self, model: &str, id: &str) -> Result<bool> {
+        if let Some(spec) = self.typed.get(model) {
+            return self.main.run(Class::Point, |c| {
+                Ok(crate::pg_typed::delete(c, &spec, id)? > 0)
+            });
+        }
         self.main.run(Class::Point, |c| {
             let n = c.execute(
                 "DELETE FROM obop_record WHERE model = $1 AND id = $2",
@@ -663,6 +742,9 @@ impl Backend for Pg {
         })
     }
     fn insert_many(&self, rows: &[(String, String, Fields)]) -> Result<()> {
+        if let Some((m, _, _)) = rows.iter().find(|(m, _, _)| self.typed.get(m).is_some()) {
+            return Err(typed_write_refused(m));
+        }
         self.main.tx_retry(Class::Batch, |c| {
             for (model, id, fields) in rows {
                 let data = J::Object(fields.clone());
@@ -683,10 +765,19 @@ impl Backend for Pg {
         // sees one snapshot, writers are not blocked, and other requests use other connections.
         // Rows come in chunks through a portal, so memory is bounded by a chunk and the time
         // limit applies to each fetch, not to however long `visit` takes.
+        let typed = self.typed.get(model);
         self.main.snapshot(Class::Aggregate, |tx| {
-            let stmt =
-                tx.prepare("SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq")?;
-            let portal = tx.bind(&stmt, &[&model])?;
+            let stmt = match &typed {
+                Some(spec) => tx.prepare(&crate::pg_typed::scan_sql(spec))?,
+                None => {
+                    tx.prepare("SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq")?
+                }
+            };
+            let portal = if typed.is_some() {
+                tx.bind(&stmt, &[])?
+            } else {
+                tx.bind(&stmt, &[&model])?
+            };
             loop {
                 let rows = tx.query_portal(&portal, SCAN_CHUNK)?;
                 let n = rows.len();
@@ -781,6 +872,30 @@ impl Backend for Pg {
         }
         c.batch_execute(statement).map_err(e)
     }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        let zone = session.zone();
+        if zone == "UTC" {
+            return Ok(None);
+        }
+        self.main.read(Class::List, |c| {
+            Ok((!crate::modsql::time_zone_listed(c, zone)?).then_some(zone))
+        })
+    }
+    fn module_locale_problem(
+        &self,
+        module: &str,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        if !session.has_locale() {
+            return Ok(None);
+        }
+        self.main.read(Class::List, |c| {
+            crate::modsql::locale_problem(c, module, session).map_err(Into::into)
+        })
+    }
     fn module_schema_facts(
         &self,
         schema: &str,
@@ -874,6 +989,17 @@ impl Backend for Pg {
         pg_hist::backfill(&self.main, models, fallback_at, batch)
     }
     fn find(&self, model: &str, field: &str, value: &J) -> Result<Vec<(String, Fields)>> {
+        if let Some(spec) = self.typed.get(model) {
+            // A typed table has no index on a field yet (D104 package T6): the rows are read and
+            // compared as documents, which is what the default of `Backend::find` does.
+            let rows = self
+                .main
+                .read(Class::List, |c| crate::pg_typed::list(c, &spec))?;
+            return Ok(rows
+                .into_iter()
+                .filter(|(_, f)| f.get(field) == Some(value))
+                .collect());
+        }
         self.main.read(Class::List, |c| {
             let rows = c.query(
                 "SELECT id, data FROM obop_record WHERE model = $1 AND data -> $2::text = $3 ORDER BY seq",
@@ -926,6 +1052,16 @@ impl Backend for Pg {
         values: &[J],
     ) -> Result<Vec<(String, Fields)>> {
         unique_head(fields, values)?;
+        if self.typed.get(model).is_some() {
+            // A typed table has no D57 index yet (D104 package T6): the first field is read by
+            // `find` and the rest compared as `unique_matches` says.
+            let (field, value) = unique_head(fields, values)?;
+            return Ok(self
+                .find(model, field, value)?
+                .into_iter()
+                .filter(|(_, rec)| unique_matches(rec, fields, values))
+                .collect());
+        }
         // The lookup is the index text applied to the bound texts of the values. A value that has
         // no exact text (a float, a list), or a name the index cannot carry, goes the way of the
         // default: read by `find` and filtered, the same answer.
@@ -961,6 +1097,17 @@ impl Backend for Pg {
         fields: &[&str],
         keys: &[Vec<J>],
     ) -> Result<Vec<(String, Fields)>> {
+        if self.typed.get(model).is_some() {
+            let mut out: Vec<(String, Fields)> = Vec::new();
+            for values in keys {
+                for (id, rec) in self.find_unique(model, fields, values)? {
+                    if !out.iter().any(|(i, _)| *i == id) {
+                        out.push((id, rec));
+                    }
+                }
+            }
+            return Ok(out);
+        }
         let sql = unique_lookup_many_sql(model, fields).ok();
         // The keys the statement can carry, as their texts per column and their own key text;
         // the others are asked one by one, as `find_unique` asks them.
@@ -1006,6 +1153,11 @@ impl Backend for Pg {
         Ok(out)
     }
     fn ensure_unique(&self, name: &str, model: &str, fields: &[&str]) -> Result<()> {
+        if self.typed.get(model).is_some() {
+            // The unique index of a typed table is package T6 of D104; the command layer checks
+            // the rule on every write.
+            return Ok(());
+        }
         let sql = unique_index_sql(ident(name)?, model, fields)?;
         self.main.run(Class::Batch, |c| {
             c.batch_execute(&sql)?;
@@ -1032,6 +1184,28 @@ impl Backend for Pg {
             c.batch_execute(&sql)?;
             Ok(())
         })
+    }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, module: &str) -> Result<()> {
+        if self.typed.get(&spec.model).is_some_and(|s| *s == *spec) {
+            return Ok(());
+        }
+        let make = self.hist.ddl() == Ddl::IfMissing;
+        // Under the schema lock, in one transaction: the enum types, the table, its indexes and
+        // its row of the catalogue come together or not at all.
+        self.main.tx_decide(Class::Batch, false, |c| {
+            schema::take_lock(c)?;
+            crate::pg_typed::ensure_table(c, spec, module, make)?;
+            Ok(((), true))
+        })?;
+        self.typed.set(spec.clone());
+        Ok(())
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        let Some(spec) = self.typed.get(model) else {
+            return Ok(None);
+        };
+        self.main
+            .run(Class::Point, |c| crate::pg_typed::next_key(c, &spec))
     }
     fn index_inventory(&self) -> Result<Vec<IndexFound>> {
         self.indexes_found()
@@ -1191,30 +1365,69 @@ impl Backend for Pg {
         // snapshot that does not block writers and is paged by `seq`, so memory stays bounded.
         // The change history follows the records, from the same snapshot.
         let limit = batch.max(1) as i64;
+        let export_sql = self.export_sql();
         self.main.snapshot(Class::Batch, |tx| {
-            let mut after = 0i64;
-            loop {
-                let rows = tx.query(
-                    "SELECT seq, model, id, data FROM obop_record WHERE seq > $1
-                     ORDER BY seq LIMIT $2",
-                    &[&after, &limit],
-                )?;
-                let Some(last) = rows.last() else {
-                    break;
-                };
-                after = last.try_get::<_, i64>(0)?;
-                let mut out: Vec<(String, String, Fields)> = Vec::with_capacity(rows.len());
-                for r in &rows {
-                    out.push((
-                        r.try_get::<_, String>(1)?,
-                        r.try_get::<_, String>(2)?,
-                        pg_fields(r.try_get::<_, J>(3)?)?,
-                    ));
-                }
-                sink(&out)?;
-            }
-            pg_hist::export(tx, limit, sink)
+            export_records(tx, &export_sql, limit, sink)
         })
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        let limit = batch.max(1) as i64;
+        let export_sql = self.export_sql();
+        let mut out = ModuleExported::default();
+        self.main.snapshot(Class::Batch, |tx| {
+            // The name of this transaction's instant is taken before anything is read, for the
+            // module connections to join.
+            let name: Option<String> = match modules {
+                Some(_) => Some(tx.query_one("SELECT pg_export_snapshot()", &[])?.get(0)),
+                None => None,
+            };
+            export_records(tx, &export_sql, limit, sink)?;
+            match (modules, name) {
+                (Some(m), Some(name)) => {
+                    // The module connections read while this transaction waits: its idle limit is
+                    // raised to cover the longest statement one of them may run.
+                    tx.batch_execute(&format!(
+                        "SET LOCAL idle_in_transaction_session_timeout = {}",
+                        crate::modsql::SNAPSHOT_STATEMENT_MS + 60_000
+                    ))?;
+                    out = modbackup::export(tx, &name, m, batch, sink)?;
+                }
+                _ => {
+                    let found = modbackup::schemas_with_tables(tx)?;
+                    if !found.is_empty() {
+                        return Err(PErr::Msg(format!(
+                            "module_rows_not_backed_up: the database holds tables of module SQL ({}), and this backup was given no module pool to read them with; a backup without them would restore a ledger whose tables are gone. Run the backup with a build that has the modules and OBOP_MODULE_DATABASE_URL set (D99)",
+                            found.join(", ")
+                        )));
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        Ok(out)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
+        self.main
+            .read(Class::List, |c| modbackup::tables(c, schema))
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        // The wipe opens its own transaction on the connection it is given.
+        self.main.run(Class::Batch, |c| modbackup::wipe(c, schema))
+    }
+    fn module_load(
+        &self,
+        job: &ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        // The load opens its own transaction (it needs savepoint-free control of the settings),
+        // so it takes the long lane and a connection and leaves the pool's transaction alone.
+        self.main
+            .run(Class::Batch, |c| modbackup::load(c, job, next))
     }
     fn import(
         &self,
@@ -1229,6 +1442,9 @@ impl Backend for Pg {
             // and the epoch of the feed (`pg_hist::Import`).
             let mut history = pg_hist::Import::preflight(c, wipe, self.hist.ddl())?;
             if wipe {
+                for spec in self.typed.all() {
+                    c.batch_execute(&format!("DELETE FROM \"{}\"", spec.model))?;
+                }
                 for t in ["obop_record", "obop_kv", "obop_counter"] {
                     c.batch_execute(&format!("DELETE FROM {t}"))?;
                 }
@@ -1241,6 +1457,26 @@ impl Backend for Pg {
                         n += 1;
                         continue;
                     }
+                    if let Some(spec) = self.typed.get(&model) {
+                        // A typed model's records go to its own table, each value through the
+                        // check of its column; a generated value that the database computes
+                        // differently refuses the restore (D104 Decision 12).
+                        let (writable, generated) = spec.restore(&id, &fields)?;
+                        crate::pg_typed::insert(c, &spec, &id, &writable, true)?;
+                        if !generated.is_empty() {
+                            let back = crate::pg_typed::get(c, &spec, &id, false)?;
+                            for (k, v) in &generated {
+                                if back.as_ref().and_then(|b| b.get(k)) != Some(v) {
+                                    return Err(format!(
+                                        "{model} {id}: {k} is computed by the database and the backup holds another value"
+                                    )
+                                    .into());
+                                }
+                            }
+                        }
+                        n += 1;
+                        continue;
+                    }
                     let data = J::Object(fields);
                     c.execute(
                         "INSERT INTO obop_record (model, id, data) VALUES ($1, $2, $3)",
@@ -1249,6 +1485,9 @@ impl Backend for Pg {
                     n += 1;
                 }
                 history.flush(c)?;
+            }
+            for spec in self.typed.all() {
+                crate::pg_typed::reset_sequences(c, &spec)?;
             }
             history.finish(c)?;
             Ok((n, true))
@@ -1259,6 +1498,10 @@ impl Backend for Pg {
         self.main.tx_retry(Class::Batch, |c| {
             let mut n = 0;
             for s in swaps {
+                if let Some(spec) = self.typed.get(&s.model) {
+                    n += crate::pg_typed::swap(c, &spec, &s.id, &s.field, &s.old, &s.new)? as usize;
+                    continue;
+                }
                 let new = J::from(s.new.clone());
                 let hit = c.execute(
                     "UPDATE obop_record SET data = jsonb_set(data, ARRAY[$4::text], $5::jsonb)
@@ -1282,7 +1525,39 @@ impl Backend for Pg {
     fn total(&self) -> Result<usize> {
         self.main.read(Class::Aggregate, |c| {
             let r = c.query_one("SELECT COUNT(*) FROM obop_record", &[])?;
-            Ok(r.get::<_, i64>(0) as usize + pg_hist::count(c)?)
+            let mut typed = 0;
+            for spec in self.typed.all() {
+                typed += crate::pg_typed::count(c, &spec)?;
+            }
+            Ok(r.get::<_, i64>(0) as usize + typed + pg_hist::count(c)?)
         })
     }
+}
+
+/// The records and then the change history, from the open snapshot transaction.
+/// `export_sql` reads `seq, model, id, data` of every record, document or typed (D104).
+fn export_records(
+    tx: &mut postgres::Transaction<'_>,
+    export_sql: &str,
+    limit: i64,
+    sink: &mut RowSink<'_>,
+) -> PR<()> {
+    let mut after = 0i64;
+    loop {
+        let rows = tx.query(export_sql, &[&after, &limit])?;
+        let Some(last) = rows.last() else {
+            break;
+        };
+        after = last.try_get::<_, i64>(0)?;
+        let mut out: Vec<(String, String, Fields)> = Vec::with_capacity(rows.len());
+        for r in &rows {
+            out.push((
+                r.try_get::<_, String>(1)?,
+                r.try_get::<_, String>(2)?,
+                pg_fields(r.try_get::<_, J>(3)?)?,
+            ));
+        }
+        sink(&out)?;
+    }
+    pg_hist::export(tx, limit, sink)
 }

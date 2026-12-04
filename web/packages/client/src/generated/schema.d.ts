@@ -2916,6 +2916,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/module/not_loaded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read-only: the installed packages that the answering process has not loaded, each with the reason, such as a module they need that is switched off. An empty list means that nothing is missing. The open health routes never say this */
+        post: operations["module.not_loaded"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/module/rollback": {
         parameters: {
             query?: never;
@@ -6297,6 +6314,8 @@ export interface components {
             models?: string;
             /** @description Display name */
             name?: string;
+            /** @description Result of not_loaded: the installed packages the answering process has not loaded, each with id, name, version and reason (a list) */
+            not_loaded?: string;
             /** @description Link to the source repository */
             repository?: string;
             /** @description The core versions the module runs on, a semver requirement */
@@ -16152,12 +16171,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -16176,6 +16196,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -16190,6 +16211,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -22520,6 +22542,84 @@ export interface operations {
             };
         };
     };
+    "module.not_loaded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: components["schemas"]["module"];
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "module.rollback": {
         parameters: {
             query?: never;
@@ -28590,12 +28690,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -28614,6 +28715,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -28628,6 +28730,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -28984,12 +29087,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -29008,6 +29112,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -29022,6 +29127,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -31729,12 +31835,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -31753,6 +31860,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -31767,6 +31875,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -32632,12 +32741,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -32656,6 +32766,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -32670,6 +32781,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -33316,12 +33428,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -33340,6 +33453,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -33354,6 +33468,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**

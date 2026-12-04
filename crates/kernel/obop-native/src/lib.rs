@@ -17,13 +17,21 @@
 //! Everything else in obop's crates is internal and may change without a bump, even where Rust
 //! lets a customer crate name it.
 //!
-//! Only this crate's own exports (the trait, `Ctx` and the version, and the six of a module's own
-//! SQL, D99: its handle, `Row`, `ToSql`, and for its migrations `ModuleMigration`, `StepClass` and
-//! `SqlKind`) are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
-//! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. For the types of
-//! the other crates named above the bump is a matter of review until a test compiles a customer
-//! crate against them (the fixture of C4); a change to them that breaks such a crate bumps the
-//! number.
+//! The builder methods of `obop::Build` are in the native API too: `stock`, `module`, `optional`,
+//! `with_optional_modules` (D98 C3; the owner's ruling of 2026-12-02, OR-49), `identity`,
+//! `module_sql`, `route_tree`, `provider` and `is_stock`. `tests/surface.rs` lists them by their
+//! signatures, so a new public method of `Build` is an edit of that list, and removing one or
+//! changing a signature or a meaning bumps the number.
+//!
+//! Only this crate's own exports (the trait, `Ctx` and the version, and the eight of a module's own
+//! SQL, D99: its handle, `Row`, `ToSql`, for its session `SqlSession` and `DatabaseLocale`, and for
+//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`) and the public methods of
+//! `obop::Build` are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
+//! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. The types of the
+//! other crates named above are pinned by compilation: the fixture `examples/native-build` is a
+//! customer crate that CI builds against them, so a change that breaks it is a change to the
+//! native API and bumps the number. `docs/CUSTOMER-BUILDS.md` is the guide for the author of such
+//! a crate.
 //!
 //! A native module is trusted code. It runs in the same process as the rest of obop, with the
 //! same access to every record and every sealed secret of its own instance, and it is not
@@ -37,7 +45,12 @@ use std::sync::Arc;
 /// A module's own SQL (D99): the handle that runs its static statements on the module pool as its
 /// own database role, and the two types a statement's parameters and rows are made of. A module
 /// that declares SQL ([`NativeModule::declares_sql`]) finds its handle in [`Ctx::sql`].
+pub use obop_storage::TableClass;
 pub use obop_storage::modsql::{ModuleSql, Row, ToSql};
+
+/// What a module's SQL runs under (D99 Decision 5): what `NativeModule::sql_session` returns. The
+/// time zone and the date style of every statement, and the locale the database must have.
+pub use obop_storage::modsql::{DatabaseLocale, SqlSession};
 
 /// A module's SQL migration steps (D99, S2): what `NativeModule::migrations` returns. A step is
 /// `ModuleMigration::sql(name, text)` (all statements and the ledger row in one transaction) or
@@ -91,6 +104,18 @@ pub trait NativeModule: Send + Sync + 'static {
         false
     }
 
+    /// What the module's SQL runs under (D99 Decision 5): the time zone and the date style that
+    /// every call of [`Ctx::sql`] and every migration step set for themselves, and, when declared,
+    /// the locale the database must have been created with. An app is refused, with the module's
+    /// name, on a database of another locale or on a server that does not know the time zone.
+    /// Default: `UTC`, `ISO, MDY`, any locale. A module that declares something else must also
+    /// return true from [`declares_sql`]. It must return the same value each time.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    fn sql_session(&self) -> SqlSession {
+        SqlSession::new()
+    }
+
     /// The module's SQL migration steps, in order (D99, S2): what makes and changes the tables of
     /// its schema `mod_<id>`. The step's number is its place in the list, counted from 1, and the
     /// list only grows at its end: a step that has run on a database is never edited (its text is
@@ -108,6 +133,17 @@ pub trait NativeModule: Send + Sync + 'static {
     ///
     /// [`declares_sql`]: NativeModule::declares_sql
     fn migrations(&self) -> Vec<ModuleMigration> {
+        Vec::new()
+    }
+
+    /// What the module says about the tables of its schema, for backup and restore (D99, S3a):
+    /// `(table, class)` with the bare table name. A table that is not listed is
+    /// [`TableClass::Authoritative`]: its rows are the only copy and are in every backup. A table
+    /// the module lists as [`TableClass::Derived`] (a job of the module rebuilds it) or
+    /// [`TableClass::Cache`] (it may start empty) is left out of a backup and is empty after a
+    /// restore. Declaring a table `Derived` or `Cache` is the module author's promise that nothing
+    /// is lost without it. Default: none, so every table is `Authoritative`.
+    fn sql_table_classes(&self) -> Vec<(&'static str, TableClass)> {
         Vec::new()
     }
 

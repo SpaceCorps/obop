@@ -231,6 +231,13 @@ impl Aggregate {
                                 def.name
                             ));
                         }
+                        (FieldKind::Json | FieldKind::TextList, None) => {
+                            return Err(format!(
+                                "group_by on {}.{name}: a {} field has no sort key and cannot be grouped",
+                                def.name,
+                                kind.name()
+                            ));
+                        }
                         _ => {}
                     }
                     if group_by.iter().any(|g: &GroupBy| g.field == name) {
@@ -326,7 +333,13 @@ impl Aggregate {
                     // own rules never allowed on whole numbers; `min` and `max` also on dates,
                     // instants, text and selects, which they never allowed either.
                     let allowed = match f {
-                        Agg::CountOf => !matches!(kind, FieldKind::Image(_) | FieldKind::File(_)),
+                        Agg::CountOf => !matches!(
+                            kind,
+                            FieldKind::Image(_)
+                                | FieldKind::File(_)
+                                | FieldKind::Json
+                                | FieldKind::TextList
+                        ),
                         Agg::Sum | Agg::Avg => numeric,
                         _ => {
                             numeric
@@ -358,8 +371,14 @@ impl Aggregate {
                         // A `count` of a field is the one measure with no refusal from before.
                         return Err(refusal.unwrap_or_else(|| {
                             format!(
-                                "count on {}.{name}: an image or a file has no value to count",
-                                def.name
+                                "count on {}.{name}: {} has no value to count",
+                                def.name,
+                                match kind {
+                                    FieldKind::Json | FieldKind::TextList => {
+                                        "a json or text_list field (no sort key, D104)"
+                                    }
+                                    _ => "an image or a file",
+                                }
                             )
                         }));
                     }
@@ -556,7 +575,8 @@ impl Aggregate {
         let mut entries: Vec<(GKey, Acc)> = groups.into_iter().collect();
         let order = TextOrder::new(q.lang());
         let ruled = |k: &FieldKind| matches!(k, FieldKind::Text);
-        entries.sort_by(|(a, _), (b, _)| self.cmp_keys(&|x, y| order.compare(x, y), &ruled, a, b));
+        entries
+            .sort_by(|(a, _), (b, _)| self.cmp_keys(&|_, x, y| order.compare(x, y), &ruled, a, b));
         let mut out = Vec::with_capacity(entries.len());
         for (key, acc) in entries {
             let mut k = BTreeMap::new();
@@ -597,7 +617,7 @@ impl Aggregate {
 
     fn cmp_keys(
         &self,
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         ruled: &dyn Fn(&FieldKind) -> bool,
         a: &GKey,
         b: &GKey,
@@ -607,7 +627,7 @@ impl Aggregate {
                 (None, None) => Ordering::Equal,
                 (None, Some(_)) => Ordering::Greater,
                 (Some(_), None) => Ordering::Less,
-                (Some(Key::Str(x)), Some(Key::Str(y))) if ruled(&g.kind) => text(x, y),
+                (Some(Key::Str(x)), Some(Key::Str(y))) if ruled(&g.kind) => text(&g.field, x, y),
                 (Some(x), Some(y)) => x.cmp(y),
             };
             if o != Ordering::Equal {
@@ -657,7 +677,9 @@ fn group_key(g: &GroupBy, f: &Fields, pg: bool) -> Option<Key> {
             };
             Some(Key::Str(label))
         }
-        (FieldKind::Decimal { .. }, J::String(s)) => Decimal::parse(s).ok().map(Key::Dec),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
+            Decimal::parse(s).ok().map(Key::Dec)
+        }
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => n.as_i64().map(Key::Int),
         (FieldKind::Bool, J::Bool(b)) => Some(Key::Int(i64::from(*b))),
         (FieldKind::Select(o), J::String(s)) => {

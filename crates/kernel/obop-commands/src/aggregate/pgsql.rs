@@ -53,13 +53,16 @@ fn column(field: &str, kind: &FieldKind, coll: &CollName) -> Option<Col> {
         FieldKind::Bool => slot(Slot::Bool),
         FieldKind::Date => slot(Slot::Date),
         FieldKind::Datetime => slot(Slot::Instant),
-        FieldKind::Decimal { .. } => slot(Slot::Dec),
-        FieldKind::Image(_) | FieldKind::File(_) => None,
+        FieldKind::Decimal { .. } | FieldKind::Numeric => slot(Slot::Dec),
+        // A kind with no sort key (D104) is neither a key nor a measure: refused when the
+        // aggregate is read, so it never gets here.
+        FieldKind::Json | FieldKind::TextList | FieldKind::Image(_) | FieldKind::File(_) => None,
     }
 }
 
 /// The key of a group, read where `loc` says: on the searched record, on a joined one
-/// (D105 Decision 6) or as a child aggregate (Decision 8).
+/// (D105 Decision 6) or as a child aggregate (Decision 8). `coll` is the collation of the field's
+/// text rules.
 fn key_of(g: &GroupBy, loc: &Loc, coll: &CollName) -> Option<AggKey> {
     let field = Ident::new(&loc.leaf).ok();
     let key = match (&g.kind, g.bucket) {
@@ -115,22 +118,23 @@ impl Aggregate {
     /// The statement of this aggregate over the records that `query` selects, or `None` when a
     /// part of it cannot be written exactly in the database (a computed field that is not one
     /// child aggregate among the keys or measures, a name that is not an identifier). A path adds
-    /// its joins to `query`. `coll` is the collation of the database's text rules.
+    /// its joins to `query`. `coll` is the collation of the database's text rules for a field:
+    /// the instance's, or the one a typed column declares (by the name the call gave the field).
     pub(crate) fn lower(
         &self,
         mut query: QuerySpec,
-        coll: &CollName,
+        coll: &dyn Fn(&str) -> CollName,
         ctx: &Ctx<'_>,
     ) -> Option<AggSpec> {
         let mut keys = Vec::new();
         for g in &self.group_by {
             let loc = ctx.locate(&mut query.joins, &g.field)?;
-            keys.push(key_of(g, &loc, coll)?);
+            keys.push(key_of(g, &loc, &coll(&g.field))?);
         }
         let mut measures = Vec::new();
         for m in self.measures.iter().filter(|m| m.f != Agg::Count) {
             let loc = ctx.locate(&mut query.joins, &m.field)?;
-            measures.push(measure_of(m, &loc, coll)?);
+            measures.push(measure_of(m, &loc, &coll(&m.field))?);
         }
         let mut spec = AggSpec::new(query, keys, measures);
         spec.max_groups = super::MAX_GROUPS as u64;

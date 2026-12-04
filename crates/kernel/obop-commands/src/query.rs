@@ -33,6 +33,7 @@ use obop_registry::{FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
 use obop_storage::TextAsk;
 use obop_storage::keyexpr::Slot;
+use obop_storage::spec::CollName;
 use obop_values::datetime::{bucket_label, days_from_civil, parse_date, weekday};
 use obop_values::{Bucket, Decimal, Instant, Zone, Zones};
 use serde_json::Value as J;
@@ -117,6 +118,9 @@ pub(crate) struct QueryParts<'a> {
     pub(crate) limit: Option<usize>,
     pub(crate) offset: usize,
     pub(crate) lang: Option<&'a icu_locale::Locale>,
+    /// The collation a typed model declares for a text field (D104 Decision 5 (c)); under the
+    /// database's text rules it replaces the instance's collation for that field.
+    pub(crate) colls: &'a BTreeMap<String, CollName>,
 }
 
 /// One step of a path (D105 Decision 6): the `ref` field of the model so far and the model it
@@ -134,6 +138,10 @@ pub(crate) struct PathInfo {
     pub(crate) leaf: String,
     /// The kind of the last field (`text` for `id`).
     pub(crate) kind: FieldKind,
+    /// The collation the last field's typed column declares on its model (D104 Decision 5 (c)).
+    pub(crate) coll: Option<CollName>,
+    /// The last field is the key of a model that keys its records by an integer (typed layout).
+    pub(crate) int_id: bool,
 }
 
 /// A path has at most this many references (D105 Decision 6).
@@ -180,6 +188,10 @@ pub struct Query {
     pub(crate) offset: usize,
     /// Collation language of text sorts and group order (`lang`), root order when absent.
     lang: Option<icu_locale::Locale>,
+    /// Field name to the collation its typed column declares.
+    colls: BTreeMap<String, CollName>,
+    /// The model's key is an integer (typed layout): ids compare and order as numbers.
+    id_int: bool,
     pub(crate) aggregate: Option<Aggregate>,
     /// The paths the call names, by their text (`customer.region`), which is also the name of
     /// the value in a row that the evaluator has filled (`engine::paths`).
@@ -247,7 +259,9 @@ pub(crate) fn stored_key(kind: &FieldKind, v: &J) -> Option<Key> {
         (FieldKind::Date, J::String(s)) => date_key(s).map(Key::Int),
         // A decimal is read as it is written, whatever its scale: the SQL slot cannot know the
         // field's declared scale either, and the stores check the canonical text on write.
-        (FieldKind::Decimal { .. }, J::String(s)) => Decimal::parse(s).ok().map(Key::Dec),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
+            Decimal::parse(s).ok().map(Key::Dec)
+        }
         (FieldKind::Datetime, J::String(s)) => stored_instant(s).map(|i| Key::Int(i.micros())),
         (FieldKind::Bool, J::Bool(b)) => Some(Key::Int(i64::from(*b))),
         (FieldKind::Select(o), J::String(s)) => {
@@ -272,9 +286,11 @@ pub(crate) fn slot_of(kind: &FieldKind) -> Option<Slot> {
         FieldKind::Bool => Some(Slot::Bool),
         FieldKind::Date => Some(Slot::Date),
         FieldKind::Datetime => Some(Slot::Instant),
-        FieldKind::Decimal { .. } => Some(Slot::Dec),
+        FieldKind::Decimal { .. } | FieldKind::Numeric => Some(Slot::Dec),
         FieldKind::Select(_) => Some(Slot::SelPos),
-        FieldKind::Image(_) | FieldKind::File(_) => None,
+        // A json and a text_list field have no sort key (D104 Decision 4): none can be filtered,
+        // ordered or grouped.
+        FieldKind::Image(_) | FieldKind::File(_) | FieldKind::Json | FieldKind::TextList => None,
     }
 }
 
@@ -335,7 +351,7 @@ fn operand(model: &str, field: &str, kind: &FieldKind, v: &Value) -> Result<Key,
         (FieldKind::Number | FieldKind::Money, Value::Int(i)) => Ok(Key::Int(*i)),
         (FieldKind::Date, Value::Text(t)) => date_key(t).map(Key::Int).ok_or_else(bad),
         // Any exact decimal may be compared with a decimal field, whatever its scale.
-        (FieldKind::Decimal { .. }, Value::Text(t)) => Decimal::parse(t)
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, Value::Text(t)) => Decimal::parse(t)
             .map(Key::Dec)
             .map_err(|e| format!("{}; {e}", bad())),
         (FieldKind::Datetime, Value::Text(t)) => Instant::parse(t)
@@ -460,7 +476,17 @@ impl Query {
             }
             kind_of(def, name).ok_or_else(|| unknown(def, name))
         };
-        let mut q = Query::default();
+        let mut q = Query {
+            id_int: int_key_model(def),
+            ..Query::default()
+        };
+        if let Some(t) = &def.ext.typed {
+            for f in &t.0.fields {
+                if let Some(c) = f.collation.as_deref().and_then(|c| CollName::new(c).ok()) {
+                    q.colls.insert(f.name.clone(), c);
+                }
+            }
+        }
         match m.get("filter") {
             None | Some(Value::Null) => {}
             Some(Value::List(items)) => {
@@ -497,8 +523,16 @@ impl Query {
                         Some(Value::Text(d)) if d == "desc" => true,
                         Some(_) => return Err("dir must be \"asc\" or \"desc\"".into()),
                     };
+                    let kind = field(name)?;
+                    if matches!(kind, FieldKind::Json | FieldKind::TextList) {
+                        return Err(format!(
+                            "order on {}.{name}: a {} field has no sort key and cannot be ordered",
+                            def.name,
+                            kind.name()
+                        ));
+                    }
                     q.order.push(Sort {
-                        kind: field(name)?,
+                        kind,
                         field: name.clone(),
                         desc,
                     });
@@ -606,6 +640,13 @@ impl Query {
             }
         }
         q.paths = found.take();
+        // A text field at the end of a path has the collation its own model declares, under the
+        // name the call gave the path.
+        for (name, info) in &q.paths {
+            if let Some(c) = &info.coll {
+                q.colls.insert(name.clone(), c.clone());
+            }
+        }
         // The distinct chains of the paths are the joins of a statement.
         let chains: std::collections::BTreeSet<Vec<(&str, &str)>> = q
             .paths
@@ -646,7 +687,19 @@ impl Query {
             limit: self.limit,
             offset: self.offset,
             lang: self.lang.as_ref(),
+            colls: &self.colls,
         }
+    }
+
+    /// The collations that typed fields declare, by field name.
+    pub(crate) fn colls(&self) -> &BTreeMap<String, CollName> {
+        &self.colls
+    }
+
+    /// The collation the database's text rules use for `field`: the one its typed column
+    /// declares, else `default` (the instance's).
+    pub(crate) fn coll_of<'a>(&'a self, field: &str, default: &'a CollName) -> &'a CollName {
+        self.colls.get(field).unwrap_or(default)
     }
 
     /// `list` and the public routes do not aggregate.
@@ -715,7 +768,9 @@ impl Query {
         coll: &obop_storage::spec::CollName,
         ctx: &crate::pushdown::lower::Ctx<'_>,
     ) -> Option<obop_storage::spec::AggSpec> {
-        self.aggregate.as_ref()?.lower(query, coll, ctx)
+        self.aggregate
+            .as_ref()?
+            .lower(query, &|f| self.coll_of(f, coll).clone(), ctx)
     }
 
     /// The groups and the total of the database's answer to the statement of `lower_aggregate`.
@@ -748,7 +803,7 @@ impl Query {
         // Text sorts with the collation of `lang` (see `collate`); ties end at the record id,
         // so the order does not depend on how the backend returned the records.
         let text = TextOrder::new(self.lang.as_ref());
-        self.order_and_page(rows, &|x, y| text.compare(x, y), false)
+        self.order_and_page(rows, &|_, x, y| text.compare(x, y), false)
     }
 
     /// [`Query::apply`] under the database's text rules when `db` is given (D76 Decision 5):
@@ -767,7 +822,7 @@ impl Query {
             .into_iter()
             .filter(|(id, f)| self.matches_with(id, f, Some(&text), &|i| db.skips(i)))
             .collect();
-        Ok(self.order_and_page(rows, &|x, y| text.compare(x, y), true))
+        Ok(self.order_and_page(rows, &|f, x, y| text.compare(f, x, y), true))
     }
 
     /// Sort `rows` (when there is an order, or the call pages by id), count them, drop what is
@@ -777,7 +832,7 @@ impl Query {
     fn order_and_page(
         &self,
         mut rows: Vec<(String, Fields)>,
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         pg_nulls: bool,
     ) -> (Vec<(String, Fields)>, usize) {
         if !self.order.is_empty() || self.by_id {
@@ -802,7 +857,7 @@ impl Query {
     pub(crate) fn order_keys(&self, id: &str, f: &Fields) -> Vec<Option<Key>> {
         self.order
             .iter()
-            .map(|s| sort_key(&s.field, &s.kind, id, f))
+            .map(|s| sort_key(&s.field, &s.kind, id, self.id_int, f))
             .collect()
     }
 
@@ -814,7 +869,7 @@ impl Query {
         s: &Sort,
         ka: &Option<Key>,
         kb: &Option<Key>,
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         pg_nulls: bool,
     ) -> Ordering {
         let empty_first = pg_nulls && s.desc;
@@ -837,17 +892,29 @@ impl Query {
         id: &str,
         f: &Fields,
         b: &BoundKeys,
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         pg_nulls: bool,
     ) -> Ordering {
         for (s, kb) in self.order.iter().zip(&b.keys) {
-            let ka = sort_key(&s.field, &s.kind, id, f);
+            let ka = sort_key(&s.field, &s.kind, id, self.id_int, f);
             let ord = self.key_cmp(s, &ka, kb, text, pg_nulls);
             if ord != Ordering::Equal {
                 return ord;
             }
         }
-        id.cmp(b.id.as_str())
+        self.cmp_ids(id, b.id.as_str())
+    }
+
+    /// How the ties of an order end: the ids in byte order, or as numbers for a typed model whose
+    /// key is an integer, as the database orders the key column (D104 Decision 5 (d), and Q176 of
+    /// the owner's ruling of 2026-12-02: the tie arm of a keyset page is numeric on both paths).
+    fn cmp_ids(&self, a: &str, b: &str) -> Ordering {
+        if self.id_int
+            && let (Ok(x), Ok(y)) = (a.parse::<i64>(), b.parse::<i64>())
+        {
+            return x.cmp(&y);
+        }
+        a.cmp(b)
     }
 
     /// Sort by the order keys; `text` orders two texts of a text or long text field. With
@@ -856,21 +923,21 @@ impl Query {
     fn sort(
         &self,
         rows: &mut [(String, Fields)],
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         pg_nulls: bool,
     ) {
         rows.sort_by(|(ia, a), (ib, b)| {
             for s in &self.order {
                 let (ka, kb) = (
-                    sort_key(&s.field, &s.kind, ia, a),
-                    sort_key(&s.field, &s.kind, ib, b),
+                    sort_key(&s.field, &s.kind, ia, self.id_int, a),
+                    sort_key(&s.field, &s.kind, ib, self.id_int, b),
                 );
                 let ord = self.key_cmp(s, &ka, &kb, text, pg_nulls);
                 if ord != Ordering::Equal {
                     return ord;
                 }
             }
-            ia.cmp(ib)
+            self.cmp_ids(ia, ib)
         });
     }
 
@@ -883,10 +950,16 @@ impl Query {
         db: &DbRules<'_>,
         order: bool,
     ) -> Result<DbText, String> {
-        let mut rank: std::collections::BTreeSet<String> = Default::default();
-        let mut contains: Vec<(String, Vec<String>)> = Vec::new();
-        let mut conds = Vec::new();
-        let value = |c: &Cond, id: &str, f: &Fields| match sort_key(&c.field, &c.kind, id, f) {
+        // One question set per collation: the instance's, and each one a typed field declares.
+        #[derive(Default)]
+        struct Group {
+            rank: std::collections::BTreeSet<String>,
+            contains: Vec<(String, Vec<String>)>,
+            conds: Vec<usize>,
+        }
+        let mut groups: BTreeMap<CollName, Group> = BTreeMap::new();
+        let value = |c: &Cond, id: &str, f: &Fields| match sort_key(&c.field, &c.kind, id, false, f)
+        {
             Some(Key::Str(s)) => Some(s),
             _ => None,
         };
@@ -894,19 +967,23 @@ impl Query {
             if db.skips(i) || !text_ruled(&c.field, &c.kind) || c.bucket.is_some() {
                 continue;
             }
+            let g = groups
+                .entry(self.coll_of(&c.field, &db.coll).clone())
+                .or_default();
             match &c.op {
                 Op::Gt(Key::Str(b))
                 | Op::Gte(Key::Str(b))
                 | Op::Lt(Key::Str(b))
                 | Op::Lte(Key::Str(b)) => {
-                    rank.insert(b.clone());
-                    rank.extend(rows.iter().filter_map(|(id, f)| value(c, id, f)));
+                    g.rank.insert(b.clone());
+                    g.rank
+                        .extend(rows.iter().filter_map(|(id, f)| value(c, id, f)));
                 }
                 Op::Contains { raw, .. } => {
                     let hay: std::collections::BTreeSet<String> =
                         rows.iter().filter_map(|(id, f)| value(c, id, f)).collect();
-                    contains.push((raw.clone(), hay.into_iter().collect()));
-                    conds.push(i);
+                    g.contains.push((raw.clone(), hay.into_iter().collect()));
+                    g.conds.push(i);
                 }
                 _ => {}
             }
@@ -914,33 +991,46 @@ impl Query {
         if order {
             for s in &self.order {
                 if text_ruled(&s.field, &s.kind) {
-                    rank.extend(rows.iter().filter_map(|(id, f)| {
-                        match sort_key(&s.field, &s.kind, id, f) {
-                            Some(Key::Str(v)) => Some(v),
-                            _ => None,
-                        }
-                    }));
+                    groups
+                        .entry(self.coll_of(&s.field, &db.coll).clone())
+                        .or_default()
+                        .rank
+                        .extend(rows.iter().filter_map(|(id, f)| {
+                            match sort_key(&s.field, &s.kind, id, false, f) {
+                                Some(Key::Str(v)) => Some(v),
+                                _ => None,
+                            }
+                        }));
                 }
             }
         }
-        // The bound of a cursor is compared with the rows, so its texts are ranked too.
+        // The bound of a cursor is compared with the rows, so its texts are ranked too, in the
+        // collation of their field.
         if let Some(b) = &self.bound {
             for (s, k) in self.order.iter().zip(&b.keys) {
                 if order
                     && text_ruled(&s.field, &s.kind)
                     && let Some(Key::Str(v)) = k
                 {
-                    rank.insert(v.clone());
+                    groups
+                        .entry(self.coll_of(&s.field, &db.coll).clone())
+                        .or_default()
+                        .rank
+                        .insert(v.clone());
                 }
             }
         }
-        let ask = TextAsk {
-            coll: None,
-            rank: rank.into_iter().collect(),
-            contains,
-        };
-        let answer = db.ask(ask.clone())?;
-        DbText::new(ask, &conds, answer)
+        let mut text = DbText::new(db.coll.clone(), self.colls.clone());
+        for (coll, g) in groups {
+            let ask = TextAsk {
+                coll: None,
+                rank: g.rank.into_iter().collect(),
+                contains: g.contains,
+            };
+            let answer = db.ask_in(&coll, ask.clone())?;
+            text.add(&coll, ask, &g.conds, answer)?;
+        }
+        Ok(text)
     }
 
     /// Does the evaluation of `rows` under the database's text rules need answers for its
@@ -976,7 +1066,10 @@ impl Query {
                 return true;
             }
             let key = if c.field == "id" {
-                Some(Key::Str(id.to_string()))
+                Some(id_key(
+                    id,
+                    self.id_int && !matches!(c.op, Op::Contains { .. }),
+                ))
             } else if let Some(b) = &c.bucket {
                 f.get(&c.field).and_then(|v| bucket_key(&c.kind, v, b))
             } else {
@@ -984,7 +1077,7 @@ impl Query {
             };
             let ruled = db.filter(|_| c.bucket.is_none() && text_ruled(&c.field, &c.kind));
             let cmp = |k: &Key, x: &Key| match (ruled, k, x) {
-                (Some(t), Key::Str(a), Key::Str(b)) => t.compare(a, b),
+                (Some(t), Key::Str(a), Key::Str(b)) => t.compare(&c.field, a, b),
                 _ => k.cmp(x),
             };
             match (&c.op, key) {
@@ -1079,10 +1172,18 @@ fn resolve_path(
                 }
                 f.kind.clone()
             };
+            let typed = cur.ext.typed.as_ref().map(|t| &t.0);
+            let coll = typed
+                .and_then(|t| t.fields.iter().find(|f| f.name == *part))
+                .and_then(|f| f.collation.as_deref())
+                .and_then(|c| CollName::new(c).ok());
+            let int_id = *part == "id" && typed.is_some_and(|t| t.id_type.is_integer());
             return Ok(PathInfo {
                 hops,
                 leaf: (*part).to_string(),
                 kind,
+                coll,
+                int_id,
             });
         }
         if !usable(part) {
@@ -1112,23 +1213,107 @@ fn resolve_path(
     Err(bad())
 }
 
-fn sort_key(field: &str, kind: &FieldKind, id: &str, f: &Fields) -> Option<Key> {
+fn sort_key(field: &str, kind: &FieldKind, id: &str, id_int: bool, f: &Fields) -> Option<Key> {
     if field == "id" {
-        return Some(Key::Str(id.to_string()));
+        return Some(id_key(id, id_int));
     }
     f.get(field).and_then(|v| stored_key(kind, v))
 }
 
+/// The key of a record id: its text, or its number for a typed model whose key is an integer
+/// (D104 Decision 5 (d): ids then compare and order as numbers, as the database does).
+fn id_key(id: &str, id_int: bool) -> Key {
+    match id_int.then(|| id.parse::<i64>()) {
+        Some(Ok(n)) => Key::Int(n),
+        _ => Key::Str(id.to_string()),
+    }
+}
+
+/// A filter operand on the integer key of a model, as the number it is. A text that is not a
+/// whole number is refused, as the database refuses to read it as the key's type.
+fn int_operand(def: &ModelDef, k: Key) -> Result<Key, String> {
+    match k {
+        Key::Str(s) => s.parse::<i64>().map(Key::Int).map_err(|_| {
+            format!(
+                "filter on {}.id: {s:?} is not a whole number (the key of this model is an integer)",
+                def.name
+            )
+        }),
+        other => Ok(other),
+    }
+}
+
+/// `op` on the integer key of a model: its operands as numbers.
+fn int_op(def: &ModelDef, op: Op) -> Result<Op, String> {
+    Ok(match op {
+        Op::Eq(k) => Op::Eq(int_operand(def, k)?),
+        Op::Ne(k) => Op::Ne(int_operand(def, k)?),
+        Op::Gt(k) => Op::Gt(int_operand(def, k)?),
+        Op::Gte(k) => Op::Gte(int_operand(def, k)?),
+        Op::Lt(k) => Op::Lt(int_operand(def, k)?),
+        Op::Lte(k) => Op::Lte(int_operand(def, k)?),
+        Op::In(keys) => Op::In(
+            keys.into_iter()
+                .map(|k| int_operand(def, k))
+                .collect::<Result<_, _>>()?,
+        ),
+        other => other,
+    })
+}
+
+/// `op` on a `uuid` column of a typed model (or on a `uuid` key), its operands in the one form the
+/// column holds: the database reads `A0EE...`, `{a0ee...}` and the form without hyphens as the
+/// same uuid, so a filter on any of them finds the record. An operand that is no uuid is left as
+/// it is and finds nothing (the database would refuse to read it).
+fn uuid_op(def: &ModelDef, name: &str, op: Op) -> Op {
+    let Some(typed) = def.ext.typed.as_ref().map(|t| &t.0) else {
+        return op;
+    };
+    let is_uuid = if name == "id" {
+        typed.id_type == obop_storage::typed::IdType::Uuid
+    } else {
+        typed
+            .field(name)
+            .is_some_and(|f| f.ty == obop_storage::typed::PgType::Uuid)
+    };
+    if !is_uuid {
+        return op;
+    }
+    let canon = |k: Key| match k {
+        Key::Str(s) => Key::Str(obop_storage::typed_num::uuid_canonical(&s).unwrap_or(s)),
+        other => other,
+    };
+    match op {
+        Op::Eq(k) => Op::Eq(canon(k)),
+        Op::Ne(k) => Op::Ne(canon(k)),
+        Op::Gt(k) => Op::Gt(canon(k)),
+        Op::Gte(k) => Op::Gte(canon(k)),
+        Op::Lt(k) => Op::Lt(canon(k)),
+        Op::Lte(k) => Op::Lte(canon(k)),
+        Op::In(keys) => Op::In(keys.into_iter().map(canon).collect()),
+        other => other,
+    }
+}
+
+/// Does this model key its records by an integer (a typed model with `id_type` bigint, integer
+/// or smallint)?
+fn int_key_model(def: &ModelDef) -> bool {
+    def.ext
+        .typed
+        .as_ref()
+        .is_some_and(|t| t.0.id_type.is_integer())
+}
+
 /// Text and long text sort by collation; ids, refs and everything else by their typed key.
 fn cmp_sort(
-    text: &dyn Fn(&str, &str) -> Ordering,
+    text: &dyn Fn(&str, &str, &str) -> Ordering,
     kind: &FieldKind,
     field: &str,
     a: &Key,
     b: &Key,
 ) -> Ordering {
     match (a, b) {
-        (Key::Str(x), Key::Str(y)) if text_ruled(field, kind) => text(x, y),
+        (Key::Str(x), Key::Str(y)) if text_ruled(field, kind) => text(field, x, y),
         _ => a.cmp(b),
     }
 }
@@ -1153,6 +1338,14 @@ fn parse_cond(
         return Err("each filter needs a field".into());
     };
     let kind = field(name)?;
+    // A json and a text_list field have no sort key (D104 Decision 4): a filter on one is refused.
+    if matches!(kind, FieldKind::Json | FieldKind::TextList) {
+        return Err(format!(
+            "filter on {}.{name}: a {} field has no sort key and cannot be filtered",
+            def.name,
+            kind.name()
+        ));
+    }
     let Some(Value::Text(op)) = c.get("op") else {
         return Err(format!("each filter needs an op ({OPS})"));
     };
@@ -1254,6 +1447,12 @@ fn parse_cond(
         }),
         other => return Err(format!("unknown op {other:?} (use {OPS})")),
     };
+    let op = if name == "id" && int_key_model(def) {
+        int_op(def, op)?
+    } else {
+        op
+    };
+    let op = uuid_op(def, name, op);
     Ok(Cond {
         field: name.clone(),
         kind,
@@ -1541,15 +1740,37 @@ mod tests {
             (FieldKind::Select(Arc::from(vec!["a"])), Some(Slot::SelPos)),
             (FieldKind::Image(0), None),
             (FieldKind::File(0), None),
+            // D104 Decision 2: a numeric is read as a number, and a json and a text_list have no
+            // sort key.
+            (FieldKind::Numeric, Some(Slot::Dec)),
+            (FieldKind::Json, None),
+            (FieldKind::TextList, None),
         ];
         for (kind, slot) in &all {
             assert_eq!(slot_of(kind), *slot, "{kind:?}");
         }
-        // Images and files have no key at all, whatever is stored.
-        for v in [J::from("a"), J::from(1), J::Null, J::from(true)] {
+        // Images, files, json and text_list have no key at all, whatever is stored.
+        for v in [
+            J::from("a"),
+            J::from(1),
+            J::Null,
+            J::from(true),
+            serde_json::json!(["a", null]),
+        ] {
             assert_eq!(stored_key(&FieldKind::Image(0), &v), None);
             assert_eq!(stored_key(&FieldKind::File(0), &v), None);
+            assert_eq!(stored_key(&FieldKind::Json, &v), None);
+            assert_eq!(stored_key(&FieldKind::TextList, &v), None);
         }
+        // A numeric compares as a number whatever its scale.
+        assert_eq!(
+            stored_key(&FieldKind::Numeric, &J::from("1.50")),
+            stored_key(&FieldKind::Numeric, &J::from("1.5"))
+        );
+        assert!(
+            stored_key(&FieldKind::Numeric, &J::from("10"))
+                > stored_key(&FieldKind::Numeric, &J::from("2"))
+        );
     }
 
     #[test]

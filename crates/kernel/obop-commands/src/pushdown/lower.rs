@@ -58,6 +58,11 @@ impl Ctx<'_> {
     pub(crate) fn locate(&self, joins: &mut Vec<Join>, name: &str) -> Option<Loc> {
         if name.contains('.') {
             let info = self.paths.get(name)?;
+            // The database reads the key of an integer-keyed model as a number, which no operand
+            // of a path is: the key at the end of a path is left to memory.
+            if info.int_id {
+                return None;
+            }
             let mut work = joins.clone();
             let mut from: Option<u8> = None;
             for hop in &info.hops {
@@ -189,6 +194,8 @@ pub(crate) fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
     if id_field {
         return match key {
             Key::Str(s) => Some(Val::Text(s.clone())),
+            // The integer key of a typed model: the layout reads the text as a number.
+            Key::Int(n) => Some(Val::Text(n.to_string())),
             _ => None,
         };
     }
@@ -205,7 +212,9 @@ pub(crate) fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
             .map(Instant::canonical)
             .filter(|t| t.len() == 27)
             .map(Val::Text),
-        (FieldKind::Decimal { .. }, Key::Dec(d)) => Some(Val::Dec(d.to_string())),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, Key::Dec(d)) => {
+            Some(Val::Dec(d.to_string()))
+        }
         // The key is the 0-based option position, the slot is 1-based.
         (FieldKind::Select(_), Key::Int(p)) => p.checked_add(1).map(Val::Int),
         (FieldKind::Text | FieldKind::LongText | FieldKind::Ref(_), Key::Str(s)) => {
@@ -445,6 +454,17 @@ fn order_key(
     }))
 }
 
+/// The collation of the database's text rules for `field`: the one a typed column declares
+/// (D104 Decision 5 (c)), else the instance's. Under obop's own rules (`None`) nothing changes.
+/// `field` is the name the call gave, so a path has the collation of the model it ends at.
+fn field_coll<'a>(
+    coll: Option<&'a CollName>,
+    parts: &'a QueryParts<'_>,
+    field: &str,
+) -> Option<&'a CollName> {
+    coll.map(|d| parts.colls.get(field).unwrap_or(d))
+}
+
 /// Lower the conditions and the order of `parts`; the joins that paths need are added to
 /// `joins`. `coll` is the collation of the database's text rules (`None`: obop's own rules).
 pub(crate) fn lower(
@@ -458,9 +478,16 @@ pub(crate) fn lower(
     let mut exact = true;
     let mut pushed = Vec::with_capacity(parts.conds.len());
     for c in parts.conds {
-        let lowered = ctx
-            .locate(joins, &c.field)
-            .and_then(|loc| cond(c, &loc.leaf, loc.col, caps, coll).map(|p| at(loc.join, p)));
+        let lowered = ctx.locate(joins, &c.field).and_then(|loc| {
+            cond(
+                c,
+                &loc.leaf,
+                loc.col,
+                caps,
+                field_coll(coll, parts, &c.field),
+            )
+            .map(|p| at(loc.join, p))
+        });
         match lowered {
             Some(p) => {
                 preds.push(p);
@@ -475,9 +502,9 @@ pub(crate) fn lower(
     let mut keys = Vec::new();
     let mut order_ok = true;
     for s in parts.order {
-        let key = ctx
-            .locate(joins, &s.field)
-            .and_then(|loc| order_key(s, &loc, parts.lang, caps, coll));
+        let key = ctx.locate(joins, &s.field).and_then(|loc| {
+            order_key(s, &loc, parts.lang, caps, field_coll(coll, parts, &s.field))
+        });
         match key {
             Some(Some(k)) => keys.push(k),
             Some(None) => {}

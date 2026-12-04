@@ -107,9 +107,7 @@ fn col_of(k: &OrderKey) -> Result<(Vec<u8>, Col)> {
 
 /// `p` read on the joined records `joins` (innermost first), as the order key reads its column.
 fn on_joins(joins: &[u8], p: Pred) -> Pred {
-    joins
-        .iter()
-        .fold(p, |p, j| Pred::At(*j, Box::new(p)))
+    joins.iter().fold(p, |p, j| Pred::At(*j, Box::new(p)))
 }
 
 impl Arm {

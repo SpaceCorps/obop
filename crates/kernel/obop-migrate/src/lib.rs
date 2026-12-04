@@ -832,10 +832,16 @@ impl Migrator {
                 ));
             }
         }
-        if !opts.rehearsal
-            && let Some(p) = self.module_problems()?.first()
-        {
-            return Err(p.clone());
+        // A rehearsal makes the schemas it needs itself; the sessions (time zone and database
+        // locale) are asked about all the same, or it would pass steps that had run under
+        // another zone or another locale than the declared one.
+        let unready = if opts.rehearsal {
+            self.module_session_problems()?
+        } else {
+            self.module_problems()?
+        };
+        if let Some(p) = unready.first() {
+            return Err(format!("{p} (no step was run)"));
         }
         if let Some(st) = self.module_status()?.iter().find(|st| st.ahead) {
             return Err(format!(

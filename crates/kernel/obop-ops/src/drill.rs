@@ -28,6 +28,7 @@
 
 use crate::backup::{self, Keys, RestoreOptions};
 use crate::catalog::{DrillCheck, DrillRecord};
+use crate::modbackup::ModuleBackup;
 use obop_keys::KeyRing;
 use obop_keys::reseal;
 use obop_migrate::Migrator;
@@ -59,6 +60,8 @@ pub struct ScratchDb {
     /// The keys of the byte store of uploaded files before the restore, so that afterwards only
     /// what the restore wrote is removed from a database the caller lent.
     files_before: Option<std::collections::BTreeSet<String>>,
+    /// The module schemas a restore filled (D99, S3a), emptied again with the records.
+    module_schemas: Vec<String>,
 }
 
 impl ScratchDb {
@@ -107,6 +110,14 @@ impl Drop for ScratchDb {
                     left.len(),
                     self.url
                 );
+            }
+            for schema in &self.module_schemas {
+                if let Err(e) = self.backend.module_wipe(schema) {
+                    eprintln!(
+                        "warning: the module schema {schema} of the scratch database {} could not be emptied again: {e}",
+                        self.url
+                    );
+                }
             }
             if let Err(e) = self.backend.import(true, &mut || Ok(None)) {
                 eprintln!(
@@ -195,6 +206,7 @@ impl Scratch {
                     temp: Some(dir),
                     clear_on_drop: false,
                     files_before: None,
+                    module_schemas: Vec::new(),
                 })
             }
             Scratch::Url { url, keep } => {
@@ -225,6 +237,7 @@ impl Scratch {
                     temp: None,
                     clear_on_drop: !keep,
                     files_before: None,
+                    module_schemas: Vec::new(),
                 })
             }
         }
@@ -244,6 +257,10 @@ pub struct Options {
     pub now: u64,
     /// Run pending migration steps on the copy (the drill of an upgrade).
     pub migrate: bool,
+    /// The modules of the build that own SQL (D99, S3a): a backup that holds their rows is
+    /// restored with them, into a scratch PostgreSQL database whose module schemas and roles were
+    /// made by `obop modules sql provision`, and each table's count and digest are checked.
+    pub modules: Option<ModuleBackup>,
 }
 
 #[derive(Debug, Clone)]
@@ -428,13 +445,33 @@ pub fn run(o: &Options) -> Result<Report, String> {
     let blobs = scratch_blobs(&scratch)?;
     let latest = obop_migrate::steps().len() as u64;
     let restore_started = Instant::now();
-    let restored = backup::restore_sealed(
+    // What the restore will fill: noted before it runs, so that a restore that fails half way
+    // still has its module schemas emptied again. Only a schema that holds nothing now is noted:
+    // a schema of a lent database that already holds tables is not the drill's to empty (the
+    // restore refuses it, as it refuses a target with records), and a scratch database that is
+    // not PostgreSQL has no module schema at all.
+    if let Some(mb) = &o.modules {
+        scratch.module_schemas = mb
+            .modules()
+            .iter()
+            .map(|d| d.steps.schema.clone())
+            .filter(|schema| {
+                scratch
+                    .backend
+                    .module_tables(schema)
+                    .is_ok_and(|held| held.is_empty())
+            })
+            .collect();
+    }
+    let restored = backup::restore_with_modules(
         &scratch.backend,
         Some(&blobs),
+        o.modules.as_ref(),
         latest,
         &o.backup,
         RestoreOptions::default(),
         &o.keys,
+        Vec::new(),
         &mut |_| {},
     );
     let r = match restored {
@@ -455,6 +492,33 @@ pub fn run(o: &Options) -> Result<Report, String> {
             return Ok(finish(c, started, 0));
         }
     };
+    // The module tables (D99, S3a): the restore counted and digested each one and kept the rows
+    // only if they equalled the backup's, so a table in the list is a table that matched.
+    if let Some(mm) = m.modules.as_ref().filter(|mm| !mm.tables.is_empty()) {
+        let got: usize = r.modules.iter().map(|x| x.tables.len()).sum();
+        let rows: u64 = r
+            .modules
+            .iter()
+            .flat_map(|x| &x.tables)
+            .map(|t| t.rows)
+            .sum();
+        let ok = got == mm.tables.len();
+        c.add(
+            "module_rows",
+            ok,
+            if ok {
+                format!(
+                    "{got} table(s) of {} module(s), {rows} rows: the count and the md5 digest of each equal the backup's",
+                    r.modules.iter().filter(|x| !x.not_in_backup).count()
+                )
+            } else {
+                format!(
+                    "the backup holds {} module table(s) and the copy has {got}",
+                    mm.tables.len()
+                )
+            },
+        );
+    }
     // 3 and 4. Counts and content digest.
     let have = counts(&*scratch.backend)?;
     if have == m.models {

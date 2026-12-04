@@ -146,6 +146,11 @@ impl BlobService {
         self.store.blobs()
     }
 
+    /// The store the service reads, for the anonymous door (`Dispatcher::public_blob`).
+    pub(crate) fn store(&self) -> &Store {
+        &self.store
+    }
+
     fn target(&self, target: &str) -> Result<(Arc<ModelDef>, usize), BlobError> {
         let Some((model, field)) = target.split_once('.') else {
             return Err(BlobError::Bad("field must be model.field".into()));

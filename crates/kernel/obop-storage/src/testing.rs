@@ -4,10 +4,11 @@
 
 use crate::fault::{self, Fault};
 use crate::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, DdlLimits,
-    Fields, HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, J, LockGuard, Op,
-    Page, PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap,
-    TextAnswer, TextAsk, Track, Tracking, WriteCtx, guarded,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, Chunk, CollationProbe,
+    DdlLimits, Fields, HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, J,
+    LockGuard, ModuleExport, ModuleExported, ModuleLoad, ModuleTable, Op, Page, PartitionEnsured,
+    QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, TableFacts, TextAnswer,
+    TextAsk, Track, Tracking, WriteCtx, guarded,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -1139,6 +1140,12 @@ impl Backend for Flaky {
         self.gate(true)?;
         self.inner.drop_unique_index(name)
     }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, module: &str) -> Result<()> {
+        self.inner.layout_set(spec, module)
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        self.inner.next_key(model)
+    }
     fn index_inventory(&self) -> Result<Vec<IndexFound>> {
         self.inner.index_inventory()
     }
@@ -1174,6 +1181,19 @@ impl Backend for Flaky {
         limits: &DdlLimits,
     ) -> Result<()> {
         self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_locale_problem(
+        &self,
+        module: &str,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        self.inner.module_locale_problem(module, session)
     }
     fn module_schema_facts(
         &self,
@@ -1287,6 +1307,31 @@ impl Backend for Flaky {
     fn total(&self) -> Result<usize> {
         self.gate(false)?;
         self.inner.total()
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        self.gate(false)?;
+        self.inner.export_all(batch, modules, sink)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
+        self.gate(false)?;
+        self.inner.module_tables(schema)
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        self.gate(true)?;
+        self.inner.module_wipe(schema)
+    }
+    fn module_load(
+        &self,
+        job: &ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        self.gate(true)?;
+        self.inner.module_load(job, next)
     }
     fn swap_fields(&self, swaps: &[Swap]) -> Result<usize> {
         swaps.iter().for_each(|s| self.ask(&s.model));

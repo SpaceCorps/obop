@@ -111,6 +111,9 @@ pub fn guard_database_with(backend: &Arc<dyn Backend>, url: &str, build: &crate:
                 dir: dir.map(std::path::PathBuf::from),
                 keys,
                 need_bytes,
+                modules: build
+                    .module_backup(backend.kind(), Some(backend.as_ref()))
+                    .map_err(|e| fail(&format!("error: {e}")))?,
             },
             Arc::new(obop_ops::schedule::SystemClock),
             Arc::new(|l: &str| eprintln!("{l}")),
@@ -276,9 +279,9 @@ pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     let mut rest: Vec<String> = args[1..].to_vec();
     let r = match first {
         "migrate" => crate::migrate_cli::migrate(&mut rest, build),
-        "backup" => crate::backup_cli::backup_cmd(&mut rest),
-        "restore" => crate::backup_cli::restore_cmd(&mut rest),
-        "drill" => crate::storage_cli::drill_cmd(&mut rest),
+        "backup" => crate::backup_cli::backup_cmd(&mut rest, build),
+        "restore" => crate::backup_cli::restore_cmd(&mut rest, build),
+        "drill" => crate::storage_cli::drill_cmd(&mut rest, build),
         "storage" => crate::storage_cli::storage_cmd(&mut rest, build),
         _ => secrets_cmd(&mut rest),
     };

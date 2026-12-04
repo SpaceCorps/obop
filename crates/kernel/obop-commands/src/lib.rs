@@ -476,6 +476,12 @@ pub struct Dispatcher {
     /// The ids of the modules that the package installer registered (`as_package`): nothing else
     /// may register under them (K57), since the package's uninstall removes all that the id holds.
     packages: std::sync::RwLock<HashSet<String>>,
+    /// The unique indexes of models whose module is compiled in and switched off (D98 C3): the
+    /// data stays, and so do these, so that `orphaned_unique_indexes` does not offer them.
+    kept_indexes: std::sync::RwLock<HashSet<String>>,
+    /// The declared and automatic indexes (D78) of those models: not orphans either, so that
+    /// `obop storage index prune` does not drop them while the module is off.
+    kept_desired: std::sync::RwLock<Vec<obop_storage::DesiredIndex>>,
     /// Names no model may take because a route tree is served at `/api/<name>/` (D102 R1): the
     /// installer refuses a package that declares one (`reserve_model_names`).
     reserved_names: std::sync::RwLock<std::collections::BTreeSet<String>>,
@@ -508,6 +514,9 @@ pub struct CommandFacts {
     /// system fields), sorted. `None` when no model definition is registered for the command's
     /// model: the shape of its answer is then the command's own and cannot be checked.
     pub output_fields: Option<Vec<String>>,
+    /// The fields of the command's model that hold a stored file (an `image` or a `file`, D60),
+    /// sorted: what a binary route (D102 R4) may serve from the answer.
+    pub blob_fields: Vec<String>,
     /// The handler answers as a document (`Dispatcher::register_document` or
     /// `register_document_read`).
     pub document: bool,
@@ -1675,6 +1684,36 @@ impl Dispatcher {
             .insert(id.to_string(), module.to_string());
     }
 
+    /// The ids of the commands that a module refuses for every caller (`refuse_always`), and the
+    /// bulk commands that only run the guards of single commands that are all refused: a
+    /// `bulk_delete` of a model whose `delete` is refused, and a `bulk_upsert` of a model whose
+    /// `create` and `update` both are (D103, the same rule as `can_bulk_delete` and
+    /// `can_bulk_upsert` of the metadata). They are on the command line, in REST and in MCP, where
+    /// the refusal is the answer, and the metadata and the OpenAPI document leave them out (D95).
+    /// The test kit of a customer build reads it to tell that omission from a command that is
+    /// missing.
+    pub fn refused_for_everyone(&self) -> std::collections::BTreeSet<String> {
+        // The same order of the two locks as `commands_outside_meta`.
+        let cmds = self.commands.read().unwrap();
+        let never = self.never.read().unwrap();
+        let mut out: std::collections::BTreeSet<String> = never.keys().cloned().collect();
+        let refused =
+            |model: &str, command: &str| never.contains_key(&format!("{model}.{command}"));
+        for id in cmds.keys() {
+            let hidden = match id.rsplit_once('.') {
+                Some((model, "bulk_delete")) => refused(model, "delete"),
+                Some((model, "bulk_upsert")) => {
+                    refused(model, "create") && refused(model, "update")
+                }
+                _ => false,
+            };
+            if hidden {
+                out.insert(id.clone());
+            }
+        }
+        out
+    }
+
     /// Say that the transition `id` of `module`, which declares no `from`, can start only in
     /// `states`, because a guard of its own refuses it elsewhere (a driver discards a trip that is
     /// recording, ended or rejected, never a confirmed one). The guard still decides; this only
@@ -1721,10 +1760,35 @@ impl Dispatcher {
             .is_some_and(|m| m.generated_writes)
     }
 
+    /// Say that `def` belongs to a module that is compiled in and switched off (D98 C3): its data
+    /// stays where it is, and the model's indexes are not orphans, so `obop storage
+    /// prune-indexes` does not offer its unique indexes and `obop storage index prune` does not
+    /// offer its declared and automatic ones (D78). Nothing else about the model is registered.
+    pub fn keep_indexes_of(&self, def: &obop_registry::ModelDef) {
+        self.kept_indexes
+            .write()
+            .unwrap()
+            .extend(engine::seq::index_names(def));
+        self.kept_desired.write().unwrap().extend(
+            indexes::desired([def])
+                .into_iter()
+                // The system index of the whole table is no model's.
+                .filter(|d| d.spec.model.is_some()),
+        );
+    }
+
+    /// The declared and automatic indexes (D78) of the models of switched-off modules
+    /// ([`Dispatcher::keep_indexes_of`]). Nothing builds them while the module is off; the prune
+    /// and the report of indexes read them so as not to call them orphans.
+    pub fn kept_desired_indexes(&self) -> Vec<obop_storage::DesiredIndex> {
+        self.kept_desired.read().unwrap().clone()
+    }
+
     /// The unique indexes of `backend` (`obop_uq_...`) that no registered model declares: left
     /// by an uninstalled module or a removed rule (docs/ISSUES.md K41, D78). They keep enforcing
     /// and their violations come out as raw storage text. Only read here; `obop storage
-    /// prune-indexes` lists them and drops them when an operator asks.
+    /// prune-indexes` lists them and drops them when an operator asks. The indexes of a module
+    /// that is switched off ([`Dispatcher::keep_indexes_of`]) are not listed.
     pub fn orphaned_unique_indexes(
         &self,
         backend: &dyn obop_storage::Backend,
@@ -1736,10 +1800,11 @@ impl Dispatcher {
             .values()
             .flat_map(|m| engine::seq::index_names(&m.def))
             .collect();
+        let kept = self.kept_indexes.read().unwrap();
         Ok(backend
             .unique_indexes()?
             .into_iter()
-            .filter(|n| !want.contains(n))
+            .filter(|n| !want.contains(n) && !kept.contains(n))
             .collect())
     }
 
@@ -1840,6 +1905,22 @@ impl Dispatcher {
     pub fn command_facts(&self, id: &str) -> Option<CommandFacts> {
         self.sync();
         let c = self.commands.read().unwrap().get(id).cloned()?;
+        let blob_fields = self
+            .models
+            .read()
+            .unwrap()
+            .get(c.model)
+            .map(|m| {
+                let mut v: Vec<String> = m
+                    .fields
+                    .iter()
+                    .filter(|f| f.kind.is_blob())
+                    .map(|f| f.name.to_string())
+                    .collect();
+                v.sort();
+                v
+            })
+            .unwrap_or_default();
         let output_fields = self.models.read().unwrap().get(c.model).map(|m| {
             let mut v: Vec<String> = m
                 .fields
@@ -1863,6 +1944,7 @@ impl Dispatcher {
             envelope: c.envelope && id.ends_with(".search"),
             report: c.envelope && !id.ends_with(".search"),
             output_fields,
+            blob_fields,
             document: c.document,
         })
     }

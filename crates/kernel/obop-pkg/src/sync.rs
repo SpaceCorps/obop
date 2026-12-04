@@ -76,6 +76,10 @@ impl Installer {
                 self.last_check_ms.store(0, Ordering::Release);
             }
         }
+        // A package that needs one of `ids` may now load, or may have to stay away (D98 C3).
+        if let Ok(d) = self.d() {
+            self.settle_switched_off(&d);
+        }
     }
 
     /// Bring this process's registered modules in line with the stored packages, if another
@@ -116,9 +120,11 @@ impl Installer {
             if reg.contains_key(id) {
                 self.unregister(&d, id);
             }
-            self.reregister(id, f);
+            self.load_changed(id, f);
             reg.insert(id.clone(), fp);
         }
+        // A package that needs a package that changed was not looked at above (D98 C3).
+        self.settle_switched_off(&d);
         self.seen_version.store(v, Ordering::Release);
     }
 }

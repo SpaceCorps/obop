@@ -30,7 +30,7 @@ pub struct App {
     /// incomplete while there are any, so a command that drops what the registry no longer wants
     /// (`obop storage index prune`) refuses to run.
     pub load_failures: Vec<(String, String)>,
-    /// The native modules of the build, for their demo data.
+    /// The native modules of the build that are on, for their demo data.
     native: Vec<Arc<dyn NativeModule>>,
     /// The SQL handles of the modules that declare SQL (D99, S1); empty in an inspected app.
     sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
@@ -89,7 +89,16 @@ impl App {
     pub fn with_build(store: Store, build: &Build) -> Result<Self, BuildError> {
         build.check()?;
         let sql = build.open_module_sql(&store)?;
-        Self::assemble(store, build, sql)
+        Self::assemble(store, build, sql, None)
+    }
+
+    /// The stock build over `store` with `ring` in place of the key ring that the environment and
+    /// the database name. For tests of what depends on where the server's secret key comes from: a
+    /// test cannot set `OBOP_SECRET_KEY` for itself.
+    #[cfg(test)]
+    pub(crate) fn with_key_ring(store: Store, ring: obop_keys::KeyRing) -> Self {
+        Self::assemble(store, &Build::stock(), Default::default(), Some(ring))
+            .expect("the stock build over a test store")
     }
 
     /// An app over an in-memory store that is only looked at: `modules check`, `modules labels`,
@@ -97,19 +106,23 @@ impl App {
     /// handle in its context; the registry it describes is the same.
     pub(crate) fn inspect(build: &Build) -> Result<Self, BuildError> {
         build.check()?;
-        Self::assemble(Store::new(), build, std::collections::BTreeMap::new())
+        Self::assemble(Store::new(), build, std::collections::BTreeMap::new(), None)
     }
 
     fn assemble(
         store: Store,
         build: &Build,
         sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
+        ring: Option<obop_keys::KeyRing>,
     ) -> Result<Self, BuildError> {
         let d = Arc::new(Dispatcher::new());
         // Several server processes may share one database (B1): the write lock, proposed plans,
         // sessions and rate limits go through the storage backend.
-        let ring = obop_keys::KeyRing::for_backend(&store.backend())
-            .map_err(|e| BuildError::new(e.to_string()))?;
+        let ring = match ring {
+            Some(r) => r,
+            None => obop_keys::KeyRing::for_backend(&store.backend())
+                .map_err(|e| BuildError::new(e.to_string()))?,
+        };
         d.set_shared(store.backend(), ring);
         base::register(&d, &store);
         product::register(&d, &store);
@@ -182,15 +195,38 @@ impl App {
         // The native modules of a customer build: after the built-in ones and before the
         // installer, so that its clash and dependency checks cover them (D98 Decision 4).
         let ctx = Ctx::new(d.clone(), store.clone(), connectors.clone());
-        build.register_native(&ctx, &mut modules, &sql)?;
+        let registered = build.register_native(&ctx, &mut modules, &sql)?;
+        // A module that is off keeps its data, its unique indexes and its names: the prune command
+        // does not offer the indexes, and no package may take the id or a model name.
+        for m in &registered.off {
+            for model in &m.models {
+                d.keep_indexes_of(model);
+            }
+        }
         // The route trees of the build (D102 R1, R3), declared before the installer so that no
-        // package takes a tree's prefix as a model name. `obop serve` checks them in full.
-        build.check_tree_owners(&modules)?;
-        for tree in build.route_trees() {
+        // package takes a tree's prefix as a model name. `obop serve` checks them in full. The
+        // tree of a module that is off is not served, and its prefix stays kept.
+        build.check_tree_owners(&modules, &registered.off)?;
+        let (route_trees, kept_prefixes) = build.trees_by_state(&registered.off);
+        for tree in &route_trees {
             declare_tree(&d, tree).map_err(BuildError::new)?;
         }
+        for prefix in &kept_prefixes {
+            if d.has_model(prefix) {
+                return Err(BuildError::new(format!(
+                    "route tree {prefix:?}: a model has this name, so the model route would never be reached for it"
+                )));
+            }
+        }
+        d.reserve_model_names(&kept_prefixes);
         let market = marketplace();
-        let installer = Installer::new(store.clone(), &d, modules.clone(), market.clone());
+        let installer = Installer::new_reserving(
+            store.clone(),
+            &d,
+            modules.clone(),
+            market.clone(),
+            &registered.off,
+        );
         obop_pkg::register_admin(&d, &installer);
         let load_failures = installer.load_installed();
         for (id, why) in &load_failures {
@@ -221,9 +257,9 @@ impl App {
             mail,
             jobs,
             load_failures,
-            native: build.native().to_vec(),
+            native: registered.on,
             sql,
-            route_trees: std::sync::Mutex::new(build.route_trees().to_vec()),
+            route_trees: std::sync::Mutex::new(route_trees),
         })
     }
 

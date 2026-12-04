@@ -492,6 +492,24 @@ pub trait Backend: Send + Sync {
     fn drop_unique_index(&self, _name: &str) -> Result<()> {
         Ok(())
     }
+    // ---- the typed layout (D104) ---------------------------------------------------------------
+
+    /// Declare that `model` is stored in the typed layout described by `spec` (a model with
+    /// `layout = "typed"`): every backend keeps the write contract of D104 Decision 2 for it, and
+    /// PostgreSQL makes (or checks) the model's own table, under the process's `Ddl`. `module` is
+    /// the package that owns the model. Idempotent for the same spec; a model that is already
+    /// stored as documents is refused (the conversion is another package). The default does
+    /// nothing: a backend that does not know typed models keeps documents.
+    fn layout_set(&self, spec: &typed::TypedSpec, module: &str) -> Result<()> {
+        let _ = (spec, module);
+        Ok(())
+    }
+    /// The next id of a typed model whose key draws its own (a uuid default, a sequence or an
+    /// identity), or `None` for any other model. PostgreSQL draws it from the database.
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        let _ = model;
+        Ok(None)
+    }
 
     // ---- indexes of the record table (D78) ---------------------------------------------------
 
@@ -569,6 +587,35 @@ pub trait Backend: Send + Sync {
     ) -> Result<()> {
         modddl::unsupported()
     }
+    /// The time zone a module's session declares, when this server does not list it in
+    /// `pg_timezone_names`, and nothing when it does. Asked before a module's steps run, because
+    /// PostgreSQL reads some unknown words as a POSIX rule without a word. `UTC`, the default,
+    /// is every server's; any other zone needs PostgreSQL.
+    fn module_unlisted_time_zone(
+        &self,
+        session: &modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        if session.zone() == "UTC" {
+            Ok(None)
+        } else {
+            modddl::unsupported()
+        }
+    }
+    /// The line to say when the database was created with another locale than the module's
+    /// session declares, and nothing when it matches or the session declares none. Asked before
+    /// a module's steps run: a step builds indexes and keeps text, which the locale of the
+    /// database orders and folds. A database that is not PostgreSQL has no locale to declare.
+    fn module_locale_problem(
+        &self,
+        _module: &str,
+        session: &modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        if session.has_locale() {
+            modddl::unsupported()
+        } else {
+            Ok(None)
+        }
+    }
     /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
     /// the exact row counts of `tables`, and whether `group_role` exists. PostgreSQL only.
     fn module_schema_facts(
@@ -578,6 +625,47 @@ pub trait Backend: Send + Sync {
         _group_role: Option<&str>,
     ) -> Result<SchemaFacts> {
         modddl::unsupported()
+    }
+
+    // ---- module tables in a backup (D99, S3a; see `modbackup`) -----------------------------
+
+    /// As [`Backend::export`], and with `modules` the rows of the tables of the modules that own
+    /// SQL, read at the same instant as the records and only with the modules' own role. They
+    /// follow the records (and the change history) as pseudo-rows named `sql.<schema>.<table>`.
+    /// Without `modules`, a database that holds tables in a `mod_*` schema is refused: a backup
+    /// that left them out would look complete and restore a ledger without its tables.
+    /// Returns what was written besides the records. PostgreSQL only for `modules`.
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        if modules.is_some() {
+            return modbackup::unsupported();
+        }
+        self.export(batch, sink)?;
+        Ok(ModuleExported::default())
+    }
+    /// The relations of a module's schema (what a restore checks for emptiness). PostgreSQL only.
+    fn module_tables(&self, _schema: &str) -> Result<Vec<ModuleTable>> {
+        modbackup::unsupported()
+    }
+    /// Drop everything a module's schema holds, keeping the schema and its grants (the `--force`
+    /// of a restore). On this connection (the owner role). PostgreSQL only.
+    fn module_wipe(&self, _schema: &str) -> Result<()> {
+        modbackup::unsupported()
+    }
+    /// Put the rows of one module's schema back, in ONE transaction, on this connection (the owner
+    /// role): `next` is called until it returns `None`. The tables and sequences exist already (the
+    /// module's steps were replayed). Afterwards every table the job expects is counted and
+    /// digested, and the transaction is kept only if they equal the backup's. PostgreSQL only.
+    fn module_load(
+        &self,
+        _job: &ModuleLoad,
+        _next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        modbackup::unsupported()
     }
 
     // ---- shared state for several server processes on one database (B1, D59) ---------------
@@ -1022,7 +1110,11 @@ pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
 mod memory;
+pub mod modbackup;
+#[cfg(test)]
+mod modbackup_tests;
 pub mod modddl;
+mod modsession;
 pub mod modsql;
 #[cfg(test)]
 mod modsql_tests;
@@ -1041,6 +1133,7 @@ mod pg_query;
 #[cfg(test)]
 mod pg_query_tests;
 pub mod pg_sql;
+mod pg_typed;
 mod pgpool;
 pub mod pool;
 #[cfg(test)]
@@ -1064,6 +1157,11 @@ pub mod tls;
 #[cfg(test)]
 mod tls_tests;
 pub mod tracked;
+pub mod typed;
+pub mod typed_num;
+#[cfg(test)]
+mod typed_pg_tests;
+pub mod typed_time;
 #[cfg(test)]
 mod unique_tests;
 
@@ -1075,6 +1173,10 @@ pub use history::{
 pub use index::{
     DesiredIndex, Health, IndexFound, IndexOutcome, IndexReport, IndexRow, IndexSpec, Origin,
     SpecCol, SpecCond, SpecKind, SpecLit, SpecOp, classify,
+};
+pub use modbackup::{
+    Chunk, ModuleExport, ModuleExportSpec, ModuleExported, ModuleLoad, ModuleTable, TableClass,
+    TableFacts,
 };
 pub use modddl::{DdlLimits, SchemaFacts};
 pub use pg_query::{
