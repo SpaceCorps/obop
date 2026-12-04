@@ -474,6 +474,19 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
         .route("/api/commands", get(commands))
         .route("/api/meta", get(meta))
         .route("/api/openapi.json", get(instance_openapi))
+        // The contract documents of the route trees, `openapi-<contract>.json` (D102 R5): any other
+        // single segment is the 404 it always was.
+        .route(
+            "/api/{doc}",
+            any(
+                move |State(s): Shared,
+                      axum::extract::Path(file): axum::extract::Path<String>,
+                      method: axum::http::Method,
+                      h: HeaderMap| {
+                    routes::contract_document(s, file, method, h, not_found)
+                },
+            ),
+        )
         .route("/api/approve/{plan_id}", post(approve))
         .route(
             "/hooks/in/{id}",

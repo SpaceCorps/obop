@@ -1130,3 +1130,59 @@ description = "Setin tulos: omistaja ennen"
 [labels.fi.model.route_owner.action.set]
 label = "Aseta omistaja"
 description = "Kerro, kuka vastaa reittiin seuraavasta pyynnöstä: anna id (reitin tunnus, tai PUU:fallback puun poluille, joita mikään reitti ei omista) ja owner (local tai upstream). Vain henkilö, jolla on routes.operator, saa ajaa tämän"
+
+[labels.fi.model.route_owner.field.contract]
+label = "Sopimus"
+description = "Statuksen tulos: reitin sopimus, name@major"
+
+[labels.fi.model.route_owner.field.path]
+label = "Polku"
+description = "Statuksen tulos: reitin polku puunsa etuliitteen alla"
+
+[labels.fi.model.route_owner.field.methods]
+label = "Metodit"
+description = "Statuksen tulos: reitin metodit pilkuilla erotettuna"
+
+[labels.fi.model.route_owner.field.access]
+label = "Pääsy"
+description = "Statuksen tulos: key, kun reitti vaatii palveluavaimen, open, kun se ei vaadi mitään"
+
+[labels.fi.model.route_owner.field.group]
+label = "Ryhmä"
+description = "Statuksen tulos: ryhmä, jonka tili tarvitsee reittiä varten; tyhjä avoimella reitillä"
+
+[labels.fi.model.route_owner.field.calls]
+label = "Kutsut"
+description = "Statuksen tulos: viimeisen 28 päivän kutsut (tänään ja 27 päivää ennen), molemmat omistajat yhteensä"
+
+[labels.fi.model.route_owner.field.calls_local]
+label = "Täällä vastatut kutsut"
+description = "Statuksen tulos: viimeisen 28 päivän kutsut, joihin instanssi vastasi"
+
+[labels.fi.model.route_owner.field.calls_upstream]
+label = "Ylävirran vastaamat kutsut"
+description = "Statuksen tulos: viimeisen 28 päivän kutsut, joihin ylävirran palvelu vastasi"
+
+[labels.fi.model.route_owner.field.idle]
+label = "Käyttämätön"
+description = "Statuksen tulos: tosi, kun reitillä ei ollut yhtään kutsua viimeisen 28 päivän aikana"
+
+[labels.fi.model.route_owner.field.limit_per_day]
+label = "Päiväraja"
+description = "Statuksen tulos: kutsut, jotka yksi osoite saa tehdä avoimelle reitille UTC-päivässä; tyhjä, kun rajaa ei ole tai reitti ei ole avoin"
+
+[labels.fi.model.route_owner.field.no_limit]
+label = "Ei rajaa"
+description = "Statuksen tulos: tosi avoimelle reitille, jolla ei ole osoitekohtaista rajaa"
+
+[labels.fi.model.route_owner.field.caller]
+label = "Kutsuja"
+description = "Statuksen syöte: laskettava kutsuja (palvelutilin tunnus tai unknown:XXXXXXXX tuntemattomalle avaimelle sellaisena kuin loki sen näyttää). Tulos: sama"
+
+[labels.fi.model.route_owner.field.caller_calls]
+label = "Kutsujan kutsut"
+description = "Statuksen tulos, kun caller on annettu: tämän kutsujan kutsut viimeisen 28 päivän aikana"
+
+[labels.fi.model.route_owner.action.status]
+label = "Tila"
+description = "Vain luku: jokainen moduulien reittipuiden reitti omistajineen, viimeisen 28 päivän kutsuineen omistajittain (instanssi tai ylävirran palvelu) ja tieto siitä, onko avoimella reitillä osoitekohtainen raja. Id antaa yhden reitin, caller yhden kutsujan kutsut. Reitti, jolla ei ole ollut kutsua 28 päivään, on idle"
