@@ -640,3 +640,128 @@ fn the_gate_checks_every_hint() {
             .any(|x| x.problem.contains("home must be")),
     );
 }
+
+/// A copied child total is the one the caller's own read shows (D105 Decision 8): a `fill_from`
+/// of a computed total over children counts only the children the caller may read, and so does a
+/// `ref_filter` on such a total (Q198, the owner's ruling of 2026-12-02), while the switch
+/// (`OBOP_CHILD_TOTALS_IN_DATABASE`) is on.
+#[test]
+fn fill_from_a_child_total_counts_only_the_children_the_caller_may_read() {
+    // Ann reads 1 of 3 lines: her read, the total her create copies and her reference filter see
+    // 1, and a filter that asks for 2 refuses her.
+    let (read, copied, pick) = child_total_rig(true);
+    assert_eq!((read, copied), (Value::Int(1), Value::Int(1)));
+    let c = pick.expect_err("ann sees 1 line and the filter asks for 2");
+    assert_eq!((c.status, c.code), (400, "ref_not_allowed"));
+}
+
+/// With the switch off (the default) a total counts every child, whoever reads, and a reference
+/// filter counts every child: nothing is as D105 changed it.
+#[test]
+fn child_totals_in_a_read_a_copy_and_a_ref_filter_are_unchanged_with_the_switch_off() {
+    let (read, copied, pick) = child_total_rig(false);
+    assert_eq!((read, copied), (Value::Int(3), Value::Int(3)));
+    pick.expect("every child counts and the filter asks for 2");
+}
+
+/// Ann's read of a total, the total her create copies, and her create of a task whose reference
+/// filter asks for a total of at least 2.
+fn child_total_rig(switch: bool) -> (Value, Value, Result<Response, errors::Classified>) {
+    let p = format!("hc{}", &uuid::Uuid::now_v7().simple().to_string()[22..]);
+    let f = |name: &'static str| F::new(name, "d", DataClass::None, false, U);
+    let model = |name: &'static str, fields: Vec<F>, own: Option<&'static str>| ModelDef {
+        name,
+        description: "d",
+        read_group: U,
+        write_group: U,
+        access: own.map(|o| obop_registry::Access {
+            own: Some(o),
+            ..Default::default()
+        }),
+        fields,
+        commands: vec![],
+        ext: Default::default(),
+    };
+    let n = |s: &str| intern(&format!("{p}_{s}"));
+    let module = Module {
+        id: p.clone(),
+        name: "H".into(),
+        models: vec![
+            model(
+                n("proj"),
+                vec![
+                    f("name"),
+                    f("n").kind(FieldKind::Number).computed("count(lines)"),
+                ],
+                None,
+            ),
+            // Each line is read by the person who owns it.
+            model(
+                n("proj_line"),
+                vec![
+                    f("proj_id").reference(&format!("{p}_proj")),
+                    f("owner").default_value("$user"),
+                ],
+                Some("owner"),
+            ),
+            model(
+                n("task"),
+                vec![
+                    f("title"),
+                    f("proj_id").reference(&format!("{p}_proj")),
+                    f("seen").kind(FieldKind::Number).fill_from("proj_id.n"),
+                    f("pick_id")
+                        .reference(&format!("{p}_proj"))
+                        .ref_filter("n >= 2"),
+                ],
+                None,
+            ),
+        ],
+        network_destinations: vec![],
+        description: String::new(),
+        translations: Default::default(),
+        meta: Default::default(),
+    };
+    let v = obop_registry::check_module(&module);
+    assert!(v.is_empty(), "{v:?}");
+    let store = Store::open("memory:").unwrap();
+    let d = Arc::new(Dispatcher::new());
+    d.set_clock(Arc::new(|| NOW));
+    d.query_pushdown().set_child_totals(switch);
+    d.register_crud(&module, &store);
+    let rig = Rig {
+        d,
+        p: p.clone(),
+        who: Principal::user(&format!("ann-{p}"), &[U]),
+    };
+    let bob = Principal::user(&format!("bob-{p}"), &[U]);
+    let proj = rig.create("proj", vec![("name", t("P"))]);
+    let line = |who: &Principal| {
+        rig.call_as(
+            who,
+            Surface::Rest,
+            "proj_line",
+            "create",
+            m(vec![("proj_id", t(&proj))]),
+        )
+        .unwrap();
+    };
+    line(&rig.who);
+    line(&bob);
+    line(&bob);
+    // Ann reads one line of three, so with the switch on she reads a total of 1 ...
+    let read = get(&rig.read("proj", &proj), "n").clone();
+    // ... and the total that her create copies is the same, not the 3 that bob's lines add.
+    let task = rig.create("task", vec![("title", t("T")), ("proj_id", t(&proj))]);
+    let copied = get(&rig.read("task", &task), "seen").clone();
+    let pick = rig
+        .call_as(
+            &rig.who,
+            Surface::Rest,
+            "task",
+            "create",
+            m(vec![("title", t("U")), ("pick_id", t(&proj))]),
+        )
+        .map_err(|e| errors::classify(&e));
+    (read, copied, pick)
+}

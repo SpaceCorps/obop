@@ -9319,12 +9319,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -9343,6 +9344,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -9357,6 +9359,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -9892,12 +9895,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -9916,6 +9920,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -9930,6 +9935,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -10769,12 +10775,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -10793,6 +10800,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -10807,6 +10815,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -11256,12 +11265,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -11280,6 +11290,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -11294,6 +11305,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -11628,12 +11640,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -11652,6 +11665,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -11666,6 +11680,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -12158,12 +12173,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -12182,6 +12198,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -12196,6 +12213,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -14081,12 +14099,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -14105,6 +14124,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -14119,6 +14139,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -15056,12 +15077,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -15080,6 +15102,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -15094,6 +15117,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -16190,12 +16214,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -16214,6 +16239,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -16228,6 +16254,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -17471,12 +17498,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -17495,6 +17523,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -17509,6 +17538,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -18502,12 +18532,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -18526,6 +18557,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -18540,6 +18572,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -19512,12 +19545,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -19536,6 +19570,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -19550,6 +19585,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -19973,12 +20009,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -19997,6 +20034,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -20011,6 +20049,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -20693,12 +20732,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -20717,6 +20757,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -20731,6 +20772,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -21958,12 +22000,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -21982,6 +22025,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -21996,6 +22040,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -22713,12 +22758,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -22737,6 +22783,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -22751,6 +22798,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -23811,12 +23859,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -23835,6 +23884,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -23849,6 +23899,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -24759,12 +24810,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -24783,6 +24835,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -24797,6 +24850,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -25689,12 +25743,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -25713,6 +25768,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -25727,6 +25783,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -26061,12 +26118,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -26085,6 +26143,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -26099,6 +26158,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -26853,12 +26913,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -26877,6 +26938,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -26891,6 +26953,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -27809,12 +27872,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -27833,6 +27897,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -27847,6 +27912,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -28667,12 +28733,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -28691,6 +28758,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -28705,6 +28773,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -29061,12 +29130,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -29085,6 +29155,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -29099,6 +29170,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -30250,12 +30322,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -30274,6 +30347,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -30288,6 +30362,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -31135,12 +31210,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -31159,6 +31235,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -31173,6 +31250,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -31878,12 +31956,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -31902,6 +31981,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -31916,6 +31996,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -32172,12 +32253,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -32196,6 +32278,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -32210,6 +32293,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -32778,12 +32862,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -32802,6 +32887,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -32816,6 +32902,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -33462,12 +33549,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -33486,6 +33574,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -33500,6 +33589,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -34216,12 +34306,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -34240,6 +34331,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -34254,6 +34346,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -34586,12 +34679,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -34610,6 +34704,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -34624,6 +34719,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
@@ -35422,12 +35518,13 @@ export interface operations {
                         group_by?: (string | {
                             /** @enum {string} */
                             bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                            /** @description A field name, or a path across up to 3 references, r1.r2.f */
                             field: string;
                             /** @description IANA zone name for a datetime, default the platform zone */
                             zone?: string;
                         })[];
                         measures?: {
-                            /** @description Omit for count of every record; count with a field counts the records where it is not empty */
+                            /** @description A path across up to 3 references, r1.r2.f, may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty */
                             field?: string;
                             /** @enum {string} */
                             op: "count" | "sum" | "min" | "max" | "avg";
@@ -35446,6 +35543,7 @@ export interface operations {
                          * @enum {string}
                          */
                         bucket?: "day" | "week" | "iso_week" | "month" | "quarter" | "year";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f (a hop the caller may not see leaves the path empty) */
                         field: string;
                         /** @enum {string} */
                         op: "eq" | "ne" | "contains" | "in" | "gt" | "gte" | "lt" | "lte" | "is_null";
@@ -35460,6 +35558,7 @@ export interface operations {
                     order?: {
                         /** @enum {string} */
                         dir?: "asc" | "desc";
+                        /** @description A field name, or a path across up to 3 references, r1.r2.f */
                         field?: string;
                     }[];
                     /**
