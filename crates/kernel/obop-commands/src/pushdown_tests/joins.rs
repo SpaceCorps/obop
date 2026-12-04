@@ -1425,14 +1425,13 @@ fn a_path_is_a_field_that_does_not_exist_unless_the_pushdown_is_on() {
             ("search", vec![("aggregate", agg(vec![t(name)], vec![]))]),
             (
                 "search",
-                vec![("aggregate", agg(vec![], vec![measure("max", name)]))],
+                vec![("aggregate", agg(vec![], vec![measure("count", name)]))],
             ),
         ];
         let call = |mode: Mode, cmd: &str, input: Vec<(&str, Value)>| {
             h.d.query_pushdown().set_mode(mode);
-            let out = h
-                .d
-                .call(
+            let out =
+                h.d.call(
                     Surface::Rest,
                     &principal("ann"),
                     &mut Vault::new(),
@@ -1447,16 +1446,24 @@ fn a_path_is_a_field_that_does_not_exist_unless_the_pushdown_is_on() {
         for (cmd, input) in inputs {
             for mode in [Mode::Off, Mode::Shadow] {
                 let e = call(mode, cmd, input.clone()).unwrap_err();
-                assert!(e.contains(&want), "{} {mode:?} {cmd} {input:?}: {e}", h.backend);
+                assert!(
+                    e.contains(&want),
+                    "{} {mode:?} {cmd} {input:?}: {e}",
+                    h.backend
+                );
             }
-            assert!(
-                call(Mode::On, cmd, input.clone()).is_ok(),
-                "{} on {cmd} {input:?}",
-                h.backend
-            );
+            let on = call(Mode::On, cmd, input.clone());
+            assert!(on.is_ok(), "{} on {cmd} {input:?}: {on:?}", h.backend);
         }
         // A name without a dot is not touched by the gate.
-        assert!(call(Mode::Off, "search", vec![("filter", filter("title", "eq", t("d1")))]).is_ok());
+        assert!(
+            call(
+                Mode::Off,
+                "search",
+                vec![("filter", filter("title", "eq", t("d1")))]
+            )
+            .is_ok()
+        );
     }
 }
 
