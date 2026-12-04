@@ -19,6 +19,7 @@ pub mod template;
 pub mod ui;
 pub use ext::{
     CondOp, Exit, Guard, History, IndexCond, IndexDef, IndexKind, LockDate, ModelExt, StateSet,
+    TypedDecl,
 };
 pub use labels::Translations;
 pub use limits::{
@@ -87,6 +88,16 @@ pub enum FieldKind {
     /// JSON string: an instant with microsecond precision, always UTC, always
     /// `YYYY-MM-DDTHH:MM:SS.ffffffZ` (D72).
     Datetime,
+    /// JSON string: PostgreSQL's unconstrained `numeric`, each value keeping its own scale
+    /// (`"1.50"` stays `"1.50"`, `"1e2"` is `"100"`), `NaN`, `Infinity` and `-Infinity` included
+    /// (D104 Decision 2, the kind `numeric`). It compares and orders as a number.
+    Numeric,
+    /// Any JSON value, stored as `jsonb` holds it (D104 Decision 2, the kind `json`). It has no
+    /// sort key: a filter, an order or a group on it is refused.
+    Json,
+    /// JSON array of strings and nulls, kept in their order, as a PostgreSQL `text[]` holds them
+    /// (D104 Decision 2, the kind `text_list`). It has no sort key.
+    TextList,
 }
 
 impl FieldKind {
@@ -105,6 +116,9 @@ impl FieldKind {
             Self::File(_) => "file",
             Self::Decimal { .. } => "decimal",
             Self::Datetime => "datetime",
+            Self::Numeric => "numeric",
+            Self::Json => "json",
+            Self::TextList => "text_list",
         }
     }
 
@@ -146,6 +160,9 @@ impl FieldKind {
                 | "file"
                 | "decimal"
                 | "datetime"
+                | "numeric"
+                | "json"
+                | "text_list"
         )
     }
 
@@ -188,6 +205,11 @@ impl FieldKind {
             Self::Datetime => {
                 "an RFC 3339 instant with an offset or Z such as 2026-03-29T01:30:00Z".into()
             }
+            Self::Numeric => {
+                "a number written as a string such as \"1.50\" (any scale, or NaN, Infinity or -Infinity; not a JSON number)".into()
+            }
+            Self::Json => "any JSON value".into(),
+            Self::TextList => "a list of strings, each of which may be null".into(),
         }
     }
 
@@ -550,6 +572,14 @@ impl ModelDef {
     pub fn is_generated_command(&self, name: &str) -> bool {
         GENERATED_COMMANDS.contains(&name)
             && !(LATER_GENERATED.contains(&name) && self.commands.iter().any(|c| c.name == name))
+    }
+
+    /// This model with the typed layout of D104: a table of its own on PostgreSQL, and the write
+    /// contract of its columns on every backend. The spec's model is this model, and each of its
+    /// fields is a stored field of this one (the install gate says otherwise).
+    pub fn with_typed(mut self, spec: obop_storage::typed::TypedSpec) -> ModelDef {
+        self.ext.typed = Some(ext::TypedDecl(std::sync::Arc::new(spec)));
+        self
     }
 
     /// This definition with the [`system_defs`] appended (the fields the platform adds to every
@@ -962,6 +992,7 @@ pub struct Violation {
 /// group and a data class; personal data cannot be classed `none`; surfaces are all or none.
 pub fn check_module(m: &Module) -> Vec<Violation> {
     let mut v = check_basics(m, true);
+    v.extend(ext::check_typed(m));
     // What a customer module may say about its author and licence (D98 Decision 5).
     v.extend(customer::check_meta(m));
     // Rules (D56 to D58). Effects on models outside the module cannot be resolved here; the
@@ -981,6 +1012,7 @@ pub fn check_module(m: &Module) -> Vec<Violation> {
 /// else is checked as before.
 pub fn check_installed_module(m: &Module) -> Vec<Violation> {
     let mut v = check_basics(m, false);
+    v.extend(ext::check_typed(m));
     v.extend(rules::check_installed_rules(m, &|_| None));
     v.extend(ui::check(m, &|_| None, false));
     v.extend(guard::check(m, &|_| None, false));
@@ -994,6 +1026,7 @@ pub fn check_module_in(
     lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
 ) -> Vec<Violation> {
     let mut v = check_basics(m, true);
+    v.extend(ext::check_typed(m));
     v.extend(rules::check_rules(m, lookup, true));
     v.extend(ui::check(m, lookup, true));
     v.extend(guard::check(m, lookup, true));

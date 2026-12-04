@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 obop-types.workspace = true
 obop-values.workspace = true
+obop-storage.workspace = true
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 

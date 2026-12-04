@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { Command, FieldMeta, ModelMeta } from "./api.ts";
 import {
+  CUSTOM_OPS,
   dateFilters,
   defaultFilter,
   isOn,
@@ -84,6 +85,16 @@ const ticket = model(
   },
 );
 const ctx = { user: "ada", today: "2026-11-15", firstDay: 1 };
+
+describe("custom filter operators", () => {
+  it("offers nothing on a json value or a list of texts, and only emptiness on a numeric", () => {
+    expect(CUSTOM_OPS.json).toBe("none");
+    expect(CUSTOM_OPS.text_list).toBe("none");
+    expect(CUSTOM_OPS.numeric).toBe("set");
+    expect(CUSTOM_OPS.decimal).toBe("range");
+    expect(CUSTOM_OPS.longtext).toBe("text");
+  });
+});
 
 describe("search targets", () => {
   it("offers at most five: title, number, refs, selects; never private or id-like fields", () => {

@@ -16,6 +16,8 @@ export function toEdit(f: FieldMeta, v: unknown, currency?: string): Edit {
   if (f.kind === "money") return majorString(v, currency);
   if (f.kind === "decimal") return decimalInput(v, fmt.separators().decimal);
   if (f.kind === "datetime") return toZonedInput(v, getTime().zone);
+  // A json value and a list of texts are edited as the JSON text they are (D104 Decision 2).
+  if (f.kind === "json" || f.kind === "text_list") return JSON.stringify(v);
   return String(v);
 }
 
@@ -157,6 +159,22 @@ export function fromEdit(
                     },
                   ),
       };
+    }
+    case "json":
+    case "text_list": {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(s);
+      } catch {
+        // Not through `t`: the catalogues have no key for it yet (a follow-up of Q174).
+        return { error: `${field} must be valid JSON` };
+      }
+      if (
+        f.kind === "text_list" &&
+        !(Array.isArray(parsed) && parsed.every((x) => x === null || typeof x === "string"))
+      )
+        return { error: `${field} must be a list of texts, each of which may be null` };
+      return { value: parsed };
     }
     case "select":
       return f.options?.includes(s)

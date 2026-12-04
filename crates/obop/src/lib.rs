@@ -1712,6 +1712,25 @@ fn read_all(
     }
 }
 
+/// A command-line value as the JSON type its field's kind takes: a number or money field an
+/// integer, a bool field a boolean, a `json` field any JSON value (`'{"a":1}'`, `'"text"'`), a
+/// `text_list` field a JSON array (`'["a","b"]'`). A value that does not parse stays a string, and
+/// the command's own check refuses it where the kind takes no string (a `text_list`); a `json`
+/// field takes a bare word as the JSON string it is, so a text is quoted only to be unambiguous.
+fn cli_value(kind: &str, v: &str) -> Value {
+    let typed = match kind {
+        "number" | "money" => v.parse().map(Value::Int).ok(),
+        "bool" => v.parse().map(Value::Bool).ok(),
+        "json" => serde_json::from_str(v).ok().map(|j| Value::from_json(&j)),
+        "text_list" => serde_json::from_str::<serde_json::Value>(v)
+            .ok()
+            .filter(serde_json::Value::is_array)
+            .map(|j| Value::from_json(&j)),
+        _ => None,
+    };
+    typed.unwrap_or_else(|| Value::text(v))
+}
+
 /// One call of `obop call` against an app that is already open.
 fn call_in(
     app: &App,
@@ -1745,12 +1764,7 @@ fn call_in(
                         _ => {}
                     }
                 }
-                let typed = match kind_of(k) {
-                    "number" | "money" => v.parse().map(Value::Int).ok(),
-                    "bool" => v.parse().map(Value::Bool).ok(),
-                    _ => None,
-                };
-                (k.to_string(), typed.unwrap_or_else(|| Value::text(v)))
+                (k.to_string(), cli_value(kind_of(k), v))
             })
             .collect(),
     );
@@ -2466,6 +2480,34 @@ mod tests {
     use http_body_util::BodyExt;
     use serde_json::{Value as J, json};
     use tower::ServiceExt;
+
+    /// `obop call` gives a `json` field any JSON value and a `text_list` field an array, so the
+    /// kinds of D104 can be written from the command line as they are over REST.
+    #[test]
+    fn cli_values_of_the_kinds_of_d104_are_json() {
+        assert_eq!(
+            cli_value("json", r#"{"a":[1,true,null]}"#),
+            Value::from_json(&json!({"a": [1, true, null]}))
+        );
+        assert_eq!(cli_value("json", "5"), Value::Int(5));
+        assert_eq!(cli_value("json", r#""x""#), Value::text("x"));
+        assert_eq!(cli_value("json", "{broken"), Value::text("{broken"));
+        assert_eq!(
+            cli_value("text_list", r#"["a","b"]"#),
+            Value::List(vec![Value::text("a"), Value::text("b")])
+        );
+        // Not an array: stays a string, which the command refuses for a `text_list`.
+        assert_eq!(cli_value("text_list", "a,b"), Value::text("a,b"));
+        assert_eq!(
+            cli_value("text_list", r#"{"a":1}"#),
+            Value::text(r#"{"a":1}"#)
+        );
+        // The kinds that were typed before are unchanged, and a numeric stays its text.
+        assert_eq!(cli_value("number", "7"), Value::Int(7));
+        assert_eq!(cli_value("bool", "true"), Value::Bool(true));
+        assert_eq!(cli_value("numeric", "1.50"), Value::text("1.50"));
+        assert_eq!(cli_value("text", "7"), Value::text("7"));
+    }
 
     /// An app on a fresh in-memory database with real authentication (cheap hashing).
     fn real() -> (axum::Router, Arc<Auth>) {
@@ -4238,6 +4280,9 @@ mod bundled_packages {
                         n => format!("1.{}", "5".repeat(usize::from(n))),
                     }),
                     "bool" => Value::Bool(true),
+                    "numeric" => Value::text("1.50"),
+                    "json" => Value::map([("sample", Value::Bool(true))]),
+                    "text_list" => Value::List(vec![Value::text("sample")]),
                     "select" => match state {
                         Some(s) if f.name == state_field(model) => Value::text(s),
                         _ => Value::text(f.options[0]),
