@@ -408,8 +408,8 @@ impl Backend for Flaky {
     fn module_tables(&self, schema: &str) -> Result<Vec<obop_storage::ModuleTable>> {
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
-        self.inner.module_wipe(schema)
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

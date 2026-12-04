@@ -516,7 +516,11 @@ fn an_export_must_be_a_plain_view_that_reads_its_own_schema_only() {
              CREATE VIEW mod_a._v1_func AS SELECT id FROM mod_a.mine WHERE pg_backend_pid() > 0;
              CREATE FUNCTION public.obop_probe_fn() RETURNS int LANGUAGE sql AS 'SELECT 1';
              CREATE VIEW mod_a._v1_xfunc AS SELECT id FROM mod_a.mine WHERE public.obop_probe_fn() > 0;
-             CREATE MATERIALIZED VIEW mod_a._v1_mat AS SELECT id FROM mod_a.mine;",
+             CREATE MATERIALIZED VIEW mod_a._v1_mat AS SELECT id FROM mod_a.mine;
+             CREATE VIEW mod_a.helper AS SELECT id FROM mod_b.theirs;
+             CREATE VIEW mod_a._v1_helper AS SELECT id FROM mod_a.helper;
+             CREATE VIEW mod_a.helper2 AS SELECT id FROM mod_a.helper;
+             CREATE VIEW mod_a._v1_deep AS SELECT id FROM mod_a.helper2;",
         )
         .unwrap();
     let check = |v: &str| export_problems(&mut w.admin(), "a", "mod_a", v).unwrap();
@@ -533,6 +537,10 @@ fn an_export_must_be_a_plain_view_that_reads_its_own_schema_only() {
         ("_v1_invoker", "security_invoker"),
         ("_v1_xfunc", "public.obop_probe_fn"),
         ("_v1_mat", "not a view"),
+        // A helper view of the exporter's own over an import is a read of the import, however
+        // many own views lie between.
+        ("_v1_helper", "mod_b.theirs"),
+        ("_v1_deep", "mod_b.theirs"),
         ("_v1_gone", "does not exist"),
     ] {
         let p = check(v).join("; ");
@@ -668,4 +676,42 @@ fn a_sync_that_finds_a_problem_keeps_nothing() {
         .unwrap()
         .get(0);
     assert!(!granted, "nothing of the failed provision was kept");
+}
+
+#[test]
+fn a_wipe_that_would_drop_a_view_of_another_module_is_refused_unless_that_module_is_wiped_too() {
+    let Some(w) = World::new(&["a", "b"]) else {
+        return;
+    };
+    w.two();
+    w.admin()
+        .batch_execute("CREATE VIEW mod_b.joined AS SELECT id, name FROM mod_a._v1_rows")
+        .unwrap();
+    let b = crate::open(w.db().url()).unwrap();
+    // The readers of mod_a outside it, by name.
+    let readers = dependents_outside(&mut w.admin(), "mod_a").unwrap();
+    assert_eq!(
+        readers.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(),
+        ["mod_b.joined"]
+    );
+    assert!(
+        dependents_outside(&mut w.admin(), "mod_b")
+            .unwrap()
+            .is_empty()
+    );
+    // Refused, and nothing was dropped.
+    let e = b.module_wipe("mod_a", &[]).unwrap_err().to_string();
+    assert!(
+        e.contains("mod_b.joined") && e.contains("not part of this wipe"),
+        "{e}"
+    );
+    assert!(e.contains("mod_a"), "{e}");
+    assert!(!b.module_tables("mod_a").unwrap().is_empty());
+    // Another module's name in the list does not let it through.
+    assert!(b.module_wipe("mod_a", &["mod_c".to_string()]).is_err());
+    // With the reader's module in the list, the wipe goes ahead and takes the view with it.
+    b.module_wipe("mod_a", &["mod_b".to_string()]).unwrap();
+    assert!(b.module_tables("mod_a").unwrap().is_empty());
+    let gone = dependents_gone(&mut w.admin(), &readers).unwrap();
+    assert_eq!(gone, ["mod_b.joined"]);
 }

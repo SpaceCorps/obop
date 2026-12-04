@@ -411,13 +411,13 @@ fn two_modules_that_read_each_other_migrate_and_each_reads_only_the_views_of_the
         b.execute("DELETE FROM mod_alpha._v1_rows", &[]),
         "a write through the view",
     );
-    // A run again changes nothing and grants nothing new.
+    // A run again changes nothing and grants nothing new, and says nothing.
     let again = m.run(false).unwrap();
     assert!(again.module_applied.is_empty());
-    assert_eq!(
-        again.module_links.len(),
-        r.module_links.len(),
-        "the same grants again"
+    assert!(
+        again.module_links.is_empty(),
+        "the grants were there: nothing changed, nothing to log: {:?}",
+        again.module_links
     );
     assert_eq!(
         w.count("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'mod_alpha' AND c.relname = '_v1_rows' AND c.relkind = 'v'"),
@@ -527,6 +527,54 @@ fn a_step_may_not_take_an_export_away_and_the_last_step_may_not_leave_one_out() 
         "{e}"
     );
     assert_eq!(m.module_stored("alpha").unwrap(), 0);
+}
+
+#[test]
+fn a_step_that_drops_an_export_with_cascade_does_not_take_the_importers_views_with_it() {
+    let Some(w) = World::new() else { return };
+    let links = cycle();
+    let alpha_1 = ModuleMigration::sql("alpha 1", ALPHA_1);
+    let beta_1 = ModuleMigration::sql("beta 1", BETA_1);
+    w.migrator(
+        vec![alpha(&[alpha_1], &links), beta(&[beta_1], &links)],
+        &links,
+    )
+    .run(false)
+    .unwrap();
+    let joined = "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'mod_beta' AND c.relname = 'joined'";
+    assert_eq!(w.count(joined), 1);
+    // Release 2 of alpha makes the export again with DROP ... CASCADE, which would drop beta's
+    // view over it: the step is refused, and beta keeps its view.
+    let remake = ModuleMigration::sql(
+        "remake rows",
+        "DROP VIEW {schema}._v1_rows CASCADE;
+CREATE VIEW {schema}._v1_rows AS SELECT id, name FROM {schema}.secret;",
+    );
+    let m = w.migrator(
+        vec![alpha(&[alpha_1, remake], &links), beta(&[beta_1], &links)],
+        &links,
+    );
+    let e = m.run(false).unwrap_err();
+    assert!(e.contains("module alpha sql step 0002"), "{e}");
+    assert!(
+        e.contains("the step dropped mod_beta.joined of another module"),
+        "{e}"
+    );
+    assert_eq!(m.module_stored("alpha").unwrap(), 1);
+    assert_eq!(w.count(joined), 1, "the importer's view is still there");
+    // The same step without CASCADE is refused by PostgreSQL itself.
+    let plain = ModuleMigration::sql(
+        "remake rows plain",
+        "DROP VIEW {schema}._v1_rows;
+CREATE VIEW {schema}._v1_rows AS SELECT id, name FROM {schema}.secret;",
+    );
+    let m = w.migrator(
+        vec![alpha(&[alpha_1, plain], &links), beta(&[beta_1], &links)],
+        &links,
+    );
+    let e = m.run(false).unwrap_err();
+    assert!(e.contains("depend"), "{e}");
+    assert_eq!(w.count(joined), 1);
 }
 
 #[test]
@@ -652,9 +700,12 @@ fn an_up_to_date_database_gets_the_grants_the_declarations_say_and_loses_the_one
             .unwrap()
             .is_empty()
     );
-    // The same again: nothing changes (the same grant is made again, nothing is revoked).
+    // The same again: nothing changes, and nothing is reported (so nothing is logged).
     let again = m2.sync_module_links().unwrap();
-    assert!(again.iter().all(|l| l.starts_with("granted ")), "{again:?}");
+    assert!(
+        again.is_empty(),
+        "a grant that was there is not a change: {again:?}"
+    );
     // Release 3 drops the import: the grant goes, and the use of the schema with it.
     let gone = m1.sync_module_links().unwrap();
     assert!(

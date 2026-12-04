@@ -669,8 +669,10 @@ pub trait Backend: Send + Sync {
         modbackup::unsupported()
     }
     /// Drop everything a module's schema holds, keeping the schema and its grants (the `--force`
-    /// of a restore). On this connection (the owner role). PostgreSQL only.
-    fn module_wipe(&self, _schema: &str) -> Result<()> {
+    /// of a restore). On this connection (the owner role). PostgreSQL only. A view of another
+    /// module that reads the schema (D99 Decision 17) would go with it: that is refused, except
+    /// for a view in a schema of `readers`, which the caller is wiping and replaying too.
+    fn module_wipe(&self, _schema: &str, _readers: &[String]) -> Result<()> {
         modbackup::unsupported()
     }
     /// Put the rows of one module's schema back, in ONE transaction, on this connection (the owner

@@ -231,6 +231,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
                 for l in &ran.module_links {
                     println!("module link: {l}");
                 }
+                record_links(&backend, &ran.module_links);
                 return Ok(());
             }
             for c in &ran.checks {
@@ -285,6 +286,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             for l in &ran.module_links {
                 println!("module link: {l}");
             }
+            record_links(&backend, &ran.module_links);
             if let Some(b) = &ran.backup {
                 println!(
                     "backup before the run: {} (recorded in the ledger)",
@@ -307,6 +309,31 @@ fn optional_list(build: &crate::Build) -> Exit {
         eprintln!("error: {e}");
         std::process::ExitCode::from(2)
     })
+}
+
+/// The grants and revokes between modules that a run made (D99 Decision 17), for the security log:
+/// one `migration_run` line that names each change (a view and a group role, never a statement's
+/// text or a row). Nothing is written when nothing changed.
+fn record_links(backend: &Arc<dyn obop_storage::Backend>, lines: &[String]) {
+    if lines.is_empty() {
+        return;
+    }
+    let shown: Vec<&str> = lines.iter().take(20).map(String::as_str).collect();
+    let more = lines.len().saturating_sub(shown.len());
+    crate::ops::record_event(
+        backend,
+        "migration_run",
+        &format!(
+            "module links: {} change(s) of what a module role may read of another module: {}{}",
+            lines.len(),
+            shown.join("; "),
+            if more > 0 {
+                format!("; and {more} more")
+            } else {
+                String::new()
+            }
+        ),
+    );
 }
 
 /// The module steps a run ran, for the security log: `; module steps: notes 0001-0003, other 0001`.
@@ -462,4 +489,58 @@ fn rollback(url: &str, args: &mut Vec<String>, build: &crate::Build) -> Exit {
         "start the obop version that matches the backup's schema, then check `obop migrate status`"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod links_log_tests {
+    use super::record_links;
+    use std::sync::Arc;
+
+    fn details(b: &Arc<dyn obop_storage::Backend>) -> Vec<String> {
+        b.list("security_event")
+            .unwrap()
+            .into_iter()
+            .filter(|(_, f)| f.get("kind").and_then(|v| v.as_str()) == Some("migration_run"))
+            .map(|(_, f)| {
+                f.get("detail")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .into()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_change_of_what_a_module_role_may_read_is_in_the_security_log_and_no_change_is_not() {
+        let b: Arc<dyn obop_storage::Backend> = obop_storage::open("sqlite://:memory:").unwrap();
+        record_links(&b, &[]);
+        assert!(details(&b).is_empty(), "nothing changed, nothing logged");
+        record_links(
+            &b,
+            &[
+                "granted select on mod_a._v1_rows to r__b".to_string(),
+                "revoked usage of mod_c from r__b".to_string(),
+            ],
+        );
+        let d = details(&b);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert!(
+            d[0].starts_with("module links: 2 change(s)")
+                && d[0].contains("granted select on mod_a._v1_rows to r__b")
+                && d[0].contains("revoked usage of mod_c from r__b"),
+            "{d:?}"
+        );
+        // A long list is cut, and the count says how many.
+        let many: Vec<String> = (0..25)
+            .map(|i| format!("revoked mod_x.v{i} from r__b"))
+            .collect();
+        record_links(&b, &many);
+        assert!(
+            details(&b)
+                .iter()
+                .any(|x| x.contains("25 change(s)") && x.ends_with("and 5 more")),
+            "{:?}",
+            details(&b)
+        );
+    }
 }

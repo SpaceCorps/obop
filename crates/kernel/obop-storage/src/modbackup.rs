@@ -381,14 +381,34 @@ pub(crate) fn tables(c: &mut Client, schema: &str) -> PR<Vec<ModuleTable>> {
 
 /// Drop what a module's schema holds (its tables, views, sequences, functions and types), keeping
 /// the schema, its owner and its grants. In one transaction.
-pub(crate) fn wipe(c: &mut Client, schema: &str) -> PR<()> {
+///
+/// A view of another module that reads this schema (a declared import, D99 Decision 17) would be
+/// dropped by the CASCADE below, and nothing would make it again. The wipe is refused then, unless
+/// that view is in a schema of `readers`: the caller wipes those schemas too and replays them.
+pub(crate) fn wipe(c: &mut Client, schema: &str, readers: &[String]) -> PR<()> {
     check_schema(schema)?;
     let mut tx = c.transaction()?;
     tx.batch_execute("SET LOCAL lock_timeout = 5000; SET LOCAL search_path = pg_catalog, pg_temp")?;
     let ns = schema.to_string();
+    let outside: Vec<String> = crate::modlink::dependents_outside(&mut tx, schema)
+        .map_err(PErr::Msg)?
+        .into_iter()
+        .map(|(_, n)| n)
+        .filter(|n| {
+            !readers
+                .iter()
+                .any(|r| n.split_once('.').is_some_and(|(s, _)| s == r))
+        })
+        .collect();
+    if !outside.is_empty() {
+        return Err(PErr::Msg(format!(
+            "{schema} is read by {}, which are not part of this wipe: wiping it would drop them and nothing would make them again. Restore the module that owns them with it, or drop them first",
+            outside.join(", ")
+        )));
+    }
     // Views first (they depend on tables), then tables, sequences, routines and types. CASCADE
-    // covers what depends on them; a dependent object outside the schema is not expected (the lint
-    // refuses a reference out of the schema) and would be dropped with its dependency.
+    // covers what depends on them inside the schema. A view of another module that reads the schema
+    // was refused above, unless its module is wiped and replayed too.
     let kinds = [
         ("v", "VIEW"),
         ("m", "MATERIALIZED VIEW"),

@@ -464,10 +464,27 @@ pub(crate) fn restore(
                 order.push(d);
             }
         }
+        // --force: every module the backup covers is wiped before any is replayed, the last of
+        // the order first. A view of one covered module that reads another (D99 Decision 17) goes
+        // with the wipe and is made again when its module is replayed, which happens after the
+        // module it reads; a view of a module the backup does not cover is not dropped: the wipe
+        // is refused, and nothing is replayed.
+        if force {
+            let covered: Vec<String> = order
+                .iter()
+                .filter(|d| mm.covers(&d.steps.module))
+                .map(|d| d.steps.schema.clone())
+                .collect();
+            for d in order.iter().rev().filter(|d| mm.covers(&d.steps.module)) {
+                backend
+                    .module_wipe(&d.steps.schema, &covered)
+                    .map_err(|e| failed(&d.steps.module, &e, records))?;
+            }
+        }
         for def in order {
             let name = def.steps.module.clone();
             if let Some(r) =
-                one(backend, mb, def, mm, force, src).map_err(|e| failed(&name, &e, records))?
+                one(backend, mb, def, mm, src).map_err(|e| failed(&name, &e, records))?
             {
                 done.push(r);
             }
@@ -525,7 +542,6 @@ fn one(
     mb: &ModuleBackup,
     def: &ModuleDef,
     mm: &ModulesManifest,
-    force: bool,
     src: &mut dyn Source,
 ) -> Result<Option<ModuleRestored>, String> {
     let (name, schema) = (&def.steps.module, &def.steps.schema);
@@ -544,11 +560,8 @@ fn one(
         }));
     }
     let group = mb.role(name, false, false)?;
-    // Also when the schema holds no relation: a restore that failed early leaves types or
-    // functions, and the steps would not run over them.
-    if force {
-        backend.module_wipe(schema)?;
-    }
+    // (With --force the schema was wiped before, also when it holds no relation: a restore that
+    // failed early leaves types or functions, and the steps would not run over them.)
     let k = stored_version(backend, name)?;
     if k == 0 {
         return Ok(None);

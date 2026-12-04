@@ -414,9 +414,9 @@ impl Backend for Guarded {
     fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
         fault::before_write()?;
-        self.inner.module_wipe(schema)
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

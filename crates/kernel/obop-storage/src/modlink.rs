@@ -429,27 +429,41 @@ pub fn export_problems(
             "{what} is a security_invoker view: it would run with the importer's rights, which hold nothing of this module's tables"
         ));
     }
+    // What the view reads, and what the views of its own schema that it reads read in turn (a
+    // helper view over an import is a read of the import). The walk stops at a relation of another
+    // schema: that one is the finding.
     let outside: Vec<String> = c
         .query(
-            "SELECT DISTINCT dn.nspname::text || '.' || dc.relname::text \
-             FROM pg_class v JOIN pg_namespace vn ON vn.oid = v.relnamespace \
-             JOIN pg_rewrite r ON r.ev_class = v.oid \
-             JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
-                             AND d.refclassid = 'pg_class'::regclass AND d.refobjid <> v.oid \
-             JOIN pg_class dc ON dc.oid = d.refobjid \
-             JOIN pg_namespace dn ON dn.oid = dc.relnamespace \
-             WHERE vn.nspname = $1::text AND v.relname = $2::text \
-               AND dn.nspname::text NOT IN ($1::text, 'pg_catalog') \
+            "WITH RECURSIVE closure(oid) AS ( \
+                 SELECT v.oid FROM pg_class v JOIN pg_namespace vn ON vn.oid = v.relnamespace \
+                  WHERE vn.nspname = $1::text AND v.relname = $2::text \
+                 UNION \
+                 SELECT d.refobjid \
+                   FROM closure k \
+                   JOIN pg_rewrite r ON r.ev_class = k.oid \
+                   JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
+                                   AND d.refclassid = 'pg_class'::regclass AND d.refobjid <> k.oid \
+                   JOIN pg_class dc ON dc.oid = d.refobjid \
+                   JOIN pg_namespace dn ON dn.oid = dc.relnamespace \
+                  WHERE dn.nspname::text = $1::text \
+             ) \
+             SELECT DISTINCT dn.nspname::text || '.' || dc.relname::text \
+               FROM closure k \
+               JOIN pg_rewrite r ON r.ev_class = k.oid \
+               JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
+                               AND d.refclassid = 'pg_class'::regclass AND d.refobjid <> k.oid \
+               JOIN pg_class dc ON dc.oid = d.refobjid \
+               JOIN pg_namespace dn ON dn.oid = dc.relnamespace \
+              WHERE dn.nspname::text NOT IN ($1::text, 'pg_catalog') \
              UNION \
              SELECT DISTINCT dn.nspname::text || '.' || p.proname::text \
-             FROM pg_class v JOIN pg_namespace vn ON vn.oid = v.relnamespace \
-             JOIN pg_rewrite r ON r.ev_class = v.oid \
-             JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
-                             AND d.refclassid = 'pg_proc'::regclass \
-             JOIN pg_proc p ON p.oid = d.refobjid \
-             JOIN pg_namespace dn ON dn.oid = p.pronamespace \
-             WHERE vn.nspname = $1::text AND v.relname = $2::text \
-               AND dn.nspname::text NOT IN ($1::text, 'pg_catalog') \
+               FROM closure k \
+               JOIN pg_rewrite r ON r.ev_class = k.oid \
+               JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
+                               AND d.refclassid = 'pg_proc'::regclass \
+               JOIN pg_proc p ON p.oid = d.refobjid \
+               JOIN pg_namespace dn ON dn.oid = p.pronamespace \
+              WHERE dn.nspname::text NOT IN ($1::text, 'pg_catalog') \
              ORDER BY 1",
             &[&schema, &view],
         )
@@ -464,6 +478,62 @@ pub fn export_problems(
         ));
     }
     Ok(out)
+}
+
+/// The relations outside `schema` that read something of `schema` (a view of another module over
+/// an export, or over a function of the schema), as `(oid, schema.name)`. A statement that drops
+/// an object of `schema` with `CASCADE` would drop these too, and the importer's ledger would still
+/// say that its step ran.
+pub fn dependents_outside(
+    c: &mut impl GenericClient,
+    schema: &str,
+) -> Result<Vec<(i64, String)>, String> {
+    Ok(c.query(
+        "SELECT DISTINCT v.oid::bigint, vn.nspname::text || '.' || v.relname::text \
+           FROM pg_rewrite r \
+           JOIN pg_class v ON v.oid = r.ev_class \
+           JOIN pg_namespace vn ON vn.oid = v.relnamespace \
+           JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
+          WHERE vn.nspname::text <> $1::text \
+            AND vn.nspname::text NOT IN ('pg_catalog', 'information_schema') \
+            AND ( (d.refclassid = 'pg_class'::regclass AND EXISTS ( \
+                       SELECT 1 FROM pg_class t JOIN pg_namespace tn ON tn.oid = t.relnamespace \
+                        WHERE t.oid = d.refobjid AND tn.nspname::text = $1::text)) \
+               OR (d.refclassid = 'pg_proc'::regclass AND EXISTS ( \
+                       SELECT 1 FROM pg_proc p JOIN pg_namespace pn ON pn.oid = p.pronamespace \
+                        WHERE p.oid = d.refobjid AND pn.nspname::text = $1::text)) ) \
+          ORDER BY 2",
+        &[&schema],
+    )
+    .map_err(|e| db_text(&e))?
+    .iter()
+    .map(|r| (r.get(0), r.get(1)))
+    .collect())
+}
+
+/// Which of `before` (from [`dependents_outside`]) are no longer there.
+pub fn dependents_gone(
+    c: &mut impl GenericClient,
+    before: &[(i64, String)],
+) -> Result<Vec<String>, String> {
+    if before.is_empty() {
+        return Ok(Vec::new());
+    }
+    let oids: Vec<i64> = before.iter().map(|(o, _)| *o).collect();
+    let alive: Vec<i64> = c
+        .query(
+            "SELECT oid::bigint FROM pg_class WHERE oid::bigint = ANY($1::bigint[])",
+            &[&oids],
+        )
+        .map_err(|e| db_text(&e))?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    Ok(before
+        .iter()
+        .filter(|(o, _)| !alive.contains(o))
+        .map(|(_, n)| n.clone())
+        .collect())
 }
 
 /// Whether the group can read what it imports, as one line per import that it cannot: the view is
@@ -544,7 +614,7 @@ pub fn check(
     Ok(out)
 }
 
-/// What a sync did, one line per change.
+/// What a sync changed, one line per change (a grant that was already there is not a change).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkSynced {
     pub granted: Vec<String>,
@@ -648,6 +718,22 @@ pub fn sync(
         for i in &m.imports {
             match exists(c, &i.schema, &i.view)? {
                 Some('v') => {
+                    // What the group holds now, so that the report (and the security log line
+                    // made from it) names a change and not a grant that was already there.
+                    let r = c
+                        .query_one(
+                            "SELECT has_schema_privilege($1::text, n.oid, 'USAGE'), \
+                                    has_table_privilege($1::text, c.oid, 'SELECT'), \
+                                    has_table_privilege($1::text, c.oid, \
+                                        'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                                    OR has_any_column_privilege($1::text, c.oid, \
+                                        'INSERT, UPDATE, REFERENCES') \
+                             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                             WHERE n.nspname = $2::text AND c.relname = $3::text",
+                            &[&m.group, &i.schema, &i.view],
+                        )
+                        .map_err(|e| db_text(&e))?;
+                    let (usage, select, extra): (bool, bool, bool) = (r.get(0), r.get(1), r.get(2));
                     // `SELECT` and nothing more: a right that was added by hand goes first.
                     c.batch_execute(&format!(
                         "REVOKE ALL ON TABLE {s}.{v} FROM {g}; GRANT USAGE ON SCHEMA {s} TO {g}; GRANT SELECT ON {s}.{v} TO {g}",
@@ -656,8 +742,16 @@ pub fn sync(
                         g = quote(&m.group),
                     ))
                     .map_err(|e| db_text(&e))?;
-                    done.granted
-                        .push(format!("select on {}.{} to {}", i.schema, i.view, m.group));
+                    if extra {
+                        done.revoked.push(format!(
+                            "rights beyond select on {}.{} from {}",
+                            i.schema, i.view, m.group
+                        ));
+                    }
+                    if !(usage && select) {
+                        done.granted
+                            .push(format!("select on {}.{} to {}", i.schema, i.view, m.group));
+                    }
                 }
                 None => done.waiting.push(format!(
                     "{}.{} is not there yet (for {})",

@@ -1217,4 +1217,21 @@ fn a_restore_of_two_modules_that_read_each_other_makes_the_grants_between_them_a
         .unwrap()
         .get(0);
     assert_eq!(joined, 1);
+    // The same backup again over the populated target, with --force: both covered modules are
+    // wiped first (beta's view over alpha goes with the wipe of alpha) and replayed in order, so
+    // the view and the grants are back.
+    let r = restore(&dst, Some(&restore_side), &c.data_path, true).unwrap();
+    assert_eq!(r.modules.len(), 2);
+    let joined: i64 = w2
+        .db()
+        .connect()
+        .query_one("SELECT count(*) FROM mod_beta.joined", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(joined, 1);
+    assert!(w2.can_read(&w2.groups[1], "mod_alpha._v1_rows"));
+    assert!(w2.can_read(&w2.groups[0], "mod_beta._v1_notes"));
+    // A wipe of alpha alone (a module of another build reads it) is refused and drops nothing.
+    let e = dst.module_wipe("mod_alpha", &[]).unwrap_err().to_string();
+    assert!(e.contains("mod_beta.joined"), "{e}");
 }

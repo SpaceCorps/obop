@@ -1327,9 +1327,9 @@ impl Backend for Flaky {
         self.gate(false)?;
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
         self.gate(true)?;
-        self.inner.module_wipe(schema)
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

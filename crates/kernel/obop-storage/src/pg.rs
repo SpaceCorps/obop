@@ -845,6 +845,14 @@ impl Backend for Pg {
                     }
                 }
             }
+            // The views of other modules that read this module (Decision 17): a step that drops
+            // what they read with CASCADE would take them with it, and their own step would never
+            // run again.
+            let readers = if role.is_some() {
+                crate::modlink::dependents_outside(c, schema)?
+            } else {
+                Vec::new()
+            };
             for s in statements.iter().chain(grants.iter()) {
                 c.batch_execute(s).map_err(e)?;
             }
@@ -861,6 +869,14 @@ impl Backend for Pg {
                     false,
                     &r.imports,
                 )?;
+                // Decision 17: no view of another module that read this one was dropped with it.
+                let gone = crate::modlink::dependents_gone(c, &readers)?;
+                if !gone.is_empty() {
+                    problems.push(format!(
+                        "the step dropped {} of another module, which read this module's objects (a DROP ... CASCADE reaches the importers of an export): drop the importer's view in the importer's own step, and retire an export after its importers have dropped the import",
+                        gone.join(", ")
+                    ));
+                }
                 // Decision 17: what the module exports is still there, and is what it says.
                 for v in &r.exports {
                     let exists: bool = c
@@ -1470,9 +1486,10 @@ impl Backend for Pg {
         self.main
             .read(Class::List, |c| modbackup::tables(c, schema))
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
         // The wipe opens its own transaction on the connection it is given.
-        self.main.run(Class::Batch, |c| modbackup::wipe(c, schema))
+        self.main
+            .run(Class::Batch, |c| modbackup::wipe(c, schema, readers))
     }
     fn module_load(
         &self,
