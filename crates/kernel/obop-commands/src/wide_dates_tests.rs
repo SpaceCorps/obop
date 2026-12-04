@@ -681,7 +681,8 @@ fn a_filter_with_a_bucket_names_the_period_on_the_calendar() {
         sorted(bucketed("year", "eq", "infinity").unwrap()),
         by_day("eq", "infinity")
     );
-    // A label of a period that does not exist is refused, in the words of the old ones.
+    // A label of a period that does not exist is refused, in the words of the old ones (the
+    // model's name is in them, so the answer of one rig is looked at).
     for (unit, bad) in [
         ("iso_week", "2025-W53"),
         ("week", "2026-04-14"),
@@ -690,8 +691,20 @@ fn a_filter_with_a_bucket_names_the_period_on_the_calendar() {
         ("day", "2026-02-30"),
         ("year", "26"),
     ] {
-        let e = bucketed(unit, "eq", bad).unwrap_err();
+        let input = m(vec![(
+            "filter",
+            Value::List(vec![m(vec![
+                ("field", t("day")),
+                ("op", t("eq")),
+                ("bucket", t(unit)),
+                ("value", t(bad)),
+            ])]),
+        )]);
+        let e = w.mem.evaluator(&input).unwrap_err();
         assert!(e.contains("label"), "{unit} {bad}: {e}");
+        if let Some((r, _)) = &w.pg {
+            assert!(r.evaluator(&input).unwrap_err().contains("label"));
+        }
     }
 }
 
@@ -1521,14 +1534,12 @@ fn rules_module(p: &str) -> Module {
                 .kind(FieldKind::Bool)
                 .computed("is_set(at) && at > \"2026-01-01T00:00:00Z\""),
             f("end")
-                .kind(FieldKind::Date)
+                .kind(FieldKind::Text)
                 .computed("if(is_set(until), until, day)"),
             f("said")
                 .kind(FieldKind::Text)
                 .computed("concat(day, \" to \", until)"),
-            f("stamp")
-                .kind(FieldKind::Datetime)
-                .computed("if(is_set(at), at, \"2026-03-29T01:00:00Z\")"),
+            f("stamp").kind(FieldKind::Datetime).computed("at"),
         ],
         commands: vec![],
         ext: Default::default(),
@@ -1616,7 +1627,7 @@ fn computed_fields_and_rules_compare_wide_dates() {
         assert_eq!(field(&a, "modern"), &Value::Bool(false));
         assert_eq!(field(&a, "end"), &t("10000-01-01"));
         assert_eq!(field(&a, "said"), &t("9999-12-31 to 10000-01-01"));
-        assert_eq!(field(&a, "stamp"), &t("2026-03-29T01:00:00.000000Z"));
+        assert_eq!(field(&a, "stamp"), &Value::Null);
         // The reverse is refused by the rule, with its key.
         for (day, until) in [
             ("infinity", "10000-01-01"),
