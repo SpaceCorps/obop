@@ -992,11 +992,7 @@ fn open_app_for_calls(o: &Opts) -> Result<App, ExitCode> {
 
 fn authenticator(app: &App, o: &Opts) -> Arc<dyn Authenticator> {
     if o.dev_auth {
-        // A customer's build: the dev principals also hold the groups of its modules.
-        match app.customer_groups() {
-            groups if groups.is_empty() => Arc::new(DevAuth),
-            groups => Arc::new(app::DevAuthPlus(groups)),
-        }
+        Arc::new(DevAuth::new(app))
     } else {
         let a = Auth::new(app.store.backend());
         // The set-up page (D96): the first administrator gets what `obop admin create NAME
@@ -2469,7 +2465,7 @@ mod tests {
         let app = App::new();
         app.seed_demo();
         obop_http::router(
-            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth)),
+            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth::new(&app))),
             None,
         )
     }
@@ -2655,7 +2651,7 @@ mod tests {
     fn mcp_lists_and_calls_tools() {
         let app = App::new();
         app.seed_demo();
-        let p = app::dev_principal("dev-agent").unwrap();
+        let p = app::dev_principal("dev-agent", &app).unwrap();
         let mut v = obop_mcp::Session::new();
         let list = obop_mcp::handle(
             &app.dispatcher,
