@@ -11,9 +11,9 @@ use crate::testing::TestDb;
 #[test]
 fn a_declaration_that_holds_together_has_no_problem() {
     let ok = [
-        PersonTable::delete("person_role", &["person_key"]),
-        PersonTable::hook("history", &["person_key"], "keys replaced by a pseudonym"),
-        PersonTable::delete("pair", &["key_a", "key_b"]),
+        PersonTable::delete_rows("person_role", &["person_key"]),
+        PersonTable::hook_rows("history", &["person_key"], "keys replaced by a pseudonym"),
+        PersonTable::delete_rows("pair", &["key_a", "key_b"]),
     ];
     assert_eq!(declaration_problems(&ok), Vec::<String>::new());
     assert_eq!(ok[0].rule_text(), "delete");
@@ -26,13 +26,13 @@ fn a_declaration_that_does_not_hold_together_says_what_is_wrong() {
     let none = declaration_problems(&[]);
     assert!(none[0].contains("declares no table"), "{none:?}");
     let bad = declaration_problems(&[
-        PersonTable::delete("Person", &["k"]),
-        PersonTable::delete("a\"b", &["k"]),
-        PersonTable::delete("t", &[]),
-        PersonTable::delete("t", &["k", "k"]),
-        PersonTable::delete("u", &["k;drop"]),
-        PersonTable::hook("v", &["k"], " "),
-        PersonTable::hook("w", &["k"], "two\nlines"),
+        PersonTable::delete_rows("Person", &["k"]),
+        PersonTable::delete_rows("a\"b", &["k"]),
+        PersonTable::delete_rows("t", &[]),
+        PersonTable::delete_rows("t", &["k", "k"]),
+        PersonTable::delete_rows("u", &["k;drop"]),
+        PersonTable::hook_rows("v", &["k"], " "),
+        PersonTable::hook_rows("w", &["k"], "two\nlines"),
     ])
     .join("\n");
     for want in [
@@ -150,16 +150,16 @@ fn two_modules() -> Option<World> {
 
 fn people_tables() -> Vec<PersonTable> {
     vec![
-        PersonTable::delete("person_role", &["person_key"]),
-        PersonTable::hook("history", &["person_key"], "anonymise in place"),
+        PersonTable::delete_rows("person_role", &["person_key"]),
+        PersonTable::hook_rows("history", &["person_key"], "anonymise in place"),
     ]
 }
 
 fn sales_tables() -> Vec<PersonTable> {
     vec![
-        PersonTable::delete("pair", &["key_a", "key_b"]),
-        PersonTable::delete("by_uuid", &["who"]),
-        PersonTable::delete("by_number", &["who"]),
+        PersonTable::delete_rows("pair", &["key_a", "key_b"]),
+        PersonTable::delete_rows("by_uuid", &["who"]),
+        PersonTable::delete_rows("by_number", &["who"]),
     ]
 }
 
@@ -393,8 +393,8 @@ fn a_hook_that_fails_rolls_back_the_whole_erase_in_every_module() {
     let (pt, st) = (people_tables(), sales_tables());
     // The first module's tables are erased, then the second module's code fails.
     let failing_sales = vec![
-        PersonTable::delete("pair", &["key_a", "key_b"]),
-        PersonTable::hook("by_number", &["who"], "fails"),
+        PersonTable::delete_rows("pair", &["key_a", "key_b"]),
+        PersonTable::hook_rows("by_number", &["who"], "fails"),
     ];
     let boom =
         |_: &mut EraseTx<'_>, t: &str| -> Result<u64, String> { Err(format!("{t} refused")) };
@@ -519,22 +519,22 @@ fn a_declaration_that_the_database_does_not_match_is_refused_before_a_row_is_tou
     for (tables, want) in [
         (
             vec![
-                PersonTable::delete("person_role", &["person_key"]),
-                PersonTable::delete("gone", &["person_key"]),
+                PersonTable::delete_rows("person_role", &["person_key"]),
+                PersonTable::delete_rows("gone", &["person_key"]),
             ],
             "has no such table",
         ),
         (
             vec![
-                PersonTable::delete("person_role", &["person_key"]),
-                PersonTable::delete("history", &["nobody"]),
+                PersonTable::delete_rows("person_role", &["person_key"]),
+                PersonTable::delete_rows("history", &["nobody"]),
             ],
             "the key column nobody does not exist",
         ),
         (
             vec![
-                PersonTable::delete("person_role", &["person_key"]),
-                PersonTable::delete("history", &["id", "person_key"]),
+                PersonTable::delete_rows("person_role", &["person_key"]),
+                PersonTable::delete_rows("history", &["id", "person_key"]),
             ],
             "different kinds",
         ),
@@ -556,7 +556,7 @@ fn a_declaration_that_the_database_does_not_match_is_refused_before_a_row_is_tou
     w.admin()
         .batch_execute("CREATE TABLE mod_people.stamped (at timestamptz)")
         .unwrap();
-    let t = [PersonTable::delete("stamped", &["at"])];
+    let t = [PersonTable::delete_rows("stamped", &["at"])];
     let plan = [ErasePlan {
         module: "people",
         tables: &t,

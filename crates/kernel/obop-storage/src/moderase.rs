@@ -68,9 +68,9 @@ pub struct PersonTable {
 impl PersonTable {
     /// The rows of `table` whose `columns` hold the subject are deleted by obop. The columns must
     /// be of type text, varchar, char, uuid, smallint, integer or bigint, all of one kind.
-    pub fn delete(table: &'static str, columns: &[&'static str]) -> Self {
+    pub fn delete_rows(name: &'static str, columns: &[&'static str]) -> Self {
         Self {
-            table,
+            table: name,
             columns: columns.to_vec(),
             rule: EraseRule::Delete,
         }
@@ -78,11 +78,11 @@ impl PersonTable {
 
     /// `table` is erased by the module's own code, `NativeModule::erase_sql`, for a rule that is
     /// not a plain delete (a history that is anonymised in place, rows that are kept for the
-    /// law). `columns` name the key, as for [`PersonTable::delete`], and `rule` says in a few
+    /// law). `columns` name the key, as for [`PersonTable::delete_rows`], and `rule` says in a few
     /// words what the code does.
-    pub fn hook(table: &'static str, columns: &[&'static str], rule: &'static str) -> Self {
+    pub fn hook_rows(name: &'static str, columns: &[&'static str], rule: &'static str) -> Self {
         Self {
-            table,
+            table: name,
             columns: columns.to_vec(),
             rule: EraseRule::Hook(rule),
         }
@@ -594,7 +594,3 @@ impl ModuleSqlPool {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "moderase_tests.rs"]
-mod tests;

@@ -67,8 +67,8 @@ pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};
 pub use obop_storage::modlink::{SqlExport, SqlImport};
 
 /// Erasing a person from a module's own tables (D99 Decision 16): what `NativeModule::person_tables`
-/// returns (`PersonTable::delete(table, columns)`, which obop erases itself, and
-/// `PersonTable::hook(table, columns, rule)`, which the module's own `erase_sql` erases) and the
+/// returns (`PersonTable::delete_rows(table, columns)`, which obop erases itself, and
+/// `PersonTable::hook_rows(table, columns, rule)`, which the module's own `erase_sql` erases) and the
 /// transaction `erase_sql` is handed.
 pub use obop_storage::moderase::{EraseTx, PersonTable};
 
@@ -199,8 +199,8 @@ pub trait NativeModule: Send + Sync + 'static {
     }
 
     /// The tables of the module's schema that are keyed by a person, each with the column or
-    /// columns that carry the key and how it is erased (D99 Decision 16): `PersonTable::delete`
-    /// for a table obop deletes the person's rows from, `PersonTable::hook` for a table the
+    /// columns that carry the key and how it is erased (D99 Decision 16): `PersonTable::delete_rows`
+    /// for a table obop deletes the person's rows from, `PersonTable::hook_rows` for a table the
     /// module's own [`erase_sql`] erases (a history that is anonymised in place). They are erased
     /// in this order, so a table that points at another is listed first. Needs no database. A
     /// module that returns tables must also return true from [`holds_personal_data`], and the
@@ -213,7 +213,7 @@ pub trait NativeModule: Send + Sync + 'static {
     }
 
     /// Erase the person `tx.subject()` from `table`, a table that [`person_tables`] declared with
-    /// `PersonTable::hook`, and say how many rows were erased. In a dry run (`tx.dry_run()`) count
+    /// `PersonTable::hook_rows`, and say how many rows were erased. In a dry run (`tx.dry_run()`) count
     /// the rows instead and change nothing; the transaction is read only then, so a write is
     /// refused. Run as the module's role, in the one transaction of the whole erase: a failure
     /// here rolls back the erase of every module. Every statement is a `&'static str` with bound

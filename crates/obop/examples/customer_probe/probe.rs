@@ -162,8 +162,8 @@ impl NativeModule for Probe {
     fn person_tables(&self) -> Vec<PersonTable> {
         match self.erase {
             EraseMode::No | EraseMode::NoTables => Vec::new(),
-            EraseMode::Delete => vec![PersonTable::delete("note", &["title"])],
-            EraseMode::Hook | EraseMode::HookFails => vec![PersonTable::hook(
+            EraseMode::Delete => vec![PersonTable::delete_rows("note", &["title"])],
+            EraseMode::Hook | EraseMode::HookFails => vec![PersonTable::hook_rows(
                 "note",
                 &["title"],
                 "anonymise in place: the title is blanked",
@@ -242,6 +242,10 @@ impl NativeModule for Forgetful {
         true
     }
     fn person_tables(&self) -> Vec<PersonTable> {
-        vec![PersonTable::hook("note", &["title"], "a rule nobody wrote")]
+        vec![PersonTable::hook_rows(
+            "note",
+            &["title"],
+            "a rule nobody wrote",
+        )]
     }
 }
