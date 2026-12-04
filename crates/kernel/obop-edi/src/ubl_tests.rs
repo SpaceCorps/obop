@@ -1,0 +1,368 @@
+//! Unit tests of [`read`] on UBL: edited copies of sample 02.
+
+use obop_values::Decimal;
+
+use super::*;
+
+const S02: &str = include_str!("../../../../testdata/e-invoices/own/02-valid-ubl-consulting.xml");
+
+/// `src` with `from` replaced by `to`; `from` must occur exactly once.
+fn edit(src: &str, from: &str, to: &str) -> String {
+    assert_eq!(src.matches(from).count(), 1, "{from:?} must occur once");
+    src.replacen(from, to, 1)
+}
+
+fn read_str(s: &str) -> Result<EInvoice, ReadError> {
+    read(s.as_bytes())
+}
+
+fn err(s: &str) -> String {
+    read_str(s).expect_err("must not read").to_string()
+}
+
+fn dec(s: &str) -> Decimal {
+    Decimal::parse(s).unwrap()
+}
+
+/// Sample 02 as a UBL `CreditNote` of type 381, its due date in `cac:PaymentMeans`.
+fn credit_note() -> String {
+    let s = edit(
+        S02,
+        "<ubl:Invoice xmlns:ubl=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"",
+        "<ubl:CreditNote xmlns:ubl=\"urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2\"",
+    );
+    let s = edit(&s, "</ubl:Invoice>", "</ubl:CreditNote>");
+    let s = edit(
+        &s,
+        "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+        "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+    );
+    let s = edit(&s, "  <cbc:DueDate>2026-11-28</cbc:DueDate>\n", "");
+    let s = edit(
+        &s,
+        "<cac:PaymentMeans><cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>",
+        "<cac:PaymentMeans><cbc:PaymentMeansCode>58</cbc:PaymentMeansCode><cbc:PaymentDueDate>2026-11-28</cbc:PaymentDueDate>",
+    );
+    let s = s.replace("InvoiceLine>", "CreditNoteLine>");
+    let s = s.replace("InvoicedQuantity", "CreditedQuantity");
+    edit(
+        &s,
+        "  <cac:AccountingSupplierParty>",
+        "  <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>BB-2026-0800</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>\n  <cac:AccountingSupplierParty>",
+    )
+}
+
+#[test]
+fn sample_02_reads_every_term() {
+    let inv = read_str(S02).unwrap();
+    assert_eq!(inv.format, Format::XrechnungUbl);
+    assert_eq!(inv.type_code, "380");
+    assert_eq!(inv.number, "BB-2026-0815");
+    assert_eq!(inv.issue_date, Date::new(2026, 11, 14).unwrap());
+    assert_eq!(inv.due_date, Date::new(2026, 11, 28));
+    assert_eq!(inv.currency, "EUR");
+    assert_eq!(inv.buyer_reference.as_deref(), Some("PO-0815"));
+    assert_eq!(
+        inv.payment_terms.as_deref(),
+        Some("Zahlbar innerhalb 14 Tagen")
+    );
+    assert_eq!(inv.preceding_invoice, None);
+    assert_eq!(
+        inv.seller,
+        Party {
+            name: "Beispiel Beratung AG (TEST)".into(),
+            vat_id: Some("DE000000002".into()),
+        }
+    );
+    assert_eq!(inv.buyer.vat_id.as_deref(), Some("DE000000099"));
+    assert_eq!(
+        inv.lines,
+        vec![Line {
+            id: "1".into(),
+            name: "Beratung Buchhaltung, Stunden".into(),
+            quantity: dec("8"),
+            unit_code: "HUR".into(),
+            net_price: dec("120.00"),
+            price_base_quantity: None,
+            net_amount: dec("960.00"),
+            vat_category: "S".into(),
+            vat_rate: Some(dec("19")),
+        }]
+    );
+    assert_eq!(
+        inv.vat_breakdown,
+        vec![VatGroup {
+            category: "S".into(),
+            rate: Some(dec("19")),
+            taxable_amount: dec("960.00"),
+            tax_amount: dec("182.40"),
+        }]
+    );
+    assert_eq!(
+        inv.totals,
+        Totals {
+            line_net_total: dec("960.00"),
+            allowance_total: None,
+            charge_total: None,
+            without_vat: dec("960.00"),
+            vat_total: Some(dec("182.40")),
+            vat_total_accounting: None,
+            with_vat: dec("1142.40"),
+            prepaid: None,
+            rounding: None,
+            due_payable: dec("1142.40"),
+        }
+    );
+}
+
+#[test]
+fn a_credit_note_reads_its_own_elements() {
+    let inv = read_str(&credit_note()).unwrap();
+    assert_eq!(inv.format, Format::XrechnungUbl);
+    assert_eq!(inv.type_code, "381");
+    assert_eq!(inv.due_date, Date::new(2026, 11, 28));
+    assert_eq!(inv.preceding_invoice.as_deref(), Some("BB-2026-0800"));
+    assert_eq!(inv.lines.len(), 1);
+    assert_eq!(inv.lines[0].quantity, dec("8"));
+    assert_eq!(inv.lines[0].unit_code, "HUR");
+
+    // The invoice's elements are not read in a credit note, and the other way round.
+    let invoice_lines = credit_note()
+        .replace("CreditNoteLine>", "InvoiceLine>")
+        .replace("CreditedQuantity", "InvoicedQuantity");
+    assert_eq!(err(&invoice_lines), "BG-25 invoice line is missing");
+    let type_code = edit(
+        &credit_note(),
+        "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+        "<cbc:InvoiceTypeCode>381</cbc:InvoiceTypeCode>",
+    );
+    assert_eq!(err(&type_code), "BT-3 invoice type code is missing");
+    let in_invoice = edit(
+        S02,
+        "<cbc:InvoicedQuantity unitCode=\"HUR\">8</cbc:InvoicedQuantity>",
+        "<cbc:CreditedQuantity unitCode=\"HUR\">8</cbc:CreditedQuantity>",
+    );
+    assert_eq!(
+        err(&in_invoice),
+        "BT-129 invoiced quantity (line 1) is missing"
+    );
+}
+
+#[test]
+fn a_credit_note_due_date_comes_from_payment_means() {
+    // No payment due date anywhere: none.
+    let none = edit(
+        &credit_note(),
+        "<cbc:PaymentDueDate>2026-11-28</cbc:PaymentDueDate>",
+        "",
+    );
+    assert_eq!(read_str(&none).unwrap().due_date, None);
+
+    // Two payment means with the same date are fine; different dates are refused.
+    let means = "<cac:PaymentMeans><cbc:PaymentMeansCode>58</cbc:PaymentMeansCode><cbc:PaymentDueDate>2026-11-28</cbc:PaymentDueDate>";
+    let same = edit(
+        &credit_note(),
+        means,
+        &format!(
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>30</cbc:PaymentMeansCode><cbc:PaymentDueDate>2026-11-28</cbc:PaymentDueDate></cac:PaymentMeans>{means}"
+        ),
+    );
+    assert_eq!(read_str(&same).unwrap().due_date, Date::new(2026, 11, 28));
+    let different = edit(
+        &credit_note(),
+        means,
+        &format!(
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>30</cbc:PaymentMeansCode><cbc:PaymentDueDate>2026-12-01</cbc:PaymentDueDate></cac:PaymentMeans>{means}"
+        ),
+    );
+    assert_eq!(
+        err(&different),
+        "BT-9 payment due date \"2026-11-28\" is not valid: the payment means name different due dates"
+    );
+
+    let bad = edit(
+        &credit_note(),
+        "<cbc:PaymentDueDate>2026-11-28</cbc:PaymentDueDate>",
+        "<cbc:PaymentDueDate>2026-11-31</cbc:PaymentDueDate>",
+    );
+    assert_eq!(
+        err(&bad),
+        "BT-9 payment due date \"2026-11-31\" is not valid: no such day"
+    );
+}
+
+#[test]
+fn prefixes_do_not_matter() {
+    // Only tags and declarations: the namespace URI itself contains "ubl:".
+    let renamed = S02
+        .replace("<ubl:", "<i:")
+        .replace("</ubl:", "</i:")
+        .replace("xmlns:ubl=", "xmlns:i=")
+        .replace("cac:", "a:")
+        .replace("xmlns:cac=", "xmlns:a=")
+        .replace("cbc:", "b:")
+        .replace("xmlns:cbc=", "xmlns:b=");
+    assert!(!renamed.contains("<cbc:") && !renamed.contains("<ubl:"));
+    assert_eq!(read_str(&renamed), read_str(S02));
+
+    // The usual form: the root in the default namespace, no prefix.
+    let default_ns = S02
+        .replace("<ubl:", "<")
+        .replace("</ubl:", "</")
+        .replace("xmlns:ubl=", "xmlns=");
+    assert_eq!(read_str(&default_ns), read_str(S02));
+}
+
+#[test]
+fn the_root_decides_by_namespace_and_name() {
+    // An Invoice element in the credit note namespace, and the other way round.
+    let swapped = edit(
+        S02,
+        "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",
+        "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2",
+    );
+    assert_eq!(read_str(&swapped), Err(ReadError::UnknownFormat));
+    let swapped = edit(
+        &credit_note(),
+        "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2",
+        "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",
+    );
+    assert_eq!(read_str(&swapped), Err(ReadError::UnknownFormat));
+    // Other UBL documents are not invoices.
+    assert_eq!(
+        read_str("<Order xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Order-2\"/>"),
+        Err(ReadError::UnknownFormat)
+    );
+}
+
+#[test]
+fn the_format_follows_the_customization_id() {
+    let spec = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
+    let peppol = edit(
+        S02,
+        spec,
+        "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+    );
+    assert_eq!(read_str(&peppol).unwrap().format, Format::PeppolBis3);
+    let plain = edit(S02, spec, "urn:cen.eu:en16931:2017");
+    assert_eq!(read_str(&plain).unwrap().format, Format::En16931Ubl);
+    // BT-23 (ProfileID) names the Peppol process but does not decide the format.
+    assert!(
+        S02.contains("<cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>")
+    );
+    assert_eq!(read_str(S02).unwrap().format, Format::XrechnungUbl);
+}
+
+#[test]
+fn a_missing_term_is_named() {
+    let cases = [
+        (
+            "<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>",
+            "BT-24 specification identifier is missing",
+        ),
+        (
+            "<cbc:ID>BB-2026-0815</cbc:ID>",
+            "BT-1 invoice number is missing",
+        ),
+        (
+            "<cbc:IssueDate>2026-11-14</cbc:IssueDate>",
+            "BT-2 issue date is missing",
+        ),
+        (
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+            "BT-5 invoice currency code is missing",
+        ),
+        (
+            "<cbc:RegistrationName>Beispiel Beratung AG (TEST)</cbc:RegistrationName>",
+            "BT-27 seller name is missing",
+        ),
+        (
+            "<cbc:RegistrationName>obop Demo Kunde GmbH (TEST)</cbc:RegistrationName>",
+            "BT-44 buyer name is missing",
+        ),
+        (
+            "<cbc:Name>Beratung Buchhaltung, Stunden</cbc:Name>",
+            "BT-153 item name (line 1) is missing",
+        ),
+        (
+            "<cbc:PriceAmount currencyID=\"EUR\">120.00</cbc:PriceAmount>",
+            "BT-146 item net price (line 1) is missing",
+        ),
+        (
+            "<cbc:PayableAmount currencyID=\"EUR\">1142.40</cbc:PayableAmount>",
+            "BT-115 amount due for payment is missing",
+        ),
+    ];
+    for (remove, message) in cases {
+        assert_eq!(err(&edit(S02, remove, "")), message, "removed {remove}");
+    }
+    assert_eq!(
+        err(&edit(S02, " unitCode=\"HUR\"", "")),
+        "BT-130 unit of measure code (line 1) is missing"
+    );
+}
+
+#[test]
+fn bad_values_are_refused() {
+    assert_eq!(
+        err(&edit(
+            S02,
+            "<cbc:IssueDate>2026-11-14</cbc:IssueDate>",
+            "<cbc:IssueDate>20261114</cbc:IssueDate>"
+        )),
+        "BT-2 issue date \"20261114\" is not valid: not YYYY-MM-DD"
+    );
+    assert_eq!(
+        err(&edit(
+            S02,
+            "<cbc:DueDate>2026-11-28</cbc:DueDate>",
+            "<cbc:DueDate>2026-11-31</cbc:DueDate>"
+        )),
+        "BT-9 payment due date \"2026-11-31\" is not valid: no such day"
+    );
+    let e = err(&edit(
+        S02,
+        "<cbc:PriceAmount currencyID=\"EUR\">120.00</cbc:PriceAmount>",
+        "<cbc:PriceAmount currencyID=\"EUR\">120,00</cbc:PriceAmount>",
+    ));
+    assert!(
+        e.starts_with("BT-146 item net price (line 1) \"120,00\" is not valid: "),
+        "{e}"
+    );
+}
+
+#[test]
+fn the_vat_id_is_the_vat_tax_scheme_only() {
+    let seller = "<cac:PartyTaxScheme><cbc:CompanyID>DE000000002</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+    let other = "<cac:PartyTaxScheme><cbc:CompanyID>143/815/08156</cbc:CompanyID><cac:TaxScheme><cbc:ID>FC</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>";
+    assert_eq!(
+        read_str(&edit(S02, seller, other)).unwrap().seller.vat_id,
+        None
+    );
+    assert_eq!(
+        read_str(&edit(S02, seller, &format!("{other}{seller}")))
+            .unwrap()
+            .seller
+            .vat_id
+            .as_deref(),
+        Some("DE000000002")
+    );
+    assert_eq!(
+        err(&edit(S02, seller, &format!("{seller}{seller}"))),
+        "BT-31 seller VAT identifier \"DE000000002\" is not valid: appears more than once"
+    );
+}
+
+#[test]
+fn a_tax_total_in_another_currency_is_bt_111() {
+    let inv = read_str(&edit(
+        S02,
+        "  <cac:LegalMonetaryTotal>",
+        "  <cac:TaxTotal><cbc:TaxAmount currencyID=\"SEK\">2006.40</cbc:TaxAmount></cac:TaxTotal>\n  <cac:LegalMonetaryTotal>",
+    ))
+    .unwrap();
+    assert_eq!(inv.totals.vat_total, Some(dec("182.40")));
+    assert_eq!(inv.totals.vat_total_accounting, Some(dec("2006.40")));
+    // The breakdown is unchanged: the second total has no subtotals.
+    assert_eq!(inv.vat_breakdown.len(), 1);
+}
