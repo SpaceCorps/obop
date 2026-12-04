@@ -348,19 +348,21 @@ fn prepare(spec: &TypedSpec, seq: i64, id: &str, doc: &Fields, found: &mut Found
         }
     }
     for (k, v) in doc {
-        let Some(f) = spec.field(k) else {
-            found.refuse(id, k, "is not a field of this typed model");
-            continue;
-        };
         if v.is_null() {
             if spec.keeps_null(k) {
                 // A JSON null of a `json` field is a value: the column holds `'null'` (OR-47).
                 object.insert(k.clone(), json_cell(v.clone()));
             } else {
+                // Also the null of a key the model does not declare: that is what a package
+                // migration's drop_field leaves, and it holds no value to lose.
                 found.null_keys += 1;
             }
             continue;
         }
+        let Some(f) = spec.field(k) else {
+            found.refuse(id, k, "is not a field of this typed model");
+            continue;
+        };
         match spec.canon_reason(k, v) {
             Err(why) => found.refuse(id, k, why),
             Ok(c) => {
@@ -429,7 +431,7 @@ fn insert_sql(spec: &TypedSpec) -> String {
                 .iter()
                 .any(|f| f.ty == PgType::Jsonb && &q(&f.name) == n)
             {
-                format!("x.{n} -> 'v'")
+                format!("x.{n} -> {}", lit("v"))
             } else {
                 format!("x.{n}")
             }

@@ -1011,6 +1011,10 @@ fn an_undeclared_key_of_a_waiting_model_can_be_left_or_dropped_but_not_set() {
     .expect("drop_field writes a null");
     let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
     assert!(plan.clean(), "the repaired record converts: {plan:?}");
+    assert_eq!(
+        plan.null_keys, 1,
+        "the dropped key is a null, counted and gone"
+    );
 }
 
 #[test]
