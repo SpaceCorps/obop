@@ -380,6 +380,128 @@ fn post(port: u16, token: &str, path: &str, body: J) -> Reply {
 /// A customer's binary declares one tree with one route and one provider: its `obop serve` answers
 /// the route to a service key of the route's contract, and its connectors runtime lists the
 /// provider.
+/// `obop routes status` (D102 R5) of the customer's own binary: the routes of its tree, listed from
+/// the command line with no server running, with who answers each, and the same as JSON; a build
+/// with no tree says so.
+#[test]
+fn obop_routes_status_lists_the_routes_of_a_customers_build_from_the_command_line() {
+    let dir = scratch("routes-status");
+    let db = "sqlite://status.db";
+    // An operator: a person who holds `routes.operator`, and a token that carries only that group.
+    create_admin(&dir, db);
+    let issued = probe(&dir, "on")
+        .args([
+            "agent-token",
+            "ada",
+            "--scopes",
+            "routes.operator",
+            "--db",
+            db,
+        ])
+        .output()
+        .unwrap();
+    assert!(issued.status.success(), "agent-token");
+    let token = String::from_utf8(issued.stdout).unwrap().trim().to_string();
+    let run = |reach: &str, extra: &[&str]| {
+        let out = probe(&dir, reach)
+            .args(["routes", "status", "--token", &token, "--db", db])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let text = run("on", &[]);
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("probe.notes"))
+        .unwrap_or_else(|| {
+            panic!(
+                "no line for probe.notes in:
+{text}"
+            )
+        });
+    // The build starts the route with the instance answering it, and nobody has called it.
+    assert!(line.contains("local") && line.contains("key"), "{line}");
+    assert!(line.contains("no call in 28 days"), "{line}");
+    assert!(text.starts_with("ROUTE"), "{text}");
+    let rows: J = serde_json::from_str(&run("on", &["--json"])).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{rows}");
+    assert_eq!(rows[0]["id"], "probe.notes");
+    assert_eq!(rows[0]["contract"], "probe-notes@1");
+    assert_eq!(rows[0]["owner"], "local");
+    assert_eq!(rows[0]["idle"], true);
+    assert_eq!(rows[0]["calls"], 0);
+    // One route, by its id, and a route that is not there is an error.
+    let one = run("on", &["probe.notes"]);
+    assert!(one.contains("probe.notes"), "{one}");
+    let bad = probe(&dir, "on")
+        .args([
+            "routes",
+            "status",
+            "no.such.route",
+            "--token",
+            &token,
+            "--db",
+            db,
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+    // A build with no tree.
+    assert!(run("off", &[]).contains("no module route tree"));
+}
+
+/// `obop routes openapi CONTRACT` of the customer's own binary: the document of the contract with no
+/// server and no database, the same bytes on every run, and a contract the build has not is an error
+/// that names the ones it has.
+#[test]
+fn obop_routes_openapi_writes_the_document_of_a_contract_of_a_customers_build() {
+    let dir = scratch("routes-openapi");
+    let doc = |reach: &str, contract: &str| {
+        probe(&dir, reach)
+            .args(["routes", "openapi", contract])
+            .output()
+            .unwrap()
+    };
+    let out = doc("on", "probe-notes@1");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout.clone()).unwrap();
+    let j: J = serde_json::from_str(&text).unwrap();
+    assert_eq!(j["openapi"], "3.1.0");
+    assert_eq!(j["info"]["x-obop-contract"], "probe-notes@1");
+    assert_eq!(
+        j["paths"]["/api/probe-api/notes"]["get"]["operationId"],
+        "probe.notes"
+    );
+    // The tree reads the key from `X-Probe-Key`, and the document says where to put it.
+    assert_eq!(
+        j["components"]["securitySchemes"]["header-x-probe-key"]["name"],
+        "x-probe-key"
+    );
+    // No command, group or upstream service is named, and the bytes do not change between runs.
+    for banned in ["probe_note", "probe.reader", "upstream.example.test"] {
+        assert!(!text.contains(banned), "the document says {banned}");
+    }
+    assert_eq!(doc("on", "probe-notes@1").stdout, out.stdout);
+    let wrong = doc("on", "nothing@1");
+    assert!(!wrong.status.success());
+    assert!(
+        String::from_utf8_lossy(&wrong.stderr).contains("probe-notes@1"),
+        "{}",
+        String::from_utf8_lossy(&wrong.stderr)
+    );
+    assert!(!doc("off", "probe-notes@1").status.success());
+}
+
 #[test]
 fn a_customer_binary_serves_its_route_tree_and_lists_its_provider() {
     let dir = scratch("serve");
