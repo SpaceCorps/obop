@@ -5,9 +5,11 @@
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
 //! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError`,
-//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`; the native module
-//! API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate `obop-native`, and the
-//! version number counts the breaking changes of both.
+//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`, and with the `testkit`
+//! feature (off in every release build) `testkit`, the test kit of a customer build (D98 C4). The
+//! native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate
+//! `obop-native`, and the version number counts the breaking changes of both.
+//! `docs/CUSTOMER-BUILDS.md` is the guide for the author of a customer crate.
 
 #[cfg(test)]
 mod account_tests;
@@ -180,6 +182,8 @@ mod stock_count;
 #[cfg(test)]
 mod stock_count_tests;
 mod storage_cli;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 mod update_cmd;
 #[cfg(test)]
 mod update_move_tests;
@@ -1180,7 +1184,9 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         // The only place the binary says what its modules declare, and it connects to nothing:
         // the locale of a database is fixed when it is made. The values must pass the build's
         // own check first, so that none of them can end its comment line.
-        o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
+        o.build
+            .check_sessions()
+            .map_err(|e| fail(&format!("error: {e}")))?;
         for (id, session) in o.build.sql_sessions(&ids) {
             println!("-- Module {id} declares: {session}.");
         }
