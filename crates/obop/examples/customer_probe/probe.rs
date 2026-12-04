@@ -5,9 +5,7 @@
 //! through a real process of a customer's binary.
 
 use obop_commands::Value;
-use obop_native::{
-    Ctx, EraseTx, ModuleMigration, NATIVE_API_VERSION, NativeModule, PersonTable,
-};
+use obop_native::{Ctx, EraseTx, ModuleMigration, NATIVE_API_VERSION, NativeModule, PersonTable};
 use obop_registry::{CommandDef, FieldDef, ModelDef, Module, ModuleMeta};
 use obop_types::DataClass;
 use std::collections::BTreeMap;
@@ -186,10 +184,7 @@ impl NativeModule for Probe {
             tx.execute("DELETE FROM note WHERE title = $1", &[&who])?;
             return Err("the module refused to finish".into());
         }
-        tx.execute(
-            "UPDATE note SET title = 'erased' WHERE title = $1",
-            &[&who],
-        )
+        tx.execute("UPDATE note SET title = 'erased' WHERE title = $1", &[&who])
     }
 
     fn register(&self, ctx: &Ctx) {

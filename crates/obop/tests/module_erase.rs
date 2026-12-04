@@ -326,7 +326,8 @@ fn a_dry_run_counts_and_changes_nothing_and_an_erase_deletes_and_both_leave_a_li
         "{log:?}"
     );
     assert!(
-        log.iter().any(|l| l.contains("erased:") && l.contains("module probe")),
+        log.iter()
+            .any(|l| l.contains("erased:") && l.contains("module probe")),
         "{log:?}"
     );
     for l in &log {
@@ -391,8 +392,7 @@ fn a_hook_rule_without_a_hook_fails_the_dry_run_before_anything_changes() {
     let r = pg.erase("forgot", &["--subject", "alice", "--dry-run"]);
     assert_ne!(r.code, 0, "{}{}", r.out, r.err);
     assert!(
-        r.err
-            .contains("the module does not implement erase_sql"),
+        r.err.contains("the module does not implement erase_sql"),
         "{}",
         r.err
     );
