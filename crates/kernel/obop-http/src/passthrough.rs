@@ -12,6 +12,14 @@
 //! the hop-by-hop headers, the CORS headers of the upstream service (the route's own mode answers
 //! those) or any `X-Obop-*` header (so an upstream service cannot say it was a breaker).
 //!
+//! **Verbatim headers (Decision 20).** On a route that has literal headers (`Route::literal`, or
+//! the tree's), the upstream service's headers go through as they came, a repeated header repeated,
+//! the cross-origin headers and `Content-Encoding` among them, and the route adds none of its own
+//! pairs to such an answer (it is marked `Relayed`). Still dropped: the hop-by-hop headers and the
+//! ones `Connection` names, `Content-Length`, cookies, `X-Obop-*`, and the headers that set a
+//! policy for the whole origin of the instance (`Strict-Transport-Security`, `Clear-Site-Data`,
+//! `NEL`, `Alt-Svc` and the like: see `dropped_verbatim`).
+//!
 //! **What is refused.** A path with a dot segment, an empty segment, an encoded slash or backslash or
 //! a control character is refused before anything is sent, so the request cannot leave the tree's
 //! path (the host is the operator's fixed origin and never comes from a request). A method other
@@ -53,6 +61,7 @@
 //! forwarded call writes no line in the data flow log: it has no connection.
 
 use super::{HttpState, api_error, blocking};
+use crate::literal::Literal;
 use crate::routes::{CorsMode, Route, RouteTree, count, header_ok};
 use crate::routes::{RefusalKind, refused};
 use axum::{
@@ -148,6 +157,9 @@ pub struct Fallback {
     pub request_headers: Vec<String>,
     /// What a forwarded write may carry; a route's own limit when it has one.
     pub body_limit: usize,
+    /// The literal headers of the fallback (Decision 20); `None` takes the tree's policy. With a
+    /// literal policy the upstream service's own headers go through as they came.
+    pub literal: Option<Literal>,
 }
 
 impl Fallback {
@@ -159,7 +171,15 @@ impl Fallback {
             cors: None,
             request_headers: Vec::new(),
             body_limit: crate::routes::BODY_LIMIT_DEFAULT,
+            literal: None,
         }
+    }
+
+    /// Answer with these literal headers, and relay the upstream service's own headers as they
+    /// came (D102 Decision 20). Not with `cors`.
+    pub fn literal(mut self, l: Literal) -> Self {
+        self.literal = Some(l);
+        self
     }
 
     pub fn body_limit(mut self, bytes: usize) -> Self {
@@ -282,6 +302,14 @@ impl Upstream {
             }
             if f.body_limit == 0 || f.body_limit > crate::routes::BODY_LIMIT_MAX {
                 return Err("the body limit of the fallback is 1 byte to 16 MiB".into());
+            }
+            if let Some(l) = &f.literal {
+                if f.cors.is_some() {
+                    return Err(
+                        "the fallback has literal headers and a cross-origin mode: the literal headers say it all".into(),
+                    );
+                }
+                l.check().map_err(|why| format!("the fallback: {why}"))?;
             }
         }
         Ok(())
@@ -686,9 +714,8 @@ impl Rt {
         }
     }
 
-    /// Send one call, once. Blocking. The call is counted as forwarded for the route `route` only
-    /// when the breaker lets it go and the client does not refuse it before sending: a refusal made
-    /// here is not a forwarded call.
+    /// [`Rt::send_with`] with the headers of the answer filtered as before Decision 20.
+    #[cfg(test)]
     pub(crate) fn send(
         &self,
         state: &HttpState,
@@ -697,6 +724,24 @@ impl Rt {
         target: &str,
         headers: Vec<(String, String)>,
         body: Option<Vec<u8>>,
+    ) -> Response {
+        self.send_with(state, route, method, target, headers, body, false)
+    }
+
+    /// Send one call, once. Blocking. The call is counted as forwarded for the route `route` only
+    /// when the breaker lets it go and the client does not refuse it before sending: a refusal made
+    /// here is not a forwarded call. With `verbatim` the headers of the upstream service's answer
+    /// go through as they came (Decision 20) and the answer is marked [`Relayed`].
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn send_with(
+        &self,
+        state: &HttpState,
+        route: &str,
+        method: &str,
+        target: &str,
+        headers: Vec<(String, String)>,
+        body: Option<Vec<u8>>,
+        verbatim: bool,
     ) -> Response {
         let (admit, change) = self.breaker.admit();
         if let Some(c) = &change {
@@ -733,7 +778,7 @@ impl Rt {
         let (resp, ok) = match sent {
             Ok(r) => {
                 let ok = r.status < 500;
-                (answer(r), ok)
+                (answer(r, verbatim), ok)
             }
             // No text of the error is kept: it can carry the address of the upstream service.
             Err(NetError::Timeout) => (
@@ -831,7 +876,50 @@ const DROP: [&str; 14] = [
     "alt-svc",
 ];
 
-fn answer(r: obop_connectors::net::Response) -> Response {
+/// The mark on an answer of the upstream service that was relayed with its own headers (a literal
+/// policy, Decision 20): the route adds none of the literal pairs to it, for the upstream service
+/// has said its headers already.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Relayed;
+
+/// The headers of an upstream answer that a verbatim relay still drops: the hop-by-hop headers and
+/// the ones `Connection` names, the length (the body is written again, and hyper says its length),
+/// cookies, `X-Obop-*` (how obop says what it did; an upstream service cannot say it was a
+/// breaker) and the headers that set a policy for the whole origin of the instance and not for the
+/// answer: they would change what a browser remembers about the instance's own host, which the
+/// instance's proxy decides (Q240).
+fn dropped_verbatim(name: &str, named_by_connection: &[String]) -> bool {
+    const KEEP_OUT: [&str; 23] = [
+        "connection",
+        "keep-alive",
+        "proxy-authenticate",
+        "proxy-authorization",
+        "proxy-connection",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+        "content-length",
+        "set-cookie",
+        "set-cookie2",
+        "alt-svc",
+        "strict-transport-security",
+        "clear-site-data",
+        "nel",
+        "report-to",
+        "reporting-endpoints",
+        "origin-agent-cluster",
+        "service-worker-allowed",
+        "public-key-pins",
+        "public-key-pins-report-only",
+        "expect-ct",
+    ];
+    KEEP_OUT.contains(&name)
+        || name.starts_with("x-obop-")
+        || named_by_connection.iter().any(|n| n == name)
+}
+
+fn answer(r: obop_connectors::net::Response, verbatim: bool) -> Response {
     let Ok(status) = StatusCode::from_u16(r.status) else {
         return bad_gateway(
             StatusCode::BAD_GATEWAY,
@@ -841,9 +929,25 @@ fn answer(r: obop_connectors::net::Response) -> Response {
     };
     let mut out = Response::new(Body::from(r.body));
     *out.status_mut() = status;
+    // The names a `Connection` header lists are hop-by-hop for this one hop (RFC 9110).
+    let named: Vec<String> = if verbatim {
+        r.headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("connection"))
+            .flat_map(|(_, v)| v.split(','))
+            .map(|t| t.trim().to_ascii_lowercase())
+            .filter(|t| !t.is_empty())
+            .collect()
+    } else {
+        Vec::new()
+    };
     for (k, v) in &r.headers {
         let k = k.to_ascii_lowercase();
-        if DROP.contains(&k.as_str())
+        if verbatim {
+            if dropped_verbatim(&k, &named) {
+                continue;
+            }
+        } else if DROP.contains(&k.as_str())
             || k.starts_with("access-control-")
             || k.starts_with("x-obop-")
         {
@@ -855,6 +959,9 @@ fn answer(r: obop_connectors::net::Response) -> Response {
         ) {
             out.headers_mut().append(n, v);
         }
+    }
+    if verbatim {
+        out.extensions_mut().insert(Relayed);
     }
     out
 }
@@ -957,6 +1064,9 @@ pub(crate) struct Target {
     pub relay_writes: bool,
     /// What the route itself reads of a request body: the same limit whoever answers.
     pub body_limit: usize,
+    /// The route has a literal policy: the upstream service's headers go through as they came
+    /// (Decision 20).
+    pub verbatim: bool,
 }
 
 /// The request headers a route or a fallback allows: the ones of its key reader (the route's own,
@@ -967,6 +1077,7 @@ pub(crate) fn target_of_route(tree: &RouteTree, route: &Route, relay_writes: boo
         allowed: tree.allowed_headers(route),
         relay_writes,
         body_limit: route.body_limit,
+        verbatim: tree.literal_of(route).is_some(),
     }
 }
 
@@ -1130,10 +1241,11 @@ pub(crate) async fn serve(
     let headers = forwarded_headers(&parts.headers, &target.allowed, chain);
     let method = parts.method.as_str().to_string();
     let id = target.id;
+    let verbatim = target.verbatim;
     blocking(move || {
         let _permit = permit;
         // Counted in `send`, once the breaker lets the call go.
-        rt.send(&state, &id, &method, &path, headers, bytes)
+        rt.send_with(&state, &id, &method, &path, headers, bytes, verbatim)
     })
     .await
 }

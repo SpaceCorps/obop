@@ -12,7 +12,7 @@ use obop_commands::{Authenticator, Store, Value};
 use obop_http::HttpState;
 use obop_http::mcp::McpConfig;
 use obop_http::routes::{
-    Bind, CorsMode, ErrorMap, KeyReader, Render, Route, RouteError, RouteTree, Verb,
+    Bind, CorsMode, ErrorMap, KeyReader, Literal, Render, Route, RouteError, RouteTree, Verb,
 };
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module};
 use obop_types::DataClass;
@@ -931,5 +931,83 @@ fn the_output_gate_gives_a_document_to_a_person_and_never_to_an_agent() {
             .value;
         let why = Document::from_value(&v).unwrap_err().0;
         assert!(why.contains("set-cookie"), "{why}");
+    });
+}
+
+/// The routes of a contract whose headers are fixed to the byte (D102 Decision 20): one literal list
+/// for the tree, no header of obop's own, and the same documents and maps as above.
+fn literal_tree() -> RouteTree {
+    let mut statement = route(
+        "rtd.statement",
+        "/accounts/{id}/statement",
+        "rtd_account.statement",
+    )
+    .bind(Bind::path("id", "id"));
+    for m in maps() {
+        statement = statement.on_error(m);
+    }
+    RouteTree::new("rtd", "rtd")
+        .reader(KeyReader::bearer())
+        .literal(
+            Literal::new()
+                .header("Cache-Control", "no-store")
+                .header("Access-Control-Allow-Origin", "*")
+                .header("X-Contract", "rtd"),
+        )
+        .obop_headers(false)
+        .route(statement)
+        .route(
+            route("rtd.cached", "/cached", "rtd_account.cached")
+                .bind(Bind::query("status", "status")),
+        )
+}
+
+#[test]
+fn a_literal_policy_gives_a_document_exactly_the_headers_the_command_and_the_list_say() {
+    each_store(|rt, store| {
+        let g = rig_over(store, vec![literal_tree()], rt).unwrap();
+        let id = g.account("Ada", "1.50", "0.1000");
+        rt.block_on(async {
+            let names = |got: &Got| {
+                got.h
+                    .keys()
+                    .map(|k| k.as_str().to_string())
+                    .collect::<std::collections::BTreeSet<_>>()
+            };
+            let ok = g.get(&format!("/api/rtd/accounts/{id}/statement")).await;
+            assert_eq!(ok.status, 200, "{}", ok.text);
+            // The body is the command's, byte for byte, as without a list.
+            assert_eq!(ok.text, statement_text("Ada", "1.50", "0.1000"));
+            // The command's own headers (`etag`, `x-note`), the list, the answer's own framing and
+            // the `nosniff` of every document: nothing else (no Vary, no X-Obop-*).
+            let want: std::collections::BTreeSet<String> = [
+                "content-type",
+                "content-length",
+                "etag",
+                "x-note",
+                "x-content-type-options",
+                "cache-control",
+                "access-control-allow-origin",
+                "x-contract",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+            assert_eq!(names(&ok), want);
+            assert_eq!(ok.header("cache-control"), "no-store");
+            assert_eq!(ok.header("access-control-allow-origin"), "*");
+            assert_eq!(ok.header("x-contract"), "rtd");
+            // A list that says `Cache-Control` outranks the command's own rule on a success.
+            let cached = g.get("/api/rtd/cached?status=200").await;
+            assert_eq!(cached.status, 200);
+            assert_eq!(cached.header("cache-control"), "no-store");
+            // A refusal the route maps carries the list as well.
+            let nf = g.get("/api/rtd/accounts/missing/statement").await;
+            assert_eq!(nf.status, 404);
+            assert_eq!(nf.text, "{\"ok\":false,\"error\":\"ACCOUNT_NOT_FOUND\"}");
+            assert_eq!(nf.header("access-control-allow-origin"), "*");
+            assert_eq!(nf.header("x-contract"), "rtd");
+            assert!(!nf.has("x-obop-contract") && !nf.has("vary"));
+        });
     });
 }

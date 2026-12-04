@@ -14,7 +14,10 @@
 //! ([`RouteError`] stops the start). A route, or the fallback of a tree, may also be answered by an
 //! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. A route may have
 //! a key reader of its own, and a reader may give several candidate keys that are tried in a stated
-//! order (Decision 14). Not here: binary routes and the limit for open routes (R4), the contract
+//! order (Decision 14). A tree, a route and the fallback may write their response headers as literal
+//! pairs instead of taking the generated ones, a tree may leave out `X-Obop-Contract` and
+//! `X-Obop-Served-By`, and a route with literal headers relays an upstream service's headers as they
+//! came (Decision 20, `literal.rs`). Not here: binary routes and the limit for open routes (R4), the contract
 //! documents, `obop routes status` and the sealed-pepper counters (R5).
 
 use super::{
@@ -23,7 +26,8 @@ use super::{
 };
 use crate::document;
 pub use crate::document::ErrorMap;
-use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Rt, SERVED_BY, Upstream};
+pub use crate::literal::{Literal, Preflight};
+use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Relayed, Rt, SERVED_BY, Upstream};
 use axum::{
     Router,
     body::Body,
@@ -694,13 +698,18 @@ pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape, asked: &Asked) -> 
 /// An answer of the tree that belongs to no route (its 404 and 405, and the fallback's own 404 and
 /// 503): in the tree's shape, if it has one, and then never stored by a cache, whatever status the
 /// shape gives. Without a shape it is obop's answer as before.
-fn bare(tree: &RouteTree, resp: Response) -> Response {
+fn bare(tree: &RouteTree, mut resp: Response) -> Response {
+    // The tree's literal headers (Decision 20) are on its own 404 and 405 too, and then the
+    // default `no-store` below is not added: the list says everything.
+    if let Some(l) = &tree.literal {
+        l.apply(resp.headers_mut());
+    }
     match &tree.errors {
         Some(s) => {
             let asked = Asked::default();
             let mut r = apply_shape(resp, s, &asked);
             r.extensions_mut().insert(ShapeOf(s.clone(), asked));
-            if !r.headers().contains_key(header::CACHE_CONTROL) {
+            if tree.literal.is_none() && !r.headers().contains_key(header::CACHE_CONTROL) {
                 r.headers_mut()
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             }
@@ -899,6 +908,10 @@ pub struct Route {
     pub group: String,
     /// `None` takes the tree's mode.
     pub cors: Option<CorsMode>,
+    /// The headers of this route as the build wrote them (Decision 20), in place of the generated
+    /// ones and in place of the tree's literal headers. `None` takes the tree's. Not with `cors`,
+    /// and not with `cache` (put `cache-control` in the list).
+    pub literal: Option<Literal>,
     /// Request headers a browser may send besides the ones the key reader reads and
     /// `content-type`, `accept` and `accept-language`, and the ones a `Header` bind reads.
     pub request_headers: Vec<String>,
@@ -940,6 +953,7 @@ impl Route {
             render: Render::Raw,
             group: group.to_string(),
             cors: None,
+            literal: None,
             request_headers: Vec::new(),
             reader: None,
             cache: None,
@@ -991,6 +1005,15 @@ impl Route {
 
     pub fn cors(mut self, mode: CorsMode) -> Self {
         self.cors = Some(mode);
+        self
+    }
+
+    /// Send exactly these headers, and none of the generated ones, on every answer of this route,
+    /// and answer a preflight as the list says (D102 Decision 20). An empty `Literal::new()` is the
+    /// way to switch the cross-origin and cache headers off for one route of a tree that has a
+    /// literal policy of its own.
+    pub fn literal(mut self, l: Literal) -> Self {
+        self.literal = Some(l);
         self
     }
 
@@ -1054,6 +1077,12 @@ pub struct RouteTree {
     pub key_in_url: bool,
     /// The mode of a route that does not say its own.
     pub cors: CorsMode,
+    /// The headers of every route of the tree that has none of its own, as the build wrote them
+    /// (Decision 20). When set, it is used in place of `cors` for those routes.
+    pub literal: Option<Literal>,
+    /// Whether the answers of the tree's routes carry `X-Obop-Contract` and `X-Obop-Served-By`.
+    /// True unless the build turns it off (Decision 20).
+    pub obop_headers: bool,
     pub routes: Vec<Route>,
     /// The one upstream service that routes (and the fallback) of this tree can be handed to.
     pub upstream: Option<Upstream>,
@@ -1069,6 +1098,8 @@ impl RouteTree {
             reader: KeyReader::bearer(),
             key_in_url: false,
             cors: CorsMode::None,
+            literal: None,
+            obop_headers: true,
             routes: Vec::new(),
             upstream: None,
             errors: None,
@@ -1113,13 +1144,43 @@ impl RouteTree {
         self
     }
 
+    /// Send exactly these headers on every answer of the tree's routes (those that have no
+    /// `cors` or `literal` of their own), and none of the generated ones (D102 Decision 20).
+    pub fn literal(mut self, l: Literal) -> Self {
+        self.literal = Some(l);
+        self
+    }
+
+    /// Say whether the answers of this tree carry `X-Obop-Contract` and `X-Obop-Served-By`; they do
+    /// unless it is turned off (an outside contract may fix its headers to the byte, Decision 20).
+    /// The 503 of a storage fault keeps the headers D74 names for it, `X-Obop-Applied` among them.
+    pub fn obop_headers(mut self, on: bool) -> Self {
+        self.obop_headers = on;
+        self
+    }
+
     pub fn route(mut self, r: Route) -> Self {
         self.routes.push(r);
         self
     }
 
+    /// The generated cross-origin mode of `r`. A route with a literal policy has none: it is
+    /// `None` here, and its preflight is the literal one or a refusal.
     fn mode_of(&self, r: &Route) -> CorsMode {
+        if self.literal_of(r).is_some() {
+            return CorsMode::None;
+        }
         r.cors.unwrap_or(self.cors)
+    }
+
+    /// The literal headers that apply to `r`: its own, else the tree's unless the route chose a
+    /// generated mode of its own.
+    pub(crate) fn literal_of<'a>(&'a self, r: &'a Route) -> Option<&'a Literal> {
+        match (&r.literal, r.cors) {
+            (Some(l), _) => Some(l),
+            (None, Some(_)) => None,
+            (None, None) => self.literal.as_ref(),
+        }
     }
 
     /// The reader of `r`: its own, or the tree's.
@@ -1294,6 +1355,10 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 t.reader.label
             )));
         }
+        if let Some(l) = &t.literal {
+            l.check()
+                .map_err(|e| RouteError(at(&format!("the literal headers: {e}"))))?;
+        }
         reader_usable(&t.reader).map_err(|e| RouteError(at(&e)))?;
         // The tree's reader serves the fallback and the preflight of every route, also when each
         // route has a reader of its own, so its header names are checked here, once.
@@ -1458,6 +1523,20 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 && (HeaderValue::from_str(c).is_err() || c.is_empty())
             {
                 return bad(at("the cache header is not a valid header value"));
+            }
+            if let Some(l) = &r.literal {
+                if r.cors.is_some() {
+                    return bad(at(
+                        "it has literal headers and a cross-origin mode: the literal headers say it all, so leave `cors` out",
+                    ));
+                }
+                l.check()
+                    .map_err(|e| RouteError(at(&format!("the literal headers: {e}"))))?;
+            }
+            if r.cache.is_some() && t.literal_of(r).is_some() {
+                return bad(at(
+                    "it has a literal policy, which sends no header of its own making: put `cache-control` in the literal headers and leave `cache` out",
+                ));
             }
             for h in &r.request_headers {
                 header_ok(h).map_err(|e| RouteError(at(&e)))?;
@@ -1911,10 +1990,23 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
         router = router.route(path, mr);
     }
     let (s, t) = (state.clone(), tree.clone());
-    router.fallback(move |req: Request| {
+    let router = router.fallback(move |req: Request| {
         let (s, t) = (s.clone(), t.clone());
         async move { serve_fallback(s, t, req).await }
-    })
+    });
+    // A tree that says no to the headers of obop's own (Decision 20) sends no `X-Obop-Served-By`,
+    // whichever path of the router made the answer.
+    if tree.obop_headers {
+        router
+    } else {
+        router.layer(axum::middleware::from_fn(without_served_by))
+    }
+}
+
+async fn without_served_by(req: Request, next: axum::middleware::Next) -> Response {
+    let mut r = next.run(req).await;
+    r.headers_mut().remove(SERVED_BY);
+    r
 }
 
 /// The route that stands for the fallback of a tree: it has no command, only the contract, the
@@ -1932,6 +2024,7 @@ fn fallback_route(tree: &RouteTree, f: &Fallback) -> Route {
         r.verbs = vec![Verb::Get, Verb::Post, Verb::Put, Verb::Patch, Verb::Delete];
     }
     r.cors = f.cors;
+    r.literal = f.literal.clone();
     r.request_headers = f.request_headers.clone();
     r.body_limit = f.body_limit;
     r
@@ -2070,6 +2163,28 @@ fn refused_preflight(vary: bool) -> Response {
 fn preflight(state: &HttpState, tree: &RouteTree, at: &[&Route], req: Request) -> Response {
     let h = req.headers();
     let verbs: Vec<Verb> = at.iter().flat_map(|r| r.verbs.clone()).collect();
+    // A route with a literal preflight answers every `OPTIONS` at its path with that answer and
+    // nothing else, whatever the request says (Decision 20): the build wrote the answer, and no
+    // part of the request chooses or changes it. The route is the one the request asks about, or
+    // the first at the path.
+    let asked = h
+        .get(header::ACCESS_CONTROL_REQUEST_METHOD)
+        .and_then(|v| v.to_str().ok());
+    let chosen = asked
+        .and_then(|want| {
+            at.iter().copied().find(|r| {
+                r.verbs
+                    .iter()
+                    .any(|v| v.as_str() == want || (*v == Verb::Get && want == "HEAD"))
+            })
+        })
+        .or_else(|| at.first().copied());
+    if let Some(answer) = chosen
+        .and_then(|r| tree.literal_of(r))
+        .and_then(Literal::preflight_answer)
+    {
+        return answer;
+    }
     let Some(want) = h
         .get(header::ACCESS_CONTROL_REQUEST_METHOD)
         .and_then(|v| v.to_str().ok())
@@ -2166,9 +2281,20 @@ fn finish(
     };
     // A refusal is never stored, also when a shape answers it with a 2xx.
     let success = resp.status().is_success() && resp.extensions().get::<Refused>().is_none();
+    let relayed = resp.extensions().get::<Relayed>().is_some();
     let hs = resp.headers_mut();
-    if let Ok(v) = HeaderValue::from_str(&route.contract) {
+    if tree.obop_headers
+        && let Ok(v) = HeaderValue::from_str(&route.contract)
+    {
         hs.insert("x-obop-contract", v);
+    }
+    // A literal policy sends the build's pairs and none of the generated headers below. An answer
+    // of the upstream service that was relayed with its own headers has said its headers already.
+    if let Some(l) = tree.literal_of(route) {
+        if !relayed {
+            l.apply(hs);
+        }
+        return resp;
     }
     // The answer depends on the key, so a cache must tell callers apart by the headers the reader
     // looks at. (A key in the URL is part of the cache key already.)
