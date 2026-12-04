@@ -171,6 +171,7 @@ fn target(relay: bool) -> Target {
             .collect(),
         relay_writes: relay,
         body_limit: 1 << 20,
+        verbatim: false,
     }
 }
 
