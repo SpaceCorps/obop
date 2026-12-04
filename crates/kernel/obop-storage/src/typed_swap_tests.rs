@@ -568,6 +568,74 @@ fn a_model_with_document_rows_is_pending_and_a_new_one_under_ddl_never_is_too() 
 }
 
 #[test]
+fn a_model_that_waits_for_the_swap_is_checked_against_its_columns() {
+    // D104 Q171 (the owner's ruling of 2026-12-02, OR-50): while a model waits for the swap, a
+    // write is refused for what its column could not hold, naming the record and the field and
+    // never the value, and what the write does not change is not checked again.
+    let (db, b) = need_db!();
+    seed(&*b, "swap_a", 2);
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    assert!(!table_exists(&db, "swap_a"), "the model is still documents");
+    let refused = |op: Op| match b.apply_checked(&[op]) {
+        Err(crate::ApplyError::Conflict { reason, .. }) => reason,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    let secret = "a value that must not be echoed";
+    let r = refused(Op::Insert {
+        model: "swap_a".into(),
+        id: "9".into(),
+        fields: fields(json!({"code": "x", "qty": secret})),
+    });
+    assert!(r.contains("swap_a 9") && r.contains("qty"), "{r}");
+    assert!(!r.contains(secret), "{r}");
+    let r = refused(Op::Insert {
+        model: "swap_a".into(),
+        id: "9".into(),
+        fields: fields(json!({"code": "x", "nope": 1})),
+    });
+    assert!(r.contains("nope") && r.contains("not a field"), "{r}");
+    let r = refused(Op::Patch {
+        model: "swap_a".into(),
+        id: "1".into(),
+        patch: fields(json!({"day": "2026-02-30"})),
+        expect: Vec::new(),
+    });
+    assert!(r.contains("swap_a 1") && r.contains("day"), "{r}");
+    // Nothing was written by a refused batch.
+    assert_eq!(doc_rows(&db, "swap_a"), 2);
+    assert!(b.get("swap_a", "9").unwrap().is_none());
+    // A good write is stored as a document, and a value that the write leaves as it is is not
+    // checked again. A value for the generated column is a claim that the plan compares.
+    b.apply_checked(&[Op::Insert {
+        model: "swap_a".into(),
+        id: "3".into(),
+        fields: fields(doc(3)),
+    }])
+    .unwrap();
+    b.apply_checked(&[Op::Patch {
+        model: "swap_a".into(),
+        id: "1".into(),
+        patch: fields(json!({"qty": 8})),
+        expect: Vec::new(),
+    }])
+    .unwrap();
+    assert_eq!(doc_rows(&db, "swap_a"), 3);
+    assert_eq!(b.get("swap_a", "1").unwrap().unwrap()["qty"], 8);
+    // A model that does not declare the layout is not checked at all.
+    b.apply_checked(&[Op::Insert {
+        model: "swap_free".into(),
+        id: "1".into(),
+        fields: fields(json!({"qty": "anything"})),
+    }])
+    .unwrap();
+    // The records that passed the check convert.
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    let done = b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(done.records, 3);
+}
+
+#[test]
 fn a_stale_process_reads_and_writes_the_new_place() {
     let (db, a) = need_db!();
     seed(&*a, "swap_a", 5);

@@ -42,6 +42,15 @@ pub(crate) trait TxView {
         let _ = model;
         None
     }
+    /// The typed layout of a model that declares it and still holds documents, waiting for the
+    /// swap of D104 Decision 9 (`None` on a backend that has no such model). Its writes have the
+    /// values checked as the column would hold them ([`TypedSpec::check_waiting`], D104 Q171, the
+    /// owner's ruling of 2026-12-02, OR-50); the record stays a document, and its ids are not
+    /// rewritten.
+    fn waiting(&self, model: &str) -> Option<Arc<TypedSpec>> {
+        let _ = model;
+        None
+    }
     /// Who computes what the database would (defaults such as `now()`, generated columns).
     fn side(&self) -> Side {
         Side::Obop
@@ -168,11 +177,15 @@ fn shaped(
     existing: Option<&Fields>,
     rec: Fields,
 ) -> std::result::Result<Fields, ApplyError> {
+    let refused = |reason| ApplyError::Conflict { index, reason };
     match tx.typed(model) {
-        None => Ok(rec),
-        Some(spec) => spec
-            .write(id, existing, rec, tx.side())
-            .map_err(|reason| ApplyError::Conflict { index, reason }),
+        Some(spec) => spec.write(id, existing, rec, tx.side()).map_err(refused),
+        // A model that waits for the swap has its values checked, and nothing is computed here:
+        // the swap's copy lets the database do that (D104 Q171).
+        None => match tx.waiting(model) {
+            Some(spec) => spec.check_waiting(id, existing, rec).map_err(refused),
+            None => Ok(rec),
+        },
     }
 }
 

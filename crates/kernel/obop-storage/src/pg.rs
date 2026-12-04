@@ -249,6 +249,9 @@ impl Pg {
             fn typed(&self, model: &str) -> Option<Arc<crate::typed::TypedSpec>> {
                 self.typed.get(model)
             }
+            fn waiting(&self, model: &str) -> Option<Arc<crate::typed::TypedSpec>> {
+                self.typed.pending(model).map(|p| p.spec)
+            }
             fn side(&self) -> crate::typed::Side {
                 crate::typed::Side::Database
             }

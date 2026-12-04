@@ -677,6 +677,41 @@ impl TypedSpec {
 }
 
 impl TypedSpec {
+    /// The write contract of D104 Decision 2 for a model that waits for the swap and so is still
+    /// stored as documents (Q171, the owner's ruling of 2026-12-02, OR-50): every key of `rec` a
+    /// stored field and every value one its column can hold, returned in the form the column
+    /// holds. Refuses, naming the model, the record and the field and never a value. It is the
+    /// check of the values and nothing more: no default is filled in, no generated column is
+    /// computed (a value for one is a claim that the plan of the swap compares with the
+    /// database's), a required field may still be missing (the plan lists it) and a JSON null
+    /// stays as it is. `existing` is the stored record of an update; a value the write does not
+    /// change is not checked again.
+    pub fn check_waiting(
+        &self,
+        id: &str,
+        existing: Option<&Fields>,
+        rec: Fields,
+    ) -> Result<Fields> {
+        let mut out = Fields::new();
+        for (k, v) in rec {
+            let Some(f) = self.field(&k) else {
+                return Err(format!(
+                    "{} {id}: {k} is not a field of this typed model",
+                    self.model
+                ));
+            };
+            if v.is_null() || existing.and_then(|e| e.get(&k)) == Some(&v) {
+                out.insert(k, v);
+                continue;
+            }
+            let c = self
+                .canon_field(f, &v)
+                .map_err(|why| format!("{} {id}: {k} {why}", self.model))?;
+            out.insert(k, c);
+        }
+        Ok(out)
+    }
+
     /// A record as a restore or an import holds it: every key a stored field, every value one its
     /// column can hold, nothing defaulted and nothing computed. Returns the writable values and the
     /// values the document claims for generated columns (which the database computes, and the
