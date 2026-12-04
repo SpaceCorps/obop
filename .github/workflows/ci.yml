@@ -136,6 +136,8 @@ jobs:
       - run: vp install --frozen-lockfile
       - name: Build the binary under test
         run: cargo build --locked
+      - name: Build the customer binary in miniature (an instance with an optional module, modules-not-loaded.spec.ts)
+        run: cargo build --locked -p obop --example customer_probe
       - name: The client against a running instance (obop serve on a free port, a throwaway database)
         run: cd web/packages/client && OBOP_BIN="$GITHUB_WORKSPACE/target/debug/obop" vp test integration
       - name: Build the apps and assemble the site

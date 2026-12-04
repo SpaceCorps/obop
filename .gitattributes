@@ -14,3 +14,6 @@
 # Generated: written by `obop openapi` and `vp run generate:types` (web/packages/client), checked by CI.
 web/packages/client/openapi.json linguist-generated
 web/packages/client/src/generated/** linguist-generated
+
+# E-invoice samples: byte for byte as committed (their SHA-256 is in provenance.json).
+testdata/e-invoices/** -text

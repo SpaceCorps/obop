@@ -289,6 +289,74 @@ impl Dispatcher {
         )
     }
 
+    /// `search` over the rows of a computed model: a model whose module works its rows out
+    /// itself instead of keeping records in `store` (D100's schedules). Every rule of the
+    /// generated `search` applies, so the model pages like any other (D78): `after`, `next`,
+    /// `total` and the paging switch, the cursor sealed for the model and the caller, and
+    /// `aggregate` over the rows. The rows are evaluated in memory by the reference evaluator
+    /// (D49), under the database's text rules when the query pushdown is on and the database has
+    /// the collation (D76 Decision 5), as the generated `search` does for an answer from memory.
+    /// `input` must carry the caller, so register the handler with
+    /// [`Dispatcher::register_with_actor`].
+    pub fn search_rows(
+        &self,
+        store: &Store,
+        def: &ModelDef,
+        input: &Value,
+        rows: Vec<(String, Fields)>,
+    ) -> Result<Value, String> {
+        let eng = self.engine(store);
+        let mut q = crate::query::Query::parse_in(def, input, &|_| true, &eng.zones())?;
+        let actor = crate::engine::Actor::from_input(input);
+        let db = crate::pushdown::oracle_rules(&eng);
+        if let Some(r) = q.run_aggregate_rows(&rows, &|_| true, db.as_ref()) {
+            let (groups, total) = r?;
+            return Ok(Value::map([
+                ("rows", Value::List(Vec::new())),
+                ("total", Value::Int(total as i64)),
+                ("groups", Value::List(groups)),
+            ]));
+        }
+        let n = rows.len();
+        let prepared =
+            crate::paging::prepare_counted(&eng, def, &mut q, input, &actor, true, &|| Ok(n))?;
+        let (page, total) = q.apply_rules(rows, db.as_ref())?;
+        crate::paging::answer(
+            &eng,
+            def,
+            &q,
+            input,
+            &actor,
+            &prepared,
+            crate::paging::Found {
+                rows: page,
+                total: Some(total as u64),
+                estimate: false,
+            },
+        )
+    }
+
+    /// `list` over the rows of a computed model, with the rules of the generated `list`: a plain
+    /// array, no `aggregate` and none of `search`'s paging arguments. See
+    /// [`Dispatcher::search_rows`].
+    pub fn list_rows(
+        &self,
+        store: &Store,
+        def: &ModelDef,
+        input: &Value,
+        rows: Vec<(String, Fields)>,
+    ) -> Result<Vec<Value>, String> {
+        let eng = self.engine(store);
+        let mut q = crate::query::Query::parse_in(def, input, &|_| true, &eng.zones())?;
+        q.no_aggregate()?;
+        let actor = crate::engine::Actor::from_input(input);
+        let n = rows.len();
+        crate::paging::prepare_counted(&eng, def, &mut q, input, &actor, false, &|| Ok(n))?;
+        let db = crate::pushdown::oracle_rules(&eng);
+        let (page, _) = q.apply_rules(rows, db.as_ref())?;
+        Ok(page.iter().map(|(id, f)| crud::to_row(id, f)).collect())
+    }
+
     /// Register `get`, `list` and `search` of one model (the reads of the model engine).
     fn register_reads(&self, module: &Module, def: &ModelDef, eng: &Engine) {
         let name = def.name;
@@ -375,6 +443,32 @@ impl Dispatcher {
                     crate::engine::bulk::bulk_create(&e, &def, input)
                 }),
             );
+            // Writing many records by id or by key (D103). A model whose installed package has an
+            // action of that name keeps its action and has no generated command of the name.
+            if def.is_generated_command("bulk_upsert") {
+                let e = eng.clone();
+                self.register_generic(
+                    module,
+                    name,
+                    "bulk_upsert",
+                    Box::new(move |input| {
+                        let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
+                        crate::engine::upsert::bulk_upsert(&e, &def, input)
+                    }),
+                );
+            }
+            if def.is_generated_command("bulk_delete") {
+                let e = eng.clone();
+                self.register_generic(
+                    module,
+                    name,
+                    "bulk_delete",
+                    Box::new(move |input| {
+                        let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
+                        crate::engine::upsert::bulk_delete(&e, &def, input)
+                    }),
+                );
+            }
             let e = eng.clone();
             self.register_generic(
                 module,

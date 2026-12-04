@@ -401,6 +401,143 @@ impl QuerySpec {
             strict: false,
         }
     }
+
+    // ---- lookups by value (D76 Q9) -----------------------------------------------------------
+    //
+    // The few specs the command layer builds for itself, outside `list` and `search`: a lookup
+    // by value that used to read the whole model. They read the field through the same slot as
+    // the query pushdown (`Slot::Str`, `Slot::Int`), so an index of D78 on that field has the
+    // text of the expression and serves them. In insertion order, as `Backend::list` is.
+
+    /// The records of `model` whose field `field` holds, as a JSON string, one of `values`, at
+    /// most `limit` of them. A value with a NUL matches nothing (PostgreSQL cannot hold one).
+    pub fn text_in(
+        model: &str,
+        field: &str,
+        values: &[String],
+        limit: Option<u64>,
+    ) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        let field = Ident::new(field)?;
+        let values: Vec<String> = values
+            .iter()
+            .filter(|v| !v.contains('\0'))
+            .cloned()
+            .collect();
+        spec.filter = if values.is_empty() || limit == Some(0) {
+            Pred::False
+        } else {
+            Pred::In {
+                col: Col::Field {
+                    slot: Slot::Str,
+                    field,
+                },
+                vals: Vals::Text(values),
+            }
+        };
+        spec.limit = limit;
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
+
+    /// The records of `model` whose `field` is not a non-empty JSON string (missing, null, empty
+    /// or of another type), and, when `state_in` names a field and its allowed values, whose
+    /// state field holds one of them as a JSON string.
+    pub fn text_unset(
+        model: &str,
+        field: &str,
+        state_in: Option<(&str, &[String])>,
+    ) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        let col = Col::Field {
+            slot: Slot::Str,
+            field: Ident::new(field)?,
+        };
+        let mut parts = vec![Pred::or(vec![
+            Pred::IsNull {
+                col: col.clone(),
+                null: true,
+            },
+            Pred::Cmp {
+                col,
+                op: CmpOp::Eq,
+                val: Val::Text(String::new()),
+            },
+        ])];
+        if let Some((state, allowed)) = state_in {
+            let allowed: Vec<String> = allowed
+                .iter()
+                .filter(|v| !v.contains('\0'))
+                .cloned()
+                .collect();
+            parts.push(if allowed.is_empty() {
+                Pred::False
+            } else {
+                Pred::In {
+                    col: Col::Field {
+                        slot: Slot::Str,
+                        field: Ident::new(state)?,
+                    },
+                    vals: Vals::Text(allowed),
+                }
+            });
+        }
+        spec.filter = Pred::and(parts);
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
+
+    /// The records of `model` whose `field` is a whole number at most `bound`, the smallest
+    /// first (the id ends the order). Two statements ask for the candidates of "an unsigned
+    /// integer, or else 0, at most `bound`": this one, and [`QuerySpec::int_unset`] for the
+    /// values that are no whole number that fits. They are two because one statement with
+    /// "at most `bound` or unset" is not served by an index when the planner has no statistics
+    /// (a partial index has none for it): it walks the model in insertion order and stops at
+    /// `limit` matches. This one asks for the field's own order, which the index of the field
+    /// gives, and the range is read from the index.
+    pub fn int_at_most(
+        model: &str,
+        field: &str,
+        bound: i64,
+        limit: Option<u64>,
+    ) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        let col = Col::Field {
+            slot: Slot::Int,
+            field: Ident::new(field)?,
+        };
+        spec.filter = Pred::Cmp {
+            col: col.clone(),
+            op: CmpOp::Lte,
+            val: Val::Int(bound),
+        };
+        spec.order = vec![OrderKey {
+            col: OrderCol::Col(col),
+            desc: false,
+            nulls_first: false,
+        }];
+        spec.limit = limit;
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
+
+    /// The records of `model` whose `field` is not a whole number that fits (missing, null,
+    /// another type, a fraction, out of range), in insertion order. With
+    /// [`QuerySpec::int_at_most`] these are the candidates of "an unsigned integer, or else 0,
+    /// at most `bound`"; the caller checks each candidate again with the exact test.
+    pub fn int_unset(model: &str, field: &str, limit: Option<u64>) -> crate::Result<QuerySpec> {
+        let mut spec = QuerySpec::new(Ident::new(model)?);
+        spec.filter = Pred::IsNull {
+            col: Col::Field {
+                slot: Slot::Int,
+                field: Ident::new(field)?,
+            },
+            null: true,
+        };
+        spec.limit = limit;
+        spec.total = Total::Skip;
+        Ok(spec)
+    }
 }
 
 /// The answer to a [`QuerySpec`].
@@ -414,6 +551,147 @@ pub struct Page {
     /// The id of the last row (the keyset bound of D78 adds the key values).
     pub last: Option<String>,
     /// More records matched than the spec's `cap`.
+    pub overflow: bool,
+}
+
+/// The period a date or an instant is cut into (D105): the units of `date_trunc` and the labels
+/// that sort in time order as text. A closed set, so a unit and a label form are written into a
+/// statement as constants and never as values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BucketUnit {
+    Day,
+    /// The Monday of the week, `YYYY-MM-DD`.
+    Week,
+    /// The ISO week, `IYYY-"W"IW`.
+    IsoWeek,
+    Month,
+    /// `YYYY-"Q"Q`.
+    Quarter,
+    Year,
+}
+
+impl BucketUnit {
+    /// The unit `date_trunc` takes.
+    pub fn trunc(self) -> &'static str {
+        match self {
+            BucketUnit::Day => "day",
+            BucketUnit::Week | BucketUnit::IsoWeek => "week",
+            BucketUnit::Month => "month",
+            BucketUnit::Quarter => "quarter",
+            BucketUnit::Year => "year",
+        }
+    }
+
+    /// The `to_char` form of the label.
+    pub fn form(self) -> &'static str {
+        match self {
+            BucketUnit::Day | BucketUnit::Week => "YYYY-MM-DD",
+            BucketUnit::IsoWeek => "IYYY-\"W\"IW",
+            BucketUnit::Month => "YYYY-MM",
+            BucketUnit::Quarter => "YYYY-\"Q\"Q",
+            BucketUnit::Year => "YYYY",
+        }
+    }
+}
+
+/// A key of a `GROUP BY` (D105): what a record is grouped by. An empty value (`NULL`) is the group
+/// `null`, ordered last.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AggKey {
+    /// A column, grouped by equality and ordered in its own order (the database's collation for
+    /// [`Col::Text`], byte order for a ref, the option position for [`Col::SelPos`], the number
+    /// for a number or a decimal). A decimal key is written at the largest scale among the
+    /// values that PostgreSQL holds equal.
+    Col(Col),
+    /// A `date` field cut into periods: the label of the period, as text.
+    DateBucket { field: Ident, unit: BucketUnit },
+    /// A `datetime` field (an instant) cut into periods on the wall clock of `zone`, an IANA name
+    /// that obop checked; it is bound as a value.
+    InstantBucket {
+        field: Ident,
+        unit: BucketUnit,
+        zone: String,
+    },
+}
+
+/// How an `avg` is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AvgForm {
+    /// PostgreSQL's `avg` at the scale of its division.
+    Natural,
+    /// `round(avg, scale)`: half away from zero.
+    Round(u8),
+    /// `trunc(avg, scale)`.
+    Trunc(u8),
+    /// The exact sum and the number of values, for the caller to divide and round once.
+    Parts,
+}
+
+/// A measure of a `GROUP BY` (D105): the PostgreSQL aggregate of the same name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AggMeasure {
+    /// `count(col)`: the records whose value is not empty.
+    CountOf(Col),
+    /// `sum(col)`, a `numeric` written as text.
+    Sum(Col),
+    /// `avg(col)`, a `numeric` written as text (`Parts`: the sum as text, then the count).
+    Avg(Col, AvgForm),
+    Min(Col),
+    Max(Col),
+}
+
+/// A grouped read: the records of `query.model` that meet `query.filter`, grouped by `keys`, each
+/// group with its count and `measures`, ordered by the keys ascending with empty values last
+/// (D105 Decision 4 (d)), at most `max_groups` groups. The order, paging and total of `query` are
+/// not used: the total is the sum of the counts, taken before the cut.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AggSpec {
+    pub query: QuerySpec,
+    pub keys: Vec<AggKey>,
+    pub measures: Vec<AggMeasure>,
+    /// More groups than this is `overflow`; the statement asks for one more.
+    pub max_groups: u64,
+}
+
+impl AggSpec {
+    pub fn new(query: QuerySpec, keys: Vec<AggKey>, measures: Vec<AggMeasure>) -> AggSpec {
+        AggSpec {
+            query,
+            keys,
+            measures,
+            max_groups: 10_000,
+        }
+    }
+}
+
+/// One value of an aggregate answer, as the database typed it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cell {
+    Null,
+    Int(i64),
+    Bool(bool),
+    /// Text, and every `numeric` as PostgreSQL writes it.
+    Text(String),
+}
+
+/// A group of the answer: its keys, the number of records, and its measures (`Parts` of an
+/// `avg` is two cells: the sum, then the count).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AggGroup {
+    pub keys: Vec<Cell>,
+    pub count: i64,
+    pub measures: Vec<Cell>,
+}
+
+/// The answer to an [`AggSpec`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AggPage {
+    pub groups: Vec<AggGroup>,
+    /// The number of records in all groups (the sum of the counts, before the cut).
+    pub total: u64,
+    /// More groups than `max_groups`; `groups` holds none then.
     pub overflow: bool,
 }
 

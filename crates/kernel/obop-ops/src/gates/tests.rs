@@ -82,6 +82,9 @@ fn gate(b: &Arc<dyn Backend>, url: &str, clock: &Arc<FakeClock>, mode: Mode) -> 
             window_rows: None,
         },
         steps: None,
+        module_steps: Vec::new(),
+        module_login: None,
+        module_backup: None,
     }
 }
 
@@ -118,6 +121,7 @@ fn rehearse_to_receipt(g: &Gate, backup: &Path, out: &Path, steps: Option<Vec<St
         avoid: Some(g.options.url.clone()),
         now: g.clock.now(),
         steps,
+        module_steps: Vec::new(),
     })
     .unwrap();
     std::fs::write(
@@ -372,6 +376,7 @@ fn a_rehearsal_never_restores_into_production_and_leaves_production_alone() {
         avoid: Some(url.clone()),
         now: T0,
         steps: None,
+        module_steps: Vec::new(),
     })
     .unwrap_err();
     assert!(e.contains("production database"), "{e}");
@@ -390,6 +395,7 @@ fn a_rehearsal_never_restores_into_production_and_leaves_production_alone() {
         avoid: None,
         now: T0,
         steps: None,
+        module_steps: Vec::new(),
     })
     .unwrap_err();
     assert!(e.starts_with("restore_key_required"), "{e}");
@@ -679,6 +685,7 @@ fn a_server_that_migrates_itself_takes_a_verified_backup_first_when_it_has_a_dir
     let pending = obop_migrate::Pending {
         stored: 0,
         steps: vec![(1, "adopt")],
+        module_steps: Vec::new(),
     };
     let hook = |dir: Option<PathBuf>, need: Option<u64>| {
         auto_backup_hook(
@@ -688,6 +695,7 @@ fn a_server_that_migrates_itself_takes_a_verified_backup_first_when_it_has_a_dir
                 dir,
                 keys: keys(),
                 need_bytes: need,
+                modules: None,
             },
             clock.clone(),
             say.clone(),
@@ -753,6 +761,7 @@ fn a_crash_loop_takes_one_backup_not_one_per_start() {
                         dir: Some(backups.clone()),
                         keys: keys(),
                         need_bytes: None,
+                        modules: None,
                     },
                     clock.clone(),
                     say,
@@ -823,6 +832,7 @@ fn a_rollback_restores_the_verified_backup_and_records_why_and_what_was_discarde
             rollback(
                 &b,
                 None,
+                None,
                 &ring(),
                 &bk,
                 &keys(),
@@ -838,6 +848,7 @@ fn a_rollback_restores_the_verified_backup_and_records_why_and_what_was_discarde
     let e = rollback(
         &b,
         None,
+        None,
         &ring(),
         &bk,
         &Keys::none(),
@@ -852,6 +863,7 @@ fn a_rollback_restores_the_verified_backup_and_records_why_and_what_was_discarde
     // The rollback.
     let done = rollback(
         &b,
+        None,
         None,
         &ring(),
         &bk,
@@ -1196,6 +1208,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     let e = rollback(
         &b,
         None,
+        None,
         &ring(),
         &theirs,
         &keys(),
@@ -1213,6 +1226,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     // On purpose, with the flag, it goes ahead.
     let done = rollback(
         &b,
+        None,
         None,
         &ring(),
         &theirs,
@@ -1235,6 +1249,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     fb.insert("party", "p2", &f(json!({}))).unwrap();
     let e = rollback(
         &fb,
+        None,
         None,
         &ring(),
         &bkm,
@@ -1260,6 +1275,7 @@ fn a_rollback_is_one_transaction_with_its_record_and_is_refused_for_another_data
     let t = std::thread::spawn(move || {
         rollback(
             &fb2,
+            None,
             None,
             &ring(),
             &bkm2,
@@ -1309,6 +1325,7 @@ fn a_rollback_does_not_skip_the_identity_check_when_the_id_of_this_database_cann
     let fb: Arc<dyn Backend> = flaky.clone();
     let e = rollback(
         &fb,
+        None,
         None,
         &ring(),
         &theirs,
@@ -1396,6 +1413,7 @@ fn a_rollback_whose_ledger_or_status_the_store_would_not_give_changes_nothing() 
         rollback(
             &fb,
             None,
+            None,
             &ring(),
             &backup,
             &keys(),
@@ -1424,6 +1442,7 @@ fn a_rollback_whose_ledger_or_status_the_store_would_not_give_changes_nothing() 
         let fb: Arc<dyn Backend> = flaky.clone();
         match rollback(
             &fb,
+            None,
             None,
             &ring(),
             &backup,
@@ -1495,6 +1514,7 @@ fn the_ledger_and_the_gates_work_on_postgresql_when_a_server_is_given() {
         let before = rollback(
             &b,
             None,
+            None,
             &ring(),
             &bk,
             &keys(),
@@ -1510,6 +1530,164 @@ fn the_ledger_and_the_gates_work_on_postgresql_when_a_server_is_given() {
     admin
         .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
         .unwrap();
+    r.unwrap();
+}
+
+/// D99, S2: the SQL steps of a module go through the same gates as obop's own. The `module_sql`
+/// check names what is missing, the rehearsal runs the steps in a scratch database and leaves no
+/// module schema in it, and the gated run makes the module's tables and the grants.
+#[test]
+fn module_sql_steps_go_through_the_preflight_the_rehearsal_and_the_gated_run_on_postgresql() {
+    use obop_migrate::{ModuleMigration, ModuleSteps};
+    use obop_storage::modsql::{group_role_of, provision};
+    use obop_storage::testing::TestDb;
+    let Some(mut prod) = TestDb::new() else {
+        return;
+    };
+    let Some(scratch) = TestDb::new() else {
+        return;
+    };
+    prod.role(
+        "modsql",
+        "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+    )
+    .unwrap();
+    let login = prod.role_name("modsql");
+    let group = group_role_of(&login, "notes").unwrap();
+    let steps = vec![
+        ModuleSteps::new(
+            "notes",
+            &[ModuleMigration::sql(
+                "create the notice table",
+                "CREATE TABLE {schema}.notice (id bigserial PRIMARY KEY, title text NOT NULL); INSERT INTO {schema}.notice (title) VALUES ('first');",
+            )
+            .tables(&["notice"])],
+        )
+        .unwrap(),
+    ];
+    let dir = Dir::new("modsql");
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let b = obop_storage::open(prod.url()).unwrap();
+        b.insert("auth_user", "ada", &f(json!({"groups": ["base.user"]})))
+            .unwrap();
+        let clock = Arc::new(FakeClock::at(T0));
+        let server: Arc<dyn ServerInfo> =
+            Arc::new(crate::pgadmin::Pg::connect(prod.url()).unwrap());
+        let mut g = gate(&b, prod.url(), &clock, Mode::Strict);
+        g.server = Some(server);
+        g.options.backup_dir = Some(dir.p("backups"));
+        g.options.disk_attested = true;
+        g.module_steps = steps.clone();
+        g.module_login = Some(login.clone());
+
+        // The module's schema and group were never made: the check fails and says so.
+        let (_, checks) = g.preflight().unwrap();
+        let c = check(&checks, "module_sql");
+        assert!(
+            matches!(c.level, Level::Fail) && c.detail.contains("obop modules sql provision"),
+            "{c:?}"
+        );
+        provision(prod.url(), &login, &["notes".to_string()]).unwrap();
+        // Made, but the run was not told the login role: refused too, and it says which variable.
+        let mut unset = gate(&b, prod.url(), &clock, Mode::Strict);
+        unset.module_steps = steps.clone();
+        let (_, checks) = unset.preflight().unwrap();
+        let c = check(&checks, "module_sql");
+        assert!(
+            matches!(c.level, Level::Fail) && c.detail.contains("OBOP_DB_MODULE_ROLE is not set"),
+            "{c:?}"
+        );
+        // Provisioned and named: the check passes and names the module.
+        let (plan, checks) = g.preflight().unwrap();
+        let c = check(&checks, "module_sql");
+        assert!(
+            matches!(c.level, Level::Pass) && c.detail.contains("notes"),
+            "{c:?}"
+        );
+        assert_eq!(plan.module_steps.len(), 1);
+        plan_and_store(&g);
+
+        // The rehearsal runs the module's step in the scratch database, reports its lock time
+        // with the others, and leaves no module schema behind, so that a second rehearsal in
+        // the same scratch database works too.
+        let bk = backup_now(&b, &dir, "r", &clock);
+        let rehearse_again = |out: &str| {
+            let rep = rehearse(&RehearseOptions {
+                backup: bk.clone(),
+                keys: keys(),
+                ring: ring(),
+                scratch: Scratch::Url {
+                    url: scratch.url().to_string(),
+                    keep: false,
+                },
+                avoid: Some(prod.url().to_string()),
+                now: clock.now(),
+                steps: None,
+                module_steps: steps.clone(),
+            })
+            .unwrap();
+            assert!(rep.passed, "{}", rep.render());
+            assert!(
+                matches!(check(&rep.checks, "lock_time").level, Level::Pass),
+                "{}",
+                rep.render()
+            );
+            assert!(
+                rep.steps.iter().any(|s| s.1.starts_with("notes: ")),
+                "the module's step is among the timed steps: {:?}",
+                rep.steps
+            );
+            let n: i64 = scratch
+                .connect()
+                .query_one(
+                    "SELECT count(*) FROM pg_namespace WHERE nspname = 'mod_notes'",
+                    &[],
+                )
+                .unwrap()
+                .get(0);
+            assert_eq!(
+                n, 0,
+                "the rehearsal left the module schema in the scratch database"
+            );
+            std::fs::write(
+                dir.p(out),
+                rep.receipt(clock.now()).sign(&ring()).unwrap().to_string(),
+            )
+            .unwrap();
+        };
+        rehearse_again("r1.json");
+        rehearse_again("r2.json");
+
+        // The gated run: the core steps and the module's, one backup, the grants made.
+        g.options.receipt = Some(dir.p("r2.json"));
+        let ran = g.run(false, &mut |_| {}).unwrap();
+        assert_eq!(ran.module_applied.len(), 1, "{:?}", ran.module_applied);
+        let mut c = prod.connect();
+        let rows: i64 = c
+            .query_one("SELECT count(*) FROM mod_notes.notice", &[])
+            .unwrap()
+            .get(0);
+        assert_eq!(rows, 1);
+        let granted: bool = c
+            .query_one(
+                "SELECT has_table_privilege($1, 'mod_notes.notice', 'SELECT, INSERT')",
+                &[&group],
+            )
+            .unwrap()
+            .get(0);
+        assert!(
+            granted,
+            "the group role holds the DML on what the step made"
+        );
+    }));
+    if let Ok(mut c) = postgres::Client::connect(prod.admin_url(), postgres::NoTls) {
+        // The tests' own database goes with its handle; the group role is the cluster's.
+        let _ = c.batch_execute(&format!(
+            "DROP DATABASE IF EXISTS {} WITH (FORCE)",
+            prod.name()
+        ));
+        let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{group}\""));
+    }
     r.unwrap();
 }
 

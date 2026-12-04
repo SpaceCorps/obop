@@ -2,9 +2,10 @@
 //! behind when storage fails half way.
 
 use obop_storage::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
-    HistoryQuery, HistoryStats, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Sealer, Swap, Track, Tracking, WriteCtx,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, DdlLimits,
+    Fields, HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, LockGuard, Op, Page,
+    PartitionEnsured, QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, Track,
+    Tracking, WriteCtx,
 };
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -192,6 +193,18 @@ impl Backend for Flaky {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.inner.drop_unique_index(name)
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn find(&self, model: &str, field: &str, value: &J) -> Result<Vec<(String, Fields)>> {
         self.refused(model)?;
         self.inner.find(model, field, value)
@@ -205,6 +218,16 @@ impl Backend for Flaky {
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.refused(spec.model.as_str())?;
         self.inner.query(spec)
+    }
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        self.inner.unknown_time_zones(names)
+    }
+    fn aggregate_query(
+        &self,
+        spec: &obop_storage::AggSpec,
+    ) -> Result<Option<obop_storage::AggPage>> {
+        self.refused(spec.query.model.as_str())?;
+        self.inner.aggregate_query(spec)
     }
     fn text_answers(
         &self,
@@ -250,6 +273,45 @@ impl Backend for Flaky {
     }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        if Self::on(&self.fail_apply) {
+            return Err("disk full (simulated catalogue write failure)".into());
+        }
+        self.inner
+            .module_ddl_step(schema, statements, ops, limits, group)
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &obop_storage::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        self.inner.module_schema_facts(schema, tables, group_role)
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
     fn lock(&self, key: &str) -> Result<LockGuard> {
         self.inner.lock(key)
@@ -302,6 +364,32 @@ impl Backend for Flaky {
             return Err("the database went away (simulated)".into());
         }
         self.inner.export(batch, sink)
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&obop_storage::ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<obop_storage::ModuleExported> {
+        if modules.is_none() {
+            // Through `export`, so that a failure this double was told to inject still happens.
+            self.export(batch, sink)?;
+            return Ok(obop_storage::ModuleExported::default());
+        }
+        self.inner.export_all(batch, modules, sink)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<obop_storage::ModuleTable>> {
+        self.inner.module_tables(schema)
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        self.inner.module_wipe(schema)
+    }
+    fn module_load(
+        &self,
+        job: &obop_storage::ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<obop_storage::Chunk>>,
+    ) -> Result<Vec<obop_storage::TableFacts>> {
+        self.inner.module_load(job, next)
     }
     fn total(&self) -> Result<usize> {
         self.inner.total()

@@ -132,7 +132,7 @@ fn query_properties() -> J {
                     "field": {"type": "string"},
                     "op": {"type": "string", "enum": OPS},
                     "value": {"description": "Omit for is_null; an array for in. Decimals and instants are strings; a decimal compares as a number, an instant as a point in time whatever offset it is written with."},
-                    "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "year"], "description": "On a date or datetime field: compare the period it falls in; value is then the period label (2026-04, 2026-W15, 2026-04-01). This is the explicit date-in-zone conversion."},
+                    "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "On a date or datetime field: compare the period it falls in; value is then the period label (2026-04, 2026-Q2, 2026-W15, 2026-04-01). This is the explicit date-in-zone conversion."},
                     "zone": {"type": "string", "description": "With bucket on a datetime: an IANA time zone name (default: the platform zone)."}
                 }
             }
@@ -166,7 +166,7 @@ fn aggregate_schema() -> J {
                     {"type": "string", "description": "A field name."},
                     {"type": "object", "required": ["field"], "properties": {
                         "field": {"type": "string"},
-                        "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "year"], "description": "Required for date and datetime fields. Weeks start on Monday; iso_week is YYYY-Www."},
+                        "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "Required for date and datetime fields. Weeks start on Monday; iso_week is YYYY-Www; quarter is YYYY-Qn."},
                         "zone": {"type": "string", "description": "For a datetime: an IANA time zone name (default: the platform zone)."}
                     }}
                 ]}
@@ -176,9 +176,9 @@ fn aggregate_schema() -> J {
                 "maxItems": 8,
                 "items": {"type": "object", "required": ["op"], "properties": {
                     "op": {"type": "string", "enum": ["count", "sum", "min", "max", "avg"]},
-                    "field": {"type": "string", "description": "A number, money or decimal field (avg: decimal only); omit for count. A decimal measure is a string."},
-                    "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's)."},
-                    "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even)."}
+                    "field": {"type": "string", "description": "A number, money or decimal field (avg: decimal only under obop's own text rules). Omit for count of every record; count with a field counts the records where it is not empty. min and max also take date, datetime, text and select fields when the query pushdown follows the database's rules (D105). A decimal measure is a string."},
+                    "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's; under the database's rules, PostgreSQL's own scale, or 0 when a round is given)."},
+                    "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even; half_up under the database's rules, with a scale). Under the database's rules a round with no scale rounds to 0 places."}
                 }}
             }
         }
@@ -286,6 +286,102 @@ pub fn input_schema(model: &ModelInfo, cmd: &str) -> J {
                 &[],
             )
         }
+        "bulk_upsert" => {
+            // A row may carry the id (key id) or the key fields, and any field `update` takes;
+            // nothing is required by the schema, since the rows of an update need only what
+            // changes. A decimal that rounds on import takes any number of fractional digits.
+            let mut row_props = field_properties(model, &[]);
+            row_props.insert("id".into(), id_property(&model.name));
+            for f in model
+                .fields
+                .iter()
+                .filter(|f| f.kind == "decimal" && f.round.is_some())
+            {
+                if let Some(p) = row_props.get_mut(f.name) {
+                    p["pattern"] = json!(f.decimal_import_pattern());
+                }
+            }
+            let keys: Vec<&str> = model
+                .fields
+                .iter()
+                .filter(|f| f.unique && !f.sequence)
+                .map(|f| f.name)
+                .collect();
+            object(
+                json!({
+                    "rows": {
+                        "type": "array",
+                        "maxItems": 1000,
+                        "items": object(J::Object(row_props), &[]),
+                        "description": "The records to create or update, one object per row. With key id each row carries the id of a record that exists; with a key of fields each row carries those fields, and a row whose key is stored updates that record while any other row creates one. At most 1000. Give rows or csv."
+                    },
+                    "csv": {
+                        "type": "string",
+                        "description": "Instead of rows: the text of a CSV file (UTF-8, comma or semicolon, a header line of field names, with the column id when key is id; at most 1 MiB). Cells are converted as for bulk_create."
+                    },
+                    "key": {
+                        "description": format!("How rows name their records: \"id\" (the default; a row names a record that exists, an unknown id is refused and nothing is created under it) or the list of field names of one unique rule of the model (a field that is unique, with the fields that scope its uniqueness). Unique fields of this model: {}.", if keys.is_empty() { "none".to_string() } else { keys.join(", ") }),
+                        "oneOf": [
+                            {"type": "string", "enum": ["id"]},
+                            {"type": "array", "items": {"type": "string"}, "minItems": 1}
+                        ]
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["all_or_nothing", "partial"],
+                        "description": "all_or_nothing (default): one bad row writes nothing. partial: the good rows are written and the bad ones reported by row."
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "description": "Check every row and write nothing; the answer says what each row would do (created, updated, unchanged, failed)."
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "Any text you make up and reuse when you retry the same call: the retry returns the first answer and writes nothing (kept 24 hours). A key reused for a different request is refused."
+                    }
+                }),
+                &[],
+            )
+        }
+        "bulk_delete" => object(
+            json!({
+                "ids": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": id_property(&model.name),
+                    "description": "The ids of the records to delete (key id). At most 1000. Give ids or rows."
+                },
+                "rows": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": {"type": "object", "description": "The key fields of one record, and nothing else."},
+                    "description": "Instead of ids: one object per record with the fields of the key named in key. At most 1000."
+                },
+                "key": {
+                    "description": "How rows name their records: \"id\" (the default) or the list of field names of one unique rule of the model.",
+                    "oneOf": [
+                        {"type": "string", "enum": ["id"]},
+                        {"type": "array", "items": {"type": "string"}, "minItems": 1}
+                    ]
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": ["all_or_nothing", "partial"],
+                    "description": "all_or_nothing (default): one record that cannot be deleted stops the call and deletes nothing. partial: the others are deleted and the refused ones reported by row. A record that does not exist, or that you may not see, is counted as missing and is not an error."
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "description": "Check every row and delete nothing."
+                },
+                "idempotency_key": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "Any text you make up and reuse when you retry the same call: the retry returns the first answer (kept 24 hours)."
+                }
+            }),
+            &[],
+        ),
         "update" => {
             let mut props = field_properties(model, &[]);
             props.insert("id".into(), id_property(&model.name));
@@ -333,8 +429,9 @@ fn annotations(cmd: &str, model: &str) -> J {
     json!({
         "title": format!("{model} {cmd}"),
         "readOnlyHint": read_only,
-        "destructiveHint": cmd == "delete",
-        "idempotentHint": read_only || cmd == "update",
+        "destructiveHint": matches!(cmd, "delete" | "bulk_delete"),
+        // An upsert run again finds its rows unchanged (D103).
+        "idempotentHint": read_only || matches!(cmd, "update" | "bulk_upsert"),
         "openWorldHint": false,
     })
 }
@@ -343,7 +440,7 @@ fn describe(c: &CommandInfo, cmd: &str) -> String {
     let mut d = c.description.to_string();
     if c.needs_approval {
         d.push_str(
-            " Needs human approval: called with an agent token it does not run, it returns status \"approval_required\" and a plan_id; ask a human to approve the plan.",
+            " Needs human approval: called with an agent token it does not run, it returns status \"approval_required\" and a plan_id; a person approves or rejects it on the Approvals page of the back office, and plan__get says what became of it.",
         );
     }
     if cmd == "update" {
@@ -375,6 +472,7 @@ pub fn tools(d: &Dispatcher, p: &Principal) -> Vec<J> {
         };
         let input = match models.get(model) {
             Some(m) => input_schema(m, cmd),
+            None if model == obop_commands::plans::MODEL => plan_input_schema(cmd),
             None => {
                 json!({"type": "object", "additionalProperties": true, "description": "The same JSON object as the REST request body of this command."})
             }
@@ -392,6 +490,29 @@ pub fn tools(d: &Dispatcher, p: &Principal) -> Vec<J> {
     out
 }
 
+/// The input of the commands of the model `plan` (D97), which are not records of a model.
+pub fn plan_input_schema(cmd: &str) -> J {
+    let id = json!({"type": "string", "description": "The plan id (plan_id of the approval_required answer)."});
+    match cmd {
+        "get" => json!({"type": "object", "properties": {"id": id}, "required": ["id"]}),
+        "approve" => {
+            json!({"type": "object", "properties": {"id": id, "seen_version": {"type": "integer", "description": "The seen_version that plan.get answered: when the record changed since, nothing runs."}}, "required": ["id"]})
+        }
+        "reject" => {
+            json!({"type": "object", "properties": {"id": id, "reason": {"type": "string", "maxLength": 300, "description": "Why, for the agent to read (at most 300 characters)."}}, "required": ["id"]})
+        }
+        "list" => json!({"type": "object", "properties": {
+            "state": {"type": "string", "enum": ["waiting", "decided"]},
+            "model": {"type": "string"},
+            "record_id": {"type": "string"},
+            "mine": {"type": "boolean"},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            "offset": {"type": "integer", "minimum": 0}
+        }}),
+        _ => json!({"type": "object", "properties": {}}),
+    }
+}
+
 /// Whether an agent's token is denied a field of this class outright, and not given a mask token
 /// (D40: the sensitive classes and secrets).
 pub(crate) fn withheld_from_agents(class: &str) -> bool {
@@ -402,6 +523,17 @@ pub(crate) fn withheld_from_agents(class: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What agents read about `avg` says what the build does with a `round` and no `scale`
+    /// (D105 Q181): under the database's rules it rounds to 0 places.
+    #[test]
+    fn aggregate_schema_says_what_round_without_scale_does() {
+        let s = aggregate_schema();
+        let measure = &s["properties"]["measures"]["items"]["properties"];
+        let text = |k: &str| measure[k]["description"].as_str().unwrap().to_string();
+        assert!(text("scale").contains("or 0 when a round is given"));
+        assert!(text("round").contains("a round with no scale rounds to 0 places"));
+    }
 
     fn field(kind: &'static str) -> FieldInfo {
         FieldInfo {
@@ -558,8 +690,11 @@ mod tests {
                 descriptions: Default::default(),
                 ui: None,
             }],
+            read_only: false,
             can_create: true,
             can_bulk_create: true,
+            can_bulk_upsert: true,
+            can_bulk_delete: true,
             can_update: true,
             can_delete: true,
             labels: Default::default(),

@@ -398,6 +398,10 @@ description = "Resultado de upgrade_all: los módulos cuya actualización estaba
 label = "Valores fuera de los límites"
 description = "Resultado de stored_limits: por cada campo con un límite, los registros, cuántos tienen un valor fuera de los límites y el texto más largo (una lista)"
 
+[labels.es.model.module.field.not_loaded]
+label = "No cargados"
+description = "Resultado de not_loaded: los paquetes instalados que el proceso que responde no ha cargado, cada uno con id, nombre, versión y motivo (una lista)"
+
 [labels.es.model.module.action.upgrade]
 label = "Actualizar"
 description = "Actualizar un módulo instalado a la versión más reciente que ofrece el mercado, con las dependencias que necesita el plan, en una sola operación atómica. Indicar id"
@@ -409,6 +413,10 @@ description = "Actualizar cada módulo que tenga una versión más reciente que 
 [labels.es.model.module.action.stored_limits]
 label = "Comprobar valores guardados"
 description = "Solo lectura: por cada campo con una longitud, un límite o un formato, cuántos registros hay, cuántos tienen un valor fuera de los límites aplicados ahora (fijados o endurecidos después de escribirse) y el texto guardado más largo. Indique id para ver un módulo; lee cada registro de cada modelo que examina"
+
+[labels.es.model.module.action.not_loaded]
+label = "Paquetes no cargados"
+description = "Solo lectura: los paquetes instalados que el proceso que responde no ha cargado, cada uno con el motivo, por ejemplo un módulo necesario que está apagado. Una lista vacía significa que no falta nada. Las direcciones de estado abiertas nunca lo dicen"
 
 [labels.es.model.module.action.rollback]
 label = "Revertir"
@@ -882,3 +890,243 @@ description = "Cuándo se importó el registro"
 [labels.es.model.import_map.field.imported_by]
 label = "Importado por"
 description = "Quién lo importó"
+
+[labels.es.model.service_account]
+name = "Cuenta de servicio"
+description = "Un llamante automático con grupos de permisos y claves que caducan, sin contraseña ni inicio de sesión. Solo los administradores lo cambian; un agente solo puede proponer un cambio"
+
+[labels.es.model.service_account.field.description]
+label = "Descripción"
+description = "Para qué sirve la cuenta, en una línea"
+
+[labels.es.model.service_account.field.groups]
+label = "Grupos"
+description = "Los grupos de permisos de la cuenta, separados por comas. Nunca grupos de la plataforma ni grupos llamados admin"
+
+[labels.es.model.service_account.field.per_minute]
+label = "Llamadas por minuto"
+description = "Cuántas llamadas por minuto puede hacer la cuenta, de 1 a 100000"
+
+[labels.es.model.service_account.field.bulk_per_minute]
+label = "Llamadas masivas por minuto"
+description = "Cuántas llamadas bulk_create por minuto; 0 no permite ninguna"
+
+[labels.es.model.service_account.field.uploads_per_10_minutes]
+label = "Subidas en diez minutos"
+description = "Cuántas subidas en diez minutos; 0 no permite ninguna"
+
+[labels.es.model.service_account.field.disabled]
+label = "Desactivada"
+description = "Si sus claves están detenidas hasta que se active"
+
+[labels.es.model.service_account.field.retired]
+label = "Retirada"
+description = "Si se retiró para siempre, con todas las claves revocadas"
+
+[labels.es.model.service_account.field.live_keys]
+label = "Claves válidas"
+description = "Cuántas claves funcionan ahora, como máximo 2"
+
+[labels.es.model.service_account.field.last_used_at]
+label = "Último uso"
+description = "Cuándo se usó una clave por última vez, en segundos desde 1970"
+
+[labels.es.model.service_account.field.made_at]
+label = "Creado"
+description = "Cuándo se creó, en segundos desde 1970"
+
+[labels.es.model.service_account.field.made_by]
+label = "Creado por"
+description = "Quién lo creó"
+
+[labels.es.model.service_account.field.previous_groups]
+label = "Grupos anteriores"
+description = "Resultado de set_groups: los grupos que tenía antes"
+
+[labels.es.model.service_account.field.note]
+label = "Nota"
+description = "Entrada de retire: un motivo breve para el registro de seguridad, sin secretos"
+
+[labels.es.model.service_account.field.revoked_keys]
+label = "Claves revocadas"
+description = "Resultado de retire: cuántas claves se revocaron"
+
+[labels.es.model.service_account.action.add]
+label = "Añadir"
+description = "Crear una cuenta de servicio. Indique: id, description, groups y, si quiere, los límites"
+
+[labels.es.model.service_account.action.set_groups]
+label = "Definir grupos"
+description = "Sustituir los grupos. Indique: id y groups"
+
+[labels.es.model.service_account.action.set_limits]
+label = "Definir límites"
+description = "Cambiar los límites. Indique: id y cualquiera de los tres"
+
+[labels.es.model.service_account.action.disable]
+label = "Desactivar"
+description = "Detener sus claves hasta que se active. Indique: id"
+
+[labels.es.model.service_account.action.enable]
+label = "Activar"
+description = "Hacer que sus claves funcionen de nuevo. Indique: id"
+
+[labels.es.model.service_account.action.retire]
+label = "Retirar"
+description = "Desactivarla para siempre y revocar cada clave. Indique: id y, si quiere, note"
+
+[labels.es.model.service_key]
+name = "Clave de servicio"
+description = "Una clave de una cuenta de servicio: termina en una fecha, como máximo funcionan dos a la vez y solo se guarda un hash. Solo los administradores la cambian; un agente solo puede proponer un cambio"
+
+[labels.es.model.service_key.field.account]
+label = "Cuenta"
+description = "La cuenta de servicio a la que pertenece la clave"
+
+[labels.es.model.service_key.field.label]
+label = "Etiqueta"
+description = "Para qué sirve la clave, en una línea, sin secretos"
+
+[labels.es.model.service_key.field.days]
+label = "Días"
+description = "Entrada de issue e import: cuántos días funciona la clave, de 1 a 180"
+
+[labels.es.model.service_key.field.contracts]
+label = "Contratos"
+description = "Los contratos a los que se limita la clave, separados por comas; vacío para una clave que llama a comandos"
+
+[labels.es.model.service_key.field.hash]
+label = "Hash de la clave"
+description = "Entrada de import: la línea de la herramienta de hash para la clave existente, nunca la clave"
+
+[labels.es.model.service_key.field.unchecked]
+label = "Sin comprobar"
+description = "Entrada de import: true para un hash simple que nadie comprobó"
+
+[labels.es.model.service_key.field.key]
+label = "Clave"
+description = "Resultado de issue: se muestra una vez a quien aprueba, nunca se guarda"
+
+[labels.es.model.service_key.field.imported]
+label = "Importada"
+description = "Si se importó por su hash"
+
+[labels.es.model.service_key.field.status]
+label = "Estado"
+description = "live (válida), ended (caducada) o revoked (revocada)"
+
+[labels.es.model.service_key.field.expires_at]
+label = "Termina"
+description = "Cuándo termina, en segundos desde 1970"
+
+[labels.es.model.service_key.field.days_left]
+label = "Días restantes"
+description = "Días hasta que termina"
+
+[labels.es.model.service_key.field.expiring_soon]
+label = "Termina pronto"
+description = "Si termina en menos de 14 días"
+
+[labels.es.model.service_key.field.last_used_at]
+label = "Último uso"
+description = "Cuándo se usó por última vez, con precisión de cinco minutos, en segundos desde 1970"
+
+[labels.es.model.service_key.field.made_at]
+label = "Creado"
+description = "Cuándo se creó, en segundos desde 1970"
+
+[labels.es.model.service_key.field.made_by]
+label = "Creado por"
+description = "Quién lo creó"
+
+[labels.es.model.service_key.action.issue]
+label = "Emitir"
+description = "Crear una clave que termina en days días, de 1 a 180. Indique: account, days y, si quiere, label y contracts. La respuesta muestra la clave una sola vez"
+
+[labels.es.model.service_key.action.import]
+label = "Importar"
+description = "Asumir una clave existente por su hash. Indique: account, hash, days y, si quiere, label y contracts"
+
+[labels.es.model.service_key.action.revoke]
+label = "Revocar"
+description = "Terminar una clave para siempre. Indique: account e id"
+
+[labels.es.model.plan]
+name = "Solicitud de aprobación"
+description = "Una solicitud de un agente que espera a una persona o que ya se decidió: quién propuso qué comando sobre qué registro, cuándo y qué pasó con ella. Una persona ve las solicitudes que podría decidir y las de sus propios agentes; un agente solo ve las suyas, con get"
+
+[labels.es.model.plan.field.seen_version]
+label = "Versión vista"
+description = "Entrada de approve: la versión del registro que se mostró a la persona (seen_version en la respuesta de get); si el registro cambió desde entonces, no se ejecuta nada y la solicitud sigue esperando"
+
+[labels.es.model.plan.field.reason]
+label = "Motivo"
+description = "Entrada de reject: por qué, en 300 caracteres como máximo, para que lo lea el agente; se mantiene separado de cualquier instrucción"
+
+[labels.es.model.plan.action.count]
+label = "Contar"
+description = "Cuántas solicitudes esperan a la persona que pregunta (waiting), cuántas de ellas hicieron sus propios agentes (mine_waiting) y si puede decidir alguna (can_decide). Solo una persona"
+
+[labels.es.model.plan.action.approve]
+label = "Aprobar"
+description = "Aprobar una solicitud en espera: el comando se ejecuta tal como lo propuso el agente. Indique id y, de get, seen_version: si el registro cambió desde entonces, no se ejecuta nada. Solo una persona"
+
+[labels.es.model.plan.action.reject]
+label = "Rechazar"
+description = "Rechazar una solicitud en espera: no se ejecuta nada y se informa al agente. Indique id y, si quiere, un motivo (300 caracteres como máximo). Solo una persona"
+
+[labels.es.model.route_owner]
+name = "Propietario de ruta"
+description = "Quién responde a una ruta que un servicio ascendente puede responder: la instancia (local) o el servicio ascendente. Un cambio rige desde la siguiente petición. Solo los operadores que tienen routes.operator pueden cambiar una ruta, y solo una persona"
+
+[labels.es.model.route_owner.field.owner]
+label = "Propietario"
+description = "local o upstream. Entrada de set: quién responde a la ruta a partir de ahora"
+
+[labels.es.model.route_owner.field.tree]
+label = "Árbol de rutas"
+description = "El prefijo del árbol de rutas al que pertenece la ruta"
+
+[labels.es.model.route_owner.field.kind]
+label = "Tipo"
+description = "route, o fallback para las rutas del árbol que ninguna ruta posee"
+
+[labels.es.model.route_owner.field.source]
+label = "Origen"
+description = "record cuando un operador fijó el propietario, start cuando es el propietario que declaró la compilación"
+
+[labels.es.model.route_owner.field.start]
+label = "Propietario inicial"
+description = "El propietario que declaró la compilación"
+
+[labels.es.model.route_owner.field.relay_writes]
+label = "Reenvía escrituras"
+description = "Si la ruta reenvía un método distinto de GET y HEAD cuando el servicio ascendente la posee"
+
+[labels.es.model.route_owner.field.writes]
+label = "Escribe"
+description = "Si la ruta responde a un método distinto de GET y HEAD"
+
+[labels.es.model.route_owner.field.breaker]
+label = "Cortacircuitos"
+description = "El cortacircuitos del servicio ascendente del árbol según lo informó el servidor por última vez: closed, open o half_open, o unknown antes de la primera petición"
+
+[labels.es.model.route_owner.field.breaker_since]
+label = "Cortacircuitos desde"
+description = "Cuándo cambió de estado el cortacircuitos por última vez, en segundos desde 1970"
+
+[labels.es.model.route_owner.field.changed_at]
+label = "Cambiado"
+description = "Cuándo fijó un operador el propietario por última vez, en segundos desde 1970"
+
+[labels.es.model.route_owner.field.changed_by]
+label = "Cambiado por"
+description = "Quién fijó el propietario por última vez"
+
+[labels.es.model.route_owner.field.previous]
+label = "Anterior"
+description = "Resultado de set: el propietario de antes"
+
+[labels.es.model.route_owner.action.set]
+label = "Fijar propietario"
+description = "Decir quién responde a una ruta desde la siguiente petición: indique id (un id de ruta, o ARBOL:fallback para las rutas de un árbol que ninguna ruta posee) y owner (local o upstream). Solo una persona que tenga routes.operator puede ejecutarlo"

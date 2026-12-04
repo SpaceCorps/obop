@@ -398,6 +398,10 @@ description = "Ergebnis von upgrade_all: die Module, deren Update blockiert war,
 label = "Gespeicherte Grenzwerte"
 description = "Ergebnis von stored_limits: je Feld mit einer Grenze die Datensätze, wie viele einen Wert außerhalb der Grenzen halten, und der längste Text (eine Liste)"
 
+[labels.de.model.module.field.not_loaded]
+label = "Nicht geladen"
+description = "Ergebnis von not_loaded: die installierten Pakete, die der antwortende Prozess nicht geladen hat, je mit id, Name, Version und Grund (eine Liste)"
+
 [labels.de.model.module.action.upgrade]
 label = "Aktualisieren"
 description = "Ein installiertes Modul auf die neuere Version aus dem Marktplatz aktualisieren, samt den Abhängigkeiten, die der Plan braucht, in einem atomaren Vorgang. id angeben"
@@ -409,6 +413,10 @@ description = "Jedes Modul aktualisieren, für das diese Instanz eine neuere Ver
 [labels.de.model.module.action.stored_limits]
 label = "Gespeicherte Werte prüfen"
 description = "Nur lesend: für jedes Feld mit einer Länge, einer Grenze oder einem Format, wie viele Datensätze es gibt, wie viele einen Wert außerhalb der jetzt geltenden Grenzen halten (gesetzt oder verschärft, nachdem sie geschrieben wurden), und der längste gespeicherte Text. id angeben, um ein Modul anzusehen; es liest jeden Datensatz jedes betrachteten Modells"
+
+[labels.de.model.module.action.not_loaded]
+label = "Nicht geladene Pakete"
+description = "Nur lesend: die installierten Pakete, die der antwortende Prozess nicht geladen hat, je mit dem Grund, etwa einem benötigten Modul, das ausgeschaltet ist. Eine leere Liste heißt, dass nichts fehlt. Die offenen Zustandsadressen sagen das nie"
 
 [labels.de.model.module.action.rollback]
 label = "Zurücksetzen"
@@ -882,3 +890,243 @@ description = "Wann der Datensatz importiert wurde"
 [labels.de.model.import_map.field.imported_by]
 label = "Importiert von"
 description = "Wer ihn importiert hat"
+
+[labels.de.model.service_account]
+name = "Dienstkonto"
+description = "Ein maschineller Aufrufer mit Berechtigungsgruppen und Schlüsseln, die enden, ohne Passwort und Anmeldung. Nur Administratoren ändern es; ein Agent kann eine Änderung nur vorschlagen"
+
+[labels.de.model.service_account.field.description]
+label = "Beschreibung"
+description = "Wofür das Konto gedacht ist, in einer Zeile"
+
+[labels.de.model.service_account.field.groups]
+label = "Gruppen"
+description = "Die Berechtigungsgruppen des Kontos, durch Kommas getrennt. Nie Plattformgruppen oder Gruppen mit dem Namen admin"
+
+[labels.de.model.service_account.field.per_minute]
+label = "Aufrufe pro Minute"
+description = "Wie viele Aufrufe pro Minute das Konto machen darf, 1 bis 100000"
+
+[labels.de.model.service_account.field.bulk_per_minute]
+label = "Massenaufrufe pro Minute"
+description = "Wie viele bulk_create-Aufrufe pro Minute; 0 erlaubt keinen"
+
+[labels.de.model.service_account.field.uploads_per_10_minutes]
+label = "Uploads in zehn Minuten"
+description = "Wie viele Uploads in zehn Minuten; 0 erlaubt keinen"
+
+[labels.de.model.service_account.field.disabled]
+label = "Deaktiviert"
+description = "Ob seine Schlüssel angehalten sind, bis es aktiviert wird"
+
+[labels.de.model.service_account.field.retired]
+label = "Stillgelegt"
+description = "Ob es endgültig stillgelegt wurde, mit allen Schlüsseln widerrufen"
+
+[labels.de.model.service_account.field.live_keys]
+label = "Funktionierende Schlüssel"
+description = "Wie viele Schlüssel jetzt funktionieren, höchstens 2"
+
+[labels.de.model.service_account.field.last_used_at]
+label = "Zuletzt verwendet"
+description = "Wann ein Schlüssel zuletzt verwendet wurde, in Sekunden seit 1970"
+
+[labels.de.model.service_account.field.made_at]
+label = "Erstellt"
+description = "Wann es erstellt wurde, in Sekunden seit 1970"
+
+[labels.de.model.service_account.field.made_by]
+label = "Erstellt von"
+description = "Wer es erstellt hat"
+
+[labels.de.model.service_account.field.previous_groups]
+label = "Vorherige Gruppen"
+description = "Ergebnis von set_groups: die Gruppen, die es vorher hatte"
+
+[labels.de.model.service_account.field.note]
+label = "Notiz"
+description = "Eingabe von retire: ein kurzer Grund für das Sicherheitsprotokoll, keine Geheimnisse"
+
+[labels.de.model.service_account.field.revoked_keys]
+label = "Widerrufene Schlüssel"
+description = "Ergebnis von retire: wie viele Schlüssel widerrufen wurden"
+
+[labels.de.model.service_account.action.add]
+label = "Hinzufügen"
+description = "Ein Dienstkonto anlegen. Angeben: id, description, groups und optional die Grenzen"
+
+[labels.de.model.service_account.action.set_groups]
+label = "Gruppen setzen"
+description = "Die Gruppen ersetzen. Angeben: id und groups"
+
+[labels.de.model.service_account.action.set_limits]
+label = "Grenzen setzen"
+description = "Die Grenzen ändern. Angeben: id und eine der drei"
+
+[labels.de.model.service_account.action.disable]
+label = "Deaktivieren"
+description = "Seine Schlüssel anhalten, bis es aktiviert wird. Angeben: id"
+
+[labels.de.model.service_account.action.enable]
+label = "Aktivieren"
+description = "Seine Schlüssel wieder funktionieren lassen. Angeben: id"
+
+[labels.de.model.service_account.action.retire]
+label = "Stilllegen"
+description = "Es endgültig deaktivieren und jeden Schlüssel widerrufen. Angeben: id und optional note"
+
+[labels.de.model.service_key]
+name = "Dienstschlüssel"
+description = "Ein Schlüssel eines Dienstkontos: Er endet an einem Datum, höchstens zwei funktionieren gleichzeitig, und nur ein Hash wird gespeichert. Nur Administratoren ändern ihn; ein Agent kann eine Änderung nur vorschlagen"
+
+[labels.de.model.service_key.field.account]
+label = "Konto"
+description = "Das Dienstkonto, zu dem der Schlüssel gehört"
+
+[labels.de.model.service_key.field.label]
+label = "Bezeichnung"
+description = "Wofür der Schlüssel gedacht ist, in einer Zeile, keine Geheimnisse"
+
+[labels.de.model.service_key.field.days]
+label = "Tage"
+description = "Eingabe von issue und import: wie viele Tage der Schlüssel gilt, 1 bis 180"
+
+[labels.de.model.service_key.field.contracts]
+label = "Verträge"
+description = "Die Verträge, auf die der Schlüssel beschränkt ist, durch Kommas getrennt; leer für einen Schlüssel, der Befehle aufruft"
+
+[labels.de.model.service_key.field.hash]
+label = "Schlüssel-Hash"
+description = "Eingabe von import: die Zeile des Hash-Werkzeugs für den vorhandenen Schlüssel, nie der Schlüssel selbst"
+
+[labels.de.model.service_key.field.unchecked]
+label = "Ungeprüft"
+description = "Eingabe von import: true für einen reinen Hash, den niemand geprüft hat"
+
+[labels.de.model.service_key.field.key]
+label = "Schlüssel"
+description = "Ergebnis von issue: wird der genehmigenden Person einmal angezeigt, nie gespeichert"
+
+[labels.de.model.service_key.field.imported]
+label = "Importiert"
+description = "Ob er über seinen Hash importiert wurde"
+
+[labels.de.model.service_key.field.status]
+label = "Status"
+description = "live (gültig), ended (abgelaufen) oder revoked (widerrufen)"
+
+[labels.de.model.service_key.field.expires_at]
+label = "Endet"
+description = "Wann er endet, in Sekunden seit 1970"
+
+[labels.de.model.service_key.field.days_left]
+label = "Verbleibende Tage"
+description = "Tage bis zum Ende"
+
+[labels.de.model.service_key.field.expiring_soon]
+label = "Endet bald"
+description = "Ob er innerhalb von 14 Tagen endet"
+
+[labels.de.model.service_key.field.last_used_at]
+label = "Zuletzt verwendet"
+description = "Wann er zuletzt verwendet wurde, auf fünf Minuten genau, in Sekunden seit 1970"
+
+[labels.de.model.service_key.field.made_at]
+label = "Erstellt"
+description = "Wann es erstellt wurde, in Sekunden seit 1970"
+
+[labels.de.model.service_key.field.made_by]
+label = "Erstellt von"
+description = "Wer es erstellt hat"
+
+[labels.de.model.service_key.action.issue]
+label = "Ausstellen"
+description = "Einen Schlüssel erstellen, der in days Tagen endet, 1 bis 180. Angeben: account, days und optional label und contracts. Die Antwort zeigt den Schlüssel einmal"
+
+[labels.de.model.service_key.action.import]
+label = "Importieren"
+description = "Einen vorhandenen Schlüssel über seinen Hash übernehmen. Angeben: account, hash, days und optional label und contracts"
+
+[labels.de.model.service_key.action.revoke]
+label = "Widerrufen"
+description = "Einen Schlüssel endgültig beenden. Angeben: account und id"
+
+[labels.de.model.plan]
+name = "Freigabeanfrage"
+description = "Eine Anfrage eines Agenten, die auf eine Person wartet oder entschieden wurde: wer welchen Befehl für welchen Datensatz vorgeschlagen hat, wann und was daraus wurde. Eine Person sieht die Anfragen, die sie entscheiden könnte, und die ihrer eigenen Agenten; ein Agent sieht nur seine eigenen, mit get"
+
+[labels.de.model.plan.field.seen_version]
+label = "Gesehene Version"
+description = "Eingabe von approve: die Version des Datensatzes, die der Person gezeigt wurde (seen_version in der Antwort von get); hat sich der Datensatz seitdem geändert, läuft nichts und die Anfrage wartet weiter"
+
+[labels.de.model.plan.field.reason]
+label = "Grund"
+description = "Eingabe von reject: warum, in höchstens 300 Zeichen, für den Agenten zum Lesen; getrennt von jeder Anweisung gehalten"
+
+[labels.de.model.plan.action.count]
+label = "Zählen"
+description = "Wie viele Anfragen auf die fragende Person warten (waiting), wie viele davon ihre eigenen Agenten gestellt haben (mine_waiting) und ob sie welche entscheiden darf (can_decide). Nur für eine Person"
+
+[labels.de.model.plan.action.approve]
+label = "Freigeben"
+description = "Eine wartende Anfrage freigeben: Der Befehl läuft so, wie der Agent ihn vorgeschlagen hat. id und aus get seen_version angeben: Hat sich der Datensatz seitdem geändert, läuft nichts. Nur für eine Person"
+
+[labels.de.model.plan.action.reject]
+label = "Ablehnen"
+description = "Eine wartende Anfrage ablehnen: Nichts läuft, und der Agent erfährt es. id und auf Wunsch einen Grund (höchstens 300 Zeichen) angeben. Nur für eine Person"
+
+[labels.de.model.route_owner]
+name = "Routenbesitzer"
+description = "Wer eine Route beantwortet, die ein Upstream-Dienst beantworten kann: die Instanz (local) oder der Upstream-Dienst. Ein Wechsel gilt ab der nächsten Anfrage. Nur Operatoren, die routes.operator selbst innehaben, dürfen eine Route umschalten, und nur eine Person"
+
+[labels.de.model.route_owner.field.owner]
+label = "Besitzer"
+description = "local oder upstream. Eingabe von set: wer die Route ab jetzt beantwortet"
+
+[labels.de.model.route_owner.field.tree]
+label = "Routenbaum"
+description = "Das Präfix des Routenbaums, zu dem die Route gehört"
+
+[labels.de.model.route_owner.field.kind]
+label = "Art"
+description = "route, oder fallback für die Pfade des Baums, die keine Route besitzt"
+
+[labels.de.model.route_owner.field.source]
+label = "Quelle"
+description = "record, wenn ein Operator den Besitzer gesetzt hat, start, wenn es der vom Build deklarierte Besitzer ist"
+
+[labels.de.model.route_owner.field.start]
+label = "Startbesitzer"
+description = "Der vom Build deklarierte Besitzer"
+
+[labels.de.model.route_owner.field.relay_writes]
+label = "Leitet Schreibzugriffe weiter"
+description = "Ob die Route eine andere Methode als GET und HEAD weiterleitet, wenn der Upstream-Dienst sie besitzt"
+
+[labels.de.model.route_owner.field.writes]
+label = "Schreibt"
+description = "Ob die Route eine andere Methode als GET und HEAD beantwortet"
+
+[labels.de.model.route_owner.field.breaker]
+label = "Unterbrecher"
+description = "Der Unterbrecher des Upstream-Dienstes des Baums, wie der Server ihn zuletzt gemeldet hat: closed, open oder half_open, oder unknown vor der ersten Anfrage"
+
+[labels.de.model.route_owner.field.breaker_since]
+label = "Unterbrecher seit"
+description = "Wann der Unterbrecher zuletzt den Zustand gewechselt hat, in Sekunden seit 1970"
+
+[labels.de.model.route_owner.field.changed_at]
+label = "Geändert"
+description = "Wann ein Operator den Besitzer zuletzt gesetzt hat, in Sekunden seit 1970"
+
+[labels.de.model.route_owner.field.changed_by]
+label = "Geändert von"
+description = "Wer den Besitzer zuletzt gesetzt hat"
+
+[labels.de.model.route_owner.field.previous]
+label = "Vorher"
+description = "Ergebnis von set: der Besitzer davor"
+
+[labels.de.model.route_owner.action.set]
+label = "Besitzer setzen"
+description = "Festlegen, wer eine Route ab der nächsten Anfrage beantwortet: id angeben (eine Routen-ID, oder BAUM:fallback für die Pfade eines Baums, die keine Route besitzt) und owner (local oder upstream). Nur eine Person mit routes.operator darf es ausführen"

@@ -4,9 +4,11 @@
 
 use crate::fault::{self, Fault};
 use crate::{
-    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, CollationProbe, Fields,
-    HistoryQuery, HistoryStats, J, LockGuard, Op, Page, PartitionEnsured, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Sealer, Swap, TextAnswer, TextAsk, Track, Tracking, WriteCtx, guarded,
+    ApplyError, Backend, Backfilled, ChangePage, ChangeQuery, ChangeRow, Chunk, CollationProbe,
+    DdlLimits, Fields, HistoryQuery, HistoryStats, IndexFound, IndexOutcome, IndexSpec, J,
+    LockGuard, ModuleExport, ModuleExported, ModuleLoad, ModuleTable, Op, Page, PartitionEnsured,
+    QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Sealer, Swap, TableFacts, TextAnswer,
+    TextAsk, Track, Tracking, WriteCtx, guarded,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -411,9 +413,32 @@ pub struct Reads {
     pub keyed_many_keys: u64,
     /// Calls of `count`.
     pub counts: u64,
+    /// Calls of `query` (D76; the pushdown) and the records of the pages they returned.
+    pub queries: u64,
+    pub query_rows: u64,
+    /// Calls of `scan_query` and the records visited.
+    pub scan_queries: u64,
+    pub scan_query_rows: u64,
+    /// Calls of `find_in` and the records returned.
+    pub find_ins: u64,
+    pub find_in_rows: u64,
     /// Calls that read a short-lived value or a counter (`kv_get`, `kv_scan`, `counter_get`,
     /// `counter_ttl_ms`).
     pub kv_reads: u64,
+}
+
+impl Reads {
+    /// Every record the layers above were handed, by whatever way of reading: the number a test
+    /// holds against the size of the model to show that a lookup did not read the whole model.
+    pub fn rows_read(&self) -> u64 {
+        self.list_rows
+            + self.scan_rows
+            + self.find_rows
+            + self.keyed_rows
+            + self.query_rows
+            + self.scan_query_rows
+            + self.find_in_rows
+    }
 }
 
 /// What [`Flaky::after_the_next_insert_into`] runs, with the wrapped backend.
@@ -1030,7 +1055,18 @@ impl Backend for Flaky {
     }
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.gate_m(false, spec.model.as_str())?;
-        self.inner.query(spec)
+        let page = self.inner.query(spec)?;
+        let mut r = self.reads.lock().unwrap();
+        r.queries += 1;
+        r.query_rows += page.as_ref().map_or(0, |p| p.rows.len() as u64);
+        Ok(page)
+    }
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        self.inner.unknown_time_zones(names)
+    }
+    fn aggregate_query(&self, spec: &crate::AggSpec) -> Result<Option<crate::AggPage>> {
+        self.gate_m(false, spec.query.model.as_str())?;
+        self.inner.aggregate_query(spec)
     }
     fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
         self.inner.text_answers(ask)
@@ -1041,7 +1077,14 @@ impl Backend for Flaky {
         visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
     ) -> Result<bool> {
         self.gate_m(false, spec.model.as_str())?;
-        self.inner.scan_query(spec, visit)
+        self.reads.lock().unwrap().scan_queries += 1;
+        let mut seen = 0u64;
+        let answered = self.inner.scan_query(spec, &mut |id, f| {
+            seen += 1;
+            visit(id, f)
+        });
+        self.reads.lock().unwrap().scan_query_rows += seen;
+        answered
     }
     fn find_in(
         &self,
@@ -1051,7 +1094,11 @@ impl Backend for Flaky {
         limit: usize,
     ) -> Result<Vec<(String, Fields)>> {
         self.gate_m(false, model)?;
-        self.inner.find_in(model, field, values, limit)
+        let rows = self.inner.find_in(model, field, values, limit)?;
+        let mut r = self.reads.lock().unwrap();
+        r.find_ins += 1;
+        r.find_in_rows += rows.len() as u64;
+        Ok(rows)
     }
     fn find_unique(
         &self,
@@ -1093,8 +1140,58 @@ impl Backend for Flaky {
         self.gate(true)?;
         self.inner.drop_unique_index(name)
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        self.ask_ops(ops);
+        self.gate_apply()?;
+        self.inner
+            .module_ddl_step(schema, statements, ops, limits, group)
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        self.inner.module_schema_facts(schema, tables, group_role)
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
     fn lock(&self, key: &str) -> Result<LockGuard> {
         self.inner.lock(key)
@@ -1197,6 +1294,31 @@ impl Backend for Flaky {
     fn total(&self) -> Result<usize> {
         self.gate(false)?;
         self.inner.total()
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        self.gate(false)?;
+        self.inner.export_all(batch, modules, sink)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
+        self.gate(false)?;
+        self.inner.module_tables(schema)
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        self.gate(true)?;
+        self.inner.module_wipe(schema)
+    }
+    fn module_load(
+        &self,
+        job: &ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        self.gate(true)?;
+        self.inner.module_load(job, next)
     }
     fn swap_fields(&self, swaps: &[Swap]) -> Result<usize> {
         swaps.iter().for_each(|s| self.ask(&s.model));

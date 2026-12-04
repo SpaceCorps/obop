@@ -34,7 +34,7 @@ fn refused(build: &Build) -> String {
     }
 }
 
-const STOCK_IDS: [&str; 9] = [
+const STOCK_IDS: [&str; 10] = [
     "base",
     "product",
     "crm",
@@ -43,6 +43,7 @@ const STOCK_IDS: [&str; 9] = [
     "mileage",
     "connectors",
     "mail",
+    "jobs",
     "platform",
 ];
 
@@ -871,6 +872,342 @@ fn a_refused_build_ends_a_customer_binary_with_status_two_and_a_line_that_names_
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// ---- module SQL (D99, S1) ---------------------------------------------------------------------
+
+#[test]
+fn a_module_that_declares_sql_is_refused_on_sqlite_and_is_not_when_only_inspected() {
+    let dir = scratch("sql");
+    let sql = [("PROBE_SQL", "1")];
+    // Inspected: `modules check`, `modules labels` and `openapi` open no database, so the module
+    // is not refused there and the registry it describes is the same.
+    let r = run_in(&dir, &["modules", "check"], &sql, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["openapi"], &sql, "");
+    assert_eq!(r.code, 0, "{}{}", r.err, r.code);
+    assert!(
+        r.out.contains("probe_note"),
+        "the module is in the document"
+    );
+    // A SQLite database: refused, by name, before anything is written.
+    let r = run_in(
+        &dir,
+        &["modules", "list", "--db", "sqlite://sql.db"],
+        &sql,
+        "",
+    );
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(
+        r.err
+            .contains("error: module probe: declares SQL of its own")
+            && r.err.contains("needs PostgreSQL")
+            && r.err.contains("this instance's database is sqlite"),
+        "{}",
+        r.err
+    );
+    // The same module without the declaration opens the same database.
+    let r = run_in(
+        &dir,
+        &["modules", "list", "--db", "sqlite://sql.db"],
+        &[],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_provision_command_prints_its_statements_and_connects_to_nothing_with_dry_run() {
+    let dir = scratch("provision");
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+    // The stock build owns no SQL: nothing to do, and no variable is needed.
+    let r = run_bin(&stock, &dir, &["modules", "sql", "provision"], &[], "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("no module of this build declares SQL of its own"),
+        "{}",
+        r.out
+    );
+    let sql = [("PROBE_SQL", "1")];
+    // A build that owns SQL needs the login role's name.
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &sql,
+        "",
+    );
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("OBOP_DB_MODULE_ROLE"), "{}", r.err);
+    let named = [("PROBE_SQL", "1"), ("OBOP_DB_MODULE_ROLE", "modsql_login")];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &named,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    // What the module declares, for the operator who has not made the database yet: a comment at
+    // the head of the script.
+    assert!(
+        r.out.starts_with(
+            "-- Module probe declares: time zone \"UTC\", date style \"ISO, MDY\", any database locale."
+        ),
+        "{}",
+        r.out
+    );
+    assert!(
+        r.out.contains("CREATE SCHEMA IF NOT EXISTS \"mod_probe\";")
+            && r.out
+                .contains("CREATE ROLE \"modsql_login__probe\" NOLOGIN")
+            && r.out.contains(
+                "GRANT \"modsql_login__probe\" TO \"modsql_login\" WITH INHERIT FALSE, SET TRUE;"
+            ),
+        "{}",
+        r.out
+    );
+    assert!(
+        !r.out.to_uppercase().contains("SECURITY DEFINER"),
+        "{}",
+        r.out
+    );
+    // The script can be run again: the group is made only when it does not exist, and the whole
+    // script is one transaction.
+    assert!(
+        r.out.contains(
+            "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'modsql_login__probe')"
+        ) && r.out.contains("BEGIN;\n")
+            && r.out.trim_end().ends_with("COMMIT;"),
+        "{}",
+        r.out
+    );
+    // Without --dry-run it needs the owner role's address, and a PostgreSQL one.
+    let r = run_in(&dir, &["modules", "sql", "provision"], &named, "");
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("--db"), "{}", r.err);
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--db", "sqlite://x.db"],
+        &named,
+        "",
+    );
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("needs PostgreSQL"), "{}", r.err);
+    // A name that cannot be quoted safely is refused before anything runs.
+    let bad = [("PROBE_SQL", "1"), ("OBOP_DB_MODULE_ROLE", "Bad;Name")];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &bad,
+        "",
+    );
+    assert_eq!(r.code, 1, "{}{}", r.out, r.err);
+    assert!(r.err.contains("OBOP_DB_MODULE_ROLE"), "{}", r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// ---- module SQL migration steps (D99, S2) ------------------------------------------------------
+
+#[test]
+fn a_module_that_lists_steps_without_declaring_sql_is_refused() {
+    let mut p = Probe::new();
+    p.migrations = probe::probe_steps();
+    let text = refused(&Build::stock().module(p));
+    assert!(
+        text.contains("module probe: lists SQL migration steps, but declares_sql() is false"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_step_the_lint_refuses_stops_the_build_and_names_the_module_the_step_and_the_rule() {
+    let mut p = Probe::new();
+    p.sql = true;
+    p.migrations = probe::probe_steps();
+    p.migrations[1] = obop_native::ModuleMigration::sql(
+        "let everyone read",
+        "CREATE TABLE {schema}.other (id int);\nGRANT SELECT ON {schema}.note TO PUBLIC;",
+    );
+    let text = refused(&Build::stock().module(p));
+    assert!(
+        text.contains("module probe: SQL migration steps refused")
+            && text.contains("migration 0002 (let everyone read): line 2 [grant]"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_refusal_of_a_step_ends_a_customer_binary_and_modules_check_names_it() {
+    let dir = scratch("steps-lint");
+    let r = run_in(&dir, &["modules", "check"], &[("PROBE_STEPS", "grant")], "");
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(
+        r.err
+            .contains("migration 0002 (let everyone read): line 1 [grant]"),
+        "{}",
+        r.err
+    );
+    let r = run_in(
+        &dir,
+        &["modules", "check"],
+        &[("PROBE_STEPS", "undeclared")],
+        "",
+    );
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(r.err.contains("declares_sql() is false"), "{}", r.err);
+    // Clean steps are accepted where no database is opened.
+    let r = run_in(&dir, &["modules", "check"], &[("PROBE_STEPS", "ok")], "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+const SECRET: &str = "abababababababababababababababababababababababababababababababab";
+
+/// The whole road of a module's tables through a real binary and a real PostgreSQL database:
+/// provision, a server that waits for the steps, the plan, the run with the gates, the status.
+#[test]
+fn module_steps_run_through_migrate_and_the_server_waits_for_them() {
+    if std::env::var("OBOP_MODULE_DATABASE_URL").is_ok() {
+        eprintln!("skipped: OBOP_MODULE_DATABASE_URL is set in this environment");
+        return;
+    }
+    let Some(mut db) = obop_storage::testing::TestDb::new() else {
+        return;
+    };
+    let login_url = db
+        .role(
+            "modsql",
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        )
+        .unwrap();
+    let login = db.role_name("modsql");
+    let group = obop_storage::modsql::group_role_of(&login, "probe").unwrap();
+    let dir = scratch("steps-run");
+    let owner = db.url().to_string();
+    let env = [
+        ("PROBE_STEPS", "ok"),
+        ("OBOP_DB_MODULE_ROLE", login.as_str()),
+        ("OBOP_MODULE_DATABASE_URL", login_url.as_str()),
+        ("OBOP_SECRET_KEY", SECRET),
+    ];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--db", &owner],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    // A server (here: any command that opens the app) does not run the steps, with the
+    // --auto-migrate that a hosted instance uses too.
+    for extra in [&[][..], &["--auto-migrate"][..]] {
+        let mut args = vec!["modules", "list", "--db", owner.as_str()];
+        args.extend_from_slice(extra);
+        let r = run_in(&dir, &args, &env, "");
+        assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+        assert!(
+            r.err.contains("`obop serve` never runs them") && r.err.contains("obop migrate run"),
+            "{}",
+            r.err
+        );
+    }
+    // The plan lists the steps with their cost, and run takes them with the gates relaxed (a
+    // development database: no backup directory here).
+    let r = run_in(
+        &dir,
+        &["migrate", "plan", "--db", &owner, "--dry-run"],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("module probe sql step 0001: create the note table")
+            && r.out.contains("note (0 rows)")
+            && r.out
+                .contains("module probe sql step 0002: add a pinned flag"),
+        "{}",
+        r.out
+    );
+    let r = run_in(
+        &dir,
+        &["migrate", "run", "--db", &owner, "--gates", "relaxed"],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("ran module probe sql step 0001: create the note table")
+            && r.out
+                .contains("ran module probe sql step 0002: add a pinned flag"),
+        "{}",
+        r.out
+    );
+    let mut admin = db.connect();
+    let n: i64 = admin
+        .query_one("SELECT count(*) FROM mod_probe.note WHERE NOT pinned", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 1, "the tables are there and the second step ran");
+    // The group role of the module can use them (the grants ran with the step).
+    admin
+        .batch_execute(&format!("SET ROLE \"{group}\""))
+        .unwrap();
+    admin
+        .batch_execute("INSERT INTO mod_probe.note (title) VALUES ('second')")
+        .unwrap();
+    admin.batch_execute("RESET ROLE").unwrap();
+    // Status and verify say so, the app opens, and a second run has nothing to do.
+    let r = run_in(&dir, &["migrate", "status", "--db", &owner], &env, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("module probe: sql step 2 of 2; up to date")
+            && r.out.contains("sql/probe/0002 applied"),
+        "{}",
+        r.out
+    );
+    let r = run_in(&dir, &["migrate", "verify", "--db", &owner], &env, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(&dir, &["modules", "list", "--db", &owner], &env, "");
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run_in(
+        &dir,
+        &["migrate", "run", "--db", &owner, "--gates", "relaxed"],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        !r.out.contains("sql step"),
+        "nothing left to run: {}",
+        r.out
+    );
+    // A build without the steps leaves the module's version ahead of it: not served.
+    let r = run_in(
+        &dir,
+        &["modules", "list", "--db", &owner],
+        &[
+            ("OBOP_DB_MODULE_ROLE", login.as_str()),
+            ("OBOP_MODULE_DATABASE_URL", login_url.as_str()),
+            ("PROBE_SQL", "1"),
+            ("OBOP_SECRET_KEY", SECRET),
+        ],
+        "",
+    );
+    assert_eq!(
+        r.code, 0,
+        "a build that lists no steps ignores the module's version record"
+    );
+    drop(admin);
+    drop(db);
+    if let Ok(mut c) = postgres::Client::connect(
+        &std::env::var("OBOP_TEST_POSTGRES_URL").unwrap(),
+        postgres::NoTls,
+    ) {
+        let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{group}\""));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// `storage prune-indexes`, which can drop indexes with `--yes`, is given the build. The stock
 /// binary is the control: on the same database it sees the customer's unique index as an orphan.
 #[test]
@@ -1012,7 +1349,7 @@ fn an_optional_module_is_off_unless_the_instance_names_it() {
         "probe , ",
     ] {
         let app = make(&optional(list)).unwrap();
-        assert_eq!(ids(&app).len(), 10, "{list:?}");
+        assert_eq!(ids(&app).len(), STOCK_IDS.len() + 1, "{list:?}");
         assert_eq!(
             ids(&app).last().map(String::as_str),
             Some("probe"),
@@ -1030,9 +1367,57 @@ fn an_optional_module_is_off_unless_the_instance_names_it() {
         .module(plain("last_on", "last_on_note"))
         .with_optional_modules("probe");
     let got = ids(&make(&build).unwrap());
-    assert_eq!(got[9..], ["first_on", "probe", "last_on"]);
+    assert_eq!(got[STOCK_IDS.len()..], ["first_on", "probe", "last_on"]);
     let got = ids(&make(&build.clone().with_optional_modules("")).unwrap());
-    assert_eq!(got[9..], ["first_on", "last_on"]);
+    assert_eq!(got[STOCK_IDS.len()..], ["first_on", "last_on"]);
+}
+
+#[test]
+fn an_optional_module_that_declares_sql_gets_no_pool_while_it_is_off() {
+    // The test store is memory, which module SQL refuses by name. A module that is on and
+    // declares SQL is refused at once; the same module while it is off gets no pool and no
+    // role check (D98 C3 with D99 S1), so the app starts.
+    let owns_sql = |list: &str| {
+        Build::stock()
+            .optional(Probe {
+                sql: true,
+                ..Probe::new()
+            })
+            .with_optional_modules(list)
+    };
+    assert_eq!(ids(&make(&owns_sql("")).unwrap()), STOCK_IDS);
+    let why = refused(&owns_sql("probe"));
+    assert!(
+        why.contains("module probe: declares SQL of its own") && why.contains("needs PostgreSQL"),
+        "{why}"
+    );
+    // A list that is wrong is refused for what it is, not for the SQL of a module it names.
+    let why = refused(&owns_sql("probee"));
+    assert!(why.contains("names \"probee\""), "{why}");
+}
+
+#[test]
+fn the_provision_command_covers_an_optional_module_that_is_off() {
+    // The operator can make the roles before switching the module on.
+    let dir = scratch("provision-optional");
+    let env = [
+        ("PROBE_SQL", "1"),
+        ("PROBE_OPTIONAL", "1"),
+        ("OBOP_DB_MODULE_ROLE", "modsql_login"),
+    ];
+    let r = run_in(
+        &dir,
+        &["modules", "sql", "provision", "--dry-run"],
+        &env,
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("CREATE SCHEMA IF NOT EXISTS \"mod_probe\";"),
+        "{}",
+        r.out
+    );
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -1156,7 +1541,7 @@ fn switching_a_module_on_needs_a_restart() {
     let before = App::with_build(store.clone(), &optional("")).unwrap();
     let after = App::with_build(store.clone(), &optional("probe")).unwrap();
     assert_eq!(ids(&before), STOCK_IDS);
-    assert_eq!(ids(&after).len(), 10);
+    assert_eq!(ids(&after).len(), STOCK_IDS.len() + 1);
     assert_eq!(ids(&before), STOCK_IDS, "an app made earlier is unchanged");
     // No command of the app switches a module: the list has no other way in.
     let admin = Principal::user("root", &[ADMIN_GROUP]);
@@ -1240,6 +1625,294 @@ fn the_unique_indexes_of_a_module_that_is_off_are_not_orphans() {
     assert_eq!(orphans.len(), 1, "{orphans:?}");
 }
 
+/// The D78 indexes of a module that is off stay: `obop storage index prune --yes` does not drop
+/// them and `obop storage indexes` does not call them orphans. The stock build, which does not
+/// know the module at all, is the control. PostgreSQL only: nothing else builds these indexes.
+#[test]
+fn the_declared_indexes_of_a_module_that_is_off_are_not_orphans() {
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        return;
+    };
+    let dir = scratch("optional-ix");
+    let owner = db.url().to_string();
+    let run = |list: &str, args: &[&str]| {
+        let env = [
+            ("PROBE_OPTIONAL", "1"),
+            ("PROBE_INDEX", "1"),
+            ("OBOP_SECRET_KEY", SECRET),
+            ("OBOP_OPTIONAL_MODULES", list),
+        ];
+        let mut a = args.to_vec();
+        a.extend(["--db", owner.as_str()]);
+        let r = run_in(&dir, &a, &env, "");
+        assert_eq!(r.code, 0, "{list:?} {args:?}: {}{}", r.out, r.err);
+        r.out
+    };
+    run("probe", &["modules", "list"]);
+    let built = run("probe", &["storage", "index", "build"]);
+    assert!(built.contains("built obop_ix_probe_note_"), "{built}");
+    let count = || -> i64 {
+        db.connect()
+            .query_one(
+                "SELECT count(*) FROM pg_indexes WHERE starts_with(indexname, 'obop_ix_probe_note_')",
+                &[],
+            )
+            .unwrap()
+            .get(0)
+    };
+    assert_eq!(count(), 1);
+
+    let report = run("", &["storage", "indexes", "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(report["orphan"], serde_json::json!([]), "{report}");
+    let pruned = run("", &["storage", "index", "prune", "--yes"]);
+    assert!(pruned.contains("no orphaned index"), "{pruned}");
+    assert_eq!(count(), 1, "the index of the module that is off is kept");
+
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+    let r = run_bin(
+        &stock,
+        &dir,
+        &["storage", "index", "prune", "--db", &owner],
+        &[("OBOP_SECRET_KEY", SECRET)],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("would drop obop_ix_probe_note_"),
+        "{}",
+        r.out
+    );
+    drop(db);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A module that is off has no migration step (D98 C3, with D99 S2): `obop migrate` does not list
+/// it and no start waits for it. Its steps are still read by the lint. Runs without PostgreSQL:
+/// nothing here runs a step.
+#[test]
+fn an_optional_module_that_is_off_has_no_migration_step() {
+    let dir = scratch("optional-no-step");
+    let db = "sqlite://nostep.db";
+    let run = |list: &str, steps: &str, args: &[&str]| {
+        run_in(
+            &dir,
+            args,
+            &[
+                ("PROBE_OPTIONAL", "1"),
+                ("PROBE_STEPS", steps),
+                ("OBOP_OPTIONAL_MODULES", list),
+            ],
+            "",
+        )
+    };
+    let r = run("", "ok", &["modules", "list", "--db", db]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let r = run("", "ok", &["migrate", "status", "--db", db]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(!r.out.contains("module probe"), "{}", r.out);
+    let r = run("probe", "ok", &["migrate", "status", "--db", db]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("module probe: sql step 0 of 2; 2 step(s) pending"),
+        "{}",
+        r.out
+    );
+    // A step the lint refuses ends the start whether or not its module is on.
+    let r = run("", "grant", &["modules", "check"]);
+    assert_eq!(r.code, 2, "{}{}", r.out, r.err);
+    assert!(r.err.contains("line 1 [grant]"), "{}", r.err);
+    // A list that names something else ends every `obop migrate` command that reads steps, as it
+    // ends a start, so a typo never leaves a module's steps out without a word.
+    for args in [
+        &["migrate", "status"][..],
+        &["migrate", "verify"],
+        &["migrate", "plan"],
+        &["migrate", "run"],
+        &["migrate", "rehearse", "--from", "none.backup"],
+    ] {
+        let mut a = args.to_vec();
+        a.extend(["--db", db]);
+        let r = run("probe,nosuch", "ok", &a);
+        assert_eq!(r.code, 2, "{args:?}: {}{}", r.out, r.err);
+        assert!(
+            r.err
+                .contains("error: OBOP_OPTIONAL_MODULES names \"nosuch\""),
+            "{args:?}: {}",
+            r.err
+        );
+    }
+    // The stock build has no optional module and its `migrate` does not read the list.
+    let stock = PathBuf::from(env!("CARGO_BIN_EXE_obop"));
+    let r = run_bin(
+        &stock,
+        &dir,
+        &["migrate", "status", "--db", db],
+        &[("OBOP_OPTIONAL_MODULES", "probe")],
+        "",
+    );
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The migration half of the restart test (D98 C3; D99, S2), through the real binary and a real
+/// PostgreSQL database. Switched on, the module's pending steps hold the start back until `obop
+/// migrate run`; switched off again, what they made stays and nothing asks for it.
+#[test]
+fn switching_a_module_on_needs_a_restart_and_a_migration() {
+    if std::env::var("OBOP_MODULE_DATABASE_URL").is_ok() {
+        eprintln!("skipped: OBOP_MODULE_DATABASE_URL is set in this environment");
+        return;
+    }
+    let Some(mut db) = obop_storage::testing::TestDb::new() else {
+        return;
+    };
+    let login_url = db
+        .role(
+            "modsql",
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        )
+        .unwrap();
+    let login = db.role_name("modsql");
+    let group = obop_storage::modsql::group_role_of(&login, "probe").unwrap();
+    let dir = scratch("optional-steps");
+    let owner = db.url().to_string();
+    let run = |list: &str, args: &[&str]| {
+        let env = [
+            ("PROBE_OPTIONAL", "1"),
+            ("PROBE_STEPS", "ok"),
+            ("OBOP_DB_MODULE_ROLE", login.as_str()),
+            ("OBOP_MODULE_DATABASE_URL", login_url.as_str()),
+            ("OBOP_SECRET_KEY", SECRET),
+            ("OBOP_OPTIONAL_MODULES", list),
+        ];
+        let mut a = args.to_vec();
+        a.extend(["--db", owner.as_str()]);
+        run_in(&dir, &a, &env, "")
+    };
+    let ok = |list: &str, args: &[&str]| {
+        let r = run(list, args);
+        assert_eq!(r.code, 0, "{list:?} {args:?}: {}{}", r.out, r.err);
+        r.out
+    };
+    const RUN: &[&str] = &["migrate", "run", "--gates", "relaxed"];
+    let mut admin = db.connect();
+
+    // The roles can be made while the module is off, and then nothing of its schema changes.
+    ok("", &["modules", "sql", "provision"]);
+    ok("", &["modules", "list"]);
+    ok("", &["modules", "list", "--auto-migrate"]);
+    assert!(!ok("", &["migrate", "status"]).contains("module probe"));
+    assert!(!ok("", RUN).contains("sql step"));
+    let made: bool = admin
+        .query_one("SELECT to_regclass('mod_probe.note') IS NOT NULL", &[])
+        .unwrap()
+        .get(0);
+    assert!(!made, "a module that is off had a step run");
+    // Nothing of the module is in the database yet, so a backup has no module tables to hold.
+    let first = ok(
+        "",
+        &["backup", "--out", dir.join("first").to_str().unwrap()],
+    );
+    assert!(!first.contains("module tables"), "{first}");
+
+    // Switched on: a restart alone is not enough.
+    let r = run("probe", &["modules", "list"]);
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("`obop serve` never runs them") && r.err.contains("obop migrate run"),
+        "{}",
+        r.err
+    );
+    assert!(
+        ok("probe", &["migrate", "status"])
+            .contains("module probe: sql step 0 of 2; 2 step(s) pending")
+    );
+    let ran = ok("probe", RUN);
+    assert!(
+        ran.contains("ran module probe sql step 0001: create the note table")
+            && ran.contains("ran module probe sql step 0002: add a pinned flag"),
+        "{ran}"
+    );
+    ok("probe", &["modules", "list"]);
+    admin
+        .batch_execute("INSERT INTO mod_probe.note (title) VALUES ('kept')")
+        .unwrap();
+
+    // Off again: the start waits for nothing, nothing is wrong with the ledger and the rows stay.
+    ok("", &["modules", "list"]);
+    ok("", &["migrate", "verify"]);
+    assert!(!ok("", &["migrate", "status"]).contains("module probe:"));
+    assert!(!ok("", RUN).contains("sql step"));
+
+    // A backup taken while the module is off holds its rows (D98 C3 with D99 S3a): they stay in the
+    // database, and a backup that left them out would look complete. It restores into a build
+    // where the module is off too.
+    let held: i64 = admin
+        .query_one("SELECT count(*) FROM mod_probe.note", &[])
+        .unwrap()
+        .get(0);
+    assert!(held > 0);
+    let backups = dir.join("backups");
+    let made = ok("", &["backup", "--out", backups.to_str().unwrap()]);
+    assert!(
+        made.contains(&format!("module tables: 1 table(s), {held} rows"))
+            && made.contains("probe:2"),
+        "{made}"
+    );
+    let file = std::fs::read_dir(&backups)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .find(|p| p.extension().is_some_and(|x| x == "obbk"))
+        .expect("the backup file");
+    let target = obop_storage::testing::TestDb::new().unwrap();
+    let target_url = target.url().to_string();
+    let target_env = [
+        ("PROBE_OPTIONAL", "1"),
+        ("PROBE_STEPS", "ok"),
+        ("OBOP_DB_MODULE_ROLE", login.as_str()),
+        ("OBOP_SECRET_KEY", SECRET),
+        ("OBOP_OPTIONAL_MODULES", ""),
+    ];
+    let on_target = |args: &[&str]| {
+        let mut a = args.to_vec();
+        a.extend(["--db", target_url.as_str()]);
+        let r = run_in(&dir, &a, &target_env, "");
+        assert_eq!(r.code, 0, "{args:?}: {}{}", r.out, r.err);
+        r.out
+    };
+    on_target(&["modules", "sql", "provision"]);
+    let restored = on_target(&["restore", "--from", file.to_str().unwrap()]);
+    assert!(restored.contains("probe"), "{restored}");
+    let back: i64 = target
+        .connect()
+        .query_one("SELECT count(*) FROM mod_probe.note", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(back, held, "the rows came back");
+    drop(target);
+
+    // On again: its steps have run, so the restart is enough.
+    ok("probe", &["modules", "list"]);
+    assert!(!ok("probe", RUN).contains("sql step"));
+    let rows: i64 = admin
+        .query_one("SELECT count(*) FROM mod_probe.note", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(rows, 2);
+
+    drop(admin);
+    drop(db);
+    if let Ok(mut c) = postgres::Client::connect(
+        &std::env::var("OBOP_TEST_POSTGRES_URL").unwrap(),
+        postgres::NoTls,
+    ) {
+        let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{group}\""));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn a_name_that_is_not_an_optional_module_is_refused_at_start() {
     let why = refused(&optional("nosuch"));
@@ -1284,7 +1957,12 @@ fn a_dependency_on_an_unlisted_module_is_refused_at_start() {
             .with_optional_modules(list)
     };
     // Both off, both on, and the one that needs nothing on alone are all fine.
-    for (list, count) in [("", 9), ("probe,second", 11), ("probe", 10)] {
+    let stock = STOCK_IDS.len();
+    for (list, count) in [
+        ("", stock),
+        ("probe,second", stock + 2),
+        ("probe", stock + 1),
+    ] {
         assert_eq!(ids(&make(&build(list)).unwrap()).len(), count, "{list:?}");
     }
     // The one that needs `probe` without it is refused, and the line says what to do.
@@ -1450,6 +2128,458 @@ pkg_needs = \"*\"
     );
     let r = run_in(&dir, &["modules", "list", "--db", db], &on, "");
     assert!(!r.err.contains("could not load"), "{}", r.err);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// ---- what is installed and not loaded (D98 C3, item 2; `module.not_loaded`) -----------------
+
+/// The rows of `module.not_loaded`, asked as an administrator.
+fn not_loaded(app: &App) -> Vec<serde_json::Value> {
+    call(app, "module.not_loaded", Value::map([]))
+        .unwrap()
+        .to_json()["not_loaded"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// Install `pkg_needs`, which needs `probe`, and `pkg_dep`, which needs `pkg_needs`.
+fn install_chain(app: &App) {
+    let dep = package("pkg_dep", "pkg_dep_note", false).replace(
+        "[[model]]",
+        "[module.dependencies]\npkg_needs = \"*\"\n\n[[model]]",
+    );
+    for text in [package("pkg_needs", "pkg_needs_note", true), dep] {
+        app.installer.install(&text, "test", "tester").unwrap();
+    }
+}
+
+#[test]
+fn a_healthy_install_lists_no_package_as_not_loaded() {
+    assert!(not_loaded(&make(&Build::stock()).unwrap()).is_empty());
+    let on = make(&optional("probe")).unwrap();
+    install_chain(&on);
+    assert!(not_loaded(&on).is_empty());
+    // A module that is off is not "missing" by itself: nothing installed needs it.
+    assert!(not_loaded(&make(&optional("")).unwrap()).is_empty());
+}
+
+#[test]
+fn the_list_names_each_package_that_is_not_loaded_and_the_module_that_is_off() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store.clone(), &optional("")).unwrap();
+    let rows = not_loaded(&off);
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["pkg_dep", "pkg_needs"], "{rows:?}");
+    for r in &rows {
+        assert_eq!(r["name"], "A package", "{r}");
+        assert_eq!(r["version"], "0.1.0", "{r}");
+        let why = r["reason"].as_str().unwrap();
+        assert!(
+            why.contains("module probe") && why.contains("switched off"),
+            "{why}"
+        );
+    }
+    let chain = rows[0]["reason"].as_str().unwrap();
+    assert!(chain.contains("the package pkg_needs"), "{chain}");
+    // The same words as the start log has for the same packages.
+    for r in &rows {
+        let logged = off
+            .load_failures
+            .iter()
+            .find(|(id, _)| r["id"] == id.as_str())
+            .unwrap_or_else(|| panic!("{r} was not a failure of the start"));
+        assert_eq!(r["reason"], logged.1.as_str());
+    }
+    // Switched on again, nothing is missing.
+    let again = App::with_build(store, &optional("probe")).unwrap();
+    assert!(not_loaded(&again).is_empty());
+}
+
+/// A rolling restart or a changed list: one process has the module on, another off. What the
+/// second could not load when it synced is on its list, and leaves it when the package is removed.
+#[test]
+fn the_list_names_what_a_sync_with_another_process_did_not_load() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert!(off.load_failures.is_empty());
+    assert!(not_loaded(&off).is_empty());
+    on.installer
+        .install(
+            &package("pkg_three", "pkg_three_note", true),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    // The command looks at the other process's change itself.
+    let rows = not_loaded(&off);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["id"], "pkg_three");
+    assert!(rows[0]["reason"].as_str().unwrap().contains("module probe"));
+    assert!(
+        not_loaded(&on).is_empty(),
+        "each process answers for itself"
+    );
+    on.installer.uninstall("pkg_three").unwrap();
+    assert!(not_loaded(&off).is_empty());
+}
+
+/// A package at a higher version, for an upgrade through `install`.
+fn at_version(text: String, version: &str) -> String {
+    text.replacen(
+        "version = \"0.1.0\"",
+        &format!("version = \"{version}\""),
+        1,
+    )
+}
+
+/// A package that needs the package `needed` (and, with `needs_probe`, the module `probe`).
+fn needing(id: &str, model: &str, needed: &str, needs_probe: bool) -> String {
+    let probe = if needs_probe { "probe = \"*\"\n" } else { "" };
+    package(id, model, false).replace(
+        "[[model]]",
+        &format!("[module.dependencies]\n{needed} = \"*\"\n{probe}\n[[model]]"),
+    )
+}
+
+fn ids_of(rows: &[serde_json::Value]) -> Vec<&str> {
+    rows.iter().map(|r| r["id"].as_str().unwrap()).collect()
+}
+
+/// The indirect rule at a sync (D98 C3): `pkg_e` needs `pkg_d`, and `pkg_d` is upgraded through
+/// the process that has the module on to a version that needs it. The process that has it off
+/// unloads `pkg_d` when it syncs, and must unload `pkg_e` too, as its next start would.
+#[test]
+fn a_sync_that_stops_a_package_from_loading_unloads_the_packages_that_need_it() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    on.installer
+        .install(&package("pkg_d", "pkg_d_note", false), "test", "tester")
+        .unwrap();
+    on.installer
+        .install(
+            &needing("pkg_e", "pkg_e_note", "pkg_d", false),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let off = App::with_build(store.clone(), &optional("")).unwrap();
+    assert!(not_loaded(&off).is_empty());
+    assert!(off.dispatcher.model_owner("pkg_e_note").is_some());
+
+    on.installer
+        .install(
+            &at_version(package("pkg_d", "pkg_d_note", true), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    // The call looks at the other process's change itself.
+    let rows = not_loaded(&off);
+    assert_eq!(ids_of(&rows), ["pkg_d", "pkg_e"], "{rows:?}");
+    assert!(off.dispatcher.model_owner("pkg_d_note").is_none());
+    assert!(
+        off.dispatcher.model_owner("pkg_e_note").is_none(),
+        "pkg_e stayed registered although the package it needs is not loaded"
+    );
+    let why = rows[1]["reason"].as_str().unwrap();
+    assert!(
+        why.contains("the package pkg_d, which is not loaded"),
+        "{why}"
+    );
+    // What a restart makes of the same store.
+    let restarted = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(ids_of(&not_loaded(&restarted)), ["pkg_d", "pkg_e"]);
+    // The process with the module on loaded all of it all along.
+    assert!(not_loaded(&on).is_empty());
+}
+
+/// The same the other way round: the package that did not load is upgraded, elsewhere, to a
+/// version that no longer needs the module. The process that has the module off loads it when it
+/// syncs, loads the package that needs it too, and does not go on naming a reason that is no
+/// longer true.
+#[test]
+fn a_sync_that_lets_a_package_load_loads_the_packages_that_need_it() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(ids_of(&not_loaded(&off)), ["pkg_dep", "pkg_needs"]);
+
+    on.installer
+        .install(
+            &at_version(package("pkg_needs", "pkg_needs_note", false), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let rows = not_loaded(&off);
+    assert!(rows.is_empty(), "{rows:?}");
+    assert_eq!(
+        off.dispatcher.model_owner("pkg_needs_note").as_deref(),
+        Some("pkg_needs")
+    );
+    assert_eq!(
+        off.dispatcher.model_owner("pkg_dep_note").as_deref(),
+        Some("pkg_dep"),
+        "the package that needs it stayed away although nothing holds it back now"
+    );
+}
+
+/// The reason of a package that stays away follows what holds it back: `pkg_g` needs `pkg_h`,
+/// which needs `pkg_i`, which needs the module. When `pkg_h` is upgraded elsewhere to a version
+/// that needs the module itself, the chain is shorter and the words must say so.
+#[test]
+fn a_package_that_stays_away_is_given_the_reason_that_holds_after_a_sync() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    on.installer
+        .install(&package("pkg_i", "pkg_i_note", true), "test", "tester")
+        .unwrap();
+    on.installer
+        .install(
+            &needing("pkg_h", "pkg_h_note", "pkg_i", false),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    on.installer
+        .install(
+            &needing("pkg_g", "pkg_g_note", "pkg_h", false),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let off = App::with_build(store, &optional("")).unwrap();
+    let rows = not_loaded(&off);
+    assert_eq!(ids_of(&rows), ["pkg_g", "pkg_h", "pkg_i"]);
+    let long = rows[0]["reason"].as_str().unwrap().to_string();
+    assert!(
+        long.contains("the package pkg_h") && long.contains("the package pkg_i"),
+        "{long}"
+    );
+
+    on.installer
+        .install(
+            &at_version(needing("pkg_h", "pkg_h_note", "pkg_i", true), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let rows = not_loaded(&off);
+    assert_eq!(ids_of(&rows), ["pkg_g", "pkg_h", "pkg_i"]);
+    let short = rows[0]["reason"].as_str().unwrap();
+    assert!(
+        short.contains("the package pkg_h") && short.contains("module probe"),
+        "{short}"
+    );
+}
+
+/// An upgrade made through the process itself that lets a package load also loads the packages
+/// that need it, as a restart would.
+#[test]
+fn an_upgrade_through_the_process_that_lets_a_package_load_loads_what_needs_it() {
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(ids_of(&not_loaded(&off)), ["pkg_dep", "pkg_needs"]);
+    off.installer
+        .install(
+            &at_version(package("pkg_needs", "pkg_needs_note", false), "0.2.0"),
+            "test",
+            "tester",
+        )
+        .unwrap();
+    let rows = not_loaded(&off);
+    assert!(rows.is_empty(), "{rows:?}");
+    assert!(off.dispatcher.model_owner("pkg_dep_note").is_some());
+}
+
+/// Over HTTP the list is for an administrator only, and the two open health routes say what they
+/// say on a healthy instance, word for word: no package and no module is named there.
+#[tokio::test]
+async fn the_list_is_for_an_administrator_and_the_open_health_routes_say_nothing_new() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let store = Store::new();
+    let on = App::with_build(store.clone(), &optional("probe")).unwrap();
+    install_chain(&on);
+    let off = App::with_build(store, &optional("")).unwrap();
+    assert_eq!(not_loaded(&off).len(), 2);
+
+    // What opening a database does at start: the version record, which `/readyz` reads.
+    let backend = off.store.backend();
+    let ring = obop_keys::KeyRing::for_backend(&backend).unwrap();
+    let latest = obop_migrate::Migrator::new(backend.clone(), ring).latest();
+    let mut fields = obop_storage::Fields::new();
+    fields.insert("version".into(), serde_json::json!(latest));
+    if !backend.update("obop_meta", "schema", &fields).unwrap() {
+        backend.insert("obop_meta", "schema", &fields).unwrap();
+    }
+
+    let auth = Arc::new(obop_auth::Auth::with_test_params(backend.clone()));
+    auth.create_user("ada", "correct horse battery", &off.all_groups())
+        .unwrap();
+    auth.create_user("sam", "correct horse battery", &["base.user".to_string()])
+        .unwrap();
+    let router = obop_http::router(
+        obop_http::HttpState::new(off.dispatcher.clone(), auth.clone()),
+        None,
+    );
+    let send = |method: &'static str, path: &'static str, token: Option<String>, body: String| {
+        let router = router.clone();
+        async move {
+            let mut req = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", "application/json");
+            if let Some(t) = token {
+                req = req.header("authorization", format!("Bearer {t}"));
+            }
+            let resp = router
+                .oneshot(req.body(Body::from(body)).unwrap())
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+            (status, String::from_utf8_lossy(&bytes).to_string())
+        }
+    };
+    let login = |name: &str| {
+        let body = format!(r#"{{"username":"{name}","password":"correct horse battery"}}"#);
+        let sent = send("POST", "/api/auth/login", None, body);
+        async move {
+            let (status, text) = sent.await;
+            assert_eq!(status, 200, "{text}");
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            v["token"].as_str().unwrap().to_string()
+        }
+    };
+    let path = "/api/module/not_loaded";
+
+    let (status, text) = send("POST", path, None, "{}".into()).await;
+    assert_eq!(status, 401, "{text}");
+    assert!(!text.contains("pkg_") && !text.contains("probe"), "{text}");
+    // A command the caller may not run answers like one that does not exist.
+    let sam = login("sam").await;
+    let (status, text) = send("POST", path, Some(sam), "{}".into()).await;
+    assert_eq!(status, 404, "{text}");
+    assert!(!text.contains("pkg_") && !text.contains("probe"), "{text}");
+    let ada = login("ada").await;
+    let (status, text) = send("POST", path, Some(ada), "{}".into()).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        text.contains("pkg_needs") && text.contains("module probe"),
+        "{text}"
+    );
+
+    for (path, body) in [
+        ("/healthz", r#"{"status":"ok"}"#),
+        ("/readyz", r#"{"status":"ready"}"#),
+    ] {
+        let (status, text) = send("GET", path, None, String::new()).await;
+        assert_eq!((status, text.as_str()), (200, body), "{path}");
+    }
+}
+
+/// The command line and MCP of a customer's binary give the same list to an administrator's
+/// token, and refuse a token without the administrator group.
+#[test]
+fn the_list_is_on_the_command_line_and_over_mcp() {
+    let dir = scratch("optional-not-loaded");
+    let db = "sqlite://not_loaded.db";
+    let on = env_with("probe");
+    let off = env_with("");
+    std::fs::write(
+        dir.join("needs.toml"),
+        package("pkg_needs", "pkg_needs_note", true),
+    )
+    .unwrap();
+    let ok = |args: &[&str], env: &[(&str, &str)], stdin: &str| {
+        let r = run_in(&dir, args, env, stdin);
+        assert_eq!(r.code, 0, "{args:?}: {}{}", r.out, r.err);
+        r
+    };
+    ok(&["modules", "install", "needs.toml", "--db", db], &on, "");
+    let token = |user: &str, group: &str| {
+        ok(
+            &["admin", "create", user, "--groups", group, "--db", db],
+            &off,
+            "correct horse battery\n",
+        );
+        ok(
+            &["agent-token", user, "--scopes", group, "--db", db],
+            &off,
+            "",
+        )
+        .out
+        .trim()
+        .to_string()
+    };
+    let root = token("root", "platform.admin");
+    let sam = token("sam", "base.user");
+
+    let list: [&str; 7] = ["call", "--token", &root, "module", "not_loaded", "--db", db];
+    let r = ok(&list, &off, "");
+    assert!(
+        r.out.contains("pkg_needs") && r.out.contains("module probe"),
+        "{}",
+        r.out
+    );
+    let r = ok(&list, &on, "");
+    assert!(
+        r.out.contains("not_loaded") && !r.out.contains("pkg_needs"),
+        "{}",
+        r.out
+    );
+    let r = run_in(
+        &dir,
+        &["call", "--token", &sam, "module", "not_loaded", "--db", db],
+        &off,
+        "",
+    );
+    assert_ne!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.err.contains("Forbidden") && !r.out.contains("pkg_needs"),
+        "{}{}",
+        r.out,
+        r.err
+    );
+
+    let mcp = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"module__not_loaded","arguments":{}}}"#,
+    ]
+    .join("\n")
+        + "\n";
+    let answer = |r: &Ran, id: u32| {
+        r.out
+            .lines()
+            .find(|l| serde_json::from_str::<serde_json::Value>(l).is_ok_and(|v| v["id"] == id))
+            .unwrap_or_else(|| panic!("no answer {id}: {}", r.out))
+            .to_string()
+    };
+    let r = ok(&["mcp", "--token", &root, "--db", db], &off, &mcp);
+    assert!(answer(&r, 2).contains("module__not_loaded"));
+    let said = answer(&r, 3);
+    assert!(
+        said.contains("pkg_needs") && said.contains("module probe"),
+        "{said}"
+    );
+    let r = ok(&["mcp", "--token", &sam, "--db", db], &off, &mcp);
+    assert!(
+        !answer(&r, 2).contains("module__not_loaded") && !r.out.contains("pkg_needs"),
+        "a token without the administrator group saw the list: {}",
+        r.out
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 

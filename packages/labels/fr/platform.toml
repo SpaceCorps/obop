@@ -398,6 +398,10 @@ description = "Résultat de upgrade_all : les modules dont la mise à jour étai
 label = "Valeurs hors limites"
 description = "Résultat de stored_limits : pour chaque champ soumis à une limite, les enregistrements, combien ont une valeur hors des limites, et le texte le plus long (une liste)"
 
+[labels.fr.model.module.field.not_loaded]
+label = "Non chargés"
+description = "Résultat de not_loaded : les paquets installés que le processus qui répond n'a pas chargés, chacun avec id, nom, version et motif (une liste)"
+
 [labels.fr.model.module.action.upgrade]
 label = "Mettre à niveau"
 description = "Mettre à jour un module installé vers la version plus récente proposée par la place de marché, avec les dépendances que le plan requiert, en une seule opération atomique. Indiquer id"
@@ -409,6 +413,10 @@ description = "Mettre à jour chaque module pour lequel cette instance peut pren
 [labels.fr.model.module.action.stored_limits]
 label = "Vérifier les valeurs enregistrées"
 description = "Lecture seule : pour chaque champ soumis à une longueur, une borne ou un format, le nombre d'enregistrements, combien ont une valeur hors des limites appliquées maintenant (fixées ou resserrées après leur écriture), et le texte enregistré le plus long. Indiquez id pour examiner un module ; la commande lit chaque enregistrement de chaque modèle examiné"
+
+[labels.fr.model.module.action.not_loaded]
+label = "Paquets non chargés"
+description = "Lecture seule : les paquets installés que le processus qui répond n'a pas chargés, chacun avec le motif, par exemple un module requis qui est désactivé. Une liste vide signifie qu'il ne manque rien. Les adresses d'état ouvertes ne le disent jamais"
 
 [labels.fr.model.module.action.rollback]
 label = "Revenir en arrière"
@@ -882,3 +890,243 @@ description = "Quand l'enregistrement a été importé"
 [labels.fr.model.import_map.field.imported_by]
 label = "Importé par"
 description = "Qui l'a importé"
+
+[labels.fr.model.service_account]
+name = "Compte de service"
+description = "Un appelant automatique avec des groupes de permissions et des clés qui expirent, sans mot de passe ni connexion. Seuls les administrateurs le modifient ; un agent ne peut que proposer une modification"
+
+[labels.fr.model.service_account.field.description]
+label = "Description"
+description = "À quoi sert le compte, sur une ligne"
+
+[labels.fr.model.service_account.field.groups]
+label = "Groupes"
+description = "Les groupes de permissions du compte, séparés par des virgules. Jamais de groupes de la plateforme ni de groupes nommés admin"
+
+[labels.fr.model.service_account.field.per_minute]
+label = "Appels par minute"
+description = "Combien d'appels par minute le compte peut faire, de 1 à 100000"
+
+[labels.fr.model.service_account.field.bulk_per_minute]
+label = "Appels en masse par minute"
+description = "Combien d'appels bulk_create par minute ; 0 n'en autorise aucun"
+
+[labels.fr.model.service_account.field.uploads_per_10_minutes]
+label = "Téléversements en dix minutes"
+description = "Combien de téléversements en dix minutes ; 0 n'en autorise aucun"
+
+[labels.fr.model.service_account.field.disabled]
+label = "Désactivé"
+description = "Si ses clés sont arrêtées jusqu'à son activation"
+
+[labels.fr.model.service_account.field.retired]
+label = "Retiré"
+description = "S'il a été retiré définitivement, toutes ses clés étant révoquées"
+
+[labels.fr.model.service_account.field.live_keys]
+label = "Clés valides"
+description = "Combien de clés fonctionnent maintenant, 2 au plus"
+
+[labels.fr.model.service_account.field.last_used_at]
+label = "Dernière utilisation"
+description = "Quand une clé a été utilisée pour la dernière fois, en secondes depuis 1970"
+
+[labels.fr.model.service_account.field.made_at]
+label = "Créé"
+description = "Quand il a été créé, en secondes depuis 1970"
+
+[labels.fr.model.service_account.field.made_by]
+label = "Créé par"
+description = "Qui l'a créé"
+
+[labels.fr.model.service_account.field.previous_groups]
+label = "Groupes précédents"
+description = "Résultat de set_groups : les groupes qu'il avait avant"
+
+[labels.fr.model.service_account.field.note]
+label = "Note"
+description = "Entrée de retire : une courte raison pour le journal de sécurité, sans secrets"
+
+[labels.fr.model.service_account.field.revoked_keys]
+label = "Clés révoquées"
+description = "Résultat de retire : combien de clés ont été révoquées"
+
+[labels.fr.model.service_account.action.add]
+label = "Ajouter"
+description = "Créer un compte de service. Donner : id, description, groups et éventuellement les limites"
+
+[labels.fr.model.service_account.action.set_groups]
+label = "Définir les groupes"
+description = "Remplacer les groupes. Donner : id et groups"
+
+[labels.fr.model.service_account.action.set_limits]
+label = "Définir les limites"
+description = "Modifier les limites. Donner : id et l'une des trois"
+
+[labels.fr.model.service_account.action.disable]
+label = "Désactiver"
+description = "Arrêter ses clés jusqu'à son activation. Donner : id"
+
+[labels.fr.model.service_account.action.enable]
+label = "Activer"
+description = "Faire refonctionner ses clés. Donner : id"
+
+[labels.fr.model.service_account.action.retire]
+label = "Retirer"
+description = "Le désactiver définitivement et révoquer chaque clé. Donner : id et éventuellement note"
+
+[labels.fr.model.service_key]
+name = "Clé de service"
+description = "Une clé d'un compte de service : elle expire à une date, deux au plus fonctionnent à la fois, et seule une empreinte est conservée. Seuls les administrateurs la modifient ; un agent ne peut que proposer une modification"
+
+[labels.fr.model.service_key.field.account]
+label = "Compte"
+description = "Le compte de service auquel appartient la clé"
+
+[labels.fr.model.service_key.field.label]
+label = "Libellé"
+description = "À quoi sert la clé, sur une ligne, sans secrets"
+
+[labels.fr.model.service_key.field.days]
+label = "Jours"
+description = "Entrée de issue et import : combien de jours la clé fonctionne, de 1 à 180"
+
+[labels.fr.model.service_key.field.contracts]
+label = "Contrats"
+description = "Les contrats auxquels la clé est limitée, séparés par des virgules ; vide pour une clé qui appelle des commandes"
+
+[labels.fr.model.service_key.field.hash]
+label = "Empreinte de la clé"
+description = "Entrée de import : la ligne de l'outil d'empreinte pour la clé existante, jamais la clé"
+
+[labels.fr.model.service_key.field.unchecked]
+label = "Non vérifié"
+description = "Entrée de import : true pour une empreinte brute que personne n'a vérifiée"
+
+[labels.fr.model.service_key.field.key]
+label = "Clé"
+description = "Résultat de issue : montrée une fois à la personne qui approuve, jamais stockée"
+
+[labels.fr.model.service_key.field.imported]
+label = "Importée"
+description = "S'il a été importé par son empreinte"
+
+[labels.fr.model.service_key.field.status]
+label = "Statut"
+description = "live (valide), ended (expirée) ou revoked (révoquée)"
+
+[labels.fr.model.service_key.field.expires_at]
+label = "Fin"
+description = "Quand elle expire, en secondes depuis 1970"
+
+[labels.fr.model.service_key.field.days_left]
+label = "Jours restants"
+description = "Jours avant son expiration"
+
+[labels.fr.model.service_key.field.expiring_soon]
+label = "Bientôt expirée"
+description = "Si elle expire dans les 14 jours"
+
+[labels.fr.model.service_key.field.last_used_at]
+label = "Dernière utilisation"
+description = "Quand elle a été utilisée pour la dernière fois, à cinq minutes près, en secondes depuis 1970"
+
+[labels.fr.model.service_key.field.made_at]
+label = "Créé"
+description = "Quand il a été créé, en secondes depuis 1970"
+
+[labels.fr.model.service_key.field.made_by]
+label = "Créé par"
+description = "Qui l'a créé"
+
+[labels.fr.model.service_key.action.issue]
+label = "Émettre"
+description = "Créer une clé qui expire dans days jours, de 1 à 180. Donner : account, days et éventuellement label et contracts. La réponse montre la clé une seule fois"
+
+[labels.fr.model.service_key.action.import]
+label = "Importer"
+description = "Reprendre une clé existante par son empreinte. Donner : account, hash, days et éventuellement label et contracts"
+
+[labels.fr.model.service_key.action.revoke]
+label = "Révoquer"
+description = "Mettre fin définitivement à une clé. Donner : account et id"
+
+[labels.fr.model.plan]
+name = "Demande d'approbation"
+description = "Une demande faite par un agent qui attend une personne, ou qui a été tranchée : qui a proposé quelle commande sur quel enregistrement, quand, et ce qu'il en est advenu. Une personne voit les demandes qu'elle pourrait trancher et celles de ses propres agents ; un agent ne voit que les siennes, avec get"
+
+[labels.fr.model.plan.field.seen_version]
+label = "Version vue"
+description = "Entrée de approve : la version de l'enregistrement montrée à la personne (seen_version dans la réponse de get) ; si l'enregistrement a changé depuis, rien ne s'exécute et la demande reste en attente"
+
+[labels.fr.model.plan.field.reason]
+label = "Motif"
+description = "Entrée de reject : pourquoi, en 300 caractères au plus, pour que l'agent le lise ; tenu à l'écart de toute instruction"
+
+[labels.fr.model.plan.action.count]
+label = "Compter"
+description = "Combien de demandes attendent la personne qui demande (waiting), combien d'entre elles viennent de ses propres agents (mine_waiting) et si elle peut en trancher (can_decide). Réservé à une personne"
+
+[labels.fr.model.plan.action.approve]
+label = "Approuver"
+description = "Approuver une demande en attente : la commande s'exécute telle que l'agent l'a proposée. Indiquez id et, depuis get, seen_version : si l'enregistrement a changé depuis, rien ne s'exécute. Réservé à une personne"
+
+[labels.fr.model.plan.action.reject]
+label = "Refuser"
+description = "Refuser une demande en attente : rien ne s'exécute et l'agent en est informé. Indiquez id et, si vous le souhaitez, un motif (300 caractères au plus). Réservé à une personne"
+
+[labels.fr.model.route_owner]
+name = "Propriétaire de route"
+description = "Qui répond à une route à laquelle un service amont peut répondre : l'instance (local) ou le service amont. Un changement prend effet à la requête suivante. Seuls les opérateurs qui détiennent eux-mêmes routes.operator peuvent basculer une route, et seulement une personne"
+
+[labels.fr.model.route_owner.field.owner]
+label = "Propriétaire"
+description = "local ou upstream. Entrée de set : qui répond à la route à partir de maintenant"
+
+[labels.fr.model.route_owner.field.tree]
+label = "Arbre de routes"
+description = "Le préfixe de l'arbre de routes auquel la route appartient"
+
+[labels.fr.model.route_owner.field.kind]
+label = "Genre"
+description = "route, ou fallback pour les chemins de l'arbre qu'aucune route ne possède"
+
+[labels.fr.model.route_owner.field.source]
+label = "Source"
+description = "record quand un opérateur a fixé le propriétaire, start quand c'est le propriétaire déclaré par le build"
+
+[labels.fr.model.route_owner.field.start]
+label = "Propriétaire initial"
+description = "Le propriétaire déclaré par le build"
+
+[labels.fr.model.route_owner.field.relay_writes]
+label = "Relaie les écritures"
+description = "Si la route transmet une méthode autre que GET et HEAD quand le service amont la possède"
+
+[labels.fr.model.route_owner.field.writes]
+label = "Écrit"
+description = "Si la route répond à une méthode autre que GET et HEAD"
+
+[labels.fr.model.route_owner.field.breaker]
+label = "Disjoncteur"
+description = "Le disjoncteur du service amont de l'arbre tel que le serveur l'a signalé en dernier : closed, open ou half_open, ou unknown avant la première requête"
+
+[labels.fr.model.route_owner.field.breaker_since]
+label = "Disjoncteur depuis"
+description = "Quand le disjoncteur a changé d'état pour la dernière fois, en secondes depuis 1970"
+
+[labels.fr.model.route_owner.field.changed_at]
+label = "Modifié"
+description = "Quand un opérateur a fixé le propriétaire pour la dernière fois, en secondes depuis 1970"
+
+[labels.fr.model.route_owner.field.changed_by]
+label = "Modifié par"
+description = "Qui a fixé le propriétaire en dernier"
+
+[labels.fr.model.route_owner.field.previous]
+label = "Précédent"
+description = "Résultat de set : le propriétaire d'avant"
+
+[labels.fr.model.route_owner.action.set]
+label = "Fixer le propriétaire"
+description = "Dire qui répond à une route à partir de la requête suivante : donner id (un identifiant de route, ou ARBRE:fallback pour les chemins d'un arbre qu'aucune route ne possède) et owner (local ou upstream). Seule une personne qui détient routes.operator peut l'exécuter"

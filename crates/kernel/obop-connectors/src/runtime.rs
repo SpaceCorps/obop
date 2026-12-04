@@ -79,6 +79,8 @@ pub struct Runtime {
     pub queue: Queue,
     pub cfg: Config,
     providers: Vec<Provider>,
+    /// One mutex per connection for the renewal of an app-only token (D101, N2).
+    pub(crate) renewals: crate::app_only::Renewals,
     /// The worker thread of [`Runtime::start`] runs in this process: it finishes erasures and
     /// delivers events, so a call that erases a party leaves the work to it.
     started: AtomicBool,
@@ -107,6 +109,24 @@ impl Runtime {
         cfg: Config,
     ) -> Arc<Self> {
         Self::with_providers(backend, dispatcher, secrets, cfg, providers(), None)
+    }
+
+    /// As `new`, with the providers that a build contributes added to the catalogue (D101). A
+    /// provider that breaks the rules of [`crate::catalog::validate_contributed`] (an id that a
+    /// core provider has, an engine other than `native`, a wildcard host, a class it may not
+    /// have) is an error that names it, and no runtime is made: a build that carries a mistake
+    /// does not start.
+    pub fn with_extra_providers(
+        backend: Arc<dyn Backend>,
+        dispatcher: Arc<Dispatcher>,
+        secrets: SecretBox,
+        cfg: Config,
+        extra: Vec<Provider>,
+    ) -> Result<Arc<Self>, String> {
+        let all = crate::catalog::with_contributed(extra).map_err(|e| e.to_string())?;
+        Ok(Self::with_providers(
+            backend, dispatcher, secrets, cfg, all, None,
+        ))
     }
 
     /// As `new`, with a different catalogue and name resolution (tests).
@@ -148,6 +168,7 @@ impl Runtime {
             queue,
             cfg,
             providers,
+            renewals: Default::default(),
             started: AtomicBool::new(false),
         })
     }
@@ -375,7 +396,12 @@ impl Runtime {
 
     /// As [`Runtime::start_run`], for a run that sends records out: one that cannot be recorded
     /// does not start, so that nothing leaves without a trace (D74).
-    fn try_start_run(&self, c: &Connection, direction: &str, kind: &str) -> Result<String, String> {
+    pub(crate) fn try_start_run(
+        &self,
+        c: &Connection,
+        direction: &str,
+        kind: &str,
+    ) -> Result<String, String> {
         let id = uuid::Uuid::now_v7().to_string();
         self.record_run_start(&id, c, direction, kind)?;
         Ok(id)
@@ -400,7 +426,26 @@ impl Runtime {
         })
     }
 
-    fn finish_run(
+    /// Take back a run that was started for a session that then did not open (its log row could
+    /// not be written). A run that cannot be taken back is closed as `retrying` with the reason,
+    /// so it never stays `running` and never counts as a failure.
+    pub(crate) fn discard_run(&self, id: &str) {
+        let gone = obop_storage::fault::patiently(4, Duration::from_millis(250), || {
+            obop_storage::fault::bookkeeping(|| self.backend.delete(SYNC_RUN, id))
+        });
+        if gone.is_err() {
+            self.finish_run(
+                id,
+                "retrying",
+                0,
+                0,
+                0,
+                "the session could not be recorded and did not start",
+            );
+        }
+    }
+
+    pub(crate) fn finish_run(
         &self,
         id: &str,
         status: &str,
@@ -860,7 +905,7 @@ impl Runtime {
         let (c, p) = self.connection(connection)?;
         match p.engine {
             Engine::RestPull => return self.pull(connection),
-            Engine::WebhookIn | Engine::Browse | Engine::Mail | Engine::None => {
+            Engine::WebhookIn | Engine::Browse | Engine::Mail | Engine::Native | Engine::None => {
                 return Err(format!("{} has nothing to send", p.name));
             }
             _ => {}
@@ -1379,7 +1424,13 @@ impl Runtime {
     /// while the store refuses (also in a request that has met a refusal already), a lasting
     /// refusal makes the request a partial one, and a connection that is gone is an error.
     pub fn store_tokens(&self, c: &Connection, t: &Tokens) -> Result<(), String> {
-        let sealed = self.secrets.seal(PURPOSE_OAUTH, &t.to_json().to_string());
+        self.store_tokens_text(c, &t.to_json().to_string())
+    }
+
+    /// As [`Runtime::store_tokens`], for the JSON text of the tokens (an app-only token carries
+    /// what it is bound to, D101 N2).
+    pub(crate) fn store_tokens_text(&self, c: &Connection, tokens: &str) -> Result<(), String> {
+        let sealed = self.secrets.seal(PURPOSE_OAUTH, tokens);
         let mut f = Fields::new();
         f.insert("oauth_tokens".into(), sealed.into());
         // What the provider did cannot be taken back.
@@ -1414,6 +1465,12 @@ impl Runtime {
 
     /// A usable access token, refreshed when it is about to expire.
     pub fn access_token(&self, c: &Connection) -> Result<String, String> {
+        self.access_token_typed(c).map_err(|e| e.to_string())
+    }
+
+    /// As [`Runtime::access_token`], with the kind of a failed refresh kept: a provider sessions
+    /// tells a token endpoint that is busy from one that refused (D101, N1).
+    pub(crate) fn access_token_typed(&self, c: &Connection) -> Result<String, oauth::TokenError> {
         if c.oauth_tokens.is_empty() {
             return Err("the connection is not authorised yet".into());
         }
@@ -1432,7 +1489,7 @@ impl Runtime {
             .as_deref()
             .ok_or("the access token expired and there is no refresh token; authorise again")?;
         let hosts = self.oauth_hosts(&p, &cfg);
-        let fresh = oauth::refresh(&self.client, &cfg, rt, &hosts)?;
+        let fresh = oauth::refresh_typed(&self.client, &cfg, rt, &hosts)?;
         self.store_tokens(c, &fresh)?;
         Ok(fresh.access_token)
     }
@@ -1524,6 +1581,37 @@ impl Runtime {
                     "send a test message from the mail server in Customize, Mail: this check sends nothing"
                         .into(),
                 );
+            }
+            Engine::Native => {
+                // Nothing is sent: the hosts are settled and vetted, and the credential is
+                // opened to see that one is there. A native module makes the calls.
+                let hosts = crate::session::session_hosts(&c, &p).map_err(|r| r.to_string())?;
+                for h in &hosts {
+                    self.client
+                        .vet(&format!("https://{h}/"), std::slice::from_ref(h))
+                        .map_err(|e| e.to_string())?;
+                }
+                notes.push(
+                    "the hosts passed the egress checks (https, allowed host, public address); no request was sent"
+                        .into(),
+                );
+                if p.auth_kind == "oauth2" && c.oauth_tokens.is_empty() {
+                    return Err("the connection is not authorised yet".into());
+                }
+                if p.app_only.is_some() {
+                    crate::app_only::pin_tenant(c.cfg("tenant_id")).map_err(|e| e.to_string())?;
+                    if str_of(&creds, "client_secret").is_empty() {
+                        return Err("the client secret is missing".into());
+                    }
+                    notes.push(
+                        "the tenant is one GUID and the client secret is sealed in the connection; no token was requested"
+                            .into(),
+                    );
+                }
+                notes.push(format!(
+                    "{} session purpose(s) are declared; a native module of this build runs them",
+                    p.sessions.len()
+                ));
             }
             Engine::None => return Err("this provider is a definition only; nothing runs".into()),
         }
@@ -1804,6 +1892,15 @@ impl Runtime {
                     }
                     return;
                 }
+                // A bulk upsert or delete (D103) is one event per record it changed.
+                if let Some(events) = bulk_write_events(command, out) {
+                    if let Ok(t) = tx.lock() {
+                        for e in events {
+                            let _ = t.send(e);
+                        }
+                    }
+                    return;
+                }
                 if let Some(Value::Text(id)) = event_id(input, out) {
                     let _ = tx.lock().map(|t| t.send((command.to_string(), id.clone())));
                 }
@@ -1829,6 +1926,36 @@ impl Runtime {
             }
         });
     }
+}
+
+/// The events of a bulk upsert or bulk delete (D103): `model.create`, `model.update` or
+/// `model.delete` with the id, one for each record the call changed, in row order. A row that
+/// changed nothing, was missing or failed is no event. `None` for any other command.
+fn bulk_write_events(command: &str, out: &Value) -> Option<Vec<(String, String)>> {
+    let model = command
+        .strip_suffix(".bulk_upsert")
+        .or_else(|| command.strip_suffix(".bulk_delete"))?;
+    let mut events = Vec::new();
+    if let Value::Map(m) = out
+        && let (Some(Value::List(ids)), Some(Value::List(how))) = (m.get("ids"), m.get("outcomes"))
+        // A dry run changed nothing, and a replayed answer changed nothing this time: its events
+        // were sent when the call first ran.
+        && m.get("dry_run") != Some(&Value::Bool(true))
+        && m.get("replayed") != Some(&Value::Bool(true))
+    {
+        for (id, how) in ids.iter().zip(how) {
+            let kind = match how {
+                Value::Text(h) if h == "created" => "create",
+                Value::Text(h) if h == "updated" => "update",
+                Value::Text(h) if h == "deleted" => "delete",
+                _ => continue,
+            };
+            if let Value::Text(id) = id {
+                events.push((format!("{model}.{kind}"), id.clone()));
+            }
+        }
+    }
+    Some(events)
 }
 
 /// The id a command's event is about: the one it answered, else the one it was given.
@@ -1880,6 +2007,72 @@ pub fn rows_to_csv(rows: &[Map<String, J>], fields: &[String]) -> String {
 impl From<Refusal> for String {
     fn from(r: Refusal) -> String {
         r.to_string()
+    }
+}
+
+#[cfg(test)]
+mod bulk_event_tests {
+    use super::*;
+
+    fn list(items: &[&str]) -> Value {
+        Value::List(
+            items
+                .iter()
+                .map(|i| {
+                    if *i == "null" {
+                        Value::Null
+                    } else {
+                        Value::text(i)
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn the_connectors_get_one_event_per_record_a_bulk_call_changed() {
+        let out = Value::map([
+            ("ids", list(&["a", "b", "c", "null", "d"])),
+            (
+                "outcomes",
+                list(&["created", "updated", "unchanged", "failed", "created"]),
+            ),
+        ]);
+        assert_eq!(
+            bulk_write_events("deal.bulk_upsert", &out).unwrap(),
+            [
+                ("deal.create".to_string(), "a".to_string()),
+                ("deal.update".to_string(), "b".to_string()),
+                ("deal.create".to_string(), "d".to_string()),
+            ]
+        );
+        let out = Value::map([
+            ("ids", list(&["a", "null", "c"])),
+            ("outcomes", list(&["deleted", "missing", "deleted"])),
+        ]);
+        assert_eq!(
+            bulk_write_events("deal.bulk_delete", &out).unwrap(),
+            [
+                ("deal.delete".to_string(), "a".to_string()),
+                ("deal.delete".to_string(), "c".to_string()),
+            ]
+        );
+        // A dry run and a replayed answer are no event; another command is not a bulk write.
+        for flag in ["dry_run", "replayed"] {
+            let Value::Map(mut m) = out.clone() else {
+                unreachable!()
+            };
+            m.insert(flag.to_string(), Value::Bool(true));
+            assert_eq!(
+                bulk_write_events("deal.bulk_delete", &Value::Map(m)).unwrap(),
+                [],
+                "{flag}"
+            );
+        }
+        let dry = Value::map([("outcomes", list(&["created"]))]);
+        assert_eq!(bulk_write_events("deal.bulk_upsert", &dry).unwrap(), []);
+        assert!(bulk_write_events("deal.bulk_create", &out).is_none());
+        assert!(bulk_write_events("deal.update", &out).is_none());
     }
 }
 

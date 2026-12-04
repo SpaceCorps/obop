@@ -30,8 +30,9 @@ use crate::history::{
 };
 use crate::sysfields::ChangeRow;
 use crate::{
-    ApplyError, Backend, CollationProbe, Fields, J, LockGuard, Op, Page, QueryCaps, QuerySpec,
-    Result, Row, RowSink, Swap, TextAnswer, TextAsk,
+    ApplyError, Backend, Chunk, CollationProbe, DdlLimits, Fields, IndexFound, IndexOutcome,
+    IndexSpec, J, LockGuard, ModuleExport, ModuleExported, ModuleLoad, ModuleTable, Op, Page,
+    QueryCaps, QuerySpec, Result, Row, RowSink, SchemaFacts, Swap, TableFacts, TextAnswer, TextAsk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
@@ -48,8 +49,10 @@ use std::sync::{Arc, RwLock};
 /// writes to a model of that name are refused here with this message (docs/ISSUES.md, K21).
 pub const PSEUDO_MODELS: [&str; 1] = ["record_change"];
 
+/// A model name that is not a record: `record_change`, or a name that starts with `sql.` (the
+/// pseudo-rows of a module's table in a backup, D99 S3a; no model name has a dot).
 fn is_pseudo(model: &str) -> bool {
-    PSEUDO_MODELS.contains(&model)
+    PSEUDO_MODELS.contains(&model) || crate::modbackup::is_pseudo(model)
 }
 
 fn pseudo_refusal(model: &str) -> String {
@@ -424,6 +427,12 @@ impl Backend for Tracked {
     fn query(&self, spec: &QuerySpec) -> Result<Option<Page>> {
         self.inner.query(spec)
     }
+    fn unknown_time_zones(&self, names: &[String]) -> Result<Option<Vec<String>>> {
+        self.inner.unknown_time_zones(names)
+    }
+    fn aggregate_query(&self, spec: &crate::AggSpec) -> Result<Option<crate::AggPage>> {
+        self.inner.aggregate_query(spec)
+    }
     fn text_answers(&self, ask: &TextAsk) -> Result<Option<TextAnswer>> {
         self.inner.text_answers(ask)
     }
@@ -452,8 +461,59 @@ impl Backend for Tracked {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.inner.drop_unique_index(name)
     }
+    fn index_inventory(&self) -> Result<Vec<IndexFound>> {
+        self.inner.index_inventory()
+    }
+    fn index_build(&self, spec: &IndexSpec, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_build(spec, owner_db)
+    }
+    fn index_drop(&self, name: &str, owner_db: bool) -> Result<IndexOutcome> {
+        self.inner.index_drop(name, owner_db)
+    }
+    fn index_analyze(&self, owner_db: bool) -> Result<()> {
+        self.inner.index_analyze(owner_db)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
+    }
+    fn module_ddl_step(
+        &self,
+        schema: &str,
+        statements: &[String],
+        ops: &[Op],
+        limits: &DdlLimits,
+        group: Option<&str>,
+    ) -> Result<()> {
+        if let Some(e) = Self::pseudo_op(ops) {
+            return Err(e.to_string());
+        }
+        self.inner
+            .module_ddl_step(schema, statements, ops, limits, group)
+    }
+    fn module_ddl_statement(
+        &self,
+        schema: &str,
+        statement: &str,
+        limits: &DdlLimits,
+    ) -> Result<()> {
+        self.inner.module_ddl_statement(schema, statement, limits)
+    }
+    fn module_unlisted_time_zone(
+        &self,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<&'static str>> {
+        self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_schema_facts(
+        &self,
+        schema: &str,
+        tables: &[String],
+        group_role: Option<&str>,
+    ) -> Result<SchemaFacts> {
+        self.inner.module_schema_facts(schema, tables, group_role)
+    }
+    fn clock_micros(&self) -> Result<i64> {
+        self.inner.clock_micros()
     }
 
     fn lock(&self, key: &str) -> Result<LockGuard> {
@@ -497,6 +557,27 @@ impl Backend for Tracked {
     }
     fn total(&self) -> Result<usize> {
         self.inner.total()
+    }
+    fn export_all(
+        &self,
+        batch: usize,
+        modules: Option<&ModuleExport>,
+        sink: &mut RowSink<'_>,
+    ) -> Result<ModuleExported> {
+        self.inner.export_all(batch, modules, sink)
+    }
+    fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
+        self.inner.module_tables(schema)
+    }
+    fn module_wipe(&self, schema: &str) -> Result<()> {
+        self.inner.module_wipe(schema)
+    }
+    fn module_load(
+        &self,
+        job: &ModuleLoad,
+        next: &mut dyn FnMut() -> Result<Option<Chunk>>,
+    ) -> Result<Vec<TableFacts>> {
+        self.inner.module_load(job, next)
     }
 
     fn swap_fields(&self, swaps: &[Swap]) -> Result<usize> {
