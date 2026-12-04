@@ -430,7 +430,7 @@ fn new_rig_j(
     d.register_crud(&m, &store);
     d.query_pushdown().set_strict(true);
     // The oracle of a path is the evaluator with the switch off (the gate is tested on its own).
-    d.query_pushdown().set_paths_whatever_the_mode(true);
+    pushdown::force::PATHS.with(|c| c.set(true));
     // Decision 8 is on: the totals over children are the subject of these tests.
     d.query_pushdown().set_child_totals(true);
     d.query_pushdown().set_mode(Mode::Off);
@@ -942,7 +942,7 @@ fn hands() -> Vec<Hand> {
         assert!(v.is_empty(), "{v:?}");
         d.register_crud(&m, &store);
         d.query_pushdown().set_strict(true);
-        d.query_pushdown().set_paths_whatever_the_mode(true);
+        pushdown::force::PATHS.with(|c| c.set(true));
         // Decision 8 is on: the totals over children are the subject of these tests.
         d.query_pushdown().set_child_totals(true);
         out.push(Hand {
@@ -1415,7 +1415,7 @@ fn a_path_is_a_field_that_does_not_exist_unless_the_pushdown_is_on() {
     for h in hands() {
         seed_accounts(&h);
         // The gate itself is under test: the rigs of the differentials turn it off.
-        h.d.query_pushdown().set_paths_whatever_the_mode(false);
+        pushdown::force::PATHS.with(|c| c.set(false));
         let name = "acct_id.region";
         let want = format!("unknown field {}_deal.{name}", h.p);
         let inputs: Vec<(&str, Vec<(&str, Value)>)> = vec![

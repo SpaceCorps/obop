@@ -173,9 +173,6 @@ pub struct Settings {
     /// the whole of Decision 8 (what a child total counts, a sum of no child, and the totals
     /// computed in the database). Off: child totals are what they were before D105.
     child_totals: AtomicBool,
-    /// A test of the paths that compares the evaluator, with the switch off, with the database.
-    #[cfg(test)]
-    paths_whatever_the_mode: AtomicBool,
     /// `OBOP_SYNC_OVERLAP_MS` (D78 Decision 9).
     sync_overlap_ms: AtomicU64,
     /// The key ring of the server, which seals the cursors of paging (`Dispatcher::set_shared`).
@@ -204,8 +201,6 @@ impl Settings {
             check_failed_at: AtomicU64::new(0),
             paging: AtomicBool::new(false),
             child_totals: AtomicBool::new(false),
-            #[cfg(test)]
-            paths_whatever_the_mode: AtomicBool::new(false),
             sync_overlap_ms: AtomicU64::new(DEFAULT_SYNC_OVERLAP_MS),
             ring: RwLock::new(None),
             process_ring: std::sync::OnceLock::new(),
@@ -324,16 +319,7 @@ impl Settings {
     /// answer with the switch off: until he rules, they do not). `shadow` measures and does not
     /// widen what a caller may ask.
     pub fn paths(&self) -> bool {
-        #[cfg(test)]
-        if self.paths_whatever_the_mode.load(Relaxed) {
-            return true;
-        }
-        self.mode() == Mode::On
-    }
-    /// For the tests that compare the evaluator with the switch off to the database.
-    #[cfg(test)]
-    pub(crate) fn set_paths_whatever_the_mode(&self, on: bool) {
-        self.paths_whatever_the_mode.store(on, Relaxed);
+        forced_paths() || self.mode() == Mode::On
     }
     /// `OBOP_SYNC_OVERLAP_MS`.
     pub fn sync_overlap_ms(&self) -> u64 {
@@ -738,6 +724,18 @@ fn forced_oracle() -> bool {
     false
 }
 
+/// A test may let the paths answer with the switch off, to compare the evaluator with the
+/// database; the gate has a test of its own.
+#[cfg(test)]
+fn forced_paths() -> bool {
+    force::PATHS.with(|c| c.get())
+}
+
+#[cfg(not(test))]
+fn forced_paths() -> bool {
+    false
+}
+
 fn too_many(def: &ModelDef, cap: Option<u64>) -> String {
     format!(
         "{}: too many candidates: more than {} records meet the conditions the database can \
@@ -1098,6 +1096,7 @@ pub(crate) mod trace {
 pub(crate) mod force {
     thread_local! {
         pub(crate) static ORACLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        pub(crate) static PATHS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 }
 
