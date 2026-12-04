@@ -256,6 +256,7 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     ),
     `- [Source code](${GITHUB}): the repository`,
     `- [Full documentation in one file](${loc("/llms-full.txt")}): the text of every English page`,
+    `- [Agent skill](${loc("/.well-known/agent-skills/obop/SKILL.md")}): how an agent connects to an obop instance and what the server enforces`,
     "",
   ];
   write("llms.txt", llms.join("\n"));
@@ -295,9 +296,91 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
       "\nStandards: HTML5, CSS3, WCAG 2.2 AA target\nSoftware: VitePress, Vite+, Rust\n",
   );
 
-  // 9. Sanity checks that a deploy depends on.
+  // 9. Files for agents. The Markdown 404 is the body the server sends with status 404 when a
+  // request asks for text/markdown (deploy/site.nginx.conf; website.rs writes the same text inline).
+  write(
+    "404.md",
+    [
+      "# Page not found",
+      "",
+      "No page exists at this address. This is a real 404.",
+      "",
+      "Where to go next:",
+      "",
+      `- [Documentation](${loc("/docs.md")}): getting started, concepts, the agent setup guides and the API reference`,
+      `- [llms.txt](${loc("/llms.txt")}): the site map for AI agents, with a link to the Markdown version of every page`,
+      `- [Sitemap](${loc("/sitemap.xml")}): every page`,
+      `- [Home](${loc("/index.md")})`,
+      "",
+    ].join("\n"),
+  );
+  // The Agent Skills index (discovery v0.2.0) lists each SKILL.md under public/ with its digest, so
+  // it changes whenever a skill does. The ARD catalog names the same resources for agent registries.
+  const skillsDir = join(SRC, "public/.well-known/agent-skills");
+  const skills = readdirSync(skillsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(skillsDir, d.name, "SKILL.md")))
+    .map((d) => {
+      const body = readFileSync(join(skillsDir, d.name, "SKILL.md"));
+      const description = /^description:\s*(.+)$/m.exec(body.toString("utf8"))?.[1]?.trim() ?? "";
+      return {
+        name: d.name,
+        type: "skill-md",
+        description,
+        url: loc(`/.well-known/agent-skills/${d.name}/SKILL.md`),
+        digest: `sha256:${createHash("sha256").update(body).digest("hex")}`,
+      };
+    });
+  write(
+    ".well-known/agent-skills/index.json",
+    `${JSON.stringify({ $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json", skills }, null, 2)}\n`,
+  );
+  const host = new URL(SITE_URL).host;
+  write(
+    ".well-known/ard.json",
+    `${JSON.stringify(
+      {
+        entries: [
+          ...skills.map((s) => ({
+            identifier: `urn:air:${host}:skill:${s.name}`,
+            displayName: "obop agent skill",
+            type: "application/agent-skills+md",
+            url: s.url,
+            capabilities: ["MCP connection", "REST API", "obop CLI", "approval plans", "masking"],
+            description: s.description,
+            representativeQueries: [
+              "connect Claude to an obop instance over MCP",
+              "create a scoped agent token for obop",
+              "draft a sales quote in obop",
+              "open-source ERP an AI agent can use safely",
+            ],
+          })),
+          {
+            identifier: `urn:air:${host}:docs:llms`,
+            displayName: "obop documentation for agents",
+            type: "text/markdown",
+            url: loc("/llms.txt"),
+            capabilities: ["documentation", "markdown mirrors", "full text"],
+            description:
+              "The llms.txt index of the obop website: every page as Markdown, the agent guides, the API reference and the roadmap.",
+            representativeQueries: [
+              "what is obop",
+              "how do obop approvals work",
+              "self-host obop with Docker and PostgreSQL",
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  );
+
+  // 10. Sanity checks that a deploy depends on.
   for (const f of [
     "404.html",
+    "404.md",
+    ".well-known/ard.json",
+    ".well-known/agent-skills/index.json",
     "index.html",
     "sitemap.xml",
     "robots.txt",
