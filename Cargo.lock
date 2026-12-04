@@ -1646,6 +1646,7 @@ dependencies = [
 name = "obop-registry"
 version = "0.2.2"
 dependencies = [
+ "obop-storage",
  "obop-types",
  "obop-values",
  "serde",
@@ -1679,6 +1680,7 @@ dependencies = [
 name = "obop-storage"
 version = "0.2.2"
 dependencies = [
+ "obop-values",
  "postgres",
  "rusqlite",
  "rustls",

@@ -1194,7 +1194,11 @@ fn partitions_generated_columns_a_local_setting_and_diagnostics_run_as_the_lint_
         .query_one("SELECT current_setting('mod_notes.retention', true)", &[])
         .unwrap()
         .get(0);
-    assert_eq!(inside.as_deref(), Some("on"), "it holds inside the transaction");
+    assert_eq!(
+        inside.as_deref(),
+        Some("on"),
+        "it holds inside the transaction"
+    );
     tx.commit().unwrap();
     // The function sets the module's setting for its own transaction, counts with `GET
     // DIAGNOSTICS`, and the setting is gone with the transaction.

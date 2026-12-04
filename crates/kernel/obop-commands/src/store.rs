@@ -168,7 +168,9 @@ fn check_value(
         (FieldKind::Date, Value::Text(t)) if is_valid_date(t) => {
             crate::kinds::check_date_limits(model, f, t, true)
         }
-        (FieldKind::Decimal { .. } | FieldKind::Datetime, Value::Text(t)) => {
+        (FieldKind::Json, v) if crate::kinds::json_ok(&v.to_json()) => Ok(()),
+        (FieldKind::TextList, v) if crate::kinds::text_list_ok(&v.to_json()) => Ok(()),
+        (FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric, Value::Text(t)) => {
             crate::kinds::check_canonical(model, name, kind, t)?;
             if matches!(kind, FieldKind::Decimal { .. }) {
                 crate::kinds::check_decimal_limits(model, f, t, true)?;
@@ -406,6 +408,17 @@ impl Dispatcher {
         self.register_read_only_models(module, store, &[model]);
     }
 
+    /// Make the tables of the typed models of `module` (D104), or say why one cannot be had (a
+    /// changed declaration, a model that already holds documents, a name that is taken). Nothing
+    /// is registered, so a caller that can refuse an install or an update does so before it
+    /// touches what is registered. `register_crud` does the same and stops the process instead.
+    pub fn prepare_layouts(&self, module: &Module, store: &Store) -> Result<(), String> {
+        for def in &module.models {
+            seq::ensure_layout(&*store.backend, module, def)?;
+        }
+        Ok(())
+    }
+
     /// Register `get`, `list`, `search`, `create`, `update` and `delete` for every model of
     /// `module` against `store`, and the guards the registry metadata implies.
     pub fn register_crud(&self, module: &Module, store: &Store) {
@@ -479,6 +492,12 @@ impl Dispatcher {
                     crud::update(&e, &def, input)
                 }),
             );
+            // The table of a typed model (D104), before the first write to it. A caller that
+            // can refuse (the package installer) asked `prepare_layouts` first, so this does
+            // not fail there; a module of the program with a table it cannot have stops here.
+            if let Err(e) = seq::ensure_layout(&*store.backend, module, def) {
+                panic!("{e}");
+            }
             // Database constraints for the unique fields (D57); a write is checked either way.
             seq::ensure_indexes(&*store.backend, def);
         }

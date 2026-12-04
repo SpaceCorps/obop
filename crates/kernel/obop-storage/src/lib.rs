@@ -492,6 +492,24 @@ pub trait Backend: Send + Sync {
     fn drop_unique_index(&self, _name: &str) -> Result<()> {
         Ok(())
     }
+    // ---- the typed layout (D104) ---------------------------------------------------------------
+
+    /// Declare that `model` is stored in the typed layout described by `spec` (a model with
+    /// `layout = "typed"`): every backend keeps the write contract of D104 Decision 2 for it, and
+    /// PostgreSQL makes (or checks) the model's own table, under the process's `Ddl`. `module` is
+    /// the package that owns the model. Idempotent for the same spec; a model that is already
+    /// stored as documents is refused (the conversion is another package). The default does
+    /// nothing: a backend that does not know typed models keeps documents.
+    fn layout_set(&self, spec: &typed::TypedSpec, module: &str) -> Result<()> {
+        let _ = (spec, module);
+        Ok(())
+    }
+    /// The next id of a typed model whose key draws its own (a uuid default, a sequence or an
+    /// identity), or `None` for any other model. PostgreSQL draws it from the database.
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        let _ = model;
+        Ok(None)
+    }
 
     // ---- indexes of the record table (D78) ---------------------------------------------------
 
@@ -1115,6 +1133,7 @@ mod pg_query;
 #[cfg(test)]
 mod pg_query_tests;
 pub mod pg_sql;
+mod pg_typed;
 mod pgpool;
 pub mod pool;
 #[cfg(test)]
@@ -1138,6 +1157,11 @@ pub mod tls;
 #[cfg(test)]
 mod tls_tests;
 pub mod tracked;
+pub mod typed;
+pub mod typed_num;
+#[cfg(test)]
+mod typed_pg_tests;
+pub mod typed_time;
 #[cfg(test)]
 mod unique_tests;
 

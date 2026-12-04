@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 serde_json = "1"
+obop-values.workspace = true
 sha2 = "0.11"
 rusqlite = { version = "0.41", features = ["bundled"] }
 postgres = { version = "0.19", features = ["with-serde_json-1"] }
