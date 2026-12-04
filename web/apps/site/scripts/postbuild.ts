@@ -85,7 +85,7 @@ function pageDates(pages: PageRecord[], seed: string | undefined): Map<string, s
     }
   }
   if (inGit) {
-    const text = `${JSON.stringify(Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b))), null, 1)}\n`;
+    const text = `${JSON.stringify(Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b))), null, 2)}\n`;
     if (!existsSync(file) || readFileSync(file, "utf8") !== text) writeFileSync(file, text);
   }
   return out;
