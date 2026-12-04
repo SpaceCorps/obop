@@ -1298,6 +1298,9 @@ mod pg;
 mod pg_hist;
 #[cfg(test)]
 mod pg_hist_tests;
+mod pg_import;
+#[cfg(test)]
+mod pg_import_tests;
 mod pg_index;
 #[cfg(test)]
 mod pg_index_tests;
