@@ -139,8 +139,7 @@ impl Run {
 
     /// Write the queued records and say how many there were.
     fn write(self, c: &mut Client) -> PR<usize> {
-        #[cfg(test)]
-        tests::WRITES.with(|w| w.borrow_mut().push((self.len(), self.bytes())));
+        note_write(self.len(), self.bytes());
         match self {
             Run::Docs {
                 models, ids, data, ..
@@ -190,6 +189,15 @@ impl Run {
         }
     }
 }
+
+/// What the tests look at: the size of each statement a restore writes.
+#[cfg(test)]
+fn note_write(records: usize, bytes: usize) {
+    tests::WRITES.with(|w| w.borrow_mut().push((records, bytes)));
+}
+
+#[cfg(not(test))]
+fn note_write(_records: usize, _bytes: usize) {}
 
 /// Write the records of `next` into the open transaction: the entries of the change history are
 /// queued with `history` (and written when each batch of the stream has been read); every other
