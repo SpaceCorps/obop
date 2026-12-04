@@ -279,7 +279,28 @@ pub fn provision(
     login_role: &str,
     modules: &[String],
 ) -> Result<Vec<String>, String> {
+    provision_linked(owner_url, login_role, modules, None)
+}
+
+/// [`provision`], and with `links` the grants between modules too (D99 Decision 17): for each
+/// declared import whose view exists, `USAGE` on the exporter's schema and `SELECT` on the view for
+/// the importer's group, and a revoke of whatever a group holds of another module's schema that is
+/// not a declared import. The isolation check then lets exactly those imports through. A view that
+/// does not exist yet is left for `obop migrate run`, which makes the grant when the exporting
+/// module's steps have run. Without `links` nothing between modules is granted or revoked.
+pub fn provision_linked(
+    owner_url: &str,
+    login_role: &str,
+    modules: &[String],
+    links: Option<&crate::modlink::Links>,
+) -> Result<Vec<String>, String> {
     check_login_role(login_role)?;
+    if let Some(l) = links {
+        let declared = l.problems();
+        if !declared.is_empty() {
+            return Err(declared.join("; "));
+        }
+    }
     let mut groups = Vec::new();
     for m in modules {
         groups.push((m.clone(), group_role_of(login_role, m)?));
@@ -340,6 +361,25 @@ pub fn provision(
             }
         ));
     }
+    let plan = match links {
+        Some(l) => Some(l.plan(login_role)?),
+        None => None,
+    };
+    if let Some(plan) = &plan {
+        let done = crate::modlink::sync(&mut tx, plan, false)
+            .map_err(|e| format!("the grants between modules: {e}"))?;
+        for g in &done.granted {
+            lines.push(format!("link: {g}"));
+        }
+        for r in &done.revoked {
+            lines.push(format!("link: revoked {r}"));
+        }
+        for w in &done.waiting {
+            lines.push(format!(
+                "link: {w}; `obop migrate run` grants it once the exporting module's steps have run"
+            ));
+        }
+    }
     // The whole result is checked before anything is kept.
     let mut problems = Vec::new();
     let allowed: Vec<(String, String)> = groups
@@ -348,7 +388,13 @@ pub fn provision(
         .collect();
     problems.extend(isolation_problems(&mut tx, login_role, &allowed, true)?);
     for (g, _) in &allowed {
-        problems.extend(isolation_problems(&mut tx, g, &allowed, false)?);
+        let imports = plan
+            .as_ref()
+            .map(|p| p.allowed_imports(g))
+            .unwrap_or_default();
+        problems.extend(isolation_problems_with(
+            &mut tx, g, &allowed, false, &imports,
+        )?);
     }
     if !problems.is_empty() {
         return Err(format!(
@@ -396,6 +442,21 @@ pub fn isolation_problems(
     role: &str,
     modules: &[(String, String)],
     login: bool,
+) -> Result<Vec<String>, String> {
+    isolation_problems_with(c, role, modules, login, &[])
+}
+
+/// [`isolation_problems`] with the views the role may read of other modules' schemas (D99
+/// Decision 17), as `schema.view`. A privilege on one of them is no finding when the object is a
+/// view and the privilege is `SELECT` and nothing more: no `INSERT`, `UPDATE`, `DELETE`,
+/// `TRUNCATE`, `REFERENCES` or `TRIGGER`, on the view or on any column of it. Every other privilege
+/// outside the role's own schema is a finding, a table of the same module included.
+pub fn isolation_problems_with(
+    c: &mut impl GenericClient,
+    role: &str,
+    modules: &[(String, String)],
+    login: bool,
+    imports: &[String],
 ) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let sql_err = |e: postgres::Error| db_text(&e);
@@ -485,8 +546,11 @@ pub fn isolation_problems(
                       'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
                       OR has_any_column_privilege($1::text, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))) \
                  OR (c.relkind = 'S' AND has_sequence_privilege($1::text, c.oid, 'USAGE, SELECT, UPDATE'))) \
+               AND NOT (c.relkind = 'v' AND n.nspname::text || '.' || c.relname::text = ANY ($3::text[]) \
+                        AND NOT has_table_privilege($1::text, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                        AND NOT has_any_column_privilege($1::text, c.oid, 'INSERT, UPDATE, REFERENCES')) \
              ORDER BY 1",
-            &[&role, &own],
+            &[&role, &own, &imports],
         )
         .map_err(sql_err)?
         .iter()
@@ -594,6 +658,24 @@ impl ModuleSqlPool {
         cfg: &ModuleSqlConfig,
         modules: &[(String, SqlSession)],
     ) -> Result<Self, String> {
+        Self::open_linked(cfg, modules, &crate::modlink::Links::default())
+    }
+
+    /// [`open_with`](Self::open_with) with what the modules declare they export and import
+    /// (D99 Decision 17). Besides everything `open_with` refuses, the pool is refused when a
+    /// declaration does not hold together, when a declared export is missing or is not a plain
+    /// view of its own schema, when a declared import is missing or not granted to the importer's
+    /// group, and when a group holds more of another module's schema than its declared imports
+    /// (`SELECT` on the exact view, nothing else).
+    pub fn open_linked(
+        cfg: &ModuleSqlConfig,
+        modules: &[(String, SqlSession)],
+        links: &crate::modlink::Links,
+    ) -> Result<Self, String> {
+        let declared = links.problems();
+        if !declared.is_empty() {
+            return Err(declared.join("; "));
+        }
         let mut sessions: Vec<Arc<str>> = Vec::new();
         for (m, session) in modules {
             let text = session
@@ -627,9 +709,16 @@ impl ModuleSqlPool {
         for (m, _) in modules {
             pairs.push((group_role_of(&login, m)?, schema_of(m)));
         }
+        let plan = links.plan(&login)?;
         let mut problems = isolation_problems(&mut c, &login, &pairs, true)?;
         for (g, _) in &pairs {
-            problems.extend(isolation_problems(&mut c, g, &pairs, false)?);
+            problems.extend(isolation_problems_with(
+                &mut c,
+                g,
+                &pairs,
+                false,
+                &plan.allowed_imports(g),
+            )?);
         }
         let mut unmet = Vec::new();
         for (((m, session), (g, s)), settings) in modules.iter().zip(&pairs).zip(&sessions) {
@@ -659,6 +748,10 @@ impl ModuleSqlPool {
                     )
                 })?;
             unmet.extend(session_problems(&mut c, m, g, session, settings)?);
+        }
+        if problems.is_empty() {
+            // Only when the roles are sound: a view is looked for with a role that may look.
+            problems.extend(crate::modlink::check(&mut c, &plan, true)?);
         }
         if !problems.is_empty() {
             return Err(format!(

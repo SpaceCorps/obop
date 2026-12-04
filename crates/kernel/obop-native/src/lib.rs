@@ -59,6 +59,12 @@ pub use obop_storage::modsql::{DatabaseLocale, SqlSession};
 /// it needs downtime.
 pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};
 
+/// Reads between modules (D99 Decision 17): what `NativeModule::sql_exports` and
+/// `NativeModule::sql_imports` return. An export is a name and a major version, provided by the
+/// view `_v<version>_<name>` of the module's own schema; an import names the exporting module, the
+/// name and the version, and is read as `mod_<module>._v<version>_<name>` with `SELECT` only.
+pub use obop_storage::modlink::{SqlExport, SqlImport};
+
 /// The version of this API: an integer that counts its breaking changes (D98 Decision 6). A
 /// module states the number it was written for ([`NativeModule::native_api`]) and the build
 /// refuses to start with a module that states another one, so that moving the pin of obop to a
@@ -144,6 +150,33 @@ pub trait NativeModule: Send + Sync + 'static {
     /// restore. Declaring a table `Derived` or `Cache` is the module author's promise that nothing
     /// is lost without it. Default: none, so every table is `Authoritative`.
     fn sql_table_classes(&self) -> Vec<(&'static str, TableClass)> {
+        Vec::new()
+    }
+
+    /// The views of its own schema that this module offers to other modules (D99 Decision 17): a
+    /// name and a major version each (`SqlExport::new("person", 1)` is the view `_v1_person`, which
+    /// one of the module's own migration steps makes). The view reads this module's schema only, is
+    /// owned by the role that runs the steps and is a plain view; a module that imports it is
+    /// granted `SELECT` on exactly that view and nothing else of this module's. A breaking change
+    /// to the columns is a new major version, and the old one stays while any module imports it.
+    /// A module that returns exports must also return true from [`declares_sql`]. Default: none.
+    /// It must return the same value each time.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    fn sql_exports(&self) -> Vec<SqlExport> {
+        Vec::new()
+    }
+
+    /// The views of other modules that this module reads (D99 Decision 17):
+    /// `SqlImport::new("<module id>", "<name>", <version>)`. The exporting module must be in the
+    /// build, on, and declare that export, or the build is refused. The module's own migration steps
+    /// and calls may name the view as `mod_<module id>._v<version>_<name>` and only read it; its
+    /// group role is granted `SELECT` on that view and nothing else of the other module's schema.
+    /// Without the declaration there is no way across. A module that returns imports must also
+    /// return true from [`declares_sql`]. Default: none. It must return the same value each time.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    fn sql_imports(&self) -> Vec<SqlImport> {
         Vec::new()
     }
 

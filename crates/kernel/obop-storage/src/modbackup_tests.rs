@@ -534,7 +534,7 @@ fn a_wipe_empties_the_schema_and_keeps_it_and_its_grants() {
     let held = b.module_tables("mod_notes").unwrap();
     assert!(held.iter().any(|t| t.name == "items" && t.kind == 'r'));
     assert!(held.iter().any(|t| t.kind == 'S'));
-    b.module_wipe("mod_notes").unwrap();
+    b.module_wipe("mod_notes", &[]).unwrap();
     assert!(b.module_tables("mod_notes").unwrap().is_empty());
     let mut c = w.admin();
     let usage: bool = c
@@ -548,7 +548,10 @@ fn a_wipe_empties_the_schema_and_keeps_it_and_its_grants() {
     // No type or function is left either: the same DDL runs again.
     w.make_tables();
     assert_eq!(w.facts("items").0, 0);
-    assert!(b.module_wipe("public").is_err(), "only a module schema");
+    assert!(
+        b.module_wipe("public", &[]).is_err(),
+        "only a module schema"
+    );
 }
 
 #[test]

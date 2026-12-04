@@ -331,11 +331,17 @@ impl Backend for Guarded {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&crate::ModuleRole>,
     ) -> Result<()> {
         fault::before_write()?;
         self.inner
-            .module_ddl_step(schema, statements, ops, limits, group)
+            .module_ddl_step(schema, statements, ops, limits, role)
+    }
+    fn module_links_sync(&self, plan: &crate::LinkPlan, strict: bool) -> Result<crate::LinkSynced> {
+        self.inner.module_links_sync(plan, strict)
+    }
+    fn module_links_check(&self, plan: &crate::LinkPlan, strict: bool) -> Result<Vec<String>> {
+        self.inner.module_links_check(plan, strict)
     }
     fn module_ddl_statement(
         &self,
@@ -426,9 +432,9 @@ impl Backend for Guarded {
     fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
         fault::before_write()?;
-        self.inner.module_wipe(schema)
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

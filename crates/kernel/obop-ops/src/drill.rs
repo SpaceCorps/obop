@@ -112,7 +112,7 @@ impl Drop for ScratchDb {
                 );
             }
             for schema in &self.module_schemas {
-                if let Err(e) = self.backend.module_wipe(schema) {
+                if let Err(e) = self.backend.module_wipe(schema, &self.module_schemas) {
                     eprintln!(
                         "warning: the module schema {schema} of the scratch database {} could not be emptied again: {e}",
                         self.url

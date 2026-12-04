@@ -1177,7 +1177,7 @@ fn modules_check_files_for(build: &Build, files: &[&str], complete: bool, catalo
 /// prints the statements and connects to nothing, for an operator who runs them by hand.
 fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
     use obop_storage::modsql::{
-        check_login_role, check_module_id, provision, provision_sql_repeatable,
+        check_login_role, check_module_id, provision_linked, provision_sql_repeatable,
     };
     let ids = o.build.sql_module_ids();
     if ids.is_empty() {
@@ -1219,6 +1219,25 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
                 println!("{s};");
             }
         }
+        // Reads between modules (D99 Decision 17): the grant of each declared import, guarded by
+        // the view's existence. It does not revoke what is no longer declared: the command
+        // without --dry-run does.
+        o.build
+            .check_links()
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        let links = o.build.links().map_err(|e| fail(&format!("error: {e}")))?;
+        let plan = links
+            .plan(&login)
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        let grants = obop_storage::modlink::sync_sql_repeatable(&plan);
+        if !grants.is_empty() {
+            println!(
+                "-- Reads between modules: SELECT on each declared import, once the exporting module's steps have made the view."
+            );
+        }
+        for s in grants {
+            println!("{s};");
+        }
         println!("COMMIT;");
         return Ok(());
     }
@@ -1232,7 +1251,12 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
             "error: module SQL needs PostgreSQL: --db must be a postgres:// address",
         ));
     }
-    let lines = provision(url, &login, &ids).map_err(|e| fail(&format!("error: {e}")))?;
+    o.build
+        .check_links()
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    let links = o.build.links().map_err(|e| fail(&format!("error: {e}")))?;
+    let lines = provision_linked(url, &login, &ids, Some(&links))
+        .map_err(|e| fail(&format!("error: {e}")))?;
     for l in lines {
         println!("{l}");
     }

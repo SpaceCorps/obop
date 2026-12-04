@@ -202,6 +202,7 @@ fn gate_for(app: &crate::app::App, url: &str, plan_only: bool) -> Result<Gate, E
         steps: None,
         module_steps: Vec::new(),
         module_login: None,
+        module_links: Default::default(),
         module_backup: None,
     })
 }
