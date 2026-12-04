@@ -35,6 +35,65 @@ pub fn breaker_key(prefix: &str) -> String {
     format!("routes.breaker:{prefix}")
 }
 
+/// How many days after a day ends its counts of a route are kept (D102 Decision 17). A count is
+/// stored with an expiry of this many days after the end of its UTC day; the sweep of the server
+/// (`HttpState::sweep_route_counters`, at start and every hour) and the housekeeping of the
+/// shared store (`purge_expired`) then remove the row.
+pub const COUNTER_DAYS: u64 = 28;
+
+/// The caller of a route that has no key (`anonymous`), a key obop does not know and could not tag
+/// (`unknown`), a key at a door it is not for (`refused`) or a store that did not answer
+/// (`unavailable`, never counted). A known caller is the id of its service account
+/// (`service:<name>`), and an unknown key that could be tagged is `unknown:` and 8 hexadecimal
+/// digits (D102 Decision 17, Q149).
+pub const CALLER_UNKNOWN: &str = "unknown";
+
+/// `YYYYMMDD` of a Unix time, in UTC.
+pub fn day_of(secs: u64) -> String {
+    crate::audit::rfc3339(secs)[..10].replace('-', "")
+}
+
+/// The key of a count in the shared store: the calls of `route` on `day` (`YYYYMMDD`) that `owner`
+/// (`local` or `upstream`) answered, and with `who`, the calls of one caller. One definition for
+/// the server that writes the counts and the command that reads them.
+pub fn calls_key(day: &str, route: &str, owner: &str, who: Option<&str>) -> String {
+    match who {
+        Some(w) => format!("routes.calls:{day}:{route}:{owner}:{w}"),
+        None => format!("routes.calls:{day}:{route}:{owner}"),
+    }
+}
+
+/// The days that `routes status` adds up: today and the 27 days before it, newest first. A count
+/// is kept until 28 days after its day ends, so every one of these is still there.
+pub fn window_days(now_secs: u64) -> Vec<String> {
+    (0..COUNTER_DAYS)
+        .map(|i| day_of(now_secs.saturating_sub(i * 86_400)))
+        .collect()
+}
+
+/// A route of a mounted tree, as `obop routes status` and the contract documents know it. Data
+/// only: the commands that read it live here, below the server (D102 R5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouteFacts {
+    pub id: String,
+    /// The prefix of the tree.
+    pub tree: String,
+    pub contract: String,
+    /// `GET`, `POST`, and so on, in the order the route declares them.
+    pub methods: Vec<String>,
+    /// The path below `/api/<tree>`.
+    pub path: String,
+    /// The group the route asks of the account; empty for an open route.
+    pub group: String,
+    /// The route has no key (`auth = none`).
+    pub open: bool,
+    /// The limit per address and day of an open route; `None` is no limit.
+    pub limit_per_day: Option<u32>,
+    /// Who answers when no record says otherwise, for a route an upstream service can answer
+    /// (`local` or `upstream`); `None` for a route only the instance answers.
+    pub start: Option<String>,
+}
+
 /// Something an upstream service can answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RouteTarget {

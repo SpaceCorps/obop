@@ -304,6 +304,24 @@ impl Backend for Guarded {
     fn next_key(&self, model: &str) -> Result<Option<String>> {
         self.inner.next_key(model)
     }
+    fn layout_status(&self) -> Result<Vec<crate::LayoutRow>> {
+        self.inner.layout_status()
+    }
+    fn layout_plan(
+        &self,
+        model: &str,
+        direction: crate::LayoutDirection,
+    ) -> Result<crate::LayoutPlan> {
+        self.inner.layout_plan(model, direction)
+    }
+    fn layout_apply(&self, model: &str, opts: &crate::SwapOptions) -> Result<crate::SwapDone> {
+        fault::before_write()?;
+        self.inner.layout_apply(model, opts)
+    }
+    fn layout_revert(&self, model: &str, opts: &crate::SwapOptions) -> Result<crate::SwapDone> {
+        fault::before_write()?;
+        self.inner.layout_revert(model, opts)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
     }

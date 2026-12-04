@@ -1,7 +1,9 @@
 //! The model `route_owner` of the Customize module (D102 R3, Decision 15): who answers a route that
 //! a build lets an upstream service answer, the command of the instance or the upstream service.
 //!
-//! It has two commands. `list` shows every such route with its owner, where the owner came from, the
+//! It has three commands. `status` (D102 R5) shows every route of the build's trees with its owner,
+//! its calls of the last 28 days by owner and whether an open route has no limit; `obop routes
+//! status` is the command line's word for it. `list` shows every such route with its owner, where the owner came from, the
 //! state of the breaker of its tree's upstream and when and by whom the owner was last flipped. `set`
 //! flips one route, and takes effect on the next request: the forwarding code reads the record at
 //! every request and nothing caches it.
@@ -18,12 +20,13 @@
 //! (`settings_change`), written in the same batch as the record.
 
 use crate::accounts::{input, s, text};
-use obop_commands::route_owner::{self as ro, RouteTarget};
+use obop_commands::route_owner::{self as ro, RouteFacts, RouteTarget};
 use obop_commands::{Around, Dispatcher, Value, audit};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
 use obop_storage::{Backend, Fields, Op};
 use obop_types::DataClass;
 use serde_json::{Value as J, json};
+use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
 fn field(name: &'static str, description: &'static str) -> FieldDef {
@@ -86,12 +89,75 @@ pub fn route_owner_model() -> ModelDef {
             .kind(FieldKind::Number),
             field("changed_by", "Who last set the owner"),
             field("previous", "Result of set: the owner before"),
+            field("contract", "Result of status: the contract of the route, name@major"),
+            field(
+                "path",
+                "Result of status: the path of the route below its tree's prefix",
+            ),
+            field(
+                "methods",
+                "Result of status: the methods of the route, separated by commas",
+            ),
+            field(
+                "access",
+                "Result of status: key when the route asks for a service key, open when it asks for none",
+            ),
+            field(
+                "group",
+                "Result of status: the group an account needs for the route; empty for an open route",
+            ),
+            field(
+                "calls",
+                "Result of status: the calls of the last 28 days (today and the 27 days before), both owners together",
+            )
+            .kind(FieldKind::Number),
+            field(
+                "calls_local",
+                "Result of status: the calls of the last 28 days that the instance answered",
+            )
+            .kind(FieldKind::Number),
+            field(
+                "calls_upstream",
+                "Result of status: the calls of the last 28 days that the upstream service answered",
+            )
+            .kind(FieldKind::Number),
+            field(
+                "idle",
+                "Result of status: true when the route had no call in the last 28 days",
+            )
+            .kind(FieldKind::Bool),
+            field(
+                "limit_per_day",
+                "Result of status: the calls one address may make to an open route in a UTC day; empty when there is none or the route is not open",
+            )
+            .kind(FieldKind::Number),
+            field(
+                "no_limit",
+                "Result of status: true for an open route that has no limit per address",
+            )
+            .kind(FieldKind::Bool),
+            field(
+                "caller",
+                "Input of status: a caller to count (the id of a service account, or unknown:XXXXXXXX for an unknown key as the log shows it). Result: the same",
+            ),
+            field(
+                "caller_calls",
+                "Result of status when caller is given: the calls of that caller in the last 28 days",
+            )
+            .kind(FieldKind::Number),
         ],
-        commands: vec![CommandDef::new(
-            "set",
-            "Say who answers a route from the next request: give id (a route id, or TREE:fallback for the paths of a tree that no route owns) and owner (local or upstream). Only a person who holds routes.operator may run it",
-            ro::OPERATOR_GROUP,
-        )],
+        commands: vec![
+            CommandDef::new(
+                "set",
+                "Say who answers a route from the next request: give id (a route id, or TREE:fallback for the paths of a tree that no route owns) and owner (local or upstream). Only a person who holds routes.operator may run it",
+                ro::OPERATOR_GROUP,
+            ),
+            CommandDef::new(
+                "status",
+                "Read-only: every route of the module route trees with its owner, its calls of the last 28 days by owner (the instance or the upstream service), and whether an open route has no limit per address. Give id for one route and caller for the calls of one caller. A route with no call in 28 days says idle",
+                ro::OPERATOR_GROUP,
+            ),
+        ],
         ext: Default::default(),
     }
 }
@@ -213,6 +279,114 @@ fn set(
     Ok(Value::Map(r))
 }
 
+/// The calls of `route` in the last 28 days that `owner` answered, and with `who` those of one
+/// caller. A store that does not answer is an error and not zero: a route must not look idle because
+/// the count could not be read.
+fn calls_in_window(
+    backend: &dyn Backend,
+    days: &[String],
+    route: &str,
+    owner: &str,
+    who: Option<&str>,
+) -> Result<i64, String> {
+    let mut total = 0i64;
+    for day in days {
+        let key = ro::calls_key(day, route, owner, who);
+        let n = backend
+            .counter_get(&key)
+            .map_err(|e| format!("the counts could not be read: {e}"))?;
+        total = total.saturating_add(i64::try_from(n).unwrap_or(i64::MAX));
+    }
+    Ok(total)
+}
+
+fn status_row(
+    backend: &dyn Backend,
+    days: &[String],
+    f: &RouteFacts,
+    caller: Option<&str>,
+) -> Result<Value, String> {
+    let (owner, source) = match &f.start {
+        Some(start) => {
+            let (o, src) = ro::owner_of(backend, &f.id, start)?;
+            (
+                o,
+                match src {
+                    ro::Source::Record => "record",
+                    ro::Source::Start => "start",
+                },
+            )
+        }
+        // Only the instance can answer it; no record exists or is read.
+        None => (ro::LOCAL.to_string(), "build"),
+    };
+    let local = calls_in_window(backend, days, &f.id, ro::LOCAL, None)?;
+    let upstream = calls_in_window(backend, days, &f.id, ro::UPSTREAM, None)?;
+    let mut r = BTreeMap::new();
+    let mut put = |k: &str, v: Value| {
+        r.insert(k.to_string(), v);
+    };
+    put("id", s(&f.id));
+    put("tree", s(&f.tree));
+    put("contract", s(&f.contract));
+    put("path", s(&f.path));
+    put("methods", s(&f.methods.join(",")));
+    put("access", s(if f.open { "open" } else { "key" }));
+    put("group", s(&f.group));
+    put("owner", s(&owner));
+    put("source", s(source));
+    put("calls", Value::Int(local.saturating_add(upstream)));
+    put("calls_local", Value::Int(local));
+    put("calls_upstream", Value::Int(upstream));
+    put("idle", Value::Bool(local == 0 && upstream == 0));
+    put(
+        "limit_per_day",
+        match f.limit_per_day {
+            Some(n) if f.open => Value::Int(i64::from(n)),
+            _ => Value::Null,
+        },
+    );
+    put("no_limit", Value::Bool(f.open && f.limit_per_day.is_none()));
+    if let Some(who) = caller {
+        put("caller", s(who));
+        let a = calls_in_window(backend, days, &f.id, ro::LOCAL, Some(who))?;
+        let b = calls_in_window(backend, days, &f.id, ro::UPSTREAM, Some(who))?;
+        put("caller_calls", Value::Int(a.saturating_add(b)));
+    }
+    Ok(Value::Map(r))
+}
+
+/// `status` (D102 R5): the routes the build declared, in the order it declared them, with their
+/// owner and their calls of the last 28 UTC days.
+fn status(
+    backend: &dyn Backend,
+    facts: &RwLock<Vec<RouteFacts>>,
+    v: &Value,
+) -> Result<Value, String> {
+    let x = input(v)?;
+    let only = text(x, "id");
+    let caller = text(x, "caller");
+    if let Some(who) = caller
+        && (who.len() > 96 || who.chars().any(|c| c.is_control() || c.is_whitespace()))
+    {
+        return Err("caller is an account id or unknown:XXXXXXXX, with no spaces".into());
+    }
+    let all = facts.read().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(id) = only
+        && !all.iter().any(|f| f.id == id)
+    {
+        return Err(format!(
+            "no route {id} is declared; `route_owner status` with no id lists them"
+        ));
+    }
+    let days = ro::window_days(now());
+    all.iter()
+        .filter(|f| only.is_none_or(|id| f.id == id))
+        .map(|f| status_row(backend, &days, f, caller))
+        .collect::<Result<Vec<_>, _>>()
+        .map(Value::List)
+}
+
 /// The guard of `set`: a person who holds the group of the operators themselves. It runs when the
 /// command really runs, after the permission check.
 fn operators_only() -> Box<Around> {
@@ -248,4 +422,11 @@ pub(crate) fn register(d: &Dispatcher, backend: &Arc<dyn Backend>, m: &Module) {
     let (b, cell) = (backend.clone(), d.route_target_cell());
     d.register(m, ro::MODEL, "set", Box::new(move |v| set(&*b, &cell, v)));
     d.around(&format!("{}.set", ro::MODEL), operators_only());
+    let (b, cell) = (backend.clone(), d.route_facts_cell());
+    d.register(
+        m,
+        ro::MODEL,
+        "status",
+        Box::new(move |v| status(&*b, &cell, v)),
+    );
 }

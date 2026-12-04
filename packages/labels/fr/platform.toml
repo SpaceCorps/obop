@@ -1130,3 +1130,59 @@ description = "Résultat de set : le propriétaire d'avant"
 [labels.fr.model.route_owner.action.set]
 label = "Fixer le propriétaire"
 description = "Dire qui répond à une route à partir de la requête suivante : donner id (un identifiant de route, ou ARBRE:fallback pour les chemins d'un arbre qu'aucune route ne possède) et owner (local ou upstream). Seule une personne qui détient routes.operator peut l'exécuter"
+
+[labels.fr.model.route_owner.field.contract]
+label = "Contrat"
+description = "Résultat de status : le contrat de la route, name@major"
+
+[labels.fr.model.route_owner.field.path]
+label = "Chemin"
+description = "Résultat de status : le chemin de la route sous le préfixe de son arbre"
+
+[labels.fr.model.route_owner.field.methods]
+label = "Méthodes"
+description = "Résultat de status : les méthodes de la route, séparées par des virgules"
+
+[labels.fr.model.route_owner.field.access]
+label = "Accès"
+description = "Résultat de status : key si la route demande une clé de service, open si elle n'en demande aucune"
+
+[labels.fr.model.route_owner.field.group]
+label = "Groupe"
+description = "Résultat de status : le groupe dont un compte a besoin pour la route ; vide pour une route ouverte"
+
+[labels.fr.model.route_owner.field.calls]
+label = "Appels"
+description = "Résultat de status : les appels des 28 derniers jours (aujourd'hui et les 27 jours avant), les deux propriétaires ensemble"
+
+[labels.fr.model.route_owner.field.calls_local]
+label = "Appels traités ici"
+description = "Résultat de status : les appels des 28 derniers jours que l'instance a traités"
+
+[labels.fr.model.route_owner.field.calls_upstream]
+label = "Appels traités par le service amont"
+description = "Résultat de status : les appels des 28 derniers jours que le service amont a traités"
+
+[labels.fr.model.route_owner.field.idle]
+label = "Inactive"
+description = "Résultat de status : vrai si la route n'a reçu aucun appel pendant les 28 derniers jours"
+
+[labels.fr.model.route_owner.field.limit_per_day]
+label = "Limite par jour"
+description = "Résultat de status : les appels qu'une adresse peut faire à une route ouverte par jour UTC ; vide s'il n'y en a pas ou si la route n'est pas ouverte"
+
+[labels.fr.model.route_owner.field.no_limit]
+label = "Sans limite"
+description = "Résultat de status : vrai pour une route ouverte sans limite par adresse"
+
+[labels.fr.model.route_owner.field.caller]
+label = "Appelant"
+description = "Entrée de status : un appelant à compter (l'id d'un compte de service, ou unknown:XXXXXXXX pour une clé inconnue comme le journal la montre). Résultat : la même chose"
+
+[labels.fr.model.route_owner.field.caller_calls]
+label = "Appels de l'appelant"
+description = "Résultat de status si caller est donné : les appels de cet appelant pendant les 28 derniers jours"
+
+[labels.fr.model.route_owner.action.status]
+label = "État"
+description = "Lecture seule : chaque route des arbres de routes des modules avec son propriétaire, ses appels des 28 derniers jours par propriétaire (l'instance ou le service amont) et si une route ouverte n'a pas de limite par adresse. Avec id pour une route, avec caller pour les appels d'un appelant. Une route sans appel en 28 jours est idle"

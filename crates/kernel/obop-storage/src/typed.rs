@@ -482,6 +482,24 @@ impl TypedSpec {
         self.fields.iter().find(|f| f.name == name)
     }
 
+    /// Whether a JSON null of the field `name` is a value of its own: it is in a written `json`
+    /// field, stored as `'null'` and apart from an absent key (D104 Decision 2, amended
+    /// 2026-12-02, OR-47). In a field of every other kind, and in a generated one, a null is
+    /// the one empty value and is not kept.
+    pub fn keeps_null(&self, name: &str) -> bool {
+        self.field(name)
+            .is_some_and(|f| f.ty == PgType::Jsonb && f.generated.is_none())
+    }
+
+    /// The fields whose JSON null is kept ([`TypedSpec::keeps_null`]).
+    pub fn null_keeping_fields(&self) -> Vec<String> {
+        self.fields
+            .iter()
+            .filter(|f| self.keeps_null(&f.name))
+            .map(|f| f.name.clone())
+            .collect()
+    }
+
     fn labels(&self, ty: &PgType) -> &[String] {
         match ty {
             PgType::Enum(n) => self
@@ -501,6 +519,16 @@ impl TypedSpec {
             return None;
         }
         self.canon_field(self.field(name)?, v).ok()
+    }
+
+    /// As [`TypedSpec::canon_value`], with the reason when the column cannot hold the value. The
+    /// reason never contains the value. A field that is not a column is `Err("is not a field of
+    /// this typed model")`.
+    pub fn canon_reason(&self, name: &str, v: &J) -> std::result::Result<J, &'static str> {
+        let f = self
+            .field(name)
+            .ok_or("is not a field of this typed model")?;
+        self.canon_field(f, v)
     }
 
     fn canon_field(&self, f: &TypedField, v: &J) -> std::result::Result<J, &'static str> {
@@ -667,6 +695,46 @@ impl TypedSpec {
 }
 
 impl TypedSpec {
+    /// The write contract of D104 Decision 2 for a model that waits for the swap and so is still
+    /// stored as documents (Q171, the owner's ruling of 2026-12-02, OR-50): every key of `rec` a
+    /// stored field and every value one its column can hold, returned in the form the column
+    /// holds. Refuses, naming the model, the record and the field and never a value. It is the
+    /// check of the values and nothing more: no default is filled in, no generated column is
+    /// computed (a value for one is a claim that the plan of the swap compares with the
+    /// database's), a required field may still be missing (the plan lists it) and a JSON null
+    /// stays as it is. `existing` is the stored record of an update; a value the write does not
+    /// change is not checked again, and neither is a null: so an undeclared key that the record
+    /// already holds can be left or dropped (drop_field), but not given a new value.
+    pub fn check_waiting(
+        &self,
+        id: &str,
+        existing: Option<&Fields>,
+        rec: Fields,
+    ) -> Result<Fields> {
+        let mut out = Fields::new();
+        for (k, v) in rec {
+            // A null, and a value the write leaves as it is, pass whatever the key is: a record
+            // that holds an undeclared key must stay repairable (a package migration's drop_field
+            // writes a null there), and a write that does not touch the key is not about it. The
+            // plan of the swap lists the key while it stays.
+            if v.is_null() || existing.and_then(|e| e.get(&k)) == Some(&v) {
+                out.insert(k, v);
+                continue;
+            }
+            let Some(f) = self.field(&k) else {
+                return Err(format!(
+                    "{} {id}: {k} is not a field of this typed model",
+                    self.model
+                ));
+            };
+            let c = self
+                .canon_field(f, &v)
+                .map_err(|why| format!("{} {id}: {k} {why}", self.model))?;
+            out.insert(k, c);
+        }
+        Ok(out)
+    }
+
     /// A record as a restore or an import holds it: every key a stored field, every value one its
     /// column can hold, nothing defaulted and nothing computed. Returns the writable values and the
     /// values the document claims for generated columns (which the database computes, and the
@@ -751,17 +819,104 @@ impl TypedSpec {
 #[derive(Default)]
 pub struct Registry {
     map: std::sync::RwLock<std::collections::BTreeMap<String, std::sync::Arc<TypedSpec>>>,
+    /// Models that declare the typed layout and are stored as documents until the conversion of
+    /// D104 Decision 9 runs, with the package that owns each (D104 package Q6b).
+    pending: std::sync::RwLock<std::collections::BTreeMap<String, Pending>>,
+    /// The package that owns each model that declares the typed layout.
+    modules: std::sync::RwLock<std::collections::BTreeMap<String, String>>,
     /// The last integer id each model drew, so two draws never give the same id, as a sequence
     /// does not: a draw of a unit that is then rolled back is not given again.
     drawn: std::sync::Mutex<std::collections::BTreeMap<String, i64>>,
 }
 
+/// A model that declares the typed layout and still holds documents.
+#[derive(Clone, Debug)]
+pub struct Pending {
+    pub spec: std::sync::Arc<TypedSpec>,
+    pub module: String,
+}
+
 impl Registry {
+    /// `spec` is stored in its own table from now on.
     pub fn set(&self, spec: TypedSpec) {
+        self.pending
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&spec.model);
         self.map
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .insert(spec.model.clone(), std::sync::Arc::new(spec));
+    }
+
+    /// `spec` is declared, and the model is stored as documents until the conversion runs.
+    pub fn set_pending(&self, spec: std::sync::Arc<TypedSpec>, module: &str) {
+        self.map
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&spec.model);
+        self.pending
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                spec.model.clone(),
+                Pending {
+                    spec,
+                    module: module.to_string(),
+                },
+            );
+    }
+
+    /// Remember the package that owns `model`.
+    pub fn note_module(&self, model: &str, module: &str) {
+        self.modules
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(model.to_string(), module.to_string());
+    }
+
+    /// The package that owns `model`, as `note_module` recorded it.
+    pub fn module_of(&self, model: &str) -> Option<String> {
+        self.modules
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(model)
+            .cloned()
+    }
+
+    /// The model is stored as documents although it declares the typed layout.
+    pub fn pending(&self, model: &str) -> Option<Pending> {
+        self.pending
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(model)
+            .cloned()
+    }
+
+    pub fn pending_all(&self) -> Vec<Pending> {
+        self.pending
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    /// Every model that declares the typed layout, in its table or not, with the spec it declares.
+    pub fn declared(&self) -> Vec<std::sync::Arc<TypedSpec>> {
+        let mut v = self.all();
+        v.extend(self.pending_all().into_iter().map(|p| p.spec));
+        v
+    }
+
+    /// Whether any model declares the typed layout.
+    pub fn any_declared(&self) -> bool {
+        !self.is_empty()
+            || !self
+                .pending
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
     }
 
     pub fn get(&self, model: &str) -> Option<std::sync::Arc<TypedSpec>> {

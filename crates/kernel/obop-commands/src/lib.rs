@@ -488,6 +488,8 @@ pub struct Dispatcher {
     /// The routes and tree fallbacks that can be answered by an upstream service, with the owner
     /// each starts with (D102 R3): what `route_owner.set` checks an id against.
     route_targets: Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>>,
+    /// Every route of every route tree the build declared, for `route_owner.status` (D102 R5).
+    route_facts: Arc<std::sync::RwLock<Vec<route_owner::RouteFacts>>>,
 }
 
 /// What the route trees (D102 R1) need to know about a command before they bind a route to it.
@@ -1893,6 +1895,27 @@ impl Dispatcher {
     /// it is bound (the handlers of `route_owner` are bound before a build declares its trees).
     pub fn route_target_cell(&self) -> Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>> {
         self.route_targets.clone()
+    }
+
+    /// Add the routes of a tree for `route_owner.status` (D102 R5), replacing those of the same id.
+    /// Declared by the build in every process that has it, as the targets are.
+    pub fn add_route_facts(&self, facts: Vec<route_owner::RouteFacts>) {
+        let mut all = self.route_facts.write().unwrap();
+        for f in facts {
+            all.retain(|x| x.id != f.id);
+            all.push(f);
+        }
+    }
+
+    /// The list of [`Dispatcher::route_facts`], shared with a handler bound before a build
+    /// declares its trees.
+    pub fn route_facts_cell(&self) -> Arc<std::sync::RwLock<Vec<route_owner::RouteFacts>>> {
+        self.route_facts.clone()
+    }
+
+    /// Every route of every declared tree, in the order they were declared.
+    pub fn route_facts(&self) -> Vec<route_owner::RouteFacts> {
+        self.route_facts.read().unwrap().clone()
     }
 
     /// The routes that an upstream service can answer, in the order they were declared.

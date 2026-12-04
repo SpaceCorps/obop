@@ -799,8 +799,8 @@ fn a_uuid_key_and_the_ids_of_every_type() {
 }
 
 #[test]
-fn a_model_with_document_rows_is_not_converted_here() {
-    let Some((_db, b)) = store() else {
+fn a_model_with_document_rows_is_pending_and_keeps_its_documents() {
+    let Some((db, b)) = store() else {
         eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
         return;
     };
@@ -814,10 +814,17 @@ fn a_model_with_document_rows_is_not_converted_here() {
         vec![],
     )
     .unwrap();
-    let e = b.layout_set(&spec, "test").unwrap_err();
-    assert!(e.contains("not built"), "{e}");
-    // The records are where they were.
+    // The conversion is package Q6b: here the model is only declared, and stays as it was.
+    b.layout_set(&spec, "test").unwrap();
     assert!(b.get("t_old", "a").unwrap().is_some());
+    let mut c = client(&db);
+    let made: bool = c
+        .query_one("SELECT to_regclass('t_old') IS NOT NULL", &[])
+        .unwrap()
+        .get(0);
+    assert!(!made, "no table is made for a model that holds documents");
+    let rows = b.layout_status().unwrap();
+    assert!(rows.iter().any(|r| r.model == "t_old" && !r.typed));
 }
 
 #[test]

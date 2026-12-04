@@ -148,6 +148,72 @@ fn address_tag(state: &HttpState, addr: &str) -> Option<String> {
     Some(obop_keys::hex(&tag[..16]))
 }
 
+/// What a request's key is put in front of before it is hashed for a count, so that a tag of a key
+/// can never be the tag of an address (the one pepper makes both).
+const KEY_DOMAIN: &str = "route-key:";
+
+/// The first 8 hexadecimal digits (32 bits) of the HMAC-SHA-256 of a key that nobody holds, under
+/// the pepper of the open limit (D102 Decision 17, Q149, Q220). `None` when the server has no
+/// secret key from the environment to make a pepper from.
+///
+/// 32 bits are enough to say "the same unknown caller again" and too few to find the key by: the
+/// tag is one of 4 billion, and every key has an equal share. A key the pepper cannot hide (a key
+/// that obop generated into the database, or the development key) is not tagged at all, because
+/// whoever has a copy of the database has the pepper and could try the keys they guess.
+pub(super) fn key_tag(state: &HttpState, key: &str) -> Option<String> {
+    let k = pepper_key(state)?;
+    let tag = state
+        .shared
+        .ring
+        .mac(
+            k.id(),
+            PEPPER_PURPOSE,
+            format!("{KEY_DOMAIN}{key}").as_bytes(),
+        )
+        .ok()?;
+    Some(obop_keys::hex(&tag[..4]))
+}
+
+/// How many different unknown callers (tags) a route keeps a count for on one day; the callers after
+/// them are counted together as `unknown:other`. A tag is a row for 28 days, and anybody can make
+/// one by sending a made-up key, so without a bound a flood of made-up keys would fill the store.
+pub const UNKNOWN_CALLERS_PER_DAY: u64 = 100;
+
+/// The caller to count a request whose key nobody holds as: `unknown:` and the tag of the key
+/// (`key_tag`), `unknown:other` when the route has counted `UNKNOWN_CALLERS_PER_DAY` others today,
+/// or `unknown` alone, one count for all of them, when the server cannot tag.
+pub(super) fn unknown_caller(state: &HttpState, route: &str, key: &str) -> String {
+    let Some(tag) = key_tag(state, key) else {
+        return route_owner::CALLER_UNKNOWN.to_string();
+    };
+    let who = format!("{}:{tag}", route_owner::CALLER_UNKNOWN);
+    let now = now_secs();
+    let day = day_of(now);
+    let b = &state.shared.backend;
+    // A caller that has a row is counted again; a new one takes one of the places of the day.
+    let held = b
+        .counter_get(&route_owner::calls_key(
+            &day,
+            route,
+            OWNER_LOCAL,
+            Some(&who),
+        ))
+        .unwrap_or(0);
+    if held == 0 {
+        let places = b
+            .counter_add(
+                &format!("routes.unknown:{day}:{route}"),
+                counter_ttl_ms(now),
+                false,
+            )
+            .unwrap_or(0);
+        if places > UNKNOWN_CALLERS_PER_DAY {
+            return format!("{}:other", route_owner::CALLER_UNKNOWN);
+        }
+    }
+    who
+}
+
 /// Whether the limit of `route` counts on this server: it has one, the server runs with
 /// `--trust-proxy` (so that an address can be believed) and has a secret key from the environment
 /// (so that an address can be hidden).
@@ -364,18 +430,17 @@ impl OpenRoute {
 }
 
 impl HttpState {
-    /// Remove the expired entries of the shared store when a build declares an open route with a
-    /// limit. The count of an address is kept under its tag until the end of its day; a counter that
-    /// ran out is only read as new, and its row, which names the day and the tag, stays until
-    /// something removes it. `obop serve` calls this at start and every hour. `false`, and nothing
-    /// is done, when no open route has a limit.
-    pub fn sweep_open_limit(&self) -> bool {
-        if !self.open_routes().iter().any(|o| o.limit_per_day.is_some()) {
-            return false;
-        }
-        // A store that does not answer now is asked again at the next sweep.
-        let _ = self.shared.backend.purge_expired();
-        true
+    /// Remove the expired entries of the shared store when a build serves route trees: what is
+    /// removed is the rows of the counts of the routes (Decision 17), which are read as new once
+    /// they ran out (28 days after their day ends for a count of calls, the end of the day for the
+    /// count of an address of an open limit) and stay as rows until something removes them. `obop
+    /// serve` calls this at start and every hour; the housekeeping of a sign-in (`maybe_purge`)
+    /// does the same, but a server that nobody signs in to would keep them. Returns `None` and
+    /// does nothing when no tree is mounted, and else how many entries were removed (`Some(0)`
+    /// too when the store did not answer: it is asked again at the next sweep).
+    pub fn sweep_route_counters(&self) -> Option<usize> {
+        self.routes.get().filter(|m| !m.trees.is_empty())?;
+        Some(self.shared.backend.purge_expired().unwrap_or(0))
     }
 
     /// Every open route of the mounted trees, with whether it is limited. Read at the time of the

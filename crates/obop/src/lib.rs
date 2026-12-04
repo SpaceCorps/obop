@@ -94,6 +94,7 @@ mod invoice_posting_tests;
 mod jobs_host;
 #[cfg(test)]
 mod kinds_tests;
+mod layout_cli;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
@@ -142,7 +143,10 @@ mod read_only_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
+mod route_counters_tests;
+#[cfg(test)]
 mod route_shape_tests;
+mod routes_cmd;
 #[cfg(test)]
 mod routes_tests;
 #[cfg(test)]
@@ -272,6 +276,15 @@ const USAGE: &str = "usage: obop <command>
                                                 seeing it (no database; a key under 32 characters or with fewer than 12 different
                                                 ones is refused). Service accounts and keys are the commands service_account.* and
                                                 service_key.* (`obop call service_key issue account=NAME days=90`)
+  routes status [ROUTE] [--caller WHO] [--json]
+                                                D102 R5: every route of the build's module route trees with who answers it (the instance
+                                                or an upstream service), its calls of the last 28 days by owner, a note when an open
+                                                route has no limit per address or a route had no call in 28 days; --caller counts one
+                                                caller (an account id, or unknown:XXXXXXXX as the counts show an unknown key). The
+                                                same as `obop call route_owner status`; needs the group routes.operator
+  routes openapi CONTRACT [--out FILE]          D102 R5: the OpenAPI 3.1 document of one contract (name@major) of the build's route trees,
+                                                every route of it, written without a server and without a database; a server gives a
+                                                caller the part whose group the caller holds, at /api/openapi-CONTRACT.json
   platform serve [--addr A] [--static DIR]      the control plane: sign up and get your own instance
       --provisioner local|sliplane|fake         (default local: child processes on this machine)
       --instance-static DIR                     backoffice build served by local instances
@@ -369,6 +382,18 @@ const USAGE: &str = "usage: obop <command>
                                                 configured). A lent scratch database is emptied again, uploaded files included.
                                                 --record-later keeps the result for a script that has one more check to make;
                                                 --record-from adds that check and records it
+  storage layout plan MODEL [--revert] [--dry-run] | rehearse MODEL --from BACKUP --scratch URL [--revert] [--out FILE]
+  storage layout apply|revert MODEL [--dry-run] [--gates strict|relaxed] [--backup FILE] [--backup-dir DIR]
+                                                [--rehearsal FILE] [--window] [--disk-ok] [--owner-db URL] [--allow-plain]
+                                                convert a model that declares layout = \"typed\" from documents to its own
+                                                PostgreSQL table, and back (D104 Decision 9). CLI only. `plan` lists, without a value,
+                                                every record and field the table cannot hold and stores the plan; `rehearse` runs
+                                                the swap and the way back on a restore of a backup into a scratch database, compares
+                                                the exports and measures the pause of the model's writes; `apply` and `revert` need,
+                                                as `migrate run` does: a verified backup under 24 hours old, the stored plan, room on
+                                                the disk, the receipt, a free migration lock and --window above 1,000,000 records
+                                                (a model with no records needs none). One transaction: a failure leaves the layout
+                                                as it was. The writes of the model wait for it; other models' do not
   storage prune-indexes [--db URL] [--yes]     list the unique indexes (obop_uq_*) that no installed model declares, and
                                                 drop them with --yes (each logged as storage_index_dropped)
   storage indexes [--db URL] [--json]          the declared and automatic indexes: wanted, valid, invalid, building, missing, orphan, unmanaged
@@ -586,6 +611,7 @@ pub fn run(build: Build) -> ExitCode {
     let (up_record, args) = take_opt(&args, "--record");
     let (up_type, args) = take_opt(&args, "--content-type");
     let (up_url, args) = take_opt(&args, "--url");
+    let (route_caller, args) = take_opt(&args, "--caller");
     let (flags, args): (Vec<&str>, Vec<&str>) = args.into_iter().partition(|a| {
         matches!(
             *a,
@@ -866,6 +892,11 @@ pub fn run(build: Build) -> ExitCode {
             "get",
             &[&format!("model={model}"), &format!("id={id}")],
         ),
+        ["routes", "status"] => routes_cmd::status(&opts, None, route_caller, has("--json")),
+        ["routes", "openapi", contract] => routes_cmd::openapi(&opts, contract, out_file),
+        ["routes", "status", id] => {
+            routes_cmd::status(&opts, Some(id), route_caller, has("--json"))
+        }
         ["mcp"] => mcp(&opts),
         ["commands"] => commands(&opts),
         ["openapi"] => openapi_cmd::run(&opts.build, out_file),
@@ -1998,13 +2029,14 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
     for line in state.open_routes().iter().filter_map(|o| o.start_line()) {
         eprintln!("{line}");
     }
-    // The counts of the open limit are removed after their day: at start, then every hour.
-    if state.sweep_open_limit() {
+    // The counts of the routes (D102 Decision 17: 28 days after their day, and the count of an
+    // address of an open limit after its day) are removed: at start, then every hour.
+    if state.sweep_route_counters().is_some() {
         let state = state.clone();
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(3600));
-                state.sweep_open_limit();
+                state.sweep_route_counters();
             }
         });
     }
