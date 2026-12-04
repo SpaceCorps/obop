@@ -959,8 +959,8 @@ pub(crate) struct Target {
     pub body_limit: usize,
 }
 
-/// The request headers a route or a fallback allows: the ones of the tree's key reader, the
-/// content type and the identity hints it lists.
+/// The request headers a route or a fallback allows: the ones of its key reader (the route's own,
+/// or the tree's), the content type and the identity hints it lists.
 pub(crate) fn target_of_route(tree: &RouteTree, route: &Route, relay_writes: bool) -> Target {
     Target {
         id: route.id.clone(),

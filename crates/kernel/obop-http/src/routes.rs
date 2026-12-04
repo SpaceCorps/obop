@@ -12,9 +12,10 @@
 //!
 //! Trees are data of the build, validated once at start by [`HttpState::set_route_trees`]
 //! ([`RouteError`] stops the start). A route, or the fallback of a tree, may also be answered by an
-//! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. Not here: binary
-//! routes and the limit for open routes (R4), the contract documents, `obop routes status` and the
-//! sealed-pepper counters (R5).
+//! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. A route may have
+//! a key reader of its own, and a reader may give several candidate keys that are tried in a stated
+//! order (Decision 14). Not here: binary routes and the limit for open routes (R4), the contract
+//! documents, `obop routes status` and the sealed-pepper counters (R5).
 
 use super::{
     AuthRejection, HttpState, api_error, api_not_found_response, blocking, request_language,
@@ -123,12 +124,52 @@ pub enum CorsMode {
     Open,
 }
 
-/// What a key reader found in a request.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a key reader found in a request. Its `Debug` form never holds a key.
+#[derive(Clone, PartialEq, Eq)]
 pub enum Credential {
     Key(String),
-    /// No credential, or more than one place that has one (never a guess between them).
+    /// Several candidate keys, in the order in which they are tried (D102 Decision 14). The order
+    /// is part of the contract.
+    Keys(Vec<String>),
+    /// No credential, or a place that holds more than one (never a guess between them).
     Absent,
+}
+
+impl std::fmt::Debug for Credential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Credential::Key(_) => f.write_str("Key(..)"),
+            Credential::Keys(k) => write!(f, "Keys({} not shown)", k.len()),
+            Credential::Absent => f.write_str("Absent"),
+        }
+    }
+}
+
+/// The most candidate keys one request may carry. Each one is looked up in the store, so a request
+/// with more is taken to carry none.
+pub const CANDIDATES_MAX: usize = 8;
+
+impl Credential {
+    /// The candidates to try, in order: an empty or over-long value is no key, one that is given
+    /// twice is tried once, and more than [`CANDIDATES_MAX`] are no key at all.
+    fn candidates(self) -> Vec<String> {
+        let found = match self {
+            Credential::Key(k) => vec![k],
+            Credential::Keys(k) => k,
+            Credential::Absent => Vec::new(),
+        };
+        let mut out: Vec<String> = Vec::new();
+        for k in found {
+            if k.is_empty() || k.len() > KEY_MAX || out.contains(&k) {
+                continue;
+            }
+            if out.len() == CANDIDATES_MAX {
+                return Vec::new();
+            }
+            out.push(k);
+        }
+        out
+    }
 }
 
 type ReadFn = dyn Fn(&HeaderMap, &Uri) -> Credential + Send + Sync;
@@ -143,10 +184,14 @@ pub struct KeyReader {
     headers: Vec<String>,
     /// It reads the URI, so the key reaches whatever logs the URL (the tree must say so).
     in_url: bool,
-    /// The query parameter that holds the key, for `query`: a tree's error shape is never told
-    /// its value. A reader of its own that reads the URI has none, and then the shape is told no
-    /// value of the path or the query at all (Q218).
-    url_param: Option<String>,
+    /// The query parameters that may hold a key, for `query`: a tree's error shape is never told
+    /// their values.
+    url_params: Vec<String>,
+    /// A reader of its own reads the URI, so obop cannot know where in it a key is: the shape is
+    /// told no value of the path or the query at all (Q218).
+    url_unknown: bool,
+    /// How many readers an [`KeyReader::in_order`] reader was made of; 1 for every other reader.
+    places: usize,
     read: Arc<ReadFn>,
 }
 
@@ -185,7 +230,9 @@ impl KeyReader {
             label: format!("header {n}"),
             headers: vec![n],
             in_url: false,
-            url_param: None,
+            url_params: Vec::new(),
+            url_unknown: false,
+            places: 1,
             read: Arc::new(move |h, _| one_value(h, &read_name).map_or(Credential::Absent, key_of)),
         }
     }
@@ -199,7 +246,9 @@ impl KeyReader {
             label: format!("header {n} ({scheme})"),
             headers: vec![n],
             in_url: false,
-            url_param: None,
+            url_params: Vec::new(),
+            url_unknown: false,
+            places: 1,
             read: Arc::new(move |h, _| {
                 let Some(v) = one_value(h, &read_name) else {
                     return Credential::Absent;
@@ -220,7 +269,9 @@ impl KeyReader {
             label: format!("query parameter {p}"),
             headers: Vec::new(),
             in_url: true,
-            url_param: Some(p.clone()),
+            url_params: vec![p.clone()],
+            url_unknown: false,
+            places: 1,
             read: Arc::new(move |_, uri| {
                 let Ok(q) = axum::extract::Query::<Vec<(String, String)>>::try_from_uri(uri) else {
                     return Credential::Absent;
@@ -246,8 +297,58 @@ impl KeyReader {
             label: label.to_string(),
             headers: headers.iter().map(|h| h.to_ascii_lowercase()).collect(),
             in_url,
-            url_param: None,
+            url_params: Vec::new(),
+            url_unknown: in_url,
+            places: 1,
             read: Arc::new(read),
+        }
+    }
+
+    /// Several places, tried in this order (D102 Decision 14). What each reader of `readers` finds
+    /// is a candidate, in the order given; a place that holds nothing usable (or holds two values)
+    /// adds none and does not stop the places after it. The request headers a browser may send and
+    /// the answer varies on are those of every place, and the reader reads the URL when one of them
+    /// does (the tree then says `key_in_url`). No place at all, or more than [`CANDIDATES_MAX`],
+    /// stops the start.
+    pub fn in_order(readers: impl IntoIterator<Item = KeyReader>) -> Self {
+        let readers: Vec<KeyReader> = readers.into_iter().collect();
+        let mut headers: Vec<String> = Vec::new();
+        let mut url_params: Vec<String> = Vec::new();
+        for r in &readers {
+            for h in &r.headers {
+                if !headers.contains(h) {
+                    headers.push(h.clone());
+                }
+            }
+            for p in &r.url_params {
+                if !url_params.contains(p) {
+                    url_params.push(p.clone());
+                }
+            }
+        }
+        let labels: Vec<&str> = readers.iter().map(|r| r.label.as_str()).collect();
+        Self {
+            label: format!("in order: {}", labels.join(", ")),
+            headers,
+            in_url: readers.iter().any(|r| r.in_url),
+            url_params,
+            url_unknown: readers.iter().any(|r| r.url_unknown),
+            places: readers.iter().map(|r| r.places).sum(),
+            read: Arc::new(move |h, uri| {
+                let mut found = Vec::new();
+                for r in &readers {
+                    match r.read(h, uri) {
+                        Credential::Key(k) => found.push(k),
+                        Credential::Keys(k) => found.extend(k),
+                        Credential::Absent => {}
+                    }
+                }
+                if found.is_empty() {
+                    Credential::Absent
+                } else {
+                    Credential::Keys(found)
+                }
+            }),
         }
     }
 
@@ -283,7 +384,8 @@ impl std::fmt::Debug for KeyReader {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RefusalKind {
-    /// No key, or a key in more than one place (obop: 401, no body).
+    /// No key the reader can use: none, a place that holds two, or more candidates than
+    /// [`CANDIDATES_MAX`] (obop: 401, no body).
     NoKey,
     /// A key that nobody holds, or one that ended or was revoked (obop: 401, no body).
     UnknownKey,
@@ -800,6 +902,10 @@ pub struct Route {
     /// Request headers a browser may send besides the ones the key reader reads and
     /// `content-type`, `accept` and `accept-language`, and the ones a `Header` bind reads.
     pub request_headers: Vec<String>,
+    /// This route's own key reader, in place of the tree's (D102 Decision 14); `None` takes the
+    /// tree's. What follows from a reader follows from this one on this route: where the key is
+    /// read, the headers a browser may send and a forwarded call carries, and `Vary`.
+    pub reader: Option<KeyReader>,
     /// The `Cache-Control` of the answer; `no-store` when absent.
     pub cache: Option<String>,
     pub body_limit: usize,
@@ -835,6 +941,7 @@ impl Route {
             group: group.to_string(),
             cors: None,
             request_headers: Vec::new(),
+            reader: None,
             cache: None,
             body_limit: BODY_LIMIT_DEFAULT,
             rate_per_minute: None,
@@ -889,6 +996,13 @@ impl Route {
 
     pub fn allow_header(mut self, name: &str) -> Self {
         self.request_headers.push(name.to_ascii_lowercase());
+        self
+    }
+
+    /// Read the key of this route with `r` and not with the tree's reader. A reader that reads the
+    /// URL needs `key_in_url` on the tree.
+    pub fn reader(mut self, r: KeyReader) -> Self {
+        self.reader = Some(r);
         self
     }
 
@@ -1008,12 +1122,17 @@ impl RouteTree {
         r.cors.unwrap_or(self.cors)
     }
 
+    /// The reader of `r`: its own, or the tree's.
+    fn reader_of<'a>(&'a self, r: &'a Route) -> &'a KeyReader {
+        r.reader.as_ref().unwrap_or(&self.reader)
+    }
+
     /// The request headers a browser may send to `r`, lower case.
     pub(crate) fn allowed_headers(&self, r: &Route) -> Vec<String> {
         let mut v: Vec<String> = ["content-type", "accept", "accept-language"]
             .into_iter()
             .map(String::from)
-            .chain(self.reader.headers.iter().cloned())
+            .chain(self.reader_of(r).headers.iter().cloned())
             .chain(r.request_headers.iter().cloned())
             .chain(r.bind.iter().filter_map(|b| match &b.from {
                 Source::Header(h) => Some(h.clone()),
@@ -1175,6 +1294,10 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 t.reader.label
             )));
         }
+        reader_usable(&t.reader).map_err(|e| RouteError(at(&e)))?;
+        // The tree's reader serves the fallback and the preflight of every route, also when each
+        // route has a reader of its own, so its header names are checked here, once.
+        reader_headers_ok(&t.reader).map_err(|e| RouteError(at(&e)))?;
         if t.routes.is_empty() {
             return bad(at("it has no route"));
         }
@@ -1339,12 +1462,15 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             for h in &r.request_headers {
                 header_ok(h).map_err(|e| RouteError(at(&e)))?;
             }
-            for h in &t.reader.headers {
-                if HeaderName::from_bytes(h.as_bytes()).is_err() {
+            if let Some(own) = &r.reader {
+                if own.in_url && !t.key_in_url {
                     return bad(at(&format!(
-                        "the key reader names {h:?}, which is not a header"
+                        "the key reader of the route ({}) reads the URL, so the tree must say key_in_url: a key in a URL reaches proxy logs",
+                        own.label
                     )));
                 }
+                reader_usable(own).map_err(|e| RouteError(at(&e)))?;
+                reader_headers_ok(own).map_err(|e| RouteError(at(&e)))?;
             }
             let has_body = r.verbs.iter().any(|v| v.has_body());
             let mut inputs: BTreeSet<&str> = BTreeSet::new();
@@ -1420,6 +1546,27 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             }
             check_render(r, &facts).map_err(|e| RouteError(at(&e)))?;
         }
+    }
+    Ok(())
+}
+
+/// Every header a key reader names is a header.
+fn reader_headers_ok(r: &KeyReader) -> Result<(), String> {
+    for h in &r.headers {
+        if HeaderName::from_bytes(h.as_bytes()).is_err() {
+            return Err(format!("the key reader names {h:?}, which is not a header"));
+        }
+    }
+    Ok(())
+}
+
+/// A reader made in order has at least one place and no more than can be tried.
+fn reader_usable(r: &KeyReader) -> Result<(), String> {
+    if r.places == 0 || r.places > CANDIDATES_MAX {
+        return Err(format!(
+            "a key reader in order has 1 to {CANDIDATES_MAX} places, not {}",
+            r.places
+        ));
     }
     Ok(())
 }
@@ -2025,7 +2172,7 @@ fn finish(
     }
     // The answer depends on the key, so a cache must tell callers apart by the headers the reader
     // looks at. (A key in the URL is part of the cache key already.)
-    for h in &tree.reader.headers {
+    for h in &tree.reader_of(route).headers {
         if let Ok(v) = HeaderValue::from_str(h) {
             hs.append(header::VARY, v);
         }
@@ -2143,6 +2290,14 @@ fn command_refusal(e: CallError) -> Response {
 }
 
 /// The key of the request, and the principal it names, or the refusal and what to count it as.
+///
+/// The route's reader gives the candidates and they are tried in its order (Decision 14). The
+/// caller is the first whose key is a service key for this route's contract and whose account holds
+/// the route's group; the ones after it are not looked at. When none holds the group, the first that
+/// resolved is the caller, and `admit` refuses it as it refuses any account outside the group. An
+/// unknown key and a key for another door are passed over. A candidate over its account's limit, and
+/// a store that does not answer, end the tries: which caller a request is must not depend on load
+/// or on a guess. No text of this function holds a candidate.
 fn authenticate(
     state: &HttpState,
     tree: &RouteTree,
@@ -2150,23 +2305,38 @@ fn authenticate(
     h: &HeaderMap,
     uri: &Uri,
 ) -> Result<(Principal, String), (AuthRejection, &'static str)> {
-    let Credential::Key(key) = tree.reader.read(h, uri) else {
+    let candidates = tree.reader_of(route).read(h, uri).candidates();
+    if candidates.is_empty() {
         return Err((AuthRejection::Unauthorized, "anonymous"));
-    };
+    }
     let door = ServiceUse {
         contract: Some(&route.contract),
         via: &route.id,
     };
-    match state.auth.resolve_service(&key, door) {
-        Ok(p) if p.kind == PrincipalKind::Service => Ok((p, key)),
-        Ok(_) | Err(ServiceError::Unknown) => Err((AuthRejection::Unauthorized, "unknown")),
-        Err(ServiceError::WrongSurface) => Err((AuthRejection::ServiceNotHere, "refused")),
-        Err(ServiceError::RateLimited { retry_after }) => {
-            Err((AuthRejection::RateLimited(retry_after), "refused"))
+    let mut without_group = None;
+    let mut wrong_door = false;
+    for key in candidates {
+        match state.auth.resolve_service(&key, door) {
+            Ok(p) if p.kind == PrincipalKind::Service => {
+                if p.allows(&route.group) {
+                    return Ok((p, key));
+                }
+                without_group.get_or_insert((p, key));
+            }
+            Ok(_) | Err(ServiceError::Unknown) => {}
+            Err(ServiceError::WrongSurface) => wrong_door = true,
+            Err(ServiceError::RateLimited { retry_after }) => {
+                return Err((AuthRejection::RateLimited(retry_after), "refused"));
+            }
+            Err(ServiceError::Unavailable(why)) => {
+                return Err((AuthRejection::Unavailable(why), "unavailable"));
+            }
         }
-        Err(ServiceError::Unavailable(why)) => {
-            Err((AuthRejection::Unavailable(why), "unavailable"))
-        }
+    }
+    match without_group {
+        Some(caller) => Ok(caller),
+        None if wrong_door => Err((AuthRejection::ServiceNotHere, "refused")),
+        None => Err((AuthRejection::Unauthorized, "unknown")),
     }
 }
 
@@ -2186,7 +2356,7 @@ async fn serve_route(
         .collect();
     // What the tree's error shape is told of the request, read only when the tree has one.
     let asked = match &tree.errors {
-        Some(_) => shape_inputs(&tree.reader, route, &parts.uri, &params),
+        Some(_) => shape_inputs(tree.reader_of(route), route, &parts.uri, &params),
         None => Asked::default(),
     };
     let done =
@@ -2452,10 +2622,10 @@ fn build_input(
 }
 
 /// The values of the route's path and query inputs as the request gave them, by the name the route
-/// declares, for the tree's error shape (Q218). Never a header or the body. The query parameter
-/// that holds the key is left out; a reader of its own that reads the URI leaves out every value,
-/// since obop cannot know where in the URI it found the key. A query parameter given twice, or a
-/// query string that cannot be read, gives no value.
+/// declares, for the tree's error shape (Q218). Never a header or the body. `reader` is the route's
+/// reader. Every query parameter it may find a key in is left out. A reader of its own that reads
+/// the URI leaves out every value, since obop cannot know where in the URI it found the key. A
+/// query parameter given twice, or a query string that cannot be read, gives no value.
 fn shape_inputs(
     reader: &KeyReader,
     route: &Route,
@@ -2463,7 +2633,7 @@ fn shape_inputs(
     params: &[(String, String)],
 ) -> Asked {
     let mut asked = Asked::default();
-    if reader.in_url && reader.url_param.is_none() {
+    if reader.url_unknown {
         return asked;
     }
     let query: Vec<(String, String)> = if route
@@ -2486,7 +2656,7 @@ fn shape_inputs(
                     asked.path.push((name.clone(), v.clone()));
                 }
             }
-            Source::Query(name) if reader.url_param.as_deref() != Some(name.as_str()) => {
+            Source::Query(name) if !reader.url_params.contains(name) => {
                 let mut hits = query.iter().filter(|(k, _)| k == name);
                 if let (Some((_, v)), None) = (hits.next(), hits.next())
                     && !asked.query.iter().any(|(k, _)| k == name)
