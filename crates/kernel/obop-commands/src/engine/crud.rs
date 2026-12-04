@@ -143,15 +143,30 @@ fn check_json(
         },
         // Decimals and instants are stored as canonical text (D72); every write path
         // canonicalises first, so anything else here is refused.
-        (FieldKind::Decimal { .. } | FieldKind::Datetime, J::String(t)) => {
+        (FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric, J::String(t)) => {
             kinds::check_canonical(model, name, kind, t)?;
             if matches!(kind, FieldKind::Decimal { .. }) && !unchanged {
                 kinds::check_decimal_limits(model, f, t, say_value)?;
             }
             Ok(())
         }
+        // The kinds of D104 Decision 2: any JSON value (a JSON null is a value of a `json` field
+        // that a typed model keeps), and a list of texts and nulls.
+        (FieldKind::Json, v) if kinds::json_ok(v) => Ok(()),
+        (FieldKind::TextList, v) if kinds::text_list_ok(v) => Ok(()),
         (FieldKind::Select(o), J::String(t)) if o.contains(&t.as_str()) => Ok(()),
         (FieldKind::Ref(to), J::String(id)) => {
+            // A typed model (D104) holds its keys in one spelling (a uuid in lower case, a whole
+            // number without a sign or zeros). A reference is stored as that text, so a pushed
+            // row rule and a join compare it as it is: another spelling of an id is refused.
+            if let Some(t) = lookup(to).as_ref().and_then(|d| d.ext.typed.clone())
+                && t.0.canon_id(id).as_deref() != Ok(id.as_str())
+            {
+                return Err(format!(
+                    "{model}.{name} must be {}; write the id of a {to} in its canonical form",
+                    kind.describe()
+                ));
+            }
             // A record the caller cannot see is reported exactly like one that is not there.
             let seen = match (reads.get(to, id)?, lookup(to)) {
                 (Some(rec), Some(tdef)) => gate.visible(&tdef, &rec),
@@ -510,7 +525,7 @@ pub(crate) fn system_error(def: &ModelDef, name: &str) -> String {
 pub(crate) fn create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
     let actor = Actor::from_input(input);
     let mut unit = eng.unit();
-    let id = uuid::Uuid::now_v7().to_string();
+    let id = unit.new_id(def)?;
     let held = create_in(eng, &mut unit, def, &actor, input, &id)?;
     commit(eng, unit)?;
     crate::blobs::hold_created(&eng.store, def, &id, &held, &actor.caller);

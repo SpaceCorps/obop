@@ -14,7 +14,7 @@
 //! can quote data, so its first 200 characters are logged on the server and never returned.
 
 use crate::pg::Pg;
-use crate::pg_sql::{self, DocLayout, Param, Statement};
+use crate::pg_sql::{self, Param, Statement};
 use crate::pgpool::{Class, PErr, PR, connection_failed};
 use crate::spec::{
     AggGroup, AggPage, AggSpec, Cell, Col, CollName, CollTag, CollationProbe, Ident, Page, Pred,
@@ -242,10 +242,11 @@ fn total_of(
 
 /// `Backend::query` on PostgreSQL.
 pub(crate) fn query(pg: &Pg, spec: &QuerySpec) -> Result<Option<Page>> {
+    let layouts = crate::pg_typed::PgLayouts::new(pg.typed.all());
     if let Some(bound) = &spec.after {
-        return query_after(pg, spec, bound);
+        return query_after(pg, spec, bound, &layouts);
     }
-    let emitted = pg_sql::emit(spec, &DocLayout)?;
+    let emitted = pg_sql::emit(spec, &layouts)?;
     let strict = spec.strict;
     pg.main.read_tx(Class::List, |tx| {
         tx.batch_execute(LOCAL_SETTINGS)?;
@@ -282,21 +283,26 @@ pub(crate) fn query(pg: &Pg, spec: &QuerySpec) -> Result<Option<Page>> {
 /// A spec with a keyset bound (D78 Decision 6): one statement per arm, each with the full
 /// `ORDER BY` and a `LIMIT` of what remains, until the page holds what the spec asks for; all in
 /// one snapshot, with the total the spec asks for.
-fn query_after(pg: &Pg, spec: &QuerySpec, bound: &crate::keyset::Bound) -> Result<Option<Page>> {
+fn query_after(
+    pg: &Pg,
+    spec: &QuerySpec,
+    bound: &crate::keyset::Bound,
+    layouts: &dyn crate::pg_sql::Layouts,
+) -> Result<Option<Page>> {
     let want = spec.limit.ok_or("a keyset page needs a limit")?;
     if spec.offset != 0 {
         return Err("a keyset page has no offset".into());
     }
     let mut plain = spec.clone();
     plain.after = None;
-    let counted = pg_sql::emit(&plain, &DocLayout)?;
+    let counted = pg_sql::emit(&plain, layouts)?;
     let mut statements = Vec::new();
     for arm in crate::keyset::arms(&spec.order, bound)? {
         let mut sub = plain.clone();
         sub.filter = Pred::and(vec![spec.filter.clone(), arm.pred(&spec.order, bound)?]);
         sub.total = Total::Skip;
         sub.cap = None;
-        statements.push(pg_sql::emit(&sub, &DocLayout)?);
+        statements.push(pg_sql::emit(&sub, layouts)?);
     }
     let strict = spec.strict;
     pg.main.read_tx(Class::List, |tx| {
@@ -373,7 +379,8 @@ fn cell_of(row: &postgres::Row, i: usize, ty: pg_sql::Out) -> Result<Cell> {
 /// repeatable-read, read-only transaction. A time zone that the database does not know is an
 /// error that names it, never an answer from obop's own copy of the zone data.
 pub(crate) fn aggregate_query(pg: &Pg, spec: &AggSpec) -> Result<Option<AggPage>> {
-    let emitted = pg_sql::emit_aggregate(spec, &DocLayout)?;
+    let layouts = crate::pg_typed::PgLayouts::new(pg.typed.all());
+    let emitted = pg_sql::emit_aggregate(spec, &layouts)?;
     let strict = spec.query.strict;
     let nk = emitted.keys.len();
     let nm = emitted.measures.len();
@@ -438,7 +445,7 @@ pub(crate) fn scan_query(
     spec: &QuerySpec,
     visit: &mut dyn FnMut(&str, &Fields) -> Result<bool>,
 ) -> Result<bool> {
-    let st = pg_sql::emit_scan(spec, &DocLayout)?;
+    let st = pg_sql::emit_scan(spec, &crate::pg_typed::PgLayouts::new(pg.typed.all()))?;
     let strict = spec.strict;
     pg.main.snapshot(Class::Aggregate, |tx| {
         tx.batch_execute(LOCAL_SETTINGS)?;

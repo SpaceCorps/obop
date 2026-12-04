@@ -24,6 +24,10 @@ pub fn field_schema(f: &FieldInfo) -> J {
         "date" => json!({"type": "string", "format": "date"}),
         "datetime" => json!({"type": "string", "format": "date-time"}),
         "decimal" => json!({"type": "string", "pattern": f.decimal_pattern()}),
+        "numeric" => json!({"type": "string"}),
+        // Any JSON value, a JSON null included (D104 Decision 2).
+        "json" => json!({}),
+        "text_list" => json!({"type": "array", "items": {"type": ["string", "null"]}}),
         "select" => json!({"type": "string", "enum": f.options}),
         _ => json!({"type": "string"}),
     };
@@ -41,6 +45,13 @@ pub fn field_schema(f: &FieldInfo) -> J {
             f.precision.unwrap_or(0),
             f.scale.unwrap_or(0)
         )),
+        "numeric" => desc.push_str(
+            " (a number sent and returned as a STRING such as \"1.50\", never a JSON number: PostgreSQL's unconstrained numeric, each value keeps its own scale; NaN, Infinity and -Infinity are values; it compares as a number)",
+        ),
+        "json" => desc.push_str(" (any JSON value; it cannot be filtered or ordered)"),
+        "text_list" => desc.push_str(
+            " (a list of strings, each of which may be null; it cannot be filtered or ordered)",
+        ),
         "ref" => desc.push_str(&format!(
             " (the id of a {} record)",
             f.to.unwrap_or("referenced")

@@ -13,6 +13,8 @@ pub(crate) struct Sqlite {
     locks: Arc<LocalLocks>,
     /// The instants of the stamps (D75): the host clock, made to only grow.
     clock: Clock,
+    /// The typed models (D104): their records are documents here, under the same contract.
+    typed: crate::typed::Registry,
 }
 
 const SCHEMA: &str = "PRAGMA journal_mode = WAL;
@@ -234,6 +236,7 @@ impl Sqlite {
             path: (!memory).then(|| path.to_string()),
             locks: Arc::default(),
             clock,
+            typed: crate::typed::Registry::default(),
         })
     }
 }
@@ -275,6 +278,8 @@ impl Backend for Sqlite {
             .map_err(e)
     }
     fn get(&self, model: &str, id: &str) -> Result<Option<Fields>> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         let g = self.conn.lock().unwrap();
         let mut st = g
             .prepare("SELECT data FROM obop_record WHERE model = ?1 AND id = ?2")
@@ -302,6 +307,8 @@ impl Backend for Sqlite {
         .collect()
     }
     fn update(&self, model: &str, id: &str, patch: &Fields) -> Result<bool> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         let mut g = self.conn.lock().unwrap();
         let tx = g
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -339,6 +346,8 @@ impl Backend for Sqlite {
             .map_err(e)
     }
     fn delete(&self, model: &str, id: &str) -> Result<bool> {
+        let id = self.typed.id(model, id);
+        let id = id.as_str();
         self.conn
             .lock()
             .unwrap()
@@ -394,8 +403,15 @@ impl Backend for Sqlite {
         ops: &[Op],
         tracking: &Tracking,
     ) -> std::result::Result<(), ApplyError> {
-        struct S<'a>(&'a rusqlite::Transaction<'a>, &'a Clock);
+        struct S<'a>(
+            &'a rusqlite::Transaction<'a>,
+            &'a Clock,
+            &'a crate::typed::Registry,
+        );
         impl TxView for S<'_> {
+            fn typed(&self, model: &str) -> Option<Arc<crate::typed::TypedSpec>> {
+                self.2.get(model)
+            }
             fn tx_get(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
                 let text: Option<String> = self
                     .0
@@ -523,7 +539,7 @@ impl Backend for Sqlite {
         let tx = g
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| ApplyError::Storage(e.to_string()))?;
-        let r = run_ops(&mut S(&tx, &self.clock), ops, ctx, tracking);
+        let r = run_ops(&mut S(&tx, &self.clock, &self.typed), ops, ctx, tracking);
         match r {
             Ok(()) => tx.commit().map_err(|e| ApplyError::Storage(e.to_string())),
             Err(e) => {
@@ -646,6 +662,57 @@ impl Backend for Sqlite {
             .unwrap()
             .execute_batch(&format!("DROP INDEX IF EXISTS {name}"))
             .map_err(|e| e.to_string())
+    }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, _module: &str) -> Result<()> {
+        self.typed.set(spec.clone());
+        Ok(())
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        if self.typed.get(model).is_none() {
+            return Ok(None);
+        }
+        // The largest integer key stored, read as a number by the database: a draw does not read
+        // and parse every document of the model (a bulk create draws once per row). A key that is
+        // not an integer in its plain form (`7`, not `07`) is no key of an integer-keyed model.
+        let top: Option<i64> = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT max(CAST(id AS INTEGER)) FROM obop_record WHERE model = ?1                  AND CAST(CAST(id AS INTEGER) AS TEXT) = id",
+                (model,),
+                |r| r.get(0),
+            )
+            .map_err(|x| x.to_string())?;
+        let ids: Vec<String> = top.map(|n| n.to_string()).into_iter().collect();
+        // The counter of a drawn key is kept in the file, so a restart never hands out a number
+        // again, as a PostgreSQL sequence does not (D104, Q175). `obop_counter` never expires a
+        // row whose `expires_ms` is 0.
+        let key = format!("obop.typed_seq:{model}");
+        let kept: Option<i64> = self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT n FROM obop_counter WHERE key = ?1", (&key,), |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(|x| x.to_string())?;
+        if let Some(n) = kept {
+            self.typed.seed(model, n);
+        }
+        let id = self.typed.draw(model, ids.iter().map(String::as_str));
+        if let Some(n) = id.as_deref().and_then(|i| i.parse::<i64>().ok()) {
+            self.conn
+                .lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO obop_counter (key, n, expires_ms) VALUES (?1, ?2, 0)                      ON CONFLICT (key) DO UPDATE SET n = max(obop_counter.n, excluded.n)",
+                    (&key, n),
+                )
+                .map_err(|x| x.to_string())?;
+        }
+        Ok(id)
     }
     fn kind(&self) -> &'static str {
         "sqlite"

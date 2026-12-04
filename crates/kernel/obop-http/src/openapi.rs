@@ -292,6 +292,10 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                         "format": "date-time",
                         "example": "2026-03-29T01:30:00.000000Z",
                     }),
+                    // The kinds of D104 Decision 2.
+                    "numeric" => json!({"type": "string", "example": "1.50"}),
+                    "json" => json!({}),
+                    "text_list" => json!({"type": "array", "items": {"type": ["string", "null"]}}),
                     _ => kind_schema(
                         f.kind,
                         (!options.is_empty()).then_some(options.as_slice()),
@@ -321,6 +325,13 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     )),
                     "datetime" => desc.push_str(
                         " (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
+                    ),
+                    "numeric" => desc.push_str(
+                        " (PostgreSQL's unconstrained numeric as a string, never a JSON number: each value keeps its own scale; NaN, Infinity and -Infinity are values; it compares as a number)",
+                    ),
+                    "json" => desc.push_str(" (any JSON value; it cannot be filtered or ordered)"),
+                    "text_list" => desc.push_str(
+                        " (a list of strings, each of which may be null; it cannot be filtered or ordered)",
                     ),
                     _ => {}
                 }

@@ -62,7 +62,7 @@ use std::path::Path;
 
 /// Where the address may be read: the whole path from `crates/`, the function (`<use>` is a `use`
 /// declaration), the header name (lower case) or identifier, and how many times.
-const ALLOWED: [(&str, &str, &str, usize); 16] = [
+const ALLOWED: [(&str, &str, &str, usize); 18] = [
     // The listener puts the peer on each request for the rule above to read; it decides nothing
     // (O38: `serve_on` replaced `axum::serve`, which did the same out of sight).
     ("kernel/obop-http/src/lib.rs", "serve_on", "ConnectInfo", 1),
@@ -137,6 +137,20 @@ const ALLOWED: [(&str, &str, &str, usize); 16] = [
     (
         "kernel/obop-commands/src/document.rs",
         "refused_header",
+        "x-forwarded-",
+        1,
+    ),
+    // The headers a build may not fix on a route's answer (D102 Decision 20): the same two names of
+    // a list of refusals. It reads no address.
+    (
+        "kernel/obop-http/src/literal.rs",
+        "refused_name",
+        "forwarded",
+        1,
+    ),
+    (
+        "kernel/obop-http/src/literal.rs",
+        "refused_name",
         "x-forwarded-",
         1,
     ),

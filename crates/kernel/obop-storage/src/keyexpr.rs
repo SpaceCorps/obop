@@ -223,6 +223,19 @@ pub fn unique_column(position: usize, field: &str) -> Result<String> {
     })
 }
 
+/// The member tokens of the text expression `raw` (`Slot::Members`), for a column that is text.
+pub fn members_of(raw: &str) -> String {
+    format!(
+        "array_remove(regexp_split_to_array({raw}, {}), '')",
+        member_class()
+    )
+}
+
+/// The lower-cased text of the text expression `raw` (`Slot::Lower`), for a column that is text.
+pub fn lower_of(raw: &str) -> String {
+    format!("lower({raw} COLLATE \"und-x-icu\")")
+}
+
 /// The SQL expression of `slot` over `field` of the document `data` (of the table `alias`, when
 /// given). `Slot::SelPos` has its own function ([`select_pos`]); `Slot::Id` takes the field
 /// `id`. The result is parenthesised, so it can be put in any position, including an index.
@@ -286,11 +299,8 @@ pub fn field_expr(slot: Slot, field: &str, alias: Option<&str>) -> Result<String
         // `regexp_split_to_array` leaves an empty element for a leading or trailing separator;
         // `member_tokens` has none, so neither may the array (an empty actor id must match
         // nothing). A NULL (not a string) stays NULL.
-        Slot::Members => format!(
-            "array_remove(regexp_split_to_array({raw}, {}), '')",
-            member_class()
-        ),
-        Slot::Lower => format!("lower({raw} COLLATE \"und-x-icu\")"),
+        Slot::Members => members_of(&raw),
+        Slot::Lower => lower_of(&raw),
         Slot::Id | Slot::SelPos => unreachable!("handled above"),
     })
 }

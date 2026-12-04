@@ -19,7 +19,7 @@ pub fn slot_of(kind: &FieldKind) -> Slot {
         FieldKind::Bool => Slot::Bool,
         FieldKind::Date => Slot::Date,
         FieldKind::Datetime => Slot::Instant,
-        FieldKind::Decimal { .. } => Slot::Dec,
+        FieldKind::Decimal { .. } | FieldKind::Numeric => Slot::Dec,
         _ => Slot::Str,
     }
 }
@@ -108,6 +108,12 @@ pub fn desired<'a>(models: impl IntoIterator<Item = &'a ModelDef>) -> Vec<Desire
     let mut models: Vec<&ModelDef> = models.into_iter().collect();
     models.sort_by_key(|m| m.name);
     for m in models {
+        // The records of a typed model are in a table of its own, not in `obop_record` (D104): the
+        // indexes of such a table are not built yet (Decision 8), and the document-layout
+        // indexes would index nothing.
+        if m.ext.typed.is_some() {
+            continue;
+        }
         for d in index::automatic(m) {
             if let Some(spec) = spec_of(m, &d) {
                 out.push(DesiredIndex {
