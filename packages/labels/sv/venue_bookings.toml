@@ -1,0 +1,115 @@
+# Swedish names, plurals and display labels of venue_bookings (D52, D95).
+
+[labels.sv.module]
+name = "Scenbokningar"
+description = "Scener och bokningar för en arena: boka en artist till en scenplats med ett statusflöde från begärd till spelad eller annullerad, utan dubbelbokningar."
+
+[labels.sv.model.venue_bookings_stage]
+name = "Scen"
+plural = "Scener"
+description = "En scen eller lokal på arenan som kan bokas."
+
+[labels.sv.model.venue_bookings_stage.field.name]
+label = "Namn"
+description = "Scenens namn, till exempel Huvudscenen"
+
+[labels.sv.model.venue_bookings_stage.field.active]
+label = "Aktiv"
+description = "Om scenen kan bokas"
+
+[labels.sv.model.venue_bookings_booking]
+name = "Bokning"
+plural = "Bokningar"
+description = "En bokning av en artist på en scen ett visst datum och klockslag."
+
+[labels.sv.model.venue_bookings_booking.guard]
+message = "En spelad eller annullerad bokning kan inte ändras. Gör en ny bokning i stället."
+
+[labels.sv.model.venue_bookings_booking.rule.ends_after_start]
+message = "Bokningen slutar innan den börjar: ange en sluttid som är lika med eller efter starttiden"
+
+[labels.sv.model.venue_bookings_booking.rule.no_double_booking]
+message = "Scenen är redan bokad vid den tiden: välj en annan tid eller en annan scen"
+
+[labels.sv.model.venue_bookings_booking.section.booking]
+label = "Bokning"
+
+[labels.sv.model.venue_bookings_booking.section.stage_and_time]
+label = "Scen och tid"
+
+[labels.sv.model.venue_bookings_booking.filter.today]
+label = "I dag"
+
+[labels.sv.model.venue_bookings_booking.filter.coming_up]
+label = "Kommande"
+
+[labels.sv.model.venue_bookings_booking.filter.requested]
+label = "Begärda"
+
+[labels.sv.model.venue_bookings_booking.field.stage_id]
+label = "Scen"
+description = "Scenen som den här bokningen gäller."
+
+[labels.sv.model.venue_bookings_booking.field.performer_name]
+label = "Artist"
+description = "Artistens namn."
+
+[labels.sv.model.venue_bookings_booking.field.performer_email]
+label = "Artistens e-post"
+description = "Artistens e-postadress."
+
+[labels.sv.model.venue_bookings_booking.field.performer_phone]
+label = "Artistens telefon"
+description = "Artistens telefonnummer."
+
+[labels.sv.model.venue_bookings_booking.field.day]
+label = "Dag"
+description = "Bokningens datum (YYYY-MM-DD)."
+
+[labels.sv.model.venue_bookings_booking.field.start_minute]
+label = "Start"
+description = "Starttid i minuter efter midnatt."
+
+[labels.sv.model.venue_bookings_booking.field.end_minute]
+label = "Slut"
+description = "Sluttid i minuter efter midnatt."
+
+[labels.sv.model.venue_bookings_booking.field.notes]
+label = "Anteckningar"
+description = "Anteckningar om bokningen."
+
+[labels.sv.model.venue_bookings_booking.field.state]
+label = "Status"
+description = "Bokningens status."
+
+[labels.sv.model.venue_bookings_booking.field.state.options]
+requested = "Begärd"
+confirmed = "Bekräftad"
+played = "Spelad"
+cancelled = "Annullerad"
+
+[labels.sv.model.venue_bookings_booking.action.confirm]
+label = "Bekräfta"
+description = "Bekräfta en begärd bokning; den får inte sluta innan den börjar"
+done = "Bekräftad"
+
+[labels.sv.model.venue_bookings_booking.action.confirm.assert.ends_after_start]
+message = "Bokningen slutar innan den börjar: ange en sluttid som är lika med eller efter starttiden"
+
+[labels.sv.model.venue_bookings_booking.action.mark_played]
+label = "Markera som spelad"
+description = "Markera en bekräftad bokning som spelad"
+confirm = "Markera den här bokningen som spelad?"
+done = "Markerad som spelad"
+
+[labels.sv.model.venue_bookings_booking.action.cancel_requested]
+label = "Annullera"
+description = "Annullera en begärd bokning"
+confirm = "Annullera den här bokningen? Den kan inte ändras efteråt."
+done = "Annullerad"
+
+[labels.sv.model.venue_bookings_booking.action.cancel_confirmed]
+label = "Annullera"
+description = "Annullera en bekräftad bokning"
+confirm = "Annullera den här bokningen? Den kan inte ändras efteråt."
+done = "Annullerad"

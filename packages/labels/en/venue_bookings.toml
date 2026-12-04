@@ -1,0 +1,34 @@
+# English names and plurals of venue_bookings (D52, D95): [labels.en.model.<model>] name = "...", plural = "...".
+# The manifest stays the English source; this file only adds the display names it does not have.
+
+[labels.en.model.venue_bookings_stage]
+name = "Stage"
+plural = "Stages"
+
+[labels.en.model.venue_bookings_booking]
+name = "Booking"
+plural = "Bookings"
+
+[labels.en.model.venue_bookings_booking.field.stage_id]
+label = "Stage"
+
+[labels.en.model.venue_bookings_booking.field.performer_name]
+label = "Performer"
+
+[labels.en.model.venue_bookings_booking.field.start_minute]
+label = "Start"
+
+[labels.en.model.venue_bookings_booking.field.end_minute]
+label = "End"
+
+[labels.en.model.venue_bookings_booking.field.state]
+label = "Status"
+
+[labels.en.model.venue_bookings_booking.action.mark_played]
+label = "Mark as played"
+
+[labels.en.model.venue_bookings_booking.action.cancel_requested]
+label = "Cancel"
+
+[labels.en.model.venue_bookings_booking.action.cancel_confirmed]
+label = "Cancel"

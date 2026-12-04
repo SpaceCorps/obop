@@ -32,5 +32,6 @@
   "sign_docuseal": "machine-drafted",
   "subscriptions": "machine-drafted",
   "timesheets": "machine-drafted",
+  "venue_bookings": "machine-drafted",
   "website": "machine-drafted"
 }
