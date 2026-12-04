@@ -14,10 +14,13 @@
 //!   `{schema}` where a relation is meant, a name that starts with `obop` or `pg_`, `dblink`,
 //!   large-object and file functions, `OWNER TO`, `SET SCHEMA`, `TABLESPACE`;
 //! - **grants and role changes**: `GRANT`, `REVOKE`, `CREATE ROLE`, `ALTER ROLE`, `SET ROLE`,
-//!   `RESET ROLE`, `SET SESSION AUTHORIZATION`, `set_config`, `ALTER DEFAULT PRIVILEGES`. The
+//!   `RESET ROLE`, `SET SESSION AUTHORIZATION`, `ALTER DEFAULT PRIVILEGES`. The
 //!   platform makes the grants (`obop modules sql provision` and the runner of the step); the same in a
 //!   function body, where they would run as the owner role when a statement of the step makes a
 //!   trigger fire;
+//! - **`set_config`**, except `set_config('mod_<id>.<name>', value, true)` (see [`lint_for`]): the
+//!   name is a plain literal in the module's own namespace and the third argument is the word
+//!   `true`, so the setting ends with the transaction. Every other call is refused;
 //! - **functions that run the text they are given** (`query_to_xml` and every other `*_to_xml`,
 //!   `ts_stat`) and the large-object functions (`lo_*`). The word rules read a quoted name
 //!   (`"query_to_xml"`) and a unicode-escaped one (`U&"pg\005fauthid"`) as the server reads it;
@@ -81,7 +84,7 @@ pub struct Problem {
     pub line: usize,
     /// A short stable name of the rule: `dynamic-sql`, `security-definer`, `outside-schema`,
     /// `grant`, `role-change`, `copy`, `placeholder`, `search-path`, `language`, `statement-kind`,
-    /// `concurrently`, `rerunnable`, `unpriced`, `syntax`.
+    /// `concurrently`, `rerunnable`, `unpriced`, `syntax`, `setting`.
     pub rule: &'static str,
     pub message: String,
 }
@@ -369,6 +372,9 @@ fn name_of(t: &Tok) -> Option<String> {
 struct Ctx<'a> {
     statement: usize,
     problems: &'a mut Vec<Problem>,
+    /// The module whose text this is, when the caller said (`lint_for`): the only namespace a
+    /// `set_config` may name.
+    module: Option<&'a str>,
 }
 
 impl Ctx<'_> {
@@ -383,7 +389,7 @@ impl Ctx<'_> {
 }
 
 /// Words that put a relation name next to them.
-const RELATION_AFTER: [&str; 21] = [
+const RELATION_AFTER: [&str; 23] = [
     "from",
     "join",
     "into",
@@ -405,16 +411,15 @@ const RELATION_AFTER: [&str; 21] = [
     "inherits",
     "analyze",
     "reindex",
+    // `PARTITION OF parent`, `ATTACH PARTITION child`, `DETACH PARTITION child`.
+    "of",
+    "partition",
 ];
 
 const BAD_QUALIFIERS: [&str; 3] = ["public", "pg_catalog", "information_schema"];
 
 /// Functions and words that reach the server's files, programs, other databases or its settings.
-const BANNED_WORDS: [(&str, &str); 14] = [
-    (
-        "set_config",
-        "set_config changes the session: a step does not",
-    ),
+const BANNED_WORDS: [(&str, &str); 13] = [
     ("pg_read_file", "files of the server"),
     ("pg_read_binary_file", "files of the server"),
     ("pg_ls_dir", "files of the server"),
@@ -440,7 +445,7 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                     "outside-schema",
                     format!("{n:?} is a table or function of obop: a module's SQL never refers to obop's own objects"),
                 );
-            } else if n.starts_with("pg_") && n != "pg_temp" {
+            } else if n.starts_with("pg_") && n != "pg_temp" && !get_diagnostics_item(t, i) {
                 // A bare `pg_` word is a catalogue table or a server function (`pg_authid`,
                 // `pg_read_file`, `pg_sleep`): the implicit `pg_catalog` search finds it without a
                 // schema in front.
@@ -461,6 +466,9 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
             // another name to the server, and the lint refuses it too, which is the careful side.
             {
                 let w = &n;
+                if w == "set_config" {
+                    check_set_config(c, t, i);
+                }
                 for (b, why) in BANNED_WORDS {
                     if w == b || (b == "dblink" && w.starts_with("dblink")) {
                         c.add(tok.line, "outside-schema", format!("{b} is refused: {why}"));
@@ -512,14 +520,25 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
             {
                 j += 1;
             }
-            if word(t, j, "role") || words(t, j, &["session", "authorization"]) {
+            // The name may be quoted: `SET LOCAL "role"` is the same setting as `SET LOCAL role`.
+            let quoted_role = matches!(
+                t.get(j).and_then(name_of).as_deref(),
+                Some("role" | "session_authorization")
+            );
+            if quoted_role || words(t, j, &["session", "authorization"]) {
                 c.add(
                     tok.line,
                     "role-change",
                     "SET ROLE, RESET ROLE and SET SESSION AUTHORIZATION change who the statement runs as",
                 );
             }
-            if in_body && word(t, i, "set") && word(t, i + 1, "search_path") {
+            if in_body && word(t, i, "set") {
+                check_set_clause(c, t, i, false);
+            }
+            if in_body
+                && word(t, i, "set")
+                && t.get(j).and_then(name_of).as_deref() == Some("search_path")
+            {
                 c.add(
                     tok.line,
                     "search-path",
@@ -586,6 +605,209 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
             }
         }
     }
+}
+
+/// The names that a `GET DIAGNOSTICS` statement of PL/pgSQL reads, the ones that start with `pg_`.
+const DIAGNOSTICS_ITEMS: [&str; 6] = [
+    "pg_context",
+    "pg_routine_oid",
+    "pg_datatype_name",
+    "pg_exception_detail",
+    "pg_exception_hint",
+    "pg_exception_context",
+];
+
+/// The word at `i` is the item of `GET [CURRENT | STACKED] DIAGNOSTICS var = item, ...` and not a
+/// name of the server's catalogue: one of the six items above, straight after the `=` of an item
+/// of such a statement. (The same word anywhere else is the catalogue's.)
+fn get_diagnostics_item(t: &[Tok], i: usize) -> bool {
+    let is_item = matches!(&t[i].t, T::Word(w) if DIAGNOSTICS_ITEMS.contains(&w.as_str()));
+    if !is_item || i == 0 || !sym(t, i - 1, '=') {
+        return false;
+    }
+    let Some(start) = (0..=i).rev().find(|&k| at_statement_start(t, k)) else {
+        return false;
+    };
+    word(t, start, "get")
+        && (word(t, start + 1, "diagnostics")
+            || ((word(t, start + 1, "current") || word(t, start + 1, "stacked"))
+                && word(t, start + 2, "diagnostics")))
+        && !t[start..i].iter().any(|x| x.t == T::Sym(';'))
+}
+
+/// A call of `set_config` (D99 Decision 11, amended): `set_config('mod_<id>.<name>', value, true)`
+/// and nothing else. The setting is one of the module's own (its name starts with the module's
+/// schema name and a dot, so it cannot be a built-in setting such as `role`, `search_path` or
+/// `statement_timeout`, or a setting of obop such as `obop.ctx`), it is a plain literal (a name
+/// that is built at run time could be any name), and the third argument is the word `true`, so the
+/// value lasts to the end of the transaction and never leaks to the next user of a pooled
+/// connection. The value may be any expression: its words are read like all the others.
+fn check_set_config(c: &mut Ctx, t: &[Tok], i: usize) {
+    let line = t[i].line;
+    let Some(module) = c.module else {
+        c.add(
+            line,
+            "outside-schema",
+            "set_config is refused: it changes a setting, and this text was linted without a module, so there is no namespace of its own to allow",
+        );
+        return;
+    };
+    if i > 0 && sym(t, i - 1, '.') {
+        c.add(
+            line,
+            "outside-schema",
+            "set_config written with a schema in front of it is not the server's function: write set_config('mod_<id>.<name>', value, true)",
+        );
+        return;
+    }
+    if !sym(t, i + 1, '(') {
+        c.add(
+            line,
+            "setting",
+            "set_config is allowed only as a call: set_config('mod_<id>.<name>', value, true)",
+        );
+        return;
+    }
+    // The arguments: split at the commas that are not inside brackets.
+    let mut depth = 0i32;
+    let mut args: Vec<(usize, usize)> = Vec::new();
+    let mut from = i + 2;
+    let mut closed = false;
+    for (k, x) in t.iter().enumerate().skip(i + 1) {
+        match x.t {
+            T::Sym('(' | '[') => depth += 1,
+            T::Sym(')' | ']') => {
+                depth -= 1;
+                if depth == 0 {
+                    args.push((from, k));
+                    closed = true;
+                    break;
+                }
+            }
+            T::Sym(',') if depth == 1 => {
+                args.push((from, k));
+                from = k + 1;
+            }
+            _ => {}
+        }
+    }
+    if !closed || args.len() != 3 || args.iter().any(|&(a, b)| a == b) {
+        c.add(
+            line,
+            "setting",
+            "set_config takes three arguments, none of them empty: set_config('mod_<id>.<name>', value, true)",
+        );
+        return;
+    }
+    let (n0, n1) = args[0];
+    match (n1 - n0, t.get(n0).map(|x| &x.t)) {
+        (1, Some(T::Str(name))) => {
+            if !is_own_setting(module, name) {
+                c.add(
+                    t[n0].line,
+                    "outside-schema",
+                    format!(
+                        "the setting {name:?} is not the module's own: a step may set only settings named mod_{module}.<name> (letters, digits and underscores), because every other name is a setting of the server or of obop"
+                    ),
+                );
+            }
+        }
+        _ => c.add(
+            t[n0].line,
+            "setting",
+            "the name of the setting is a plain string literal ('mod_<id>.<name>'): a name that is worked out at run time could be any setting",
+        ),
+    }
+    let (s0, s1) = args[2];
+    if !(s1 - s0 == 1 && word(t, s0, "true")) {
+        c.add(
+            t[s0].line,
+            "setting",
+            "the third argument of set_config is the word true: the value then ends with the transaction; false would last as long as the connection and reach the next caller",
+        );
+    }
+}
+
+/// A `SET [LOCAL | SESSION] name ...` of a function: the clause in its header (`header`), or a
+/// statement in its body.
+///
+/// The clause in the header ends with the function. A statement in the body ends with the
+/// transaction only when it says `LOCAL`: a plain `SET` or `SET SESSION` lasts as long as the
+/// connection, and the next caller of a pooled connection would start with it, so the body must
+/// say `SET LOCAL` (as `set_config` must say `true`).
+///
+/// The built-in settings are otherwise free (a function may say `SET timezone = 'UTC'`: it gives
+/// no right to anything), except the ones that hand out rights or switch off what the database
+/// enforces: `role`, `session_authorization` and `session_replication_role`. A setting with a
+/// dot in its name belongs to somebody (`obop.ctx`, `mod_<id>.<name>`): a function sets one with
+/// `set_config('mod_<id>.<name>', value, true)`, which says whose it is and that it ends with the
+/// transaction, and with nothing else.
+fn check_set_clause(c: &mut Ctx, t: &[Tok], i: usize, header: bool) {
+    let mut j = i + 1;
+    let mut local = false;
+    while word(t, j, "local") || (word(t, j, "session") && !word(t, j + 1, "authorization")) {
+        local = word(t, j, "local");
+        j += 1;
+    }
+    let Some(first) = t.get(j).and_then(name_of) else {
+        return;
+    };
+    let mut name = first;
+    let mut k = j;
+    while sym(t, k + 1, '.')
+        && let Some(part) = t.get(k + 2).and_then(name_of)
+    {
+        name.push('.');
+        name.push_str(&part);
+        k += 2;
+    }
+    let line = t[i].line;
+    if name == "role" || name == "session_authorization" || word(t, j, "session") {
+        // A statement of a body is read for these in `check_references`, quoted or not.
+        if header {
+            c.add(
+                line,
+                "role-change",
+                "SET ROLE and SET SESSION AUTHORIZATION change who the function runs as",
+            );
+        }
+    } else if name == "session_replication_role" {
+        c.add(
+            line,
+            "setting",
+            "session_replication_role switches off the triggers and foreign keys that the database enforces",
+        );
+    } else if name.contains('.') {
+        c.add(
+            line,
+            "setting",
+            format!(
+                "SET {name} names a setting that is somebody's own: write set_config('mod_<id>.<name>', value, true) for the module's own setting, which no other name may be"
+            ),
+        );
+    } else if !header && !local && name != "search_path" {
+        // (`search_path` has its own rule, in `check_references`.)
+        c.add(
+            line,
+            "setting",
+            format!(
+                "SET {name} in a function body lasts as long as the connection and reaches the next caller of it: write SET LOCAL {name}, which ends with the transaction, or put the SET clause in the function's header"
+            ),
+        );
+    }
+}
+
+/// `mod_<module>.<name>` (the server folds the case of a setting's name, so the lint does too),
+/// with a name of letters, digits and underscores that does not start with a digit.
+fn is_own_setting(module: &str, name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.strip_prefix(&format!("mod_{module}."))
+        .is_some_and(|rest| {
+            rest.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        })
 }
 
 /// The statement of a function body that starts at `i`: grants, role changes and objects that
@@ -682,7 +904,7 @@ fn qualifier_relation_context(t: &[Tok], i: usize) -> bool {
 }
 
 /// Words after which a name is a relation, a column or a value, not an alias.
-const NOT_ALIAS_AFTER: [&str; 36] = [
+const NOT_ALIAS_AFTER: [&str; 38] = [
     "from",
     "join",
     "into",
@@ -719,6 +941,8 @@ const NOT_ALIAS_AFTER: [&str; 36] = [
     "is",
     "in",
     "to",
+    "of",
+    "partition",
 ];
 
 /// The name occurs in the text as something the text itself defines and that is not a qualifier:
@@ -817,6 +1041,7 @@ fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
                 let mut cc = Ctx {
                     statement: c.statement,
                     problems: &mut sub,
+                    module: c.module,
                 };
                 check_references(&mut cc, &inner, true);
                 for mut p in sub {
@@ -840,6 +1065,9 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
     let mut sanctioned = 0;
     let mut sets = 0;
     for i in 0..t.len() {
+        if word(t, i, "set") {
+            check_set_clause(c, t, i, true);
+        }
         if word(t, i, "set") && word(t, i + 1, "search_path") {
             sets += 1;
             let eq = sym(t, i + 2, '=') || word(t, i + 2, "to");
@@ -1066,8 +1294,20 @@ fn main_verb(t: &[Tok]) -> Option<&str> {
     None
 }
 
-/// Lint the text of one step. On success, its statements; otherwise every problem found.
+/// Lint the text of one step, with no module named. On success, its statements; otherwise every
+/// problem found. Without a module there is no namespace of its own, so every `set_config` is
+/// refused (see [`lint_for`]).
 pub fn lint(sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
+    lint_in(None, sql, kind)
+}
+
+/// Lint the text of one step of the module `module` (its id, as in `mod_<id>`): the same rules as
+/// [`lint`], and `set_config('mod_<id>.<name>', value, true)` is allowed (D99 Decision 11).
+pub fn lint_for(module: &str, sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
+    lint_in(Some(module), sql, kind)
+}
+
+fn lint_in(module: Option<&str>, sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
     let toks = match tokenize(sql) {
         Ok(t) => t,
         Err((line, m)) => {
@@ -1106,6 +1346,7 @@ pub fn lint(sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
         let mut c = Ctx {
             statement: n + 1,
             problems: &mut problems,
+            module,
         };
         let line = g[0].line;
         let known = check_statement_kind(&mut c, g);
@@ -1161,6 +1402,7 @@ pub fn lint(sql: &str, kind: SqlKind) -> Result<Vec<Statement>, Vec<Problem>> {
                         let mut cc = Ctx {
                             statement: n + 1,
                             problems: &mut sub,
+                            module,
                         };
                         check_references(&mut cc, &bt, true);
                         check_execute(&mut cc, &bt, true);
