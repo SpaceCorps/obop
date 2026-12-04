@@ -1711,3 +1711,237 @@ fn computed_fields_and_rules_compare_wide_dates() {
         assert!(!ids(&found).is_empty());
     }
 }
+
+/// A typed model on SQLite holds the same values and answers the same as memory does: filters,
+/// orders, a page chain and the buckets of a zone (SQLite has no pushdown, so the evaluator is
+/// the only path).
+#[test]
+fn a_typed_model_on_sqlite_answers_as_memory_does() {
+    let path = std::env::temp_dir().join(format!("wd-{}.db", uuid::Uuid::now_v7().simple()));
+    let lite = Rig::new(
+        Store::open(&format!("sqlite://{}", path.display())).unwrap(),
+        None,
+        true,
+    );
+    let mem = Rig::memory(true);
+    seed_edges(&lite);
+    seed_edges(&mem);
+    let same = |input: Value| {
+        assert_eq!(
+            lite.evaluator(&input).map(|v| ids(&v)),
+            mem.evaluator(&input).map(|v| ids(&v)),
+            "{input:?}"
+        );
+    };
+    for v in day_operands() {
+        for op in ["eq", "ne", "gt", "gte", "lt", "lte"] {
+            same(m(vec![("filter", filter("day", op, t(&v)))]));
+        }
+    }
+    for v in at_operands() {
+        for op in ["eq", "ne", "gt", "gte", "lt", "lte"] {
+            same(m(vec![("filter", filter("at", op, t(&v)))]));
+        }
+    }
+    for keys in [
+        vec![("day", true)],
+        vec![("at", false)],
+        vec![("at", true), ("day", false)],
+    ] {
+        same(m(vec![("order", order(&keys))]));
+        same(m(vec![("order", order(&keys)), ("limit", Value::Int(4))]));
+    }
+    for unit in UNITS {
+        let input = aggregate_of("at", unit, Some("Europe/Stockholm"), vec![count_measure()]);
+        let filtered = {
+            let Value::Map(mut mm) = input else {
+                unreachable!()
+            };
+            mm.insert(
+                "filter".into(),
+                Value::List(vec![
+                    m(vec![
+                        ("field", t("at")),
+                        ("op", t("gte")),
+                        ("value", t(AT_FLOOR)),
+                    ]),
+                    m(vec![
+                        ("field", t("at")),
+                        ("op", t("lte")),
+                        ("value", t(AT_CEIL)),
+                    ]),
+                ]),
+            );
+            Value::Map(mm)
+        };
+        assert_eq!(
+            groups_of(&lite.evaluator(&filtered).unwrap(), "at"),
+            groups_of(&mem.evaluator(&filtered).unwrap(), "at"),
+            "by {unit}"
+        );
+    }
+    drop(lite);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// A path that ends at a date or an instant of a typed model (`ev.day`, D105 Decision 6) reads it
+/// by value: a filter and an order on it answer what a join written by hand answers.
+#[test]
+fn a_path_to_a_wide_date_reads_it_by_value() {
+    let mut stores = vec![(Store::open("memory:").unwrap(), None)];
+    if let Some(db) = obop_storage::testing::TestDb::new() {
+        stores.push((Store::open(db.url()).unwrap(), Some(db)));
+    } else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the PostgreSQL half is skipped");
+    }
+    let mut answers: Vec<Vec<Vec<String>>> = Vec::new();
+    for (store, db) in stores {
+        let p = format!("wp{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+        let mut module = module(&p, true);
+        let ev = module.models[0].name;
+        let mut note = ModelDef {
+            name: intern(&format!("{p}_note")),
+            description: "d",
+            read_group: U,
+            write_group: U,
+            access: None,
+            fields: vec![f("label"), f("ev").reference(ev)],
+            commands: vec![],
+            ext: Default::default(),
+        };
+        note.ext.typed = Some(obop_registry::TypedDecl(Arc::new(
+            TypedSpec::new(
+                note.name,
+                IdType::BigInt,
+                IdDefault::Sequence,
+                vec![
+                    TypedField::new("label", PgType::Text),
+                    TypedField::new("ev", PgType::Text),
+                ],
+                vec![],
+            )
+            .unwrap(),
+        )));
+        module.models.push(note);
+        let v = obop_registry::check_module(&module);
+        assert!(v.is_empty(), "{v:?}");
+        let d = Arc::new(Dispatcher::new());
+        d.register_crud(&module, &store);
+        d.query_pushdown().set_strict(true);
+        pushdown::force::PATHS.with(|c| c.set(true));
+        d.query_pushdown().set_text_rules(TextRules::Obop);
+        d.query_pushdown()
+            .set_mode(if db.is_some() { Mode::On } else { Mode::Off });
+        let call = |model: &str, cmd: &str, input: Value, forced: bool| {
+            pushdown::force::ORACLE.with(|c| c.set(forced));
+            let out = d
+                .call(
+                    Surface::Rest,
+                    &admin(),
+                    &mut Vault::new(),
+                    &format!("{p}_{model}.{cmd}"),
+                    &input,
+                )
+                .map(|r| r.value)
+                .map_err(|e| text_of(&e));
+            pushdown::force::ORACLE.with(|c| c.set(false));
+            out
+        };
+        let mut parents = Vec::new();
+        for (label, day, at) in edge_rows() {
+            let mut input = vec![("label", t(&label))];
+            if let Some(x) = day {
+                input.push(("day", t(x)));
+            }
+            if let Some(x) = at {
+                input.push(("at", t(x)));
+            }
+            let row = call("ev", "create", m(input), false).unwrap();
+            parents.push(match field(&row, "id") {
+                Value::Text(s) => s.clone(),
+                other => panic!("{other:?}"),
+            });
+        }
+        // Two notes for every other event, and one for no event.
+        for (i, id) in parents.iter().enumerate().step_by(2) {
+            for k in 0..2 {
+                call(
+                    "note",
+                    "create",
+                    m(vec![("label", t(&format!("n{i}.{k}"))), ("ev", t(id))]),
+                    false,
+                )
+                .unwrap();
+            }
+        }
+        call("note", "create", m(vec![("label", t("orphan"))]), false).unwrap();
+        let mut mine: Vec<Vec<String>> = Vec::new();
+        let queries: Vec<Value> = vec![
+            m(vec![("filter", filter("ev.day", "gt", t("9999-12-31")))]),
+            m(vec![(
+                "filter",
+                filter("ev.day", "lte", t("0001-12-31 BC")),
+            )]),
+            m(vec![("filter", filter("ev.day", "eq", t("Infinity")))]),
+            m(vec![(
+                "filter",
+                filter("ev.at", "gte", t("10000-01-01T00:00:00Z")),
+            )]),
+            m(vec![(
+                "filter",
+                filter("ev.at", "lt", t("0001-01-01T00:00:00Z")),
+            )]),
+            m(vec![("order", order(&[("ev.day", true)]))]),
+            m(vec![("order", order(&[("ev.at", false)]))]),
+        ];
+        for q in &queries {
+            let forced = call("note", "search", q.clone(), true).map(|v| ids(&v));
+            if db.is_some() {
+                let stmt = call("note", "search", q.clone(), false).map(|v| ids(&v));
+                assert_eq!(stmt, forced, "statement against evaluator: {q:?}");
+            }
+            mine.push(forced.unwrap_or_else(|e| panic!("{q:?}: {e}")));
+        }
+        // The same answers as a join by hand.
+        if let Some(db) = &db {
+            let mut c = postgres::Client::connect(db.url(), postgres::NoTls).unwrap();
+            c.batch_execute("SET TIME ZONE 'UTC'").unwrap();
+            let by_hand = |tail: &str| -> Vec<String> {
+                let sql = format!(
+                    "SELECT n.id::text FROM \"{p}_note\" n JOIN \"{p}_ev\" e ON e.id::text = n.ev {tail}"
+                );
+                c.query(&sql, &[])
+                    .unwrap_or_else(|e| panic!("{sql}: {e:?}"))
+                    .iter()
+                    .map(|r| r.get::<_, String>(0))
+                    .collect()
+            };
+            let mut c2 = by_hand;
+            assert_eq!(
+                sorted(mine[0].clone()),
+                c2("WHERE e.day > '9999-12-31'::date ORDER BY n.id::bigint")
+            );
+            assert_eq!(
+                sorted(mine[1].clone()),
+                c2("WHERE e.day <= '0001-12-31 BC'::date ORDER BY n.id::bigint")
+            );
+            assert_eq!(
+                sorted(mine[2].clone()),
+                c2("WHERE e.day = 'infinity'::date ORDER BY n.id::bigint")
+            );
+            assert_eq!(
+                sorted(mine[3].clone()),
+                c2("WHERE e.at >= '10000-01-01T00:00:00Z'::timestamptz ORDER BY n.id::bigint")
+            );
+            assert_eq!(
+                sorted(mine[4].clone()),
+                c2("WHERE e.at < '0001-01-01T00:00:00Z'::timestamptz ORDER BY n.id::bigint")
+            );
+        }
+        answers.push(mine);
+    }
+    // Memory and PostgreSQL gave one answer.
+    if answers.len() == 2 {
+        assert_eq!(answers[0], answers[1]);
+    }
+}
