@@ -282,26 +282,24 @@ fn run(verb: &str, url: &str, args: &mut Vec<String>, build: &crate::Build) -> E
         .done
         .as_ref()
         .ok_or_else(|| fail("error: the conversion did not run"))?;
-    crate::ops::record_event(
-        &backend,
-        if revert {
-            "layout_reverted"
+    let detail = format!(
+        "{model}: {} records, writes paused {} ms, under gates {}; backup {}; restore point {}",
+        done.records,
+        done.held_ms,
+        if gate_mode == Mode::Strict {
+            "strict"
         } else {
-            "layout_applied"
+            "relaxed"
         },
-        &format!(
-            "{model}: {} records, writes paused {} ms, under gates {}; backup {}; restore point {}",
-            done.records,
-            done.held_ms,
-            if gate_mode == Mode::Strict {
-                "strict"
-            } else {
-                "relaxed"
-            },
-            ran.backup.as_ref().map_or("none", |b| b.id.as_str()),
-            ran.restore_point.as_deref().unwrap_or("none")
-        ),
+        ran.backup.as_ref().map_or("none", |b| b.id.as_str()),
+        ran.restore_point.as_deref().unwrap_or("none")
     );
+    // Each kind is a literal at its own call, where the scan of the documented kinds sees it.
+    if revert {
+        crate::ops::record_event(&backend, "layout_reverted", &detail);
+    } else {
+        crate::ops::record_event(&backend, "layout_applied", &detail);
+    }
     println!(
         "{} {model}: {} records, the writes of the model were paused for {} ms ({} ms in all); the ledger row is in the same transaction",
         if revert {
