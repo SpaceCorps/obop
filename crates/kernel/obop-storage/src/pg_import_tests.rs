@@ -566,3 +566,86 @@ fn the_default_batch_restores_a_large_mixed_file_in_the_order_of_its_records() {
         .all(|(n, t)| serde_json::from_str::<J>(t).unwrap()["i"] == json!(n));
     assert!(ordered);
 }
+
+// ---- a rate, not a test ----------------------------------------------------------------------------------
+
+/// Not a test: the rate of a restore into a database that is a few milliseconds away, one record per
+/// statement (the old path) against the default batches, for typed records only, documents only, and
+/// the worst case for batching, records that alternate between the two layouts.
+///
+/// `OBOP_TEST_POSTGRES_URL` names the server; `OBOP_TEST_POSTGRES_VIA` is the `host:port` of a delay
+/// proxy in front of the same server (the restore goes through it, the databases are made without it);
+/// `OBOP_BENCH_RECORDS` is the number of records per case (default 10000).
+///
+/// ```text
+/// OBOP_TEST_POSTGRES_URL=postgres://u@127.0.0.1:5433/postgres OBOP_TEST_POSTGRES_VIA=127.0.0.1:6433 \
+///   cargo test -p obop-storage typed_restore_rate -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "a measurement: needs a delay proxy, see the comment"]
+fn typed_restore_rate() {
+    let (Ok(base), Ok(via)) = (
+        std::env::var("OBOP_TEST_POSTGRES_URL"),
+        std::env::var("OBOP_TEST_POSTGRES_VIA"),
+    ) else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL and OBOP_TEST_POSTGRES_VIA");
+        return;
+    };
+    let n: usize = std::env::var("OBOP_BENCH_RECORDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(10_000);
+    let authority = |u: &str| -> String {
+        let rest = u.split_once("://").unwrap().1;
+        let host = rest.split('/').next().unwrap();
+        host.rsplit('@').next().unwrap().to_string()
+    };
+    let typed_row = |i: usize| -> Row {
+        doc(
+            "t_small",
+            &format!("s{i}"),
+            json!({"name": format!("name {i} {}", "x".repeat(60)), "n": i}),
+        )
+    };
+    let doc_row = |i: usize| -> Row {
+        doc(
+            "party",
+            &format!("d{i}"),
+            json!({"name": format!("name {i}"), "text": "y".repeat(400), "n": i}),
+        )
+    };
+    let cases: [(&str, Box<dyn Fn(usize) -> Row>); 3] = [
+        ("typed only", Box::new(typed_row)),
+        ("documents only", Box::new(doc_row)),
+        (
+            "alternating typed and document",
+            Box::new(move |i| if i % 2 == 0 { typed_row(i) } else { doc_row(i) }),
+        ),
+    ];
+    for (name, make) in &cases {
+        let rows: Vec<Row> = (0..n).map(make).collect();
+        for (label, batch_rows) in [("one record per statement", 1), ("default batches", 500)] {
+            let db = TestDb::new().expect("a database");
+            // The schema and the typed table are made without the delay.
+            let direct = store(&db, batch_rows, 4 << 20);
+            direct.layout_set(&small_typed(), "test").unwrap();
+            drop(direct);
+            let url = db.url().replacen(&authority(&base), &via, 1);
+            let pg = Pg::connect_with(&url, PgPoolConfig::one_shot())
+                .expect("a store through the proxy")
+                .with_import_batch(ImportBatch {
+                    rows: batch_rows,
+                    bytes: 4 << 20,
+                });
+            let b = Tracked::new(Arc::new(pg));
+            b.layout_set(&small_typed(), "test").unwrap();
+            let t0 = std::time::Instant::now();
+            assert_eq!(restore(&*b, &rows, 1000).unwrap(), n);
+            let s = t0.elapsed().as_secs_f64();
+            eprintln!(
+                "RATE {name}: {label}: {n} records in {s:.1} s = {:.3} ms per record",
+                1000.0 * s / n as f64
+            );
+        }
+    }
+}
