@@ -98,6 +98,8 @@ mod layout_cli;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
+mod literal_headers_tests;
+#[cfg(test)]
 mod mcp_tests;
 #[cfg(test)]
 mod mfa_tests;
