@@ -24,8 +24,8 @@ pub use accounts::register_accounts;
 pub use check::{Report, check_manifest, check_package};
 pub use devices::register_devices;
 pub use installer::{
-    CoreCompat, GateReceipt, GateRequest, Installer, MigrationGate, PackageInfo, RollbackInfo,
-    UpdateAll, UpdateInfo, admin_module, register_admin,
+    CoreCompat, GateReceipt, GateRequest, Installer, MigrationGate, NotLoaded, PackageInfo,
+    RollbackInfo, UpdateAll, UpdateInfo, admin_module, register_admin,
 };
 pub use manifest::Manifest;
 pub use marketplace::{Bundled, Chain, Http, Listing, Marketplace};

@@ -603,7 +603,7 @@ pub fn backup_cmd(args: &mut Vec<String>, build: &Build) -> Exit {
     let mut last = 0usize;
     let blobs = blob_catalog(&backend, &url)?;
     let modules = build
-        .module_backup(backend.kind(), true)
+        .module_backup(backend.kind(), Some(&*backend))
         .map_err(|e| fail(&format!("error: {e}")))?;
     let c = backup::create_at_with_modules(
         &backend,
@@ -688,7 +688,7 @@ pub fn restore_cmd(args: &mut Vec<String>, build: &Build) -> Exit {
     // The module pool is not opened: its address is the instance's own database, and a restore
     // goes into the database `--db` names. The schemas and roles must exist in that database.
     let modules = build
-        .module_backup(backend.kind(), false)
+        .module_backup(backend.kind(), None)
         .map_err(|e| fail(&format!("error: {e}")))?;
     let r = backup::restore_with_modules(
         &backend,
@@ -795,7 +795,7 @@ fn run_job(args: &mut Vec<String>, build: &Build) -> Exit {
     let blobs = blob_catalog(&backend, &url)?;
     let mut settings = Settings::new(out, keys);
     settings.modules = build
-        .module_backup(backend.kind(), true)
+        .module_backup(backend.kind(), Some(&*backend))
         .map_err(|e| fail(&format!("error: {e}")))?;
     settings.sinks = sinks;
     settings.retention = retention;

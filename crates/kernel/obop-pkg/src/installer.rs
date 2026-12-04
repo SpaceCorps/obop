@@ -19,6 +19,7 @@ use obop_storage::{ApplyError, Backend, Fields, Op};
 use obop_types::DataClass;
 use serde_json::Value as J;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -131,6 +132,9 @@ pub struct Installer {
     /// the module's commands by the next uninstall, upgrade or sync. (A module that something else
     /// registers later is caught by `id_conflict`, which asks the dispatcher too.)
     reserved_ids: BTreeSet<String>,
+    /// The ids of the modules that are compiled in and switched off (D98 C3), given to
+    /// [`Installer::new_reserving`]. An installed package that needs one is not loaded at start.
+    kept_ids: BTreeSet<String>,
     /// The ids of the modules this installer has registered, and only those. The installer removes
     /// only what it registered, and lets a package register again the models of a module of its own
     /// id only if the installer made that module: a module of the same id that anything else
@@ -139,6 +143,15 @@ pub struct Installer {
     /// still believed to be ours (nothing but the installer unregisters a module in the binary
     /// today, so that cannot happen there).
     ours: Mutex<BTreeSet<String>>,
+    /// Why this process did not register a stored package, by package id: the reason of its last
+    /// attempt (the load at start, the sync with another process, the restore after a failed
+    /// upgrade or a rollback). Only read for a package that is not in `ours`
+    /// ([`Installer::not_loaded`]), so an entry that a later success made old is never shown.
+    failures: Mutex<BTreeMap<String, String>>,
+    /// The ids of the stored packages this process did not register because they need a module
+    /// that is switched off, or a package that does (D98 C3), so that a sync can load them when
+    /// that stops being true. A package that failed for another reason is never here.
+    held_off: Mutex<BTreeSet<String>>,
     market: Arc<dyn Marketplace>,
     /// Plans are applied one at a time.
     pub(crate) apply: Mutex<()>,
@@ -153,6 +166,21 @@ pub struct Installer {
     /// The backup gate of updates that rewrite records (see [`MigrationGate`]).
     gate: Mutex<Option<Arc<dyn MigrationGate>>>,
 }
+
+/// An installed package that this process has not loaded ([`Installer::not_loaded`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotLoaded {
+    pub id: String,
+    /// The name its manifest gives it; the id when the stored manifest cannot be read.
+    pub name: String,
+    pub version: String,
+    /// Why, in the words the process wrote to its log.
+    pub reason: String,
+}
+
+/// The reason of a package that is not loaded and for which this process noted none.
+const NO_REASON: &str =
+    "this process has not loaded it and noted no reason; restart it and read the start log";
 
 /// What it takes to put a step back in this process's registry. Nothing is written to the
 /// database before the whole plan commits, so there is nothing to undo there.
@@ -307,6 +335,20 @@ impl Installer {
         builtin: Vec<Module>,
         market: Arc<dyn Marketplace>,
     ) -> Arc<Self> {
+        Self::new_reserving(store, dispatcher, builtin, market, &[])
+    }
+
+    /// As [`Installer::new`], and no package may take the id or a model name of a module in
+    /// `kept` either: modules that are compiled in and switched off (D98 C3). They are not built
+    /// in, so a package cannot depend on them and the listings do not show them, but their data
+    /// stays in the store and a package must not write under their names while they are off.
+    pub fn new_reserving(
+        store: Store,
+        dispatcher: &Arc<Dispatcher>,
+        builtin: Vec<Module>,
+        market: Arc<dyn Marketplace>,
+        kept: &[Module],
+    ) -> Arc<Self> {
         // Taken now, before the installer registers anything: what the dispatcher holds at this
         // moment was put there by the program, never by a package. (The models of the built-in
         // modules that are bound later, such as the accounts and the devices, are in `builtin`.)
@@ -316,14 +358,20 @@ impl Installer {
             .iter()
             .flat_map(|m| m.models.iter().map(|x| x.name.to_string()))
             .chain(dispatcher.model_names())
+            .chain(
+                kept.iter()
+                    .flat_map(|m| m.models.iter().map(|x| x.name.to_string())),
+            )
             .chain(obop_registry::RESERVED_MODELS.map(String::from))
             .chain(obop_registry::INTERNAL_TABLES.map(String::from))
             .collect();
         let reserved_ids = builtin
             .iter()
+            .chain(kept)
             .map(|m| m.id.clone())
             .chain(dispatcher.module_ids())
             .collect();
+        let kept_ids = kept.iter().map(|m| m.id.clone()).collect();
         Arc::new(Self {
             backend: store.backend(),
             store,
@@ -331,7 +379,10 @@ impl Installer {
             builtin,
             reserved,
             reserved_ids,
+            kept_ids,
             ours: Mutex::default(),
+            failures: Mutex::default(),
+            held_off: Mutex::default(),
             market,
             apply: Mutex::new(()),
             registered: Mutex::default(),
@@ -610,6 +661,10 @@ impl Installer {
     /// installer did not register: a record that carries the id of another module, however it got
     /// there, can then not take that module's commands with it.
     pub(crate) fn unregister(&self, d: &Dispatcher, id: &str) {
+        self.held_off
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
         let removed = self
             .ours
             .lock()
@@ -637,6 +692,106 @@ impl Installer {
         Ok(m)
     }
 
+    /// Why a package may not be registered because of a module that is compiled in and switched
+    /// off (D98 C3): it needs one, or it needs an installed package that does (and that package
+    /// is not loaded either). `None` for every package of a build that has no such module: the
+    /// store is not read then.
+    fn needs_switched_off(&self, m: &Manifest) -> Option<String> {
+        if self.kept_ids.is_empty() {
+            return None;
+        }
+        let stored: BTreeMap<String, Manifest> = self
+            .stored()
+            .into_iter()
+            .filter_map(|(k, f)| Self::installed_manifest(&k, &f).map(|m| (k, m)))
+            .collect();
+        let mut seen = BTreeSet::new();
+        self.switched_off_in(m, &stored, &mut seen)
+    }
+
+    fn switched_off_in(
+        &self,
+        m: &Manifest,
+        stored: &BTreeMap<String, Manifest>,
+        seen: &mut BTreeSet<String>,
+    ) -> Option<String> {
+        if !seen.insert(m.module.id.clone()) {
+            return None;
+        }
+        let deps = m.dependency_ids();
+        if let Some(dep) = deps.iter().find(|d| self.kept_ids.contains(*d)) {
+            return Some(format!(
+                "it needs the module {dep}, which is compiled in and switched off; name {dep} in the instance's list of optional modules"
+            ));
+        }
+        deps.iter().find_map(|dep| {
+            let other = stored.get(dep)?;
+            self.switched_off_in(other, stored, seen)
+                .map(|why| format!("it needs the package {dep}, which is not loaded: {why}"))
+        })
+    }
+
+    /// After the installed set changed through another process (a sync) or this one: make what is
+    /// registered here what a restart would register, for the packages that depend on a module
+    /// that is switched off (D98 C3). `register` decides this for the package it is given, and a
+    /// sync gives it only the packages whose record changed; a package that needs a package that
+    /// changed was not given, so it stayed registered when its dependency stopped loading (it
+    /// needs the module now) and stayed away when its dependency started to (it does not need the
+    /// module now). The answer depends only on what is stored, so one pass is enough, and a build
+    /// with no module that is off does nothing here.
+    pub(crate) fn settle_switched_off(&self, d: &Dispatcher) {
+        if self.kept_ids.is_empty() {
+            return;
+        }
+        let stored = self.stored();
+        let manifests: BTreeMap<String, Manifest> = stored
+            .iter()
+            .filter_map(|(k, f)| Self::installed_manifest(k, f).map(|m| (k.clone(), m)))
+            .collect();
+        for (id, f) in &stored {
+            let Some(m) = manifests.get(id) else { continue };
+            let why = self.switched_off_in(m, &manifests, &mut BTreeSet::new());
+            match (self.is_ours(id), why) {
+                (true, Some(why)) => {
+                    self.unregister(d, id);
+                    self.held_off
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(id.clone());
+                    eprintln!("could not load installed module {id}: {why}");
+                    self.note_failure(id, &why);
+                }
+                // Not loaded for this reason, and the reason has changed: say the new one.
+                (false, Some(why)) if self.is_held_off(id) => self.note_failure(id, &why),
+                // Not loaded for this reason, and it is gone: load it, as a restart would.
+                (false, None) if self.is_held_off(id) => {
+                    if let Err(e) = self.register_stored(id, f) {
+                        eprintln!("could not load installed module {id}: {e}");
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn is_held_off(&self, id: &str) -> bool {
+        self.held_off
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id)
+    }
+
+    fn register_stored(&self, id: &str, stored: &Fields) -> Result<(), String> {
+        let r = Self::stored_manifest(id, stored).and_then(|m| {
+            m.to_module_installed()
+                .and_then(|module| self.register(&m, &module))
+        });
+        if let Err(e) = &r {
+            self.note_failure(id, e);
+        }
+        r
+    }
+
     fn register(&self, m: &Manifest, module: &Module) -> Result<(), String> {
         // A model name that a model registered before any package already has (every built-in
         // model: the branding, the log of security events, the settings, the accounts, the devices
@@ -655,6 +810,22 @@ impl Installer {
         // one, or one the binary registers itself such as the SIE exchange), and that is refused
         // too (it would be registered under the module's id and unregistered with the module's
         // commands at the next uninstall, upgrade or sync).
+        // A package that needs a module that is compiled in and switched off, or a package that
+        // needs one that does (D98 C3), is not registered, by any route: the load at start, the
+        // sync with another process (which may have the module on) and the restore after a failed
+        // upgrade or a rollback all come through here. Its record and data stay, and it loads
+        // again when the module is switched on.
+        if let Some(why) = self.needs_switched_off(m) {
+            self.held_off
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(m.module.id.clone());
+            return Err(why);
+        }
+        self.held_off
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&m.module.id);
         let d = self.d()?;
         match self.id_conflict(Some(&d), &module.id) {
             Some(IdConflict::Program) => return Err(builtin_id_refusal(&module.id)),
@@ -1429,13 +1600,26 @@ impl Installer {
 
     /// Put the registration of a stored package back (after a failed upgrade or a rollback).
     pub(crate) fn reregister(&self, id: &str, stored: &Fields) {
-        let r = Self::stored_manifest(id, stored).and_then(|m| {
-            m.to_module_installed()
-                .and_then(|module| self.register(&m, &module))
-        });
-        if let Err(e) = r {
+        if let Err(e) = self.register_stored(id, stored) {
             eprintln!("could not restore module {id}: {e}");
         }
+    }
+
+    /// Register a stored package that another process changed (a sync). A failure is logged in the
+    /// words of the start (`could not load installed module ...`), so one search finds both.
+    pub(crate) fn load_changed(&self, id: &str, stored: &Fields) {
+        if let Err(e) = self.register_stored(id, stored) {
+            eprintln!(
+                "could not load installed module {id}: {e} (after a change made through another process)"
+            );
+        }
+    }
+
+    fn note_failure(&self, id: &str, why: &str) {
+        self.failures
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_string(), why.to_string());
     }
 
     /// Take back what this process registered for steps that were never committed.
@@ -1811,16 +1995,47 @@ impl Installer {
     pub fn load_installed(&self) -> Vec<(String, String)> {
         let mut failed = Vec::new();
         for (id, f) in self.stored() {
-            let r = Self::stored_manifest(&id, &f).and_then(|m| {
-                m.to_module_installed()
-                    .and_then(|module| self.register(&m, &module))
-            });
-            if let Err(e) = r {
+            if let Err(e) = self.register_stored(&id, &f) {
                 failed.push((id, e));
             }
         }
         self.note_loaded();
         failed
+    }
+
+    /// The installed packages that this process has not loaded: their record is stored, and their
+    /// models, commands and screens are not there. Empty means that nothing is missing. It is read
+    /// from what is stored and what this installer has registered, not from a list kept at start,
+    /// so it also holds what a sync with another process or a restore after a failed change could
+    /// not load. A change made through another process is looked at first. Each process answers for
+    /// itself. A store that cannot be read is an error, never an empty list.
+    pub fn not_loaded(&self) -> Result<Vec<NotLoaded>, String> {
+        // Not at the next throttled look: now.
+        self.last_check_ms.store(0, Ordering::Release);
+        self.sync_modules();
+        // No install, upgrade or sync of this process is half way through while the list is made.
+        let _no_change = self.apply.lock().unwrap_or_else(|e| e.into_inner());
+        let stored = self.backend.list(TABLE)?;
+        let failures = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<NotLoaded> = stored
+            .into_iter()
+            .filter(|(id, _)| !self.is_ours(id))
+            .map(|(id, f)| {
+                let text = |key: &str| f.get(key).and_then(J::as_str).unwrap_or("").to_string();
+                NotLoaded {
+                    name: Self::installed_manifest(&id, &f)
+                        .map_or_else(|| id.clone(), |m| m.module.name),
+                    version: text("version"),
+                    reason: failures
+                        .get(&id)
+                        .cloned()
+                        .unwrap_or_else(|| NO_REASON.to_string()),
+                    id,
+                }
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(out)
     }
 
     /// The dependency tree of one module (`obop modules tree ID`), or of every installed package.
@@ -2634,6 +2849,10 @@ pub fn admin_module() -> Module {
             "Result of stored_limits: per field held to a limit, the records, how many hold a value outside the limits, and the longest text (a list)",
         ),
         list(
+            "not_loaded",
+            "Result of not_loaded: the installed packages the answering process has not loaded, each with id, name, version and reason (a list)",
+        ),
+        list(
             "contents",
             "Models, fields, actions, approval steps and data classes the module declares",
         ),
@@ -2721,6 +2940,11 @@ pub fn admin_module() -> Module {
                         ADMIN_GROUP,
                     )
                     .approval(),
+                    CommandDef::new(
+                        "not_loaded",
+                        "Read-only: the installed packages that the answering process has not loaded, each with the reason, such as a module they need that is switched off. An empty list means that nothing is missing. The open health routes never say this",
+                        ADMIN_GROUP,
+                    ),
                     CommandDef::new(
                         "stored_limits",
                         "Read-only: for every field held to a length, a bound or a format, how many records there are, how many hold a value outside the limits enforced now (set or lowered after they were written), and the longest stored text. Give id to look at one module; it reads every record of each model",
@@ -3086,6 +3310,28 @@ pub fn register_admin(d: &Dispatcher, inst: &Arc<Installer>) {
             refuse_skipped_dependencies(x)?;
             i.install_from_marketplace_outcome(&text(x, "id")?, &caller(x))
                 .map(|o| outcome_row(&o))
+        }),
+    );
+    // Read-only (D98 C3): what is installed and not loaded here, and why.
+    let i = inst.clone();
+    d.register(
+        &m,
+        "module",
+        "not_loaded",
+        Box::new(move |_| {
+            let rows = i
+                .not_loaded()?
+                .into_iter()
+                .map(|p| {
+                    Value::map([
+                        ("id", s(&p.id)),
+                        ("name", s(&p.name)),
+                        ("version", s(&p.version)),
+                        ("reason", s(&p.reason)),
+                    ])
+                })
+                .collect();
+            Ok(Value::map([("not_loaded", Value::List(rows))]))
         }),
     );
     // Read-only (K46): the stored values that the limits enforced now refuse.
@@ -3945,6 +4191,113 @@ write_group = "gadget.manager"
             .store(0, std::sync::atomic::Ordering::Release);
         inst.sync_modules();
         assert!(!d.has_model("device"));
+    }
+
+    fn not_loaded_rows(d: &Dispatcher) -> Vec<serde_json::Value> {
+        let r = call(d, &admin(), "module.not_loaded", Value::map([])).unwrap();
+        r.value.to_json()["not_loaded"].as_array().unwrap().clone()
+    }
+
+    /// `module.not_loaded` is what is stored and not registered, whatever the cause: here a
+    /// stored package whose model the platform now has (found at start), the same record stored
+    /// by another process after the start (found by the call itself, no sync by hand), and
+    /// nothing once the record is gone. Admin only, and the answer is no list for anyone else.
+    #[test]
+    fn not_loaded_names_every_stored_package_that_is_not_registered_and_only_to_an_admin() {
+        // Healthy: nothing stored, and a package that installed.
+        let store = Store::new();
+        let (d, inst) = setup(&store);
+        assert!(inst.load_installed().is_empty());
+        assert!(not_loaded_rows(&d).is_empty(), "nothing installed");
+        inst.install(
+            "[module]
+id = \"fine\"
+version = \"0.1.0\"
+name = \"Fine\"
+description = \"d\"
+requires_core = \"^0.2\"
+
+[[model]]
+name = \"fine_item\"
+description = \"i\"
+read_group = \"fine.user\"
+write_group = \"fine.user\"
+
+  [[model.field]]
+  name = \"title\"
+  description = \"t\"
+  class = \"none\"
+",
+            "upload",
+            "root",
+        )
+        .unwrap();
+        assert!(not_loaded_rows(&d).is_empty(), "everything is loaded");
+
+        // Found at start.
+        let store = Store::new();
+        store
+            .backend()
+            .insert(TABLE, "device", &stored_device_package("0.1.0", None))
+            .unwrap();
+        let (d, inst) = setup(&store);
+        assert_eq!(inst.load_installed().len(), 1);
+        let rows = not_loaded_rows(&d);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0]["id"], "device");
+        assert_eq!(rows[0]["version"], "0.1.0");
+        assert!(!rows[0]["name"].as_str().unwrap().is_empty());
+        assert!(
+            rows[0]["reason"].as_str().unwrap().contains("`device`"),
+            "{rows:?}"
+        );
+
+        // Refused to a person without the administrator group, and to an agent without it.
+        for p in [
+            Principal::user("sam", &["base.user"]),
+            Principal::agent("bot", &["base.user"], &["base.user"]),
+        ] {
+            let e = call(&d, &p, "module.not_loaded", Value::map([])).unwrap_err();
+            assert!(matches!(e, CallError::Forbidden(_)), "{e:?}");
+        }
+
+        // Gone with the record.
+        inst.uninstall("device").unwrap();
+        assert!(not_loaded_rows(&d).is_empty());
+
+        // Found by a sync: stored by another process after this one started. The call looks for
+        // itself; nothing here calls `sync_modules`.
+        let store = Store::new();
+        let (d, inst) = setup(&store);
+        assert!(inst.load_installed().is_empty());
+        assert!(not_loaded_rows(&d).is_empty());
+        store
+            .backend()
+            .insert(TABLE, "device", &stored_device_package("0.1.0", None))
+            .unwrap();
+        store
+            .backend()
+            .counter_add("modules.version", 0, false)
+            .unwrap();
+        let rows = not_loaded_rows(&d);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert!(
+            rows[0]["reason"].as_str().unwrap().contains("`device`"),
+            "the reason of the sync is kept: {rows:?}"
+        );
+
+        // A stored record this process never tried to register (no counter moved) is still
+        // listed, and says that it noted no reason.
+        let store = Store::new();
+        let (d, inst) = setup(&store);
+        assert!(inst.load_installed().is_empty());
+        store
+            .backend()
+            .insert(TABLE, "device", &stored_device_package("0.1.0", None))
+            .unwrap();
+        let rows = not_loaded_rows(&d);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0]["reason"], NO_REASON);
     }
 
     /// A package that declares a name the platform reserves later (D75): installing it is
