@@ -526,13 +526,19 @@ impl Backend for Tracked {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&crate::ModuleRole>,
     ) -> Result<()> {
         if let Some(e) = Self::pseudo_op(ops) {
             return Err(e.to_string());
         }
         self.inner
-            .module_ddl_step(schema, statements, ops, limits, group)
+            .module_ddl_step(schema, statements, ops, limits, role)
+    }
+    fn module_links_sync(&self, plan: &crate::LinkPlan, strict: bool) -> Result<crate::LinkSynced> {
+        self.inner.module_links_sync(plan, strict)
+    }
+    fn module_links_check(&self, plan: &crate::LinkPlan, strict: bool) -> Result<Vec<String>> {
+        self.inner.module_links_check(plan, strict)
     }
     fn module_ddl_statement(
         &self,
@@ -620,8 +626,8 @@ impl Backend for Tracked {
     fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
-        self.inner.module_wipe(schema)
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

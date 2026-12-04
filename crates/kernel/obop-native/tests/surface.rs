@@ -28,6 +28,8 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
             "pub use obop_storage::modsql::{DatabaseLocale, SqlSession};",
             // D99, S2: a module's SQL migration steps.
             "pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};",
+            // D99 Decision 17: reads between modules.
+            "pub use obop_storage::modlink::{SqlExport, SqlImport};",
             "pub use obop_types::NATIVE_API_VERSION;",
             "pub trait NativeModule: Send + Sync + 'static {",
             "pub struct Ctx {",
@@ -37,7 +39,7 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
 }
 
 #[test]
-fn the_trait_has_seven_methods_and_only_the_last_four_have_a_default() {
+fn the_trait_has_ten_methods_and_only_the_last_seven_have_a_default() {
     let src = source();
     let methods: Vec<&str> = src
         .lines()
@@ -60,6 +62,9 @@ fn the_trait_has_seven_methods_and_only_the_last_four_have_a_default() {
             // Added with D99, S3a: a default too (every table is Authoritative unless it says
             // otherwise).
             "fn sql_table_classes(&self) -> Vec<(&'static str, TableClass)> {",
+            // Added with D99 Decision 17: a default too (no exports and no imports).
+            "fn sql_exports(&self) -> Vec<SqlExport> {",
+            "fn sql_imports(&self) -> Vec<SqlImport> {",
             "fn seed_demo(&self, _ctx: &Ctx) {}",
         ]
     );

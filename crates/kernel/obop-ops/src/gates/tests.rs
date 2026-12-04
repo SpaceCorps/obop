@@ -84,6 +84,7 @@ fn gate(b: &Arc<dyn Backend>, url: &str, clock: &Arc<FakeClock>, mode: Mode) -> 
         steps: None,
         module_steps: Vec::new(),
         module_login: None,
+        module_links: Default::default(),
         module_backup: None,
     }
 }

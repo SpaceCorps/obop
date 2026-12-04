@@ -21,6 +21,7 @@ use obop_http::routes::RouteTree;
 use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
+use obop_storage::modlink::{LinkDecl, Links};
 use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, SqlSession};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -313,6 +314,56 @@ impl Build {
             .collect()
     }
 
+    /// What the modules of this build that own SQL and are on export and import (D99 Decision 17),
+    /// with the ids of those that are off. Needs no database. A module that returns exports or
+    /// imports without declaring SQL is refused, by name; whether the declarations hold together
+    /// (an exporter that is in the build, on, and exports that name and version) is
+    /// [`Links::problems`], which [`Build::check`] asks.
+    pub(crate) fn links(&self) -> Result<Links, BuildError> {
+        let on = self.switched_on(&[]).unwrap_or_default();
+        let (mut mods, mut off) = (Vec::new(), Vec::new());
+        for e in &self.modules {
+            let m = &e.module;
+            let id = m.module().id;
+            let (exports, imports) = (m.sql_exports(), m.sql_imports());
+            if !m.declares_sql() {
+                if !exports.is_empty() || !imports.is_empty() {
+                    return Err(BuildError::new(format!(
+                        "module {id}: declares SQL exports or imports, but declares_sql() is false: a module that owns SQL says so"
+                    )));
+                }
+                continue;
+            }
+            if e.optional && !on.contains(&id) {
+                off.push(id);
+            } else {
+                mods.push(LinkDecl {
+                    module: id,
+                    exports,
+                    imports,
+                });
+            }
+        }
+        Ok(Links::new(mods, off))
+    }
+
+    /// The declarations of exports and imports hold together (see [`Build::links`]).
+    pub(crate) fn check_links(&self) -> Result<(), BuildError> {
+        let problems = self.links()?.problems();
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(BuildError::new(format!(
+                "SQL exports and imports refused (D99 Decision 17):
+{}",
+                problems.join(
+                    "
+"
+                )
+            )))
+        }
+    }
+
     fn is_optional(&self, id: &str) -> bool {
         self.modules
             .iter()
@@ -365,7 +416,7 @@ impl Build {
                     ))
                 })?,
         };
-        let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions(&ids))
+        let pool = ModuleSqlPool::open_linked(&cfg, &self.sql_sessions(&ids), &self.links()?)
             .map_err(|e| BuildError::new(format!("module {names}: {e}")))?;
         Ok(ids
             .iter()
@@ -398,7 +449,14 @@ impl Build {
                     "module {id}: two modules of the build have this id"
                 )));
             }
-            let steps = obop_migrate::ModuleSteps::new(&id, &migrations)
+            // The views of other modules this module declared it imports may be named in its steps
+            // (D99 Decision 17), and nothing else of another module's schema.
+            let imports: Vec<(String, String)> = m
+                .sql_imports()
+                .iter()
+                .map(|i| (format!("mod_{}", i.module()), i.view()))
+                .collect();
+            let steps = obop_migrate::ModuleSteps::new_linked(&id, &migrations, &imports)
                 .map_err(|err| {
                     BuildError::new(format!(
                         "module {id}: SQL migration steps refused:
@@ -514,7 +572,8 @@ impl Build {
             return Ok(None);
         }
         let ids: Vec<String> = defs.iter().map(|d| d.steps.module.clone()).collect();
-        let mut mb = obop_ops::modbackup::ModuleBackup::new(defs, module_login_from_env());
+        let mut mb = obop_ops::modbackup::ModuleBackup::new(defs, module_login_from_env())
+            .with_links(self.links().map_err(|e| e.to_string())?);
         if export_from.is_some() {
             let cfg = match &self.module_sql {
                 Some(c) => c.clone(),
@@ -527,8 +586,12 @@ impl Build {
             };
             // The sessions the modules declare, as the serving pool opens it: a database of a
             // locale a module did not declare is refused here too.
-            let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions(&ids))
-                .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
+            let pool = ModuleSqlPool::open_linked(
+                &cfg,
+                &self.sql_sessions(&ids),
+                &self.links().map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
             mb = mb.with_pool(pool);
         }
         Ok(Some(mb))
@@ -544,6 +607,7 @@ impl Build {
     ) -> Result<obop_migrate::Migrator, BuildError> {
         Ok(obop_migrate::Migrator::new(backend, ring)
             .with_module_steps(self.module_steps()?)
+            .with_module_links(self.links()?)
             .with_module_login(module_login_from_env()))
     }
 
@@ -592,6 +656,7 @@ impl Build {
         }
         self.linted_steps()?;
         self.check_sessions()?;
+        self.check_links()?;
         for e in &self.modules {
             let m = &e.module;
             let wrote = m.native_api();
