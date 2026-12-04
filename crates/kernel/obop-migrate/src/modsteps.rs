@@ -201,7 +201,7 @@ impl ModuleSteps {
                     ));
                 }
             }
-            match sqllint::lint(m.sql, m.kind) {
+            match sqllint::lint_for(module, m.sql, m.kind) {
                 Ok(statements) => {
                     let ddl = statements
                         .iter()

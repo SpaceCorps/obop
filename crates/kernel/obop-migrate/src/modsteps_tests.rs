@@ -1069,3 +1069,134 @@ fn a_time_zone_the_server_does_not_list_runs_no_step() {
         );
     }
 }
+
+/// What the lanes of a customer write (D99 Decision 11, amended): a partitioned table with a
+/// default partition and a stored generated column, an append-only guard that a transaction-local
+/// setting of the module lifts, a function that counts the rows it deleted with `GET DIAGNOSTICS`
+/// and carries a function-level `SET timezone`, and a function that reads a caught error with
+/// `GET STACKED DIAGNOSTICS`.
+const FORMS_STEP: &str = "
+CREATE TABLE {schema}.obs (
+    id bigserial,
+    observed_on date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC')::date),
+    note text NOT NULL,
+    note_len int GENERATED ALWAYS AS (length(note)) STORED,
+    PRIMARY KEY (id, observed_on)
+) PARTITION BY RANGE (observed_on);
+CREATE TABLE {schema}.obs_2026 PARTITION OF {schema}.obs
+    FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+CREATE TABLE {schema}.obs_other PARTITION OF {schema}.obs DEFAULT;
+CREATE FUNCTION {schema}.obs_guard() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp
+AS $$
+BEGIN
+    IF current_setting('mod_notes.retention', true) = 'on' THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'obs is append only';
+END
+$$;
+CREATE TRIGGER obs_guard BEFORE DELETE ON {schema}.obs
+    FOR EACH ROW EXECUTE FUNCTION {schema}.obs_guard();
+CREATE FUNCTION {schema}.retain(days int) RETURNS bigint
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp SET timezone = 'Europe/Stockholm'
+AS $$
+DECLARE n bigint;
+BEGIN
+    PERFORM set_config('mod_notes.retention', 'on', true);
+    DELETE FROM {schema}.obs WHERE observed_on < current_date - days;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM set_config('mod_notes.retention', 'off', true);
+    RETURN n;
+END
+$$;
+CREATE FUNCTION {schema}.try_delete(p bigint) RETURNS text
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp
+AS $$
+DECLARE msg text; ctx text;
+BEGIN
+    DELETE FROM {schema}.obs WHERE id = p;
+    RETURN 'deleted';
+EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS msg = MESSAGE_TEXT, ctx = PG_EXCEPTION_CONTEXT;
+    RETURN msg || ' / ' || (length(ctx) > 0)::text;
+END
+$$;
+";
+
+#[test]
+fn partitions_generated_columns_a_local_setting_and_diagnostics_run_as_the_lint_passed_them() {
+    let Some(w) = World::new(true) else { return };
+    let migrations = [ModuleMigration::sql("the forms", FORMS_STEP).tables(&["obs"])];
+    let m = w.migrator(&migrations);
+    assert_eq!(m.run(false).unwrap().module_applied.len(), 1);
+    assert!(m.verify().unwrap().ok(), "{:?}", m.verify().unwrap());
+    let mut c = w.admin();
+    c.batch_execute(&format!("SET ROLE \"{}\"", w.group))
+        .unwrap();
+    c.batch_execute(
+        "INSERT INTO mod_notes.obs (observed_on, note) VALUES
+            ('2026-03-01', 'in the year'), (current_date - 10, 'old'), ('2090-01-01', 'far away')",
+    )
+    .unwrap();
+    // The stored generated column, and the rows in the partitions they belong to.
+    let rows = c
+        .query(
+            "SELECT note, note_len, tableoid::regclass::text FROM mod_notes.obs ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    let got: Vec<(String, i32, String)> = rows
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(
+        got[0],
+        ("in the year".into(), 11, "mod_notes.obs_2026".into())
+    );
+    assert_eq!(got[2], ("far away".into(), 8, "mod_notes.obs_other".into()));
+    // A plain delete meets the guard, and `GET STACKED DIAGNOSTICS` reads the error it raised.
+    let e = c
+        .batch_execute("DELETE FROM mod_notes.obs WHERE note = 'old'")
+        .unwrap_err();
+    assert_eq!(db_text(&e), "obs is append only");
+    let said: String = c
+        .query_one("SELECT mod_notes.try_delete(1)", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(said, "obs is append only / true");
+    // The function sets the module's setting for its own transaction, counts with `GET
+    // DIAGNOSTICS`, and the setting is gone with the transaction.
+    let n: i64 = c
+        .query_one("SELECT mod_notes.retain(5)", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 2, "the two rows that are more than five days old");
+    let left: i64 = c
+        .query_one("SELECT count(*) FROM mod_notes.obs", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(left, 1, "the row of 2090 stays");
+    let flag: Option<String> = c
+        .query_one("SELECT current_setting('mod_notes.retention', true)", &[])
+        .unwrap()
+        .get(0);
+    assert!(
+        flag.as_ref().is_none_or(|f| f != "on"),
+        "the setting must not outlive the call: {flag:?}"
+    );
+    // The function-level time zone is part of the function and does not change the session's.
+    let config: Vec<String> = c
+        .query_one(
+            "SELECT proconfig FROM pg_proc WHERE proname = 'retain' AND pronamespace = 'mod_notes'::regnamespace",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert!(
+        config.iter().any(|x| x == "TimeZone=Europe/Stockholm"),
+        "{config:?}"
+    );
+    let zone: String = c.query_one("SHOW timezone", &[]).unwrap().get(0);
+    assert_ne!(zone, "Europe/Stockholm");
+}
