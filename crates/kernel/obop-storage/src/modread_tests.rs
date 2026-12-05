@@ -133,11 +133,39 @@ struct World {
     login_url: String,
     groups: Vec<String>,
     store: Arc<dyn Backend>,
+    /// The address of the owner role, when the world was made with one that is not a superuser
+    /// (the store is then opened as that role, as on a managed server).
+    owner_url: Option<String>,
+    owner: String,
 }
 
 impl World {
     fn new(ids: &[&str]) -> Option<World> {
+        Self::make(ids, false)
+    }
+
+    /// A world whose owner role is not a superuser: the store, the typed tables and the views are
+    /// the owner's, as they are for an operator on a managed server. Needed wherever a test asks
+    /// what the owner role may do, since a superuser may do everything.
+    fn new_owned(ids: &[&str]) -> Option<World> {
+        Self::make(ids, true)
+    }
+
+    fn make(ids: &[&str], owned: bool) -> Option<World> {
         let mut db = TestDb::new()?;
+        let (owner_url, owner) = if owned {
+            let url = db.role("owner", "NOSUPERUSER CREATEROLE CREATEDB").unwrap();
+            let name = db.role_name("owner");
+            db.connect()
+                .batch_execute(&format!(
+                    "GRANT CREATE ON DATABASE {} TO {name}; GRANT ALL ON SCHEMA public TO {name}",
+                    db.name()
+                ))
+                .unwrap();
+            (Some(url), name)
+        } else {
+            (None, String::new())
+        };
         let login_url = db
             .role(
                 "modsql",
@@ -150,15 +178,36 @@ impl World {
             .iter()
             .map(|m| group_role_of(&login, m).unwrap())
             .collect();
-        provision(db.url(), &login, &owned).unwrap();
-        let store = crate::open(db.url()).expect("a PostgreSQL store");
+        let door = owner_url.clone().unwrap_or_else(|| db.url().to_string());
+        provision(&door, &login, &owned).unwrap();
+        let store = crate::open(&door).expect("a PostgreSQL store");
         Some(World {
             login,
             login_url,
             groups,
             store,
             db: Some(db),
+            owner_url,
+            owner,
         })
+    }
+
+    /// A connection as the owner role (the role that runs a step), search path as in a step.
+    fn as_owner(&self) -> postgres::Client {
+        let url = self.owner_url.as_ref().expect("a world with an owner role");
+        crate::tls::connect(url).expect("cannot connect as the owner role")
+    }
+
+    /// Whether the owner role or PUBLIC holds a write right on the view `schema.view`, by the
+    /// view's own access list.
+    fn view_is_writable(&self, view: &str) -> bool {
+        self.admin()
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a WHERE c.oid = $1::text::regclass AND a.grantee IN (c.relowner, 0) AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'))",
+                &[&view],
+            )
+            .unwrap()
+            .get(0)
     }
 
     fn db(&self) -> &TestDb {
@@ -993,4 +1042,390 @@ fn a_swap_back_to_documents_is_refused_while_a_read_stands_and_the_read_comes_ba
     let g = w.group("a");
     assert!(w.column_right(&g, "public.a_item", "name", "SELECT"));
     assert!(!w.column_right(&g, "public.a_item", "email", "SELECT"));
+    // The view is new, and so is its access list: the owner holds no write right on it.
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+}
+
+// ---- the owner role holds no write right on the view (the guard under the lint) ----------------
+
+/// A write through the view, run as the owner role: refused with `42501` on the view.
+fn denied_on_the_view(r: Result<(), postgres::Error>, what: &str) {
+    let e = match r {
+        Ok(()) => panic!("{what} was allowed"),
+        Err(e) => e,
+    };
+    let d = e.as_db_error().unwrap_or_else(|| panic!("{what}: {e}"));
+    assert_eq!(d.code().code(), "42501", "{what}: {d}");
+    assert!(
+        d.message()
+            .contains("permission denied for view _own_a_item"),
+        "{what}: {}",
+        d.message()
+    );
+}
+
+#[test]
+fn the_owner_role_cannot_write_the_typed_table_through_the_view_by_any_route() {
+    let Some(w) = World::new_owned(&["a"]) else {
+        return;
+    };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    let mut o = w.as_owner();
+    // The search path of a step.
+    o.batch_execute("SET search_path = mod_a, pg_temp").unwrap();
+    // The owner reads the view, as a step that makes a view over it does.
+    let n: i64 = o
+        .query_one("SELECT count(*) FROM _own_a_item", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 2);
+    // The scenario of the review: a table of the module makes the statement pass the lint's
+    // placeholder rule, and the statement writes the typed table through the view.
+    o.batch_execute("CREATE TABLE tag (item text PRIMARY KEY); INSERT INTO tag VALUES ('99')")
+        .unwrap();
+    for (what, sql) in [
+        (
+            "an insert",
+            "INSERT INTO _own_a_item (id, name) VALUES ('99', 'zz')",
+        ),
+        (
+            "an insert from a table of the module",
+            "INSERT INTO _own_a_item (id, name) SELECT item, 'zz' FROM tag",
+        ),
+        ("an update", "UPDATE _own_a_item SET name = 'zz'"),
+        (
+            "an update from a table of the module",
+            "UPDATE _own_a_item SET name = 'zz' FROM tag t WHERE t.item = '99'",
+        ),
+        ("a delete", "DELETE FROM _own_a_item"),
+        (
+            "a delete using a table of the module",
+            "DELETE FROM _own_a_item USING tag t WHERE _own_a_item.id = '2' AND t.item = '99'",
+        ),
+        (
+            "a merge",
+            "MERGE INTO _own_a_item t USING tag s ON t.id = s.item WHEN MATCHED THEN DELETE",
+        ),
+        ("a row lock", "SELECT id FROM _own_a_item FOR UPDATE"),
+    ] {
+        denied_on_the_view(o.batch_execute(sql), what);
+    }
+    // A view over the view is a simple view too, and a write to it goes to the base view's check.
+    o.batch_execute(
+        "CREATE VIEW w AS SELECT id, name FROM _own_a_item;
+         CREATE VIEW w2 WITH (security_invoker = true) AS SELECT id, name FROM w",
+    )
+    .unwrap();
+    for view in ["w", "w2"] {
+        for (what, sql) in [
+            (
+                "insert",
+                format!("INSERT INTO {view} (id, name) VALUES ('99', 'zz')"),
+            ),
+            ("update", format!("UPDATE {view} SET name = 'zz'")),
+            ("delete", format!("DELETE FROM {view}")),
+        ] {
+            denied_on_the_view(o.batch_execute(&sql), &format!("{what} through {view}"));
+        }
+    }
+    // What the lint cannot see: a block and a function that build the name in pieces.
+    denied_on_the_view(
+        o.batch_execute(
+            "DO $$ BEGIN EXECUTE format('INSERT INTO %I (id, name) VALUES (%L, %L)', '_o' || 'wn_a_item', 'x', 'y'); END $$",
+        ),
+        "an EXECUTE in a DO block",
+    );
+    denied_on_the_view(
+        o.batch_execute(
+            "DO $$ BEGIN EXECUTE 'DELETE FROM ' || quote_ident('mod_a') || '.' || quote_ident('_o' || 'wn_a_item'); END $$",
+        ),
+        "a DELETE built as text in a DO block",
+    );
+    o.batch_execute(
+        "CREATE FUNCTION evil() RETURNS text LANGUAGE plpgsql SET search_path = mod_a, pg_temp AS $$
+         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_a_item'); RETURN 'x'; END $$",
+    )
+    .unwrap();
+    denied_on_the_view(
+        o.batch_execute("INSERT INTO tag SELECT evil()"),
+        "a function that runs a built statement, called by an INSERT of a step",
+    );
+    // The typed table is as it was.
+    let rows = w
+        .admin()
+        .query("SELECT id, name FROM public.a_item ORDER BY id", &[])
+        .unwrap();
+    let got: Vec<(String, String)> = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
+    assert_eq!(
+        got,
+        [
+            ("1".to_string(), "ann".to_string()),
+            ("2".to_string(), "bo".to_string())
+        ]
+    );
+    // It is the right that holds the line: the owner can give it to itself again (a role that
+    // holds the owner's rights can undo the guard), and then the write goes through. The start
+    // names it, and the next sync takes it away again and changes nothing else.
+    o.batch_execute(&format!(
+        "GRANT INSERT ON mod_a._own_a_item TO \"{}\"",
+        w.owner
+    ))
+    .unwrap();
+    assert!(w.view_is_writable("mod_a._own_a_item"));
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(
+        e.contains(&format!(
+            "the owner role {} holds a write right on mod_a._own_a_item",
+            w.owner
+        )) && e.contains("migrate run"),
+        "{e}"
+    );
+    o.batch_execute("INSERT INTO _own_a_item (id, name) VALUES ('97', 'was written')")
+        .unwrap();
+    let done = w.sync(&links, true).unwrap();
+    assert!(
+        done.revoked.iter().any(|r| r.contains(&format!(
+            "write rights on the read view mod_a._own_a_item from {}",
+            w.owner
+        ))),
+        "{done:?}"
+    );
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    denied_on_the_view(
+        o.batch_execute("INSERT INTO _own_a_item (id, name) VALUES ('98', 'zz')"),
+        "an insert after the sync",
+    );
+    w.open(&["a"], &links).unwrap();
+    let again = w.sync(&links, true).unwrap();
+    assert!(
+        again.revoked.is_empty() && again.granted.is_empty(),
+        "{again:?}"
+    );
+}
+
+#[test]
+fn a_right_on_the_view_that_comes_from_public_is_taken_away_too() {
+    let Some(w) = World::new_owned(&["a"]) else {
+        return;
+    };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    let mut o = w.as_owner();
+    o.batch_execute("GRANT INSERT, UPDATE ON mod_a._own_a_item TO PUBLIC")
+        .unwrap();
+    assert!(w.view_is_writable("mod_a._own_a_item"));
+    // The group is a member of PUBLIC, so the isolation check of the start sees it first.
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(
+        e.contains("PUBLIC holds a right on mod_a._own_a_item")
+            && e.contains("REVOKE ALL ON TABLE <table> FROM PUBLIC"),
+        "{e}"
+    );
+    w.sync(&links, true).unwrap();
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+}
+
+#[test]
+fn a_superuser_owner_is_not_bound_by_the_guard_and_the_view_still_says_what_it_holds() {
+    // The guard is a right on the view, and a superuser holds every right: the record says so.
+    let Some(w) = World::new(&["a"]) else { return };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    // The access list is guarded (the check reads the list, and a superuser passes
+    // has_table_privilege whatever it holds), and the write goes through all the same.
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    w.admin()
+        .batch_execute("INSERT INTO mod_a._own_a_item (id, name) VALUES ('99', 'by a superuser')")
+        .unwrap();
+    w.store.delete("a_item", "99").unwrap();
+    w.open(&["a"], &links).unwrap();
+}
+
+#[test]
+fn the_guard_is_made_again_wherever_the_view_is_made_again() {
+    let Some(w) = World::new(&["a"]) else { return };
+    w.typed("a");
+    let one = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&one, true).unwrap();
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    // A column added at the end replaces the view in place: the access list stays.
+    let two = reads_of("a", "a_item", &["id", "name", "note"]);
+    w.sync(&two, true).unwrap();
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    // A column taken out drops the view and makes it new: its list starts from the default,
+    // which holds the owner's write rights, and the sync takes them away in the same run.
+    w.sync(&one, true).unwrap();
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    // The whole read taken out and put back.
+    w.sync(&Links::new(vec![decl("a", &[])], vec![]), true)
+        .unwrap();
+    w.sync(&one, true).unwrap();
+    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    w.open(&["a"], &one).unwrap();
+}
+
+// ---- a right that does not come to the group in its own name -------------------------------
+
+#[test]
+fn a_right_that_comes_from_public_is_named_as_the_cause_by_the_sync_and_by_the_start() {
+    let Some(w) = World::new(&["a"]) else { return };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.admin()
+        .batch_execute("GRANT SELECT ON public.a_item TO PUBLIC")
+        .unwrap();
+    // The sync revokes what it can from the group and the group still holds every column: the
+    // refusal says where the right comes from and what to run, and nothing is kept.
+    let e = w.sync(&links, true).unwrap_err();
+    assert!(
+        e.contains("the group")
+            && e.contains("PUBLIC holds SELECT on it")
+            && e.contains("REVOKE ALL ON TABLE public.a_item FROM PUBLIC")
+            && e.contains("\\dp public.a_item")
+            && e.contains("\\ddp"),
+        "{e}"
+    );
+    let still: i64 = w
+        .admin()
+        .query_one(
+            "SELECT count(*) FROM pg_class WHERE relname = '_own_a_item'",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(still, 0, "the refused sync made nothing");
+    // The start finds the same thing through the isolation check and says the same.
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(
+        e.contains("PUBLIC holds a right on public.a_item")
+            && e.contains("REVOKE ALL ON TABLE <table> FROM PUBLIC")
+            && e.contains("\\dp"),
+        "{e}"
+    );
+    // The operator revokes it and the sync goes through.
+    w.admin()
+        .batch_execute("REVOKE ALL ON public.a_item FROM PUBLIC")
+        .unwrap();
+    w.sync(&links, true).unwrap();
+    w.open(&["a"], &links).unwrap();
+}
+
+#[test]
+fn a_right_that_comes_from_a_role_the_group_is_a_member_of_is_named() {
+    let Some(w) = World::new(&["a"]) else { return };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    let g = w.group("a");
+    let role = format!("{}_inherited", w.db().name());
+    w.admin()
+        .batch_execute(&format!(
+            "CREATE ROLE \"{role}\" NOLOGIN; GRANT SELECT ON public.a_item TO \"{role}\"; GRANT \"{role}\" TO \"{g}\""
+        ))
+        .unwrap();
+    let e = w.sync(&links, true).unwrap_err();
+    // The role is a cluster-wide object: it goes before the assertions can fail.
+    w.admin()
+        .batch_execute(&format!(
+            "REVOKE \"{role}\" FROM \"{g}\"; DROP OWNED BY \"{role}\"; DROP ROLE \"{role}\""
+        ))
+        .unwrap();
+    assert!(
+        e.contains(&format!("the group is a member of {role}")) && e.contains("\\dp public.a_item"),
+        "{e}"
+    );
+}
+
+// ---- what a declared column reaches beyond the module -------------------------------------
+
+#[test]
+fn a_declared_column_reaches_an_importing_module_through_a_copy_in_the_exporters_own_table_and_the_importer_needs_no_declaration()
+ {
+    use crate::modlink::{SqlExport, SqlImport};
+    let Some(w) = World::new(&["a", "b"]) else {
+        return;
+    };
+    w.typed("a");
+    // a reads a personal column of its own model (named apart, as the build asks); b declares no
+    // read, only an import of a's export.
+    let links = Links::new(
+        vec![
+            LinkDecl {
+                module: "a".to_string(),
+                exports: vec![SqlExport::new("contacts", 1)],
+                imports: Vec::new(),
+                reads: vec![SqlRead::new("a_item", &["id"]).with_personal(&["email"])],
+            },
+            LinkDecl {
+                module: "b".to_string(),
+                exports: Vec::new(),
+                imports: vec![SqlImport::new("a", "contacts", 1)],
+                reads: Vec::new(),
+            },
+        ],
+        vec![],
+    );
+    assert_eq!(links.problems(), Vec::<String>::new());
+    // The read view first (as `migrate run` makes it before any step).
+    w.sync(&links, false).unwrap();
+    // An export that is a view over the read view is refused by the check of Decision 17: it
+    // follows the view down to the typed table, which is not the exporter's own schema.
+    w.admin()
+        .batch_execute("CREATE VIEW mod_a._v1_contacts AS SELECT id, email FROM mod_a._own_a_item")
+        .unwrap();
+    let e = w.sync(&links, true).unwrap_err();
+    assert!(
+        e.contains(
+            "the export mod_a._v1_contacts reads public.a_item, outside the exporter's own schema"
+        ),
+        "{e}"
+    );
+    w.admin()
+        .batch_execute("DROP VIEW mod_a._v1_contacts")
+        .unwrap();
+    // The way the column does leave: a step of a copies it into a table of a's own (a backfill, or
+    // a trigger), and the export is a view over that table. The importer reads it with no
+    // declaration of its own.
+    w.admin()
+        .batch_execute(
+            "CREATE TABLE mod_a.contacts AS SELECT id, email FROM mod_a._own_a_item;
+             CREATE VIEW mod_a._v1_contacts AS SELECT id, email FROM mod_a.contacts",
+        )
+        .unwrap();
+    w.sync(&links, true).unwrap();
+    let pool = w.open(&["a", "b"], &links).unwrap();
+    let b = pool.handle("b").unwrap();
+    let rows = b
+        .query("SELECT id, email FROM mod_a._v1_contacts ORDER BY id", &[])
+        .unwrap();
+    let got: Vec<(String, String)> = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
+    assert_eq!(
+        got,
+        [
+            ("1".to_string(), "ann@example.test".to_string()),
+            ("2".to_string(), "bo@example.test".to_string())
+        ],
+        "b reads a's personal column through the export, with no entry of its own"
+    );
+    // Only what the export shows: not the table behind it, not the read view, not another column.
+    denied(
+        b.query("SELECT email FROM mod_a.contacts", &[]),
+        "b reading the table behind the export",
+    );
+    denied(
+        b.query("SELECT email FROM mod_a._own_a_item", &[]),
+        "b reading a's read view",
+    );
+    denied(
+        b.query("SELECT email FROM public.a_item", &[]),
+        "b reading the typed table",
+    );
+    let e = b
+        .query("SELECT name FROM mod_a._v1_contacts", &[])
+        .unwrap_err();
+    assert!(e.contains("SQLSTATE 42703"), "{e}");
 }

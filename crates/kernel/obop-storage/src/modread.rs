@@ -51,8 +51,10 @@ pub struct SqlRead {
 impl SqlRead {
     /// The module's SQL reads `columns` of the typed table of its own model `model`. A column is
     /// `id` or the name of a stored field. A field that is secret, unclassified, hidden or computed
-    /// is refused, whatever the list; a field of personal or sensitive data must be named in
-    /// [`SqlRead::with_personal`] and not here.
+    /// is refused, whatever the list (the registry has no sealed kind of field, so an opaque value
+    /// in a field of another class is not told from any other: class such a field secret); a field
+    /// of personal or sensitive data, or one with a permission group of its own, must be named in
+    /// [`SqlRead::with_personal`] and not here. `id` has no class and may stand in either list.
     pub const fn new(model: &'static str, columns: &'static [&'static str]) -> Self {
         Self {
             model,
@@ -61,10 +63,13 @@ impl SqlRead {
         }
     }
 
-    /// The columns of personal or sensitive data that the module reads (a field with
-    /// `personal_data` set, or of the class `confidential_hr`, `special_category` or
-    /// `financial`). SQL applies no row rule, field group or masking, so the module sees these
-    /// values of every row: naming them here, apart from the others, is the acknowledgement of it.
+    /// The columns that the module reads and that the command layer restricts: a field with
+    /// `personal_data` set, or of the class `confidential_hr`, `special_category` or `financial`,
+    /// or with a permission group other than the model's read group. (The name says "personal":
+    /// it is kept so that the surface of the native API is as it was; the second kind is the same
+    /// acknowledgement.) SQL applies no row rule, field group or masking, so the module sees these
+    /// values of every row: naming them here, apart from the others, is the acknowledgement of
+    /// it. A module whose key is a personal identifier names `id` here too.
     pub const fn with_personal(mut self, personal: &'static [&'static str]) -> Self {
         self.personal = personal;
         self
@@ -436,6 +441,19 @@ pub(crate) fn sync_reads(
                     t.name
                 ));
             }
+            // What `REVOKE` cannot take away: a right the group holds through PUBLIC, a role it
+            // is a member of, default privileges or another grantor.
+            let left = held(c, group, t.oid)?;
+            if left.table_level || left.write_column || !same_set(&left.selectable, &r.columns) {
+                return Err(still_held(
+                    c,
+                    module,
+                    group,
+                    t.oid,
+                    &format!("{}.{}", t.schema, t.name),
+                    "the declared columns of the table",
+                )?);
+            }
         }
         // The view.
         let vq = format!("{}.{}", quote(schema), quote(&r.view));
@@ -475,6 +493,20 @@ pub(crate) fn sync_reads(
         // Reading and nothing more: the executor of a step grants a module's group its DML on
         // every table and view of its schema, and the view is not for writing.
         let vid = view_facts(c, schema, &r.view, &r.model)?.map_or(0, |f| f.oid);
+        // The guard comes first (it also takes a write right that PUBLIC holds, which the group
+        // would inherit). The owner role runs the steps and owns the typed table, and the view
+        // is a simple view, which PostgreSQL lets a write go through. A write through a view is
+        // checked against the rights on the view first, so the owner holds no write right on it:
+        // a step cannot write the typed table by the view, whatever the lint did not see (a
+        // statement built in a function body, a view made over this one).
+        if let Some(owner) = guard_view(c, &vq, vid)?
+            && !made
+        {
+            done.revoked.push(format!(
+                "write rights on the read view {schema}.{} from {owner}",
+                r.view
+            ));
+        }
         let (can_select, extra) = view_rights(c, group, vid)?;
         if !can_select || extra {
             c.batch_execute(&format!(
@@ -487,6 +519,16 @@ pub(crate) fn sync_reads(
                     "rights beyond select on {schema}.{} from {group}",
                     r.view
                 ));
+            }
+            if view_rights(c, group, vid)?.1 {
+                return Err(still_held(
+                    c,
+                    module,
+                    group,
+                    vid,
+                    &format!("{schema}.{}", r.view),
+                    "select",
+                )?);
             }
         }
         if made || !can_select {
@@ -531,11 +573,139 @@ pub(crate) fn sync_reads(
 fn view_rights(c: &mut impl GenericClient, group: &str, oid: i64) -> Result<(bool, bool), String> {
     let r = c
         .query_one(
-            "SELECT has_table_privilege($1::text, $2::bigint::oid, 'SELECT'),                     has_table_privilege($1::text, $2::bigint::oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')                       OR has_any_column_privilege($1::text, $2::bigint::oid, 'INSERT, UPDATE, REFERENCES')",
+            "SELECT has_table_privilege($1::text, $2::bigint::oid, 'SELECT'), \
+                    has_table_privilege($1::text, $2::bigint::oid, \
+                        'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                    OR has_any_column_privilege($1::text, $2::bigint::oid, 'INSERT, UPDATE, REFERENCES')",
             &[&group, &oid],
         )
         .map_err(|e| db_text(&e))?;
     Ok((r.get(0), r.get(1)))
+}
+
+/// What the owner role (and PUBLIC) holds of the write rights on a view, by the view's own access
+/// list: the owner's name, whether the owner holds one and whether PUBLIC does. The list is read,
+/// not asked for with `has_table_privilege`, which is always true for a superuser.
+fn owner_writes(c: &mut impl GenericClient, oid: i64) -> Result<(String, bool, bool), String> {
+    let r = c
+        .query_one(
+            "SELECT pg_get_userbyid(c.relowner)::text, \
+                    EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
+                             WHERE a.grantee = c.relowner AND a.privilege_type IN \
+                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')), \
+                    EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
+                             WHERE a.grantee = 0 AND a.privilege_type IN \
+                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')) \
+               FROM pg_class c WHERE c.oid = $1::bigint::oid",
+            &[&oid],
+        )
+        .map_err(|e| db_text(&e))?;
+    Ok((r.get(0), r.get(1), r.get(2)))
+}
+
+/// Take the write rights on the view from the owner role and from PUBLIC (D99 Decision 18, the
+/// defence in depth under the lint). Returns the owner's name when something was revoked.
+///
+/// A role that holds the owner's full rights can undo this (a superuser, or a role that can
+/// `GRANT` as the owner): the owner role is trusted (Decision 11), and the line is drawn for the
+/// owner's steps that the lint passed.
+fn guard_view(c: &mut impl GenericClient, vq: &str, oid: i64) -> Result<Option<String>, String> {
+    let (owner, by_owner, by_public) = owner_writes(c, oid)?;
+    if !by_owner && !by_public {
+        return Ok(None);
+    }
+    const WRITES: &str = "INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER";
+    if by_owner {
+        c.batch_execute(&format!(
+            "REVOKE {WRITES} ON TABLE {vq} FROM {}",
+            quote(&owner)
+        ))
+        .map_err(|e| db_text(&e))?;
+    }
+    if by_public {
+        c.batch_execute(&format!("REVOKE {WRITES} ON TABLE {vq} FROM PUBLIC"))
+            .map_err(|e| db_text(&e))?;
+    }
+    Ok(Some(owner))
+}
+
+/// The refusal for a right that the sync revoked and the group still holds: it comes to the group
+/// by a way `REVOKE ... FROM group` does not reach. Says which way, from the catalogue, and what
+/// to run to look and to remove it.
+fn still_held(
+    c: &mut impl GenericClient,
+    module: &str,
+    group: &str,
+    oid: i64,
+    name: &str,
+    allowed: &str,
+) -> Result<String, String> {
+    let public: Vec<String> = c
+        .query(
+            "SELECT DISTINCT a.privilege_type::text \
+               FROM pg_class t, aclexplode(coalesce(t.relacl, acldefault('r', t.relowner))) a \
+              WHERE t.oid = $1::bigint::oid AND a.grantee = 0 \
+             UNION \
+             SELECT DISTINCT a.privilege_type::text || ' (column ' || att.attname || ')' \
+               FROM pg_attribute att, aclexplode(att.attacl) a \
+              WHERE att.attrelid = $1::bigint::oid AND att.attacl IS NOT NULL AND a.grantee = 0 \
+              ORDER BY 1",
+            &[&oid],
+        )
+        .map_err(|e| db_text(&e))?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    let roles: Vec<String> = c
+        .query(
+            "SELECT r.rolname::text FROM pg_roles r \
+              WHERE r.rolname <> $1::text AND pg_has_role($1::text, r.oid, 'MEMBER') \
+                AND r.rolname NOT LIKE 'pg\\_%' \
+                AND (has_table_privilege(r.oid, $2::bigint::oid, \
+                        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                     OR has_any_column_privilege(r.oid, $2::bigint::oid, 'SELECT, INSERT, UPDATE, REFERENCES')) \
+              ORDER BY 1",
+            &[&group, &oid],
+        )
+        .map_err(|e| db_text(&e))?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    let defaults: i64 = c
+        .query_one(
+            "SELECT count(*) FROM pg_default_acl d JOIN pg_class t ON t.oid = $1::bigint::oid \
+              WHERE d.defaclobjtype = 'r' AND d.defaclnamespace IN (0, t.relnamespace)",
+            &[&oid],
+        )
+        .map_err(|e| db_text(&e))?
+        .get(0);
+    let mut causes: Vec<String> = Vec::new();
+    if !public.is_empty() {
+        causes.push(format!(
+            "PUBLIC holds {} on it (run `REVOKE ALL ON TABLE {name} FROM PUBLIC`)",
+            public.join(", ")
+        ));
+    }
+    if !roles.is_empty() {
+        causes.push(format!(
+            "the group is a member of {} and inherits what that role holds on it (revoke the right from that role, or take the group out of it)",
+            roles.join(", ")
+        ));
+    }
+    if defaults > 0 {
+        causes.push(
+            "default privileges (ALTER DEFAULT PRIVILEGES ... GRANT ... ON TABLES) give new tables to a role the group reaches (look with `\\ddp` in psql, and revoke the default)".to_string(),
+        );
+    }
+    if causes.is_empty() {
+        causes.push(
+            "a grant made by another role than the owner (look with `\\dp` in psql: a REVOKE of the owner does not remove a right another grantor gave; the grantor revokes it)".to_string(),
+        );
+    }
+    Ok(format!(
+        "module {module}: the group {group} holds more than {allowed} on {name} after obop revoked what it could, so the right does not come to the group in its own name. Likely cause: {}. To look: `\\dp {name}` and `\\ddp` in psql, or `SELECT relacl FROM pg_class WHERE oid = '{name}'::regclass`. Then run `obop migrate run` again",
+        causes.join("; or ")
+    ))
 }
 
 fn make_view(
@@ -635,6 +805,17 @@ pub(crate) fn check_reads(
         if extra {
             out.push(format!(
                 "{what}: the group {group} holds more than SELECT on {vname}: run `obop migrate run`"
+            ));
+        }
+        let (owner, by_owner, by_public) = owner_writes(c, f.oid)?;
+        if by_owner || by_public {
+            out.push(format!(
+                "{what}: {} holds a write right on {vname}, so a step (which runs as the owner role) could write the typed table through it: run `obop migrate run`, which takes the right away",
+                if by_owner {
+                    format!("the owner role {owner}")
+                } else {
+                    "PUBLIC".to_string()
+                }
             ));
         }
         let on_table = held(c, group, table)?;

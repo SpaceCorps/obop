@@ -580,8 +580,34 @@ pub fn isolation_problems_reads(
         .map(|r| r.get(0))
         .collect();
     if !tables.is_empty() {
+        // A right that reaches the role through PUBLIC, default privileges or a role it is a
+        // member of is not one that a `REVOKE` from the role takes away: say where to look.
+        let through_public: Vec<String> = c
+            .query(
+                "SELECT n.nspname::text || '.' || c.relname::text \
+                   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                  WHERE n.nspname::text || '.' || c.relname::text = ANY ($1::text[]) \
+                    AND (EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
+                                  WHERE a.grantee = 0) \
+                         OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
+                                     WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL AND a.grantee = 0)) \
+                  ORDER BY 1",
+                &[&tables],
+            )
+            .map_err(sql_err)?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        let hint = if through_public.is_empty() {
+            "; if the role holds nothing in its own name, the right comes from default privileges (ALTER DEFAULT PRIVILEGES) or from a role it is a member of: look with `\\dp` and `\\ddp` in psql".to_string()
+        } else {
+            format!(
+                "; PUBLIC holds a right on {}, and the role has it through PUBLIC, which a REVOKE from the role does not remove: look with `\\dp` and `\\ddp` in psql, and run REVOKE ALL ON TABLE <table> FROM PUBLIC",
+                list(through_public)
+            )
+        };
         out.push(format!(
-            "the role {role} has privileges on {}, outside its own schema",
+            "the role {role} has privileges on {}, outside its own schema{hint}",
             list(tables)
         ));
     }

@@ -1295,6 +1295,19 @@ fn item_model(b: &Arc<dyn Backend>) {
     b.layout_set(&spec, "alpha").unwrap();
 }
 
+/// Whether the owner role or PUBLIC holds a write right on the view, by its own access list (the
+/// guard of D99 Decision 18 under the lint: the owner role runs the steps and holds none).
+fn view_is_writable(w: &Two, view: &str) -> bool {
+    w.db()
+        .connect()
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a WHERE c.oid = $1::text::regclass AND a.grantee IN (c.relowner, 0) AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'))",
+            &[&view],
+        )
+        .unwrap()
+        .get(0)
+}
+
 #[test]
 fn a_sealed_backup_restores_the_read_of_a_typed_model_before_the_steps_that_use_it() {
     let Some(w) = Two::new() else { return };
@@ -1375,6 +1388,10 @@ fn a_sealed_backup_restores_the_read_of_a_typed_model_before_the_steps_that_use_
         w2.can_read(&w2.groups[0], "mod_alpha._own_alpha_item"),
         "the view and its grant are back"
     );
+    assert!(
+        !view_is_writable(&w2, "mod_alpha._own_alpha_item"),
+        "the owner role holds no write right on the restored view"
+    );
     let report: i64 = w2
         .db()
         .connect()
@@ -1415,6 +1432,7 @@ fn a_sealed_backup_restores_the_read_of_a_typed_model_before_the_steps_that_use_
     // (the view goes with it) and made again before its step is replayed.
     restore(&dst, &side, true).unwrap();
     assert!(w2.can_read(&w2.groups[0], "mod_alpha._own_alpha_item"));
+    assert!(!view_is_writable(&w2, "mod_alpha._own_alpha_item"));
     let report: i64 = w2
         .db()
         .connect()
