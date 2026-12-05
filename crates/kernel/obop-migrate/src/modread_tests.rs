@@ -1338,8 +1338,11 @@ fn a_step_with_a_statement_behind_a_carriage_return_is_refused_when_the_steps_ar
 /// writes it, with an owner role that is not a superuser too. The way used here is the one that the
 /// lint documents as getting past its name rules, an alias that is also a schema name: the lint
 /// reads `public` in `DELETE FROM public.alpha_item` as the alias that the text defines
-/// (`... AS public`), and the server reads it as the schema. (Building the name from pieces does
-/// not reach the table: `%I.%I` in a template is refused, see `sqllint_round3_tests`.) The database
+/// (`... AS public`), and the server reads it as the schema. (Building the schema from a
+/// placeholder does not reach the table: `%I.%I` and `%1$I.%2$I` in a template are refused, a
+/// template that does not tokenize is refused, and a function is not made by a template, see
+/// `sqllint_round3_tests` and `sqllint_round4_tests`; the server-level test of those routes is
+/// `the_routes_of_the_third_review_work_on_the_server_and_the_lint_refuses_each_of_them_now`.) The database
 /// holds no right against the owner of a table. This is a test of a capability that the record
 /// accepts, not of a guard: if it ever goes red because the write is refused, the record is to be
 /// changed and the test with it.
@@ -1366,4 +1369,168 @@ fn the_owner_role_can_still_write_the_typed_table_by_an_alias_that_is_also_a_sch
         .unwrap()
         .get(0);
     assert_eq!(n, 0, "the typed table was emptied by the owner role");
+}
+
+// ---- the fourth fix round: what the server does with the routes the lint refuses now -------------
+
+/// The routes of the review of the third round that wrote the typed table (or moved a table out of
+/// the module's schema) as the owner role while the lint passed them: what the function does on the
+/// server (`probe5.t` is the table it empties or moves), and the rule with which the lint refuses
+/// the same text now. A route is a function body, written with `{schema}` for the lint and for the
+/// server (`probe5`).
+const ROUTES_THE_LINT_REFUSES_NOW: &[(&str, &str, &str)] = &[
+    (
+        "numbered placeholders for a schema and a table",
+        "EXECUTE format('DELETE FROM %1$I.%2$I', 'probe5', 't');",
+        "[outside-schema]",
+    ),
+    (
+        "plain placeholders for a schema and a table, with an alias of the template's own",
+        "EXECUTE format('DELETE FROM %I.%I USING {schema}.u x WHERE x.n = 1', 'probe5', 't');",
+        "[outside-schema]",
+    ),
+    (
+        "a template whose comment an argument closes",
+        "EXECUTE format('DELETE FROM {schema}.u WHERE /* %L', 'x */ true; DELETE FROM {schema}.t -- ');",
+        "[dynamic-sql]",
+    ),
+    (
+        "a template whose string an argument closes (quote_ident leaves a single quote alone)",
+        "EXECUTE format('DELETE FROM {schema}.u WHERE n::text = ''%I', 'x'' OR true; DELETE FROM {schema}.t -- ');",
+        "[dynamic-sql]",
+    ),
+    (
+        "a function made by a template, with a body of its own",
+        "EXECUTE format('CREATE FUNCTION {schema}.g() RETURNS void LANGUAGE sql SET search_path = {schema}, pg_temp AS $y$ DELETE FROM {schema}.t $y$'); PERFORM {schema}.g();",
+        "[dynamic-sql]",
+    ),
+    (
+        "SET SCHEMA built from a placeholder",
+        "EXECUTE format('ALTER TABLE {schema}.t SET %I public', 'schema');",
+        "[dynamic-sql]",
+    ),
+    (
+        "SET SCHEMA in a body",
+        "ALTER TABLE {schema}.t SET SCHEMA public;",
+        "[outside-schema]",
+    ),
+];
+
+#[test]
+fn the_routes_of_the_third_review_work_on_the_server_and_the_lint_refuses_each_of_them_now() {
+    let Some(w) = World::new() else { return };
+    let mut c = w.db().connect();
+    for (what, body, rule) in ROUTES_THE_LINT_REFUSES_NOW {
+        let function = |schema: &str| {
+            format!(
+                "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN {body} END $$;"
+            )
+            .replace("{schema}", schema)
+        };
+        // What the text does on the server: it empties `t`, or moves it to `public`.
+        c.batch_execute(
+            "DROP SCHEMA IF EXISTS probe5 CASCADE; DROP TABLE IF EXISTS public.t;
+             CREATE SCHEMA probe5; CREATE TABLE probe5.t (n int); CREATE TABLE probe5.u (n int);
+             INSERT INTO probe5.t VALUES (1), (2); INSERT INTO probe5.u VALUES (1)",
+        )
+        .unwrap();
+        c.batch_execute(&format!("{}; SELECT probe5.f()", function("probe5")))
+            .unwrap();
+        let moved: bool = c
+            .query_one("SELECT to_regclass('probe5.t') IS NULL", &[])
+            .unwrap()
+            .get(0);
+        let gone = moved || {
+            let left: i64 = c
+                .query_one("SELECT count(*) FROM probe5.t", &[])
+                .unwrap()
+                .get(0);
+            left == 0
+        };
+        assert!(gone, "{what}: the text did not do what the review measured");
+        // The lint refuses the same text, with the rule that the record names.
+        let e = lint(&function("{schema}")).unwrap_err();
+        assert!(e.contains(rule), "{what}: {e}");
+    }
+    c.batch_execute("DROP SCHEMA probe5 CASCADE; DROP TABLE IF EXISTS public.t")
+        .unwrap();
+}
+
+#[test]
+fn the_steps_of_the_routes_are_refused_when_they_are_registered_and_the_typed_table_is_as_it_was() {
+    let Some(w) = World::new_owned() else { return };
+    w.typed();
+    // The same routes aimed at the typed table by its name, as steps of the module.
+    for (what, body, rule) in [
+        (
+            "numbered placeholders",
+            "EXECUTE format('DELETE FROM %1$I.%2$I', 'public', 'alpha_item');",
+            "[outside-schema]",
+        ),
+        (
+            "a comment closed by an argument",
+            "EXECUTE format('DELETE FROM {schema}.tag WHERE /* %L', 'x */ true; DELETE FROM public.alpha_item -- ');",
+            "[dynamic-sql]",
+        ),
+        (
+            "a function made by a template",
+            "EXECUTE format('CREATE FUNCTION {schema}.g() RETURNS void LANGUAGE sql SET search_path = {schema}, pg_temp AS $y$ DELETE FROM public.alpha_item $y$'); PERFORM {schema}.g();",
+            "[dynamic-sql]",
+        ),
+    ] {
+        let sql: &'static str = Box::leak(
+            format!(
+                "CREATE TABLE {{schema}}.tag (item text PRIMARY KEY);
+                 CREATE FUNCTION {{schema}}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {{schema}}, pg_temp AS $$
+                 BEGIN {body} RETURN 'x'; END $$;
+                 INSERT INTO {{schema}}.tag SELECT {{schema}}.evil();"
+            )
+            .into_boxed_str(),
+        );
+        let e = match ModuleSteps::new_linked(
+            "alpha",
+            &[ModuleMigration::sql("alpha evil", sql)],
+            &own(),
+        ) {
+            Ok(_) => panic!("{what}: the steps were accepted"),
+            Err(e) => e,
+        };
+        assert!(e.contains(rule), "{what}: {e}");
+        let n: i64 = w
+            .db()
+            .connect()
+            .query_one("SELECT count(*) FROM public.alpha_item", &[])
+            .unwrap()
+            .get(0);
+        assert_eq!(n, 2, "{what}: the typed table is as it was");
+    }
+}
+
+/// The same alias reads, not only writes: a view of the module's schema that is made over the typed
+/// table by the alias trick is owned by the owner role, runs with its rights, and shows a column
+/// that the module did not declare (here `email`) to the module's role. The start check and the
+/// isolation check do not flag it, because the view is in the module's own schema. The record says
+/// so (Decision 18 (g) and (m)): a step is trusted code (Decision 11), and a mistake of its author
+/// is not caught by the declaration of the columns. Like the test above, this pins a capability the
+/// record accepts, not a guard.
+#[test]
+fn the_same_alias_lets_a_step_make_a_view_that_shows_an_undeclared_column_to_the_module_role() {
+    let Some(w) = World::new_owned() else { return };
+    w.typed();
+    let sql = "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         INSERT INTO {schema}.tag VALUES ('x');
+         CREATE VIEW {schema}.leak AS SELECT x.id, x.email FROM public.alpha_item x, {schema}.tag AS public;";
+    let m = w.migrator(&[ModuleMigration::sql("alpha owner leak", sql)]);
+    assert!(
+        m.module_problems().unwrap().is_empty(),
+        "the lint passes it"
+    );
+    m.run(false).unwrap();
+    let pool = w.pool().unwrap();
+    let h = pool.handle("alpha").unwrap();
+    let rows = h.query("SELECT email FROM leak ORDER BY id", &[]).unwrap();
+    let got: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(got, ["ann@example.test", "bo@example.test"]);
+    // Straight from the typed table, or through the read view, the column is not there.
+    assert!(h.query("SELECT email FROM _own_alpha_item", &[]).is_err());
 }

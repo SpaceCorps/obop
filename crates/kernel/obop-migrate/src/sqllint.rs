@@ -645,7 +645,7 @@ impl Ctx<'_> {
 }
 
 /// Words that put a relation name next to them.
-const RELATION_AFTER: [&str; 23] = [
+const RELATION_AFTER: [&str; 28] = [
     "from",
     "join",
     "into",
@@ -670,6 +670,13 @@ const RELATION_AFTER: [&str; 23] = [
     // `PARTITION OF parent`, `ATTACH PARTITION child`, `DETACH PARTITION child`.
     "of",
     "partition",
+    // `DELETE ... USING a.b`, `MERGE ... USING a.b`, `CALL a.p()`, `ALTER TABLE t INHERIT a.b`,
+    // `REFRESH MATERIALIZED VIEW CONCURRENTLY a.b`, `COMMENT ON COLUMN a.b.c`.
+    "using",
+    "call",
+    "inherit",
+    "concurrently",
+    "column",
 ];
 
 const BAD_QUALIFIERS: [&str; 3] = ["public", "pg_catalog", "information_schema"];
@@ -808,7 +815,16 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 );
             }
         }
-        if !in_body && word(t, 0, "alter") && word(t, i, "set") && word(t, i + 1, "schema") {
+        // `ALTER ... SET SCHEMA`, at the top of a step and in a function body (where the statement
+        // that holds the words starts after a `;` or a word that opens a block).
+        if word(t, i, "set")
+            && word(t, i + 1, "schema")
+            && (if in_body {
+                statement_verb(t, i) == Some("alter")
+            } else {
+                word(t, 0, "alter")
+            })
+        {
             c.add(
                 tok.line,
                 "outside-schema",
@@ -1720,8 +1736,9 @@ fn mark_placeholders(tpl: &str) -> (String, usize) {
 }
 
 /// The words that a statement of a template with a placeholder may start with.
-const TEMPLATE_VERBS: [&str; 8] = [
-    "select", "insert", "update", "delete", "with", "create", "alter", "drop",
+const TEMPLATE_VERBS: [&str; 13] = [
+    "select", "insert", "update", "delete", "with", "create", "alter", "drop", "truncate",
+    "comment", "refresh", "analyze", "reindex",
 ];
 
 /// The words after which a placeholder may stand: each of them is followed by a name or a value
@@ -1788,14 +1805,7 @@ const PLACEHOLDER_AFTER_SYM: [char; 12] =
 /// of the template (an argument with a quote in it), so the lint refuses it. The template says
 /// what the statement is: it starts with a word that is not a placeholder, and each placeholder
 /// follows a word or a symbol that expects a name or a value.
-fn check_template_places(c: &mut Ctx, tpl: &str, line: usize) {
-    let (marked, count) = mark_placeholders(tpl);
-    if count == 0 {
-        return;
-    }
-    let Ok(tk) = tokenize(&marked) else {
-        return;
-    };
+fn check_template_places(c: &mut Ctx, tk: &[Tok], count: usize, line: usize) {
     let is_marker = |x: &Tok| matches!(x.t, T::Sym('\u{1}' | '\u{2}'));
     let standing = tk.iter().filter(|x| is_marker(x)).count();
     if standing != count {
@@ -1817,17 +1827,35 @@ fn check_template_places(c: &mut Ctx, tpl: &str, line: usize) {
         if !is_marker(x) {
             continue;
         }
-        let verb_ok = matches!(tk.get(from).map(|y| &y.t), Some(T::Word(w)) if TEMPLATE_VERBS.contains(&w.as_str()));
+        let verb = match tk.get(from).map(|y| &y.t) {
+            Some(T::Word(w)) => Some(w.as_str()),
+            _ => None,
+        };
+        let verb_ok = verb.is_some_and(|w| TEMPLATE_VERBS.contains(&w));
         if !verb_ok && !spoken {
             spoken = true;
             c.add(
                 line,
                 "dynamic-sql",
-                "EXECUTE format: a statement of a template with a %I or %L starts with SELECT, INSERT, UPDATE, DELETE, WITH, CREATE, ALTER or DROP written out: a statement that starts with a placeholder, or with another word, would let an argument say what the statement is",
+                "EXECUTE format: a statement of a template with a %I or %L starts with SELECT, INSERT, UPDATE, DELETE, WITH, CREATE, ALTER, DROP, TRUNCATE, COMMENT, REFRESH, ANALYZE or REINDEX written out: a statement that starts with a placeholder, or with another word, would let an argument say what the statement is",
+            );
+        }
+        // A placeholder that stands for a schema (or an alias): `%I.%I`, `%1$I.%2$I`. The lint
+        // reads the name of a schema where it is written, and a built one is not written: an
+        // argument 'public' would name the typed table's schema. The schema is written out.
+        if sym(tk, k + 1, '.') {
+            c.add(
+                line,
+                "outside-schema",
+                "EXECUTE format: a %I or %L before a dot stands for a schema or an alias, and the lint reads the name of a schema where it is written, not where it is built (`%I.%I` and `%1$I.%2$I` could name any schema): write {schema}.%I",
             );
         }
         let place_ok = k > from
             && match &tk[k - 1].t {
+                // `ALTER TABLE t SET %I public` is `SET SCHEMA public` when the argument is
+                // 'schema' (quote_ident leaves that word bare): after an ALTER the placeholder
+                // does not follow SET. In an UPDATE it names the column.
+                T::Word(w) if w == "set" && verb == Some("alter") => false,
                 T::Word(w) => PLACEHOLDER_AFTER_WORD.contains(&w.as_str()),
                 T::Sym(s) => PLACEHOLDER_AFTER_SYM.contains(s),
                 _ => false,
@@ -1857,6 +1885,70 @@ fn check_template_places(c: &mut Ctx, tpl: &str, line: usize) {
                 "EXECUTE format: a %I or %L stands where a word of the statement can stand, and quote_ident leaves most words of the language as they are (an argument 'drop' makes the word drop): a placeholder follows FROM, INTO, UPDATE, JOIN, TABLE, SET, WHERE, AND, OR, a bracket, a comma, a dot or an operator, where a name or a value is expected",
             );
         }
+    }
+}
+
+/// The template of an `EXECUTE format`, read as SQL. It is read from the text with each placeholder
+/// marked (`mark_placeholders`, which knows the numbered forms `%1$I` and `%2$L` as it knows `%I`
+/// and `%L`), never from the text as written: what is checked is what the server will get, with a
+/// name or a literal where a placeholder stands.
+///
+/// A template that does not tokenize is refused. An unclosed comment, string, dollar-quoted text
+/// or quoted name is closed by an argument (`format('DELETE FROM {schema}.t WHERE /* %L', 'x */
+/// true; DELETE FROM other.t -- ')` is two statements), and nothing in it would be read.
+fn check_template(c: &mut Ctx, tpl: &str, line: usize) {
+    let (marked, count) = mark_placeholders(tpl);
+    let tk = match tokenize(&marked) {
+        Ok(tk) => tk,
+        Err((_, why)) => {
+            c.add(
+                line,
+                "dynamic-sql",
+                format!(
+                    "EXECUTE format: the template is not SQL the lint can read ({why}): a comment, a string, a dollar-quoted text or a quoted name that the template leaves open is closed by an argument, and the text after it is then a statement of the argument's own. Close each of them in the template"
+                ),
+            );
+            return;
+        }
+    };
+    if count > 0 {
+        check_template_places(c, &tk, count, line);
+    }
+    // The template is SQL too: the name rules apply to what it names, with a name (`x`) or a
+    // literal (`'x'`) where a placeholder stands.
+    let text = marked.replace('\u{1}', "x").replace('\u{2}', "'x'");
+    let Ok(inner) = tokenize(&text) else {
+        c.add(
+            line,
+            "dynamic-sql",
+            "EXECUTE format: the template is not SQL the lint can read",
+        );
+        return;
+    };
+    let mut sub = Vec::new();
+    let mut cc = Ctx {
+        statement: c.statement,
+        problems: &mut sub,
+        module: c.module,
+        imports: c.imports,
+    };
+    check_references(&mut cc, &inner, true);
+    // A function or a procedure made by the template has a body, and a body is read only where it
+    // is written as the step's own text (`lint_body_text`): the body of one that the template
+    // makes would run unread. Make the function in the step.
+    for i in 0..inner.len() {
+        if created_function_name(&inner, i).is_some() {
+            cc.add(
+                inner[i].line,
+                "dynamic-sql",
+                "CREATE FUNCTION and CREATE PROCEDURE are not made by a template: the body of such a function is read only where it is written in the step. Write the function as a statement of the step",
+            );
+        }
+    }
+    for mut p in sub {
+        p.line = line;
+        p.message = format!("in the EXECUTE format template: {}", p.message);
+        c.problems.push(p);
     }
 }
 
@@ -1895,23 +1987,7 @@ fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
                     "EXECUTE format: the template is one literal, with nothing joined to it (a template written in pieces is read in the first piece only)",
                 );
             }
-            check_template_places(c, tpl, tok.line);
-            // The template is SQL too: the name rules apply to what it names.
-            if let Ok(inner) = tokenize(&tpl.replace("%I", "x").replace("%L", "'x'")) {
-                let mut sub = Vec::new();
-                let mut cc = Ctx {
-                    statement: c.statement,
-                    problems: &mut sub,
-                    module: c.module,
-                    imports: c.imports,
-                };
-                check_references(&mut cc, &inner, true);
-                for mut p in sub {
-                    p.line = tok.line;
-                    p.message = format!("in the EXECUTE format template: {}", p.message);
-                    c.problems.push(p);
-                }
-            }
+            check_template(c, tpl, tok.line);
             continue;
         }
         c.add(
@@ -1950,9 +2026,12 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
             "a function says SET search_path = {schema}, pg_temp, once: it then runs as its caller and finds its own schema's objects first, and nobody else's",
         );
     }
-    // The language: plpgsql or sql.
+    // The language: plpgsql or sql. One `language` word only: a parameter named language, whose
+    // type is called `sql`, would stand before the real clause and be read as it.
+    let languages = (0..t.len()).filter(|&i| word(t, i, "language")).count();
     let lang = (0..t.len()).find(|&i| word(t, i, "language"));
-    let ok = lang.is_some_and(|i| {
+    let ok = languages == 1
+        && lang.is_some_and(|i| {
         matches!(t.get(i + 1).map(|x| &x.t), Some(T::Word(w)) if w == "plpgsql" || w == "sql")
             || matches!(t.get(i + 1).map(|x| &x.t), Some(T::Str(w)) if w.eq_ignore_ascii_case("plpgsql") || w.eq_ignore_ascii_case("sql"))
     });
@@ -1960,7 +2039,7 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
         c.add(
             line,
             "language",
-            "a function is LANGUAGE plpgsql or LANGUAGE sql: other languages run code the lint cannot read",
+            "a function has one LANGUAGE clause, plpgsql or sql: other languages run code the lint cannot read (a parameter or a column named language is refused too: rename it)",
         );
     }
     if (0..t.len()).any(|i| word(t, i, "begin") && word(t, i + 1, "atomic")) {
@@ -2137,7 +2216,7 @@ fn main_verb(t: &[Tok]) -> Option<&str> {
         return Some(first.as_str());
     }
     let mut depth = 0i32;
-    for x in &t[1..] {
+    for (k, x) in t.iter().enumerate().skip(1) {
         match &x.t {
             T::Sym('(') => depth += 1,
             T::Sym(')') => depth -= 1,
@@ -2146,7 +2225,12 @@ fn main_verb(t: &[Tok]) -> Option<&str> {
                     && matches!(
                         w.as_str(),
                         "select" | "insert" | "update" | "delete" | "values" | "table"
-                    ) =>
+                    )
+                    // The name of a common table expression: `WITH update AS (...)`,
+                    // `WITH RECURSIVE update(a) AS (...)`, `WITH a AS (...), update AS (...)`.
+                    // `update` and `delete` are names the language lets a table or a
+                    // column have.
+                    && !(word(t, k - 1, "with") || word(t, k - 1, "recursive") || sym(t, k - 1, ',')) =>
             {
                 return Some(w.as_str());
             }

@@ -1146,6 +1146,8 @@ mod sqllint_forms_tests;
 #[cfg(test)]
 mod sqllint_round3_tests;
 #[cfg(test)]
+mod sqllint_round4_tests;
+#[cfg(test)]
 mod sqllint_tests;
 #[cfg(test)]
 mod tests;
