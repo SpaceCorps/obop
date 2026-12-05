@@ -32,14 +32,20 @@ use serde_json::Value as J;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The first required field of `def` missing in `rec`.
+/// The first required field of `def` missing in `rec`. A JSON null counts as missing, except in
+/// a `json` field, where it is a value of its own (OR-47, 2026-12-04); an absent key is missing
+/// in every kind.
 pub(crate) fn required_missing(def: &ModelDef, rec: &Fields) -> Option<&'static str> {
     def.fields
         .iter()
         .find(|f| {
             f.required
                 && f.computed.is_none()
-                && rec.get(f.name).is_none_or(serde_json::Value::is_null)
+                && match rec.get(f.name) {
+                    None => true,
+                    Some(serde_json::Value::Null) => !f.kind.keeps_json_null(),
+                    Some(_) => false,
+                }
         })
         .map(|f| f.name)
 }

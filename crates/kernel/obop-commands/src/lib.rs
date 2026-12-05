@@ -3229,6 +3229,8 @@ mod pushdown_tests;
 #[cfg(test)]
 mod read_only_tests;
 #[cfg(test)]
+mod required_json_null_tests;
+#[cfg(test)]
 mod shows_option_tests;
 #[cfg(test)]
 mod sso_anon_tests;

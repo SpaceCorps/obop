@@ -226,7 +226,8 @@ pub fn validate_with(
                 return Err(format!("{}.{} is required", def.name, f.name));
             }
             None => {}
-            Some(Value::Null) if f.required => {
+            // A JSON null of a required `json` field is a value (OR-47, 2026-12-04).
+            Some(Value::Null) if f.required && !f.kind.keeps_json_null() => {
                 return Err(format!(
                     "{}.{} is required and cannot be null",
                     def.name, f.name
