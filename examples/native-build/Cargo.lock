@@ -131,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "base"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-masking",
@@ -299,7 +299,7 @@ checksum = "6e8ccc4ea9f6acc32d102c0f6d471d11d913ad15f20c04de743374861fa1d414"
 
 [[package]]
 name = "connectors"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-connectors",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "crm"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-registry",
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "invoicing"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-registry",
@@ -1166,7 +1166,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mileage"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-migrate",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "obop"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base",
  "base64 0.22.1",
@@ -1317,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "obop-auth"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "argon2",
  "getrandom 0.4.3",
@@ -1334,7 +1334,7 @@ dependencies = [
 
 [[package]]
 name = "obop-blob-gdrive"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -1347,7 +1347,7 @@ dependencies = [
 
 [[package]]
 name = "obop-brand"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
@@ -1356,7 +1356,7 @@ dependencies = [
 
 [[package]]
 name = "obop-commands"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "getrandom 0.4.3",
  "icu_collator",
@@ -1377,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "obop-community"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ammonia",
  "form_urlencoded",
@@ -1394,7 +1394,7 @@ dependencies = [
 
 [[package]]
 name = "obop-connectors"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -1417,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "obop-http"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "obop-jobs"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "getrandom 0.4.3",
  "jiff",
@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "obop-jobs-module"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-jobs",
@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "obop-keys"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "chacha20poly1305",
  "getrandom 0.4.3",
@@ -1488,7 +1488,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mail"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "obop-commands",
@@ -1507,7 +1507,7 @@ dependencies = [
 
 [[package]]
 name = "obop-masking"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-types",
  "serde_json",
@@ -1515,7 +1515,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mcp"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-brand",
  "obop-commands",
@@ -1526,14 +1526,14 @@ dependencies = [
 
 [[package]]
 name = "obop-media"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
 ]
 
 [[package]]
 name = "obop-migrate"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-keys",
  "obop-storage",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "obop-native"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-connectors",
@@ -1556,7 +1556,7 @@ dependencies = [
 
 [[package]]
 name = "obop-oauth"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "getrandom 0.4.3",
  "obop-brand",
@@ -1569,7 +1569,7 @@ dependencies = [
 
 [[package]]
 name = "obop-ops"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -1586,7 +1586,7 @@ dependencies = [
 
 [[package]]
 name = "obop-payments"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "getrandom 0.4.3",
  "obop-commands",
@@ -1599,7 +1599,7 @@ dependencies = [
 
 [[package]]
 name = "obop-pkg"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-migrate",
@@ -1615,7 +1615,7 @@ dependencies = [
 
 [[package]]
 name = "obop-platform"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "getrandom 0.4.3",
  "obop-auth",
@@ -1634,7 +1634,7 @@ dependencies = [
 
 [[package]]
 name = "obop-registry"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-storage",
  "obop-types",
@@ -1645,11 +1645,11 @@ dependencies = [
 
 [[package]]
 name = "obop-sie"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "obop-site"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ammonia",
  "form_urlencoded",
@@ -1665,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "obop-storage"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-values",
  "postgres",
@@ -1680,11 +1680,11 @@ dependencies = [
 
 [[package]]
 name = "obop-types"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "obop-update"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-keys",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "obop-values"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "jiff",
  "jiff-tzdb",
@@ -1943,7 +1943,7 @@ dependencies = [
 
 [[package]]
 name = "product"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-registry",
@@ -2122,7 +2122,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "sales"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-registry",
