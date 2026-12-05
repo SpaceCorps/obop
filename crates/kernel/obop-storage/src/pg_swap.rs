@@ -380,7 +380,11 @@ fn prepare(spec: &TypedSpec, seq: i64, id: &str, doc: &Fields, found: &mut Found
         if f.generated.is_some() {
             continue;
         }
-        let present = doc.get(&f.name).is_some_and(|v| !v.is_null());
+        // A JSON null of a `json` field is a value, and the `'null'` it is held as satisfies
+        // NOT NULL (OR-47, 2026-12-04); an absent key, and a null of any other kind, do not.
+        let present = doc
+            .get(&f.name)
+            .is_some_and(|v| !v.is_null() || spec.keeps_null(&f.name));
         if !present && (f.not_null || f.identity.is_some()) {
             found.refuse(
                 id,

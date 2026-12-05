@@ -295,7 +295,10 @@ fn check_with(
                 return Err(format!("{}.{} is required", def.name, f.name));
             }
             None => {}
-            Some(J::Null) if f.required => {
+            // A JSON null of a `json` field is a value, as `jsonb` 'null' is one for a NOT NULL
+            // column, so a required `json` field holds it (OR-47, 2026-12-04). In a field of any
+            // other kind a null is the one empty value and a required field refuses it.
+            Some(J::Null) if f.required && !f.kind.keeps_json_null() => {
                 return Err(format!(
                     "{}.{} is required and cannot be null",
                     def.name, f.name

@@ -755,3 +755,139 @@ fn a_sealed_backup_of_a_typed_model_with_wide_dates_round_trips_and_hashes_the_s
     assert_eq!(c2.manifest.records_sha256, c.manifest.records_sha256);
     assert_eq!(c2.manifest.models, c.manifest.models);
 }
+
+/// OR-47 (a) and the owner's ruling of 2026-12-04: a required `json` field may hold a JSON null.
+/// A sealed backup keeps the null key, a restore puts it back, in the document layout and in the
+/// typed layout (a NOT NULL `jsonb` column), between the stores, and a backup of what was restored
+/// holds the same record lines (the same hash).
+#[test]
+fn a_sealed_backup_of_a_required_json_field_with_a_json_null_round_trips_and_hashes_the_same() {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let spec = || {
+        let mut meta = TypedField::new("meta", PgType::Jsonb);
+        meta.not_null = true;
+        TypedSpec::new(
+            "req_docs",
+            IdType::Text,
+            IdDefault::None,
+            vec![
+                TypedField::new("label", PgType::Text),
+                meta,
+                TypedField::new("loose", PgType::Jsonb),
+            ],
+            vec![],
+        )
+        .unwrap()
+    };
+    let rows = [
+        json!({"label": "null", "meta": null, "loose": null}),
+        json!({"label": "value", "meta": {"k": [1, null]}}),
+        json!({"label": "null again", "meta": null}),
+        json!({"label": "zero", "meta": 0, "loose": {"a": null}}),
+    ];
+    let fill = |b: &Arc<dyn Backend>| {
+        for (i, r) in rows.iter().enumerate() {
+            b.apply_checked(&[obop_storage::Op::Insert {
+                model: "req_docs".into(),
+                id: format!("r{i}"),
+                fields: fields(r.clone()),
+            }])
+            .unwrap();
+        }
+    };
+    let dir = Dir::new();
+    // The key is where the JSON null is: every restored record has it, and the absent key of
+    // `loose` stays absent.
+    let check = |b: &Arc<dyn Backend>, what: &str| {
+        let got: Vec<Row> = all(b)
+            .into_iter()
+            .filter(|(m, _, _)| m == "req_docs")
+            .collect();
+        assert_eq!(got.len(), 4, "{what}");
+        assert_eq!(got[0].2.get("meta"), Some(&J::Null), "{what}");
+        assert_eq!(got[0].2.get("loose"), Some(&J::Null), "{what}");
+        assert_eq!(got[1].2["meta"], json!({"k": [1, null]}), "{what}");
+        assert!(
+            !got[1].2.contains_key("loose"),
+            "{what}: absent stays absent"
+        );
+        assert_eq!(got[2].2.get("meta"), Some(&J::Null), "{what}");
+        assert!(!got[2].2.contains_key("loose"), "{what}");
+    };
+    // Documents on memory into SQLite, and the typed layout on memory into the typed layout on
+    // SQLite: neither needs a server.
+    for typed in [false, true] {
+        let a = obop_storage::open("memory:").unwrap();
+        let b = dir.sqlite(&format!("rj{typed}.db"));
+        if typed {
+            a.layout_set(&spec(), "req").unwrap();
+            b.layout_set(&spec(), "req").unwrap();
+        }
+        fill(&a);
+        let what = if typed { "typed" } else { "documents" };
+        check(&a, what);
+        let c = sealed(&a, &dir, &format!("rj{typed}.obbk"), &keys(KA));
+        assert_eq!(c.manifest.models.get("req_docs"), Some(&4), "{what}");
+        assert!(verify_with(&c.data_path, &keys(KA)).unwrap().authenticated);
+        restore_sealed(
+            &b,
+            None,
+            2,
+            &c.data_path,
+            RestoreOptions::default(),
+            &keys(KA),
+            &mut |_| {},
+        )
+        .unwrap();
+        check(&b, what);
+        assert_eq!(all(&b), all(&a), "{what}");
+        let c2 = sealed(&b, &dir, &format!("rj{typed}-2.obbk"), &keys(KA));
+        assert!(c.manifest.records_sha256.is_some());
+        assert_eq!(
+            c2.manifest.records_sha256, c.manifest.records_sha256,
+            "{what}"
+        );
+    }
+    let Ok(base) = std::env::var("OBOP_TEST_POSTGRES_URL") else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    // PostgreSQL: documents into a typed table (the table's NOT NULL column holds the 'null'),
+    // the typed table into documents on SQLite, and back.
+    let (pa, pb) = (PgScratch::new(&base), PgScratch::new(&base));
+    let docs = obop_storage::open(&pa.url).unwrap();
+    fill(&docs);
+    check(&docs, "postgres documents");
+    let c = sealed(&docs, &dir, "pgdocs.obbk", &keys(KA));
+    let table = obop_storage::open(&pb.url).unwrap();
+    table.layout_set(&spec(), "req").unwrap();
+    restore_sealed(
+        &table,
+        None,
+        2,
+        &c.data_path,
+        RestoreOptions::default(),
+        &keys(KA),
+        &mut |_| {},
+    )
+    .unwrap_or_else(|e| panic!("documents into a typed table: {e}"));
+    check(&table, "postgres typed table");
+    let c2 = sealed(&table, &dir, "pgtable.obbk", &keys(KA));
+    assert_eq!(
+        c2.manifest.records_sha256, c.manifest.records_sha256,
+        "the typed table's backup holds the document layout's record lines"
+    );
+    let lite = dir.sqlite("from-table.db");
+    restore_sealed(
+        &lite,
+        None,
+        2,
+        &c2.data_path,
+        RestoreOptions::default(),
+        &keys(KA),
+        &mut |_| {},
+    )
+    .unwrap();
+    check(&lite, "documents on SQLite from the table");
+    assert_eq!(all(&lite), all(&table));
+}

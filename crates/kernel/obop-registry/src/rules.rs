@@ -959,7 +959,8 @@ impl Ctx<'_> {
                     target.name
                 ));
             }
-            if f.required && matches!(src, Src::Const(Lit::Null)) {
+            // `$null` is a value of a `json` field (OR-47, 2026-12-04), so a required one takes it.
+            if f.required && !f.kind.keeps_json_null() && matches!(src, Src::Const(Lit::Null)) {
                 return Err(format!(
                     "{what}: {}.{k} is required and cannot be emptied with $null",
                     target.name
@@ -1919,6 +1920,43 @@ mod tests {
             Effect::set_state_children("t_item", "lose"),
         ]));
         assert_eq!(problems(&m), Vec::<String>::new());
+    }
+
+    /// `$null` is a JSON null; a required `json` field holds one as a value (OR-47, 2026-12-04),
+    /// and a required field of any other kind still cannot be emptied with it.
+    #[test]
+    fn an_effect_may_write_null_to_a_required_json_field_and_to_no_other_required_field() {
+        let with = |effect: Effect| {
+            module(vec![
+                model(
+                    "t_order",
+                    vec![f("customer"), f("state").select(&["draft", "done"])],
+                    act(vec![effect]),
+                ),
+                model(
+                    "t_item",
+                    vec![
+                        f("sku").required(),
+                        f("meta").kind(FieldKind::Json).required(),
+                        f("n").kind(FieldKind::Number).required(),
+                    ],
+                    vec![],
+                ),
+            ])
+        };
+        let full = |k: &str| -> Effect {
+            let mut m = vec![("sku", "x"), ("meta", "$null"), ("n", "1")];
+            for e in &mut m {
+                if e.0 == k {
+                    e.1 = "$null";
+                }
+            }
+            Effect::create("t_item", &m)
+        };
+        // `meta` is a json field: a null is its value.
+        assert_eq!(problems(&with(full("meta"))), Vec::<String>::new());
+        has(&with(full("sku")), "cannot be emptied with $null");
+        has(&with(full("n")), "cannot be emptied with $null");
     }
 
     #[test]

@@ -122,6 +122,15 @@ impl FieldKind {
         }
     }
 
+    /// Whether a JSON `null` written to a field of this kind is a value of its own and not the
+    /// empty value: only in the kind `json`, as `jsonb` keeps `'null'` apart from SQL NULL (D104
+    /// Decision 2, OR-47 (a)). In a field of every other kind a null and an absent key are one
+    /// value. A required field of a kind that keeps a null counts a null as set (OR-47, the
+    /// ruling of 2026-12-04); an absent key is still missing.
+    pub fn keeps_json_null(&self) -> bool {
+        matches!(self, Self::Json)
+    }
+
     /// A `decimal` of this shape; `None` when the precision or scale is out of range.
     pub fn decimal(precision: u8, scale: u8, round: Option<Round>) -> Option<Self> {
         ((1..=MAX_PRECISION).contains(&precision) && scale <= MAX_SCALE && scale <= precision)

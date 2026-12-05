@@ -968,6 +968,132 @@ fn a_json_null_of_a_json_field_is_kept_by_the_swap_and_the_way_back() {
     assert_eq!(export_all(&*b), before, "and after the way back");
 }
 
+/// OR-47 (a) and the owner's ruling of 2026-12-04: a JSON null is a value of a `json` field, so a
+/// column that is NOT NULL (a required field) holds it as `'null'`. The swap converts a model whose
+/// required `json` field holds a JSON null on some records and a value on the rest, the export and
+/// its hash are the same after the swap and after the way back, and the plan still refuses a
+/// record that has no key at all (SQL NULL), and a null of a field of another kind.
+#[test]
+fn a_required_json_field_holding_a_json_null_converts_and_round_trips_with_equal_digests() {
+    use sha2::{Digest, Sha256};
+    let (db, b) = need_db!();
+    let spec = || {
+        let mut code = field("code", PgType::Text);
+        code.not_null = true;
+        let mut meta = field("meta", PgType::Jsonb);
+        meta.not_null = true;
+        TypedSpec::new(
+            "swap_req",
+            IdType::BigInt,
+            IdDefault::Sequence,
+            vec![code, meta, field("loose", PgType::Jsonb)],
+            vec![],
+        )
+        .unwrap()
+    };
+    let metas = [
+        J::Null,
+        json!({"a": [1, null], "b": {"c": null}}),
+        J::Null,
+        json!(0),
+        json!("x"),
+        json!([]),
+        J::Null,
+    ];
+    for (i, meta) in metas.iter().enumerate() {
+        let mut d = json!({"code": format!("c{i}"), "meta": meta});
+        if i == 0 {
+            d["loose"] = J::Null;
+        }
+        if i == 1 {
+            d["loose"] = json!({"k": null});
+        }
+        b.insert("swap_req", &(i + 1).to_string(), &fields(d))
+            .unwrap();
+    }
+    let hash = |rows: &[(String, String, Fields)]| -> String {
+        let mut h = Sha256::new();
+        for (m, id, f) in rows.iter().filter(|(m, _, _)| m == "swap_req") {
+            h.update(
+                format!(
+                    "{m}	{id}	{}
+",
+                    J::Object(f.clone())
+                )
+                .as_bytes(),
+            );
+        }
+        h.finalize().iter().map(|x| format!("{x:02x}")).collect()
+    };
+    let before = export_all(&*b);
+    let want = hash(&before);
+    assert_eq!(
+        before
+            .iter()
+            .filter(|(m, _, f)| m == "swap_req" && f["meta"].is_null())
+            .count(),
+        3
+    );
+    b.layout_set(&spec(), "test").unwrap();
+    let plan = b.layout_plan("swap_req", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    assert_eq!(plan.null_keys, 0, "{plan:?}");
+    // The rehearsal of the swap is the same copy and the same comparison, and it succeeds.
+    let done = b.layout_apply("swap_req", &SwapOptions::default()).unwrap();
+    assert_eq!(done.records, 7);
+    assert_eq!(
+        hash(&export_all(&*b)),
+        want,
+        "the export hash after the swap"
+    );
+    assert_eq!(export_all(&*b), before);
+    let r = client(&db)
+        .query_one(
+            "SELECT count(*) FILTER (WHERE meta = 'null'::jsonb), count(*) FILTER (WHERE meta IS NULL),                     count(*) FILTER (WHERE loose = 'null'::jsonb), count(*) FILTER (WHERE loose IS NULL)              FROM swap_req",
+            &[],
+        )
+        .unwrap();
+    let got: Vec<i64> = (0..4).map(|i| r.get(i)).collect();
+    assert_eq!(
+        got,
+        vec![3, 0, 1, 5],
+        "'null' in meta (never SQL NULL), loose apart from absent"
+    );
+    b.layout_revert("swap_req", &SwapOptions::default())
+        .unwrap();
+    assert_eq!(hash(&export_all(&*b)), want, "and after the way back");
+    assert_eq!(export_all(&*b), before);
+    // A record with no `meta` key is still refused as required, never its value, and so is one
+    // whose key holds a null in a text field (the one empty value of every other kind).
+    b.insert("swap_req", "8", &fields(json!({"code": "no meta"})))
+        .unwrap();
+    b.insert(
+        "swap_req",
+        "9",
+        &fields(json!({"code": null, "meta": null})),
+    )
+    .unwrap();
+    let plan = b.layout_plan("swap_req", LayoutDirection::Apply).unwrap();
+    let mut refused: Vec<(String, String)> = plan
+        .refused
+        .iter()
+        .map(|x| (x.id.clone(), x.field.clone()))
+        .collect();
+    refused.sort();
+    assert_eq!(
+        refused,
+        vec![
+            ("8".to_string(), "meta".to_string()),
+            ("9".to_string(), "code".to_string())
+        ],
+        "{plan:?}"
+    );
+    assert_eq!(
+        plan.null_keys, 1,
+        "the null of the text field is counted and gone: {plan:?}"
+    );
+}
+
 #[test]
 fn an_undeclared_key_of_a_waiting_model_can_be_left_or_dropped_but_not_set() {
     // Q171: a record that holds a key the model does not declare stays repairable. A write that
