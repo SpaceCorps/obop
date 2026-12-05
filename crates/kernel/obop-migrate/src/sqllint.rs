@@ -44,6 +44,14 @@
 //!
 //! Where the text is `{schema}`, the runner puts the schema's name. Only that placeholder exists.
 //!
+//! **The read view of a typed model** (D99 Decision 18). A name that starts with `_own_` is obop's:
+//! the lint reads the name, however it is qualified or quoted, and not only `{schema}._own_x`. A
+//! declared view is read in `FROM`, `JOIN` and `USING` and nowhere else (`import-write`), an
+//! undeclared one or one in another schema is refused (`outside-schema`), and a string that holds
+//! the name as a word is refused. What the lint cannot see (a name built in pieces, a write to a
+//! view of the module's own over the view) the owner role cannot do either: it holds no write
+//! right on the view (`obop-storage`, `modread`).
+//!
 //! **What this is not.** It is a guard against a mistake and against a copy-paste from a source
 //! that was not written for obop, read by a person in review too. The native module is trusted
 //! code (D98): it can run anything on its own connection. What the roles hold for a statement that
@@ -373,6 +381,10 @@ fn name_of(t: &Tok) -> Option<String> {
 /// Decision 18): `{schema}._own_<model>`.
 pub const SELF_SCHEMA: &str = "{schema}";
 
+/// The prefix of the read views obop makes in a module's schema (D99 Decision 18). It is obop's:
+/// a name that starts with it is the view of a declared read, or it is refused.
+const OWN_PREFIX: &str = "_own_";
+
 struct Ctx<'a> {
     statement: usize,
     problems: &'a mut Vec<Problem>,
@@ -581,36 +593,20 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 "COPY reads or writes the server's files and runs programs",
             );
         }
-        // D99 Decision 18: the read view of one of the module's own typed models,
-        // `{schema}._own_<model>`, which obop makes from `NativeModule::sql_reads`. Read only.
-        if tok.t == T::Schema
-            && sym(t, i + 1, '.')
-            && let Some(next) = t.get(i + 2).and_then(name_of)
-            && next.starts_with("_own_")
+        // D99 Decision 18: the read view of one of the module's own typed models, `_own_<model>`,
+        // which obop makes from `NativeModule::sql_reads`. Every way a statement can name it is
+        // read here, by the name and not by the way it is qualified: `{schema}._own_x`, `_own_x`
+        // (found through the search path), `"_own_x"`, `public._own_x`, `ONLY _own_x`, and so on.
+        if matches!(tok.t, T::Word(_) | T::Ident(_))
+            && let Some(name) = name_of(tok)
+            && name.starts_with(OWN_PREFIX)
         {
-            if !c
-                .imports
-                .iter()
-                .any(|(s, w)| s == SELF_SCHEMA && *w == next)
-            {
-                c.add(
-                    tok.line,
-                    "outside-schema",
-                    format!(
-                        "{{schema}}.{next} is not a declared read of this module: obop makes the views `_own_<model>` from NativeModule::sql_reads (D99 Decision 18), and the prefix is reserved"
-                    ),
-                );
-            } else if let Some(why) = import_misuse(t, i) {
-                c.add(
-                    tok.line,
-                    "import-write",
-                    format!("{{schema}}.{next} is obop's read view of a typed model: {why}"),
-                );
-            }
+            check_own_view(c, t, i, &name);
         }
         // A name qualified with a schema: `q . x`.
         if sym(t, i + 1, '.')
             && let Some(q) = name_of(tok)
+            && !q.starts_with(OWN_PREFIX)
             && t.get(i + 2).is_some()
             && !sym(t, i.wrapping_sub(1), '.')
         {
@@ -955,6 +951,183 @@ fn statement_verb(t: &[Tok], i: usize) -> Option<&str> {
         Some(T::Word(w)) => Some(w.as_str()),
         _ => None,
     }
+}
+
+/// A name that starts with `_own_` at token `i`, however it is written (D99 Decision 18). It is
+/// either one of the module's declared reads, which a statement may read and nothing more, or it
+/// is refused by name. What the lint looks at is the name, and not how it is qualified: a step
+/// runs as the owner role, which owns the typed table, and the view is a simple view that PostgreSQL
+/// would let a write go through, so the lint may not leave a way of naming it unread. (The
+/// database holds the same line for what the lint cannot see: see `obop-storage`, `modread`.)
+fn check_own_view(c: &mut Ctx, t: &[Tok], i: usize, name: &str) {
+    let line = t[i].line;
+    // Where the name starts as written: `a.b._own_x` starts at `a`.
+    let mut s = i;
+    while s >= 2 && sym(t, s - 1, '.') && (name_of(&t[s - 2]).is_some() || t[s - 2].t == T::Schema)
+    {
+        s -= 2;
+    }
+    let shown: String = t[s..=i]
+        .iter()
+        .map(|x| match &x.t {
+            T::Schema => "{schema}".to_string(),
+            T::Sym(c) => c.to_string(),
+            _ => name_of(x).unwrap_or_default(),
+        })
+        .collect();
+    let declared = c
+        .imports
+        .iter()
+        .any(|(sch, w)| sch == SELF_SCHEMA && w == name);
+    if !declared {
+        c.add(
+            line,
+            "outside-schema",
+            format!(
+                "{shown} is not a declared read of this module: obop makes the views `_own_<model>` from NativeModule::sql_reads (D99 Decision 18), and the prefix is reserved"
+            ),
+        );
+        return;
+    }
+    if s != i && !(s + 2 == i && t[s].t == T::Schema) {
+        c.add(
+            line,
+            "outside-schema",
+            format!(
+                "{shown}: the read view of a typed model is in the module's own schema: write {{schema}}.{name}, or {name} alone"
+            ),
+        );
+    }
+    if let Some(why) = own_view_misuse(t, s, i) {
+        c.add(
+            line,
+            "import-write",
+            format!("{shown} is obop's read view of a typed model: {why}"),
+        );
+    }
+}
+
+/// Why the read view named at tokens `s..=i` may not be used where it is; `None` when the use is
+/// a read. The view is read in `FROM`, `JOIN` and `USING` (and as a column's qualifier,
+/// `_own_x.id`, and as a row type, `_own_x%ROWTYPE`, `SETOF _own_x`), and nowhere else: every
+/// other place a relation can be named is a write, a change of the view or a way around it
+/// (`INSERT INTO`, `UPDATE`, `DELETE FROM`, `MERGE INTO`, `ONLY`, `TRUNCATE`, `TABLE`, `ON` of a
+/// trigger, a policy or an index, `REFERENCES`, `LIKE`, `INHERITS`, `TO` of a rule, and the
+/// statements that name an object to change it). It is a list of what is allowed.
+fn own_view_misuse(t: &[Tok], s: usize, i: usize) -> Option<&'static str> {
+    const READ_ONLY: &str = "it is read with SELECT, and only read (after FROM, JOIN or USING): to change the records of the model use the model's commands, and keep what the module writes itself in a table of {schema}";
+    if matches!(
+        statement_verb(t, s),
+        Some(
+            "drop"
+                | "alter"
+                | "comment"
+                | "analyze"
+                | "reindex"
+                | "truncate"
+                | "grant"
+                | "revoke"
+                | "copy"
+                | "lock"
+                | "vacuum"
+                | "cluster"
+                | "refresh"
+                | "security"
+                | "reassign"
+                | "import"
+        )
+    ) {
+        return Some(
+            "DROP, ALTER, COMMENT, GRANT, REVOKE, TRUNCATE, COPY and the like name only objects of the module's own schema: obop makes and changes this view, and a step never does",
+        );
+    }
+    // A column's qualifier (`_own_x.id`) or a row type.
+    if sym(t, i + 1, '.') || (sym(t, i + 1, '%') && word(t, i + 2, "rowtype")) {
+        return None;
+    }
+    let mut p = s;
+    if p >= 1 && word(t, p - 1, "only") {
+        p -= 1;
+    }
+    let mut q = p;
+    while q >= 1 && sym(t, q - 1, '(') {
+        q -= 1;
+    }
+    let Some(prev) = q.checked_sub(1).map(|k| &t[k].t) else {
+        return Some(READ_ONLY);
+    };
+    let read = match prev {
+        T::Word(w) => match w.as_str() {
+            "from" => !(q >= 2 && word(t, q - 2, "delete")),
+            "join" | "using" | "lateral" | "setof" => true,
+            _ => false,
+        },
+        T::Sym(',') => in_from_list(t, q - 1),
+        _ => false,
+    };
+    if read { None } else { Some(READ_ONLY) }
+}
+
+/// The comma at `comma` is in the list of a `FROM`, a `JOIN ... ON ...,` or a `USING`: walking
+/// back at the same bracket depth finds one of those words before it finds a word that starts a
+/// list of something else.
+fn in_from_list(t: &[Tok], comma: usize) -> bool {
+    let mut depth = 0i32;
+    for k in (0..comma).rev() {
+        match &t[k].t {
+            T::Sym(')') => depth += 1,
+            T::Sym('(') => {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+            }
+            T::Word(w) if depth == 0 => match w.as_str() {
+                "from" | "join" | "using" => return true,
+                "select" | "where" | "set" | "values" | "returning" | "group" | "order"
+                | "having" | "into" | "update" | "insert" | "delete" | "table" | "with"
+                | "limit" | "union" | "intersect" | "except" => return false,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    false
+}
+
+/// A string that names the view of a typed model: `'_own_x'`, `'INSERT INTO _own_x ...'`. The
+/// lint does not read a string as SQL, and a statement built from one (`EXECUTE format(..., '_own_x')`
+/// in a function body) would write the view as the owner role. The name must stand in the statement,
+/// where it is read, so a string that holds it as a word (not as the tail of another word, as in
+/// `my_own_thing`) is refused. A string built in pieces gets past this; the database holds that line
+/// (`obop-storage`, `modread`: the owner role holds no write right on the view).
+fn check_own_strings(c: &mut Ctx, t: &[Tok]) {
+    for tok in t {
+        if let T::Str(s) = &tok.t
+            && names_own_view(s)
+        {
+            c.add(
+                tok.line,
+                "import-write",
+                "a string names the read view of a typed model (`_own_...`): a string is not read as SQL by this check, and a statement built from it could write the view; name the view in the statement itself, where it is read, and only read",
+            );
+        }
+    }
+}
+
+fn names_own_view(s: &str) -> bool {
+    let l = s.to_lowercase();
+    let b = l.as_bytes();
+    let mut from = 0;
+    while let Some(p) = l[from..].find(OWN_PREFIX) {
+        let at = from + p;
+        if at == 0 || !(b[at - 1].is_ascii_alphanumeric() || b[at - 1] == b'_' || b[at - 1] == b'$')
+        {
+            return true;
+        }
+        from = at + 1;
+    }
+    false
 }
 
 /// Why the import named at token `i` (the schema) may not be used where it is: the other module's
@@ -1523,9 +1696,23 @@ fn lint_in(
                 }
                 _ => None,
             };
-            let Some(body) = inner else { continue };
+            let Some(body) = inner else {
+                // A string literal: the lint does not read it as SQL, and it may not name the view
+                // of a typed model (D99 Decision 18).
+                check_own_strings(&mut c, std::slice::from_ref(tok));
+                continue;
+            };
             if !is_function {
                 // A dollar-quoted text in a statement that is not a function: a literal.
+                if names_own_view(body) {
+                    check_own_strings(
+                        &mut c,
+                        &[Tok {
+                            t: T::Str(body.to_string()),
+                            ..tok.clone()
+                        }],
+                    );
+                }
                 continue;
             }
             match tokenize(body) {
@@ -1540,6 +1727,7 @@ fn lint_in(
                         };
                         check_references(&mut cc, &bt, true);
                         check_execute(&mut cc, &bt, true);
+                        check_own_strings(&mut cc, &bt);
                     }
                     for mut p in sub {
                         p.line += tok.line - 1;

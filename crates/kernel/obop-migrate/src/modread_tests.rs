@@ -180,7 +180,31 @@ struct World {
 
 impl World {
     fn new() -> Option<World> {
+        Self::make(false)
+    }
+
+    /// A world whose owner role (the role that runs the steps and owns the typed table) is not a
+    /// superuser, as on a managed server: needed wherever a test asks what a step may do, since a
+    /// superuser may do everything.
+    fn new_owned() -> Option<World> {
+        Self::make(true)
+    }
+
+    fn make(owned: bool) -> Option<World> {
         let mut db = TestDb::new()?;
+        let door = if owned {
+            let url = db.role("owner", "NOSUPERUSER CREATEROLE CREATEDB").unwrap();
+            db.connect()
+                .batch_execute(&format!(
+                    "GRANT CREATE ON DATABASE {n} TO {o}; GRANT ALL ON SCHEMA public TO {o}",
+                    n = db.name(),
+                    o = db.role_name("owner")
+                ))
+                .unwrap();
+            url
+        } else {
+            db.url().to_string()
+        };
         let login_url = db
             .role(
                 "modsql",
@@ -190,8 +214,8 @@ impl World {
         let login = db.role_name("modsql");
         let ids = vec!["alpha".to_string()];
         let group = group_role_of(&login, "alpha").unwrap();
-        provision(db.url(), &login, &ids).unwrap();
-        let backend = obop_storage::open(db.url()).unwrap();
+        provision(&door, &login, &ids).unwrap();
+        let backend = obop_storage::open(&door).unwrap();
         Some(World {
             db: Some(db),
             login,
@@ -374,4 +398,707 @@ fn a_step_that_creates_a_table_of_the_reserved_prefix_is_refused_by_the_lint() {
     )
     .unwrap_err();
     assert!(e.contains("import-write"), "{e}");
+}
+
+// ---- every way of naming the view (the review of Decision 18, finding 1) ---------------------
+
+fn rules_of(sql: &str) -> Result<(), Vec<String>> {
+    lint_linked("alpha", &own(), sql, SqlKind::Sql)
+        .map(|_| ())
+        .map_err(|p| {
+            p.iter()
+                .map(|x| format!("[{}] {}", x.rule, x.message))
+                .collect()
+        })
+}
+
+/// The forms of a read, each a statement that PostgreSQL accepts (they run on a server in
+/// `every_form_of_a_read_that_the_lint_passes_runs_on_the_server`).
+const READS: &[(&str, &str)] = &[
+    (
+        "qualified",
+        "CREATE VIEW {schema}.r1 AS SELECT id FROM {schema}._own_alpha_item;",
+    ),
+    (
+        "unqualified",
+        "CREATE VIEW {schema}.r2 AS SELECT id FROM _own_alpha_item;",
+    ),
+    (
+        "quoted",
+        "CREATE VIEW {schema}.r3 AS SELECT id FROM \"_own_alpha_item\";",
+    ),
+    (
+        "schema and quoted",
+        "CREATE VIEW {schema}.r4 AS SELECT id FROM {schema}.\"_own_alpha_item\";",
+    ),
+    (
+        "upper case, unquoted",
+        "CREATE VIEW {schema}.r5 AS SELECT id FROM _OWN_Alpha_Item;",
+    ),
+    (
+        "alias with AS",
+        "CREATE VIEW {schema}.r6 AS SELECT i.id FROM _own_alpha_item AS i;",
+    ),
+    (
+        "alias without AS",
+        "CREATE VIEW {schema}.r7 AS SELECT i.id FROM _own_alpha_item i;",
+    ),
+    (
+        "ONLY",
+        "CREATE VIEW {schema}.r8 AS SELECT id FROM ONLY _own_alpha_item;",
+    ),
+    (
+        "a column of it, qualified by its name",
+        "CREATE VIEW {schema}.r9 AS SELECT _own_alpha_item.id FROM _own_alpha_item;",
+    ),
+    (
+        "a column of it, qualified by schema and name",
+        "CREATE VIEW {schema}.r10 AS SELECT {schema}._own_alpha_item.id FROM {schema}._own_alpha_item;",
+    ),
+    (
+        "a join",
+        "CREATE VIEW {schema}.r11 AS SELECT t.item, i.name FROM {schema}.tag t JOIN _own_alpha_item i ON i.id = t.item;",
+    ),
+    (
+        "a join with the view first",
+        "CREATE VIEW {schema}.r12 AS SELECT i.id FROM _own_alpha_item i JOIN {schema}.tag t ON t.item = i.id;",
+    ),
+    (
+        "a join using",
+        "CREATE VIEW {schema}.r13 AS SELECT id FROM {schema}.t JOIN _own_alpha_item USING (id);",
+    ),
+    (
+        "a list of tables",
+        "CREATE VIEW {schema}.r14 AS SELECT i.id FROM {schema}.tag t, _own_alpha_item i WHERE t.item = i.id;",
+    ),
+    (
+        "a list of tables after a join with a condition",
+        "CREATE VIEW {schema}.r15 AS SELECT i.id FROM {schema}.tag a JOIN {schema}.tag b ON a.item = b.item, _own_alpha_item i;",
+    ),
+    (
+        "a subquery",
+        "CREATE VIEW {schema}.r16 AS SELECT item FROM {schema}.tag WHERE item IN (SELECT id FROM _own_alpha_item);",
+    ),
+    (
+        "exists",
+        "CREATE VIEW {schema}.r17 AS SELECT item FROM {schema}.tag t WHERE EXISTS (SELECT 1 FROM {schema}._own_alpha_item i WHERE i.id = t.item);",
+    ),
+    (
+        "a brackets join",
+        "CREATE VIEW {schema}.r18 AS SELECT i.id FROM {schema}.tag t JOIN (_own_alpha_item i JOIN {schema}.tag u ON u.item = i.id) ON i.id = t.item;",
+    ),
+    (
+        "a lateral subquery",
+        "CREATE VIEW {schema}.r19 AS SELECT t.item, x.n FROM {schema}.tag t, LATERAL (SELECT count(*) AS n FROM _own_alpha_item i WHERE i.id = t.item) x;",
+    ),
+    (
+        "a materialized view",
+        "CREATE MATERIALIZED VIEW {schema}.r20 AS SELECT id FROM _own_alpha_item;",
+    ),
+    (
+        "a backfill",
+        "INSERT INTO {schema}.t (id) SELECT id FROM _own_alpha_item;",
+    ),
+    (
+        "a common table expression",
+        "WITH x AS (SELECT id FROM _own_alpha_item) INSERT INTO {schema}.t (id) SELECT id FROM x;",
+    ),
+    (
+        "an update from it",
+        "UPDATE {schema}.t SET id = i.name FROM _own_alpha_item i WHERE i.id = {schema}.t.id;",
+    ),
+    (
+        "an update from it, after a list",
+        "UPDATE {schema}.t SET id = i.name FROM {schema}.tag g, _own_alpha_item i WHERE i.id = g.item;",
+    ),
+    (
+        "a delete using it",
+        "DELETE FROM {schema}.t USING _own_alpha_item i WHERE i.id = {schema}.t.id;",
+    ),
+    (
+        "a delete using it, after a list",
+        "DELETE FROM {schema}.t USING {schema}.tag g, _own_alpha_item i WHERE i.id = g.item AND {schema}.t.id = i.id;",
+    ),
+    (
+        "a function body that reads it",
+        "CREATE FUNCTION {schema}.f1() RETURNS bigint LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN RETURN (SELECT count(*) FROM _own_alpha_item); END $$;",
+    ),
+    (
+        "a function body that loops over it",
+        "CREATE FUNCTION {schema}.f2() RETURNS bigint LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE r record; n bigint := 0; BEGIN FOR r IN SELECT id FROM _own_alpha_item LOOP n := n + 1; END LOOP; RETURN n; END $$;",
+    ),
+    (
+        "a function body with its row type",
+        "CREATE FUNCTION {schema}.f3() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE r _own_alpha_item%ROWTYPE; BEGIN SELECT * INTO r FROM _own_alpha_item LIMIT 1; RETURN r.name; END $$;",
+    ),
+    (
+        "a function that returns a set of its rows",
+        "CREATE FUNCTION {schema}.f4() RETURNS SETOF _own_alpha_item LANGUAGE sql STABLE SET search_path = {schema}, pg_temp AS $$ SELECT id, name FROM _own_alpha_item $$;",
+    ),
+    (
+        "a word that holds the prefix inside another word",
+        "COMMENT ON TABLE {schema}.t IS 'a_own_thing, my_own_view';",
+    ),
+];
+
+/// The forms that write, make, change or name the view in any other way, and the forms that name
+/// a view that is not declared or that is in another schema. Every one is refused by name.
+const REFUSED: &[(&str, &str, &[&str])] = &[
+    // inserts
+    (
+        "an insert, qualified",
+        "INSERT INTO {schema}._own_alpha_item (id) VALUES ('x');",
+        &["import-write"],
+    ),
+    (
+        "an insert, unqualified",
+        "INSERT INTO _own_alpha_item (id) VALUES ('x');",
+        &["import-write"],
+    ),
+    (
+        "an insert, quoted",
+        "INSERT INTO \"_own_alpha_item\" (id) VALUES ('x');",
+        &["import-write"],
+    ),
+    (
+        "an insert, schema and quoted",
+        "INSERT INTO {schema}.\"_own_alpha_item\" (id) VALUES ('x');",
+        &["import-write"],
+    ),
+    (
+        "an insert, upper case",
+        "INSERT INTO _OWN_ALPHA_ITEM (id) VALUES ('x');",
+        &["import-write"],
+    ),
+    (
+        "an insert with an alias",
+        "INSERT INTO _own_alpha_item AS a (id) VALUES ('x');",
+        &["import-write"],
+    ),
+    (
+        "the insert of the review: a table of the module only makes the placeholder rule pass",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY); INSERT INTO {schema}.tag VALUES ('99'); INSERT INTO _own_alpha_item (id, name) SELECT item, 'zz' FROM {schema}.tag;",
+        &["import-write"],
+    ),
+    (
+        "an insert in a common table expression",
+        "WITH s AS (SELECT 'x' AS id) INSERT INTO _own_alpha_item (id) SELECT id FROM s;",
+        &["import-write"],
+    ),
+    // updates
+    (
+        "an update, unqualified",
+        "UPDATE _own_alpha_item SET name = 'x';",
+        &["import-write"],
+    ),
+    (
+        "an update from a table of the module",
+        "UPDATE _own_alpha_item SET name = 'x' FROM {schema}.t WHERE true;",
+        &["import-write"],
+    ),
+    (
+        "an update with ONLY",
+        "UPDATE ONLY _own_alpha_item SET name = 'x';",
+        &["import-write"],
+    ),
+    (
+        "an update with an alias",
+        "UPDATE _own_alpha_item AS a SET name = 'x';",
+        &["import-write"],
+    ),
+    (
+        "an update, quoted",
+        "UPDATE {schema}.\"_own_alpha_item\" SET name = 'x';",
+        &["import-write"],
+    ),
+    // deletes
+    (
+        "a delete, unqualified",
+        "DELETE FROM _own_alpha_item;",
+        &["import-write"],
+    ),
+    (
+        "the delete of the review",
+        "DELETE FROM _own_alpha_item USING {schema}.tag t WHERE _own_alpha_item.id = '2' AND t.item = '99';",
+        &["import-write"],
+    ),
+    (
+        "a delete with ONLY",
+        "DELETE FROM ONLY _own_alpha_item;",
+        &["import-write"],
+    ),
+    (
+        "a delete with an alias",
+        "DELETE FROM _own_alpha_item AS a USING {schema}.tag t WHERE a.id = t.item;",
+        &["import-write"],
+    ),
+    (
+        "a delete in a common table expression",
+        "WITH d AS (DELETE FROM _own_alpha_item RETURNING id) INSERT INTO {schema}.t (id) SELECT id FROM d;",
+        &["import-write"],
+    ),
+    // merge, copy, truncate
+    (
+        "a merge into it",
+        "MERGE INTO _own_alpha_item t USING {schema}.tag s ON t.id = s.item WHEN MATCHED THEN DELETE;",
+        &["import-write", "statement-kind"],
+    ),
+    (
+        "a copy from it",
+        "COPY _own_alpha_item TO STDOUT;",
+        &["import-write", "copy"],
+    ),
+    (
+        "a copy to it",
+        "COPY {schema}._own_alpha_item FROM STDIN;",
+        &["import-write", "copy"],
+    ),
+    (
+        "a truncate",
+        "TRUNCATE _own_alpha_item;",
+        &["import-write", "statement-kind"],
+    ),
+    (
+        "a truncate in a list",
+        "TRUNCATE TABLE ONLY {schema}.tag, _own_alpha_item;",
+        &["import-write", "statement-kind"],
+    ),
+    // select into, the table-less form
+    (
+        "a SELECT INTO",
+        "SELECT id INTO {schema}.copy_of FROM {schema}.tag; SELECT 1 INTO _own_alpha_item FROM {schema}.tag;",
+        &["import-write"],
+    ),
+    (
+        "the table-less form",
+        "INSERT INTO {schema}.t TABLE _own_alpha_item;",
+        &["import-write"],
+    ),
+    (
+        "a whole row as a value",
+        "INSERT INTO {schema}.t (id) SELECT to_jsonb(_own_alpha_item)::text FROM {schema}.tag, _own_alpha_item;",
+        &["import-write"],
+    ),
+    // make, change, drop, comment, grant
+    (
+        "a create of the view",
+        "CREATE VIEW {schema}._own_alpha_item AS SELECT 1 AS id;",
+        &["import-write"],
+    ),
+    (
+        "a create or replace of the view over a table of the module",
+        "CREATE OR REPLACE VIEW _own_alpha_item AS SELECT item AS id FROM {schema}.tag;",
+        &["import-write"],
+    ),
+    (
+        "a table of that name",
+        "CREATE TABLE _own_alpha_item (id text);",
+        &["import-write"],
+    ),
+    (
+        "a materialized view of that name",
+        "CREATE MATERIALIZED VIEW {schema}._own_alpha_item AS SELECT 1 AS id;",
+        &["import-write"],
+    ),
+    (
+        "a function of that name",
+        "CREATE FUNCTION {schema}._own_alpha_item() RETURNS int LANGUAGE sql SET search_path = {schema}, pg_temp AS $$ SELECT 1 $$;",
+        &["import-write"],
+    ),
+    (
+        "a drop",
+        "DROP VIEW {schema}._own_alpha_item;",
+        &["import-write"],
+    ),
+    (
+        "a drop, unqualified and in a list",
+        "DROP VIEW {schema}.zz, _own_alpha_item;",
+        &["import-write"],
+    ),
+    (
+        "a drop, quoted, with cascade",
+        "DROP VIEW IF EXISTS \"_own_alpha_item\" CASCADE;",
+        &["import-write"],
+    ),
+    (
+        "a drop as a table",
+        "DROP TABLE _own_alpha_item;",
+        &["import-write"],
+    ),
+    (
+        "an alter",
+        "ALTER VIEW _own_alpha_item RENAME TO x;",
+        &["import-write"],
+    ),
+    (
+        "an alter as a table",
+        "ALTER TABLE {schema}._own_alpha_item ADD COLUMN x int;",
+        &["import-write"],
+    ),
+    (
+        "an alter of an option",
+        "ALTER VIEW IF EXISTS {schema}._own_alpha_item SET (security_invoker = false);",
+        &["import-write"],
+    ),
+    (
+        "a comment",
+        "COMMENT ON VIEW _own_alpha_item IS 'x';",
+        &["import-write"],
+    ),
+    (
+        "a comment on a column",
+        "COMMENT ON COLUMN {schema}._own_alpha_item.id IS 'x';",
+        &["import-write"],
+    ),
+    (
+        "a comment on a column, unqualified",
+        "COMMENT ON COLUMN _own_alpha_item.id IS 'x';",
+        &["import-write"],
+    ),
+    (
+        "a grant",
+        "GRANT INSERT ON _own_alpha_item TO PUBLIC;",
+        &["import-write", "grant"],
+    ),
+    (
+        "a revoke",
+        "REVOKE ALL ON {schema}._own_alpha_item FROM PUBLIC;",
+        &["import-write", "grant"],
+    ),
+    (
+        "a refresh",
+        "REFRESH MATERIALIZED VIEW _own_alpha_item;",
+        &["import-write"],
+    ),
+    ("an analyze", "ANALYZE _own_alpha_item;", &["import-write"]),
+    // what hangs on it
+    (
+        "a trigger on it",
+        "CREATE TRIGGER t AFTER INSERT ON _own_alpha_item FOR EACH ROW EXECUTE FUNCTION {schema}.f();",
+        &["import-write"],
+    ),
+    (
+        "a trigger on it, instead of",
+        "CREATE TRIGGER t INSTEAD OF INSERT ON {schema}._own_alpha_item FOR EACH ROW EXECUTE FUNCTION {schema}.f();",
+        &["import-write"],
+    ),
+    (
+        "an index on it",
+        "CREATE INDEX i ON _own_alpha_item (id);",
+        &["import-write"],
+    ),
+    (
+        "a policy on it",
+        "CREATE POLICY p ON _own_alpha_item USING (true);",
+        &["import-write", "statement-kind"],
+    ),
+    (
+        "a rule on it",
+        "CREATE RULE r AS ON INSERT TO _own_alpha_item DO INSTEAD NOTHING;",
+        &["import-write", "statement-kind"],
+    ),
+    (
+        "a foreign key to it",
+        "CREATE TABLE {schema}.t (id text REFERENCES _own_alpha_item (id));",
+        &["import-write"],
+    ),
+    (
+        "a table like it",
+        "CREATE TABLE {schema}.t (LIKE _own_alpha_item);",
+        &["import-write"],
+    ),
+    (
+        "a table that inherits it",
+        "CREATE TABLE {schema}.t (x int) INHERITS (_own_alpha_item);",
+        &["import-write"],
+    ),
+    (
+        "a table that inherits it, in a list",
+        "CREATE TABLE {schema}.t (x int) INHERITS ({schema}.tag, _own_alpha_item);",
+        &["import-write"],
+    ),
+    (
+        "a column of that name",
+        "CREATE TABLE {schema}.t (id text, _own_alpha_item text);",
+        &["import-write"],
+    ),
+    (
+        "an alias of that name",
+        "CREATE VIEW {schema}.v AS SELECT 1 FROM {schema}.tag AS _own_alpha_item;",
+        &["import-write"],
+    ),
+    // function bodies
+    (
+        "an insert in a function body",
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN INSERT INTO _own_alpha_item (id) VALUES ('x'); END $$;",
+        &["import-write"],
+    ),
+    (
+        "a delete in a function body",
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN DELETE FROM {schema}._own_alpha_item; END $$;",
+        &["import-write"],
+    ),
+    (
+        "an update in a function body, after a condition",
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN IF true THEN UPDATE ONLY _own_alpha_item SET name = 'x'; END IF; END $$;",
+        &["import-write"],
+    ),
+    (
+        "a statement built from a template that names the view",
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('INSERT INTO _own_alpha_item (id) VALUES (%L)', 'x'); END $$;",
+        &["import-write"],
+    ),
+    (
+        "a statement built from a template and the name as a string",
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('INSERT INTO %I (id) VALUES (%L)', '_own_alpha_item', 'x'); END $$;",
+        &["import-write"],
+    ),
+    (
+        "a function body given as a string that writes",
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS 'BEGIN DELETE FROM _own_alpha_item; END';",
+        &["import-write"],
+    ),
+    // a string
+    (
+        "the name in a string",
+        "INSERT INTO {schema}.t (id) VALUES ('_own_alpha_item');",
+        &["import-write"],
+    ),
+    (
+        "the name in a string, in a dollar quote",
+        "INSERT INTO {schema}.t (id) VALUES ($q$delete from _own_alpha_item$q$);",
+        &["import-write"],
+    ),
+    (
+        "the name in a string, upper case, after a dot",
+        "INSERT INTO {schema}.t (id) VALUES ('{schema}._OWN_alpha_item');",
+        &["import-write"],
+    ),
+    // not declared, or in another schema
+    (
+        "another model, unqualified",
+        "CREATE VIEW {schema}.v AS SELECT id FROM _own_other;",
+        &["outside-schema"],
+    ),
+    (
+        "another model, qualified",
+        "CREATE VIEW {schema}.v AS SELECT id FROM {schema}._own_other;",
+        &["outside-schema"],
+    ),
+    (
+        "another model, quoted",
+        "CREATE VIEW {schema}.v AS SELECT id FROM \"_own_other\";",
+        &["outside-schema"],
+    ),
+    (
+        "another model, written to",
+        "INSERT INTO _own_other (id) VALUES ('x');",
+        &["outside-schema"],
+    ),
+    (
+        "a read in public",
+        "CREATE VIEW {schema}.v AS SELECT id FROM public._own_alpha_item;",
+        &["outside-schema"],
+    ),
+    (
+        "a write in public",
+        "INSERT INTO public._own_alpha_item (id) VALUES ('x');",
+        &["outside-schema", "import-write"],
+    ),
+    (
+        "a read in the module's schema by its name",
+        "CREATE VIEW {schema}.v AS SELECT id FROM mod_alpha._own_alpha_item;",
+        &["outside-schema"],
+    ),
+    (
+        "a write in another module's schema",
+        "UPDATE \"mod_beta\".\"_own_alpha_item\" SET name = 'x';",
+        &["outside-schema", "import-write"],
+    ),
+    (
+        "a read in a schema of any name",
+        "CREATE VIEW {schema}.v AS SELECT id FROM anything._own_alpha_item;",
+        &["outside-schema"],
+    ),
+    (
+        "a write in a schema of any name",
+        "DELETE FROM anything._own_alpha_item;",
+        &["outside-schema", "import-write"],
+    ),
+    (
+        "a read in a database and a schema",
+        "CREATE VIEW {schema}.v AS SELECT id FROM db.public._own_alpha_item;",
+        &["outside-schema"],
+    ),
+];
+
+#[test]
+fn every_way_of_naming_the_view_is_read_by_its_name_and_a_write_is_refused() {
+    let mut wrong: Vec<String> = Vec::new();
+    for (form, sql) in READS {
+        if let Err(e) = rules_of(sql) {
+            wrong.push(format!(
+                "READ {form} was refused: {}\n  {sql}",
+                e.join(" | ")
+            ));
+        }
+    }
+    for (form, sql, rules) in REFUSED {
+        match rules_of(sql) {
+            Ok(()) => wrong.push(format!("WRITE {form} passed the lint\n  {sql}")),
+            Err(e) => {
+                let all = e.join(" | ");
+                for r in *rules {
+                    if !all.contains(&format!("[{r}]")) {
+                        wrong.push(format!("WRITE {form}: no [{r}] in {all}\n  {sql}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_refusal_tells_the_author_what_to_do() {
+    let e = lint("INSERT INTO _own_alpha_item (id) VALUES ('x');").unwrap_err();
+    assert!(
+        e.contains("[import-write]")
+            && e.contains("_own_alpha_item is obop's read view of a typed model")
+            && e.contains("only read")
+            && e.contains("use the model's commands")
+            && e.contains("a table of {schema}"),
+        "{e}"
+    );
+    let e = lint("CREATE VIEW {schema}.v AS SELECT id FROM anything._own_alpha_item;").unwrap_err();
+    assert!(
+        e.contains("anything._own_alpha_item")
+            && e.contains("write {schema}._own_alpha_item, or _own_alpha_item alone"),
+        "{e}"
+    );
+    let e = lint("INSERT INTO {schema}.t (id) VALUES ('_own_alpha_item');").unwrap_err();
+    assert!(
+        e.contains("a string names the read view of a typed model")
+            && e.contains("name the view in the statement itself"),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_view_over_the_view_passes_the_lint_and_a_write_to_it_is_for_the_database_to_refuse() {
+    // The lint reads names. A view of the module over the read view is the module's own view, and
+    // a write to it names no `_own_` view: this is the route that the lint cannot close, and the
+    // right on the view (storage `modread`, `the_owner_role_cannot_write_the_typed_table_through_the_view_by_any_route`)
+    // does.
+    assert_eq!(
+        lint("CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;"),
+        Ok(())
+    );
+    assert_eq!(
+        lint("INSERT INTO {schema}.w (id, name) VALUES ('x', 'y');"),
+        Ok(())
+    );
+    // A name built in pieces inside a function is not read either.
+    assert_eq!(
+        lint(
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); END $$;"
+        ),
+        Ok(())
+    );
+}
+
+// ---- the forms that pass the lint run on the server; what gets past it is refused there --------
+
+#[test]
+fn every_form_of_a_read_that_the_lint_passes_runs_on_the_server() {
+    let Some(w) = World::new() else { return };
+    w.typed();
+    let mut steps = vec![ModuleMigration::sql(
+        "alpha tables",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY); CREATE TABLE {schema}.t (id text);",
+    )];
+    for (form, sql) in READS {
+        steps.push(ModuleMigration::sql(form, sql));
+    }
+    let m = w.migrator(&steps);
+    assert!(m.module_problems().unwrap().is_empty());
+    let r = m.run(false).unwrap();
+    assert_eq!(
+        r.module_applied.len(),
+        steps.len(),
+        "{:?}",
+        r.module_applied
+    );
+}
+
+/// The steps below are text that the lint passes: a write to a view of the module's own over the
+/// view, and a name that a function builds. Both reach `_own_alpha_item` as the owner role, and
+/// the database refuses them: the owner role holds no write right on the view.
+const GETS_PAST_THE_LINT: &[(&str, &str)] = &[
+    (
+        "a write to a view over the view",
+        "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
+         INSERT INTO {schema}.w (id, name) VALUES ('99', 'zz');",
+    ),
+    (
+        "an update of a view over the view",
+        "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
+         UPDATE {schema}.w SET name = 'zz';",
+    ),
+    (
+        "a delete from a view over the view",
+        "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
+         DELETE FROM {schema}.w;",
+    ),
+    (
+        "a function that builds the name and a statement that calls it",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.evil();",
+    ),
+    (
+        "a function that builds an insert",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN EXECUTE format('INSERT INTO %I (id, name) VALUES (%L, %L)', '_o' || 'wn_alpha_item', '99', 'zz'); RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.evil();",
+    ),
+];
+
+#[test]
+fn a_step_that_gets_past_the_lint_cannot_write_the_typed_table_and_keeps_nothing() {
+    let Some(w) = World::new_owned() else { return };
+    w.typed();
+    for (what, sql) in GETS_PAST_THE_LINT {
+        let m = w.migrator(&[ModuleMigration::sql("alpha evil", sql)]);
+        assert!(
+            m.module_problems().unwrap().is_empty(),
+            "{what}: the lint passes it"
+        );
+        let e = m.run(false).unwrap_err();
+        assert!(
+            e.contains("module alpha sql step 0001")
+                && e.contains("SQLSTATE 42501")
+                && e.contains("permission denied for view _own_alpha_item")
+                && e.contains("nothing of this step was kept"),
+            "{what}: {e}"
+        );
+        let rows: Vec<(String, String)> = w
+            .db()
+            .connect()
+            .query("SELECT id, name FROM public.alpha_item ORDER BY id", &[])
+            .unwrap()
+            .iter()
+            .map(|r| (r.get(0), r.get(1)))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("1".to_string(), "ann".to_string()),
+                ("2".to_string(), "bo".to_string())
+            ],
+            "{what}: the typed table is as it was"
+        );
+    }
 }
