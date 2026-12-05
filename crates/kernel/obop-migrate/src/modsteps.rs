@@ -816,7 +816,22 @@ impl Migrator {
                 .backend
                 .apply(&[ledger::failed_attempt(&*self.backend, row)]);
         }
-        let hint = if !s.reads.is_empty() && (e.contains("does not exist") || e.contains("42P01")) {
+        let missing = e.contains("does not exist") || e.contains("42P01");
+        let own: Vec<&String> = s
+            .reads
+            .iter()
+            .filter(|r| r.starts_with(&format!("{}.{}", crate::sqllint::SELF_SCHEMA, "_own_")))
+            .collect();
+        let hint = if !own.is_empty() && missing {
+            // D99 Decision 18: the view of a model that is not on the typed layout is not made.
+            format!(
+                "; the step reads {}, the view of a typed model of this module: it exists only when the model has its own table (`obop storage layout apply MODEL` makes it) and `obop migrate run` has made the view, which it does before the module's steps",
+                own.iter()
+                    .map(|r| r.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        } else if !s.reads.is_empty() && missing {
             format!(
                 "; the step reads {}: if the module that exports it has not made the view yet (its steps run in the order of the build, each module's steps all together), put that module before this one in the build, or read the import only inside a PL/pgSQL function body, which is not looked at until it runs",
                 s.reads.join(", ")

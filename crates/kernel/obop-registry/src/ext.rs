@@ -437,3 +437,151 @@ pub fn read_problems(
     }
     out
 }
+
+#[cfg(test)]
+mod read_tests {
+    use super::read_problems;
+    use crate::{FieldDef, ModelDef, Module};
+    use obop_storage::modread::SqlRead;
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    use obop_types::DataClass;
+
+    fn model(fields: Vec<FieldDef>, typed: bool) -> ModelDef {
+        let names: Vec<&'static str> = fields.iter().map(|f| f.name).collect();
+        let m = ModelDef {
+            name: "item",
+            description: "d",
+            read_group: "m.user",
+            write_group: "m.user",
+            access: None,
+            fields,
+            commands: vec![],
+            ext: Default::default(),
+        };
+        if !typed {
+            return m;
+        }
+        let spec = TypedSpec::new(
+            "item",
+            IdType::Text,
+            IdDefault::None,
+            names
+                .iter()
+                .map(|n| TypedField::new(n, PgType::Text))
+                .collect(),
+            vec![],
+        )
+        .unwrap();
+        m.with_typed(spec)
+    }
+
+    fn f(name: &'static str, class: Option<DataClass>, personal: bool) -> FieldDef {
+        let mut f = FieldDef::new(name, "d", DataClass::None, personal, "m.user");
+        f.class = class;
+        f
+    }
+
+    /// A list of columns that lives for the whole test run.
+    fn cols(v: &[&'static str]) -> &'static [&'static str] {
+        Box::leak(v.to_vec().into_boxed_slice())
+    }
+
+    fn module(m: ModelDef) -> Module {
+        Module {
+            id: "m".into(),
+            models: vec![m],
+            ..Module::default()
+        }
+    }
+
+    fn fields() -> Vec<FieldDef> {
+        vec![
+            f("plain", Some(DataClass::None), false),
+            f("internal", Some(DataClass::Internal), false),
+            f("who", Some(DataClass::Internal), true),
+            f("pay", Some(DataClass::Financial), false),
+            f("health", Some(DataClass::SpecialCategory), false),
+            f("pass", Some(DataClass::Secret), false),
+            f("unclassified", None, false),
+            f("sealed_body", Some(DataClass::Internal), false).hidden(),
+        ]
+    }
+
+    #[test]
+    fn a_read_that_holds_has_no_problem() {
+        let m = module(model(fields(), true));
+        let r = SqlRead::new("item", &["id", "plain", "internal"]).with_personal(&["who", "pay"]);
+        assert_eq!(read_problems(&m, &[r]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_secret_an_unclassified_and_a_hidden_field_are_never_readable() {
+        let m = module(model(fields(), true));
+        for (col, why) in [
+            ("pass", "of the data class secret"),
+            ("unclassified", "unclassified, which counts as secret"),
+            ("sealed_body", "hidden on every screen"),
+        ] {
+            // Not even as a column that is acknowledged as personal.
+            for r in [
+                SqlRead::new("item", cols(&[col])),
+                SqlRead::new("item", &["id"]).with_personal(cols(&[col])),
+            ] {
+                let p = read_problems(&m, &[r]);
+                assert_eq!(p.len(), 1, "{col}: {p:?}");
+                assert!(
+                    p[0].contains("module m: the read of the model \"item\"") && p[0].contains(why),
+                    "{col}: {p:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_personal_or_sensitive_field_needs_its_own_entry_and_only_such_a_field_may_have_one() {
+        let m = module(model(fields(), true));
+        for col in ["who", "pay", "health"] {
+            let p = read_problems(&m, &[SqlRead::new("item", cols(&[col]))]);
+            assert!(
+                p.len() == 1
+                    && p[0].contains("personal or sensitive data")
+                    && p[0].contains("with_personal"),
+                "{col}: {p:?}"
+            );
+            assert!(
+                read_problems(
+                    &m,
+                    &[SqlRead::new("item", &["id"]).with_personal(cols(&[col]))]
+                )
+                .is_empty()
+            );
+        }
+        let p = read_problems(
+            &m,
+            &[SqlRead::new("item", &["id"]).with_personal(&["plain", "id"])],
+        );
+        assert_eq!(p.len(), 2, "{p:?}");
+    }
+
+    #[test]
+    fn a_model_that_is_not_typed_or_not_the_modules_or_a_column_that_is_not_stored_is_refused() {
+        let doc = module(model(fields(), false));
+        let p = read_problems(&doc, &[SqlRead::new("item", &["id"])]);
+        assert!(
+            p.len() == 1
+                && p[0].contains(
+                    "module m: the read of the model \"item\": the model is on the document layout"
+                ),
+            "{p:?}"
+        );
+        let m = module(model(fields(), true));
+        let p = read_problems(&m, &[SqlRead::new("other", &["id"])]);
+        assert!(p[0].contains("is not a model of this module"), "{p:?}");
+        let p = read_problems(&m, &[SqlRead::new("item", &["nope", "obop_seq"])]);
+        assert_eq!(p.len(), 2, "{p:?}");
+        assert!(
+            p.iter()
+                .all(|x| x.contains("is not a column of the model's table"))
+        );
+    }
+}

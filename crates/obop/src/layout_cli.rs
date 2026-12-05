@@ -222,10 +222,8 @@ fn run(verb: &str, url: &str, args: &mut Vec<String>, build: &crate::Build) -> E
     let revert = verb == "revert";
     // D99 Decision 18: a model that a module's SQL reads cannot go back to documents: the table
     // is what the module reads, and the view and the grants of the read stand on it.
-    if revert && let Some(who) = reading_module(build, &model) {
-        return Err(fail(&format!(
-            "error: the module {who} reads the typed table of {model} in its SQL (NativeModule::sql_reads, D99 Decision 18): a revert would take the table away. Take the read out of the module, drop what its steps built on the view _own_{model}, run `obop migrate run`, and revert after that"
-        )));
+    if revert && let Some(why) = revert_refusal(build, &model) {
+        return Err(fail(&format!("error: {why}")));
     }
     let app = open(url, build)?;
     let backend = app.store.backend();
@@ -331,7 +329,12 @@ fn run(verb: &str, url: &str, args: &mut Vec<String>, build: &crate::Build) -> E
     // D99 Decision 18: a module that reads this model in SQL gets its grants and its view now that
     // the table is there. If this fails the conversion stays: `obop migrate run` makes the grants.
     if !revert {
-        match sync_reads(build, &backend, &model) {
+        match sync_reads(
+            build,
+            &backend,
+            &model,
+            crate::build::module_login_from_env().as_deref(),
+        ) {
             Ok(lines) => {
                 for l in lines {
                     println!("module read: {l}");
@@ -355,6 +358,15 @@ fn reading_module(build: &crate::Build, model: &str) -> Option<String> {
     })
 }
 
+/// Why `model` cannot go back to documents: a module of the build reads its typed table.
+fn revert_refusal(build: &crate::Build, model: &str) -> Option<String> {
+    reading_module(build, model).map(|who| {
+        format!(
+            "the module {who} reads the typed table of {model} in its SQL (NativeModule::sql_reads, D99 Decision 18): a revert would take the table away. Take the read out of the module, drop what its steps built on the view _own_{model}, run `obop migrate run`, and revert after that"
+        )
+    })
+}
+
 /// The grants and the views of the reads of the module that reads `model`, made on the owner's
 /// connection (`Backend::module_links_sync`, not strict). One line per change; nothing when no
 /// module reads the model or no module login role is named.
@@ -362,15 +374,16 @@ fn sync_reads(
     build: &crate::Build,
     backend: &Arc<dyn obop_storage::Backend>,
     model: &str,
+    login: Option<&str>,
 ) -> Result<Vec<String>, String> {
     if reading_module(build, model).is_none() {
         return Ok(Vec::new());
     }
-    let Some(login) = crate::build::module_login_from_env() else {
+    let Some(login) = login else {
         return Ok(Vec::new());
     };
     let links = build.links().map_err(|e| e.to_string())?;
-    let plan = links.plan(&login)?;
+    let plan = links.plan(login)?;
     let done = backend
         .module_links_sync(&plan, false)
         .map_err(|e| e.to_string())?;
@@ -381,4 +394,145 @@ fn sync_reads(
         .chain(done.revoked.into_iter().map(|r| format!("revoked {r}")))
         .chain(done.waiting.into_iter().map(|w| format!("waiting: {w}")))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use obop_native::{Ctx, NATIVE_API_VERSION, NativeModule, SqlRead};
+    use obop_registry::{FieldDef, ModelDef, Module, ModuleMeta};
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    use obop_types::DataClass;
+
+    /// A module that owns SQL and reads the typed table of its model `alpha_item`.
+    struct Reader;
+
+    impl NativeModule for Reader {
+        fn native_api(&self) -> u32 {
+            NATIVE_API_VERSION
+        }
+        fn declares_sql(&self) -> bool {
+            true
+        }
+        fn sql_reads(&self) -> Vec<SqlRead> {
+            vec![SqlRead::new("alpha_item", &["id", "name"])]
+        }
+        fn module(&self) -> Module {
+            let spec = TypedSpec::new(
+                "alpha_item",
+                IdType::Text,
+                IdDefault::None,
+                vec![TypedField::new("name", PgType::Text)],
+                vec![],
+            )
+            .unwrap();
+            Module {
+                id: "alpha".into(),
+                name: "alpha".into(),
+                description: "A module of a test build".into(),
+                models: vec![
+                    ModelDef {
+                        name: "alpha_item",
+                        description: "A row",
+                        read_group: "alpha.user",
+                        write_group: "alpha.user",
+                        access: None,
+                        fields: vec![FieldDef::new(
+                            "name",
+                            "A name",
+                            DataClass::None,
+                            false,
+                            "alpha.user",
+                        )],
+                        commands: vec![],
+                        ext: Default::default(),
+                    }
+                    .with_typed(spec),
+                ],
+                meta: ModuleMeta::customer("Example AB", "LicenseRef-Example", "A test module")
+                    .with_version("0.1.0"),
+                ..Module::default()
+            }
+        }
+        fn register(&self, ctx: &Ctx) {
+            ctx.dispatcher.register_crud(&self.module(), &ctx.store);
+        }
+    }
+
+    #[test]
+    fn a_model_that_a_module_reads_in_sql_cannot_be_reverted() {
+        let build = crate::Build::stock().module(Reader);
+        let why = revert_refusal(&build, "alpha_item").expect("refused");
+        assert!(
+            why.contains("the module alpha reads the typed table of alpha_item")
+                && why.contains("D99 Decision 18")
+                && why.contains("_own_alpha_item"),
+            "{why}"
+        );
+        // A model that no module reads, and a stock build, are not held back.
+        assert_eq!(revert_refusal(&build, "other_model"), None);
+        assert_eq!(revert_refusal(&crate::Build::stock(), "alpha_item"), None);
+    }
+
+    #[test]
+    fn the_apply_makes_the_read_of_the_module_and_says_so() {
+        use obop_storage::modsql::{group_role_of, provision};
+        use obop_storage::testing::TestDb;
+        let Some(mut db) = TestDb::new() else { return };
+        db.role(
+            "modsql",
+            "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        )
+        .unwrap();
+        let login = db.role_name("modsql");
+        let ids = vec!["alpha".to_string()];
+        provision(db.url(), &login, &ids).unwrap();
+        let backend = obop_storage::open(db.url()).unwrap();
+        let build = crate::Build::stock().module(Reader);
+        let spec = TypedSpec::new(
+            "alpha_item",
+            IdType::Text,
+            IdDefault::None,
+            vec![TypedField::new("name", PgType::Text)],
+            vec![],
+        )
+        .unwrap();
+        // Before the table: waiting. No login role named: nothing happens.
+        backend.layout_set(&spec, "alpha").unwrap();
+        assert!(
+            sync_reads(&build, &backend, "alpha_item", None)
+                .unwrap()
+                .is_empty()
+        );
+        let lines = sync_reads(&build, &backend, "alpha_item", Some(&login)).unwrap();
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("select (id, name) on public.alpha_item")),
+            "{lines:?}"
+        );
+        // A model that no module reads is left alone.
+        assert!(
+            sync_reads(&build, &backend, "other_model", Some(&login))
+                .unwrap()
+                .is_empty()
+        );
+        let g = group_role_of(&login, "alpha").unwrap();
+        let may: bool = db
+            .connect()
+            .query_one(
+                "SELECT has_column_privilege($1, 'public.alpha_item'::regclass, 'name', 'SELECT')",
+                &[&g],
+            )
+            .unwrap()
+            .get(0);
+        assert!(may);
+        drop(backend);
+        // The groups belong to the server, not to the database: the database goes first.
+        let admin = db.admin_url().to_string();
+        drop(db);
+        if let Ok(mut c) = obop_storage::tls::connect(&admin) {
+            let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{g}\""));
+        }
+    }
 }

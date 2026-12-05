@@ -1134,6 +1134,8 @@ mod ledger_tests;
 #[cfg(test)]
 mod modlink_tests;
 #[cfg(test)]
+mod modread_tests;
+#[cfg(test)]
 mod modsteps_tests;
 #[cfg(test)]
 mod review_tests;
