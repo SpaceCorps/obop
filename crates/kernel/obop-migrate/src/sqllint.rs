@@ -151,12 +151,67 @@ struct Tok {
     end: usize,
 }
 
+/// The byte offsets at which a line starts, the first line apart. The server's scanner ends a line
+/// at a line feed, at a carriage return, and at the two together (one break); so does this.
+fn line_starts(sql: &str) -> Vec<usize> {
+    let bytes = sql.as_bytes();
+    let mut starts = Vec::new();
+    let mut k = 0;
+    while k < bytes.len() {
+        match bytes[k] {
+            b'\n' => starts.push(k + 1),
+            b'\r' => {
+                if bytes.get(k + 1) == Some(&b'\n') {
+                    k += 1;
+                }
+                starts.push(k + 1);
+            }
+            _ => {}
+        }
+        k += 1;
+    }
+    starts
+}
+
+/// The line, counted from 1, of the byte offset `pos`.
+fn line_at(starts: &[usize], pos: usize) -> usize {
+    1 + starts.partition_point(|&s| s <= pos)
+}
+
+/// What the server's scanner calls white space: a space, a tab, a line feed, a carriage return, a
+/// form feed and a vertical tab. Nothing else is: a no-break space or a line separator is a letter
+/// of a name to the server.
+fn is_blank(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
+}
+
+/// The first character of a name or a word, as the server's scanner reads it: a letter of the
+/// alphabet, an underscore, or any character outside ASCII (the server takes every byte from 128
+/// up as a letter of a name).
+fn is_name_start(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_' || !c.is_ascii()
+}
+
+/// A character that goes on a name: a start, a digit, or (in a name, not in a dollar-quote tag) `$`.
+fn is_name_char(c: char) -> bool {
+    is_name_start(c) || c.is_ascii_digit() || c == '$'
+}
+
 fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
+    // The wire protocol ends a query at a zero byte (and the client refuses a text that has one):
+    // what follows it would be read by the lint and never by the server.
+    if let Some(p) = sql.find(' ') {
+        return Err((
+            line_at(&line_starts(sql), p),
+            "the text has a zero character in it, which a query cannot hold".into(),
+        ));
+    }
     let b: Vec<(usize, char)> = sql.char_indices().collect();
     let at_end = |i: usize| b.get(i).map_or(sql.len(), |x| x.0);
+    let starts = line_starts(sql);
+    let line_of = |pos: usize| line_at(&starts, pos);
     let mut out: Vec<Tok> = Vec::new();
     let mut i = 0;
-    let mut line = 1;
     let push = |out: &mut Vec<Tok>, t: T, line: usize, s: usize, e: usize| {
         out.push(Tok {
             t,
@@ -167,13 +222,13 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
     };
     while i < b.len() {
         let (pos, c) = b[i];
-        if c == '\n' {
-            line += 1;
-            i += 1;
-        } else if c.is_whitespace() {
+        let line = line_of(pos);
+        if is_blank(c) {
             i += 1;
         } else if c == '-' && b.get(i + 1).map(|x| x.1) == Some('-') {
-            while i < b.len() && b[i].1 != '\n' {
+            // A comment ends at a line feed or at a carriage return: the server's scanner takes
+            // either as the end of a line.
+            while i < b.len() && b[i].1 != '\n' && b[i].1 != '\r' {
                 i += 1;
             }
         } else if c == '/' && b.get(i + 1).map(|x| x.1) == Some('*') {
@@ -189,10 +244,6 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
                     (Some('*'), Some('/')) => {
                         depth -= 1;
                         i += 2;
-                    }
-                    (Some('\n'), _) => {
-                        line += 1;
-                        i += 1;
                     }
                     (Some(_), _) => i += 1,
                     (None, _) => return Err((start_line, "a comment is not closed".into())),
@@ -224,9 +275,6 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
                 match b.get(i).map(|x| x.1) {
                     None => return Err((start_line, "a string literal is not closed".into())),
                     Some('\\') if escapes => {
-                        if b.get(i + 1).map(|x| x.1) == Some('\n') {
-                            line += 1;
-                        }
                         i = decode_escape(&b, i, &mut s);
                     }
                     Some('\'') if b.get(i + 1).map(|x| x.1) == Some('\'') => {
@@ -235,36 +283,47 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
                     }
                     Some('\'') => {
                         i += 1;
-                        // Two string constants with a line break between them (and nothing but
-                        // blanks and `--` comments) are one: `'abc'<newline>'def'`.
+                        // Two string constants with a line break between them are one:
+                        // `'abc'<newline>'def'`. The server's scanner reads it so: blanks and
+                        // `--` comments, then ONE line break (a line feed or a carriage return),
+                        // then blanks and whole comment lines, then the quote. A carriage return
+                        // alone is a line break, and a vertical tab is a blank.
+                        let at = |k: usize| b.get(k).map(|x| x.1);
                         let mut k = i;
-                        let mut breaks = 0;
                         loop {
-                            match b.get(k).map(|x| x.1) {
-                                Some(' ' | '\t' | '\r' | '\u{c}') => k += 1,
-                                Some('\n') => {
-                                    breaks += 1;
-                                    k += 1;
-                                }
-                                Some('-') if b.get(k + 1).map(|x| x.1) == Some('-') => {
-                                    while b.get(k).is_some_and(|x| x.1 != '\n') {
+                            match at(k) {
+                                Some(' ' | '\t' | '\u{b}' | '\u{c}') => k += 1,
+                                Some('-') if at(k + 1) == Some('-') => {
+                                    while at(k).is_some_and(|x| x != '\n' && x != '\r') {
                                         k += 1;
                                     }
                                 }
                                 _ => break,
                             }
                         }
-                        if breaks > 0 && b.get(k).map(|x| x.1) == Some('\'') {
-                            line += breaks;
+                        let mut joined = false;
+                        if matches!(at(k), Some('\n' | '\r')) {
+                            k += 1;
+                            loop {
+                                match at(k) {
+                                    Some(x) if is_blank(x) => k += 1,
+                                    Some('-') if at(k + 1) == Some('-') => {
+                                        while at(k).is_some_and(|x| x != '\n' && x != '\r') {
+                                            k += 1;
+                                        }
+                                    }
+                                    _ => break,
+                                }
+                            }
+                            joined = at(k) == Some('\'');
+                        }
+                        if joined {
                             i = k + 1;
                             continue;
                         }
                         break;
                     }
                     Some(ch) => {
-                        if ch == '\n' {
-                            line += 1;
-                        }
                         let mut buf = [0u8; 4];
                         s.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
                         i += 1;
@@ -315,8 +374,10 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
             }
             push(&mut out, T::Num, line, pos, at_end(i));
         } else if c == '$' {
+            // A dollar-quote tag is a name without a `$` in it. Its first character is not a
+            // digit: a digit after `$` is a parameter, read above.
             let mut j = i + 1;
-            while j < b.len() && (b[j].1.is_alphanumeric() || b[j].1 == '_') {
+            while j < b.len() && is_name_char(b[j].1) && b[j].1 != '$' {
                 j += 1;
             }
             if b.get(j).map(|x| x.1) != Some('$') {
@@ -332,7 +393,6 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
             };
             let body = &rest[..found];
             let start_line = line;
-            line += body.matches('\n').count();
             let stop = tag_end + found + tag.len();
             while i < b.len() && b[i].0 < stop {
                 i += 1;
@@ -341,14 +401,16 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
         } else if c == '{' && sql[pos..].starts_with("{schema}") {
             i += "{schema}".len();
             push(&mut out, T::Schema, line, pos, pos + "{schema}".len());
-        } else if c.is_alphabetic() || c == '_' {
-            while i < b.len() && (b[i].1.is_alphanumeric() || b[i].1 == '_' || b[i].1 == '$') {
+        } else if is_name_start(c) {
+            // A word is read as the server reads it: every character outside ASCII belongs to it.
+            while i < b.len() && is_name_char(b[i].1) {
                 i += 1;
             }
             let w = sql[pos..at_end(i)].to_lowercase();
             push(&mut out, T::Word(w), line, pos, at_end(i));
         } else if c.is_ascii_digit() {
-            while i < b.len() && (b[i].1.is_alphanumeric() || b[i].1 == '.' || b[i].1 == '_') {
+            while i < b.len() && (b[i].1.is_ascii_alphanumeric() || b[i].1 == '.' || b[i].1 == '_')
+            {
                 i += 1;
             }
             push(&mut out, T::Num, line, pos, at_end(i));
@@ -615,6 +677,12 @@ const BANNED_WORDS: [(&str, &str); 13] = [
 
 fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
     for (i, tok) in t.iter().enumerate() {
+        // A function with the name of one that the lint trusts in a call.
+        if let Some((k, name)) = created_function_name(t, i)
+            && let Some((_, rule, why)) = TRUSTED_FUNCTIONS.iter().find(|(n, ..)| *n == name)
+        {
+            c.add(t[k].line, rule, format!("a function named {name}: {why}"));
+        }
         // Names that are obop's, or the server's catalogue.
         if let Some(n) = name_of(tok) {
             if n == "obop" || n.starts_with("obop_") || n.starts_with("obop-") {
@@ -1493,13 +1561,297 @@ fn format_is_safe(s: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The statement that starts at token `s` is `CREATE [OR REPLACE] [CONSTRAINT] TRIGGER`.
+fn starts_create_trigger(t: &[Tok], s: usize) -> bool {
+    if !word(t, s, "create") {
+        return false;
+    }
+    let mut k = s + 1;
+    if words(t, k, &["or", "replace"]) {
+        k += 2;
+    }
+    if word(t, k, "constraint") {
+        k += 1;
+    }
+    word(t, k, "trigger")
+}
+
+/// The `EXECUTE` at token `i` is the last clause of a `CREATE TRIGGER`: `EXECUTE FUNCTION f(...)`
+/// or `EXECUTE PROCEDURE f(...)`, which names a function and does not run text. Only that.
+/// `function` and `procedure` are ordinary names in PL/pgSQL (`DECLARE function text; ... EXECUTE
+/// function;` runs the text in the variable), so the two words alone prove nothing. The statement
+/// the `EXECUTE` is in must be a `CREATE TRIGGER` (read from where that statement starts: the
+/// start of the text for a statement of a step, the nearest start of a statement in a function
+/// body), and the words must be followed by the name of a function, written `name` or
+/// `{schema}.name`, and an opening bracket.
+fn is_trigger_clause(t: &[Tok], i: usize, body: bool) -> bool {
+    if !(word(t, i + 1, "function") || word(t, i + 1, "procedure")) {
+        return false;
+    }
+    let mut s = i;
+    if body {
+        while s > 0 && !at_statement_start(t, s) {
+            s -= 1;
+        }
+    } else {
+        s = 0;
+    }
+    if !starts_create_trigger(t, s) {
+        return false;
+    }
+    let is_name = |k: usize| {
+        t.get(k)
+            .is_some_and(|x| name_of(x).is_some() || x.t == T::Schema)
+    };
+    let mut k = i + 2;
+    if !is_name(k) {
+        return false;
+    }
+    while sym(t, k + 1, '.') && is_name(k + 2) {
+        k += 2;
+    }
+    sym(t, k + 1, '(')
+}
+
+/// The functions whose name the lint trusts in a call: `format` (in `EXECUTE format(...)`) and
+/// `set_config` (the setting of the module's own). A function of the module's schema with one of
+/// these names and a signature that fits the call better than the server's own is called in its
+/// place (a function of the server in `pg_catalog` is found first only when the signatures are the
+/// same), so a function of that name is refused wherever it is made.
+const TRUSTED_FUNCTIONS: [(&str, &str, &str); 2] = [
+    (
+        "format",
+        "dynamic-sql",
+        "the lint trusts the name format in EXECUTE format('template', ...): a function of the module's schema with that name and a signature that fits a call better than the server's is called instead, and would hand any text to EXECUTE",
+    ),
+    (
+        "set_config",
+        "setting",
+        "the lint trusts the name set_config in set_config('mod_<id>.<name>', value, true): a function of the module's schema with that name could be called instead",
+    ),
+];
+
+/// A `CREATE [OR REPLACE] FUNCTION|PROCEDURE name` at token `i`: the index of the name's last part
+/// and the name, `{schema}.f`, `f` or any other qualified form (the lint refuses the others
+/// elsewhere).
+fn created_function_name(t: &[Tok], i: usize) -> Option<(usize, String)> {
+    if !word(t, i, "create") {
+        return None;
+    }
+    let mut k = i + 1;
+    if words(t, k, &["or", "replace"]) {
+        k += 2;
+    }
+    if !(word(t, k, "function") || word(t, k, "procedure")) {
+        return None;
+    }
+    k += 1;
+    while t.get(k).is_some_and(|x| x.t == T::Schema) && sym(t, k + 1, '.') {
+        k += 2;
+    }
+    let mut name = name_of(t.get(k)?)?;
+    while sym(t, k + 1, '.') {
+        k += 2;
+        name = name_of(t.get(k)?)?;
+    }
+    Some((k, name))
+}
+
+/// The template of an `EXECUTE format` with each `%I` and `%L` (and `%1$I`, `%1$L`) replaced by a
+/// marker character that is a token of its own (`\u{1}` for `%I`, `\u{2}` for `%L`), and how many
+/// placeholders there were.
+fn mark_placeholders(tpl: &str) -> (String, usize) {
+    let c: Vec<char> = tpl.chars().collect();
+    let mut out = String::new();
+    let mut n = 0;
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] != '%' {
+            out.push(c[i]);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        match c.get(i) {
+            Some('%') => {
+                out.push('%');
+                i += 1;
+            }
+            Some(k @ ('I' | 'L')) => {
+                out.push(if *k == 'I' { '\u{1}' } else { '\u{2}' });
+                n += 1;
+                i += 1;
+            }
+            Some(d) if d.is_ascii_digit() => {
+                let mut j = i;
+                while c.get(j).is_some_and(char::is_ascii_digit) {
+                    j += 1;
+                }
+                match (c.get(j), c.get(j + 1)) {
+                    (Some('$'), Some(k @ ('I' | 'L'))) => {
+                        out.push(if *k == 'I' { '\u{1}' } else { '\u{2}' });
+                        n += 1;
+                        i = j + 2;
+                    }
+                    _ => out.push('%'),
+                }
+            }
+            _ => out.push('%'),
+        }
+    }
+    (out, n)
+}
+
+/// The words that a statement of a template with a placeholder may start with.
+const TEMPLATE_VERBS: [&str; 8] = [
+    "select", "insert", "update", "delete", "with", "create", "alter", "drop",
+];
+
+/// The words after which a placeholder may stand: each of them is followed by a name or a value
+/// and by nothing else.
+const PLACEHOLDER_AFTER_WORD: [&str; 39] = [
+    "from",
+    "into",
+    "update",
+    "join",
+    "table",
+    "only",
+    "index",
+    "view",
+    "sequence",
+    "column",
+    "constraint",
+    "exists",
+    "set",
+    "where",
+    "and",
+    "or",
+    "not",
+    "by",
+    "select",
+    "distinct",
+    "in",
+    "is",
+    "like",
+    "then",
+    "else",
+    "when",
+    "case",
+    "values",
+    "returning",
+    "using",
+    "type",
+    "trigger",
+    "on",
+    "references",
+    "limit",
+    "offset",
+    "partition",
+    "of",
+    "as",
+];
+
+/// The words after which a placeholder may be followed by a bracket: the name of a table, a view,
+/// an index or a type, and the list of its columns. After any other word or symbol a name that is
+/// followed by a bracket is a call of a function, whose name an argument would say (and the lint
+/// reads the names of the functions it refuses, not the names that are built).
+const NAME_THEN_BRACKET_AFTER: [&str; 7] =
+    ["into", "table", "on", "index", "view", "type", "exists"];
+
+/// The symbols after which a placeholder may stand.
+const PLACEHOLDER_AFTER_SYM: [char; 12] =
+    [',', '(', '.', '=', '<', '>', '+', '-', '*', '/', '|', ':'];
+
+/// Where the placeholders of a template stand. `%I` makes a name by `quote_ident`, which leaves a
+/// word of the language unquoted when it is not a reserved one (`drop`, `rule`, `alter`, `revoke`,
+/// `do`, `set`, `delete`, `truncate` and many more stay as they are), and `%L` makes a string
+/// literal. A placeholder in a place where the language expects a name or a value gets one. A
+/// placeholder anywhere else would let an argument say a word of the statement (`format('%I %L',
+/// 'do', '...')` is `do '...'`, a block of any text), or end a string, a quoted name or a comment
+/// of the template (an argument with a quote in it), so the lint refuses it. The template says
+/// what the statement is: it starts with a word that is not a placeholder, and each placeholder
+/// follows a word or a symbol that expects a name or a value.
+fn check_template_places(c: &mut Ctx, tpl: &str, line: usize) {
+    let (marked, count) = mark_placeholders(tpl);
+    if count == 0 {
+        return;
+    }
+    let Ok(tk) = tokenize(&marked) else {
+        return;
+    };
+    let is_marker = |x: &Tok| matches!(x.t, T::Sym('\u{1}' | '\u{2}'));
+    let standing = tk.iter().filter(|x| is_marker(x)).count();
+    if standing != count {
+        c.add(
+            line,
+            "dynamic-sql",
+            "EXECUTE format: a %I or %L stands inside a string, a quoted name, a dollar-quoted text or a comment of the template: an argument with a quote in it would end that text and the rest would be read as SQL. Put each placeholder where a name or a value stands, outside any quote",
+        );
+        return;
+    }
+    let mut from = 0;
+    let mut spoken = false;
+    for (k, x) in tk.iter().enumerate() {
+        if matches!(x.t, T::Sym(';')) {
+            from = k + 1;
+            spoken = false;
+            continue;
+        }
+        if !is_marker(x) {
+            continue;
+        }
+        let verb_ok = matches!(tk.get(from).map(|y| &y.t), Some(T::Word(w)) if TEMPLATE_VERBS.contains(&w.as_str()));
+        if !verb_ok && !spoken {
+            spoken = true;
+            c.add(
+                line,
+                "dynamic-sql",
+                "EXECUTE format: a statement of a template with a %I or %L starts with SELECT, INSERT, UPDATE, DELETE, WITH, CREATE, ALTER or DROP written out: a statement that starts with a placeholder, or with another word, would let an argument say what the statement is",
+            );
+        }
+        let place_ok = k > from
+            && match &tk[k - 1].t {
+                T::Word(w) => PLACEHOLDER_AFTER_WORD.contains(&w.as_str()),
+                T::Sym(s) => PLACEHOLDER_AFTER_SYM.contains(s),
+                _ => false,
+            };
+        let calls = place_ok
+            && matches!(tk[k].t, T::Sym('\u{1}'))
+            && sym(&tk, k + 1, '(')
+            && !{
+                // The word before the name, whatever the name is qualified with.
+                let mut h = k - 1;
+                while h >= 2 && matches!(tk[h].t, T::Sym('.')) {
+                    h -= 2;
+                }
+                matches!(&tk[h].t, T::Word(w) if NAME_THEN_BRACKET_AFTER.contains(&w.as_str()))
+            };
+        if calls {
+            c.add(
+                line,
+                "dynamic-sql",
+                "EXECUTE format: a %I followed by a bracket, where the name is not a table, a view, an index or a type, is a call of a function whose name an argument says: the lint reads the names of the functions it refuses, and a built name is not read. Write the function's name in the template",
+            );
+        }
+        if !place_ok {
+            c.add(
+                line,
+                "dynamic-sql",
+                "EXECUTE format: a %I or %L stands where a word of the statement can stand, and quote_ident leaves most words of the language as they are (an argument 'drop' makes the word drop): a placeholder follows FROM, INTO, UPDATE, JOIN, TABLE, SET, WHERE, AND, OR, a bracket, a comma, a dot or an operator, where a name or a value is expected",
+            );
+        }
+    }
+}
+
 fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
     for (i, tok) in t.iter().enumerate() {
         if !word(t, i, "execute") {
             continue;
         }
         // `CREATE TRIGGER ... EXECUTE FUNCTION f()` and `EXECUTE PROCEDURE f()` are not dynamic.
-        if word(t, i + 1, "function") || word(t, i + 1, "procedure") {
+        // Nothing else that starts `EXECUTE function` or `EXECUTE procedure` is: in a function
+        // body those are names of variables.
+        if is_trigger_clause(t, i, body) {
             continue;
         }
         if !body {
@@ -1526,6 +1878,7 @@ fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
                     "EXECUTE format: the template is one literal, with nothing joined to it (a template written in pieces is read in the first piece only)",
                 );
             }
+            check_template_places(c, tpl, tok.line);
             // The template is SQL too: the name rules apply to what it names.
             if let Ok(inner) = tokenize(&tpl.replace("%I", "x").replace("%L", "'x'")) {
                 let mut sub = Vec::new();

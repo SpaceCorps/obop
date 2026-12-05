@@ -448,6 +448,27 @@ fn the_ways_to_build_a_statement_from_pieces_say_which_the_lint_refuses() {
                 .to_string(),
         ),
         ("a top-level EXECUTE", "EXECUTE foo;".to_string()),
+        // Added in the third fix round (`sqllint_round3_tests`): `function` and `procedure` are
+        // names of variables, and the words of a statement can be built with `%I`.
+        (
+            "EXECUTE function, a variable of that name",
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE function text := 'x'; BEGIN EXECUTE function; END $$;"
+                .to_string(),
+        ),
+        (
+            "EXECUTE procedure, a variable of that name",
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE procedure text := 'x'; BEGIN EXECUTE procedure; END $$;"
+                .to_string(),
+        ),
+        (
+            "a statement made only of placeholders (quote_ident leaves drop and rule bare)",
+            function("EXECUTE format('%I %I %I ON %I.%I', 'drop', 'rule', 'r', 's', 'v');"),
+        ),
+        (
+            "a function of the module named format, which format() would call",
+            "CREATE FUNCTION {schema}.format(a text, b text) RETURNS text LANGUAGE sql SET search_path = {schema}, pg_temp AS $$ SELECT b $$;"
+                .to_string(),
+        ),
     ] {
         refused_with(form, &sql, &["dynamic-sql"]);
     }

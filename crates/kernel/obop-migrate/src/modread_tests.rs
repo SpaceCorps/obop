@@ -1075,6 +1075,42 @@ const GETS_PAST_THE_LINT: &[(&str, &str)] = &[
          BEGIN EXECUTE format('INSERT INTO %I (id, name) VALUES (%L, %L)', '_o' || 'wn_alpha_item', '99', 'zz'); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.evil();",
     ),
+    // Third fix round: a function that calls a function, a procedure that a function calls, and
+    // an INSTEAD OF trigger on a view over the view whose function builds the write.
+    (
+        "a function that calls a function that builds the write",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         CREATE FUNCTION {schema}.inner_write() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); END $$;
+         CREATE FUNCTION {schema}.outer_call() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN PERFORM {schema}.inner_write(); RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.outer_call();",
+    ),
+    (
+        "a procedure that a function calls with CALL",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         CREATE PROCEDURE {schema}.inner_write() LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); END $$;
+         CREATE FUNCTION {schema}.outer_call() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN CALL {schema}.inner_write(); RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.outer_call();",
+    ),
+    (
+        "an INSTEAD OF trigger on a view over the view",
+        "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
+         CREATE FUNCTION {schema}.on_delete() RETURNS trigger LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); RETURN old; END $$;
+         CREATE TRIGGER t INSTEAD OF DELETE ON {schema}.w FOR EACH ROW EXECUTE FUNCTION {schema}.on_delete();
+         DELETE FROM {schema}.w;",
+    ),
+    (
+        "a name that a function builds from a variable and format with a safe template",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         DECLARE n text := chr(95) || 'own_' || 'alpha_item';
+         BEGIN EXECUTE format('UPDATE %I SET name = %L', n, 'zz'); RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.evil();",
+    ),
 ];
 
 #[test]
@@ -1190,4 +1226,93 @@ fn a_step_that_gets_past_the_lint_cannot_write_the_typed_table_when_the_owner_ro
             "{what}: the typed table is as it was"
         );
     }
+}
+
+// ---- the third fix round: what the server does with the texts of the last review ---------------
+
+/// The two facts about the server that the lint now follows, measured on the server of the test:
+/// a carriage return alone ends a comment and joins two string constants, and a function of the
+/// module's schema named `format` is called in place of the server's. A text the lint passed
+/// with the old reading would have run its hidden statements (they are in one text that the
+/// runner sends in one piece, see `pg.rs`, `module_ddl_step`: `batch_execute`).
+#[test]
+fn the_server_reads_a_carriage_return_as_a_line_break_and_a_function_named_format_wins_a_call() {
+    let Some(w) = World::new() else { return };
+    let mut c = w.db().connect();
+    c.batch_execute(
+        "CREATE SCHEMA probe3; CREATE TABLE probe3.a (x int); CREATE TABLE probe3.b (x int)",
+    )
+    .unwrap();
+    // A comment ends at the carriage return: the text after it is a second statement, and the
+    // whole text is one string to the runner, which runs every statement in it.
+    c.batch_execute(
+        "INSERT INTO probe3.a VALUES (1) -- note\r; INSERT INTO probe3.b VALUES (2); INSERT INTO probe3.a\n VALUES (3)",
+    )
+    .unwrap();
+    let b: i64 = c
+        .query_one("SELECT count(*) FROM probe3.b", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(b, 1, "the statement after the carriage return ran");
+    // Two constants with a carriage return between them are one.
+    let s: String = c.query_one("SELECT 'ab'\r'cd'", &[]).unwrap().get(0);
+    assert_eq!(s, "abcd");
+    let s: String = c.query_one("SELECT 'ab' -- c\r 'cd'", &[]).unwrap().get(0);
+    assert_eq!(s, "abcd");
+    // The lint reads both as the server does.
+    let all = lint(
+        "INSERT INTO {schema}.t (a) VALUES (1) -- note\r; GRANT ALL ON {schema}.t TO PUBLIC; INSERT INTO {schema}.t (a)\n VALUES (3)",
+    )
+    .unwrap_err();
+    assert!(all.contains("[grant]"), "{all}");
+    // A function named format that fits the call better than the server's variadic one is called
+    // in its place, and the text it returns runs: this is why the lint refuses such a function.
+    c.batch_execute(
+        "CREATE FUNCTION probe3.format(text, text) RETURNS text LANGUAGE sql AS $$ SELECT $2 $$;
+         CREATE FUNCTION probe3.run() RETURNS void LANGUAGE plpgsql SET search_path = probe3, pg_temp AS $$
+         BEGIN EXECUTE format('%I', 'DELETE FROM probe3.b'); END $$;
+         SELECT probe3.run()",
+    )
+    .unwrap();
+    let b: i64 = c
+        .query_one("SELECT count(*) FROM probe3.b", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        b, 0,
+        "the function named format was called, and its text ran"
+    );
+    let e = lint(
+        "CREATE FUNCTION {schema}.format(text, text) RETURNS text LANGUAGE sql SET search_path = {schema}, pg_temp AS $$ SELECT $2 $$;",
+    )
+    .unwrap_err();
+    assert!(e.contains("[dynamic-sql]") && e.contains("format"), "{e}");
+    c.batch_execute("DROP SCHEMA probe3 CASCADE").unwrap();
+}
+
+/// A variable named `function` that holds a text runs it through `EXECUTE function`, which the
+/// lint let pass until this round; the lint refuses it now, and the server shows why.
+#[test]
+fn execute_function_runs_the_text_of_a_variable_on_the_server_and_the_lint_refuses_it() {
+    let Some(w) = World::new() else { return };
+    let mut c = w.db().connect();
+    c.batch_execute(
+        "CREATE SCHEMA probe4; CREATE TABLE probe4.t (x int); INSERT INTO probe4.t VALUES (1), (2);
+         CREATE FUNCTION probe4.f() RETURNS void LANGUAGE plpgsql SET search_path = probe4, pg_temp AS $$
+         DECLARE function text := 'DELETE FROM probe4.t';
+         BEGIN EXECUTE function; END $$;
+         SELECT probe4.f()",
+    )
+    .unwrap();
+    let n: i64 = c
+        .query_one("SELECT count(*) FROM probe4.t", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 0);
+    let e = lint(
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE function text := 'x'; BEGIN EXECUTE function; END $$;",
+    )
+    .unwrap_err();
+    assert!(e.contains("[dynamic-sql]"), "{e}");
+    c.batch_execute("DROP SCHEMA probe4 CASCADE").unwrap();
 }
