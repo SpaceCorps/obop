@@ -221,16 +221,24 @@ pub fn instant_input(s: &str) -> Result<i128, String> {
     if let Some(k) = special(s) {
         return Ok(k);
     }
+    // The years 0001 to 9999 are D72's, with its own words for what is wrong. An instant that
+    // D72 refuses only because the offset moves it past year 9999 or before year 1 (such as
+    // 9999-12-31T23:00:00-05:00) is read on the wide path, which takes PostgreSQL's range.
+    if !s.ends_with(" BC") && s.as_bytes().get(4) == Some(&b'-') {
+        return match Instant::parse(s) {
+            Ok(i) => Ok(i128::from(i.micros())),
+            Err(e) => instant_wide(s).map_err(|_| e.0),
+        };
+    }
+    instant_wide(s)
+}
+
+/// The wide reading of [`instant_input`]: a year of four to six digits, ` BC`, the whole range.
+fn instant_wide(s: &str) -> Result<i128, String> {
     let (body, bc) = match s.strip_suffix(" BC") {
         Some(rest) => (rest, true),
         None => (s, false),
     };
-    // The years 0001 to 9999 are D72's, with its own words for what is wrong.
-    if !bc && s.as_bytes().get(4) == Some(&b'-') {
-        return Instant::parse(s)
-            .map(|i| i128::from(i.micros()))
-            .map_err(|e| e.0);
-    }
     let shape = || format!("it is not {INSTANT_SHAPE}");
     let (Some((date, rest)), true) = (body.split_once('T'), body.is_ascii()) else {
         return Err(shape());
@@ -548,6 +556,19 @@ mod tests {
         assert!(e.contains("outside PostgreSQL's range"), "{e}");
         let e = instant_input("4714-11-24T00:00:00+01:00 BC").unwrap_err();
         assert!(e.contains("outside PostgreSQL's range"), "{e}");
+        // A four-digit year that the offset moves past year 9999 or before year 1 AD is read on
+        // the wide path, as PostgreSQL reads it (`10000-01-01 04:00:00+00`, `0001-12-31 23:00:00+00 BC`).
+        assert_eq!(
+            instant_input("9999-12-31T23:00:00-05:00"),
+            Ok(instant_key("10000-01-01T04:00:00.000000Z").unwrap())
+        );
+        assert_eq!(
+            instant_input("0001-01-01T00:00:00+01:00"),
+            Ok(instant_key("0001-12-31T23:00:00.000000Z BC").unwrap())
+        );
+        // The words of D72 stay for what is wrong in a four-digit year.
+        assert!(instant_input("2026-13-01T00:00:00Z").is_err());
+        assert!(instant_input("2026-03-29T25:00:00Z").is_err());
         assert!(instant_input("10000-02-30T00:00:00Z").is_err());
         assert!(instant_input("0000-01-01T00:00:00Z BC").is_err());
         assert!(instant_input("1234567-01-01T00:00:00Z").is_err());

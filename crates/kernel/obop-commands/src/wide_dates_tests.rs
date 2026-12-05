@@ -11,7 +11,8 @@
 //! Named tests (D104, OR-47 (e)): `wide_dates_differential_on_the_edge_values`,
 //! `wide_dates_differential_on_random_values`, `a_cursor_on_infinity_or_year_200000_resumes`,
 //! `buckets_of_wide_dates_are_postgresqls_periods`, `a_value_out_of_range_is_refused`,
-//! `non_typed_models_keep_the_years_0001_to_9999`, `computed_fields_and_rules_compare_wide_dates`.
+//! `non_typed_models_keep_the_years_0001_to_9999`, `computed_fields_and_rules_compare_wide_dates`,
+//! `a_ref_filter_compares_the_wide_dates_of_a_typed_target`.
 
 use crate::keyexpr_parity::Rng;
 use crate::pushdown::{self, Mode, Strategy, TextRules};
@@ -289,7 +290,7 @@ const DAYS: [&str; 14] = [
 /// Instants: the same places, and the edges of daylight saving time in Europe/Stockholm
 /// (2026-03-29T01:00:00Z and 2026-10-25T01:00:00Z), the last instant of the old range and the
 /// first beyond it, year 200000 and the last instant.
-const ATS: [&str; 19] = [
+const ATS: [&str; 23] = [
     "-infinity",
     "4714-11-24T00:00:00.000000Z BC",
     "0044-03-15T10:00:00.000000Z BC",
@@ -308,6 +309,13 @@ const ATS: [&str; 19] = [
     "200000-01-01T12:00:00.000000Z",
     "5000-06-15T00:00:00.000000Z",
     "294276-12-31T23:59:59.999999Z",
+    // Far-future instants within an hour of local midnight in a summer, in Europe/Stockholm
+    // (22:30Z is 00:30 the next day) and America/Los_Angeles (07:30Z is 00:30). A zone that
+    // forgot its daylight saving time this far out would put each of them on the day before.
+    "5000-06-14T22:30:00.000000Z",
+    "5000-06-14T07:30:00.000000Z",
+    "200000-10-25T22:30:00.000000Z",
+    "200000-06-14T07:30:00.000000Z",
     "infinity",
 ];
 
@@ -370,6 +378,9 @@ fn at_operands() -> Vec<String> {
             "0044-03-15T11:00:00+01:00 BC",
             "10000-01-01T01:00:00+01:00",
             "200000-07-01T14:00:00+02:00",
+            // The offset takes the instant past year 9999 or before year 1 (D72 alone refuses).
+            "9999-12-31T23:00:00-05:00",
+            "0001-01-01T00:00:00+01:00",
         ]
         .map(String::from),
     );
@@ -1127,6 +1138,10 @@ fn a_value_out_of_range_is_refused() {
         "294276-12-31T22:59:59.999999-01:00",
         "4714-11-24T00:00:00Z BC",
         "4714-11-24T01:00:00+01:00 BC",
+        // A four-digit year that the offset moves past year 9999 or before year 1: PostgreSQL
+        // takes both (10000-01-01 04:00:00+00 and 0001-12-31 23:00:00+00 BC).
+        "9999-12-31T23:00:00-05:00",
+        "0001-01-01T00:00:00+01:00",
         "+infinity",
     ] {
         r.create("x", None, Some(ok))
@@ -1943,5 +1958,112 @@ fn a_path_to_a_wide_date_reads_it_by_value() {
     // Memory and PostgreSQL gave one answer.
     if answers.len() == 2 {
         assert_eq!(answers[0], answers[1]);
+    }
+}
+
+// ---- a reference filter on a typed target -----------------------------------------------------
+
+/// A typed `term` with an end date, and a plain `pick` that names one through a reference whose
+/// filter wants the term not to have ended.
+fn pick_module(p: &str) -> Module {
+    let mut term = ModelDef {
+        name: intern(&format!("{p}_term")),
+        description: "d",
+        read_group: U,
+        write_group: U,
+        access: None,
+        fields: vec![f("label"), f("valid_to").kind(FieldKind::Date)],
+        commands: vec![],
+        ext: Default::default(),
+    };
+    let spec = TypedSpec::new(
+        term.name,
+        IdType::BigInt,
+        IdDefault::Sequence,
+        vec![
+            TypedField::new("label", PgType::Text),
+            TypedField::new("valid_to", PgType::Date),
+        ],
+        vec![],
+    )
+    .unwrap();
+    term.ext.typed = Some(obop_registry::TypedDecl(Arc::new(spec)));
+    let pick = ModelDef {
+        name: intern(&format!("{p}_pick")),
+        description: "d",
+        read_group: U,
+        write_group: U,
+        access: None,
+        fields: vec![
+            f("term_id")
+                .reference(&format!("{p}_term"))
+                .ref_filter("valid_to >= today"),
+        ],
+        commands: vec![],
+        ext: Default::default(),
+    };
+    Module {
+        id: p.to_string(),
+        name: "Wide picks".into(),
+        models: vec![term, pick],
+        ..Module::default()
+    }
+}
+
+/// The reference filter of D95 is enforced, and on a typed target it compares dates by their place
+/// on the calendar: an end date in year 10000 or `infinity` is not over, one in a BC year is, and
+/// text order would say the opposite of the first and the third.
+#[test]
+fn a_ref_filter_compares_the_wide_dates_of_a_typed_target() {
+    let mut stores = vec![(Store::open("memory:").unwrap(), None)];
+    if let Some(db) = obop_storage::testing::TestDb::new() {
+        stores.push((Store::open(db.url()).unwrap(), Some(db)));
+    } else {
+        eprintln!("OBOP_TEST_POSTGRES_URL is not set: the PostgreSQL half is skipped");
+    }
+    for (store, _db) in stores {
+        let p = format!("wp{}", &uuid::Uuid::now_v7().simple().to_string()[24..]);
+        let module = pick_module(&p);
+        let v = obop_registry::check_module(&module);
+        assert!(v.is_empty(), "{v:?}");
+        let d = Arc::new(Dispatcher::new());
+        d.register_crud(&module, &store);
+        let call = |model: &str, cmd: &str, input: Value| {
+            d.call(
+                Surface::Rest,
+                &admin(),
+                &mut Vault::new(),
+                &format!("{p}_{model}.{cmd}"),
+                &input,
+            )
+            .map(|r| r.value)
+            .map_err(|e| text_of(&e))
+        };
+        let term = |valid_to: &str| match field(
+            &call("term", "create", m(vec![("valid_to", t(valid_to))])).unwrap(),
+            "id",
+        ) {
+            Value::Text(s) => s.clone(),
+            other => panic!("{other:?}"),
+        };
+        let pick = |id: &str| call("pick", "create", m(vec![("term_id", t(id))]));
+        for (valid_to, allowed) in [
+            ("10000-01-01", true),
+            ("200000-07-01", true),
+            ("5874897-12-31", true),
+            ("infinity", true),
+            ("9999-12-31", true),
+            ("4714-11-24 BC", false),
+            ("0044-03-15 BC", false),
+            ("0001-01-01", false),
+            ("-infinity", false),
+        ] {
+            let id = term(valid_to);
+            match (pick(&id), allowed) {
+                (Ok(_), true) => {}
+                (Err(e), false) => assert!(e.contains("valid_to >= today"), "{valid_to}: {e}"),
+                (got, _) => panic!("{valid_to}: allowed {allowed}, got {got:?}"),
+            }
+        }
     }
 }
