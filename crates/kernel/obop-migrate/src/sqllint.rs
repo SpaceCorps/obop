@@ -1458,7 +1458,8 @@ fn qualifier_relation_context(t: &[Tok], i: usize) -> bool {
                 depth -= 1;
             }
             T::Word(w) if depth == 0 => match w.as_str() {
-                "from" | "join" | "using" => return true,
+                // `TRUNCATE a, b.c` and `DROP TABLE a, b.c` list relations like `FROM a, b.c`.
+                "from" | "join" | "using" | "truncate" | "drop" => return true,
                 "select" | "where" | "set" | "values" | "returning" | "group" | "order"
                 | "having" | "on" => return false,
                 _ => {}

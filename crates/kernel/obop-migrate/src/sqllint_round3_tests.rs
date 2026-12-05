@@ -833,7 +833,7 @@ fn a_keyword_built_in_an_argument_is_refused_by_the_lint_and_a_name_built_there_
     // Passed by the lint: a name or a value built in an argument, where a name or a value stands.
     // The lint reads words and not values. A name of the view is stopped by the database (right and
     // rules: `modread_tests`), and the typed table's own name, built, is the owner role's own doing
-    // that Decision 11 accepts (`the_owner_role_can_still_write_the_typed_table_...`).
+    // that Decision 11 accepts (`the_owner_role_can_still_write_the_typed_table_by_an_alias_...`, in `modread_tests`).
     for (what, tpl) in [
         (
             "a name built with chr()",
@@ -858,4 +858,56 @@ fn a_keyword_built_in_an_argument_is_refused_by_the_lint_and_a_name_built_there_
     ] {
         passes(what, &function(tpl));
     }
+}
+
+// ---- batch 9: a table qualified by a placeholder, and a qualified name in a list --------------------
+
+#[test]
+fn a_table_qualified_by_a_placeholder_or_listed_after_truncate_or_drop_is_a_relation_of_that_schema()
+ {
+    // `format('DELETE FROM %I.%I', 'public', 'x')` is not a way to name the typed table: the first
+    // placeholder stands for a schema, and a schema other than the module's own is refused where a
+    // relation is meant. (Round 3 measured that the record's old example of the owner role's
+    // reach, this one, was refused by the lint; the way that gets through is in `modread_tests`.)
+    for (what, tpl) in [
+        ("DELETE", "EXECUTE format('DELETE FROM %I.%I', 'a', 'b');"),
+        (
+            "INSERT",
+            "EXECUTE format('INSERT INTO %I.%I (id) VALUES (%L)', 'a', 'b', 'c');",
+        ),
+        (
+            "UPDATE",
+            "EXECUTE format('UPDATE %I.%I SET a = 1', 'a', 'b');",
+        ),
+        (
+            "TRUNCATE in a list",
+            "EXECUTE format('TRUNCATE {schema}.t, %I.%I', 'a', 'b');",
+        ),
+        (
+            "DROP TABLE in a list",
+            "EXECUTE format('DROP TABLE IF EXISTS {schema}.t, %I.%I', 'a', 'b');",
+        ),
+    ] {
+        refused_with(what, &function(tpl), &["outside-schema"]);
+    }
+    // Written out, a schema that is not the module's own in a list is refused too.
+    refused_with(
+        "TRUNCATE in a list of a body",
+        &function("TRUNCATE {schema}.t, other.u;"),
+        &["outside-schema"],
+    );
+    refused_with(
+        "DROP TABLE in a list",
+        "DROP TABLE {schema}.t, other.u;",
+        &["outside-schema"],
+    );
+    // A list of the module's own relations passes.
+    passes(
+        "TRUNCATE in a list of the module's own tables",
+        &function("TRUNCATE {schema}.t, {schema}.u;"),
+    );
+    passes(
+        "DROP TABLE in a list of the module's own tables",
+        "DROP TABLE IF EXISTS {schema}.t, {schema}.u;",
+    );
 }

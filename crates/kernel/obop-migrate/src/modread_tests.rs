@@ -1334,21 +1334,25 @@ fn a_step_with_a_statement_behind_a_carriage_return_is_refused_when_the_steps_ar
 }
 
 /// What the guards do not stop, and the record says so (Decision 11, Decision 18 (g) and (l)): the
-/// owner role owns the typed table, so a function that builds the table's own name from pieces in
-/// an argument writes it, with an owner role that is not a superuser too. The lint passes the text
-/// (it reads words and not values, and a template with `%I` after `FROM` and `.` is a name) and
-/// the database holds no right against the owner of a table. This is a test of a capability that
-/// the record accepts, not of a guard: if it ever goes red because the write is refused, the
-/// record is to be changed and the test with it.
+/// owner role owns the typed table, so a statement that names it in a way the lint does not read
+/// writes it, with an owner role that is not a superuser too. The way used here is the one that the
+/// lint documents as getting past its name rules, an alias that is also a schema name: the lint
+/// reads `public` in `DELETE FROM public.alpha_item` as the alias that the text defines
+/// (`... AS public`), and the server reads it as the schema. (Building the name from pieces does
+/// not reach the table: `%I.%I` in a template is refused, see `sqllint_round3_tests`.) The database
+/// holds no right against the owner of a table. This is a test of a capability that the record
+/// accepts, not of a guard: if it ever goes red because the write is refused, the record is to be
+/// changed and the test with it.
 #[test]
-fn the_owner_role_can_still_write_the_typed_table_by_its_own_name_built_in_pieces_and_the_record_says_so()
+fn the_owner_role_can_still_write_the_typed_table_by_an_alias_that_is_also_a_schema_name_and_the_record_says_so()
  {
     let Some(w) = World::new_owned() else { return };
     w.typed();
     let sql = "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         INSERT INTO {schema}.tag VALUES ('x');
          CREATE FUNCTION {schema}.empty_it() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('DELETE FROM %I.%I', 'pub' || 'lic', 'alpha' || '_item'); RETURN 'x'; END $$;
-         INSERT INTO {schema}.tag SELECT {schema}.empty_it();";
+         BEGIN DELETE FROM public.alpha_item USING {schema}.tag AS public; RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.empty_it() ON CONFLICT DO NOTHING;";
     let m = w.migrator(&[ModuleMigration::sql("alpha owner capability", sql)]);
     assert!(
         m.module_problems().unwrap().is_empty(),
