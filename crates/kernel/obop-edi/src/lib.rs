@@ -2,7 +2,9 @@
 //!
 //! [`read`] takes the bytes of an XML file and returns the business terms obop uses (number,
 //! dates, seller, buyer, lines, VAT breakdown and totals) or a [`ReadError`] that says what is
-//! wrong. Supported: the UN/CEFACT CII D16B syntax of XRechnung and of plain EN 16931.
+//! wrong. Supported: XRechnung, Peppol BIS Billing 3.0 and plain EN 16931, in the UN/CEFACT
+//! CII D16B syntax and in the OASIS UBL 2.1 syntax (`Invoice` and `CreditNote`). Both syntaxes
+//! fill the same record.
 //!
 //! The reader only reads. It does not add up the totals, apply the business rules of
 //! EN 16931 (BR-*) or XRechnung (BR-DE-*), or look for duplicates: those are separate steps,
@@ -25,6 +27,7 @@
 mod cii;
 mod error;
 mod model;
+mod ubl;
 mod xml;
 
 pub use error::ReadError;
@@ -66,9 +69,16 @@ pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
         return Err(ReadError::NotXml(DTD_REFUSED.to_owned()));
     }
 
-    match (root.tag_name().namespace(), root.tag_name().name()) {
-        (Some(cii::RSM), cii::ROOT) => cii::read(root),
-        _ => Err(ReadError::UnknownFormat),
+    let (ns, name) = (
+        root.tag_name().namespace().unwrap_or(""),
+        root.tag_name().name(),
+    );
+    if (ns, name) == (cii::RSM, cii::ROOT) {
+        return cii::read(root);
+    }
+    match ubl::Kind::of_root(ns, name) {
+        Some(kind) => ubl::read(root, kind),
+        None => Err(ReadError::UnknownFormat),
     }
 }
 
@@ -76,3 +86,5 @@ const DTD_REFUSED: &str = "a DTD (<!DOCTYPE ...>) is not allowed";
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ubl_tests;
