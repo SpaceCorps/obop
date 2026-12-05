@@ -30,6 +30,8 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
             "pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};",
             // D99 Decision 17: reads between modules.
             "pub use obop_storage::modlink::{SqlExport, SqlImport};",
+            // D99 Decision 18: the typed layout of a model (D104), declared from Rust.
+            "pub use obop_storage::typed::{",
             // D99 Decision 18: reads of the module's own typed models.
             "pub use obop_storage::modread::SqlRead;",
             "pub use obop_types::NATIVE_API_VERSION;",

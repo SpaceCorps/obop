@@ -65,6 +65,17 @@ pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};
 /// name and the version, and is read as `mod_<module>._v<version>_<name>` with `SELECT` only.
 pub use obop_storage::modlink::{SqlExport, SqlImport};
 
+/// The typed layout of a model (D104), declared from Rust: `ModelDef::with_typed(TypedSpec::new(model,
+/// IdType::Text, IdDefault::None, fields, enums)?)` gives the model a table of its own on
+/// PostgreSQL, with the columns of `TypedField::new(name, PgType::...)` and the contract of
+/// D104 Decision 2 on every backend. A module that reads the table in its own SQL
+/// (`NativeModule::sql_reads`) needs this declaration, since a model on the document layout has
+/// no columns to read. These types are part of the native API from D99 Decision 18 on: a change
+/// to them that breaks a module bumps `NATIVE_API_VERSION`.
+pub use obop_storage::typed::{
+    DefaultForm, EnumDef, Gen, IdDefault, IdType, Identity, PgType, TypedField, TypedSpec,
+};
+
 /// Reads of the module's own typed models (D99 Decision 18): what `NativeModule::sql_reads`
 /// returns. A read names a model of the module that is on the typed layout (D104) and the columns
 /// of its table that the module's SQL may `SELECT`; personal or sensitive columns are named apart,

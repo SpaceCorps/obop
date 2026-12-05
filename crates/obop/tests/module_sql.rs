@@ -670,7 +670,8 @@ impl NativeModule for ReadModule {
         self.reads.clone()
     }
     fn module(&self) -> Module {
-        use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+        // The layout is declared with the names of the native API only, as a customer's crate does.
+        use obop_native::{IdDefault, IdType, PgType, TypedField, TypedSpec};
         let group: &'static str = Box::leak(format!("{}.user", self.id).into_boxed_str());
         let mut model = ModelDef {
             name: self.noun,
@@ -849,8 +850,7 @@ fn an_app_reads_its_own_typed_model_once_the_view_and_the_grants_are_made() {
         .lock()
         .unwrap()
         .iter()
-        .filter(|(w, _)| *w == "register")
-        .last()
+        .rfind(|(w, _)| *w == "register")
         .and_then(|(_, h)| h.clone())
         .unwrap();
     let mut rec = serde_json::Map::new();

@@ -80,6 +80,18 @@ The module crate depends on `obop-native`, `obop-registry`, `obop-commands` and 
 
 Your modules register after the built-in ones and before the installer of packages, in the order of the `Build`. A package can depend on your module, and cannot take its id or its model names.
 
+### Reading the typed tables of your own models in SQL (D99 Decision 18)
+
+A module that owns SQL (`declares_sql`, D99) can read the table of one of its own models in its own statements and steps, so that a view, a function or a report is set-based SQL over its records and not a copy. Three things are needed, all in code.
+
+1. The model is on the typed layout, declared with the names of this crate: `ModelDef::with_typed(TypedSpec::new("order_line", IdType::Text, IdDefault::None, vec![TypedField::new("name", PgType::Text)], vec![])?)` (`TypedSpec`, `TypedField`, `PgType`, `IdType`, `IdDefault`, `EnumDef`, `DefaultForm`, `Identity` and `Gen` are re-exported by `obop-native`). A model on the document layout has no table with columns and is refused.
+2. `sql_reads` says which columns: `vec![SqlRead::new("order_line", &["id", "name"]).with_personal(&["email"])]`. A column is `id` or a stored field. A field of the class `secret`, a field with no class and a field that is hidden on every screen are refused. A field of personal or sensitive data is refused unless it is named in `with_personal`, and `with_personal` takes only such fields. There is no wildcard: a column that is not named is never readable, and a column that a later release adds is not readable until you name it. The build is refused, with your module's and the model's name, when any of this is wrong.
+3. The table and the grants exist: `obop storage layout apply order_line` (or the install of an empty model) makes the table, and `obop migrate run` (or `obop modules sql provision`) makes the grants and the view. `obop storage layout apply` makes them itself for a module that reads the model.
+
+What you get. The group role of your module may `SELECT` the declared columns of the table and nothing else on it. You name it as `_own_order_line` in a statement (your schema is the search path) and `{schema}._own_order_line` in a migration step and in a function body: a view in your schema with the declared columns, that obop makes and keeps (the prefix `_own_` is reserved). A step may make your own views, functions and backfills over it, and the lint refuses a step that writes it, drops it or names the table itself. A step that names a column you did not declare passes the lint and fails when it runs (`42703`). `obop migrate run` makes the view before it runs your steps, so a step can read it in the same run.
+
+What you do not get. Row rules, field groups and masking are applied by commands and not by SQL: your statements see every row of the declared columns for every user. A deleted record is gone from the table; a record that is archived or cancelled is a row with a value, and your statement filters it. You cannot write the table: write through a command of your module. `obop storage layout revert` of a model that you read is refused until you take the read out. A rename or a drop of a field in a package update stops the start and says which column.
+
 ### Optional modules
 
 `Build::optional(module)` compiles a module in and leaves it off. It exists only where the operator lists its id in `OBOP_OPTIONAL_MODULES`, read when the process starts and nowhere else. A module that is off has no model, command, group, migration step or route and is on no surface, and its data stays where it is. A name in the list that is no optional module of the build ends the start. `Build::with_optional_modules("a,b")` gives the list in code, for tests.
