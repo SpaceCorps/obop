@@ -98,7 +98,7 @@ fn module(p: &str, typed: bool) -> Module {
         ext: Default::default(),
     };
     if typed {
-        doc.ext.typed = Some(obop_registry::TypedDecl(Arc::new(doc_spec(&doc.name))));
+        doc.ext.typed = Some(obop_registry::TypedDecl(Arc::new(doc_spec(doc.name))));
     }
     // One required field of every other kind that can be required, and a target for the ref.
     let kinds = ModelDef {
