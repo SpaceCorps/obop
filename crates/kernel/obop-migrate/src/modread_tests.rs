@@ -1005,6 +1005,17 @@ fn a_view_over_the_view_passes_the_lint_and_a_write_to_it_is_for_the_database_to
         ),
         Ok(())
     );
+    // A statement built in a function that drops a trigger passes too (which is why an INSTEAD OF
+    // trigger would not be a guard), and one that grants is refused even inside a template (which
+    // is why the right on the view is: only a GRANT gives it back).
+    assert_eq!(
+        lint(
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('DROP TRIGGER %I ON %I', 'a', 'b'); END $$;"
+        ),
+        Ok(())
+    );
+    let e = lint("CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('GRANT INSERT ON %I TO %I', 'a', 'b'); END $$;").unwrap_err();
+    assert!(e.contains("[grant]"), "{e}");
 }
 
 // ---- the forms that pass the lint run on the server; what gets past it is refused there --------
