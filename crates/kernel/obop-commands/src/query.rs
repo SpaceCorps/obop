@@ -63,6 +63,10 @@ pub(crate) enum Key {
     /// An exact decimal; compared as a number whatever its scale (D72).
     Dec(Decimal),
     Str(String),
+    /// The order key of a date or an instant of a typed model, or the index of a bucket of one
+    /// (`obop_values::wide`): 128 bits, `-infinity` below and `infinity` above every value, and
+    /// ordered as the database orders the column (D104 Decision 5, OR-47 (e)).
+    Wide(i128),
 }
 
 /// A condition's `bucket`: the field is cut into periods before it is compared.
@@ -98,6 +102,8 @@ pub(crate) enum Op {
 pub(crate) struct Cond {
     pub(crate) field: String,
     pub(crate) kind: FieldKind,
+    /// The field is a date or a datetime of a typed model: its keys are [`Key::Wide`].
+    pub(crate) wide: bool,
     pub(crate) op: Op,
     pub(crate) bucket: Option<Bucketed>,
 }
@@ -106,6 +112,8 @@ pub(crate) struct Cond {
 pub(crate) struct Sort {
     pub(crate) field: String,
     pub(crate) kind: FieldKind,
+    /// See [`Cond::wide`].
+    pub(crate) wide: bool,
     pub(crate) desc: bool,
 }
 
@@ -138,6 +146,8 @@ pub(crate) struct PathInfo {
     pub(crate) leaf: String,
     /// The kind of the last field (`text` for `id`).
     pub(crate) kind: FieldKind,
+    /// The last field is a date or a datetime of a typed model (see [`Cond::wide`]).
+    pub(crate) wide: bool,
     /// The collation the last field's typed column declares on its model (D104 Decision 5 (c)).
     pub(crate) coll: Option<CollName>,
 }
@@ -220,6 +230,13 @@ fn kind_of(def: &ModelDef, name: &str) -> Option<FieldKind> {
         .map(|f| f.kind.clone())
 }
 
+/// Whether a field of `kind` of the model `def` holds a date or an instant over PostgreSQL's
+/// whole range: it does in a typed model (D104, OR-47 (e)) and nowhere else, where it holds the
+/// years 0001 to 9999 and has the keys it always had.
+pub(crate) fn is_wide(def: &ModelDef, kind: &FieldKind) -> bool {
+    def.ext.typed.is_some() && matches!(kind, FieldKind::Date | FieldKind::Datetime)
+}
+
 /// The one error for a field that does not exist and for one the caller may not read.
 fn unknown(def: &ModelDef, name: &str) -> String {
     format!("unknown field {}.{name}", def.name)
@@ -251,8 +268,20 @@ pub(crate) fn stored_instant(s: &str) -> Option<Instant> {
 ///
 /// `obop_storage::keyexpr` is the same function in SQL, slot for slot (see [`slot_of`]); the
 /// test `keyexpr_parity` runs both over the same hostile values on PostgreSQL.
+#[cfg(test)]
 pub(crate) fn stored_key(kind: &FieldKind, v: &J) -> Option<Key> {
+    stored_key_w(kind, false, v)
+}
+
+/// `stored_key` of a field that may be `wide` (see [`is_wide`]): a date or an instant of a typed
+/// model is read in the canonical text of `obop_values::wide`, over PostgreSQL's whole range,
+/// and in no other form, as the table writes it. The keys of every other value are the same.
+pub(crate) fn stored_key_w(kind: &FieldKind, wide: bool, v: &J) -> Option<Key> {
     match (kind, v) {
+        (FieldKind::Date, J::String(s)) if wide => obop_values::wide::date_key(s).map(Key::Wide),
+        (FieldKind::Datetime, J::String(s)) if wide => {
+            obop_values::wide::instant_key(s).map(Key::Wide)
+        }
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => n.as_i64().map(Key::Int),
         (FieldKind::Date, J::String(s)) => date_key(s).map(Key::Int),
         // A decimal is read as it is written, whatever its scale: the SQL slot cannot know the
@@ -293,8 +322,21 @@ pub(crate) fn slot_of(kind: &FieldKind) -> Option<Slot> {
 }
 
 /// The period label of a stored date or instant, for a condition with a `bucket`.
-fn bucket_key(kind: &FieldKind, v: &J, b: &Bucketed) -> Option<Key> {
+fn bucket_key(kind: &FieldKind, wide: bool, v: &J, b: &Bucketed) -> Option<Key> {
     match (kind, v) {
+        // A typed model: the index of the period on the calendar, which orders as time does and
+        // keeps the infinities (`obop_values::wide`). An instant too near an end of the range
+        // for its zone has no bucket, as PostgreSQL's `AT TIME ZONE` refuses it.
+        (FieldKind::Date, J::String(s)) if wide => obop_values::wide::date_key(s)
+            .map(|k| Key::Wide(obop_values::wide::bucket_of_days(k, b.bucket))),
+        (FieldKind::Datetime, J::String(s)) if wide => {
+            let at = obop_values::wide::instant_key(s)?;
+            b.zone
+                .as_ref()?
+                .bucket_wide(at, b.bucket)
+                .ok()
+                .map(Key::Wide)
+        }
         (FieldKind::Date, J::String(s)) => {
             let (y, m, d) = parse_date(s)?;
             Some(Key::Str(bucket_label(y, m, d, b.bucket)))
@@ -338,7 +380,13 @@ fn label_ok(bucket: Bucket, s: &str) -> bool {
 }
 
 /// The key of a value in the query, which must have the field's type.
-fn operand(model: &str, field: &str, kind: &FieldKind, v: &Value) -> Result<Key, String> {
+fn operand(
+    model: &str,
+    field: &str,
+    kind: &FieldKind,
+    wide: bool,
+    v: &Value,
+) -> Result<Key, String> {
     let bad = || {
         format!(
             "filter on {model}.{field}: value must be {}",
@@ -346,6 +394,12 @@ fn operand(model: &str, field: &str, kind: &FieldKind, v: &Value) -> Result<Key,
         )
     };
     match (kind, v) {
+        (FieldKind::Date, Value::Text(t)) if wide => obop_values::wide::date_input(t)
+            .map(Key::Wide)
+            .map_err(|e| format!("{}; {e}", bad())),
+        (FieldKind::Datetime, Value::Text(t)) if wide => obop_values::wide::instant_input(t)
+            .map(Key::Wide)
+            .map_err(|e| format!("{}; {e}", bad())),
         (FieldKind::Number | FieldKind::Money, Value::Int(i)) => Ok(Key::Int(*i)),
         (FieldKind::Date, Value::Text(t)) => date_key(t).map(Key::Int).ok_or_else(bad),
         // Any exact decimal may be compared with a decimal field, whatever its scale.
@@ -474,6 +528,15 @@ impl Query {
             }
             kind_of(def, name).ok_or_else(|| unknown(def, name))
         };
+        // Whether the field a call names holds a date or an instant over PostgreSQL's whole range:
+        // a field of a typed model, or the last field of a path that ends in one.
+        let wide_of = |name: &str, kind: &FieldKind| -> bool {
+            if name.contains('.') {
+                found.borrow().get(name).is_some_and(|p| p.wide)
+            } else {
+                is_wide(def, kind)
+            }
+        };
         let mut q = Query {
             id_int: int_key_model(def),
             ..Query::default()
@@ -492,7 +555,8 @@ impl Query {
                     return Err(format!("at most {MAX_FILTERS} filter conditions"));
                 }
                 for item in items {
-                    q.conds.push(parse_cond(def, item, &field, zones)?);
+                    q.conds
+                        .push(parse_cond(def, item, &field, &wide_of, zones)?);
                 }
             }
             Some(_) => return Err("filter must be an array of {field, op, value}".into()),
@@ -530,6 +594,7 @@ impl Query {
                         ));
                     }
                     q.order.push(Sort {
+                        wide: wide_of(name, &kind),
                         kind,
                         field: name.clone(),
                         desc,
@@ -602,12 +667,14 @@ impl Query {
                 q.conds.push(Cond {
                     field: "updated_at".into(),
                     kind: kind.clone(),
+                    wide: false,
                     op: Op::Gte(Key::Str(t.clone())),
                     bucket: None,
                 });
                 q.order.push(Sort {
                     field: "updated_at".into(),
                     kind,
+                    wide: false,
                     desc: false,
                 });
                 q.updated_since = Some(t.clone());
@@ -634,7 +701,7 @@ impl Query {
                             .into(),
                     );
                 }
-                q.aggregate = Some(Aggregate::parse(def, a, &field, zones)?);
+                q.aggregate = Some(Aggregate::parse(def, a, &field, &wide_of, zones)?);
             }
         }
         q.paths = found.take();
@@ -855,7 +922,7 @@ impl Query {
     pub(crate) fn order_keys(&self, id: &str, f: &Fields) -> Vec<Option<Key>> {
         self.order
             .iter()
-            .map(|s| sort_key(&s.field, &s.kind, id, self.id_int, f))
+            .map(|s| sort_key(&s.field, &s.kind, s.wide, id, self.id_int, f))
             .collect()
     }
 
@@ -894,7 +961,7 @@ impl Query {
         pg_nulls: bool,
     ) -> Ordering {
         for (s, kb) in self.order.iter().zip(&b.keys) {
-            let ka = sort_key(&s.field, &s.kind, id, self.id_int, f);
+            let ka = sort_key(&s.field, &s.kind, s.wide, id, self.id_int, f);
             let ord = self.key_cmp(s, &ka, kb, text, pg_nulls);
             if ord != Ordering::Equal {
                 return ord;
@@ -927,8 +994,8 @@ impl Query {
         rows.sort_by(|(ia, a), (ib, b)| {
             for s in &self.order {
                 let (ka, kb) = (
-                    sort_key(&s.field, &s.kind, ia, self.id_int, a),
-                    sort_key(&s.field, &s.kind, ib, self.id_int, b),
+                    sort_key(&s.field, &s.kind, s.wide, ia, self.id_int, a),
+                    sort_key(&s.field, &s.kind, s.wide, ib, self.id_int, b),
                 );
                 let ord = self.key_cmp(s, &ka, &kb, text, pg_nulls);
                 if ord != Ordering::Equal {
@@ -956,8 +1023,9 @@ impl Query {
             conds: Vec<usize>,
         }
         let mut groups: BTreeMap<CollName, Group> = BTreeMap::new();
-        let value = |c: &Cond, id: &str, f: &Fields| match sort_key(&c.field, &c.kind, id, false, f)
-        {
+        let value = |c: &Cond, id: &str, f: &Fields| match sort_key(
+            &c.field, &c.kind, c.wide, id, false, f,
+        ) {
             Some(Key::Str(s)) => Some(s),
             _ => None,
         };
@@ -994,7 +1062,7 @@ impl Query {
                         .or_default()
                         .rank
                         .extend(rows.iter().filter_map(|(id, f)| {
-                            match sort_key(&s.field, &s.kind, id, false, f) {
+                            match sort_key(&s.field, &s.kind, s.wide, id, false, f) {
                                 Some(Key::Str(v)) => Some(v),
                                 _ => None,
                             }
@@ -1069,9 +1137,11 @@ impl Query {
                     self.id_int && !matches!(c.op, Op::Contains { .. }),
                 ))
             } else if let Some(b) = &c.bucket {
-                f.get(&c.field).and_then(|v| bucket_key(&c.kind, v, b))
+                f.get(&c.field)
+                    .and_then(|v| bucket_key(&c.kind, c.wide, v, b))
             } else {
-                f.get(&c.field).and_then(|v| stored_key(&c.kind, v))
+                f.get(&c.field)
+                    .and_then(|v| stored_key_w(&c.kind, c.wide, v))
             };
             let ruled = db.filter(|_| c.bucket.is_none() && text_ruled(&c.field, &c.kind));
             let cmp = |k: &Key, x: &Key| match (ruled, k, x) {
@@ -1104,6 +1174,9 @@ pub(crate) fn key_to_json(k: &Key) -> J {
         Key::Int(i) => J::from(*i),
         Key::Dec(d) => J::from(d.to_string()),
         Key::Str(s) => J::from(s.as_str()),
+        // A number of 128 bits is no JSON number: its digits are the text (the cursor of a page
+        // that ends on a date beyond the year 9999 or on `infinity`).
+        Key::Wide(k) => J::from(k.to_string()),
     }
 }
 
@@ -1187,6 +1260,7 @@ fn resolve_path(
             return Ok(PathInfo {
                 hops,
                 leaf: (*part).to_string(),
+                wide: is_wide(cur, &kind),
                 kind,
                 coll,
             });
@@ -1218,11 +1292,18 @@ fn resolve_path(
     Err(bad())
 }
 
-fn sort_key(field: &str, kind: &FieldKind, id: &str, id_int: bool, f: &Fields) -> Option<Key> {
+fn sort_key(
+    field: &str,
+    kind: &FieldKind,
+    wide: bool,
+    id: &str,
+    id_int: bool,
+    f: &Fields,
+) -> Option<Key> {
     if field == "id" {
         return Some(id_key(id, id_int));
     }
-    f.get(field).and_then(|v| stored_key(kind, v))
+    f.get(field).and_then(|v| stored_key_w(kind, wide, v))
 }
 
 /// The key of a record id: its text, or its number for a typed model whose key is an integer
@@ -1327,6 +1408,7 @@ fn parse_cond(
     def: &ModelDef,
     item: &Value,
     field: &dyn Fn(&str) -> Result<FieldKind, String>,
+    wide_of: &dyn Fn(&str, &FieldKind) -> bool,
     zones: &Zones,
 ) -> Result<Cond, String> {
     let Value::Map(c) = item else {
@@ -1343,6 +1425,7 @@ fn parse_cond(
         return Err("each filter needs a field".into());
     };
     let kind = field(name)?;
+    let wide = wide_of(name, &kind);
     // A json and a text_list field have no sort key (D104 Decision 4): a filter on one is refused.
     if matches!(kind, FieldKind::Json | FieldKind::TextList) {
         return Err(format!(
@@ -1364,8 +1447,23 @@ fn parse_cond(
             ));
         }
         match &bucket {
-            // A bucketed condition compares period labels, which sort in time order as text.
+            // A bucketed condition compares period labels, which sort in time order as text. On a
+            // typed model the label names the period on the calendar (a year beyond 9999 or
+            // before 1 AD does not sort as text), and `infinity` is the bucket of `infinity`.
             Some(b) => match v {
+                Value::Text(t) if wide => match obop_values::wide::bucket_parse(t, b.bucket) {
+                    Some(k) => Ok(Key::Wide(k)),
+                    None => Err(format!(
+                        "filter on {}.{name}: with bucket {} the value must be a {} label of a period that exists, such as {}",
+                        def.name,
+                        b.bucket.name(),
+                        b.bucket.name(),
+                        obop_values::wide::bucket_label(
+                            obop_values::wide::bucket_of_days(19_000, b.bucket),
+                            b.bucket
+                        )
+                    )),
+                },
                 Value::Text(t) if label_ok(b.bucket, t) => Ok(Key::Str(t.clone())),
                 _ => Err(format!(
                     "filter on {}.{name}: with bucket {} the value must be a {} label such as {}",
@@ -1382,7 +1480,7 @@ fn parse_cond(
                     }
                 )),
             },
-            None => operand(def.name, name, &kind, v),
+            None => operand(def.name, name, &kind, wide, v),
         }
     };
     let ranged = !matches!(kind, FieldKind::Ref(_) | FieldKind::Bool);
@@ -1461,6 +1559,7 @@ fn parse_cond(
     Ok(Cond {
         field: name.clone(),
         kind,
+        wide,
         op,
         bucket,
     })
@@ -1671,9 +1770,9 @@ mod tests {
             zone: Some(Zones::default().zone(None).unwrap()),
         };
         let canonical = J::from("2026-03-29T01:30:00.000000Z");
-        assert!(bucket_key(&FieldKind::Datetime, &canonical, &b).is_some());
+        assert!(bucket_key(&FieldKind::Datetime, false, &canonical, &b).is_some());
         let other = J::from("2026-03-29T01:30:00Z");
-        assert!(bucket_key(&FieldKind::Datetime, &other, &b).is_none());
+        assert!(bucket_key(&FieldKind::Datetime, false, &other, &b).is_none());
     }
 
     #[test]

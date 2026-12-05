@@ -226,7 +226,7 @@ fn invalid() -> String {
     coded(code::CURSOR_INVALID, INVALID)
 }
 
-fn key_from_json(kind: &FieldKind, field: &str, j: &J) -> Option<Option<Key>> {
+fn key_from_json(kind: &FieldKind, wide: bool, field: &str, j: &J) -> Option<Option<Key>> {
     if j.is_null() {
         return Some(None);
     }
@@ -240,6 +240,11 @@ fn key_from_json(kind: &FieldKind, field: &str, j: &J) -> Option<Option<Key>> {
         }
         (_, FieldKind::Decimal { .. } | FieldKind::Numeric) => {
             Key::Dec(obop_values::Decimal::parse(j.as_str()?).ok()?)
+        }
+        // The key of a date or an instant of a typed model has 128 bits and is written as its
+        // digits (D104, OR-47 (e)); the cursor is sealed, so they are digits the server wrote.
+        (_, FieldKind::Date | FieldKind::Datetime) if wide && j.is_string() => {
+            Key::Wide(j.as_str()?.parse::<i128>().ok()?)
         }
         // An image or a file has no key at all.
         (_, FieldKind::Image(_) | FieldKind::File(_) | FieldKind::Json | FieldKind::TextList) => {
@@ -332,7 +337,7 @@ fn open(
         let keys = ks
             .iter()
             .zip(&q.order)
-            .map(|(j, s)| key_from_json(&s.kind, &s.field, j))
+            .map(|(j, s)| key_from_json(&s.kind, s.wide, &s.field, j))
             .collect::<Option<Vec<_>>>()?;
         let id = body["i"].as_str()?.to_string();
         let ends = body["x"].as_i64()?;

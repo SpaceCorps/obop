@@ -708,6 +708,9 @@ impl Layout for TypedLayout {
             _ => expr.to_string(),
         }
     }
+    fn wide_dates(&self) -> bool {
+        true
+    }
     fn id_cmp(&self, alias: &str) -> Result<String> {
         if self.spec.id_type.is_integer() {
             // One width for the key and the bound value, so that no operand can overflow the key's

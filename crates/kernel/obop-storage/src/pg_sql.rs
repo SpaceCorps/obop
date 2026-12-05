@@ -25,7 +25,7 @@ use crate::Result;
 use crate::keyexpr::{self, Slot};
 use crate::spec::{
     AggKey, AggMeasure, AggSpec, AvgForm, BucketUnit, ChildAgg, ChildFn, CmpOp, Col, Ident, Join,
-    MAX_JOIN_HOPS, MAX_JOINS, OrderCol, OrderKey, Pred, QuerySpec, Total, Val, Vals,
+    MAX_JOIN_HOPS, MAX_JOINS, OrderCol, OrderKey, Pred, QuerySpec, Total, Val, Vals, WIDE_INF,
 };
 
 /// How deep [`Pred::Parent`] may nest: the hop limit of the row rules (D58, `MAX_HOPS` of the
@@ -110,6 +110,14 @@ pub(crate) trait Layout {
     /// document form, so that the answer reads as text (D104, D105).
     fn out_text(&self, _col: &Col, expr: &str) -> String {
         expr.to_string()
+    }
+    /// The dates and instants of this layout are PostgreSQL's own types over their whole range
+    /// (a typed table, D104, OR-47 (e)): a bucket of one is its index on the calendar
+    /// ([`wide_bucket`]), with `infinity` and `-infinity` as [`WIDE_INF`], because a date past
+    /// 294276 AD has no timestamp to cut and a label cannot order years beyond 9999 or before
+    /// 1 AD. The document layout holds the years 0001 to 9999 as text and keeps its labels.
+    fn wide_dates(&self) -> bool {
+        false
     }
     /// The record id as a filter or an order key compares it: its bytes (`id`), except in a typed
     /// model with an integer key, where it is the key as a number (D104 Decision 5 (d)). The ties
@@ -957,6 +965,31 @@ pub(crate) struct AggEmitted {
     pub zones: Vec<String>,
 }
 
+/// The index of the period of `unit` that holds the date `day` (a `date` expression), which is
+/// `obop_values::wide::bucket_of_days`: the day count, the Monday's week number, the astronomical
+/// year times 12 plus the month, times 4 plus the quarter, or the year (1 BC is year 0). `test`
+/// is the expression whose value says `infinity`, `-infinity` or NULL, the column itself.
+/// Only integers and `extract` are used, so no date near either end of the range of `date` can
+/// fall outside the range of a `timestamp`.
+fn wide_bucket(test: &str, day: &str, unit: BucketUnit) -> String {
+    let y = format!("extract(year FROM {day})::int8");
+    let astro = format!("(CASE WHEN {y} < 0 THEN {y} + 1 ELSE {y} END)");
+    let m = format!("extract(month FROM {day})::int8");
+    let days = format!("({day} - DATE '1970-01-01')::int8");
+    let idx = match unit {
+        BucketUnit::Day => days,
+        BucketUnit::Week | BucketUnit::IsoWeek => {
+            format!("floor((({days} + 3)::numeric) / 7)::int8")
+        }
+        BucketUnit::Month => format!("({astro} * 12 + {m} - 1)"),
+        BucketUnit::Quarter => format!("({astro} * 4 + ({m} - 1) / 3)"),
+        BucketUnit::Year => astro,
+    };
+    format!(
+        "(CASE WHEN ({test}) IS NULL THEN NULL          WHEN ({test}) = 'infinity' THEN {WIDE_INF}::int8          WHEN ({test}) = '-infinity' THEN -{WIDE_INF}::int8          ELSE {idx} END)"
+    )
+}
+
 impl Emitter<'_> {
     /// The inner expression of a key, its outer expression over the key's column `k`, and its type.
     fn agg_key(
@@ -999,6 +1032,31 @@ impl Emitter<'_> {
                     }
                     (_, Ty::Text) => (e, self.layouts.of(model).out_text(col, k), Out::Text),
                 }
+            }
+            AggKey::DateBucket { field, unit } if self.layouts.of(model).wide_dates() => {
+                let unit = unit_of(*unit);
+                let d = self.layouts.of(model).field(alias, Slot::Date, field)?;
+                (wide_bucket(&d, &d, unit), format!("{k}::int8"), Out::Int)
+            }
+            AggKey::InstantBucket { field, unit, zone } if self.layouts.of(model).wide_dates() => {
+                let unit = unit_of(*unit);
+                let i = self.layouts.of(model).field(alias, Slot::Instant, field)?;
+                let z = if mutant(M::AggZoneDropped) {
+                    "UTC".to_string()
+                } else {
+                    zone.clone()
+                };
+                zones.push(zone.clone());
+                let z1 = p.push(Param::Text(z));
+                // The local date of the instant, which PostgreSQL refuses (`timestamp out of
+                // range`) for an instant within a day of either end of its range in a zone that
+                // moves the clock out of it; the in-memory evaluator refuses the same.
+                let local = format!("(({i}) AT TIME ZONE {z1}::text)::date");
+                (
+                    wide_bucket(&i, &local, unit),
+                    format!("{k}::int8"),
+                    Out::Int,
+                )
             }
             AggKey::DateBucket { field, unit } => {
                 let unit = unit_of(*unit);

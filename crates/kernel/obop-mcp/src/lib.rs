@@ -470,6 +470,11 @@ pub fn meta_json(d: &Dispatcher, surface: Surface, p: &Principal) -> J {
                             if f.gapless {
                                 o["gapless"] = json!(true);
                             }
+                            // A date or an instant of a typed model holds PostgreSQL's whole
+                            // range and `infinity` (D104, OR-47 (e)).
+                            if f.wide_range {
+                                o["wide_range"] = json!(true);
+                            }
                             // Length and range limits (D90). `max_length` is always there for
                             // a text field: the field's own, else the default of the kind.
                             if let Some(n) = f.max_length {

@@ -1048,3 +1048,106 @@ fn an_export_just_after_a_swap_in_another_process_leaves_no_model_out() {
     .unwrap();
     assert_eq!(seen, 5, "export_all too");
 }
+
+/// The dates and instants PostgreSQL stores beyond the years 0001 to 9999, and `infinity`, go into
+/// the table and back (D104 Decision 9, OR-47 (e)): the export after the conversion and after the
+/// way back is the export before, byte for byte and by its hash, for every edge of the ranges.
+#[test]
+fn layout_round_trip_keeps_dates_and_instants_beyond_the_years_0001_to_9999() {
+    use sha2::{Digest, Sha256};
+    let (db, b) = need_db!();
+    let days = [
+        "-infinity",
+        "4714-11-24 BC",
+        "0044-03-15 BC",
+        "0001-12-31 BC",
+        "0001-01-01",
+        "2024-02-29",
+        "9999-12-31",
+        "10000-01-01",
+        "200000-07-01",
+        "5874897-12-31",
+        "infinity",
+    ];
+    let ats = [
+        "-infinity",
+        "4714-11-24T00:00:00.000000Z BC",
+        "0044-03-15T10:00:00.000000Z BC",
+        "0001-12-31T23:59:59.999999Z BC",
+        "0001-01-01T00:00:00.000000Z",
+        "2026-03-29T01:00:00.000000Z",
+        "9999-12-31T23:59:59.999999Z",
+        "10000-01-01T00:00:00.000000Z",
+        "200000-07-01T12:00:00.000000Z",
+        "294276-12-31T23:59:59.999999Z",
+        "infinity",
+    ];
+    for (i, (d, a)) in days.iter().zip(ats).enumerate() {
+        let mut v = doc(i + 1);
+        v["day"] = json!(d);
+        v["at"] = json!(a);
+        b.insert("swap_a", &(i + 1).to_string(), &fields(v))
+            .unwrap();
+    }
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let digest = |rows: &[(String, String, Fields)]| {
+        let text = serde_json::to_string(rows).unwrap();
+        Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let before = export_all(&*b);
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    assert_eq!(plan.records, days.len() as u64);
+    b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    assert!(table_exists(&db, "swap_a"));
+    assert_eq!(doc_rows(&db, "swap_a"), 0);
+    let after = export_all(&*b);
+    assert_eq!(after, before);
+    assert_eq!(digest(&after), digest(&before), "the same hash");
+    // The table holds them as PostgreSQL's own types do.
+    let mut c = client(&db);
+    let rows = c
+        .query(
+            "SELECT day::text, at::text, day = 'infinity'::date, at = '-infinity'::timestamptz FROM swap_a ORDER BY obop_seq",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(rows[0].get::<_, String>(0), "-infinity");
+    assert_eq!(rows[1].get::<_, String>(0), "4714-11-24 BC");
+    assert_eq!(rows[9].get::<_, String>(0), "5874897-12-31");
+    assert!(rows[10].get::<_, bool>(2));
+    assert!(rows[0].get::<_, bool>(3));
+    // A write through the table and the way back.
+    b.apply_checked(&[Op::Insert {
+        model: "swap_a".into(),
+        id: "50".into(),
+        fields: fields({
+            let mut v = doc(50);
+            // The database computes this one.
+            v.as_object_mut().unwrap().remove("doubled");
+            v["day"] = json!("-infinity");
+            v["at"] = json!("infinity");
+            v
+        }),
+    }])
+    .unwrap();
+    b.apply_checked(&[Op::Delete {
+        model: "swap_a".into(),
+        id: "50".into(),
+    }])
+    .unwrap();
+    let back = b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(back.records, days.len() as u64);
+    assert!(!table_exists(&db, "swap_a"));
+    assert_eq!(doc_rows(&db, "swap_a"), days.len() as i64);
+    let again = export_all(&*b);
+    assert_eq!(again, before);
+    assert_eq!(
+        digest(&again),
+        digest(&before),
+        "the same hash after the way back"
+    );
+}
