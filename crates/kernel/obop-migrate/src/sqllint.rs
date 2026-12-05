@@ -46,11 +46,19 @@
 //!
 //! **The read view of a typed model** (D99 Decision 18). A name that starts with `_own_` is obop's:
 //! the lint reads the name, however it is qualified or quoted, and not only `{schema}._own_x`. A
-//! declared view is read in `FROM`, `JOIN` and `USING` and nowhere else (`import-write`), an
-//! undeclared one or one in another schema is refused (`outside-schema`), and a string that holds
-//! the name as a word is refused. What the lint cannot see (a name built in pieces, a write to a
-//! view of the module's own over the view) the owner role cannot do either: it holds no write
-//! right on the view (`obop-storage`, `modread`).
+//! declared view is read in `FROM`, `JOIN` and `USING` and nowhere else (`import-write`), a row lock
+//! on it (`FOR UPDATE`, `FOR SHARE`) is refused (`row-lock`), an undeclared one or one in another
+//! schema is refused (`outside-schema`), and a string that holds the name as a word is refused.
+//! A string constant is read as the server reads it: the escapes of `E'...'` and `U&'...'` are
+//! decoded, and two constants with a line break between them are one. A function body written as
+//! a string of its own with an escape form or a backslash is refused (`escape-body`): write it as
+//! `AS $$ ... $$`. The lint reads words and not values, so it does not see a name that a function
+//! builds from pieces (`'_o' || 'wn_x'`, `chr()`, text decoded from hex) and hands to `EXECUTE
+//! format`, and it does not see a write to a view of the module's own that is made over the read
+//! view. The database refuses those writes: the owner role holds no write right on the view (an
+//! owner role that is not a superuser), and three rules on the view fail a write to it or to a
+//! view over it (any owner role, a superuser too; `obop-storage`, `modread`). What an owner role
+//! can still do on purpose is in D99 Decision 18.
 //!
 //! **What this is not.** It is a guard against a mistake and against a copy-paste from a source
 //! that was not written for obop, read by a person in review too. The native module is trusted
@@ -92,7 +100,8 @@ pub struct Problem {
     pub line: usize,
     /// A short stable name of the rule: `dynamic-sql`, `security-definer`, `outside-schema`,
     /// `grant`, `role-change`, `copy`, `placeholder`, `search-path`, `language`, `statement-kind`,
-    /// `concurrently`, `rerunnable`, `unpriced`, `syntax`, `setting`.
+    /// `concurrently`, `rerunnable`, `unpriced`, `syntax`, `setting`, `import-write`, `row-lock`,
+    /// `escape-body`.
     pub rule: &'static str,
     pub message: String,
 }
@@ -1869,14 +1878,12 @@ fn lint_body_text(c: &mut Ctx, body: &str, depth: usize) {
             .find(|&j| sym(&bt, j, ';'))
             .unwrap_or(bt.len());
         check_function_header(c, &bt[from..end], bt[from].line);
-        if matches!(tok.t, T::Str(_)) {
-            if is_escape_text(&body[tok.start..tok.end]) {
-                c.add(
-                    tok.line,
-                    "escape-body",
-                    "a function body written as E'...', U&'...' or a string with a backslash is not allowed: write the body as a dollar-quoted text: AS $$ ... $$",
-                );
-            }
+        if matches!(tok.t, T::Str(_)) && is_escape_text(&body[tok.start..tok.end]) {
+            c.add(
+                tok.line,
+                "escape-body",
+                "a function body written as E'...', U&'...' or a string with a backslash is not allowed: write the body as a dollar-quoted text: AS $$ ... $$",
+            );
         }
         let mut sub = Vec::new();
         {

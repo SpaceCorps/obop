@@ -739,12 +739,14 @@ fn guard_rules(
     Ok(state.wrong)
 }
 
-/// Take the write rights on the view from the owner role and from PUBLIC (D99 Decision 18, the
-/// defence in depth under the lint). Returns the owner's name when something was revoked.
+/// Take the write rights on the view, and on its columns, from the owner role and from PUBLIC
+/// (D99 Decision 18, the defence in depth under the lint). Returns the owner's name when something
+/// was revoked.
 ///
-/// A role that holds the owner's full rights can undo this (a superuser, or a role that can
-/// `GRANT` as the owner): the owner role is trusted (Decision 11), and the line is drawn for the
-/// owner's steps that the lint passed.
+/// This binds an owner role that is not a superuser. A superuser holds every right: the rules on
+/// the view ([`guard_rules`]) bind it. A role that can `GRANT` as the owner, or that drops the rules
+/// or switches them off for its session, can still undo both: the owner role is trusted (Decision
+/// 11), and the line is drawn for the owner's steps that the lint passed.
 fn guard_view(c: &mut impl GenericClient, vq: &str, oid: i64) -> Result<Option<String>, String> {
     let (owner, by_owner, by_public) = owner_writes(c, oid)?;
     if !by_owner && !by_public {
