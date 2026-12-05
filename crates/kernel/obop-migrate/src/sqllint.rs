@@ -6,7 +6,18 @@
 //! the rule:
 //!
 //! - **dynamic SQL**: `DO`, a top-level `EXECUTE`, and `EXECUTE` in a function body unless it is
-//!   `EXECUTE format('literal', ...)` whose literal has only `%I`, `%L` and `%%` in it;
+//!   `EXECUTE format('literal', ...)` whose literal has only `%I`, `%L` and `%%` in it, and whose
+//!   placeholders stand where a name or a value stands (after `FROM`, `INTO`, `UPDATE`, `JOIN`,
+//!   `TABLE`, `SET`, `WHERE`, `AND`, a bracket, a comma, a dot or an operator), never where a word
+//!   of the statement stands: `quote_ident` leaves `drop`, `rule`, `alter` and the like bare, so
+//!   `format('%I %I', 'drop', 'rule')` would build a keyword. A statement of a template that has a
+//!   placeholder starts with `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WITH`, `CREATE`, `ALTER` or
+//!   `DROP` written out, and a `%I` followed by a bracket is a table, a view, an index or a type,
+//!   never a function. `EXECUTE FUNCTION f()` and `EXECUTE PROCEDURE f()` are not dynamic only as
+//!   the last clause of a `CREATE TRIGGER`: in a body `function` and `procedure` are names of
+//!   variables, and `EXECUTE function;` runs the text in one. A function of the module with the
+//!   name `format` or `set_config` is refused, because a call of `format` with a signature that
+//!   fits better would be made to it and not to the server's;
 //! - **`SECURITY DEFINER`**: a function that would run with the owner's rights (`SECURITY INVOKER`
 //!   is the default and is allowed);
 //! - **anything outside the module's schema**: a statement without `{schema}`, a name qualified
@@ -50,7 +61,12 @@
 //! on it (`FOR UPDATE`, `FOR SHARE`) is refused (`row-lock`), an undeclared one or one in another
 //! schema is refused (`outside-schema`), and a string that holds the name as a word is refused.
 //! A string constant is read as the server reads it: the escapes of `E'...'` and `U&'...'` are
-//! decoded, and two constants with a line break between them are one. A function body written as
+//! decoded, and two constants with a line break between them are one. The tokenizer agrees with the
+//! server's scanner on the line break (a line feed, a carriage return and the two together are one
+//! break each: a `--` comment ends at any of them, and two constants are joined across any of them),
+//! on white space (a space, a tab, a line feed, a carriage return, a form feed and a vertical tab,
+//! and nothing else) and on names (every character outside ASCII is a letter of a name, so a
+//! no-break space is no blank). A text with a zero character is refused. A function body written as
 //! a string of its own with an escape form or a backslash is refused (`escape-body`): write it as
 //! `AS $$ ... $$`. The lint reads words and not values, so it does not see a name that a function
 //! builds from pieces (`'_o' || 'wn_x'`, `chr()`, text decoded from hex) and hands to `EXECUTE

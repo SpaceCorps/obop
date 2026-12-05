@@ -796,3 +796,66 @@ fn a_function_that_calls_a_function_or_a_procedure_is_read_in_each_body() {
         &["statement-kind"],
     );
 }
+
+// ---- batch 8: names and keywords built in an argument, each marked as the record marks it ----------
+
+#[test]
+fn a_keyword_built_in_an_argument_is_refused_by_the_lint_and_a_name_built_there_passes_it() {
+    // Refused by the lint: the words of the statement are not placeholders.
+    for (what, tpl) in [
+        (
+            "a verb built with chr() and a concatenation",
+            "EXECUTE format('%I %I', chr(100) || 'rop', 'table');",
+        ),
+        (
+            "a whole statement decoded from hex text",
+            "EXECUTE format('%I', convert_from(decode('64726f70207461626c65', 'hex'), 'utf8'));",
+        ),
+        (
+            "words of the statement after a placeholder",
+            "EXECUTE format('ALTER TABLE {schema}.t %I %I', 'disable', 'trigger');",
+        ),
+        (
+            "a template that is itself built by format",
+            "EXECUTE format(format('%s', 'DELETE FROM x'));",
+        ),
+        (
+            "a template that is a concatenation",
+            "EXECUTE format('DELETE FROM ' || 'x');",
+        ),
+        (
+            "a bare concatenation",
+            "EXECUTE 'DELETE FROM ' || quote_ident(chr(120));",
+        ),
+    ] {
+        refused_with(what, &function(tpl), &["dynamic-sql"]);
+    }
+    // Passed by the lint: a name or a value built in an argument, where a name or a value stands.
+    // The lint reads words and not values. A name of the view is stopped by the database (right and
+    // rules: `modread_tests`), and the typed table's own name, built, is the owner role's own doing
+    // that Decision 11 accepts (`the_owner_role_can_still_write_the_typed_table_...`).
+    for (what, tpl) in [
+        (
+            "a name built with chr()",
+            "EXECUTE format('DELETE FROM {schema}.%I', chr(116) || 'ag');",
+        ),
+        (
+            "a name decoded from hex text",
+            "EXECUTE format('DELETE FROM {schema}.%I', convert_from(decode('746167', 'hex'), 'utf8'));",
+        ),
+        (
+            "a name built by a concatenation",
+            "EXECUTE format('DELETE FROM {schema}.%I', 'ta' || 'g');",
+        ),
+        (
+            "a name built by format inside format",
+            "EXECUTE format('DELETE FROM {schema}.%I', format('%s%s', 'ta', 'g'));",
+        ),
+        (
+            "a value built in an argument",
+            "EXECUTE format('DELETE FROM {schema}.t WHERE id = %L', chr(120));",
+        ),
+    ] {
+        passes(what, &function(tpl));
+    }
+}
