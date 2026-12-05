@@ -1297,6 +1297,27 @@ fn item_model(b: &Arc<dyn Backend>) {
 
 /// Whether the owner role or PUBLIC holds a write right on the view, by its own access list (the
 /// guard of D99 Decision 18 under the lint: the owner role runs the steps and holds none).
+/// The rules of the view (D99 Decision 18, the second guard: a role that holds every right is
+/// refused a write by them), by name.
+fn rules_of(w: &Two, view: &str) -> Vec<String> {
+    w.db()
+        .connect()
+        .query(
+            "SELECT rulename::text FROM pg_rewrite WHERE ev_class = $1::text::regclass AND rulename <> '_RETURN' ORDER BY 1",
+            &[&view],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+const THE_THREE_RULES: [&str; 3] = [
+    "obop_own_no_delete",
+    "obop_own_no_insert",
+    "obop_own_no_update",
+];
+
 fn view_is_writable(w: &Two, view: &str) -> bool {
     w.db()
         .connect()
@@ -1392,6 +1413,21 @@ fn a_sealed_backup_restores_the_read_of_a_typed_model_before_the_steps_that_use_
         !view_is_writable(&w2, "mod_alpha._own_alpha_item"),
         "the owner role holds no write right on the restored view"
     );
+    assert_eq!(
+        rules_of(&w2, "mod_alpha._own_alpha_item"),
+        THE_THREE_RULES,
+        "the rules that stop a write are on the restored view"
+    );
+    // The owner role of this world is a superuser: a write through the view is refused by a rule.
+    let e = w2
+        .db()
+        .connect()
+        .batch_execute("DELETE FROM mod_alpha._own_alpha_item")
+        .unwrap_err();
+    assert!(
+        e.to_string().contains("read only") || format!("{e:?}").contains("read only"),
+        "{e:?}"
+    );
     let report: i64 = w2
         .db()
         .connect()
@@ -1433,6 +1469,11 @@ fn a_sealed_backup_restores_the_read_of_a_typed_model_before_the_steps_that_use_
     restore(&dst, &side, true).unwrap();
     assert!(w2.can_read(&w2.groups[0], "mod_alpha._own_alpha_item"));
     assert!(!view_is_writable(&w2, "mod_alpha._own_alpha_item"));
+    assert_eq!(
+        rules_of(&w2, "mod_alpha._own_alpha_item"),
+        THE_THREE_RULES,
+        "the rules are made again by a forced restore"
+    );
     let report: i64 = w2
         .db()
         .connect()

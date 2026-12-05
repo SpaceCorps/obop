@@ -16,6 +16,19 @@
 //!    view runs with the caller's rights, the column grants of 1 still decide what is read; the
 //!    view adds that no statement of the module can even name a column that was not declared.
 //!
+//! 3. Three rules on the view, for `INSERT`, `UPDATE` and `DELETE`, each `DO INSTEAD` an error
+//!    ([`GUARD_RULES`], [`RULE_MESSAGE`]), and no write right on the view for the owner role and
+//!    PUBLIC. The view is a simple view, which PostgreSQL lets a write go through to the typed
+//!    table, and the owner role (the role that runs a step) owns that table. For an owner role
+//!    that is not a superuser the missing right stops a write (`42501`). A superuser holds every
+//!    right, so the rules stop it: a write to the view, or to a view over it, fails with the
+//!    message of the rule, whatever the role. A rule belongs to the view: it goes when the view
+//!    goes, it is made with the view, and it is no object of its own that can go stale (as an
+//!    `INSTEAD OF` trigger and its function can). A read plans as before. What a superuser can
+//!    still do on purpose: `DROP RULE`, or `SET session_replication_role = replica`, which
+//!    switches rules off for the session. The lint refuses both in a step (and in a function
+//!    body), and the owner role is trusted code (Decision 11).
+//!
 //! **What is checked, and where.** The declaration without a database ([`SqlRead::problems`], and in
 //! `obop-registry` the check against the module's models); the catalogue ([`check_reads`], asked at
 //! start and at the end of `obop migrate run`); and the isolation check of D99 Decision 4, which
@@ -34,6 +47,20 @@ pub const OWN_PREFIX: &str = "_own_";
 /// The comment obop puts on a view it made, so that it is told from a module's own relation of
 /// the same name: a relation without it is never changed or dropped.
 pub const MARKER: &str = "obop: read view of the model ";
+
+/// The rules obop makes on a read view: the name, the event and the code of the event in
+/// `pg_rewrite.ev_type`. Each is `DO INSTEAD SELECT (RULE_MESSAGE::text)::integer`, with no
+/// condition: the cast of a text that is not a number is an error with the text in it, and no
+/// function of obop's is needed (a `NOTHING` rule would let a write pass without a word).
+pub const GUARD_RULES: [(&str, &str, &str); 3] = [
+    ("obop_own_no_insert", "INSERT", "3"),
+    ("obop_own_no_update", "UPDATE", "2"),
+    ("obop_own_no_delete", "DELETE", "4"),
+];
+
+/// The text of the error that a write to a read view raises (it is the text of the rule's action,
+/// and the start checks for it).
+pub const RULE_MESSAGE: &str = "obop: the read view of a typed model is read only: write the model with its commands, and keep what the module writes itself in a table of the module";
 
 /// The longest identifier PostgreSQL keeps.
 const NAMEDATALEN: usize = 63;
@@ -507,6 +534,16 @@ pub(crate) fn sync_reads(
                 r.view
             ));
         }
+        // The rules come second: they stop a write that a superuser owner would be let through
+        // by the rights. They are made again wherever they are missing or are not what obop makes.
+        let fixed = guard_rules(c, &vq, vid)?;
+        if !fixed.is_empty() && !made {
+            done.granted.push(format!(
+                "the rules that stop a write on the read view {schema}.{} ({})",
+                r.view,
+                fixed.join(", ")
+            ));
+        }
         let (can_select, extra) = view_rights(c, group, vid)?;
         if !can_select || extra {
             c.batch_execute(&format!(
@@ -584,23 +621,122 @@ fn view_rights(c: &mut impl GenericClient, group: &str, oid: i64) -> Result<(boo
 }
 
 /// What the owner role (and PUBLIC) holds of the write rights on a view, by the view's own access
-/// list: the owner's name, whether the owner holds one and whether PUBLIC does. The list is read,
-/// not asked for with `has_table_privilege`, which is always true for a superuser.
+/// lists, of the table and of its columns: the owner's name, whether the owner holds one and
+/// whether PUBLIC does. The lists are read, not asked for with `has_table_privilege`, which is
+/// always true for a superuser.
 fn owner_writes(c: &mut impl GenericClient, oid: i64) -> Result<(String, bool, bool), String> {
     let r = c
         .query_one(
             "SELECT pg_get_userbyid(c.relowner)::text, \
                     EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
                              WHERE a.grantee = c.relowner AND a.privilege_type IN \
-                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')), \
+                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')) \
+                    OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
+                                WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL \
+                                  AND a.grantee = c.relowner AND a.privilege_type IN \
+                                      ('INSERT', 'UPDATE', 'REFERENCES')), \
                     EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
                              WHERE a.grantee = 0 AND a.privilege_type IN \
                                    ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')) \
+                    OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
+                                WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL \
+                                  AND a.grantee = 0 AND a.privilege_type IN \
+                                      ('INSERT', 'UPDATE', 'REFERENCES')) \
                FROM pg_class c WHERE c.oid = $1::bigint::oid",
             &[&oid],
         )
         .map_err(|e| db_text(&e))?;
     Ok((r.get(0), r.get(1), r.get(2)))
+}
+
+/// The rules of a view: those that are obop's guard and are as obop makes them, and the names of
+/// the others (a rule that is not the view's `_RETURN` and not one of [`GUARD_RULES`], or one of
+/// them that is not what obop makes: another event, a condition, an action, or switched off).
+struct RuleState {
+    /// The names of the guard rules that are missing or are not as obop makes them.
+    wrong: Vec<&'static str>,
+    /// Rules of the view that obop did not make.
+    foreign: Vec<String>,
+}
+
+fn rule_state(c: &mut impl GenericClient, oid: i64) -> Result<RuleState, String> {
+    let rows = c
+        .query(
+            "SELECT rulename::text, ev_type::text, is_instead, ev_enabled::text, \
+                    ev_qual::text, ev_action::text, pg_get_ruledef(oid)::text \
+               FROM pg_rewrite WHERE ev_class = $1::bigint::oid AND rulename <> '_RETURN' \
+              ORDER BY 1",
+            &[&oid],
+        )
+        .map_err(|e| db_text(&e))?;
+    let mut wrong: Vec<&'static str> = Vec::new();
+    for (name, _, code) in GUARD_RULES {
+        let ok = rows.iter().any(|r| {
+            let (n, ev, instead, enabled, qual, action, def): (
+                String,
+                String,
+                bool,
+                String,
+                String,
+                String,
+                String,
+            ) = (
+                r.get(0),
+                r.get(1),
+                r.get(2),
+                r.get(3),
+                r.get(4),
+                r.get(5),
+                r.get(6),
+            );
+            // `DO INSTEAD SELECT (message)::integer`: one query of the kind SELECT (1) that holds
+            // the message, no condition, switched on.
+            n == name
+                && ev == code
+                && instead
+                && enabled == "O"
+                && qual == "<>"
+                && action.starts_with("({QUERY :commandType 1 ")
+                && action.matches(":commandType").count() == 1
+                && def.contains(RULE_MESSAGE)
+        });
+        if !ok {
+            wrong.push(name);
+        }
+    }
+    let foreign = rows
+        .iter()
+        .map(|r| r.get::<_, String>(0))
+        .filter(|n| !GUARD_RULES.iter().any(|g| g.0 == n))
+        .collect();
+    Ok(RuleState { wrong, foreign })
+}
+
+/// Make the guard rules that are missing or are not as obop makes them, on the view `vq`; returns
+/// the names it made. `CREATE OR REPLACE RULE` puts a rule that was changed back, and switches a
+/// rule that was disabled on again.
+fn guard_rules(
+    c: &mut impl GenericClient,
+    vq: &str,
+    oid: i64,
+) -> Result<Vec<&'static str>, String> {
+    let state = rule_state(c, oid)?;
+    for (name, event, _) in GUARD_RULES {
+        if !state.wrong.contains(&name) {
+            continue;
+        }
+        c.batch_execute(&format!(
+            "CREATE OR REPLACE RULE {name} AS ON {event} TO {vq} DO INSTEAD SELECT ('{RULE_MESSAGE}'::text)::integer"
+        ))
+        .map_err(|e| db_text(&e))?;
+    }
+    if !state.wrong.is_empty() && !rule_state(c, oid)?.wrong.is_empty() {
+        return Err(format!(
+            "the rules {} on {vq} are not as obop makes them after obop made them again: the view is not in order",
+            state.wrong.join(", ")
+        ));
+    }
+    Ok(state.wrong)
 }
 
 /// Take the write rights on the view from the owner role and from PUBLIC (D99 Decision 18, the
@@ -816,6 +952,22 @@ pub(crate) fn check_reads(
                 } else {
                     "PUBLIC".to_string()
                 }
+            ));
+        }
+        let rules = rule_state(c, f.oid)?;
+        if !rules.wrong.is_empty() {
+            out.push(format!(
+                "{what}: {vname} lacks the rule{} {} that stop{} a write to it (INSERT, UPDATE and DELETE are errors), so a step run by an owner role that is a superuser could write the typed table through it: run `obop migrate run`, which makes {}",
+                if rules.wrong.len() == 1 { "" } else { "s" },
+                rules.wrong.join(", "),
+                if rules.wrong.len() == 1 { "s" } else { "" },
+                if rules.wrong.len() == 1 { "it" } else { "them" },
+            ));
+        }
+        if !rules.foreign.is_empty() {
+            out.push(format!(
+                "{what}: {vname} has a rule that obop did not make ({}): obop makes no other rule on a read view, so drop it",
+                rules.foreign.join(", ")
             ));
         }
         let on_table = held(c, group, table)?;

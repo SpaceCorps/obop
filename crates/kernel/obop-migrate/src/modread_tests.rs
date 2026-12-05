@@ -1113,3 +1113,81 @@ fn a_step_that_gets_past_the_lint_cannot_write_the_typed_table_and_keeps_nothing
         );
     }
 }
+
+/// More text that the lint passes, written for an owner role that is a superuser: the forms of the
+/// re-review (a view with a check option, a security barrier, a view over a view over the view, a
+/// view made again with CREATE OR REPLACE, a name built with chr() and from hex text).
+const GETS_PAST_THE_LINT_AS_A_SUPERUSER: &[(&str, &str)] = &[
+    (
+        "a view with a check option",
+        "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item WHERE id <> '' WITH CHECK OPTION;
+         DELETE FROM {schema}.w;",
+    ),
+    (
+        "a security barrier view over a view over the view",
+        "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
+         CREATE VIEW {schema}.w2 WITH (security_barrier = true) AS SELECT id, name FROM {schema}.w;
+         UPDATE {schema}.w2 SET name = 'zz';",
+    ),
+    (
+        "a view made again with CREATE OR REPLACE",
+        "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
+         CREATE OR REPLACE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
+         INSERT INTO {schema}.w (id, name) VALUES ('99', 'zz');",
+    ),
+    (
+        "a name built with chr()",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN EXECUTE format('DELETE FROM %I', chr(95) || 'own_alpha_item'); RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.evil();",
+    ),
+    (
+        "a name decoded from hex text",
+        "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
+         CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
+         BEGIN EXECUTE format('DELETE FROM %I', convert_from(decode('5f6f776e5f616c7068615f6974656d', 'hex'), 'utf8')); RETURN 'x'; END $$;
+         INSERT INTO {schema}.tag SELECT {schema}.evil();",
+    ),
+];
+
+#[test]
+fn a_step_that_gets_past_the_lint_cannot_write_the_typed_table_when_the_owner_role_is_a_superuser()
+{
+    // The owner role is a superuser here: it holds every right, so the rules on the view stop it.
+    let Some(w) = World::new() else { return };
+    w.typed();
+    for (what, sql) in GETS_PAST_THE_LINT
+        .iter()
+        .chain(GETS_PAST_THE_LINT_AS_A_SUPERUSER.iter())
+    {
+        let m = w.migrator(&[ModuleMigration::sql("alpha evil", sql)]);
+        assert!(
+            m.module_problems().unwrap().is_empty(),
+            "{what}: the lint passes it"
+        );
+        let e = m.run(false).unwrap_err();
+        assert!(
+            e.contains("module alpha sql step 0001")
+                && e.contains("the read view of a typed model is read only")
+                && e.contains("nothing of this step was kept"),
+            "{what}: {e}"
+        );
+        let rows: Vec<(String, String)> = w
+            .db()
+            .connect()
+            .query("SELECT id, name FROM public.alpha_item ORDER BY id", &[])
+            .unwrap()
+            .iter()
+            .map(|r| (r.get(0), r.get(1)))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("1".to_string(), "ann".to_string()),
+                ("2".to_string(), "bo".to_string())
+            ],
+            "{what}: the typed table is as it was"
+        );
+    }
+}

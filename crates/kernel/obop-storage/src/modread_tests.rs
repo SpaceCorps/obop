@@ -210,6 +210,31 @@ impl World {
             .get(0)
     }
 
+    /// The names of the rules of a relation other than the view's own `_RETURN`, sorted.
+    fn rules_of(&self, view: &str) -> Vec<String> {
+        self.admin()
+            .query(
+                "SELECT rulename::text FROM pg_rewrite WHERE ev_class = $1::text::regclass AND rulename <> '_RETURN' ORDER BY 1",
+                &[&view],
+            )
+            .unwrap()
+            .iter()
+            .map(|r| r.get(0))
+            .collect()
+    }
+
+    /// Whether the owner role or PUBLIC holds a write right on a column of the view, by the
+    /// access lists of its columns.
+    fn view_column_is_writable(&self, view: &str) -> bool {
+        self.admin()
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a, pg_class c WHERE c.oid = $1::text::regclass AND att.attrelid = c.oid AND att.attacl IS NOT NULL AND a.grantee IN (c.relowner, 0) AND a.privilege_type IN ('INSERT', 'UPDATE', 'REFERENCES'))",
+                &[&view],
+            )
+            .unwrap()
+            .get(0)
+    }
+
     fn db(&self) -> &TestDb {
         self.db.as_ref().unwrap()
     }
@@ -1042,8 +1067,10 @@ fn a_swap_back_to_documents_is_refused_while_a_read_stands_and_the_read_comes_ba
     let g = w.group("a");
     assert!(w.column_right(&g, "public.a_item", "name", "SELECT"));
     assert!(!w.column_right(&g, "public.a_item", "email", "SELECT"));
-    // The view is new, and so is its access list: the owner holds no write right on it.
+    // The view is new, and so is its access list: the owner holds no write right on it, and the
+    // rules are on it.
     assert!(!w.view_is_writable("mod_a._own_a_item"));
+    assert_guarded(&w, "the model dropped to documents and made typed again");
 }
 
 // ---- the owner role holds no write right on the view (the guard under the lint) ----------------
@@ -1105,14 +1132,21 @@ fn the_owner_role_cannot_write_the_typed_table_through_the_view_by_any_route() {
             "a delete using a table of the module",
             "DELETE FROM _own_a_item USING tag t WHERE _own_a_item.id = '2' AND t.item = '99'",
         ),
-        (
-            "a merge",
-            "MERGE INTO _own_a_item t USING tag s ON t.id = s.item WHEN MATCHED THEN DELETE",
-        ),
         ("a row lock", "SELECT id FROM _own_a_item FOR UPDATE"),
     ] {
         denied_on_the_view(o.batch_execute(sql), what);
     }
+    // A merge: PostgreSQL refuses it on a relation that has rules, before it looks at the rights.
+    let e = o
+        .batch_execute(
+            "MERGE INTO _own_a_item t USING tag s ON t.id = s.item WHEN MATCHED THEN DELETE",
+        )
+        .unwrap_err();
+    assert!(
+        e.as_db_error()
+            .is_some_and(|d| d.message().contains("cannot execute MERGE")),
+        "{e}"
+    );
     // A view over the view is a simple view too, and a write to it goes to the base view's check.
     o.batch_execute(
         "CREATE VIEW w AS SELECT id, name FROM _own_a_item;
@@ -1166,9 +1200,10 @@ fn the_owner_role_cannot_write_the_typed_table_through_the_view_by_any_route() {
             ("2".to_string(), "bo".to_string())
         ]
     );
-    // It is the right that holds the line: the owner can give it to itself again (a role that
-    // holds the owner's rights can undo the guard), and then the write goes through. The start
-    // names it, and the next sync takes it away again and changes nothing else.
+    // The right is the first guard and the rules are the second: the owner can give the right to
+    // itself again (a role that holds the owner's rights can undo the guard), and the write is
+    // still refused, by the rule. The start names the right, and the next sync takes it away again
+    // and changes nothing else.
     o.batch_execute(&format!(
         "GRANT INSERT ON mod_a._own_a_item TO \"{}\"",
         w.owner
@@ -1183,8 +1218,12 @@ fn the_owner_role_cannot_write_the_typed_table_through_the_view_by_any_route() {
         )) && e.contains("migrate run"),
         "{e}"
     );
-    o.batch_execute("INSERT INTO _own_a_item (id, name) VALUES ('97', 'was written')")
-        .unwrap();
+    // The rules are the second guard: with the right given back, the write is still refused (by
+    // the rule, which a role that holds the right cannot get past without dropping it).
+    refused_by_the_rule(
+        o.batch_execute("INSERT INTO _own_a_item (id, name) VALUES ('97', 'was written')"),
+        "an insert with the right given back",
+    );
     let done = w.sync(&links, true).unwrap();
     assert!(
         done.revoked.iter().any(|r| r.contains(&format!(
@@ -1229,21 +1268,483 @@ fn a_right_on_the_view_that_comes_from_public_is_taken_away_too() {
     assert!(!w.view_is_writable("mod_a._own_a_item"));
 }
 
+// ---- the rules on the view: a superuser owner is bound too (the re-review, F1) -------------------
+
+const RULE_ERROR: &str = "the read view of a typed model is read only";
+
+/// A write that the rules on the view refuse, run as a role that holds every right.
+fn refused_by_the_rule(r: Result<(), postgres::Error>, what: &str) {
+    let e = match r {
+        Ok(()) => panic!("{what} was allowed"),
+        Err(e) => e,
+    };
+    let d = e.as_db_error().unwrap_or_else(|| panic!("{what}: {e}"));
+    assert!(d.message().contains(RULE_ERROR), "{what}: {}", d.message());
+}
+
+fn plan(c: &mut postgres::Client, sql: &str) -> Vec<String> {
+    c.query(&format!("EXPLAIN (COSTS OFF) {sql}"), &[])
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+fn a_item_rows(w: &World) -> Vec<(String, String)> {
+    w.admin()
+        .query("SELECT id, name FROM public.a_item ORDER BY id", &[])
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect()
+}
+
+fn the_two_rows() -> Vec<(String, String)> {
+    vec![
+        ("1".to_string(), "ann".to_string()),
+        ("2".to_string(), "bo".to_string()),
+    ]
+}
+
 #[test]
-fn a_superuser_owner_is_not_bound_by_the_guard_and_the_view_still_says_what_it_holds() {
-    // The guard is a right on the view, and a superuser holds every right: the record says so.
+fn a_superuser_owner_cannot_write_the_typed_table_through_the_view_by_any_route() {
+    // The owner role is a superuser here (DEPLOY.md allows CREATEROLE or a superuser): it holds
+    // every right, so the missing right on the view does not stop it, and the rules do.
     let Some(w) = World::new(&["a"]) else { return };
     w.typed("a");
     let links = reads_of("a", "a_item", &["id", "name"]);
     w.sync(&links, true).unwrap();
-    // The access list is guarded (the check reads the list, and a superuser passes
-    // has_table_privilege whatever it holds), and the write goes through all the same.
-    assert!(!w.view_is_writable("mod_a._own_a_item"));
-    w.admin()
-        .batch_execute("INSERT INTO mod_a._own_a_item (id, name) VALUES ('99', 'by a superuser')")
+    assert_eq!(
+        w.rules_of("mod_a._own_a_item"),
+        [
+            "obop_own_no_delete",
+            "obop_own_no_insert",
+            "obop_own_no_update"
+        ]
+    );
+    let mut o = w.admin();
+    o.batch_execute("SET search_path = mod_a, pg_temp").unwrap();
+    o.batch_execute("CREATE TABLE tag (item text PRIMARY KEY); INSERT INTO tag VALUES ('99')")
         .unwrap();
-    w.store.delete("a_item", "99").unwrap();
+    // 1. The write itself, in every form.
+    for (what, sql) in [
+        (
+            "an insert",
+            "INSERT INTO _own_a_item (id, name) VALUES ('99', 'zz')",
+        ),
+        (
+            "an insert from a table of the module",
+            "INSERT INTO _own_a_item (id, name) SELECT item, 'zz' FROM tag",
+        ),
+        ("an update", "UPDATE _own_a_item SET name = 'zz'"),
+        (
+            "an update that matches no row",
+            "UPDATE _own_a_item SET name = 'zz' WHERE false",
+        ),
+        (
+            "an update from a table of the module",
+            "UPDATE _own_a_item SET name = 'zz' FROM tag t WHERE t.item = '99'",
+        ),
+        ("a delete", "DELETE FROM _own_a_item"),
+        (
+            "a delete using a table of the module",
+            "DELETE FROM _own_a_item USING tag t WHERE _own_a_item.id = '2' AND t.item = '99'",
+        ),
+        (
+            "a merge",
+            "MERGE INTO _own_a_item t USING tag s ON t.id = s.item WHEN MATCHED THEN DELETE",
+        ),
+        (
+            "an insert with a conflict clause",
+            "INSERT INTO _own_a_item (id, name) VALUES ('1', 'zz') ON CONFLICT DO NOTHING",
+        ),
+        (
+            "an insert that returns the row",
+            "INSERT INTO _own_a_item (id, name) VALUES ('99', 'zz') RETURNING id",
+        ),
+    ] {
+        let r = o.batch_execute(sql);
+        // A merge and a conflict clause are refused by PostgreSQL itself, on a relation with rules.
+        if what.contains("merge") || what.contains("conflict") || what.contains("returns") {
+            assert!(r.is_err(), "{what} was allowed");
+        } else {
+            refused_by_the_rule(r, what);
+        }
+    }
+    // 2. A view over the view, a view over that, a view with a check option, a security barrier,
+    // and a view made again with CREATE OR REPLACE (the attacks of the re-review).
+    o.batch_execute(
+        "CREATE VIEW w AS SELECT id, name FROM _own_a_item;
+         CREATE VIEW w2 WITH (security_barrier = true) AS SELECT id, name FROM w WHERE true;
+         CREATE VIEW w3 AS SELECT id, name FROM w2 WITH CASCADED CHECK OPTION;
+         CREATE VIEW wc AS SELECT id, name FROM _own_a_item WHERE id <> '' WITH CHECK OPTION;
+         CREATE VIEW wi WITH (security_invoker = true) AS SELECT id, name FROM _own_a_item;
+         CREATE VIEW unrelated AS SELECT 1 AS x;
+         CREATE OR REPLACE VIEW unrelated AS SELECT 2 AS x;
+         CREATE OR REPLACE VIEW w AS SELECT id, name FROM _own_a_item",
+    )
+    .unwrap();
+    for view in ["w", "w2", "w3", "wc", "wi"] {
+        for (what, sql) in [
+            (
+                "insert",
+                format!("INSERT INTO {view} (id, name) VALUES ('99', 'zz')"),
+            ),
+            ("update", format!("UPDATE {view} SET name = 'zz'")),
+            ("delete", format!("DELETE FROM {view}")),
+        ] {
+            refused_by_the_rule(o.batch_execute(&sql), &format!("{what} through {view}"));
+        }
+    }
+    // 3. A statement built in a block and in a function, the name in pieces, written by chr(), or
+    // decoded from text (the lint does not read these; see the migrate tests).
+    o.batch_execute(
+        "CREATE FUNCTION evil(kind text) RETURNS text LANGUAGE plpgsql SET search_path = mod_a, pg_temp AS $$
+         DECLARE n text := '_o' || 'wn_a_item';
+         BEGIN
+           IF kind = 'delete' THEN EXECUTE format('DELETE FROM %I', n);
+           ELSIF kind = 'update' THEN EXECUTE format('UPDATE %I SET name = %L', n, 'zz');
+           ELSIF kind = 'insert' THEN EXECUTE format('INSERT INTO %I (id, name) VALUES (%L, %L)', n, '99', 'zz');
+           ELSIF kind = 'chr' THEN EXECUTE format('DELETE FROM %I', chr(95) || 'own_a_item');
+           ELSIF kind = 'hex' THEN EXECUTE format('DELETE FROM %I', convert_from(decode('5f6f776e5f615f6974656d', 'hex'), 'utf8'));
+           ELSIF kind = 'view' THEN EXECUTE format('DELETE FROM %I', 'w3');
+           END IF;
+           RETURN kind;
+         END $$",
+    )
+    .unwrap();
+    for kind in ["delete", "update", "insert", "chr", "hex", "view"] {
+        refused_by_the_rule(
+            o.batch_execute(&format!("INSERT INTO tag SELECT evil('{kind}') WHERE NOT EXISTS (SELECT 1 FROM tag WHERE item = '{kind}')")),
+            &format!("a function that builds a {kind} statement and a statement of a step that calls it"),
+        );
+    }
+    refused_by_the_rule(
+        o.batch_execute(
+            "DO $$ BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_a_item'); END $$",
+        ),
+        "a block that builds the name",
+    );
+    // The typed table is as it was, and a read goes through the view as before: the same plan as
+    // the read of the table.
+    assert_eq!(a_item_rows(&w), the_two_rows());
+    let read: Vec<(String, String)> = o
+        .query("SELECT id, name FROM _own_a_item ORDER BY id", &[])
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    assert_eq!(read, the_two_rows());
+    assert_eq!(
+        plan(&mut o, "SELECT id, name FROM mod_a._own_a_item"),
+        plan(&mut o, "SELECT id, name FROM public.a_item")
+    );
+    // The start and the next sync have nothing to say.
     w.open(&["a"], &links).unwrap();
+    let again = w.sync(&links, true).unwrap();
+    assert!(
+        again.revoked.is_empty() && again.granted.is_empty(),
+        "{again:?}"
+    );
+}
+
+#[test]
+fn the_rules_are_checked_by_the_start_and_made_again_by_the_sync_when_they_are_gone_or_changed() {
+    let Some(w) = World::new(&["a"]) else { return };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    let v = "mod_a._own_a_item";
+    w.open(&["a"], &links).unwrap();
+    // Twice: nothing to do.
+    let again = w.sync(&links, true).unwrap();
+    assert!(
+        again.revoked.is_empty() && again.granted.is_empty(),
+        "{again:?}"
+    );
+    // A rule dropped by hand: the start names it, the sync makes it again and says so.
+    w.admin()
+        .batch_execute(&format!("DROP RULE obop_own_no_delete ON {v}"))
+        .unwrap();
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(
+        e.contains("lacks the rule obop_own_no_delete that stops a write to it")
+            && e.contains("migrate run"),
+        "{e}"
+    );
+    let done = w.sync(&links, true).unwrap();
+    assert!(
+        done.granted.iter().any(|g| g.contains(
+            "the rules that stop a write on the read view mod_a._own_a_item (obop_own_no_delete)"
+        )),
+        "{done:?}"
+    );
+    w.open(&["a"], &links).unwrap();
+    // A rule that does something else, a rule with a condition, and a rule of another event
+    // under the name: each is named and put back.
+    for (what, sql) in [
+        (
+            "a rule that does nothing",
+            format!(
+                "CREATE OR REPLACE RULE obop_own_no_update AS ON UPDATE TO {v} DO INSTEAD NOTHING"
+            ),
+        ),
+        (
+            "a rule with a condition",
+            format!(
+                "CREATE OR REPLACE RULE obop_own_no_insert AS ON INSERT TO {v} WHERE NEW.id = 'x' DO INSTEAD NOTHING"
+            ),
+        ),
+        (
+            "a rule that does also",
+            format!(
+                "CREATE OR REPLACE RULE obop_own_no_delete AS ON DELETE TO {v} DO ALSO NOTHING"
+            ),
+        ),
+        (
+            "a rule of another event under the name",
+            format!(
+                "CREATE OR REPLACE RULE obop_own_no_delete AS ON UPDATE TO {v} DO INSTEAD NOTHING"
+            ),
+        ),
+    ] {
+        w.admin().batch_execute(&sql).unwrap();
+        let e = w.open(&["a"], &links).unwrap_err();
+        assert!(e.contains("lacks the rule"), "{what}: {e}");
+        w.sync(&links, true).unwrap();
+        w.open(&["a"], &links)
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(
+            w.rules_of(v),
+            [
+                "obop_own_no_delete",
+                "obop_own_no_insert",
+                "obop_own_no_update"
+            ],
+            "{what}"
+        );
+    }
+    // All three gone, as a view made by hand would be.
+    for r in ["insert", "update", "delete"] {
+        w.admin()
+            .batch_execute(&format!("DROP RULE obop_own_no_{r} ON {v}"))
+            .unwrap();
+    }
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(
+        e.contains("lacks the rules obop_own_no_insert, obop_own_no_update, obop_own_no_delete that stop a write to it")
+            || e.contains("lacks the rules"),
+        "{e}"
+    );
+    w.sync(&links, true).unwrap();
+    // A rule that obop did not make is named, and it is not obop's to drop.
+    w.admin()
+        .batch_execute(&format!(
+            "CREATE RULE mine AS ON INSERT TO {v} DO ALSO NOTHING"
+        ))
+        .unwrap();
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(
+        e.contains("has a rule that obop did not make (mine)"),
+        "{e}"
+    );
+    // The sync does not drop what is not its own: it says so, and the start says so.
+    let e = w.sync(&links, true).unwrap_err();
+    assert!(
+        e.contains("has a rule that obop did not make (mine)"),
+        "{e}"
+    );
+    w.admin()
+        .batch_execute(&format!("DROP RULE mine ON {v}"))
+        .unwrap();
+    w.sync(&links, true).unwrap();
+    w.open(&["a"], &links).unwrap();
+    // A rule of a view cannot be switched off with ALTER TABLE: PostgreSQL does not allow it.
+    let e = w
+        .admin()
+        .batch_execute(&format!("ALTER TABLE {v} DISABLE RULE obop_own_no_delete"))
+        .unwrap_err();
+    assert!(
+        e.as_db_error()
+            .is_some_and(|d| d.message().contains("cannot be performed on relation")),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_superuser_can_still_undo_the_guard_on_purpose_and_the_start_names_it() {
+    // What the record says: a role that holds every right can drop the rules, or switch rules off
+    // for its session. The lint refuses both in a step (`sqllint_escape_tests`), and the owner
+    // role is trusted code (Decision 11). The start names the dropped rule, and the sync puts it
+    // back.
+    let Some(w) = World::new(&["a"]) else { return };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    let mut o = w.admin();
+    // The session switch: the rules do not fire in replica mode, and the write goes through.
+    o.batch_execute(
+        "SET session_replication_role = replica;
+         INSERT INTO mod_a._own_a_item (id, name) VALUES ('97', 'written in replica mode');
+         RESET session_replication_role",
+    )
+    .unwrap();
+    assert_eq!(a_item_rows(&w).len(), 3);
+    w.store.delete("a_item", "97").unwrap();
+    // The rule dropped, and the write goes through.
+    o.batch_execute("DROP RULE obop_own_no_insert ON mod_a._own_a_item")
+        .unwrap();
+    o.batch_execute(
+        "INSERT INTO mod_a._own_a_item (id, name) VALUES ('98', 'written after DROP RULE')",
+    )
+    .unwrap();
+    assert_eq!(a_item_rows(&w).len(), 3);
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(e.contains("lacks the rule obop_own_no_insert"), "{e}");
+    w.store.delete("a_item", "98").unwrap();
+    w.sync(&links, true).unwrap();
+    w.open(&["a"], &links).unwrap();
+    refused_by_the_rule(
+        o.batch_execute("INSERT INTO mod_a._own_a_item (id, name) VALUES ('98', 'zz')"),
+        "an insert after the sync",
+    );
+}
+
+#[test]
+fn with_the_rules_taken_away_the_missing_right_still_stops_an_owner_that_is_not_a_superuser() {
+    // The two guards are separate: the rules stop a role that holds every right, the missing right
+    // stops the owner role when it is not a superuser. This test takes the rules away.
+    let Some(w) = World::new_owned(&["a"]) else {
+        return;
+    };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    let mut o = w.as_owner();
+    o.batch_execute("SET search_path = mod_a, pg_temp").unwrap();
+    // With both guards in place, the write is refused (by the right, which is checked first).
+    denied_on_the_view(
+        o.batch_execute("INSERT INTO _own_a_item (id, name) VALUES ('99', 'zz')"),
+        "an insert with both guards",
+    );
+    for r in ["insert", "update", "delete"] {
+        o.batch_execute(&format!("DROP RULE obop_own_no_{r} ON _own_a_item"))
+            .unwrap();
+    }
+    assert!(w.rules_of("mod_a._own_a_item").is_empty());
+    denied_on_the_view(
+        o.batch_execute("INSERT INTO _own_a_item (id, name) VALUES ('99', 'zz')"),
+        "an insert with the rules gone",
+    );
+    denied_on_the_view(
+        o.batch_execute("DELETE FROM _own_a_item"),
+        "a delete with the rules gone",
+    );
+    assert_eq!(a_item_rows(&w), the_two_rows());
+}
+
+#[test]
+fn a_column_level_right_on_the_view_is_named_by_the_start_and_taken_away_by_the_sync() {
+    let Some(w) = World::new_owned(&["a"]) else {
+        return;
+    };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    assert!(!w.view_column_is_writable("mod_a._own_a_item"));
+    let mut o = w.as_owner();
+    for (to, who) in [
+        (w.owner.clone(), "the owner role"),
+        ("PUBLIC".to_string(), "PUBLIC"),
+    ] {
+        let to_sql = if to == "PUBLIC" {
+            to.clone()
+        } else {
+            format!("\"{to}\"")
+        };
+        o.batch_execute(&format!(
+            "GRANT INSERT (name), UPDATE (name), REFERENCES (id) ON mod_a._own_a_item TO {to_sql}"
+        ))
+        .unwrap();
+        assert!(w.view_column_is_writable("mod_a._own_a_item"), "{who}");
+        // The table-level list is as it was: the old check did not see this.
+        assert!(!w.view_is_writable("mod_a._own_a_item"), "{who}");
+        let e = w.open(&["a"], &links).unwrap_err();
+        // For PUBLIC the isolation check of the group sees the right first (the group is a member
+        // of PUBLIC); for the owner role it is the check of the view.
+        assert!(
+            (who == "PUBLIC" && e.contains("PUBLIC holds a right on mod_a._own_a_item"))
+                || (e.contains("holds a write right on mod_a._own_a_item")
+                    && e.contains("migrate run")),
+            "{who}: {e}"
+        );
+        let done = w.sync(&links, true).unwrap();
+        assert!(
+            done.revoked
+                .iter()
+                .any(|r| r.contains("write rights on the read view mod_a._own_a_item")),
+            "{who}: {done:?}"
+        );
+        assert!(!w.view_column_is_writable("mod_a._own_a_item"), "{who}");
+        w.open(&["a"], &links)
+            .unwrap_or_else(|e| panic!("{who}: {e}"));
+    }
+}
+
+#[test]
+fn the_start_names_a_write_right_that_the_owner_role_holds_on_the_view() {
+    // The start check of the owner's access list on the view, on its own: the one right, as the
+    // owner gives it to itself, and nothing else changed.
+    let Some(w) = World::new_owned(&["a"]) else {
+        return;
+    };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    w.open(&["a"], &links).unwrap();
+    let mut o = w.as_owner();
+    o.batch_execute(&format!(
+        "GRANT DELETE ON mod_a._own_a_item TO \"{}\"",
+        w.owner
+    ))
+    .unwrap();
+    let e = w.open(&["a"], &links).unwrap_err();
+    assert!(
+        e.contains(&format!(
+            "the owner role {} holds a write right on mod_a._own_a_item, so a step (which runs as the owner role) could write the typed table through it",
+            w.owner
+        )),
+        "{e}"
+    );
+    o.batch_execute(&format!(
+        "REVOKE DELETE ON mod_a._own_a_item FROM \"{}\"",
+        w.owner
+    ))
+    .unwrap();
+    w.open(&["a"], &links).unwrap();
+}
+
+/// The view carries the three rules, and a role that holds every right is refused a write through
+/// it.
+fn assert_guarded(w: &World, what: &str) {
+    assert_eq!(
+        w.rules_of("mod_a._own_a_item"),
+        [
+            "obop_own_no_delete",
+            "obop_own_no_insert",
+            "obop_own_no_update"
+        ],
+        "{what}"
+    );
+    assert!(!w.view_is_writable("mod_a._own_a_item"), "{what}");
+    for sql in [
+        "INSERT INTO mod_a._own_a_item (id, name) VALUES ('99', 'zz')",
+        "UPDATE mod_a._own_a_item SET name = 'zz'",
+        "DELETE FROM mod_a._own_a_item",
+    ] {
+        refused_by_the_rule(w.admin().batch_execute(sql), &format!("{what}: {sql}"));
+    }
+    assert_eq!(a_item_rows(w), the_two_rows(), "{what}");
 }
 
 #[test]
@@ -1252,20 +1753,21 @@ fn the_guard_is_made_again_wherever_the_view_is_made_again() {
     w.typed("a");
     let one = reads_of("a", "a_item", &["id", "name"]);
     w.sync(&one, true).unwrap();
-    assert!(!w.view_is_writable("mod_a._own_a_item"));
-    // A column added at the end replaces the view in place: the access list stays.
+    assert_guarded(&w, "the first sync");
+    // A column added at the end replaces the view in place: the access list and the rules stay.
     let two = reads_of("a", "a_item", &["id", "name", "note"]);
     w.sync(&two, true).unwrap();
-    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    assert_guarded(&w, "a column added");
     // A column taken out drops the view and makes it new: its list starts from the default,
-    // which holds the owner's write rights, and the sync takes them away in the same run.
+    // which holds the owner's write rights, and the sync takes them away in the same run; the
+    // rules went with the view and are made with the new one.
     w.sync(&one, true).unwrap();
-    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    assert_guarded(&w, "a column taken out");
     // The whole read taken out and put back.
     w.sync(&Links::new(vec![decl("a", &[])], vec![]), true)
         .unwrap();
     w.sync(&one, true).unwrap();
-    assert!(!w.view_is_writable("mod_a._own_a_item"));
+    assert_guarded(&w, "the read taken out and put back");
     w.open(&["a"], &one).unwrap();
 }
 
