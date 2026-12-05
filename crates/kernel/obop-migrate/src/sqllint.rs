@@ -200,7 +200,7 @@ fn is_name_char(c: char) -> bool {
 fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
     // The wire protocol ends a query at a zero byte (and the client refuses a text that has one):
     // what follows it would be read by the lint and never by the server.
-    if let Some(p) = sql.find(' ') {
+    if let Some(p) = sql.find('\0') {
         return Err((
             line_at(&line_starts(sql), p),
             "the text has a zero character in it, which a query cannot hold".into(),
