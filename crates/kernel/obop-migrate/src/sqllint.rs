@@ -191,43 +191,79 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
             }
         } else if c == '\'' {
             let start_line = line;
-            // `E'...'` lets a backslash escape the quote.
+            // `E'...'` has C-style escapes (a backslash and the next characters stand for one
+            // character, or a byte), and `U&'...'` has unicode escapes: the lint reads the text
+            // the server will read, so a name or a keyword written with an escape is seen.
             let escapes =
                 matches!(out.last(), Some(Tok{t: T::Word(w), end, ..}) if w == "e" && *end == pos);
-            let mut s = String::new();
+            let unicode = !escapes
+                && out.len() >= 2
+                && matches!(&out[out.len() - 1], Tok{t: T::Sym('&'), end, ..} if *end == pos)
+                && matches!(&out[out.len() - 2], Tok{t: T::Word(w), end, ..}
+                    if w == "u" && *end == out[out.len() - 1].start);
             let first = if escapes {
+                out.pop().map_or(pos, |t| t.start)
+            } else if unicode {
+                out.pop();
                 out.pop().map_or(pos, |t| t.start)
             } else {
                 pos
             };
+            let mut s: Vec<u8> = Vec::new();
             i += 1;
             loop {
                 match b.get(i).map(|x| x.1) {
                     None => return Err((start_line, "a string literal is not closed".into())),
                     Some('\\') if escapes => {
-                        s.push('\\');
-                        if let Some(n) = b.get(i + 1) {
-                            s.push(n.1);
+                        if b.get(i + 1).map(|x| x.1) == Some('\n') {
+                            line += 1;
                         }
-                        i += 2;
+                        i = decode_escape(&b, i, &mut s);
                     }
                     Some('\'') if b.get(i + 1).map(|x| x.1) == Some('\'') => {
-                        s.push('\'');
+                        s.push(b'\'');
                         i += 2;
                     }
                     Some('\'') => {
                         i += 1;
+                        // Two string constants with a line break between them (and nothing but
+                        // blanks and `--` comments) are one: `'abc'<newline>'def'`.
+                        let mut k = i;
+                        let mut breaks = 0;
+                        loop {
+                            match b.get(k).map(|x| x.1) {
+                                Some(' ' | '\t' | '\r' | '\u{c}') => k += 1,
+                                Some('\n') => {
+                                    breaks += 1;
+                                    k += 1;
+                                }
+                                Some('-') if b.get(k + 1).map(|x| x.1) == Some('-') => {
+                                    while b.get(k).is_some_and(|x| x.1 != '\n') {
+                                        k += 1;
+                                    }
+                                }
+                                _ => break,
+                            }
+                        }
+                        if breaks > 0 && b.get(k).map(|x| x.1) == Some('\'') {
+                            line += breaks;
+                            i = k + 1;
+                            continue;
+                        }
                         break;
                     }
                     Some(ch) => {
                         if ch == '\n' {
                             line += 1;
                         }
-                        s.push(ch);
+                        let mut buf = [0u8; 4];
+                        s.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
                         i += 1;
                     }
                 }
             }
+            let s = String::from_utf8_lossy(&s).into_owned();
+            let s = if unicode { unescape_unicode(&s) } else { s };
             push(&mut out, T::Str(s), start_line, first, at_end(i));
         } else if c == '"' {
             let mut name = String::new();
@@ -315,12 +351,112 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
     Ok(out)
 }
 
-/// The name that `U&"..."` stands for with the default escape character: `\XXXX`, `\+XXXXXX` and
-/// `\\`. What is not a well-formed escape stays as written (the server would refuse it).
+/// The backslash escape of an `E'...'` string at `b[i]` (the backslash): what the server's scanner
+/// makes of it, written to `out` as bytes (an octal or hex escape is a byte, and the bytes of a
+/// string make UTF-8 together). Returns the index after the escape. `\0`-style escapes that make a
+/// zero byte, and malformed `\u` and `\U`, are errors for the server; here they add nothing.
+fn decode_escape(b: &[(usize, char)], i: usize, out: &mut Vec<u8>) -> usize {
+    let at = |k: usize| b.get(k).map(|x| x.1);
+    let Some(n) = at(i + 1) else { return i + 1 };
+    let push_char = |out: &mut Vec<u8>, ch: char| {
+        let mut buf = [0u8; 4];
+        out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+    };
+    match n {
+        '0'..='7' => {
+            let mut v: u32 = 0;
+            let mut k = i + 1;
+            while k < i + 4 && at(k).is_some_and(|d| ('0'..='7').contains(&d)) {
+                v = v * 8 + at(k).and_then(|d| d.to_digit(8)).unwrap_or(0);
+                k += 1;
+            }
+            if v & 0xff != 0 {
+                out.push((v & 0xff) as u8);
+            }
+            k
+        }
+        'x' => {
+            let mut v: u32 = 0;
+            let mut k = i + 2;
+            while k < i + 4 && at(k).is_some_and(|d| d.is_ascii_hexdigit()) {
+                v = v * 16 + at(k).and_then(|d| d.to_digit(16)).unwrap_or(0);
+                k += 1;
+            }
+            if k == i + 2 {
+                out.push(b'x');
+            } else if v != 0 {
+                out.push(v as u8);
+            }
+            k
+        }
+        'u' | 'U' => {
+            let len = if n == 'u' { 4 } else { 8 };
+            let hex = |from: usize, len: usize| -> Option<u32> {
+                let s: String = (from..from + len).filter_map(at).collect();
+                (s.chars().count() == len && s.chars().all(|d| d.is_ascii_hexdigit()))
+                    .then(|| u32::from_str_radix(&s, 16).ok())
+                    .flatten()
+            };
+            let Some(mut v) = hex(i + 2, len) else {
+                out.push(n as u8);
+                return i + 2;
+            };
+            let mut k = i + 2 + len;
+            // A high surrogate and the low one after it make one character.
+            if (0xD800..0xDC00).contains(&v)
+                && at(k) == Some('\\')
+                && matches!(at(k + 1), Some('u'))
+                && let Some(lo) = hex(k + 2, 4)
+                && (0xDC00..0xE000).contains(&lo)
+            {
+                v = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00);
+                k += 6;
+            }
+            if let Some(ch) = char::from_u32(v).filter(|ch| *ch != '\0') {
+                push_char(out, ch);
+            }
+            k
+        }
+        'b' => {
+            out.push(8);
+            i + 2
+        }
+        'f' => {
+            out.push(12);
+            i + 2
+        }
+        'n' => {
+            out.push(b'\n');
+            i + 2
+        }
+        'r' => {
+            out.push(b'\r');
+            i + 2
+        }
+        't' => {
+            out.push(b'\t');
+            i + 2
+        }
+        other => {
+            push_char(out, other);
+            i + 2
+        }
+    }
+}
+
+/// The name that `U&"..."` (and the text of `U&'...'`) stands for with the default escape
+/// character: `\XXXX`, `\+XXXXXX` and `\\`, with a high and a low surrogate making one character.
+/// What is not a well-formed escape stays as written (the server would refuse it).
 fn unescape_unicode(s: &str) -> String {
     let c: Vec<char> = s.chars().collect();
     let mut out = String::new();
     let mut i = 0;
+    let hex_at = |from: usize, len: usize| -> Option<u32> {
+        let h: String = c.iter().skip(from).take(len).collect();
+        (h.chars().count() == len && h.chars().all(|d| d.is_ascii_hexdigit()))
+            .then(|| u32::from_str_radix(&h, 16).ok())
+            .flatten()
+    };
     while i < c.len() {
         if c[i] != '\\' {
             out.push(c[i]);
@@ -336,15 +472,28 @@ fn unescape_unicode(s: &str) -> String {
             Some('+') => (2, 6),
             _ => (1, 4),
         };
-        let hex: String = c.iter().skip(i + skip).take(len).collect();
-        match u32::from_str_radix(&hex, 16)
-            .ok()
-            .filter(|_| hex.len() == len)
-            .and_then(char::from_u32)
-        {
-            Some(ch) => {
-                out.push(ch);
-                i += skip + len;
+        match hex_at(i + skip, len) {
+            Some(mut v) => {
+                let mut next = i + skip + len;
+                if skip == 1
+                    && (0xD800..0xDC00).contains(&v)
+                    && c.get(next) == Some(&'\\')
+                    && let Some(lo) = hex_at(next + 1, 4)
+                    && (0xDC00..0xE000).contains(&lo)
+                {
+                    v = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00);
+                    next += 5;
+                }
+                match char::from_u32(v) {
+                    Some(ch) => {
+                        out.push(ch);
+                        i = next;
+                    }
+                    None => {
+                        out.push('\\');
+                        i += 1;
+                    }
+                }
             }
             None => {
                 out.push('\\');
@@ -837,7 +986,13 @@ fn check_set_clause(c: &mut Ctx, t: &[Tok], i: usize, header: bool) {
         c.add(
             line,
             "setting",
-            "session_replication_role switches off the triggers and foreign keys that the database enforces",
+            "session_replication_role switches off the triggers, the rules and the foreign keys that the database enforces",
+        );
+    } else if name == "standard_conforming_strings" {
+        c.add(
+            line,
+            "setting",
+            format!("{name} changes how the server reads a backslash in a string, which the lint reads as the server does with the default"),
         );
     } else if name.contains('.') {
         c.add(
@@ -1004,7 +1159,41 @@ fn check_own_view(c: &mut Ctx, t: &[Tok], i: usize, name: &str) {
             "import-write",
             format!("{shown} is obop's read view of a typed model: {why}"),
         );
+    } else if let Some(lock) = row_lock_in_statement(t, s) {
+        c.add(
+            line,
+            "row-lock",
+            format!(
+                "{shown} is obop's read view of a typed model, and the statement locks rows ({lock}): a lock on the view locks the rows of the typed table for the rest of the transaction and holds up the model's own commands. Read without the locking clause"
+            ),
+        );
     }
+}
+
+/// A row-locking clause (`FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`, `FOR KEY SHARE`) in the
+/// statement that the token `s` is in, in the words as written. (`FOR` of a loop or of a trigger
+/// is followed by something else.) Any such clause counts, whatever it says after `OF`: a statement
+/// that reads the view and locks something is not read-only.
+fn row_lock_in_statement(t: &[Tok], s: usize) -> Option<String> {
+    let mut from = s;
+    while from > 0 && !at_statement_start(t, from) {
+        from -= 1;
+    }
+    let to = (s..t.len()).find(|&k| sym(t, k, ';')).unwrap_or(t.len());
+    (from..to).find_map(|k| {
+        if !word(t, k, "for") {
+            return None;
+        }
+        [
+            &["update"][..],
+            &["share"][..],
+            &["no", "key", "update"][..],
+            &["key", "share"][..],
+        ]
+        .iter()
+        .find(|w| words(t, k + 1, w))
+        .map(|w| format!("FOR {}", w.join(" ").to_uppercase()))
+    })
 }
 
 /// Why the read view named at tokens `s..=i` may not be used where it is; `None` when the use is
@@ -1319,6 +1508,15 @@ fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
             if let Err(why) = format_is_safe(tpl) {
                 c.add(tok.line, "dynamic-sql", format!("EXECUTE format: {why}"));
             }
+            // The template is the literal and nothing joined to it: `format('a' || 'b', ...)`
+            // would leave everything after the first piece unread.
+            if !(sym(t, i + 4, ',') || sym(t, i + 4, ')')) {
+                c.add(
+                    tok.line,
+                    "dynamic-sql",
+                    "EXECUTE format: the template is one literal, with nothing joined to it (a template written in pieces is read in the first piece only)",
+                );
+            }
             // The template is SQL too: the name rules apply to what it names.
             if let Ok(inner) = tokenize(&tpl.replace("%I", "x").replace("%L", "'x'")) {
                 let mut sub = Vec::new();
@@ -1607,6 +1805,96 @@ pub fn lint_linked(
     lint_in(Some(module), imports, sql, kind)
 }
 
+/// A string constant as written (`raw`, with its prefix) that is an escape string (`E'...'`,
+/// `U&'...'`) or has a backslash in it: a body in such a form is refused.
+fn is_escape_text(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    lower.starts_with('e') || lower.starts_with("u&") || raw.contains('\\')
+}
+
+/// The text of a function body, read as SQL: its words, its `EXECUTE`s and its strings, and the
+/// function that it makes in a dollar-quoted text or a string of its own (the words of that text
+/// are read like the others, and its header like a function of the step). A dollar-quoted text of
+/// another kind is a string: it may not name the read view of a typed model. Lines count from 1
+/// at the first line of `body`.
+fn lint_body_text(c: &mut Ctx, body: &str, depth: usize) {
+    if depth > 4 {
+        c.add(
+            1,
+            "syntax",
+            "functions are made inside functions to a depth that the lint does not follow",
+        );
+        return;
+    }
+    let bt = match tokenize(body) {
+        Ok(t) => t,
+        Err((l, m)) => {
+            c.add(l, "syntax", format!("in the body: {m}"));
+            return;
+        }
+    };
+    check_references(c, &bt, true);
+    check_execute(c, &bt, true);
+    check_own_strings(c, &bt);
+    for (k, tok) in bt.iter().enumerate() {
+        let text = match &tok.t {
+            T::Body(b) => b.as_str(),
+            T::Str(s) if k > 0 && word(&bt, k - 1, "as") => s.as_str(),
+            _ => continue,
+        };
+        // The statement the text is in: a `CREATE FUNCTION` or `CREATE PROCEDURE`, or not.
+        let mut from = k;
+        while from > 0 && !at_statement_start(&bt, from) {
+            from -= 1;
+        }
+        let makes_function = word(&bt, from, "create")
+            && bt
+                .iter()
+                .skip(from)
+                .take(5)
+                .any(|x| matches!(&x.t, T::Word(w) if w == "function" || w == "procedure"));
+        if !makes_function {
+            if matches!(tok.t, T::Body(_)) && names_own_view(text) {
+                check_own_strings(
+                    c,
+                    &[Tok {
+                        t: T::Str(text.to_string()),
+                        ..tok.clone()
+                    }],
+                );
+            }
+            continue;
+        }
+        let end = (k..bt.len())
+            .find(|&j| sym(&bt, j, ';'))
+            .unwrap_or(bt.len());
+        check_function_header(c, &bt[from..end], bt[from].line);
+        if matches!(tok.t, T::Str(_)) {
+            if is_escape_text(&body[tok.start..tok.end]) {
+                c.add(
+                    tok.line,
+                    "escape-body",
+                    "a function body written as E'...', U&'...' or a string with a backslash is not allowed: write the body as a dollar-quoted text: AS $$ ... $$",
+                );
+            }
+        }
+        let mut sub = Vec::new();
+        {
+            let mut cc = Ctx {
+                statement: c.statement,
+                problems: &mut sub,
+                module: c.module,
+                imports: c.imports,
+            };
+            lint_body_text(&mut cc, text, depth + 1);
+        }
+        for mut p in sub {
+            p.line += tok.line - 1;
+            c.problems.push(p);
+        }
+    }
+}
+
 fn lint_in(
     module: Option<&str>,
     imports: &[(String, String)],
@@ -1684,14 +1972,26 @@ fn lint_in(
             check_function_header(&mut c, g, line);
         }
         // Bodies and function bodies given as strings.
-        for tok in g.iter() {
+        for (k, tok) in g.iter().enumerate() {
+            let after_as = k > 0 && word(g, k - 1, "as");
             let inner = match &tok.t {
                 T::Body(b) => Some(b.as_str()),
                 T::Str(s)
                     if is_function
                         && g.iter().any(|x| matches!(&x.t, T::Word(w) if w == "as"))
-                        && s.contains(char::is_whitespace) =>
+                        && (after_as || s.contains(char::is_whitespace)) =>
                 {
+                    // A body written as a string of its own: a way to write a name or a keyword
+                    // that the lint reads as the server does only if it decodes every escape. The
+                    // lint decodes them, and refuses the forms all the same: a body is one more
+                    // place where a lint that is one escape form behind is passed by every rule.
+                    if is_escape_text(&sql[tok.start..tok.end]) {
+                        c.add(
+                            tok.line,
+                            "escape-body",
+                            "a function body written as E'...', U&'...' or a string with a backslash is not allowed: a name or a keyword can be written with an escape in it. Write the body as a dollar-quoted text: AS $$ ... $$",
+                        );
+                    }
                     Some(s.as_str())
                 }
                 _ => None,
@@ -1715,26 +2015,19 @@ fn lint_in(
                 }
                 continue;
             }
-            match tokenize(body) {
-                Ok(bt) => {
-                    let mut sub = Vec::new();
-                    {
-                        let mut cc = Ctx {
-                            statement: n + 1,
-                            problems: &mut sub,
-                            module,
-                            imports,
-                        };
-                        check_references(&mut cc, &bt, true);
-                        check_execute(&mut cc, &bt, true);
-                        check_own_strings(&mut cc, &bt);
-                    }
-                    for mut p in sub {
-                        p.line += tok.line - 1;
-                        c.problems.push(p);
-                    }
-                }
-                Err((l, m)) => c.add(tok.line + l - 1, "syntax", format!("in the body: {m}")),
+            let mut sub = Vec::new();
+            {
+                let mut cc = Ctx {
+                    statement: n + 1,
+                    problems: &mut sub,
+                    module,
+                    imports,
+                };
+                lint_body_text(&mut cc, body, 0);
+            }
+            for mut p in sub {
+                p.line += tok.line - 1;
+                c.problems.push(p);
             }
         }
         if kind == SqlKind::Sql

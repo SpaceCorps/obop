@@ -1140,6 +1140,8 @@ mod modsteps_tests;
 #[cfg(test)]
 mod review_tests;
 #[cfg(test)]
+mod sqllint_escape_tests;
+#[cfg(test)]
 mod sqllint_forms_tests;
 #[cfg(test)]
 mod sqllint_tests;
