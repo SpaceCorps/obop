@@ -421,8 +421,16 @@ pub(crate) fn preflight(
 }
 
 fn failed(module: &str, e: &str, records: usize) -> String {
+    // A step that reads the view of a typed model fails when the model has no table in the target
+    // (the migrator's hint names `obop storage layout apply`): `--force` writes the schema again
+    // and fails the same way, so the message says what to do first.
+    let tail = if e.contains("obop storage layout apply") {
+        "the model that a step reads has no table in this database: declare the model so that the app makes its empty table, or run `obop storage layout apply MODEL`, then run the same command again with --force"
+    } else {
+        "run the same command again with --force, which wipes the module's schema and writes it again"
+    };
     format!(
-        "{MODULES_FAILED}: the {records} records are restored, but module {module} could not be: {e}. Its tables are not complete; run the same command again with --force, which wipes the module's schema and writes it again"
+        "{MODULES_FAILED}: the {records} records are restored, but module {module} could not be: {e}. Its tables are not complete; {tail}"
     )
 }
 

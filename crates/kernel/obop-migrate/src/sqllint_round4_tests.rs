@@ -139,6 +139,30 @@ fn a_name_after_a_dot_is_still_a_placeholder_that_passes_and_a_schema_written_ou
     }
 }
 
+#[test]
+fn a_placeholder_that_touches_a_word_makes_one_name_of_both_and_is_read_as_one() {
+    // `format('DELETE FROM %1$Iublic.alpha_item', 'p')` is `DELETE FROM public.alpha_item`: the
+    // argument and the letters after the placeholder are one name to the server. The name rules
+    // read the template with a name where the placeholder stands, so the two are one word there
+    // too. (Read as two tokens, the qualifier `ublic` was no schema the lint knew.)
+    for (what, tpl) in [
+        (
+            "plain, a schema made of an argument and a word",
+            "EXECUTE format('DELETE FROM %Iublic.alpha_item', 'p');",
+        ),
+        (
+            "numbered, a schema made of an argument and a word",
+            "EXECUTE format('DELETE FROM %1$Iublic.alpha_item', 'p');",
+        ),
+        (
+            "numbered, a table made of an argument and a word",
+            "EXECUTE format('DELETE FROM other.%1$Ilpha_item', 'a');",
+        ),
+    ] {
+        refused_with(what, &function(tpl), &["outside-schema"]);
+    }
+}
+
 // ---- batch 2: a template that does not tokenize ----------------------------------------------------
 
 #[test]

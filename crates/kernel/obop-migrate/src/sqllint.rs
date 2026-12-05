@@ -10,10 +10,15 @@
 //!   placeholders stand where a name or a value stands (after `FROM`, `INTO`, `UPDATE`, `JOIN`,
 //!   `TABLE`, `SET`, `WHERE`, `AND`, a bracket, a comma, a dot or an operator), never where a word
 //!   of the statement stands: `quote_ident` leaves `drop`, `rule`, `alter` and the like bare, so
-//!   `format('%I %I', 'drop', 'rule')` would build a keyword. A statement of a template that has a
-//!   placeholder starts with `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `WITH`, `CREATE`, `ALTER` or
-//!   `DROP` written out, and a `%I` followed by a bracket is a table, a view, an index or a type,
-//!   never a function. `EXECUTE FUNCTION f()` and `EXECUTE PROCEDURE f()` are not dynamic only as
+//!   `format('%I %I', 'drop', 'rule')` would build a keyword. The numbered forms `%1$I` and `%1$L`
+//!   are read as the plain ones. A placeholder before a dot stands for a schema and is refused:
+//!   write `{schema}.%I`. A statement of a template that has a placeholder starts with `SELECT`,
+//!   `INSERT`, `UPDATE`, `DELETE`, `WITH`, `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `COMMENT`,
+//!   `REFRESH`, `ANALYZE` or `REINDEX` written out, and a `%I` followed by a bracket is a table, a
+//!   view, an index or a type, never a function. A template must tokenize: one that leaves a
+//!   comment, a string, a dollar-quoted text or a quoted name open is refused, because an argument
+//!   closes it and the text after it is a statement of the argument's own. A template makes no
+//!   function and no procedure: the body of one is read only where it is written in the step. `EXECUTE FUNCTION f()` and `EXECUTE PROCEDURE f()` are not dynamic only as
 //!   the last clause of a `CREATE TRIGGER`: in a body `function` and `procedure` are names of
 //!   variables, and `EXECUTE function;` runs the text in one. A function of the module with the
 //!   name `format` or `set_config` is refused, because a call of `format` with a signature that
@@ -22,8 +27,10 @@
 //!   is the default and is allowed);
 //! - **anything outside the module's schema**: a statement without `{schema}`, a name qualified
 //!   with `public`, `pg_catalog`, `information_schema`, another `mod_*` schema or any schema but
-//!   `{schema}` where a relation is meant, a name that starts with `obop` or `pg_`, `dblink`,
-//!   large-object and file functions, `OWNER TO`, `SET SCHEMA`, `TABLESPACE`;
+//!   `{schema}` where a relation is meant (after `FROM`, `JOIN`, `USING`, `INTO`, `UPDATE`, `CALL`
+//!   and the other words that precede one), a name that starts with `obop` or `pg_`, `dblink`,
+//!   large-object and file functions, `OWNER TO`, `SET SCHEMA` (also in a function body),
+//!   `TABLESPACE`;
 //! - **grants and role changes**: `GRANT`, `REVOKE`, `CREATE ROLE`, `ALTER ROLE`, `SET ROLE`,
 //!   `RESET ROLE`, `SET SESSION AUTHORIZATION`, `ALTER DEFAULT PRIVILEGES`. The
 //!   platform makes the grants (`obop modules sql provision` and the runner of the step); the same in a
@@ -39,7 +46,8 @@
 //! - **`COPY`**, in any form (`COPY ... PROGRAM` runs a command, `COPY ... FROM 'file'` reads the
 //!   server's files);
 //! - every function (`CREATE FUNCTION`, `CREATE PROCEDURE`) without `SET search_path = {schema},
-//!   pg_temp`, and every language but `plpgsql` and `sql`;
+//!   pg_temp`, every language but `plpgsql` and `sql`, and a function with a second `language`
+//!   word (a parameter named `language`);
 //! - every statement kind that is not on the list below (`SELECT` is not on it: a step changes
 //!   things, and a query that changes something is an `INSERT`, `UPDATE` or `DELETE`). A `WITH` must lead to an
 //!   `INSERT`, `UPDATE` or `DELETE`;
@@ -81,8 +89,16 @@
 //! code (D98): it can run anything on its own connection. What the roles hold for a statement that
 //! gets past the lint is the module role of S1 (it cannot read obop's records) and the rule that
 //! the runner runs only what the lint passed. The lint reads tokens, not the parse tree: a
-//! determined author can get around the name rules (an alias that is also a schema name), which is
-//! why the rules about the roles do not depend on it.
+//! determined author can get around the name rules, which is why the rules about the roles do not
+//! depend on it. Three things get past it on purpose, because the owner role is trusted code
+//! (D99 Decision 11), and they are the whole list: a statement that names a table of another schema
+//! through an alias that is also a schema name (`DELETE FROM public.x USING {schema}.t AS public`,
+//! which writes the typed table, or reads its undeclared columns into a view of the module's own
+//! schema); a name written in a string that a function turns into an object (`nextval('public.x')`);
+//! and what a superuser or a role that can `GRANT` as the owner does by hand. A schema built from
+//! placeholders, an argument that closes a comment or a string of the template, and a function made
+//! by a template are not among them: each is refused (D99 Decision 18 (m), with the test under each
+//! claim).
 
 use crate::ddl;
 
