@@ -762,7 +762,10 @@ fn reads_that_do_not_hold_are_refused_by_module_and_model_without_a_database() {
         ReadModule::new("alpha", "alpha_row", &seen)
             .reads(&[SqlRead::new("alpha_row", &["id"]).with_personal(&["title"])]),
     );
-    assert!(e.contains("\"title\" is not personal data"), "{e}");
+    assert!(
+        e.contains("\"title\" is not personal, sensitive or in a field group of its own"),
+        "{e}"
+    );
     // A model that is not the module's own, and a column that is not one.
     let e =
         one(ReadModule::new("alpha", "alpha_row", &seen)

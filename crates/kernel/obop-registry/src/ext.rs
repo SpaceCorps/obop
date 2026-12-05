@@ -343,12 +343,24 @@ fn kind_problem(
 /// - a column is `id` or a stored field of the model with a typed column; a computed field has no
 ///   column, and `obop_seq` is obop's;
 /// - a field is never readable when its class is `secret`, when it has no class (an unclassified
-///   field is treated as secret everywhere in obop), or when it is hidden on every screen (such a
-///   field may hold a sealed value, which SQL would read as its envelope);
-/// - a field of personal data (`personal_data`, or the class `confidential_hr`, `special_category`
-///   or `financial`) is readable only when it is named in `SqlRead::with_personal`, and a field
-///   that is not personal is not named there, so that the acknowledgement is of exactly the
-///   personal columns.
+///   field is treated as secret everywhere in obop), or when it is hidden on every screen. **The
+///   registry has no sealed kind of field**, so "never sealed" is these three tests and no more:
+///   a field that holds a sealed envelope or another opaque secret value, and that is classed
+///   `internal` or `none` and not hidden, passes. The author classes such a field `secret`
+///   (the guide for customer crates says so);
+/// - a field is readable only when it is named in `SqlRead::with_personal` if it is restricted
+///   in the command layer, and SQL applies none of that: a field of personal data
+///   (`personal_data`, or the class `confidential_hr`, `special_category` or `financial`), or a
+///   field with a permission group of its own (a group other than the model's read group, which
+///   decides who sees the field in a command). A field that is not restricted is not named there,
+///   so the acknowledgement is of exactly the restricted columns;
+/// - `id` is a plain column and may stand in either list. The registry has no class for a model's
+///   key, so the build cannot tell a key that is a personal identifier (an e-mail address, a
+///   number of a person) from one that is not, and does not ask: a module whose key is personal
+///   names `id` in `with_personal` (it is accepted there), and a model that can use a generated
+///   key (D104 `id_default`) should. The command layer applies no field rule to `id` either:
+///   every reader of the model gets it, so there is nothing for a column that is the key to
+///   skip; row rules are not applied by SQL for any column.
 pub fn read_problems(
     module: &crate::Module,
     reads: &[obop_storage::modread::SqlRead],
@@ -381,11 +393,6 @@ pub fn read_problems(
             .chain(r.personal().iter().map(|c| (*c, true)))
         {
             if col == "id" {
-                if personal {
-                    out.push(format!(
-                        "{who}: the column id is not personal data: name it in the plain list"
-                    ));
-                }
                 continue;
             }
             if spec.field(col).is_none() {
@@ -423,14 +430,23 @@ pub fn read_problems(
                 continue;
             }
             let is_personal = f.personal_data || class.is_sensitive();
-            if is_personal && !personal {
+            let own_group = f.permission_group != model.read_group;
+            if (is_personal || own_group) && !personal {
+                let why = if is_personal {
+                    "personal or sensitive data".to_string()
+                } else {
+                    format!(
+                        "in the field group {:?}, which is not the model's read group {:?}, so the command layer shows it to fewer (or other) callers than the model's",
+                        f.permission_group, model.read_group
+                    )
+                };
                 out.push(format!(
-                    "{who}: {col:?} is personal or sensitive data (SQL applies no row rule, field group or masking): name it in SqlRead::with_personal"
+                    "{who}: {col:?} is {why} (SQL applies no row rule, field group or masking): name it in SqlRead::with_personal"
                 ));
             }
-            if !is_personal && personal {
+            if !is_personal && !own_group && personal {
                 out.push(format!(
-                    "{who}: {col:?} is not personal data: name it in the plain list, so that with_personal names exactly the personal columns"
+                    "{who}: {col:?} is not personal, sensitive or in a field group of its own: name it in the plain list, so that with_personal names exactly the restricted columns"
                 ));
             }
         }
@@ -481,6 +497,13 @@ mod read_tests {
         f
     }
 
+    /// A field of its own permission group.
+    fn fg(name: &'static str, class: Option<DataClass>, group: &'static str) -> FieldDef {
+        let mut f = FieldDef::new(name, "d", DataClass::None, false, group);
+        f.class = class;
+        f
+    }
+
     /// A list of columns that lives for the whole test run.
     fn cols(v: &[&'static str]) -> &'static [&'static str] {
         Box::leak(v.to_vec().into_boxed_slice())
@@ -504,6 +527,10 @@ mod read_tests {
             f("pass", Some(DataClass::Secret), false),
             f("unclassified", None, false),
             f("sealed_body", Some(DataClass::Internal), false).hidden(),
+            // A group of its own: the command layer shows it to the admins only.
+            fg("hr_note", Some(DataClass::Internal), "m.admin"),
+            // Holds an opaque value (an envelope, a token) and is neither hidden nor secret.
+            f("opaque", Some(DataClass::Internal), false),
         ]
     }
 
@@ -556,11 +583,99 @@ mod read_tests {
                 .is_empty()
             );
         }
+        // A field that is not restricted may not be named there, so that `with_personal` names
+        // the restricted columns and no other (`id` is plain and may stand in either list: see
+        // the test of the key column).
         let p = read_problems(
             &m,
-            &[SqlRead::new("item", &["id"]).with_personal(&["plain", "id"])],
+            &[SqlRead::new("item", &["id"]).with_personal(&["plain", "internal"])],
         );
         assert_eq!(p.len(), 2, "{p:?}");
+        assert!(
+            p.iter()
+                .all(|x| x.contains("is not personal, sensitive or in a field group of its own")),
+            "{p:?}"
+        );
+    }
+
+    #[test]
+    fn a_field_with_a_permission_group_of_its_own_needs_the_acknowledgement_a_personal_field_needs()
+    {
+        let m = module(model(fields(), true));
+        // In the plain list: refused, naming both groups.
+        let p = read_problems(&m, &[SqlRead::new("item", &["hr_note"])]);
+        assert!(
+            p.len() == 1
+                && p[0].contains("\"hr_note\" is in the field group \"m.admin\"")
+                && p[0].contains("not the model's read group \"m.user\"")
+                && p[0].contains("SQL applies no row rule, field group or masking")
+                && p[0].contains("SqlRead::with_personal"),
+            "{p:?}"
+        );
+        // Named apart: accepted.
+        assert!(
+            read_problems(
+                &m,
+                &[SqlRead::new("item", &["id"]).with_personal(&["hr_note"])]
+            )
+            .is_empty()
+        );
+        // A field in the model's own group is not restricted by one, and stays plain.
+        assert!(read_problems(&m, &[SqlRead::new("item", &["plain"])]).is_empty());
+    }
+
+    #[test]
+    fn the_key_column_is_plain_and_may_stand_in_either_list_and_the_build_does_not_ask_about_it() {
+        let m = module(model(fields(), true));
+        // The registry has no class for a model's key: the build cannot tell a personal
+        // identifier from another, and `id` passes in the plain list as before.
+        assert!(read_problems(&m, &[SqlRead::new("item", &["id", "plain"])]).is_empty());
+        // An author whose key is personal (an e-mail address) says so, and it is accepted.
+        assert!(
+            read_problems(
+                &m,
+                &[SqlRead::new("item", &["plain"]).with_personal(&["id"])]
+            )
+            .is_empty()
+        );
+        // The guide says both.
+        let guide = include_str!("../../../../docs/CUSTOMER-BUILDS.md");
+        assert!(
+            guide.contains("the registry has no class for a model's key")
+                && guide.contains("name `id` in `with_personal`"),
+            "the guide for customer crates must say what to do with a personal key"
+        );
+    }
+
+    #[test]
+    fn an_opaque_value_in_a_field_that_is_neither_hidden_nor_secret_is_accepted_and_the_guide_says_to_class_it_secret()
+     {
+        let m = module(model(fields(), true));
+        // The registry has no sealed kind of field. What is checked is the class (secret, or none,
+        // which counts as secret) and `hidden`; a field that holds an envelope and is classed
+        // `internal` and shown on a screen passes, and SQL reads the envelope as it is stored.
+        assert!(read_problems(&m, &[SqlRead::new("item", &["opaque"])]).is_empty());
+        // So the author is told to class such a field `secret`, in the guide and in the record.
+        let guide = include_str!("../../../../docs/CUSTOMER-BUILDS.md");
+        assert!(
+            guide.contains("The registry has no sealed kind of field")
+                && guide.contains("class such a field `secret`"),
+            "the guide for customer crates must tell the author to class an opaque field secret"
+        );
+        let record = include_str!("../../../../docs/DECISIONS.md");
+        assert!(
+            record.contains("The registry has no sealed kind of field")
+                && record.contains("secret class, unclassified, or hidden on every screen"),
+            "the record must say what the check is"
+        );
+        // Classed secret, it is refused.
+        let mut sealed = fields();
+        sealed.push(f("opaque_secret", Some(DataClass::Secret), false));
+        let m = module(model(sealed, true));
+        assert_eq!(
+            read_problems(&m, &[SqlRead::new("item", &["opaque_secret"])]).len(),
+            1
+        );
     }
 
     #[test]
