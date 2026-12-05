@@ -1,4 +1,5 @@
-# Builds the `obop` binary for every supported platform and publishes a GitHub Release.
+# Builds the `obop` binary for every supported platform and publishes a GitHub Release, with the
+# shared web packages that apps outside this repository install (`packages`, below).
 # Run it by pushing a tag `vX.Y.Z` (it must equal the version in Cargo.toml), or by hand
 # (workflow_dispatch) with a tag to build and attach. Actions are pinned by commit SHA
 # (docs/ENGINEERING.md 2.3); the release itself is made with the `gh` CLI, so no third-party
@@ -95,13 +96,51 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber --repo "$GITHUB_REPOSITORY"
 
-  publish:
-    needs: build
+  # The shared web packages that apps outside this repository install (the Rutsa app, in
+  # SpaceCorps/rutsa): each one as `obop-<package>-<version>.tgz` with its checksum, in the layout
+  # of an npm package tarball (`package/...`), installed by its release URL. Nothing is published to
+  # a package registry (OR-19). The tarball is made with `tar`, not a package manager: its version
+  # is the tag's, its sources without their tests, and LICENSE and NOTICE go with it.
+  packages:
+    needs: create-release
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Publish the release (all binaries are attached)
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Pack trip-core and ui-native
+        run: |
+          version="${TAG#v}"
+          : > assets.txt
+          for pkg in trip-core ui-native; do
+            dir="web/packages/$pkg"
+            root="$(mktemp -d)"
+            mkdir "$root/package"
+            cp -r "$dir/src" "$root/package/src"
+            find "$root/package/src" -name '*.test.*' -delete
+            cp LICENSE NOTICE "$root/package/"
+            # The tag's version; the scripts and dev dependencies serve this repository only.
+            jq --arg v "$version" '.version = $v | del(.scripts) | del(.devDependencies)' \
+              "$dir/package.json" > "$root/package/package.json"
+            file="obop-$pkg-$version.tgz"
+            tar -czf "$file" -C "$root" package
+            # The entry point the package names is in the tarball.
+            tar -tzf "$file" | grep -qx 'package/src/index.ts'
+            sha256sum "$file" > "$file.sha256"
+            printf '%s\n%s\n' "$file" "$file.sha256" >> assets.txt
+          done
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: xargs gh release upload "$TAG" --clobber --repo "$GITHUB_REPOSITORY" < assets.txt
+
+  publish:
+    needs: [build, packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release (all binaries and packages are attached)
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
