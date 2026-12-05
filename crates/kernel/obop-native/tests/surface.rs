@@ -30,6 +30,8 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
             "pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};",
             // D99 Decision 17: reads between modules.
             "pub use obop_storage::modlink::{SqlExport, SqlImport};",
+            // D99 Decision 16: erasing a person from a module's own tables.
+            "pub use obop_storage::moderase::{EraseTx, PersonTable};",
             "pub use obop_types::NATIVE_API_VERSION;",
             "pub trait NativeModule: Send + Sync + 'static {",
             "pub struct Ctx {",
@@ -39,7 +41,7 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
 }
 
 #[test]
-fn the_trait_has_ten_methods_and_only_the_last_seven_have_a_default() {
+fn the_trait_has_thirteen_methods_and_only_the_last_ten_have_a_default() {
     let src = source();
     let methods: Vec<&str> = src
         .lines()
@@ -65,6 +67,11 @@ fn the_trait_has_ten_methods_and_only_the_last_seven_have_a_default() {
             // Added with D99 Decision 17: a default too (no exports and no imports).
             "fn sql_exports(&self) -> Vec<SqlExport> {",
             "fn sql_imports(&self) -> Vec<SqlImport> {",
+            // Added with D99 Decision 16 (erasing a person): defaults too (holds nothing, no
+            // tables, and a hook that refuses until the module writes one).
+            "fn holds_personal_data(&self) -> bool {",
+            "fn person_tables(&self) -> Vec<PersonTable> {",
+            "fn erase_sql(&self, tx: &mut EraseTx<'_>, table: &str) -> Result<u64, String> {",
             "fn seed_demo(&self, _ctx: &Ctx) {}",
         ]
     );
