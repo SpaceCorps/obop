@@ -369,6 +369,10 @@ fn name_of(t: &Tok) -> Option<String> {
 
 // ---- the lint --------------------------------------------------------------------------------
 
+/// The schema key of the entries of `Ctx::imports` that are the module's own read views (D99
+/// Decision 18): `{schema}._own_<model>`.
+pub const SELF_SCHEMA: &str = "{schema}";
+
 struct Ctx<'a> {
     statement: usize,
     problems: &'a mut Vec<Problem>,
@@ -576,6 +580,33 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 "copy",
                 "COPY reads or writes the server's files and runs programs",
             );
+        }
+        // D99 Decision 18: the read view of one of the module's own typed models,
+        // `{schema}._own_<model>`, which obop makes from `NativeModule::sql_reads`. Read only.
+        if tok.t == T::Schema
+            && sym(t, i + 1, '.')
+            && let Some(next) = t.get(i + 2).and_then(name_of)
+            && next.starts_with("_own_")
+        {
+            if !c
+                .imports
+                .iter()
+                .any(|(s, w)| s == SELF_SCHEMA && *w == next)
+            {
+                c.add(
+                    tok.line,
+                    "outside-schema",
+                    format!(
+                        "{{schema}}.{next} is not a declared read of this module: obop makes the views `_own_<model>` from NativeModule::sql_reads (D99 Decision 18), and the prefix is reserved"
+                    ),
+                );
+            } else if let Some(why) = import_misuse(t, i) {
+                c.add(
+                    tok.line,
+                    "import-write",
+                    format!("{{schema}}.{next} is obop's read view of a typed model: {why}"),
+                );
+            }
         }
         // A name qualified with a schema: `q . x`.
         if sym(t, i + 1, '.')

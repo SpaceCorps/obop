@@ -560,11 +560,13 @@ fn an_app_starts_on_two_modules_that_read_each_other_only_with_the_grants_and_th
                 module: "alpha".into(),
                 exports: vec![SqlExport::new("rows", 1)],
                 imports: vec![SqlImport::new("beta", "notes", 1)],
+                reads: Vec::new(),
             },
             obop_storage::modlink::LinkDecl {
                 module: "beta".into(),
                 exports: vec![SqlExport::new("notes", 1)],
                 imports: vec![SqlImport::new("alpha", "rows", 1)],
+                reads: Vec::new(),
             },
         ],
         vec![],

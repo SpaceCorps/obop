@@ -65,6 +65,12 @@ pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};
 /// name and the version, and is read as `mod_<module>._v<version>_<name>` with `SELECT` only.
 pub use obop_storage::modlink::{SqlExport, SqlImport};
 
+/// Reads of the module's own typed models (D99 Decision 18): what `NativeModule::sql_reads`
+/// returns. A read names a model of the module that is on the typed layout (D104) and the columns
+/// of its table that the module's SQL may `SELECT`; personal or sensitive columns are named apart,
+/// with `with_personal`.
+pub use obop_storage::modread::SqlRead;
+
 /// The version of this API: an integer that counts its breaking changes (D98 Decision 6). A
 /// module states the number it was written for ([`NativeModule::native_api`]) and the build
 /// refuses to start with a module that states another one, so that moving the pin of obop to a
@@ -177,6 +183,26 @@ pub trait NativeModule: Send + Sync + 'static {
     ///
     /// [`declares_sql`]: NativeModule::declares_sql
     fn sql_imports(&self) -> Vec<SqlImport> {
+        Vec::new()
+    }
+
+    /// The typed tables of this module's own models that its SQL reads (D99 Decision 18):
+    /// `SqlRead::new("<model>", &["<column>", ...])`, with `.with_personal(&[...])` for the columns
+    /// of personal or sensitive data. The model must belong to this module and be on the typed
+    /// layout (`ModelDef::with_typed`); a column is `id` or a stored field, and a field that is
+    /// secret, unclassified (counted as secret), hidden or computed is refused; a column that is
+    /// personal or sensitive is refused unless it is named in `with_personal`. The app is refused,
+    /// with the module's and the model's name, when any of this is wrong.
+    ///
+    /// obop grants the module's group role `SELECT` on exactly those columns of the table, and
+    /// nothing more on it, and makes the view `_own_<model>` in the module's schema with those
+    /// columns, which a migration step and a statement name as `{schema}._own_<model>` and can only
+    /// read. SQL applies no row rule, field group or masking (D40, D58, D79): the module sees every
+    /// row of those columns. A module that returns reads must also return true from
+    /// [`declares_sql`]. Default: none. It must return the same value each time.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    fn sql_reads(&self) -> Vec<SqlRead> {
         Vec::new()
     }
 

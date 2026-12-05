@@ -1043,11 +1043,13 @@ fn cycle() -> obop_storage::modlink::Links {
                 module: "alpha".into(),
                 exports: vec![SqlExport::new("rows", 1)],
                 imports: vec![SqlImport::new("beta", "notes", 1)],
+                reads: Vec::new(),
             },
             LinkDecl {
                 module: "beta".into(),
                 exports: vec![SqlExport::new("notes", 1)],
                 imports: vec![SqlImport::new("alpha", "rows", 1)],
+                reads: Vec::new(),
             },
         ],
         vec![],

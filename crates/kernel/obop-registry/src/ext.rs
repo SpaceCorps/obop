@@ -331,3 +331,109 @@ fn kind_problem(
         )
     })
 }
+
+// ---- reads of a module's own typed models (D99 Decision 18) ----------------------------------
+
+/// What is wrong with the reads `module` declares for its own SQL (`NativeModule::sql_reads`), one
+/// line each and every line naming the module and the model; empty when the declaration holds.
+/// Needs no database. The rules:
+///
+/// - the model is one of this module's own models, and is on the typed layout: the document layout
+///   has no table with columns, so a model that is not typed is refused;
+/// - a column is `id` or a stored field of the model with a typed column; a computed field has no
+///   column, and `obop_seq` is obop's;
+/// - a field is never readable when its class is `secret`, when it has no class (an unclassified
+///   field is treated as secret everywhere in obop), or when it is hidden on every screen (such a
+///   field may hold a sealed value, which SQL would read as its envelope);
+/// - a field of personal data (`personal_data`, or the class `confidential_hr`, `special_category`
+///   or `financial`) is readable only when it is named in `SqlRead::with_personal`, and a field
+///   that is not personal is not named there, so that the acknowledgement is of exactly the
+///   personal columns.
+pub fn read_problems(
+    module: &crate::Module,
+    reads: &[obop_storage::modread::SqlRead],
+) -> Vec<String> {
+    use obop_types::DataClass;
+    let mut out = Vec::new();
+    for r in reads {
+        let who = format!(
+            "module {}: the read of the model {:?}",
+            module.id,
+            r.model()
+        );
+        let Some(model) = module.models.iter().find(|m| m.name == r.model()) else {
+            out.push(format!(
+                "{who}: {:?} is not a model of this module; a module reads its own models only",
+                r.model()
+            ));
+            continue;
+        };
+        let Some(TypedDecl(spec)) = &model.ext.typed else {
+            out.push(format!(
+                "{who}: the model is on the document layout, which has no table with columns of its own; a read needs layout = \"typed\" (D104, ModelDef::with_typed)"
+            ));
+            continue;
+        };
+        for (col, personal) in r
+            .columns()
+            .iter()
+            .map(|c| (*c, false))
+            .chain(r.personal().iter().map(|c| (*c, true)))
+        {
+            if col == "id" {
+                if personal {
+                    out.push(format!(
+                        "{who}: the column id is not personal data: name it in the plain list"
+                    ));
+                }
+                continue;
+            }
+            if spec.field(col).is_none() {
+                out.push(format!(
+                    "{who}: {col:?} is not a column of the model's table: a column is id or a stored field of the typed declaration"
+                ));
+                continue;
+            }
+            let Some(f) = model.fields.iter().find(|f| f.name == col) else {
+                out.push(format!("{who}: {col:?} is not a field of the model"));
+                continue;
+            };
+            if f.computed.is_some() {
+                out.push(format!(
+                    "{who}: {col:?} is a computed field, which is not stored and has no column"
+                ));
+                continue;
+            }
+            let class = f.class.unwrap_or(DataClass::Secret);
+            if class == DataClass::Secret {
+                out.push(format!(
+                    "{who}: {col:?} is {}: a secret column is never readable in SQL (read it through a command)",
+                    if f.class.is_none() {
+                        "unclassified, which counts as secret"
+                    } else {
+                        "of the data class secret"
+                    }
+                ));
+                continue;
+            }
+            if f.hints.as_ref().is_some_and(|h| h.ui.hidden) {
+                out.push(format!(
+                    "{who}: {col:?} is hidden on every screen, so it may hold a sealed value: a sealed or hidden column is never readable in SQL"
+                ));
+                continue;
+            }
+            let is_personal = f.personal_data || class.is_sensitive();
+            if is_personal && !personal {
+                out.push(format!(
+                    "{who}: {col:?} is personal or sensitive data (SQL applies no row rule, field group or masking): name it in SqlRead::with_personal"
+                ));
+            }
+            if !is_personal && personal {
+                out.push(format!(
+                    "{who}: {col:?} is not personal data: name it in the plain list, so that with_personal names exactly the personal columns"
+                ));
+            }
+        }
+    }
+    out
+}

@@ -43,7 +43,7 @@ pub use ddl::Class as DdlClass;
 pub use ledger::{Class, Entry, Status as EntryStatus};
 pub use modsteps::{ModuleMigration, ModuleStatus, ModuleSteps, PlanModuleStep, SqlStep};
 pub use plan::{Plan, PlanStep};
-pub use sqllint::{Problem, SqlKind};
+pub use sqllint::{Problem, SELF_SCHEMA, SqlKind};
 
 pub const META_MODEL: &str = "obop_meta";
 pub const META_ID: &str = "schema";
@@ -951,6 +951,7 @@ impl Migrator {
                 }
             }
         }
+        self.sync_reads_first(opts, &mut report)?;
         self.run_modules(opts, &mut report)?;
         self.sync_links(opts, &mut report)?;
         Ok(report)

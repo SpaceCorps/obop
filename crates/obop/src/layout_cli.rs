@@ -220,6 +220,13 @@ fn run(verb: &str, url: &str, args: &mut Vec<String>, build: &crate::Build) -> E
     let keys = backup_keys_for(args).map_err(|e| fail(&e))?;
     let model = one_model(args)?;
     let revert = verb == "revert";
+    // D99 Decision 18: a model that a module's SQL reads cannot go back to documents: the table
+    // is what the module reads, and the view and the grants of the read stand on it.
+    if revert && let Some(who) = reading_module(build, &model) {
+        return Err(fail(&format!(
+            "error: the module {who} reads the typed table of {model} in its SQL (NativeModule::sql_reads, D99 Decision 18): a revert would take the table away. Take the read out of the module, drop what its steps built on the view _own_{model}, run `obop migrate run`, and revert after that"
+        )));
+    }
     let app = open(url, build)?;
     let backend = app.store.backend();
     let backup_dir = backup_dir(backup_dir_flag);
@@ -321,5 +328,57 @@ fn run(verb: &str, url: &str, args: &mut Vec<String>, build: &crate::Build) -> E
     println!(
         "every process that serves {model} finds the new place before its next write; a read may still see the old one for up to a second"
     );
+    // D99 Decision 18: a module that reads this model in SQL gets its grants and its view now that
+    // the table is there. If this fails the conversion stays: `obop migrate run` makes the grants.
+    if !revert {
+        match sync_reads(build, &backend, &model) {
+            Ok(lines) => {
+                for l in lines {
+                    println!("module read: {l}");
+                }
+            }
+            Err(e) => eprintln!(
+                "warning: the table is made, and the read of a module's SQL on it was not: {e}; `obop migrate run` makes it, and the server will not start before"
+            ),
+        }
+    }
     Ok(())
+}
+
+/// The id of the module of `build` that declares a read of `model` in its SQL, if any.
+fn reading_module(build: &crate::Build, model: &str) -> Option<String> {
+    build.links().ok().and_then(|l| {
+        l.modules()
+            .iter()
+            .find(|d| d.reads.iter().any(|r| r.model() == model))
+            .map(|d| d.module.clone())
+    })
+}
+
+/// The grants and the views of the reads of the module that reads `model`, made on the owner's
+/// connection (`Backend::module_links_sync`, not strict). One line per change; nothing when no
+/// module reads the model or no module login role is named.
+fn sync_reads(
+    build: &crate::Build,
+    backend: &Arc<dyn obop_storage::Backend>,
+    model: &str,
+) -> Result<Vec<String>, String> {
+    if reading_module(build, model).is_none() {
+        return Ok(Vec::new());
+    }
+    let Some(login) = crate::build::module_login_from_env() else {
+        return Ok(Vec::new());
+    };
+    let links = build.links().map_err(|e| e.to_string())?;
+    let plan = links.plan(&login)?;
+    let done = backend
+        .module_links_sync(&plan, false)
+        .map_err(|e| e.to_string())?;
+    Ok(done
+        .granted
+        .into_iter()
+        .map(|g| format!("granted {g}"))
+        .chain(done.revoked.into_iter().map(|r| format!("revoked {r}")))
+        .chain(done.waiting.into_iter().map(|w| format!("waiting: {w}")))
+        .collect())
 }
