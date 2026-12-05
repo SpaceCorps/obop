@@ -1,0 +1,280 @@
+import { Banner, Screen, Text, useTheme, useWords } from "@obop/ui-native";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Animated, Keyboard } from "react-native";
+import type { TripDetails } from "../../core/details.ts";
+import { phoneTimeZone } from "../../core/present.ts";
+import type { TripRepository } from "../../core/repository.ts";
+import { LANGUAGE, t, tp } from "../../i18n/index.ts";
+import { deleteTrip, updateTripDetails } from "../../native/actions.ts";
+import { CurrentWidget } from "../components/CurrentWidget.tsx";
+import { DetailRow } from "../components/DetailRow.tsx";
+import { Group } from "../components/Group.tsx";
+import { ScreenHeader } from "../components/ScreenHeader.tsx";
+import { TripNameInput } from "../components/TripNameInput.tsx";
+import { useNow } from "../hooks/phone.ts";
+import { useProgress, useTrips } from "../hooks/trips.ts";
+import type { Nav } from "../view/router.ts";
+import { tripName, typedName } from "../view/trip-label.ts";
+import { tripDate, tripTimes } from "../view/trip-view.ts";
+import { widgetValues } from "../view/widget-values.ts";
+import { HEADER_BUTTON } from "../look.ts";
+import { DeleteTripButton } from "../trip-form/DeleteTripButton.tsx";
+import { NoteCard } from "../trip-form/NoteCard.tsx";
+import { PlaceRow } from "../trip-form/PlaceRow.tsx";
+
+/**
+ * One trip (D6), the open one too. On top the current widget of the home screen, in the same place
+ * (under the same header): its name, typed in place, its state, its time without the pauses, its
+ * km and when it started or ended (with its day when not today). Under it From and To ("Not
+ * given" when empty), then its date and times and how many positions a recorded trip has and how many the
+ * distance left out (the kind of a trip is marked in the list, BR-28), then its note (an empty
+ * block when there is none), at least as high as it is wide. While the trip is open its time, km and
+ * positions grow as it records. Back at the left of the header, Edit at the right: the screen is
+ * read only until Edit is pressed; then the name, From, To and Note are typed where they stand
+ * (`InlineText`), Back becomes Cancel ("x": what was typed is dropped) and Edit becomes Done
+ * ("✓": what was typed is kept, all at once), and a red Delete trip (asked first) comes under
+ * the note; the open trip has none: it is stopped on the home screen. The edit of its parts
+ * (times, km) is in stage 2.
+ *
+ * After `TripDetail` of `mileage-app` (`src/ui/screens/TripDetail.tsx`), without its server: no
+ * purpose (stage 2), no submit, and Delete instead of Discard with a reason.
+ */
+export function TripDetail({ store, nav, id }: { store: TripRepository; nav: Nav; id: string }) {
+  const theme = useTheme();
+  const { trips, loaded } = useTrips(store);
+  const trip = trips.find((x) => x.id === id) ?? null;
+  const open = trip !== null && trip.state !== "ended";
+  // The count of a recorded trip: read again as positions are stored, so it grows while it records.
+  const progress = useProgress(
+    store,
+    trip?.source === "recorded" ? trip.id : null,
+    trip?.state ?? null,
+  );
+  const now = useNow(open ? 1000 : 60_000);
+  const words = useWords();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  // Read only until Edit is pressed.
+  const [editing, setEditing] = useState(false);
+  // What was typed while editing, kept by Done and dropped by Cancel.
+  const [draft, setDraft] = useState<Partial<Record<keyof TripDetails, string>>>({});
+  // Changed by Cancel, so the fields are drawn again with what is stored.
+  const [session, setSession] = useState(0);
+  const deletable = editing && !open;
+
+  // The details come in softly under the card of the trip, which does not move.
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+  }, [fade]);
+
+  if (trip === null) {
+    return (
+      <Screen
+        floatingHeaderHeight={HEADER_BUTTON}
+        title={t("trip.title")}
+        titleSlot={
+          <ScreenHeader
+            title={t("trip.title")}
+            left={{ icon: "back", label: words.back, onPress: nav.back, testID: "trip-back" }}
+          />
+        }
+      >
+        {loaded ? (
+          <Text tone="muted" testID="trip-notfound">
+            {t("trip.notfound")}
+          </Text>
+        ) : null}
+      </Screen>
+    );
+  }
+
+  const zone = phoneTimeZone();
+  const positions =
+    progress === null
+      ? null
+      : progress.dropped === 0
+        ? tp("trip.positions.count", progress.points)
+        : t("trip.positions.dropped", {
+            positions: tp("trip.positions.count", progress.points),
+            dropped: progress.dropped,
+          });
+  const name = tripName(trip, (number) =>
+    number === null ? t("trip.title") : t("trip.untitled", { number }),
+  );
+  // The default an untitled trip is called by; the title holds it as text, to be typed over.
+  const defaultName = trip.name === null ? name : null;
+
+  /** One detail as it is typed, kept in the draft until Done. */
+  const type = (field: keyof TripDetails) => (text: string) =>
+    setDraft((d) => ({ ...d, [field]: text }));
+
+  /** Done: keeps what was typed, all of it at once, and the screen is read only again. */
+  const done = () => {
+    Keyboard.dismiss();
+    setEditing(false);
+    if (Object.keys(draft).length > 0) {
+      const details: TripDetails = {
+        // The default left as it is stays no name, so the trip keeps its number.
+        name: draft.name === undefined ? trip.name : typedName(draft.name, defaultName),
+        from: draft.from ?? trip.from,
+        to: draft.to ?? trip.to,
+        note: draft.note ?? trip.note,
+      };
+      setSaveFailed(false);
+      updateTripDetails(trip.id, details).catch(() => setSaveFailed(true));
+    }
+    setDraft({});
+  };
+
+  /** Cancel: what was typed is dropped, the fields show what is stored, read only again. */
+  const cancel = () => {
+    Keyboard.dismiss();
+    setEditing(false);
+    setDraft({});
+    setSession((s) => s + 1);
+  };
+
+  const confirmDelete = () => {
+    Alert.alert(t("trip.delete.title"), t("trip.delete.message"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("common.delete"),
+        style: "destructive",
+        onPress: () => {
+          setDeleting(true);
+          setDeleteFailed(false);
+          deleteTrip(trip.id).then(
+            () => nav.back(),
+            () => {
+              setDeleting(false);
+              setDeleteFailed(true);
+            },
+          );
+        },
+      },
+    ]);
+  };
+
+  return (
+    <Screen
+      floatingHeaderHeight={HEADER_BUTTON}
+      title={name}
+      // A header as high as the home screen's, so the current widget stands where it stood there
+      // when it was tapped. Back at the left and the pill Edit at the right; while editing, Cancel
+      // ("x") at the left and Done ("✓", filled) at the right.
+      titleSlot={
+        <ScreenHeader
+          title={t("trip.title")}
+          left={
+            editing
+              ? {
+                  icon: "close",
+                  label: t("common.cancel"),
+                  onPress: cancel,
+                  disabled: deleting,
+                  testID: "trip-cancel",
+                }
+              : {
+                  icon: "back",
+                  label: words.back,
+                  onPress: nav.back,
+                  disabled: deleting,
+                  testID: "trip-back",
+                }
+          }
+          right={
+            editing
+              ? {
+                  icon: "check",
+                  label: t("header.done"),
+                  look: "filled",
+                  onPress: done,
+                  disabled: deleting,
+                  testID: "trip-done",
+                }
+              : {
+                  text: t("header.edit"),
+                  label: t("header.edit"),
+                  onPress: () => setEditing(true),
+                  testID: "trip-edit",
+                }
+          }
+        />
+      }
+    >
+      {/* The card of the trip, as on the home screen, with its name typed in place. */}
+      <CurrentWidget
+        trip={trip}
+        {...widgetValues(trip, progress, now, LANGUAGE, zone)}
+        nameSlot={
+          <TripNameInput
+            key={session}
+            trip={trip}
+            onChange={type("name")}
+            editable={editing}
+            // Read only, "Untitled trip N" is the trip's name (black); while editing it is an
+            // empty field (grey), as on Manual add.
+            placeholderTone={editing ? "muted" : "text"}
+          />
+        }
+      />
+
+      {/* The rest comes in under the card, which stays in place. */}
+      <Animated.View style={{ opacity: fade, gap: theme.space[4] }}>
+        {deleteFailed ? (
+          <Banner tone="danger" title={t("trip.delete.failed")} testID="trip-delete-failed" />
+        ) : null}
+        {saveFailed ? (
+          <Banner tone="danger" title={t("trip.details.failed")} testID="trip-save-failed" />
+        ) : null}
+
+        <Group>
+          {(["from", "to"] as const).map((field) => (
+            <PlaceRow
+              // Drawn again by Cancel, with what is stored.
+              key={`${field}-${session}`}
+              field={field}
+              value={trip[field]}
+              onChange={type(field)}
+              editable={editing}
+              inputTestID={`trip-${field}`}
+            />
+          ))}
+        </Group>
+
+        {/* Its date, as on Manual add (read only: its edit is in stage 2), then its times. */}
+        <Group>
+          <DetailRow label={t("trip.date")} testID="trip-date">
+            <Text tone="muted">{tripDate(trip, Date.now(), LANGUAGE, zone)}</Text>
+          </DetailRow>
+          <DetailRow label={t("trip.time")} testID="trip-time">
+            <Text tone="muted">
+              {open
+                ? t("trip.time.open", { start: tripTimes(trip, LANGUAGE, zone) })
+                : tripTimes(trip, LANGUAGE, zone)}
+            </Text>
+          </DetailRow>
+          {trip.source === "recorded" ? (
+            <DetailRow label={t("trip.positions")} testID="trip-positions">
+              <Text tone="muted">{positions ?? ""}</Text>
+            </DetailRow>
+          ) : null}
+        </Group>
+
+        <NoteCard
+          // Drawn again by Cancel, with what is stored.
+          resetKey={session}
+          value={trip.note}
+          onChange={type("note")}
+          editable={editing}
+          testID="trip-note"
+        />
+
+        {/* While editing a trip that ended: Delete trip, asked first. */}
+        {deletable ? <DeleteTripButton busy={deleting} onPress={confirmDelete} /> : null}
+      </Animated.View>
+    </Screen>
+  );
+}

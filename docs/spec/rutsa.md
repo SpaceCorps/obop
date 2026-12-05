@@ -1,7 +1,7 @@
 # Rutsa: product requirements (PROPOSED)
 
-- **Status:** Draft 0.2. PROPOSED. This is the product view of Rutsa (working name, 1.2), the phone app built on the `mileage` module: the problem, who it is for, what it must do, how it competes and what is still to decide. The technical design of the `mileage` package and the app stays in [mobile.md](mobile.md), which this document does not replace. Nothing here is ratified unless it cites an owner ruling (OR-n) in [DECISIONS.md](../DECISIONS.md). Section 11.1 lists product positions discussed with the owner on 2026-11-10 to 2026-11-12; they are relayed, not quoted, unconfirmed, and PROPOSED until each is recorded as an owner ruling (OR-n).
-- **Date:** 2026-11-16 (first draft 2026-11-11; 1.2 added 2026-11-14)
+- **Status:** Draft 0.3. PROPOSED. This is the product view of Rutsa (working name, 1.2): the problem, who it is for, what it must do, how it competes and what is still to decide. The technical design of the `mileage` package and the obop phone app stays in [mobile.md](mobile.md), which this document does not replace. Nothing here is ratified unless it cites an owner ruling (OR-n) in [DECISIONS.md](../DECISIONS.md). Section 11.1 lists product positions discussed with the owner on 2026-11-10 to 2026-11-12; they are relayed, not quoted, unconfirmed, and PROPOSED until each is recorded as an owner ruling (OR-n). Phase 1 is built as a local prototype that runs on the phone alone (`web/apps/rutsa`, section 14); what it leaves to phase 2 is in section 15.
+- **Date:** 2026-12-03 (first draft 2026-11-11; 1.2 added 2026-11-14; BR-35, BR-36, US-17 and US-18 added 2026-11-18; the local prototype, 1.1, 5.5, 10, 14 and 15, added 2026-12-03)
 - **Scope:** Rutsa as a product built on obop and its `mileage` module: automatic recording of business trips, sorting them into business and private, approval, turning approved kilometres into money for the employee, and the logbook a tax authority accepts. Country rules are data, not code.
 
 **Reading notes.** Decisions are cited by ID and owner rulings as OR-n. Facts are marked as in [mobile.md](mobile.md): **verified** means a page was read on the date above; **search** means it comes from a search result summary and the page itself was not opened; **general knowledge** means no source was checked and it must be verified before anything depends on it. Nothing here is legal or tax advice. Prices of other products come from third-party comparison sites, disagree with each other and must be checked on each vendor's site.
@@ -14,9 +14,17 @@ Rutsa records trips on the phone without Start and Stop buttons, sorts them into
 
 ### 1.1 Product shape
 
+Rutsa comes in two shapes (PROPOSED). Both record trips with the same rules (`@obop/trip-core`) and look the same to a driver; they differ in where the trips are kept.
+
+- **Rutsa, local.** A phone app that runs alone: no sign-in, no server, the trips kept encrypted on the phone and sent nowhere. A driver or a sole trader uses it on their own, and sends a report from it (BR-32 to BR-34, phase 2). Phase 1 built it as a prototype (section 14).
+- **Rutsa for companies on obop.** The obop phone app with the `mileage` module: a driver signs in to the company's obop instance, and the module records, classifies and sends business trips for approval and payment. This is the product that sections 2 to 9 describe in full.
+
+Whether the local app stays a product of its own or becomes the offline mode of the one obop phone app that holds modules (D93, [mobile-host.md](mobile-host.md), PROPOSED) is the owner's to rule; until then both stay PROPOSED, and the local app is kept apart from the host (`web/apps/rutsa`, with no sign-in and no server code).
+
 | Part | Who uses it | What it does | State |
 |---|---|---|---|
-| **Rutsa**, the obop phone app with the `mileage` module preinstalled | Employees (drivers) | One obop app for the phone: sign in to the company's obop instance, then the `mileage` module records, classifies and sends trips. Further modules can be added to the same app later | Proposed (11.1); the host design in [mobile-host.md](mobile-host.md) is PROPOSED too. Sign-in, shared native components and Swedish texts exist on the branches `feat/mileage-app`, `feat/mileage-ios`, `feat/mileage-sv` |
+| **Rutsa, local** (`web/apps/rutsa`) | A driver on their own, a sole trader | Start, Pause, Resume, Restart and Stop by hand, trips added by hand, the list and the screen of a trip, all on the phone; later the report (BR-32) | Phase 1 built as a prototype (14), PROPOSED |
+| **Rutsa for companies**, the obop phone app with the `mileage` module preinstalled | Employees (drivers) | One obop app for the phone: sign in to the company's obop instance, then the `mileage` module records, classifies and sends trips. Further modules can be added to the same app later | Proposed (11.1); the host design in [mobile-host.md](mobile-host.md) is PROPOSED too. The phone app is `web/apps/mileage-app` ([mobile.md](mobile.md) 8.3 to 8.9) |
 | **obop back office** (browser) | Approvers, finance, administrators | Approve trips, set rates and vehicles, pay claims, export the logbook. Its screens are generated from the module (D46); no separate desktop app | The Mileage app tile and the trip and point lists exist |
 | **obop server**, module `mileage` | Nobody directly | Stores trips, checks the distance, governs the states, computes totals. The only place where business logic lives | Built ([mobile.md](mobile.md) 8.6) |
 
@@ -132,10 +140,10 @@ The stack is set in [mobile.md](mobile.md) and [CLAUDE.md](../../CLAUDE.md); thi
 | Part | Technology |
 |---|---|
 | Phone app | React Native with Expo SDK 58 (OR-34 e; [mobile.md](mobile.md) 8.7), TypeScript, `expo prebuild`; iOS built with Xcode on a Mac. Started through `vp run` (the mobile-toolchain exception, OR-34 b); pnpm only |
-| Calls to obop | `@obop/client` (types generated from the OpenAPI document) and the mobile OAuth sign-in (D64 amendment) |
-| Trip detection | An Expo native module of our own (Swift, Kotlin) for motion and Bluetooth; `expo-location` for GPS while driving |
-| Distance rules | `@obop/trip-core`, shared test vectors with the server |
-| Local storage | `expo-sqlite`, encrypted at rest with the key in the platform keystore ([mobile.md](mobile.md) 3) |
+| Calls to obop | Rutsa for companies: `@obop/client` (types generated from the OpenAPI document) and the mobile OAuth sign-in (D64 amendment). Rutsa, local: none; its release build has no network permission on Android (14.2) |
+| Trip detection | Phase 1: Start and Stop by hand, `expo-location` with `expo-task-manager` for GPS while a trip records (a foreground service on Android, the background mode `location` on iOS). Later: an Expo native module of our own (Swift, Kotlin) for motion and Bluetooth |
+| Distance rules | `@obop/trip-core`, shared test vectors with the server; the local app computes the distance on the phone with the same rules (14.2) |
+| Local storage | `expo-sqlite` with SQLCipher, encrypted at rest with the key in the Android Keystore or the iOS Keychain ([mobile.md](mobile.md) 3; the local app: 14.2) |
 | On-device AI (optional) | `open-apple-models` (Swift) through an Expo native module; iOS only, and per its README only iOS 27 and later on devices with Apple Intelligence, so the rules of 5.3 must work without it |
 | Live Activity | A widget extension in SwiftUI with ActivityKit and WidgetKit, added to the Expo app through a native module; designed with SwiftUI previews and the simulator (5.6) |
 | Server | The Rust module `crates/modules/mileage`; rates and claims in the `mileage` module and the `expenses` package |
@@ -201,6 +209,8 @@ The system chooses the presentation; the app has no switch for it.
 | BR-32 | A report for a period is made on the phone as a PDF: page 1 is a summary (period, driver, vehicle, number of business trips, kilometres, rate, amount); each business trip follows as a block with date, start and end time, start and end address, kilometres, duration, purpose and a map of the route, which the driver can switch off. Private trips never appear in it | Must |
 | BR-33 | The report has two variants: an employee's claim to the employer (no VAT) and a sole trader's document (VAT, the F-skatt statement, the organisation number) | Must for the employee; the sole trader later (11.1) |
 | BR-34 | The driver keeps a list of recipients (name, email, company) and sends the report from the phone's own mail app, with the PDF and a CSV of the same trips (one row per trip) attached; the app sends nothing itself | Must |
+| BR-35 | The driver can lock the app with a PIN (4 to 6 digits) or a password. It is offered on the first start, with "Set up later", and can be turned on, changed or turned off in Settings. A locked app asks for the PIN or the password when it comes back from the background after the time the driver chose (at once, 1 minute, 5 minutes); Face ID or a fingerprint can unlock it instead where the phone has one. The lock never stops a recording that runs: positions are stored while the app is locked | Should, before the release |
+| BR-36 | Without location access the app stays usable: the trips, the trips added by hand and the settings work. Where a position is needed (Start, later a map of where the driver is) the app says why it cannot go on, in plain words for each case (not asked yet or refused once; refused for good; only an approximate location allowed; location switched off on the phone), with "Open Settings" (the app's own page in the system settings) and "Close" (back to where the driver was). When the driver comes back from the settings, the app checks again and goes on by itself | Must |
 
 ## 7. User stories
 
@@ -270,6 +280,19 @@ Each story has acceptance criteria (AC). "Built" marks what exists today.
 - AC4: A trip I added by hand is marked as manual in both. (BR-28)
 - AC5: As a sole trader, I can choose the variant with VAT and the F-skatt statement. (BR-33)
 
+**US-17 Lock the app.** As a driver, I want my trips behind a PIN or a password, so that someone who holds my unlocked phone cannot read where I have been.
+- AC1: On the first start I can set a PIN or a password, or choose "Set up later". (BR-35)
+- AC2: In Settings I can turn the lock on, change the PIN or the password, choose when it locks, or turn it off.
+- AC3: With the lock on, after the chosen time in the background the app asks for the PIN, the password or Face ID before it shows a trip.
+- AC4: A recording that runs goes on while the app is locked.
+
+**US-18 Location turned off.** As a driver who has not allowed location, I want to know why a trip cannot start and how to fix it, and still use the rest of the app.
+- AC1: With location refused I can still see my trips and add one by hand. (BR-36)
+- AC2: When I press Start without location, I see why, with Open Settings and Close; Close takes me back to where I was.
+- AC3: Open Settings opens the page of Rutsa in the system settings.
+- AC4: With only an approximate location allowed, I am told that the distance cannot be measured with it.
+- AC5: When I come back from the settings with location allowed, the trip starts without another tap.
+
 ## 8. Countries and rates
 
 ### 8.1 Default rates, own or privately leased car, 2026
@@ -326,7 +349,7 @@ Amounts above the tax-free rate are taxable salary (general knowledge for all co
 1. Automatic detection (proposed, needs the ruling of 11.2; the native module is to build).
 2. Kilometres to money (BR-8, BR-10): `expenses` has the claim flow, but no rate configuration and no link from approved trips to a claim.
 3. The Swedish logbook export (BR-11) and the odometer fields (BR-12).
-4. A merged phone app: it is on the branches `feat/mileage-app`, `feat/mileage-ios` and `feat/mileage-sv`.
+4. The phone app for companies is `web/apps/mileage-app`; the local Rutsa is a prototype (14), with the report and its mail still to build (15.1).
 5. The retention job (ISSUES M5).
 6. For Germany later, an unchangeable log: the record immutability of D77 is not built.
 
@@ -339,10 +362,10 @@ As a stand-alone app in the stores, Rutsa would compete with products that have 
 | Phase | Content | Depends on |
 |---|---|---|
 | 0 (built) | Backend: trips, points, server distance, review, monthly totals; device sign-in; Google Timeline import | done ([mobile.md](mobile.md) 8.5, 8.6) |
-| 1 | Rutsa (the obop phone app with the `mileage` module) on iOS, in a minimal standard iOS look: sign-in to the instance, module list, manual Start and Stop, calendar reminder with one-tap start. Goal: prove that trips are recorded, sent and computed correctly. Android follows with the same features | OR-34 as it stands |
+| 1 | Rutsa, local, as a prototype (built, section 14): manual Start, Pause, Resume, Restart and Stop, trips added by hand, the list of trips and the screen of a trip, all on the phone in an encrypted database, in a look after iOS's own. Goal: prove that trips are recorded and computed correctly on the phone. One code base for both systems, run on the Android emulator; the iOS build is written and not run yet (14.4). The calendar reminder with one-tap start moves to phase 3, with the calendar | OR-34 as it stands |
 | 1b | The Live Activity of BR-22 (Dynamic Island and lock screen on iOS, the ongoing notification on Android) | The first working prototype of phase 1 |
-| 2 | Classification on the phone (calendar, contacts, fleet); daily confirmation; only business trips sent; retention of 5.4 | — |
-| 3 | Rate configuration with Swedish defaults; approved trips become expense claims with the tax-free and taxable split; the Swedish logbook export with odometer fields | — |
+| 2 | Classification on the phone (calendar, contacts, fleet); daily confirmation; only business trips sent; retention of 5.4. For the local app the key piece is an interactive map of a trip, which makes the full edit of a trip possible (15.1); also the report and its mail (BR-32 to BR-34), the full run of the manual checks and the first iOS run (15) | Phase 1 |
+| 3 | Rate configuration with Swedish defaults; approved trips become expense claims with the tax-free and taxable split; the Swedish logbook export with odometer fields; the calendar reminder with one-tap start (moved from phase 1) | — |
 | 4 | Automatic start and stop (motion, Bluetooth, fleet dispatch) | The ruling recorded in DECISIONS.md (11.2) |
 | 4b | The obop design (BR-23): `ui-native` tokens and components, Liquid Glass where available, the Live Activity in the same style | Phase 1 working |
 | Release | Phases 1 to 4b complete, BR-22 done, the checks of 11.3 done. A prototype with phase 1 may go to testers earlier; the public release is the complete app | 11.2 recorded before phase 4 |
@@ -359,6 +382,7 @@ None of these rows is in DECISIONS.md, and the register treats a decision as mad
 | Automatic start and stop | Allowed, under BR-5, BR-6, BR-14, BR-15, BR-20 and BR-21; data is minimised before any AI, what is stored is stated, and a public page sets out the data terms. A legal check comes before the first release, not before development (2026-11-10) |
 | Name | Rutsa, a working name; the module stays `mileage` (1.2) |
 | Phone app | Rutsa, one obop phone app with the `mileage` module preinstalled; the back office in the browser for approvers and finance (1.1) |
+| Local app | Rutsa also as a phone app that runs alone, with no sign-in and no server, built as the prototype of phase 1 (1.1, 14); whether it stays a product of its own or becomes the offline mode of the one host app (D93) is open |
 | Platforms | iOS first, Android follows (BR-16) |
 | Price | Free (OR-1, OR-2). The only planned paid service is SpaceCorps hosting (OR-22) |
 | Rates | Configurable, with the official rate of each country as default (8) |
@@ -414,3 +438,154 @@ The proposal on automatic start and stop (11.1) would change OR-34 c (auto-stop 
 - Vimcar: https://www.leasingmarkt.de/magazin/technik/vimcar-fahrtenbuch (search)
 - Odoo third-party GPS mileage: https://store.softhealer.com/blog/odoo-store-9/fleet-dashboard-v19-15277 (search)
 - obop: [mobile.md](mobile.md), [mobile-host.md](mobile-host.md), [people.md](people.md) 4.5, `packages/fleet.toml`, `packages/expenses.toml`, `crates/modules/mileage`, `crates/obop/src/import_timeline`
+
+## 14. Phase 1: the local prototype (built, PROPOSED)
+
+Built on the branch `feat/rutsa-prototype` (November and December 2026) as `web/apps/rutsa`, the package `@obop/rutsa` (Apache-2.0). Everything in this section is how the prototype is made, not a ruling; the choices of 14.3 are PROPOSED.
+
+### 14.1 What it does
+
+| Part | What the driver sees | Covers |
+|---|---|---|
+| Recording | Start, Pause, Resume and Stop with one round button in a switcher at the bottom of every screen, as the record button of a camera; Restart starts the open trip again from now (the same trip, its positions cleared); Stop and Restart ask first. While a trip records: its time without the pauses, its km so far and a pulsing dot. On Android a notification says that a trip records; on iOS the system shows its location indicator | BR-2, BR-14, US-2 |
+| Recovery | When the app opens or comes back to the front, a trip that records gets its location updates started again if the system ended them (the app's process ended, the phone restarted); a look at the notifications starts nothing. Warnings on the home screen when no position came in the first minute, when the last one is three minutes old, when the updates stopped, and why the km stay at 0 | BR-14 |
+| Record (the home screen) | Today and This month in km; Recent trips: the trips of today and yesterday | — |
+| History | The trips by day with the km of each day; a trip added by hand is marked | — |
+| A trip's screen | The card of the trip (its name, state, time, km, when it started or ended), From and To, Date, Time, the positions stored and those the distance left out, the Note. Edit makes the name, From, To and Note editable in place, Done keeps them all at once, Cancel drops them; Delete trip (asked first) for a trip that ended | BR-28 in part |
+| Manual add | A trip typed afterwards: its name, how long it took (hours, minutes, seconds), its km, From and To, its date and start (the pickers of the system), a Note. The checks of 14.3; the trip is marked as added by hand | BR-28 (without the purpose, which comes with the classification) |
+| Without location | The trips, Manual add and the rest work. Start without location shows why, for each case (not asked yet or refused once, refused for good, approximate only, location off on the phone), with Open settings; back from the settings the trip starts by itself. A status banner at the top says what is off while the phone cannot record well | BR-36, US-18 |
+| Before the first trip | An explanation of what is recorded, when, and that Rutsa keeps the route encrypted and sends it nowhere, before the system dialog; then a note on keeping the app running | BR-20 (in the app) |
+| A database that cannot be opened | A screen that says why (no SQLCipher in the build, a key that does not fit, a file of a newer version, anything else), Try again, Stop recording, and Erase trips after two confirmations where erasing can help | — |
+| Profile | A placeholder for phase 2 | — |
+
+Texts in English only. The look is after iOS's own (grouped cards, a header that floats over the content and fades, a dark theme), which is how phase 1 reads BR-23's "minimal standard iOS look"; the obop design of BR-23 is phase 4b.
+
+### 14.2 How it is made
+
+| Part | How |
+|---|---|
+| Layers | `src/core/`: the rules, pure TypeScript, tested with `vp test` against SQLite of Node (`node:sqlite`). `src/native/`: the phone (expo-sqlite, the secure store, expo-location, the background task). `src/ui/`: `components/` (drawn from what they are given), `trip-form/` (the parts of a trip's form), `view/` (what the screens show, as pure functions with tests), `hooks/`, `record/` (the recording's state and actions apart from its buttons), `screens/`, `Routes.tsx`, `look.ts` (the colours and shared sizes). `src/i18n/`: the texts. `src/layers.test.ts` holds the rules: `core` reaches only `core` and `@obop/trip-core`, `native` never `ui`, `ui/view` neither the phone nor React, the components never the phone, and no colour outside `look.ts` and the theme |
+| Storage | SQLite with SQLCipher. Tables `trip`, `segment` (a Pause ends one, Resume opens the next), `point` and `meta`, STRICT with CHECK rules; seven ordered migrations in one transaction each, the version in `PRAGMA user_version`, a file of a newer version refused. At most one open trip (a unique index); a trip's points and segments are deleted with it; an untitled trip has a number, "Untitled trip 12" |
+| The key | 32 random bytes made at the first start, kept in the Android Keystore or the iOS Keychain, never next to the file; stored as pending until it has opened a file, so a start cut off between the two is met again. A file no key opens (it came back from a backup without its key) is replaced, and the driver is told; plain SQLite is refused. Android's backup of the app is off |
+| Recording | `expo-location` updates (high accuracy, every 5 s and 5 m) deliver to a background task (`expo-task-manager`); on Android a foreground service of type location with its notification, on iOS the background mode `location` with "While Using" only, no "Always". The task stores the fixes of the open trip; a fix that is not plausible, older than the start of its segment, not later than the last one, or less than 2 s and 50 m after it is dropped (`core/thin.ts`). Each change is one transaction; the screens and the task share one connection and one queue |
+| Distance | `analyseTrack` of `@obop/trip-core` over each segment, summed, so a pause adds no straight line; the count while a trip records and the km stored at Stop are the same computation |
+| Recovery | `Recording.ensure`: when the app opens or comes back to the front, a recording trip gets its updates started again unless this process started them and the segment has had a position within a minute (a car that stands sends none, which is no reason); the driver's Restart recording forces it. A paused trip, or none, gets updates left running stopped |
+| Work in the background | The lists of trips are read again only when a trip changes, not for each position stored; the clocks, the polls of the permissions and the count of the open trip rest while the app is in the background and read at once on the return; the location task records on without them |
+| Release build | No `INTERNET` permission on Android (a manifest of the release build type removes it; the debug build keeps it for Metro). The permissions libraries add and the app never uses are removed. The system's own dialogs and pickers are dark |
+| Tools | `vp run` scripts: `start`, `android:prebuild`, `android:build`, `android:build:release`, `ios:prebuild`, `ios:pods`, `ios:build:simulator`, `ios:run:device`; `emulator:ship` (check, test, build, install and open on the emulator), `emulator:drive` and `emulator:check` (a route fed to the emulator, the km on the screen compared with its length), `simulator:route` (the same route for the iOS Simulator) |
+
+### 14.3 Choices made in phase 1 (PROPOSED)
+
+| Topic | Choice |
+|---|---|
+| No sign-in, no server | The trips stay on the phone; the repository is one interface (`core/repository.ts`), so a server can be added behind it later |
+| Ending a trip | Stop asks in a dialog and ends the trip; its details (name, From, To, Note) are typed afterwards on its screen. A window of details at Stop with a switch was built and taken out after it was tried |
+| Restart | Starts the open trip again from now: the same trip with its number and details, its positions and segments cleared |
+| Manual add | From and To required; km over 0 and at most 2,000; a duration up to 23:59:59; no start or end in the future; no overlap with another trip, the open one counted until now; an average speed over 150 km/h asks first and is not refused. Times typed in the phone's time zone, stored in UTC |
+| Untitled trips | Numbered: the next number is one more than the highest held; a name gives the number up, clearing the name takes the next one |
+| The key on iOS | The Keychain class is `AFTER_FIRST_UNLOCK`, not "this device only" as in `mileage-app`: the phone holds the only copy of the trips, so the key may move with the database into an encrypted backup of the iPhone or to a new iPhone. The texts therefore never say on iOS that the trips stay on the phone only; they say that Rutsa keeps them encrypted and sends them nowhere, and that a backup may hold them. On Android the key never leaves the phone and the app's backup is off, so a new Android phone starts with no trips until the export of phase 2 |
+| Theme and language | Dark only (the choice of a light theme is in Profile, phase 2); English only, and `LANGUAGE = "en"` also sets the formats of numbers and dates whatever the phone's locale (Swedish and the phone's formats come in phase 2) |
+| A gap in a recording | When the app's process ends during a trip and is opened hours later, the trip still records, its time runs on and its km join the last position before the gap to the first after it with a straight line, unmarked. Moved to phase 2 (15.1) |
+
+### 14.4 What was run, and what was not
+
+| Run | Not run |
+|---|---|
+| `vp check` and `vp test` (460 tests, 1 skipped), also in CI | iOS: no Simulator run, no device, no pods, no SQLCipher pod build. Untested there: the Keychain class and the backup, the order of the location checks when Location Services are off, background updates with "While Using", the inline date and time pickers, `Intl` of Hermes with time zones and the 24-hour clock. There is no `ios:gate`, no privacy manifest and no export-compliance answer yet |
+| The release APK on the Android emulator (`emulator:ship`): recording, Pause, Resume, Restart, Stop, recovery after a force stop and after `adb reboot`, recording in the background and with the screen off, the screens and Manual add, by hand and with screenshots | A real phone, Android or iOS, and a real drive |
+| `emulator:check`: a synthetic route fed to the emulator gives the km of its reference length | The full list of manual checks (15.2); most checks with TalkBack, the largest font size and "Remove animations" |
+| The screen of a failed database, once, with a build flag that is removed since | A way to show that screen without a special build (15.1) |
+
+### 14.5 Taken from `mileage-app`
+
+The parts that both apps need were copied from `web/apps/mileage-app` and changed for a local app; `mileage-app` is not changed by phase 1. Each copy names its source in its first comment. Moving the shared parts into one package is possible later, but it changes `mileage-app`, and is its own piece of work.
+
+| Rutsa | From `mileage-app` | How it differs |
+|---|---|---|
+| `core/sql.ts` | `core/sql.ts` | The same queue and transactions; comments only |
+| `core/fix.ts`, `core/thin.ts` | `core/fix.ts`, the thinning of `core/store.ts` | `plausible` is in `fix.ts`; the choice of the fixes of a delivery is the pure `acceptFixes`, which also drops a fix older than the start of its segment (Pause and Resume) |
+| `core/liveness.ts`, `core/signal.ts` | the same files | The health is measured from the start of the current segment (a Resume), with the positions of that segment only; the note about 0 km reads the counters summed over the segments |
+| `core/open-db.ts`, `native/database.ts`, `native/store.ts` | `core/open-outbox.ts`, `native/database.ts`, `native/store.ts` | No session and no server; a stale file is replaced on both systems (iOS only there) |
+| `core/progress.ts`, `core/progress-reader.ts` | the same files | The count over the segments; the reader for any count |
+| `core/permission-flow.ts` | `ui/permission-step.ts` | In `core`; adds what US-18 asks: the step after a refusal of the system, the notifications of Android 13, a return from the settings that goes on by itself |
+| `native/keychain.ts` | `native/keychain.ts` | One item, the key; the class `AFTER_FIRST_UNLOCK` (14.3); `delete` for Erase trips |
+| `native/recorder.ts`, `native/task.ts`, `native/bus.ts` | the same files | The task's work is the pure `core/delivery.ts`, which stops the updates when no trip is open; no upload; `recordingLive` (started by this process); the bus says what changed |
+| `native/permissions.ts` | `native/permissions.ts` | Adds whether the notifications of Android 13 are allowed (for the status banner) and the location settings of Android (Open settings when location is off on the phone) |
+| `i18n/index.ts`, `ui/system/` | `i18n/index.ts`, `ui/foreground.ts`, `ui/announce.ts`, `ui/os-text.ts` | English only, no choice of language; `onReturn` and `onReturnFromAway` for the return from the settings |
+| `scripts/gradle.mjs`, `scripts/check-sdk.mjs`, `scripts/ios/xcode.mjs`, `scripts/lib/is-main.mjs` | the same files | Identical |
+| `scripts/emulator/route.mjs`, `scripts/simulator/route.mjs`, `scripts/emulator/drive.mjs` | the same files | The same route; `drive.mjs` without the airplane-mode schedule that tests the upload of `mileage-app` |
+| `config/ios.ts`, `app.config.ts` | the same files | No sign-in scheme and no release gate yet (15.1); the release build without `INTERNET` (`config/release-manifest.ts`) |
+
+Not taken: the sign-in (`@obop/client`, `auth.ts`), the upload (`sync.ts`, `engine.ts`, `api.ts`), the host (`host-config.ts`, `host-state.ts`), the trips of another person (`Foreign.tsx`) and the server schema of `mileage-app`. The dependencies are the exact versions of `mileage-app` (they passed the cooldown of the pin policy, D23), plus `@react-native-community/datetimepicker` 9.2.1 (the version of Expo SDK 58, MIT) for the pickers of Manual add.
+
+## 15. Proposed for phase 2
+
+### 15.1 Work
+
+The key piece of phase 2 is an **interactive map**: the route of a trip drawn on a map, on its screen and in its edit. The trip's screen shows where it went, and the edit works on the map, so a trip can be edited in full: its parts seen where they were driven, a stretch recorded by mistake picked on the route and taken out, a gap or a forgotten part drawn or picked between two places, and the start and end places of a trip and of a trip added by hand chosen on the map instead of typed. The rows below that edit a trip are built on it.
+
+| Topic | Proposal |
+|---|---|
+| The interactive map | The route of a recorded trip on its screen (its segments, the pauses between them, its start and end), and in its edit; places picked on the map for From and To, for a typed part and for Manual add. The same map is the map of the report (BR-32). It needs map tiles, and with them the network: the release build of phase 1 has none (14.2), and a tile request tells the tile server which area is looked at. Which map (the system's own map on iOS, a map library with its tile source on Android, or tiles kept on the phone), what may leave the phone for it, and the licence of the library and of the tiles (compatible with Apache-2.0) are decided with it; the local app's promise that it sends nothing is reworded to what the map needs, before the map ships |
+| The edit of a trip | On the map. A trip that ended is made of parts in the order of their times: recorded parts (the segments between pauses) and typed parts (start, end, km, From, To; a table of their own, a migration). Its km and time are the sums of its parts, the gaps between parts count for neither; its kind follows its parts (recorded, manual or mixed), and the report says the km measured and the km typed. A typed part can be changed or deleted, a recorded part only deleted or shortened (a stretch recorded by mistake, picked on the route). The open trip cannot be edited. The checks of a part are those of Manual add. Joining two trips that follow each other belongs here too |
+| A gap in a recording | Found when the recording was started again after its process ended (`ensure` answers `restarted`) and the first position after it is some hundred metres from the last before it (a car that stood sends no position on iOS, which is no gap). The trip is marked in the list and on its screen ("Recording stopped from 10:00 to 18:00, the km of this part are not measured"), the gap is shown on the map, and the screen offers to correct it in the edit of a trip. Whether the straight line across the gap counts (it is the least the car drove) is decided with it |
+| Manual add with places | Places picked on the map instead of text. Typed km compared with the shortest route between the places needs a routing service and a geocoder (addresses for the places), so more leaves the phone than for the map: a privacy decision of its own. A company setting that forbids typed km, for the version for companies |
+| Profile | The profile, the settings with the app lock of BR-35, the export of trips (also to move them to a new Android phone), the theme (the choice is stored in `meta` already) and the language (Swedish, the phone's formats) |
+| Ending a trip | A category at Stop with the classification (BR-4, US-3, US-4); the end of a trip from its notification (BR-27); the automatic stop of phase 4. A state for a trip in a sent report, which could lock it against an edit |
+| Numbers of untitled trips | A counter in `meta`, so the number of a deleted trip is not given again |
+| The count of the open trip | Sums in SQL or a running total instead of reading all positions of the trip; the time of a trip without its pauses kept at Stop, so the widget does not read the positions of the last trip; `segment_started_at` computed only for the open trip |
+| Old positions | Deleting positions after a time, decided with the map of the report (BR-32), which needs them; deleting several trips at once |
+| The screen of a failed database | A way to show it on a phone without a special build (for example a hidden switch of a debug build) |
+| iOS | The first run in the Simulator and on an iPhone, the checks of 14.4, `ios:gate`, the privacy manifest and the export-compliance answer |
+
+### 15.2 Manual checks to run
+
+Phase 1 ran the checks it needed by hand and with screenshots on the Android emulator; the full list moves to phase 2, run on the emulator, the iOS Simulator and a real phone:
+
+- **Permissions and the status banner:** each case of location (not asked, refused once, refused for good, approximate only, Location Services off), the notifications of Android 13, Open settings to the right page, a closed banner that stays closed until the next start, location switched off in the quick settings (the banner within about 15 s), no banner on the screen of the permissions.
+- **Recording:** Stop from a pause; Pause, a move, Resume (the km of the move not counted); no position in the first minute; the last position three minutes old; Restart recording with location off; Fix it and the return from the settings; Resume without location; the recording after a force stop and after a restart of the phone; a recording stopped for 15 s; Restart after a drive (the km from 0 again); Cancel in the dialogs of Stop and Restart.
+- **History and Record:** no trips yet; a trip with From and To but no name; a trip over midnight under the day of its start; a day of another year; after midnight Today from 0 and yesterday's trips under Yesterday; a trip added by hand marked; the end of the list above the switcher.
+- **A trip's screen and Edit:** clearing the name gives the next number; a long note grows and the screen scrolls; the back button of Android cancels; typing then leaving at once keeps the text; the open trip editable without Delete trip; a trip of yesterday ("Yesterday 23:40").
+- **Manual add:** every check of 14.3 under its place; an end past midnight; the pickers closed with Cancel change nothing; Manual add without location; the decimal keyboard and a comma in the km.
+- **The look:** the switcher on every screen, the record widget's buttons on each tab and in a row on the open trip's screen; the phone on its side; the fades without streaks or steps; a trip of 10 hours and more on the card; the largest font size.
+- **Accessibility:** TalkBack and VoiceOver (the round button as Start, Stop or Resume; a day and Recent trips as headers; a row read once; "Recording started" and "Recording stopped"); "Remove animations" stops the pulsing dot.
+
+On the Android emulator (from `web/apps/rutsa`; the emulator started with `emulator -avd <name> -timezone Europe/Stockholm`, or by `vp run emulator:ship`):
+
+| What | Command |
+|---|---|
+| Check, test, build, install and open | `vp run emulator:ship`; `-- --fresh` after a change in a shared package only (Gradle keeps the last bundle otherwise), `-- --wipe` for a first start, `-- --no-build` to install again |
+| Feed a drive (10 fixes, about 0.5 km, PowerShell) | `for ($i = 0; $i -lt 10; $i++) { $lat = 59.30 + $i * 0.0005; adb emu geo fix 18.0 ([string]$lat); Start-Sleep 5 }` |
+| A route and its check | `vp run emulator:drive`, `vp run emulator:check` |
+| End the app's process | `adb shell am force-stop org.obop.rutsa` |
+| First start again (the trips and the settings erased) | `adb shell pm clear org.obop.rutsa` |
+| Location off or on for the whole phone | `adb shell cmd location set-location-enabled false` (or `true`) |
+| Take the notifications away | `adb shell pm revoke org.obop.rutsa android.permission.POST_NOTIFICATIONS` |
+| Back, Home, the app switcher | `adb shell input keyevent 4`, `3`, `187` |
+| A screenshot | `adb shell screencap -p /sdcard/shot.png`, then `adb pull /sdcard/shot.png` |
+
+`pm revoke` of the location keeps Expo's own note that it asked already, so the app reads it as refused for good; `pm clear` resets both.
+
+### 15.3 The steps of phase 1
+
+Comments in the code of `web/apps/rutsa` and the commits of phase 1 name the steps it was built in:
+
+| Step | What it built |
+|---|---|
+| A1 to A4 | The app package on Expo SDK 58, its configuration and placeholder identity (`org.obop.rutsa`), the build scripts, CI |
+| B1 to B8 | The logic without a phone: types, the SQL layer, the schema, fixes and their thinning, the repository and its SQLite store, totals and formats, the English texts |
+| C1 | The encrypted database on the phone (the key, the file, the cases where they do not fit) |
+| C2 | The location permissions and the readiness of the phone to record |
+| C3 | The background location task |
+| C4 | Start, Pause, Resume and Stop, the order of their steps and their rollbacks |
+| C5 | The recovery of a recording after the app's process ended (`Recording.ensure`) |
+| D1 | Navigation, the data hooks, the screen of a failed database |
+| D2 | The screen of the permissions (US-18) |
+| D3 | The home screen (Record) and the status banner |
+| D4 | The recording on the home screen, since in the switcher of every screen |
+| D4b | A window of details at Stop, taken out after it was tried (14.3) |
+| D5 | The list of trips (History) |
+| D6 | The screen of a trip, its details changed in place |
+| D7 | Manual add |
+| E1, E2 | The route scripts and the check of a recorded trip on the emulator |
+| F0a to F0d | The pass over the architecture: the layers of `ui/`, `look.ts`, the large files cut, the work in the background |
