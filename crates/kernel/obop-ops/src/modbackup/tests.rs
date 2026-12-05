@@ -1043,11 +1043,13 @@ fn cycle() -> obop_storage::modlink::Links {
                 module: "alpha".into(),
                 exports: vec![SqlExport::new("rows", 1)],
                 imports: vec![SqlImport::new("beta", "notes", 1)],
+                reads: Vec::new(),
             },
             LinkDecl {
                 module: "beta".into(),
                 exports: vec![SqlExport::new("notes", 1)],
                 imports: vec![SqlImport::new("alpha", "rows", 1)],
+                reads: Vec::new(),
             },
         ],
         vec![],
@@ -1234,4 +1236,249 @@ fn a_restore_of_two_modules_that_read_each_other_makes_the_grants_between_them_a
     // A wipe of alpha alone (a module of another build reads it) is refused and drops nothing.
     let e = dst.module_wipe("mod_alpha", &[]).unwrap_err().to_string();
     assert!(e.contains("mod_beta.joined"), "{e}");
+}
+
+// ---- D99 Decision 18 (S5): a module that reads the typed table of its own model ----------------
+
+const ITEM_STEP: &str = "
+CREATE TABLE {schema}.tag (item text PRIMARY KEY, tag text NOT NULL);
+INSERT INTO {schema}.tag VALUES ('1', 'one');
+CREATE VIEW {schema}.report AS
+  SELECT i.id, i.name, t.tag FROM {schema}._own_alpha_item i LEFT JOIN {schema}.tag t ON t.item = i.id;
+";
+
+fn item_reads() -> obop_storage::modlink::Links {
+    use obop_storage::modlink::{LinkDecl, Links};
+    Links::new(
+        vec![LinkDecl {
+            module: "alpha".into(),
+            exports: Vec::new(),
+            imports: Vec::new(),
+            reads: vec![obop_storage::modread::SqlRead::new(
+                "alpha_item",
+                &["id", "name"],
+            )],
+        }],
+        vec![],
+    )
+}
+
+fn item_defs() -> Vec<ModuleDef> {
+    let steps = [ModuleMigration::sql("alpha", ITEM_STEP)];
+    vec![ModuleDef {
+        steps: ModuleSteps::new_linked(
+            "alpha",
+            &steps,
+            &[(
+                obop_migrate::SELF_SCHEMA.to_string(),
+                "_own_alpha_item".to_string(),
+            )],
+        )
+        .unwrap(),
+        classes: vec![],
+    }]
+}
+
+fn item_model(b: &Arc<dyn Backend>) {
+    use obop_storage::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+    let spec = TypedSpec::new(
+        "alpha_item",
+        IdType::Text,
+        IdDefault::None,
+        ["name", "email"]
+            .iter()
+            .map(|n| TypedField::new(n, PgType::Text))
+            .collect(),
+        vec![],
+    )
+    .unwrap();
+    b.layout_set(&spec, "alpha").unwrap();
+}
+
+/// Whether the owner role or PUBLIC holds a write right on the view, by its own access list (the
+/// guard of D99 Decision 18 under the lint: the owner role runs the steps and holds none).
+/// The rules of the view (D99 Decision 18, the second guard: a role that holds every right is
+/// refused a write by them), by name.
+fn rules_of(w: &Two, view: &str) -> Vec<String> {
+    w.db()
+        .connect()
+        .query(
+            "SELECT rulename::text FROM pg_rewrite WHERE ev_class = $1::text::regclass AND rulename <> '_RETURN' ORDER BY 1",
+            &[&view],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+const THE_THREE_RULES: [&str; 3] = [
+    "obop_own_no_delete",
+    "obop_own_no_insert",
+    "obop_own_no_update",
+];
+
+fn view_is_writable(w: &Two, view: &str) -> bool {
+    w.db()
+        .connect()
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a WHERE c.oid = $1::text::regclass AND a.grantee IN (c.relowner, 0) AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'))",
+            &[&view],
+        )
+        .unwrap()
+        .get(0)
+}
+
+#[test]
+fn a_sealed_backup_restores_the_read_of_a_typed_model_before_the_steps_that_use_it() {
+    let Some(w) = Two::new() else { return };
+    let src: Arc<dyn Backend> = obop_storage::open(w.db().url()).unwrap();
+    item_model(&src);
+    for (id, name) in [("1", "ann"), ("2", "bo")] {
+        let rec = serde_json::json!({"name": name, "email": format!("{name}@example.test")});
+        src.insert("alpha_item", id, rec.as_object().unwrap())
+            .unwrap();
+    }
+    let links = item_reads();
+    let migrator = |b: &Arc<dyn Backend>, w: &Two| {
+        Migrator::with_steps(b.clone(), KeyRing::default(), Vec::new())
+            .with_module_steps(item_defs().into_iter().map(|d| d.steps).collect())
+            .with_module_links(item_reads())
+            .with_module_login(Some(w.login.clone()))
+            .by("test")
+    };
+    let r = migrator(&src, &w).run(false).unwrap();
+    assert_eq!(r.module_applied.len(), 1, "{r:?}");
+    assert!(w.can_read(&w.groups[0], "mod_alpha._own_alpha_item"));
+    let pool = ModuleSqlPool::open_linked(
+        &ModuleSqlConfig::new(&w.login_url),
+        &[
+            ("alpha".to_string(), SqlSession::new()),
+            ("beta".to_string(), SqlSession::new()),
+        ],
+        &links,
+    )
+    .unwrap();
+    let dir = Dir::new();
+    let mb = ModuleBackup::new(item_defs(), Some(w.login.clone()))
+        .with_links(links.clone())
+        .with_pool(pool);
+    // Sealed with a key of the test's own: the format of a backup that leaves the machine.
+    let keys =
+        Keys::from_ring(KeyRing::from_secrets("a throw-away key for this test only", &[]).unwrap());
+    let c =
+        backup::create_at_with_modules(&src, None, Some(&mb), 0, &dir.0, &keys, T0, &mut |_| {})
+            .unwrap();
+    assert!(c.manifest.sealed(), "the backup is sealed");
+    let restore = |dst: &Arc<dyn Backend>, mb: &ModuleBackup, force: bool| {
+        backup::restore_with_modules(
+            dst,
+            None,
+            Some(mb),
+            latest(),
+            &c.data_path,
+            RestoreOptions {
+                force,
+                dry_run: false,
+            },
+            &keys,
+            Vec::new(),
+            &mut |_| {},
+        )
+    };
+    // The backup holds the module's table and the records of the model as documents; the view and
+    // the grants are not in it.
+    let mm = c.manifest.modules.clone().unwrap();
+    assert_eq!(
+        mm.tables
+            .iter()
+            .map(|t| t.table.as_str())
+            .collect::<Vec<_>>(),
+        ["tag"]
+    );
+
+    // An empty database, provisioned, whose process has declared the model (the install makes the
+    // empty table): the restore puts the records into it, makes the read and replays the step.
+    let Some(w2) = Two::new() else { return };
+    let dst: Arc<dyn Backend> = obop_storage::open(w2.db().url()).unwrap();
+    item_model(&dst);
+    let side = ModuleBackup::new(item_defs(), Some(w2.login.clone())).with_links(links.clone());
+    let r = restore(&dst, &side, false).unwrap();
+    assert_eq!(r.modules.len(), 1);
+    assert!(
+        w2.can_read(&w2.groups[0], "mod_alpha._own_alpha_item"),
+        "the view and its grant are back"
+    );
+    assert!(
+        !view_is_writable(&w2, "mod_alpha._own_alpha_item"),
+        "the owner role holds no write right on the restored view"
+    );
+    assert_eq!(
+        rules_of(&w2, "mod_alpha._own_alpha_item"),
+        THE_THREE_RULES,
+        "the rules that stop a write are on the restored view"
+    );
+    // The owner role of this world is a superuser: a write through the view is refused by a rule.
+    let e = w2
+        .db()
+        .connect()
+        .batch_execute("DELETE FROM mod_alpha._own_alpha_item")
+        .unwrap_err();
+    assert!(
+        e.to_string().contains("read only") || format!("{e:?}").contains("read only"),
+        "{e:?}"
+    );
+    let report: i64 = w2
+        .db()
+        .connect()
+        .query_one("SELECT count(*) FROM mod_alpha.report", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(report, 2, "the step that reads the view ran");
+    let cols: Vec<String> = w2
+        .db()
+        .connect()
+        .query(
+            "SELECT attname::text FROM pg_attribute WHERE attrelid = 'public.alpha_item'::regclass AND attnum > 0 AND NOT attisdropped AND has_column_privilege($1, attrelid, attnum, 'SELECT') ORDER BY attnum",
+            &[&w2.groups[0]],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(cols, ["id", "name"], "exactly the declared columns");
+    // Whole of it is what a start accepts, and the module reads the restored rows.
+    let pool = ModuleSqlPool::open_linked(
+        &ModuleSqlConfig::new(&w2.login_url),
+        &[
+            ("alpha".to_string(), SqlSession::new()),
+            ("beta".to_string(), SqlSession::new()),
+        ],
+        &links,
+    )
+    .unwrap();
+    let rows = pool
+        .handle("alpha")
+        .unwrap()
+        .query("SELECT name FROM _own_alpha_item ORDER BY id", &[])
+        .unwrap();
+    let got: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(got, ["ann", "bo"]);
+    // The same backup again over the populated target, with --force: the module's schema is wiped
+    // (the view goes with it) and made again before its step is replayed.
+    restore(&dst, &side, true).unwrap();
+    assert!(w2.can_read(&w2.groups[0], "mod_alpha._own_alpha_item"));
+    assert!(!view_is_writable(&w2, "mod_alpha._own_alpha_item"));
+    assert_eq!(
+        rules_of(&w2, "mod_alpha._own_alpha_item"),
+        THE_THREE_RULES,
+        "the rules are made again by a forced restore"
+    );
+    let report: i64 = w2
+        .db()
+        .connect()
+        .query_one("SELECT count(*) FROM mod_alpha.report", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(report, 2);
 }

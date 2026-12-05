@@ -29,7 +29,8 @@
 //! Nothing here lets a module read another module's table, write a view that crosses, or read a
 //! table through a view that the exporter did not declare.
 
-use crate::modsql::{db_text, isolation_problems_with};
+use crate::modread::{ReadAllow, ReadPlan, SqlRead};
+use crate::modsql::{db_text, isolation_problems_reads};
 use postgres::GenericClient;
 
 /// The highest major version of an export.
@@ -145,6 +146,8 @@ pub struct LinkDecl {
     pub module: String,
     pub exports: Vec<SqlExport>,
     pub imports: Vec<SqlImport>,
+    /// The typed tables of the module's own models that its SQL reads (D99 Decision 18).
+    pub reads: Vec<SqlRead>,
 }
 
 /// What the modules of a build that own SQL and are on declare, and the ids of the modules that
@@ -180,7 +183,7 @@ impl Links {
     pub fn is_empty(&self) -> bool {
         self.mods
             .iter()
-            .all(|m| m.exports.is_empty() && m.imports.is_empty())
+            .all(|m| m.exports.is_empty() && m.imports.is_empty() && m.reads.is_empty())
     }
 
     pub fn modules(&self) -> &[LinkDecl] {
@@ -204,6 +207,27 @@ impl Links {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// What `module` reads of its own models (D99 Decision 18), as the plan holds it.
+    pub fn reads_of(&self, module: &str) -> Vec<ReadPlan> {
+        self.decl(module)
+            .map(|d| d.reads.iter().map(ReadPlan::of).collect())
+            .unwrap_or_default()
+    }
+
+    /// What the isolation check lets `module`'s group hold of its own models' typed tables.
+    pub fn read_allowances_of(&self, module: &str) -> Vec<ReadAllow> {
+        let schema = crate::modsql::schema_of(module);
+        self.reads_of(module)
+            .into_iter()
+            .map(|r| ReadAllow {
+                view_schema: schema.clone(),
+                view: r.view,
+                model: r.model,
+                columns: r.columns,
+            })
+            .collect()
     }
 
     /// The views `module` exports.
@@ -298,6 +322,22 @@ impl Links {
                 }
             }
         }
+        for d in &self.mods {
+            let mut seen: Vec<&str> = Vec::new();
+            for r in &d.reads {
+                for p in r.problems() {
+                    out.push(format!("module {}: {p}", d.module));
+                }
+                if seen.contains(&r.model()) {
+                    out.push(format!(
+                        "module {}: the model {:?} is read twice: one read names all the columns",
+                        d.module,
+                        r.model()
+                    ));
+                }
+                seen.push(r.model());
+            }
+        }
         out
     }
 
@@ -311,6 +351,7 @@ impl Links {
                 group: crate::modsql::group_role_of(login_role, &d.module)?,
                 imports: self.imports_of(&d.module),
                 exports: self.exports_of(&d.module),
+                reads: self.reads_of(&d.module),
             });
         }
         Ok(LinkPlan { modules })
@@ -326,6 +367,8 @@ pub struct PlanModule {
     pub imports: Vec<ViewRef>,
     /// The views the module exports, bare names.
     pub exports: Vec<String>,
+    /// The typed tables of the module's own models that it reads (D99 Decision 18).
+    pub reads: Vec<ReadPlan>,
 }
 
 /// What the database is made to match: [`Links`] with the group roles named.
@@ -350,6 +393,23 @@ impl LinkPlan {
             .flat_map(|m| m.imports.iter().map(ViewRef::qualified))
             .collect()
     }
+
+    /// What one group may hold of the typed tables of its own module's models, for the isolation
+    /// check (D99 Decision 18).
+    pub fn allowed_reads(&self, group: &str) -> Vec<ReadAllow> {
+        self.modules
+            .iter()
+            .filter(|m| m.group == group)
+            .flat_map(|m| {
+                m.reads.iter().map(|r| ReadAllow {
+                    view_schema: m.schema.clone(),
+                    view: r.view.clone(),
+                    model: r.model.clone(),
+                    columns: r.columns.clone(),
+                })
+            })
+            .collect()
+    }
 }
 
 /// What the owner role's transaction needs to know about one module's role: its group, the views
@@ -362,6 +422,8 @@ pub struct ModuleRole {
     pub group: String,
     pub imports: Vec<String>,
     pub exports: Vec<String>,
+    /// The typed tables of the module's own models that it may read (D99 Decision 18).
+    pub reads: Vec<ReadAllow>,
     /// The step is the last one of the module: every export must exist after it.
     pub last_step: bool,
 }
@@ -610,6 +672,25 @@ pub fn check(
             }
         }
         out.extend(import_problems(c, m, strict)?);
+        if !m.reads.is_empty() {
+            let role_there: bool = c
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1::text)",
+                    &[&m.group],
+                )
+                .map_err(|e| db_text(&e))?
+                .get(0);
+            if role_there {
+                out.extend(crate::modread::check_reads(
+                    c, &m.module, &m.schema, &m.group, &m.reads, strict,
+                )?);
+            } else if m.imports.is_empty() {
+                out.push(format!(
+                    "module {}: the group role {} does not exist: run `obop modules sql provision` as the owner role",
+                    m.module, m.group
+                ));
+            }
+        }
     }
     Ok(out)
 }
@@ -760,16 +841,19 @@ pub fn sync(
                 Some(_) => {} // `check` below says what it is
             }
         }
+        // D99 Decision 18: the typed tables of the module's own models.
+        crate::modread::sync_reads(c, &m.module, &m.schema, &m.group, &m.reads, &mut done)?;
     }
     let pairs = plan.pairs();
     let mut problems = Vec::new();
     for m in &live {
-        problems.extend(isolation_problems_with(
+        problems.extend(isolation_problems_reads(
             c,
             &m.group,
             &pairs,
             false,
             &plan.allowed_imports(&m.group),
+            &plan.allowed_reads(&m.group),
         )?);
     }
     problems.extend(check(c, plan, strict)?);

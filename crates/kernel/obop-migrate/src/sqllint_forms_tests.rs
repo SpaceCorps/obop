@@ -188,7 +188,20 @@ fn set_config_is_refused_for_every_other_name_and_every_other_shape() {
         ),
         (
             "a backslash in the name",
+            sc(r"E'mod_notes.a\\x', 'on', true"),
+            Refused("outside-schema"),
+        ),
+        (
+            // `\x` with no digit after it is the letter x for the server's scanner, so the name
+            // below is `mod_notes.ax`, a setting of the module's own: the lint reads the decoded
+            // name (the second fix round), as the server does.
+            "an escape that decodes to a plain name of the module's own",
             sc(r"E'mod_notes.a\x', 'on', true"),
+            Pass,
+        ),
+        (
+            "an escape that decodes to the name of a setting of the server",
+            sc(r"E'\162ole', 'x', true"),
             Refused("outside-schema"),
         ),
         // The name is not a plain literal: it could be any setting at run time.

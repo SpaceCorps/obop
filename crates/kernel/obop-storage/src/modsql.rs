@@ -392,8 +392,12 @@ pub fn provision_linked(
             .as_ref()
             .map(|p| p.allowed_imports(g))
             .unwrap_or_default();
-        problems.extend(isolation_problems_with(
-            &mut tx, g, &allowed, false, &imports,
+        let reads = plan
+            .as_ref()
+            .map(|p| p.allowed_reads(g))
+            .unwrap_or_default();
+        problems.extend(isolation_problems_reads(
+            &mut tx, g, &allowed, false, &imports, &reads,
         )?);
     }
     if !problems.is_empty() {
@@ -458,6 +462,24 @@ pub fn isolation_problems_with(
     login: bool,
     imports: &[String],
 ) -> Result<Vec<String>, String> {
+    isolation_problems_reads(c, role, modules, login, imports, &[])
+}
+
+/// [`isolation_problems_with`] and the typed tables of the module's own models that the role may
+/// read (D99 Decision 18). A privilege on such a table is no finding when it is `SELECT` of the
+/// declared columns and nothing more: the table is the one that obop's view of the model reads
+/// through, the role holds no right on the table as a whole, no `INSERT`, `UPDATE`, `REFERENCES`
+/// on any column, and no `SELECT` on a column that was not declared. A column more is a finding
+/// that names the table.
+pub fn isolation_problems_reads(
+    c: &mut impl GenericClient,
+    role: &str,
+    modules: &[(String, String)],
+    login: bool,
+    imports: &[String],
+    reads: &[crate::modread::ReadAllow],
+) -> Result<Vec<String>, String> {
+    let read_tables = crate::modread::allowed_tables(c, role, reads)?;
     let mut out = Vec::new();
     let sql_err = |e: postgres::Error| db_text(&e);
     let Some(r) = c
@@ -549,16 +571,43 @@ pub fn isolation_problems_with(
                AND NOT (c.relkind = 'v' AND n.nspname::text || '.' || c.relname::text = ANY ($3::text[]) \
                         AND NOT has_table_privilege($1::text, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
                         AND NOT has_any_column_privilege($1::text, c.oid, 'INSERT, UPDATE, REFERENCES')) \
+               AND c.oid::bigint <> ALL ($4::bigint[]) \
              ORDER BY 1",
-            &[&role, &own, &imports],
+            &[&role, &own, &imports, &read_tables],
         )
         .map_err(sql_err)?
         .iter()
         .map(|r| r.get(0))
         .collect();
     if !tables.is_empty() {
+        // A right that reaches the role through PUBLIC, default privileges or a role it is a
+        // member of is not one that a `REVOKE` from the role takes away: say where to look.
+        let through_public: Vec<String> = c
+            .query(
+                "SELECT n.nspname::text || '.' || c.relname::text \
+                   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                  WHERE n.nspname::text || '.' || c.relname::text = ANY ($1::text[]) \
+                    AND (EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
+                                  WHERE a.grantee = 0) \
+                         OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
+                                     WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL AND a.grantee = 0)) \
+                  ORDER BY 1",
+                &[&tables],
+            )
+            .map_err(sql_err)?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        let hint = if through_public.is_empty() {
+            "; if the role holds nothing in its own name, the right comes from default privileges (ALTER DEFAULT PRIVILEGES) or from a role it is a member of: look with `\\dp` and `\\ddp` in psql".to_string()
+        } else {
+            format!(
+                "; PUBLIC holds a right on {}, and the role has it through PUBLIC, which a REVOKE from the role does not remove: look with `\\dp` and `\\ddp` in psql, and run REVOKE ALL ON TABLE <table> FROM PUBLIC",
+                list(through_public)
+            )
+        };
         out.push(format!(
-            "the role {role} has privileges on {}, outside its own schema",
+            "the role {role} has privileges on {}, outside its own schema{hint}",
             list(tables)
         ));
     }
@@ -712,12 +761,13 @@ impl ModuleSqlPool {
         let plan = links.plan(&login)?;
         let mut problems = isolation_problems(&mut c, &login, &pairs, true)?;
         for (g, _) in &pairs {
-            problems.extend(isolation_problems_with(
+            problems.extend(isolation_problems_reads(
                 &mut c,
                 g,
                 &pairs,
                 false,
                 &plan.allowed_imports(g),
+                &plan.allowed_reads(g),
             )?);
         }
         let mut unmet = Vec::new();

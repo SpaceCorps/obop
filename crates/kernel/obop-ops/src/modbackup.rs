@@ -197,6 +197,7 @@ impl ModuleBackup {
             } else {
                 Vec::new()
             },
+            reads: self.links.read_allowances_of(module),
             last_step,
         }))
     }
@@ -480,6 +481,22 @@ pub(crate) fn restore(
                     .module_wipe(&d.steps.schema, &covered)
                     .map_err(|e| failed(&d.steps.module, &e, records))?;
             }
+        }
+        // D99 Decision 18: a step of a module may read the view of one of its own typed models
+        // (`{schema}._own_<model>`), so the views and the grants of the reads are made before the
+        // steps are replayed (the wipe above took the views with the schemas). A model that is not
+        // typed in the target is waiting, not a failure: the records were restored into the layout
+        // the target has.
+        if let Some(login) = &mb.login_role
+            && mb.links.modules().iter().any(|d| !d.reads.is_empty())
+        {
+            let plan = mb
+                .links
+                .plan(login)
+                .map_err(|e| failed("(reads)", &e, records))?;
+            backend
+                .module_links_sync(&plan, false)
+                .map_err(|e| failed("(reads)", &e, records))?;
         }
         for def in order {
             let name = def.steps.module.clone();
