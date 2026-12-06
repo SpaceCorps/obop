@@ -870,9 +870,10 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 || q.starts_with("pg_")
                 || q.starts_with("mod_")
                 || q.starts_with("obop");
-            // A name that is the name of a schema obop knows is never read as an alias: the
-            // statement `WITH public AS (...) DELETE FROM public.t` names the schema `public`.
-            let is_alias = !bad_name && defined_elsewhere(t, i, &q);
+            // A name that is the name of a schema obop knows is never read as an alias (the
+            // `bad_name` branch below does not ask): the statement `WITH public AS (...) DELETE
+            // FROM public.t` names the schema `public`.
+            let is_alias = defined_elsewhere(t, i, &q);
             // A declared import (D99 Decision 17): `mod_<exporter>._v<N>_<name>`, read only.
             let next = t.get(i + 2).and_then(name_of);
             let import = q.starts_with("mod_")

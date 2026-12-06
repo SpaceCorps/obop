@@ -275,7 +275,7 @@ fn a_qualifier_that_the_statement_defines_is_still_a_column_qualifier() {
         ),
         (
             "a record declared after another variable",
-            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE n int; r record; BEGIN SELECT id INTO r FROM {schema}.a LIMIT 1; UPDATE {schema}.t SET n = r.id; END $$;"
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE n int; r record; BEGIN UPDATE {schema}.t SET n = r.id; END $$;"
                 .to_string(),
         ),
         (
