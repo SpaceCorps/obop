@@ -411,32 +411,67 @@ pub fn read_problems(
                 ));
                 continue;
             }
-            let class = f.class.unwrap_or(DataClass::Secret);
-            if class == DataClass::Secret {
-                out.push(format!(
-                    "{who}: {col:?} is {}: a secret column is never readable in SQL (read it through a command)",
-                    if f.class.is_none() {
-                        "unclassified, which counts as secret"
-                    } else {
-                        "of the data class secret"
-                    }
-                ));
+            // A stored generated column (D104 `generated`) is a copy of the stored fields its
+            // expression reads: it takes the strictest class of them. `lower(pass)` of a secret
+            // field is as secret as the field.
+            let sources: Vec<&crate::FieldDef> = spec
+                .field(col)
+                .and_then(|t| t.generated.as_ref())
+                .map(|g| {
+                    g.reads()
+                        .iter()
+                        .filter_map(|r| model.fields.iter().find(|x| x.name == r.as_str()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut stop = false;
+            for src in std::iter::once(f).chain(sources.iter().copied()) {
+                let name = if src.name == col {
+                    format!("{col:?}")
+                } else {
+                    format!("{col:?} (generated from {:?})", src.name)
+                };
+                let class = src.class.unwrap_or(DataClass::Secret);
+                if class == DataClass::Secret {
+                    out.push(format!(
+                        "{who}: {name} is {}: a secret column is never readable in SQL (read it through a command)",
+                        if src.class.is_none() {
+                            "unclassified, which counts as secret"
+                        } else {
+                            "of the data class secret"
+                        }
+                    ));
+                    stop = true;
+                    break;
+                }
+                if src.hints.as_ref().is_some_and(|h| h.ui.hidden) {
+                    out.push(format!(
+                        "{who}: {name} is hidden on every screen, so it may hold a sealed value: a sealed or hidden column is never readable in SQL"
+                    ));
+                    stop = true;
+                    break;
+                }
+            }
+            if stop {
                 continue;
             }
-            if f.hints.as_ref().is_some_and(|h| h.ui.hidden) {
-                out.push(format!(
-                    "{who}: {col:?} is hidden on every screen, so it may hold a sealed value: a sealed or hidden column is never readable in SQL"
-                ));
-                continue;
-            }
-            let is_personal = f.personal_data || class.is_sensitive();
-            let own_group = f.permission_group != model.read_group;
+            let is_personal = std::iter::once(f)
+                .chain(sources.iter().copied())
+                .any(|x| x.personal_data || x.class.is_some_and(|c| c.is_sensitive()));
+            let own_group = std::iter::once(f)
+                .chain(sources.iter().copied())
+                .any(|x| x.permission_group != model.read_group);
             if (is_personal || own_group) && !personal {
+                let from = if sources.is_empty() {
+                    ""
+                } else {
+                    " (a generated column takes the strictest class of the fields it reads)"
+                };
                 let why = if is_personal {
-                    "personal or sensitive data".to_string()
+                    format!("personal or sensitive data{from}")
                 } else {
                     format!(
-                        "in the field group {:?}, which is not the model's read group {:?}, so the command layer shows it to fewer (or other) callers than the model's",
+                        "in the field group {:?}, which is not the model's read group {:?}, so the command layer shows it to fewer (or other) callers than the model's{from}",
                         f.permission_group, model.read_group
                     )
                 };
@@ -697,6 +732,80 @@ mod read_tests {
         assert!(
             p.iter()
                 .all(|x| x.contains("is not a column of the model's table"))
+        );
+    }
+    /// A typed model whose stored fields are text, with `generated` as (name, expression) pairs
+    /// for the columns that PostgreSQL computes.
+    fn generated_model(fields: Vec<FieldDef>, generated: &[(&str, &str)]) -> ModelDef {
+        use obop_storage::typed::Gen;
+        let cols = fields
+            .iter()
+            .map(|f| {
+                let mut t = TypedField::new(f.name, PgType::Text);
+                if let Some((_, e)) = generated.iter().find(|(n, _)| *n == f.name) {
+                    t.generated = Some(Gen::parse(e).unwrap());
+                }
+                t
+            })
+            .collect();
+        let spec = TypedSpec::new("item", IdType::Text, IdDefault::None, cols, vec![]).unwrap();
+        ModelDef {
+            name: "item",
+            description: "d",
+            read_group: "m.user",
+            write_group: "m.user",
+            access: None,
+            fields,
+            commands: vec![],
+            ext: Default::default(),
+        }
+        .with_typed(spec)
+    }
+
+    #[test]
+    fn a_generated_column_takes_the_strictest_class_of_the_fields_it_reads() {
+        // `pass_lc` is classed plain and is `lower(pass)` of a secret field: it is as secret as the
+        // field (round 5: it passed as plain).
+        let m = module(generated_model(
+            vec![
+                f("pass", Some(DataClass::Secret), false),
+                f("pass_lc", Some(DataClass::None), false),
+                f("name", Some(DataClass::None), false),
+                f("name_lc", Some(DataClass::None), false),
+                f("who", Some(DataClass::Internal), true),
+                f("who_lc", Some(DataClass::None), false),
+                f("hr", Some(DataClass::Internal), false),
+            ],
+            &[
+                ("pass_lc", "lower(pass)"),
+                ("name_lc", "lower(name)"),
+                ("who_lc", "lower(who)"),
+            ],
+        ));
+        let p = read_problems(&m, &[SqlRead::new("item", &["pass_lc"])]);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(
+            p[0].contains("generated from \"pass\"") && p[0].contains("secret"),
+            "{p:?}"
+        );
+        // Generated from a plain field, it is plain.
+        assert_eq!(
+            read_problems(&m, &[SqlRead::new("item", &["name_lc"])]),
+            Vec::<String>::new()
+        );
+        // Generated from a personal field, it is named with the personal columns, and only there.
+        let p = read_problems(&m, &[SqlRead::new("item", &["who_lc"])]);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(
+            p[0].contains("with_personal") && p[0].contains("strictest class"),
+            "{p:?}"
+        );
+        assert_eq!(
+            read_problems(
+                &m,
+                &[SqlRead::new("item", &["id"]).with_personal(&["who_lc"])]
+            ),
+            Vec::<String>::new()
         );
     }
 }
