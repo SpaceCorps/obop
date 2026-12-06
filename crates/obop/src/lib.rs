@@ -69,6 +69,8 @@ mod drive_source;
 mod drive_tests;
 #[cfg(test)]
 mod error_seam_tests;
+#[cfg(test)]
+mod events_tests;
 mod expense_policy;
 #[cfg(test)]
 mod expense_policy_tests;
@@ -4173,6 +4175,8 @@ mod bundled_packages {
         ("accounting_period", "closed"),
         ("ecommerce_order", "refunded"),
         ("ecommerce_payment", "failed"),
+        ("events_event", "done"),
+        ("events_attendee", "checked_in"),
         ("email_marketing_campaign", "sent"),
         ("field_service_job", "done"),
         ("knowledge_article", "archived"),
@@ -4294,6 +4298,8 @@ mod bundled_packages {
         fn input(&mut self, model: &str, state: Option<&str>, open: &mut Vec<String>) -> Value {
             let fields: Vec<FieldInfo> = self.meta[model].fields.clone();
             let mut m = BTreeMap::new();
+            let mut number_seq: i64 = 0;
+            let mut datetime_seq: i64 = 0;
             for f in fields {
                 // Computed values, numbers and read-only fields (D95) are the system's to give.
                 if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
@@ -4326,13 +4332,19 @@ mod bundled_packages {
                         Value::Text("sample".chars().take(max).collect())
                     }
                     "longtext" => Value::text("a longer sample text"),
-                    "number" => Value::Int(1),
+                    "number" => {
+                        number_seq += 1;
+                        Value::Int(number_seq)
+                    }
                     "money" => Value::Int(12_345),
                     // The sample periods (2026-01-31) are closed by the walk below, and an entry
                     // dated in a closed period is frozen by its lock date (D77).
                     "date" if model == "accounting_move" => Value::text("2026-02-15"),
                     "date" => Value::text("2026-01-31"),
-                    "datetime" => Value::text("2026-01-31T09:30:00Z"),
+                    "datetime" => {
+                        datetime_seq += 1;
+                        Value::Text(format!("2026-01-31T{:02}:30:00Z", (9 + datetime_seq) % 24))
+                    }
                     "decimal" => Value::Text(match f.scale.unwrap_or(0) {
                         0 => "1".to_string(),
                         n => format!("1.{}", "5".repeat(usize::from(n))),
@@ -5292,7 +5304,7 @@ mod bundled_packages {
                 }
             }
         }
-        assert_eq!(files.len(), 6 * 34);
+        assert_eq!(files.len(), 6 * 35);
         let refs: Vec<&str> = files.iter().map(String::as_str).collect();
         assert!(modules_check_files(&refs, true).is_ok());
     }

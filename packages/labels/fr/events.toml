@@ -1,0 +1,214 @@
+# French names, plurals and display labels of events (D52, D95).
+
+[labels.fr.module]
+name = "Événements"
+description = "Événements de tout type avec un programme et une liste de participants : créez un événement, construisez son programme avec des intervenants et des espaces, gérez la liste des participants et enregistrez les arrivées à l'entrée. Les catégories et les espaces sont des données ajoutées par le gestionnaire."
+
+[labels.fr.model.events_category]
+name = "Catégorie"
+description = "Un type d'événement, par exemple Concert, Conférence ou Séminaire."
+
+[labels.fr.model.events_category.field.name]
+label = "Nom"
+description = "Nom de la catégorie"
+
+[labels.fr.model.events_category.field.description]
+label = "Description"
+description = "À quoi sert cette catégorie"
+
+[labels.fr.model.events_category.field.active]
+label = "Active"
+description = "Indique si de nouveaux événements peuvent utiliser cette catégorie"
+
+[labels.fr.model.events_space]
+name = "Espace"
+description = "Un espace où se déroulent les éléments du programme, par exemple Salle A ou Scène principale."
+
+[labels.fr.model.events_space.field.name]
+label = "Nom"
+description = "Nom de l'espace"
+
+[labels.fr.model.events_space.field.active]
+label = "Actif"
+description = "Indique si de nouveaux éléments du programme peuvent utiliser cet espace"
+
+[labels.fr.model.events_event]
+name = "Événement"
+description = "Un événement : un concert, une conférence, un séminaire ou tout autre rassemblement avec un nom, une heure, un programme et une liste de participants."
+
+[labels.fr.model.events_event.guard]
+message = "Un événement terminé ou annulé ne peut pas être modifié."
+
+[labels.fr.model.events_event.rule.ends_after_start]
+message = "L'événement se termine avant de commencer"
+
+[labels.fr.model.events_event.section.event]
+label = "Événement"
+
+[labels.fr.model.events_event.section.arrivals]
+label = "Arrivées"
+
+[labels.fr.model.events_event.filter.draft]
+label = "Brouillon"
+
+[labels.fr.model.events_event.filter.announced]
+label = "Annoncé"
+
+[labels.fr.model.events_event.field.name]
+label = "Nom"
+description = "Nom de l'événement"
+
+[labels.fr.model.events_event.field.category_id]
+label = "Catégorie"
+description = "Type d'événement"
+
+[labels.fr.model.events_event.field.starts_at]
+label = "Commence à"
+description = "Date et heure de début de l'événement"
+
+[labels.fr.model.events_event.field.ends_at]
+label = "Se termine à"
+description = "Date et heure de fin de l'événement"
+
+[labels.fr.model.events_event.field.notes]
+label = "Notes"
+description = "Notes sur l'événement"
+
+[labels.fr.model.events_event.field.state]
+label = "Statut"
+description = "Statut de l'événement"
+
+[labels.fr.model.events_event.field.state.options]
+draft = "Brouillon"
+announced = "Annoncé"
+done = "Terminé"
+cancelled = "Annulé"
+
+[labels.fr.model.events_event.field.expected_people]
+label = "Participants attendus"
+description = "Total des personnes attendues (somme des tailles de groupe des participants non annulés)"
+
+[labels.fr.model.events_event.field.arrived_people]
+label = "Participants arrivés"
+description = "Total des personnes arrivées (somme des tailles de groupe des participants enregistrés)"
+
+[labels.fr.model.events_event.action.announce]
+label = "Annoncer"
+description = "Annoncer un événement en brouillon"
+done = "Annoncé"
+
+[labels.fr.model.events_event.action.mark_done]
+label = "Marquer comme terminé"
+description = "Marquer un événement annoncé comme terminé"
+confirm = "Marquer cet événement comme terminé ?"
+done = "Terminé"
+
+[labels.fr.model.events_event.action.cancel_draft]
+label = "Annuler le brouillon"
+description = "Annuler un événement encore en brouillon"
+confirm = "Annuler cet événement ? Il ne pourra plus être modifié ensuite."
+done = "Annulé"
+
+[labels.fr.model.events_event.action.cancel_announced]
+label = "Annuler l'annonce"
+description = "Annuler un événement déjà annoncé"
+confirm = "Annuler cet événement ? Il ne pourra plus être modifié ensuite."
+done = "Annulé"
+
+[labels.fr.model.events_programme_item]
+name = "Élément du programme"
+description = "Un élément du programme : une conférence, une performance ou une session avec un intervenant, un espace, une heure de début et une heure de fin."
+
+[labels.fr.model.events_programme_item.rule.ends_after_start]
+message = "L'élément du programme se termine avant de commencer"
+
+[labels.fr.model.events_programme_item.rule.no_double_booking]
+message = "L'espace est déjà occupé à cette heure"
+
+[labels.fr.model.events_programme_item.field.event_id]
+label = "Événement"
+description = "L'événement auquel appartient cet élément"
+
+[labels.fr.model.events_programme_item.field.title]
+label = "Titre"
+description = "Titre de l'élément du programme"
+
+[labels.fr.model.events_programme_item.field.presenter_name]
+label = "Nom de l'intervenant"
+description = "Nom de l'intervenant, du conférencier ou du présentateur"
+
+[labels.fr.model.events_programme_item.field.space_id]
+label = "Espace"
+description = "L'espace où se déroule cet élément"
+
+[labels.fr.model.events_programme_item.field.starts_at]
+label = "Commence à"
+description = "Date et heure de début de cet élément"
+
+[labels.fr.model.events_programme_item.field.ends_at]
+label = "Se termine à"
+description = "Date et heure de fin de cet élément"
+
+[labels.fr.model.events_programme_item.field.notes]
+label = "Notes"
+description = "Notes sur cet élément du programme"
+
+[labels.fr.model.events_attendee]
+name = "Participant"
+description = "Une personne sur la liste des participants d'un événement, avec le nombre de personnes couvertes par l'entrée."
+
+[labels.fr.model.events_attendee.rule.party_size_positive]
+message = "La taille du groupe doit être d'au moins 1"
+
+[labels.fr.model.events_attendee.section.attendee]
+label = "Participant"
+
+[labels.fr.model.events_attendee.section.event_and_size]
+label = "Événement et taille"
+
+[labels.fr.model.events_attendee.filter.expected]
+label = "Attendu"
+
+[labels.fr.model.events_attendee.field.event_id]
+label = "Événement"
+description = "L'événement auquel appartient ce participant"
+
+[labels.fr.model.events_attendee.field.name]
+label = "Nom"
+description = "Nom du participant"
+
+[labels.fr.model.events_attendee.field.email]
+label = "E-mail"
+description = "Adresse e-mail du participant"
+
+[labels.fr.model.events_attendee.field.phone]
+label = "Téléphone"
+description = "Numéro de téléphone du participant"
+
+[labels.fr.model.events_attendee.field.party_size]
+label = "Taille du groupe"
+description = "Nombre de personnes couvertes par cette entrée"
+
+[labels.fr.model.events_attendee.field.note]
+label = "Note"
+description = "Note sur ce participant"
+
+[labels.fr.model.events_attendee.field.state]
+label = "Statut"
+description = "Statut du participant"
+
+[labels.fr.model.events_attendee.field.state.options]
+expected = "Attendu"
+checked_in = "Enregistré"
+cancelled = "Annulé"
+
+[labels.fr.model.events_attendee.action.check_in]
+label = "Enregistrer"
+description = "Enregistrer l'arrivée d'un participant attendu à l'entrée"
+done = "Enregistré"
+
+[labels.fr.model.events_attendee.action.cancel]
+label = "Annuler"
+description = "Annuler l'entrée d'un participant attendu"
+confirm = "Annuler cette entrée de participant ?"
+done = "Annulé"
