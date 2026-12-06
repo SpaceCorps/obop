@@ -325,6 +325,42 @@ fn a_switched_off_module_has_no_handler_and_its_declared_schedules_are_paused_un
 }
 
 #[test]
+fn a_persons_pause_of_a_declared_module_schedule_stays_through_off_and_on() {
+    let clock = Arc::new(ManualClock::new(SystemClock.now_ms()));
+    let store =
+        obop_jobs::SqliteJobs::open_with(":memory:", Options::default().with_clock(clock.clone()))
+            .unwrap();
+    let seen: Seen = Arc::default();
+    let build = |on: &str| {
+        Build::stock()
+            .optional(
+                Jobbed::new("feed")
+                    .handler(noting("feed", "pull", &seen))
+                    .schedule(NewSchedule::new("feed.hourly", "feed", "pull", "@hourly")),
+            )
+            .with_optional_modules(on)
+    };
+    let on = App::with_build(Store::new(), &build("feed")).unwrap();
+    declare_schedules(&on, &store).unwrap();
+    store
+        .pause_schedule("feed.hourly", "ops", "maintenance")
+        .unwrap();
+    // Off: already paused, so the rule leaves it as the person made it.
+    let off = App::with_build(Store::new(), &build("")).unwrap();
+    let d = declare_schedules(&off, &store).unwrap();
+    assert_eq!((d.paused, d.resumed), (0, 0));
+    // On again: the schedule is declared, and it is not resumed.
+    let again = App::with_build(Store::new(), &build("feed")).unwrap();
+    let d = declare_schedules(&again, &store).unwrap();
+    assert_eq!((d.declared, d.paused, d.resumed), (1, 0, 0));
+    let s = store.schedule("feed.hourly").unwrap().unwrap();
+    assert!(
+        s.paused && s.paused_by == "ops",
+        "a person's pause of a declared schedule stays"
+    );
+}
+
+#[test]
 fn a_module_schedule_that_was_down_for_a_day_makes_one_job_and_not_a_flood() {
     let clock = Arc::new(ManualClock::new(SystemClock.now_ms()));
     let store =
