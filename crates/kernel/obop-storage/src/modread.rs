@@ -336,6 +336,28 @@ fn view_bases(
     .collect())
 }
 
+/// Whether the server knows the table privilege `MAINTAIN` (PostgreSQL 17 and later): it lets a
+/// role `VACUUM`, `ANALYZE`, `REINDEX`, `CLUSTER`, `REFRESH` and `LOCK` the table, so it is one of
+/// the rights that the group may not hold on a typed table or on a view of it.
+pub(crate) fn has_maintain(c: &mut impl GenericClient) -> Result<bool, String> {
+    let n: i32 = c
+        .query_one("SELECT current_setting('server_version_num')::int", &[])
+        .map_err(|e| db_text(&e))?
+        .get(0);
+    Ok(n >= 170_000)
+}
+
+/// `sql` with the right `MAINTAIN` added where it has `{M}` (inside a quoted list of table
+/// privileges, `'..., TRIGGER{M}'`) and `{MA}` (after the last name of a list of quoted names,
+/// `'TRIGGER'{MA}`), when the server has it: asking about a privilege that the server does not know
+/// is an error.
+pub(crate) fn with_maintain(c: &mut impl GenericClient, sql: &str) -> Result<String, String> {
+    let m = has_maintain(c)?;
+    Ok(sql
+        .replace("{M}", if m { ", MAINTAIN" } else { "" })
+        .replace("{MA}", if m { ", 'MAINTAIN'" } else { "" }))
+}
+
 /// Whether the group holds a right on a relation beyond `SELECT` of the given columns.
 struct Held {
     table_level: bool,
@@ -344,16 +366,17 @@ struct Held {
 }
 
 fn held(c: &mut impl GenericClient, group: &str, oid: i64) -> Result<Held, String> {
-    let r = c
-        .query_one(
-            "SELECT has_table_privilege($1::text, $2::bigint::oid, \
-                        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'), \
+    let sql = with_maintain(
+        c,
+        "SELECT has_table_privilege($1::text, $2::bigint::oid, \
+                        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}'), \
                     has_any_column_privilege($1::text, $2::bigint::oid, 'INSERT, UPDATE, REFERENCES'), \
                     (SELECT array_agg(a.attname::text ORDER BY a.attnum) FROM pg_attribute a \
                       WHERE a.attrelid = $2::bigint::oid AND a.attnum > 0 AND NOT a.attisdropped \
                         AND has_column_privilege($1::text, $2::bigint::oid, a.attnum, 'SELECT'))",
-            &[&group, &oid],
-        )
+    )?;
+    let r = c
+        .query_one(&sql, &[&group, &oid])
         .map_err(|e| db_text(&e))?;
     Ok(Held {
         table_level: r.get(0),
@@ -384,20 +407,19 @@ pub(crate) fn sync_reads(
 ) -> Result<(), String> {
     // 1. A typed table the group holds something on and the module does not declare.
     if catalogue_there(c)? {
-        let rows = c
-            .query(
-                "SELECT t.oid::bigint, n.nspname::text, t.relname::text, l.model::text \
+        let sql = with_maintain(
+            c,
+            "SELECT t.oid::bigint, n.nspname::text, t.relname::text, l.model::text \
                    FROM obop_layout l \
                    JOIN pg_class t ON t.relname = l.tbl AND t.relkind = 'r' \
                    JOIN pg_namespace n ON n.oid = t.relnamespace \
                   WHERE l.state = 'typed' AND t.relnamespace = current_schema()::regnamespace \
                     AND (has_table_privilege($1::text, t.oid, \
-                           'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                           'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}') \
                          OR has_any_column_privilege($1::text, t.oid, 'SELECT, INSERT, UPDATE, REFERENCES')) \
                   ORDER BY 2, 3",
-                &[&group],
-            )
-            .map_err(|e| db_text(&e))?;
+        )?;
+        let rows = c.query(&sql, &[&group]).map_err(|e| db_text(&e))?;
         for r in rows {
             let (ns, rel, model): (String, String, String) = (r.get(1), r.get(2), r.get(3));
             if reads.iter().any(|d| d.model == model) {
@@ -608,14 +630,15 @@ pub(crate) fn sync_reads(
 
 /// Whether the group may `SELECT` the view, and whether it holds anything more on it.
 fn view_rights(c: &mut impl GenericClient, group: &str, oid: i64) -> Result<(bool, bool), String> {
-    let r = c
-        .query_one(
-            "SELECT has_table_privilege($1::text, $2::bigint::oid, 'SELECT'), \
+    let sql = with_maintain(
+        c,
+        "SELECT has_table_privilege($1::text, $2::bigint::oid, 'SELECT'), \
                     has_table_privilege($1::text, $2::bigint::oid, \
-                        'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                        'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}') \
                     OR has_any_column_privilege($1::text, $2::bigint::oid, 'INSERT, UPDATE, REFERENCES')",
-            &[&group, &oid],
-        )
+    )?;
+    let r = c
+        .query_one(&sql, &[&group, &oid])
         .map_err(|e| db_text(&e))?;
     Ok((r.get(0), r.get(1)))
 }
@@ -625,27 +648,26 @@ fn view_rights(c: &mut impl GenericClient, group: &str, oid: i64) -> Result<(boo
 /// whether PUBLIC does. The lists are read, not asked for with `has_table_privilege`, which is
 /// always true for a superuser.
 fn owner_writes(c: &mut impl GenericClient, oid: i64) -> Result<(String, bool, bool), String> {
-    let r = c
-        .query_one(
-            "SELECT pg_get_userbyid(c.relowner)::text, \
+    let sql = with_maintain(
+        c,
+        "SELECT pg_get_userbyid(c.relowner)::text, \
                     EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
                              WHERE a.grantee = c.relowner AND a.privilege_type IN \
-                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')) \
+                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'{MA})) \
                     OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
                                 WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL \
                                   AND a.grantee = c.relowner AND a.privilege_type IN \
                                       ('INSERT', 'UPDATE', 'REFERENCES')), \
                     EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
                              WHERE a.grantee = 0 AND a.privilege_type IN \
-                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')) \
+                                   ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'{MA})) \
                     OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
                                 WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL \
                                   AND a.grantee = 0 AND a.privilege_type IN \
                                       ('INSERT', 'UPDATE', 'REFERENCES')) \
                FROM pg_class c WHERE c.oid = $1::bigint::oid",
-            &[&oid],
-        )
-        .map_err(|e| db_text(&e))?;
+    )?;
+    let r = c.query_one(&sql, &[&oid]).map_err(|e| db_text(&e))?;
     Ok((r.get(0), r.get(1), r.get(2)))
 }
 
@@ -752,16 +774,20 @@ fn guard_view(c: &mut impl GenericClient, vq: &str, oid: i64) -> Result<Option<S
     if !by_owner && !by_public {
         return Ok(None);
     }
-    const WRITES: &str = "INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER";
+    let writes = with_maintain(
+        c,
+        "INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}",
+    )?;
+    let writes = writes.as_str();
     if by_owner {
         c.batch_execute(&format!(
-            "REVOKE {WRITES} ON TABLE {vq} FROM {}",
+            "REVOKE {writes} ON TABLE {vq} FROM {}",
             quote(&owner)
         ))
         .map_err(|e| db_text(&e))?;
     }
     if by_public {
-        c.batch_execute(&format!("REVOKE {WRITES} ON TABLE {vq} FROM PUBLIC"))
+        c.batch_execute(&format!("REVOKE {writes} ON TABLE {vq} FROM PUBLIC"))
             .map_err(|e| db_text(&e))?;
     }
     Ok(Some(owner))
@@ -794,17 +820,18 @@ fn still_held(
         .iter()
         .map(|r| r.get(0))
         .collect();
-    let roles: Vec<String> = c
-        .query(
-            "SELECT r.rolname::text FROM pg_roles r \
+    let roles_sql = with_maintain(
+        c,
+        "SELECT r.rolname::text FROM pg_roles r \
               WHERE r.rolname <> $1::text AND pg_has_role($1::text, r.oid, 'MEMBER') \
                 AND r.rolname NOT LIKE 'pg\\_%' \
                 AND (has_table_privilege(r.oid, $2::bigint::oid, \
-                        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}') \
                      OR has_any_column_privilege(r.oid, $2::bigint::oid, 'SELECT, INSERT, UPDATE, REFERENCES')) \
               ORDER BY 1",
-            &[&group, &oid],
-        )
+    )?;
+    let roles: Vec<String> = c
+        .query(&roles_sql, &[&group, &oid])
         .map_err(|e| db_text(&e))?
         .iter()
         .map(|r| r.get(0))

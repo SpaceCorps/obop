@@ -558,23 +558,24 @@ pub fn isolation_problems_reads(
             list(schemas)
         ));
     }
-    let tables: Vec<String> = c
-        .query(
-            "SELECT n.nspname::text || '.' || c.relname::text \
+    let tables_sql = crate::modread::with_maintain(
+        c,
+        "SELECT n.nspname::text || '.' || c.relname::text \
              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
              WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') \
                AND n.nspname !~ '^pg_(toast|temp)' AND n.nspname::text <> ALL ($2::text[]) \
                AND ((c.relkind IN ('r', 'p', 'v', 'm', 'f') AND (has_table_privilege($1::text, c.oid, \
-                      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}') \
                       OR has_any_column_privilege($1::text, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))) \
                  OR (c.relkind = 'S' AND has_sequence_privilege($1::text, c.oid, 'USAGE, SELECT, UPDATE'))) \
                AND NOT (c.relkind = 'v' AND n.nspname::text || '.' || c.relname::text = ANY ($3::text[]) \
-                        AND NOT has_table_privilege($1::text, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                        AND NOT has_table_privilege($1::text, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}') \
                         AND NOT has_any_column_privilege($1::text, c.oid, 'INSERT, UPDATE, REFERENCES')) \
                AND c.oid::bigint <> ALL ($4::bigint[]) \
              ORDER BY 1",
-            &[&role, &own, &imports, &read_tables],
-        )
+    )?;
+    let tables: Vec<String> = c
+        .query(&tables_sql, &[&role, &own, &imports, &read_tables])
         .map_err(sql_err)?
         .iter()
         .map(|r| r.get(0))

@@ -894,6 +894,47 @@ fn the_isolation_check_lets_the_declared_columns_through_and_names_a_column_more
     assert!(p.contains("other.a_item"), "{p}");
 }
 
+/// `MAINTAIN` (PostgreSQL 17 and later) lets a role `LOCK`, `ANALYZE`, `REINDEX` and `VACUUM` a table:
+/// a group that held only that right on the typed table, or on the read view, was found by neither
+/// the sync nor the start (round 5: measured on `postgres:18`, `LOCK TABLE ... ACCESS EXCLUSIVE`
+/// as the group worked). A server without the right is not asked about it.
+#[test]
+fn a_maintain_right_on_the_typed_table_or_the_view_is_found_by_the_start_and_taken_away_by_the_sync()
+ {
+    let Some(w) = World::new(&["a"]) else { return };
+    w.typed("a");
+    let links = reads_of("a", "a_item", &["id", "name"]);
+    w.sync(&links, true).unwrap();
+    let g = w.group("a");
+    let mut admin = w.admin();
+    if !crate::modread::has_maintain(&mut admin).unwrap() {
+        return;
+    }
+    let holds = |admin: &mut postgres::Client, rel: &str| -> bool {
+        admin
+            .query_one(
+                "SELECT has_table_privilege($1::text, $2::text::regclass, 'MAINTAIN')",
+                &[&g, &rel],
+            )
+            .unwrap()
+            .get(0)
+    };
+    for rel in ["public.a_item", "mod_a._own_a_item"] {
+        admin
+            .batch_execute(&format!("GRANT MAINTAIN ON {rel} TO \"{g}\""))
+            .unwrap();
+        assert!(holds(&mut admin, rel), "{rel}: the right is held");
+        // The start does not open on it.
+        let e = w.open(&["a"], &links).unwrap_err();
+        assert!(e.contains(rel), "{rel}: {e}");
+        // The sync takes it back, and the start opens again.
+        w.sync(&links, true).unwrap();
+        assert!(!holds(&mut admin, rel), "{rel}: the right is taken back");
+        w.open(&["a"], &links)
+            .unwrap_or_else(|e| panic!("{rel}: {e}"));
+    }
+}
+
 #[test]
 fn the_start_opens_with_the_read_and_a_write_on_the_view_is_named() {
     let Some(w) = World::new(&["a"]) else { return };
