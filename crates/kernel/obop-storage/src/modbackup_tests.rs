@@ -388,6 +388,38 @@ fn tables_a_module_declares_derived_or_cache_are_left_out_and_named() {
     assert!(!seen.contains("sql.mod_notes.lines") && seen.contains("sql.mod_notes.items"));
 }
 
+/// A table of the module's schema whose comment starts with the text that obop puts on a read view
+/// is not left out of a backup: only a view named `_own_...` with that comment is (round 5: the
+/// filter looked at the comment alone, and the lint lets a step write that comment on a table).
+#[test]
+fn a_table_with_the_comment_of_a_read_view_is_still_exported() {
+    let Some(w) = World::new(true, true) else {
+        return;
+    };
+    w.admin()
+        .batch_execute(&format!(
+            "CREATE TABLE mod_notes.marked (id int); INSERT INTO mod_notes.marked VALUES (1), (2);
+             COMMENT ON TABLE mod_notes.marked IS 'obop: read view of the model x';
+             GRANT SELECT, INSERT, UPDATE, DELETE ON mod_notes.marked TO \"{}\"",
+            w.group
+        ))
+        .unwrap();
+    let spec = w.export_spec(&[]);
+    let mut seen = std::collections::BTreeSet::new();
+    main_backend(&w)
+        .export_all(100, Some(&spec), &mut |rows| {
+            for (m, _, _) in rows {
+                seen.insert(m.clone());
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert!(
+        seen.contains("sql.mod_notes.marked"),
+        "the table with the comment is exported: {seen:?}"
+    );
+}
+
 #[test]
 fn rows_come_back_with_their_own_types_and_the_digest_of_each_table_is_the_same() {
     let Some(src) = World::new(true, true) else {
