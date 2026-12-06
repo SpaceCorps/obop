@@ -14,6 +14,10 @@
 //!   obop keeps for itself, so that a crate cannot reach the accounts or the keys through the
 //!   store by naming the table.
 //!
+//! For a module's jobs (D100 Decision 12), [`start_jobs`] gives a test a job store on a clock it
+//! moves and a runner with the build's handlers and schedules, so that a scheduled run of a module
+//! is proved end to end without a server.
+//!
 //! And three helpers to start an app: [`App::in_memory`], [`App::in_postgres`] and
 //! [`in_each_store`], which runs a test over an in-memory store, SQLite in memory and, when
 //! `OBOP_TEST_POSTGRES_URL` is set, a PostgreSQL database.
@@ -666,6 +670,118 @@ fn raw_start(b: &[char], i: usize) -> Option<(usize, usize)> {
 
 // The kit's own tests are in `tests/testkit.rs`, which links the library as a customer's crate
 // does.
+// ---- the jobs of a module (D100 Decision 12) ------------------------------------------------
+
+/// A job store and a runner for a test of a module's jobs: a SQLite job store in memory on a clock
+/// that moves only when the test says so, attached to the app, the build's schedules declared as a
+/// `scheduler` process declares them, and a runner with the `scheduler` and `workers` roles and
+/// the build's handlers, as `obop serve --roles all` runs them. Nothing else is shared: each rig is
+/// its own store. The runner stops when the rig is dropped.
+pub struct JobRig {
+    clock: std::sync::Arc<obop_jobs::ManualClock>,
+    store: std::sync::Arc<dyn obop_jobs::JobStore>,
+    runner: Option<obop_jobs::Runner>,
+}
+
+/// Start a [`JobRig`] for `app`. The clock starts at the real time of the call.
+pub fn start_jobs(app: &App) -> Result<JobRig, String> {
+    use obop_jobs::{Clock, ManualClock, Options, SqliteJobs, SystemClock};
+    let clock = std::sync::Arc::new(ManualClock::new(SystemClock.now_ms()));
+    let store: std::sync::Arc<dyn obop_jobs::JobStore> = std::sync::Arc::new(
+        SqliteJobs::open_with(":memory:", Options::default().with_clock(clock.clone()))
+            .map_err(|e| e.to_string())?,
+    );
+    app.jobs.attach(store.clone());
+    crate::jobs_host::declare_schedules(app, &*store)?;
+    let mut cfg = obop_jobs::RunnerConfig::new("testkit");
+    cfg.max_concurrent = 2;
+    cfg.poll = std::time::Duration::from_millis(20);
+    cfg.schedule_tick = std::time::Duration::from_millis(20);
+    let runner = obop_jobs::Runner::start(store.clone(), crate::jobs_host::handlers(app), cfg);
+    Ok(JobRig {
+        clock,
+        store,
+        runner: Some(runner),
+    })
+}
+
+impl JobRig {
+    /// The jobs handle of the module `module`, as its context has it.
+    pub fn module(&self, module: &str) -> obop_native::ModuleJobs {
+        obop_native::ModuleJobs::over(module, self.store.clone())
+    }
+
+    /// The rig's time, in milliseconds since the Unix epoch.
+    pub fn now_ms(&self) -> u64 {
+        use obop_jobs::Clock;
+        self.clock.now_ms()
+    }
+
+    /// Move the rig's clock forward. Jobs and slots that come due are taken by the runner.
+    pub fn advance(&self, by: std::time::Duration) {
+        self.clock
+            .advance_ms(u64::try_from(by.as_millis()).unwrap_or(u64::MAX));
+    }
+
+    /// Move the clock to the next slot of the schedule `id`, so that the runner fires it on time.
+    /// Returns the slot.
+    pub fn reach_next_slot(&self, id: &str) -> Result<u64, String> {
+        let s = self
+            .store
+            .schedule(id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("no schedule {id}"))?;
+        let now = self.now_ms();
+        if s.next_slot_ms > now {
+            self.clock.advance_ms(s.next_slot_ms - now);
+        }
+        Ok(s.next_slot_ms)
+    }
+
+    /// Wait, in real time up to `timeout`, until a job of `kind` in `queue` has finished as done
+    /// at or after `since_ms` (the rig's time, [`JobRig::now_ms`], read before the job was made
+    /// due), and return the latest such job.
+    pub fn wait_for_done(
+        &self,
+        queue: &str,
+        kind: &str,
+        since_ms: u64,
+        timeout: std::time::Duration,
+    ) -> Result<obop_native::Job, String> {
+        let until = std::time::Instant::now() + timeout;
+        loop {
+            if let Some(j) = self
+                .store
+                .last_done(queue, kind)
+                .map_err(|e| e.to_string())?
+                && j.finished_ms >= since_ms
+            {
+                return Ok(j);
+            }
+            if std::time::Instant::now() >= until {
+                let waiting: Vec<String> = self
+                    .store
+                    .jobs(None, Some(queue), 20)
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .map(|j| format!("{} {} {:?} {}", j.id, j.kind, j.state, j.last_error))
+                    .collect();
+                return Err(format!(
+                    "no job of {kind} in {queue} was done within {timeout:?}; the queue holds: {waiting:?}"
+                ));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    /// Stop the runner, waiting up to five seconds for running handlers.
+    pub fn stop(mut self) {
+        if let Some(r) = self.runner.take() {
+            r.shutdown(std::time::Duration::from_secs(5));
+        }
+    }
+}
+
 #[cfg(test)]
 mod scan_tests {
     use super::literals;

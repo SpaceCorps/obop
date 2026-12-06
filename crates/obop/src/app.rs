@@ -32,6 +32,9 @@ pub struct App {
     pub load_failures: Vec<(String, String)>,
     /// The native modules of the build that are on, for their demo data.
     native: Vec<Arc<dyn NativeModule>>,
+    /// The job handlers and schedules of the native modules that are on (D100 Decision 12), which
+    /// `jobs_host` gives the runner and declares.
+    pub(crate) native_jobs: Vec<crate::build::NativeJobs>,
     /// The SQL handles of the modules that declare SQL (D99, S1); empty in an inspected app.
     sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
     /// The module route trees a build declared (D102 R1), served by `obop serve` once checked.
@@ -53,6 +56,13 @@ fn declare_tree(d: &Dispatcher, tree: &obop_http::routes::RouteTree) -> Result<(
     // Every route, so `route_owner.status` (`obop routes status`) lists them from any process.
     d.add_route_facts(obop_http::routes::facts_of(tree));
     Ok(())
+}
+
+/// Where a module's jobs handle finds the job store: the one the host attaches to the jobs module
+/// (D100 Decision 12), asked at each call.
+fn job_source(jobs: &Arc<obop_jobs_module::Jobs>) -> obop_jobs::StoreSource {
+    let jobs = jobs.clone();
+    Arc::new(move || jobs.current())
 }
 
 /// The bundled catalog, plus a remote one when `OBOP_MARKETPLACE_URL` is set.
@@ -197,7 +207,7 @@ impl App {
         // The native modules of a customer build: after the built-in ones and before the
         // installer, so that its clash and dependency checks cover them (D98 Decision 4).
         let ctx = Ctx::new(d.clone(), store.clone(), connectors.clone());
-        let registered = build.register_native(&ctx, &mut modules, &sql)?;
+        let registered = build.register_native(&ctx, &mut modules, &sql, &job_source(&jobs))?;
         // A module that is off keeps its data, its unique indexes and its names: the prune command
         // does not offer the indexes, and no package may take the id or a model name.
         for m in &registered.off {
@@ -260,6 +270,7 @@ impl App {
             jobs,
             load_failures,
             native: registered.on,
+            native_jobs: registered.jobs,
             sql,
             route_trees: std::sync::Mutex::new(route_trees),
         })
@@ -314,7 +325,11 @@ impl App {
                     ctx.store.clone(),
                     ctx.connectors.clone(),
                 )
-                .with_sql(self.sql.get(&m.module().id).cloned());
+                .with_sql(self.sql.get(&m.module().id).cloned())
+                .with_jobs(Some(obop_jobs::ModuleJobs::new(
+                    &m.module().id,
+                    job_source(&self.jobs),
+                )));
                 m.seed_demo(&own);
             }
         }

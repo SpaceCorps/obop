@@ -30,8 +30,12 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
             "pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};",
             // D99 Decision 17: reads between modules.
             "pub use obop_storage::modlink::{SqlExport, SqlImport};",
+            // D100 Decision 12: a module's jobs (one `pub use` over several lines).
+            "pub use obop_jobs::{",
             "pub use obop_types::NATIVE_API_VERSION;",
             "pub trait NativeModule: Send + Sync + 'static {",
+            // D100 Decision 12: one job handler of a module.
+            "pub struct JobHandler {",
             "pub struct Ctx {",
         ]
     );
@@ -39,7 +43,7 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
 }
 
 #[test]
-fn the_trait_has_ten_methods_and_only_the_last_seven_have_a_default() {
+fn the_trait_has_twelve_methods_and_only_the_last_nine_have_a_default() {
     let src = source();
     let methods: Vec<&str> = src
         .lines()
@@ -65,9 +69,86 @@ fn the_trait_has_ten_methods_and_only_the_last_seven_have_a_default() {
             // Added with D99 Decision 17: a default too (no exports and no imports).
             "fn sql_exports(&self) -> Vec<SqlExport> {",
             "fn sql_imports(&self) -> Vec<SqlImport> {",
+            // Added with D100 Decision 12 (J04): defaults too (no handler and no schedule), so a
+            // module written before them compiles unchanged and the number does not move.
+            "fn job_handlers(&self) -> Vec<JobHandler> {",
+            "fn schedules(&self) -> Vec<NewSchedule> {",
             "fn seed_demo(&self, _ctx: &Ctx) {}",
         ]
     );
+}
+
+/// The names a module's jobs are made of (D100 Decision 12), read from the one `pub use` of
+/// `obop_jobs`: the list is part of the native API, so a name added is an edit here on purpose and
+/// a name removed bumps the number.
+#[test]
+fn the_job_types_of_the_native_api_are_these() {
+    let src = source();
+    let start = src
+        .find("pub use obop_jobs::{")
+        .expect("the re-export of the job types");
+    let end = start + src[start..].find("};").expect("its end");
+    let names: Vec<&str> = src[start + "pub use obop_jobs::{".len()..end]
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Backoff",
+            "Claim",
+            "Enqueued",
+            "Fire",
+            "FireOutcome",
+            "HandlerCtx",
+            "Job",
+            "JobError",
+            "Missed",
+            "ModuleJobs",
+            "NewJob",
+            "NewSchedule",
+            "Outcome",
+            "QueueStats",
+            "RetryClass",
+            "Run",
+            "Schedule",
+            "State",
+        ]
+    );
+}
+
+/// The methods of the context's jobs handle and of a job handler, as a module calls them. Their
+/// types are pinned by compiling this.
+#[test]
+fn a_module_names_its_jobs_through_this_crate_alone() {
+    use obop_native::{HandlerCtx, JobHandler, ModuleJobs, NewJob, NewSchedule, Outcome};
+    fn _calls(jobs: &ModuleJobs) {
+        let _ = jobs.enqueue(NewJob::new("m", "k", Default::default()).key("once"));
+        let _ = jobs.job("id");
+        let _ = jobs.history("id");
+        let _ = jobs.jobs("m", None, 10);
+        let _ = jobs.last_done("m", "k");
+        let _ = jobs.queues();
+        let _ = jobs.schedules();
+        let _ = jobs.fires("m.daily", 10);
+        let _: &str = jobs.module();
+        let _: bool = jobs.owns_queue("m");
+    }
+    let h = JobHandler::new("m", "k", |_ctx, job: &HandlerCtx<'_>| {
+        if job.lease_lost() || job.stopping() {
+            return Outcome::retriable("stopped");
+        }
+        let _ = (job.job(), job.payload(), job.claim());
+        Outcome::Done
+    })
+    .on_panic(obop_native::RetryClass::Permanent);
+    assert_eq!((h.queue(), h.kind()), ("m", "k"));
+    assert_eq!(h.panic_class(), obop_native::RetryClass::Permanent);
+    let s = NewSchedule::new("m.daily", "m", "k", "0 6 * * *")
+        .zone("Europe/Stockholm")
+        .missed(obop_native::Missed::CatchUp);
+    assert_eq!(s.queue, "m");
 }
 
 #[test]

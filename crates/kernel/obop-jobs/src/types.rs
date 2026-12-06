@@ -223,6 +223,23 @@ pub struct Job {
     pub finished_ms: Ms,
 }
 
+impl Job {
+    /// The class of the last failure the job had: `Permanent` when it was dead-lettered by a
+    /// permanent failure, `Retriable` when its last failure was one that may succeed on a retry (a
+    /// retriable failure, a lease that ran out, retries exhausted), `None` when it never failed.
+    /// Derived from the stored texts; nothing new is stored.
+    pub fn last_error_class(&self) -> Option<RetryClass> {
+        if self.state == State::Dead && self.dead_reason.starts_with(crate::plan::PERMANENT_PREFIX)
+        {
+            Some(RetryClass::Permanent)
+        } else if !self.last_error.is_empty() || self.state == State::Dead {
+            Some(RetryClass::Retriable)
+        } else {
+            None
+        }
+    }
+}
+
 /// A job taken under a lease. Every write of the holder names `fence`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Claim {

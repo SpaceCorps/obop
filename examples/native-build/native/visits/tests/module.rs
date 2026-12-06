@@ -1,11 +1,12 @@
 //! The tests of the module itself, over every store the testkit starts: the commands work, the
 //! module is on every surface, and its source names no table of obop.
 
-use example_visits::{ID, Visits};
+use example_visits::{BOOK, DAILY, ID, INSPECTION_SITE, QUEUE, Visits};
 use obop::Build;
 use obop::testkit::{self, assert_surface_parity, check_all_modules};
 use obop_commands::Value;
 use std::path::Path;
+use std::time::Duration;
 
 fn build() -> Build {
     Build::stock().module(Visits)
@@ -85,4 +86,66 @@ fn the_module_is_on_every_surface_and_passes_the_install_gate() {
 #[test]
 fn the_source_of_the_module_names_no_table_of_obop() {
     testkit::assert_sources_clean(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+}
+
+/// D100 Decision 12, end to end: the schedule the module declares is declared by the scheduler,
+/// fires at its slot (06:00 in Stockholm), the module's handler runs the job on a worker with the
+/// module's own context and books a visit, and the module reads the run back through its own jobs
+/// handle.
+#[test]
+fn the_daily_schedule_books_an_inspection_through_the_modules_handler() {
+    let app = obop::app::App::in_memory(&build()).unwrap();
+    let before = tally(&app, "memory");
+    let rig = testkit::start_jobs(&app).unwrap();
+    let mine = rig.module(ID);
+    let schedules = mine.schedules().unwrap();
+    assert_eq!(schedules.len(), 1);
+    assert_eq!(schedules[0].id, DAILY);
+    assert_eq!(schedules[0].zone, "Europe/Stockholm");
+    assert!(schedules[0].declared);
+    assert!(mine.last_done(QUEUE, BOOK).unwrap().is_none());
+
+    let slot = rig.reach_next_slot(DAILY).unwrap();
+    let done = rig
+        .wait_for_done(QUEUE, BOOK, slot, Duration::from_secs(30))
+        .unwrap();
+    assert_eq!(
+        done.key.as_deref(),
+        Some(format!("schedule:{DAILY}:{slot}").as_str())
+    );
+    assert_eq!(done.attempts, 1);
+    assert_eq!(mine.last_done(QUEUE, BOOK).unwrap().unwrap().id, done.id);
+    assert_eq!(mine.history(&done.id).unwrap().len(), 1);
+    // The schedule moved on to the next morning.
+    let next = mine.schedules().unwrap()[0].next_slot_ms;
+    assert!(next > slot, "the next slot is after the one that fired");
+    assert_eq!(mine.fires(DAILY, 10).unwrap().len(), 1);
+    rig.stop();
+
+    // The visit the handler booked, through the module's own command.
+    assert_eq!(tally(&app, "memory"), before + 1);
+    let found = testkit::call(&app, "site_visit.list", Value::Map(Default::default())).unwrap();
+    assert!(
+        format!("{found:?}").contains(&done.id),
+        "the visit names the job that booked it: {found:?}"
+    );
+    assert!(format!("{found:?}").contains(INSPECTION_SITE));
+}
+
+/// A module's handle reaches its own queue and no other.
+#[test]
+fn the_module_enqueues_only_into_its_own_queue() {
+    let app = obop::app::App::in_memory(&build()).unwrap();
+    let rig = testkit::start_jobs(&app).unwrap();
+    let mine = rig.module(ID);
+    let job = obop_native::NewJob::new(QUEUE, BOOK, Default::default()).key("by-hand-1");
+    let since = rig.now_ms();
+    let id = mine.enqueue(job).unwrap().id;
+    let done = rig
+        .wait_for_done(QUEUE, BOOK, since, Duration::from_secs(30))
+        .unwrap();
+    assert_eq!(done.id, id);
+    let foreign = obop_native::NewJob::new("mail", BOOK, Default::default()).key("x");
+    assert!(mine.enqueue(foreign).is_err());
+    rig.stop();
 }
