@@ -128,7 +128,8 @@ fn a_lock_timeout_after_a_write_of_the_same_request_says_partial() {
     assert_eq!(c.body["applied"], "partial", "{}", c.body);
     assert_eq!(c.applied, Some(Applied::Partial));
     assert!(
-        c.hint.is_some_and(|h| h.contains("Do not repeat it blindly")),
+        c.hint
+            .is_some_and(|h| h.contains("Do not repeat it blindly")),
         "{c:#?}"
     );
 }

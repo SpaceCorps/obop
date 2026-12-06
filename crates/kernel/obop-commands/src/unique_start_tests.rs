@@ -71,10 +71,16 @@ fn two_missing_indexes_that_cannot_be_made_are_one_line_naming_2() {
             .cloned()
             .unwrap()
     };
-    b.insert("us_item", "r1", &row("dup", "same", "t1")).unwrap();
-    b.insert("us_item", "r2", &row("dup", "same", "t2")).unwrap();
+    b.insert("us_item", "r1", &row("dup", "same", "t1"))
+        .unwrap();
+    b.insert("us_item", "r2", &row("dup", "same", "t2"))
+        .unwrap();
     let lines = start(&store, &module("us"));
-    assert_eq!(lines.len(), 1, "one summary line, not one per rule: {lines:#?}");
+    assert_eq!(
+        lines.len(),
+        1,
+        "one summary line, not one per rule: {lines:#?}"
+    );
     let line = &lines[0];
     assert!(line.starts_with("warning: 2 unique indexes"), "{line}");
     assert!(
@@ -84,7 +90,10 @@ fn two_missing_indexes_that_cannot_be_made_are_one_line_naming_2() {
     assert!(!line.contains("us_item.tag"), "that one was made: {line}");
     assert!(line.contains("still checked on every write"), "{line}");
     // The index that could be made is there; the two refused are not.
-    assert_eq!(ours(&*b, "us"), vec!["obop_uq_us_item_tag_scope".to_string()]);
+    assert_eq!(
+        ours(&*b, "us"),
+        vec!["obop_uq_us_item_tag_scope".to_string()]
+    );
 }
 
 #[test]
@@ -99,7 +108,9 @@ fn a_serving_role_that_does_not_own_the_table_starts_quietly_when_the_indexes_ex
     assert_eq!(start(&owner, &m), Vec::<String>::new());
     assert_eq!(ours(&*owner.backend(), p).len(), 3);
     // A serving role with the grants of a serving role, which does not own `obop_record`.
-    let url = db.role("serving", "NOSUPERUSER NOCREATEDB NOCREATEROLE").unwrap();
+    let url = db
+        .role("serving", "NOSUPERUSER NOCREATEDB NOCREATEROLE")
+        .unwrap();
     let role = db.role_name("serving");
     db.connect()
         .batch_execute(&format!(
@@ -126,7 +137,10 @@ fn a_serving_role_that_does_not_own_the_table_starts_quietly_when_the_indexes_ex
     assert_eq!(lines.len(), 1, "{lines:#?}");
     let line = &lines[0];
     assert!(line.starts_with("warning: 2 unique indexes"), "{line}");
-    assert!(line.contains("rs_item.code") && line.contains("rs_item.slot"), "{line}");
+    assert!(
+        line.contains("rs_item.code") && line.contains("rs_item.slot"),
+        "{line}"
+    );
     assert!(line.contains("owner"), "{line}");
     // The serving role made nothing; the owner's next start makes them again.
     assert_eq!(ours(&*ob, p).len(), 1);

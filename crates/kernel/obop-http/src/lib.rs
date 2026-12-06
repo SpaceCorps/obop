@@ -1071,7 +1071,11 @@ fn respond(r: Result<obop_commands::Response, CallError>) -> Response {
         Err(e) => {
             // `classify` reads what this request did to the store (the scope `blocking` opened).
             let c = errors::classify(&e);
-            if c.applied.is_some() {
+            if c.code == errors::code::LOCK_TIMEOUT {
+                // J6: the operator sees writes that queue for the write lock past its wait. The
+                // code only: the text is the dispatcher's own, but a log line needs no more.
+                log_line(&format!("write lock wait ran out on a call: {}", c.code));
+            } else if c.applied.is_some() {
                 // The explanation of a refusal reaches no caller, but the operator needs it. Only
                 // the text the store itself made is printed: the text of a call that failed of its
                 // own after a fault was noted can carry what the caller sent (a name, an address,
@@ -1568,7 +1572,10 @@ mod fault_answers {
             Some("none")
         );
         // The operator sees it as what it is, not as a fault of the store.
-        assert_eq!(lines, vec!["write lock wait ran out on a call: lock_timeout"]);
+        assert_eq!(
+            lines,
+            vec!["write lock wait ran out on a call: lock_timeout"]
+        );
     }
 
     #[test]

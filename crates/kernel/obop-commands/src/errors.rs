@@ -60,6 +60,15 @@
 //! result with the same body and `retry_after`; the command line prints `Classified::cli` and
 //! exits with `Classified::exit` (75, "try again later", for a storage fault).
 //!
+//! # A write that waited out the write lock (J6)
+//!
+//! Every write of a locked model takes the write lock `dispatcher.txn` first (`shared::txn_lock`).
+//! When another write holds it for the whole wait, the refusal is `lock_timeout: <the lock and the
+//! wait>`: 503 with `Retry-After`, because the same call may succeed a moment later. It is read
+//! from text like the rows below (so `unforge` keeps a caller from choosing it), and
+//! `classify_with` adds what a storage fault says too: `applied` (`none`, or `partial` when the
+//! request had changed something before its write waited) and the exit status 75.
+//!
 //! # What a text can and cannot select
 //!
 //! A handler string that begins with a code of `TABLE` (`code: message`) is read as that row; that
@@ -132,6 +141,9 @@ pub mod code {
     pub const STORAGE_UNAVAILABLE: &str = "storage_unavailable";
     /// D74: a statement ran into its time limit and was rolled back.
     pub const STORAGE_TIMEOUT: &str = "storage_timeout";
+    /// J6: the write waited for the write lock (`dispatcher.txn`) for the whole wait while another
+    /// write held it; the write did not start, and the same call can be repeated later.
+    pub const LOCK_TIMEOUT: &str = "lock_timeout";
 
     // What `classify` answers for the errors that have always existed. These codes name the
     // class (they are what `Classified::code` holds); the legacy bodies do not carry them.
@@ -179,6 +191,9 @@ const HINT_FIXED_ONCE_CREATED: &str = "The record keeps the values it was create
 pub(crate) const FIXED_ONCE_CREATED: &str = "keeps what it was created with";
 
 const HINT_PARTIAL: &str = "Part of this request was applied and a step it needed was refused. Do not repeat it blindly: read the records it touched, then finish or undo the rest. Retry after the time in Retry-After.";
+
+/// The hint of `lock_timeout` when the request had changed nothing before its write waited.
+const HINT_LOCK_TIMEOUT: &str = "Another write held the write lock for the whole wait, so this write did not start. Nothing was changed. Repeat the same call after the time in Retry-After.";
 
 /// The table: one row per code. Producers of the codes of D75, D77, D78 and step 2 are being built;
 /// their rows are here first so none of them edits a surface. The three storage rows (D74) are
@@ -339,6 +354,13 @@ pub const TABLE: &[Row] = &[
         hint: "This agent already has 100 requests waiting for a person. Nothing was proposed. A person must approve or reject some first.",
     },
     Row {
+        code: code::LOCK_TIMEOUT,
+        status: 503,
+        retry_after: Some(5),
+        origin: "J6",
+        hint: HINT_LOCK_TIMEOUT,
+    },
+    Row {
         code: code::STORAGE_BUSY,
         status: 503,
         retry_after: Some(1),
@@ -431,9 +453,11 @@ pub struct Classified {
     /// The hint the answer carries, for a surface that shows it apart from the body (the JSON-RPC
     /// error of `/mcp`). The errors that have always existed have none.
     pub hint: Option<&'static str>,
-    /// D74, a storage fault only: what became of the call's own changes.
+    /// D74, a storage fault and a write that waited out the write lock (`lock_timeout`, J6) only:
+    /// what became of the call's own changes.
     pub applied: Option<Applied>,
-    /// The exit status of the command line: 1, or `EXIT_TRY_AGAIN` for a storage fault.
+    /// The exit status of the command line: 1, or `EXIT_TRY_AGAIN` for a storage fault and for
+    /// `lock_timeout`.
     pub exit: u8,
     /// A storage fault only: the explanation that came with it (the text of the error), for the
     /// log of the server and the line of the command line. No surface shows it to a caller.
@@ -694,8 +718,53 @@ pub fn classify_with(e: &CallError, seen: &Outcome) -> Classified {
             c.hint = Some(r.hint);
             c
         }
-        CallError::Handler(m) => handler(m, debug),
+        CallError::Handler(m) => match handler(m, debug) {
+            c if c.code == code::LOCK_TIMEOUT => lock_timeout(c, seen),
+            c => c,
+        },
     }
+}
+
+/// The answer for a write that waited out the write lock (J6): the 503 of its row, and, as for a
+/// storage fault, what became of the request's own changes (`applied`, the `X-Obop-Applied`
+/// header) and the exit status "try again" of the command line. The write that waited did not
+/// start; a request that had already changed something before it (`seen`) is `partial`, so it is
+/// not repeated blindly.
+fn lock_timeout(mut c: Classified, seen: &Outcome) -> Classified {
+    let applied = if seen.wrote || seen.partial {
+        Applied::Partial
+    } else {
+        Applied::None
+    };
+    let hint = match applied {
+        Applied::Partial => HINT_PARTIAL,
+        _ => HINT_LOCK_TIMEOUT,
+    };
+    let what = match applied {
+        Applied::Partial => "part of it was applied: do not repeat it blindly",
+        _ => "nothing was changed",
+    };
+    let wait = c.retry_after.unwrap_or(5);
+    let message = c.body["error"].as_str().unwrap_or_default().to_string();
+    c.body["hint"] = json!(hint);
+    c.body["applied"] = json!(applied.word());
+    c.cli = format!("{}: {message} ({what}; try again in {wait} s)", c.code);
+    c.hint = Some(hint);
+    c.applied = Some(applied);
+    c.exit = EXIT_TRY_AGAIN;
+    c
+}
+
+/// The refusal of a write that waited `wait` for the write lock `key` while another write held
+/// it (J6): `lock_timeout: ...`, which `classify` answers with a 503 and `Retry-After`.
+pub(crate) fn lock_timeout_refusal(key: &str, wait: std::time::Duration) -> String {
+    coded(
+        code::LOCK_TIMEOUT,
+        &format!(
+            "waited {} s for the write lock {key}, which another write held the whole time",
+            wait.as_secs_f64()
+        ),
+    )
 }
 
 /// What a call that returned a result must still say when its request hit a storage fault (the
@@ -1066,6 +1135,21 @@ mod tests {
             assert_eq!(c.code, r.code);
             assert_eq!(c.retry_after, r.retry_after, "{}", r.code);
             assert_eq!(c.current_version, None);
+            assert_eq!(c.hint, Some(r.hint), "{}", r.code);
+            if r.code == code::LOCK_TIMEOUT {
+                // J6: the 503 of a write that waited out the write lock says, as a storage fault
+                // does, what became of the call, and the command line exits with "try again".
+                assert_eq!(
+                    c.body,
+                    json!({"error": "the reason, with: a colon", "code": r.code, "hint": r.hint, "applied": "none"})
+                );
+                assert_eq!((c.applied, c.exit), (Some(Applied::None), EXIT_TRY_AGAIN));
+                assert_eq!(
+                    c.cli,
+                    "lock_timeout: the reason, with: a colon (nothing was changed; try again in 5 s)"
+                );
+                continue;
+            }
             // The prefix is the code; the body carries the rest.
             assert_eq!(
                 c.body,
@@ -1073,7 +1157,6 @@ mod tests {
                 "{}",
                 r.code
             );
-            assert_eq!(c.hint, Some(r.hint), "{}", r.code);
             assert_eq!((c.applied, c.exit), (None, 1), "{}", r.code);
             assert_eq!(c.cli, format!("{e:?}"), "{}", r.code);
         }
@@ -1104,6 +1187,7 @@ mod tests {
             ("rate_limited", 429),
             ("already_decided", 409),
             ("too_many_waiting", 409),
+            ("lock_timeout", 503),
             ("storage_busy", 503),
             ("storage_unavailable", 503),
             ("storage_timeout", 503),

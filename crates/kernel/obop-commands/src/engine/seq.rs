@@ -289,19 +289,92 @@ pub(crate) fn ensure_layout(
     }
 }
 
-/// Create the database constraints of `def`. A database that already holds duplicates keeps
-/// working (the write-time check still applies); the failure is reported.
-pub(crate) fn ensure_indexes(backend: &dyn obop_storage::Backend, def: &ModelDef) {
-    for (field, with) in unique_specs(def) {
-        let mut cols = vec![field];
-        cols.extend(with.iter().copied());
-        if let Err(e) = backend.ensure_unique(&index_name(def.name, &cols), def.name, &cols) {
-            warn(format!(
-                "warning: no database constraint for the uniqueness of {}.{field}: {e}. It is still checked on every write",
-                def.name
-            ));
+/// Create the database constraints of `defs` (the models of one module) that the database does not
+/// have yet. The names it has are read once (`Backend::unique_indexes`) and only a missing one is
+/// asked for: the same meaning as `CREATE UNIQUE INDEX IF NOT EXISTS`, which on PostgreSQL needs
+/// the ownership of `obop_record` even when the index is there, so a serving role that does not
+/// own it printed one warning per rule at every start. A backend that lists none (memory) or
+/// cannot list them is asked for every rule, as before. A database that already holds duplicates
+/// keeps working (the write-time check still applies). What could not be made is said in ONE
+/// line for the module: how many, which rules, why, and how the owner makes them.
+pub(crate) fn ensure_indexes<'a>(
+    backend: &dyn obop_storage::Backend,
+    module: &str,
+    defs: impl IntoIterator<Item = &'a ModelDef>,
+) {
+    let have: std::collections::HashSet<String> = backend
+        .unique_indexes()
+        .map(|names| names.into_iter().collect())
+        .unwrap_or_default();
+    let mut refused: Vec<(String, String)> = Vec::new();
+    for def in defs {
+        for (field, with) in unique_specs(def) {
+            let mut cols = vec![field];
+            cols.extend(with.iter().copied());
+            let name = index_name(def.name, &cols);
+            if have.contains(&name) {
+                continue;
+            }
+            if let Err(e) = backend.ensure_unique(&name, def.name, &cols) {
+                refused.push((format!("{}.{field}", def.name), e));
+            }
         }
     }
+    if let Some(line) = missing_indexes_line(module, &refused) {
+        warn(line);
+    }
+}
+
+/// How many rule names and reasons the line names before it says how many more there are.
+const NAMED: usize = 10;
+
+/// The one line for the unique indexes of `module` that could not be made, or `None` when all
+/// could. `refused` holds the rule (`model.field`) and the database's reason.
+fn missing_indexes_line(module: &str, refused: &[(String, String)]) -> Option<String> {
+    if refused.is_empty() {
+        return None;
+    }
+    let more = |n: usize| {
+        if n > NAMED {
+            format!(" and {} more", n - NAMED)
+        } else {
+            String::new()
+        }
+    };
+    let rules: Vec<&str> = refused.iter().map(|(r, _)| r.as_str()).collect();
+    let mut reasons: Vec<&str> = Vec::new();
+    for (_, e) in refused {
+        if !reasons.contains(&e.as_str()) {
+            reasons.push(e);
+        }
+    }
+    let n = refused.len();
+    Some(format!(
+        "warning: {n} unique {} of module {module} could not be made ({}{}): {}{}. \
+         The rules are still checked on every write. When the reason is the ownership of \
+         obop_record, a command that opens the database as its owner makes them (`obop storage \
+         indexes --db <the owner's address>`); when the data breaks a rule, the records that \
+         share its key must be changed first",
+        if n == 1 { "index" } else { "indexes" },
+        rules
+            .iter()
+            .take(NAMED)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", "),
+        more(rules.len()),
+        reasons
+            .iter()
+            .take(3)
+            .copied()
+            .collect::<Vec<_>>()
+            .join("; "),
+        if reasons.len() > 3 {
+            format!(" and {} other reasons", reasons.len() - 3)
+        } else {
+            String::new()
+        },
+    ))
 }
 
 /// Print a warning of the start-up on stderr. In a test, the lines are also kept for the thread

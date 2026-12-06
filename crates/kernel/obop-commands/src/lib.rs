@@ -3243,8 +3243,8 @@ mod tests;
 #[cfg(test)]
 mod unique_bench;
 #[cfg(test)]
-mod unique_tests;
-#[cfg(test)]
 mod unique_start_tests;
+#[cfg(test)]
+mod unique_tests;
 #[cfg(test)]
 mod wide_dates_tests;
