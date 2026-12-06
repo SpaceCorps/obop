@@ -79,14 +79,21 @@ impl Format {
     pub(crate) fn detect(syntax: Syntax, specification: &str) -> Option<Self> {
         // XRechnung 2.x and 3.x: "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0".
         const XRECHNUNG: &str = "#urn:xeinkauf.de:kosit:xrechnung_";
+        // Peppol BIS Billing 3.0: "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0".
+        const PEPPOL: &str = "#urn:fdc:peppol.eu:2017:poacc:billing:3.0";
         const EN16931: &str = "urn:cen.eu:en16931:2017";
         if !specification.starts_with(EN16931) {
             return None;
         }
         let xrechnung = specification.contains(XRECHNUNG);
+        let peppol = specification.contains(PEPPOL);
         Some(match syntax {
             Syntax::Cii if xrechnung => Self::XrechnungCii,
+            // Peppol BIS is UBL only; a CII file claiming it is plain EN 16931 CII.
             Syntax::Cii => Self::En16931Cii,
+            Syntax::Ubl if xrechnung => Self::XrechnungUbl,
+            Syntax::Ubl if peppol => Self::PeppolBis3,
+            Syntax::Ubl => Self::En16931Ubl,
         })
     }
 }
@@ -102,6 +109,8 @@ impl fmt::Display for Format {
 pub(crate) enum Syntax {
     /// UN/CEFACT Cross Industry Invoice D16B.
     Cii,
+    /// OASIS UBL 2.1, an `Invoice` or a `CreditNote`.
+    Ubl,
 }
 
 /// A party: BG-4 seller or BG-7 buyer.
@@ -214,6 +223,24 @@ impl Date {
         let n = |r: std::ops::Range<usize>| s[r].parse::<u16>().unwrap_or(0);
         Self::new(n(0..4), n(4..6) as u8, n(6..8) as u8).ok_or("no such day")
     }
+
+    /// Parse `YYYY-MM-DD`, the form UBL uses (an `xsd:date` without a time zone, as EN 16931
+    /// requires). The reason is in English for [`ReadError::Invalid`](crate::ReadError::Invalid).
+    pub fn parse_iso(s: &str) -> Result<Self, &'static str> {
+        let b = s.as_bytes();
+        let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+        if b.len() != 10
+            || b[4] != b'-'
+            || b[7] != b'-'
+            || !digits(0..4)
+            || !digits(5..7)
+            || !digits(8..10)
+        {
+            return Err("not YYYY-MM-DD");
+        }
+        let n = |r: std::ops::Range<usize>| s[r].parse::<u16>().unwrap_or(0);
+        Self::new(n(0..4), n(5..7) as u8, n(8..10) as u8).ok_or("no such day")
+    }
 }
 
 fn days_in(year: u16, month: u8) -> u8 {
@@ -236,6 +263,28 @@ impl fmt::Display for Date {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iso_dates_are_real_days_without_a_zone() {
+        assert_eq!(
+            Date::parse_iso("2026-11-14").unwrap(),
+            Date::new(2026, 11, 14).unwrap()
+        );
+        assert_eq!(Date::parse_iso("2026-11-31"), Err("no such day"));
+        assert_eq!(Date::parse_iso("2026-02-29"), Err("no such day"));
+        for bad in [
+            "20261114",
+            "2026-11-14Z",
+            "2026-11-14+01:00",
+            "2026-1-14",
+            "2026/11/14",
+            "26-11-14",
+            "",
+            "2026-11-1a",
+        ] {
+            assert_eq!(Date::parse_iso(bad), Err("not YYYY-MM-DD"), "{bad}");
+        }
+    }
 
     #[test]
     fn dates_are_real_days() {
@@ -286,6 +335,43 @@ mod tests {
         assert_eq!(
             Format::detect(Syntax::Cii, "urn:factur-x.eu:1p0:minimum"),
             None
+        );
+
+        assert_eq!(
+            Format::detect(Syntax::Ubl, spec),
+            Some(Format::XrechnungUbl)
+        );
+        let peppol = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0";
+        assert_eq!(
+            Format::detect(Syntax::Ubl, peppol),
+            Some(Format::PeppolBis3)
+        );
+        assert_eq!(
+            Format::detect(Syntax::Cii, peppol),
+            Some(Format::En16931Cii)
+        );
+        assert_eq!(
+            Format::detect(Syntax::Ubl, "urn:cen.eu:en16931:2017"),
+            Some(Format::En16931Ubl)
+        );
+        let names: Vec<&str> = [
+            Format::XrechnungCii,
+            Format::XrechnungUbl,
+            Format::PeppolBis3,
+            Format::En16931Cii,
+            Format::En16931Ubl,
+        ]
+        .map(Format::as_str)
+        .to_vec();
+        assert_eq!(
+            names,
+            [
+                "xrechnung-cii",
+                "xrechnung-ubl",
+                "peppol-bis-3",
+                "en16931-cii",
+                "en16931-ubl"
+            ]
         );
     }
 }
