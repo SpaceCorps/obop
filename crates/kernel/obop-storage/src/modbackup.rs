@@ -231,7 +231,8 @@ fn tables_of(c: &mut impl postgres::GenericClient, schema: &str) -> PR<Vec<Modul
         "SELECT c.relname::text, c.relkind::text, c.relispartition \
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
          WHERE n.nspname = $1 AND c.relkind IN ('r','p','v','m','S','f') \
-           AND coalesce(obj_description(c.oid, 'pg_class'), '') NOT LIKE 'obop: read view of the model %' \
+           AND NOT (c.relkind = 'v' AND c.relname LIKE '\\_own\\_%' \
+                    AND coalesce(obj_description(c.oid, 'pg_class'), '') LIKE 'obop: read view of the model %') \
          ORDER BY c.relname",
         &[&schema],
     )?;
