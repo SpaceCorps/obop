@@ -1878,7 +1878,7 @@ fn check_template_places(c: &mut Ctx, tk: &[Tok], count: usize, line: usize) {
             };
         let calls = place_ok
             && matches!(tk[k].t, T::Sym('\u{1}'))
-            && sym(&tk, k + 1, '(')
+            && sym(tk, k + 1, '(')
             && !{
                 // The word before the name, whatever the name is qualified with.
                 let mut h = k - 1;
