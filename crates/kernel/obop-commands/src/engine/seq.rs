@@ -330,7 +330,7 @@ const NAMED: usize = 10;
 
 /// The one line for the unique indexes of `module` that could not be made, or `None` when all
 /// could. `refused` holds the rule (`model.field`) and the database's reason.
-fn missing_indexes_line(module: &str, refused: &[(String, String)]) -> Option<String> {
+pub(crate) fn missing_indexes_line(module: &str, refused: &[(String, String)]) -> Option<String> {
     if refused.is_empty() {
         return None;
     }
@@ -353,8 +353,8 @@ fn missing_indexes_line(module: &str, refused: &[(String, String)]) -> Option<St
         "warning: {n} unique {} of module {module} could not be made ({}{}): {}{}. \
          The rules are still checked on every write. When the reason is the ownership of \
          obop_record, a command that opens the database as its owner makes them (`obop storage \
-         indexes --db <the owner's address>`); when the data breaks a rule, the records that \
-         share its key must be changed first",
+         indexes` with OBOP_DATABASE_URL set to the owner's address); when the data breaks a \
+         rule, the records that share its key must be changed first",
         if n == 1 { "index" } else { "indexes" },
         rules
             .iter()

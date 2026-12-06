@@ -68,6 +68,17 @@ async fn a_handler_string_with_a_code_of_the_table_answers_as_its_row() {
         }
         assert_eq!(s.as_u16(), r.status, "{}", r.code);
         assert_eq!(h.get("retry-after").is_some(), r.retry_after.is_some());
+        if r.code == errors::code::LOCK_TIMEOUT {
+            // J6: a write that waited out the write lock says what became of the call, as the
+            // 503 of a storage fault does: in the body and in `X-Obop-Applied`.
+            assert_eq!(h.get("retry-after").unwrap(), "5");
+            assert_eq!(h.get("x-obop-applied").unwrap(), "none");
+            assert_eq!(
+                b,
+                json!({"error": "the reason", "code": r.code, "hint": r.hint, "applied": "none"})
+            );
+            continue;
+        }
         assert_eq!(
             b,
             json!({"error": "the reason", "code": r.code, "hint": r.hint}),

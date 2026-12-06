@@ -148,3 +148,27 @@ fn a_serving_role_that_does_not_own_the_table_starts_quietly_when_the_indexes_ex
     assert_eq!(ours(&*ob, p).len(), 3);
     assert_eq!(start(&serving, &m), Vec::<String>::new());
 }
+
+/// The line stays one line however many rules are missing: it names the first ten rules and the
+/// first three distinct reasons and counts the rest; nothing missing is no line.
+#[test]
+fn the_line_names_ten_rules_and_three_reasons_and_counts_the_rest() {
+    use crate::engine::seq::missing_indexes_line;
+    assert_eq!(missing_indexes_line("m", &[]), None);
+    let refused: Vec<(String, String)> = (0..12)
+        .map(|i| (format!("m_item.f{i}"), format!("reason {}", i % 4)))
+        .collect();
+    let line = missing_indexes_line("m", &refused).unwrap();
+    assert!(!line.contains('\n'), "{line}");
+    assert!(
+        line.starts_with("warning: 12 unique indexes of module m could not be made (m_item.f0, "),
+        "{line}"
+    );
+    assert!(line.contains("m_item.f9 and 2 more)"), "{line}");
+    assert!(!line.contains("m_item.f10"), "{line}");
+    assert!(
+        line.contains("reason 0; reason 1; reason 2 and 1 other reasons."),
+        "{line}"
+    );
+    assert!(line.contains("OBOP_DATABASE_URL"), "{line}");
+}
