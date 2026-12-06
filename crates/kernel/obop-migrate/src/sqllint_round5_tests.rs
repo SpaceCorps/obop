@@ -494,7 +494,7 @@ fn a_zero_character_is_the_syntax_refusal_and_a_unicode_escape_for_p_is_read() {
     // The review's two cases came back as `syntax`. In a Rust text, `"\0070"` is a zero character
     // and then `070`: the lint refuses a text with a zero character, with that reason. Written as a
     // backslash and `0070` (the escape of `p`), the same text is read, and the name is `public`.
-    let nul = "DELETE FROM U&\"\0070ublic\".alpha_item;";
+    let nul = "DELETE FROM U&\"\u{0}070ublic\".alpha_item;";
     let all = found(nul);
     assert!(
         all.iter()
@@ -513,7 +513,7 @@ fn a_zero_character_is_the_syntax_refusal_and_a_unicode_escape_for_p_is_read() {
         &function(tpl),
         &["outside-schema"],
     );
-    let nul_tpl = "EXECUTE format(U&'DELETE FROM \0070ublic.alpha_item');";
+    let nul_tpl = "EXECUTE format(U&'DELETE FROM \u{0}070ublic.alpha_item');";
     let all = found(&function(nul_tpl));
     assert!(all.iter().any(|p| p.contains("zero character")), "{all:?}");
 }
