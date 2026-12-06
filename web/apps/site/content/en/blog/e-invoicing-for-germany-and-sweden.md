@@ -1,7 +1,7 @@
 ---
 title: "E-invoicing for Germany and Sweden: what we are building"
 description: "Germany makes structured e-invoices compulsory for every business from 2028, and Swedish public buyers already receive them. This is how obop plans to read, check and write them, and what exists today."
-date: "2026-11-25"
+date: "2026-12-06"
 author: "Abhinav Singh"
 ---
 
@@ -13,7 +13,7 @@ An invoicing app that cannot write an e-invoice stops being usable in Germany fo
 
 In Sweden the same European standard applies to invoices to public buyers. A Swedish business that sells to a municipality, a region or a state agency needs it today.
 
-Many businesses are not ready yet. In a 2026 report by Quadient, a vendor of e-invoicing software, based on more than 300 German B2B businesses, 89 percent were confident they would meet the deadlines, but only 6 percent had fully met the operational requirements.
+Many businesses are not ready yet. In a survey by the vendor Quadient (April 2026, self-reported) of more than 300 German B2B businesses, 89 percent were confident they would meet the deadlines, but only 6 percent had fully met the operational requirements.
 
 ## What the law asks for
 
@@ -29,7 +29,7 @@ Germany accepts several formats. obop plans to handle three of them: XRechnung, 
 
 ## Sweden
 
-In Sweden the duty covers invoices to the public sector. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) came into force on 2019-04-01. For procurements begun from that date, a supplier's invoices to a public buyer must be electronic invoices that follow the European standard, EN 16931 (4 §), and public buyers must receive and process such invoices (5 §). Supplier and buyer may agree on another standard. The law does not name a format. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), responsible for the related regulations since 2026-07-01, recommends Peppol BIS Billing 3, an implementation of EN 16931, and [state agencies must support it](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Public buyers must be registered in Peppol as invoice recipients and must be able to receive both UBL and CII.
+In Sweden the duty covers invoices to the public sector. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) came into force on 2019-04-01. For procurements begun from that date, a supplier's invoices to a public buyer must be electronic invoices that follow the European standard, EN 16931 (4 §), and public buyers must receive and process such invoices (5 §). Supplier and buyer may agree on another standard. The law does not name a format. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [responsible since 2026-07-01 for the regulations on electronic information exchange for state agencies (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), recommends Peppol BIS Billing 3, an implementation of EN 16931, and [state agencies must support it](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Public buyers must be registered in Peppol as invoice recipients and must be able to receive both UBL and CII.
 
 ## What obop has today
 
@@ -101,26 +101,29 @@ The German pack has a target date of 2027-09-30 for its stable release, three mo
 
 ## What comes next
 
-The reader is in active development: it already reads the header of every UBL invoice in our test set of 119 sample files, and refuses oversized files and unsafe XML. Next it reads the seller and buyer, the lines, the VAT breakdown and the totals. CII follows, then the checks.
+obop now has a library, `obop-edi`, that reads e-invoices in both syntaxes, CII and UBL: XRechnung, Peppol BIS Billing 3.0 and plain EN 16931. It reads the number, the dates, the seller and the buyer, the lines, the VAT breakdown and the totals into one record, refuses unsafe XML, and is tested against 9 sample files of our own. It is not connected to the Invoicing app yet, so you cannot upload an e-invoice today. Still to come: the checks (that the totals add up, the rules of EN 16931 and XRechnung, and the search for duplicates), reading the XML inside a ZUGFeRD PDF, and connecting the reader to Invoicing.
 
 You can follow the work in the [repository](https://github.com/SpaceCorps/obop), where the [plan for the German pack](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) and the [decisions](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) behind it are public.
 
 ## Sources
 
-(retrieved 2026-11-25, and 2026-11-28 for the ones marked)
+(retrieved 2026-11-25, or on the date shown)
 
 - [§ 14 UStG, Ausstellung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 14b UStG, Aufbewahrung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14b.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 27 UStG, Allgemeine Übergangsvorschriften (Absatz 38)](https://www.gesetze-im-internet.de/ustg_1980/__27.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 33 UStDV, Rechnungen über Kleinbeträge](https://www.gesetze-im-internet.de/ustdv_1980/__33.html), Bundesministerium der Justiz (gesetze-im-internet.de)
-- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-11-28)
+- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-12-06)
+- [E-Rechnung ab 2027 – sind deutsche Unternehmen wirklich bereit?](https://www.quadient.com/de-de/blog/e-rechnung-ab-2027-sind-deutsche-unternehmen-wirklich-bereit), Quadient (2026-12-06)
 - [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/), Sveriges riksdag
 - [Regler för e-handel och e-faktura](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), Upphandlingsmyndigheten
-- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten
+- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten (2026-12-06)
+- [Förordning (2003:770) om statliga myndigheters elektroniska informationsutbyte, 3 § (ändrad genom SFS 2026:597)](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2003770-om-statl_sfs-2003-770/), Sveriges riksdag (2026-12-06)
 - [XRechnung](https://xeinkauf.de/xrechnung/), XStandards Einkauf (KoSIT)
 - [ZUGFeRD/Factur-X](https://www.ferd-net.de/standards/zugferd), FeRD
 - [ZUGFeRD 2.5.2 english](https://www.ferd-net.de/publikationen-produkte/publikationen/detailseite/zugferd-252-english), FeRD
 - [Peppol BIS Billing 3.0](https://docs.peppol.eu/poacc/billing/3.0/), OpenPeppol
 - [docs/spec/finance.md (sections 4.6 and 5.7, the capability table and 'Agentic first')](https://github.com/SpaceCorps/obop/blob/main/docs/spec/finance.md), obop (2026-11-28)
+- [crates/kernel/obop-edi](https://github.com/SpaceCorps/obop/tree/main/crates/kernel/obop-edi), obop (2026-12-06)
 - [docs/LOCALIZATION.md](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md), obop
 - [docs/DECISIONS.md](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md), obop

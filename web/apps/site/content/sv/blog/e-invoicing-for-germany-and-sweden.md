@@ -1,7 +1,7 @@
 ---
 title: "E-faktura för Tyskland och Sverige: det här bygger vi"
 description: "Tyskland gör strukturerade e-fakturor obligatoriska för alla företag från 2028, och svenska upphandlande myndigheter tar redan emot dem. Så här planerar obop att läsa, kontrollera och skriva dem, och det här finns i dag."
-date: "2026-11-25"
+date: "2026-12-06"
 author: "Abhinav Singh"
 ---
 
@@ -13,7 +13,7 @@ En faktureringsapp som inte kan skriva en e-faktura går inte längre att använ
 
 I Sverige gäller samma europeiska standard för fakturor till upphandlande myndigheter. Ett svenskt företag som säljer till en kommun, en region eller en statlig myndighet behöver den redan i dag.
 
-Många företag är inte redo än. I en rapport från 2026 av Quadient, en leverantör av programvara för e-faktura, som bygger på mer än 300 tyska B2B-företag, var 89 procent säkra på att de skulle klara tidsfristerna, men bara 6 procent hade helt uppfyllt de operativa kraven.
+Många företag är inte redo än. I en enkät av leverantören Quadient (april 2026, egna uppgifter) bland mer än 300 tyska B2B-företag var 89 procent säkra på att de skulle klara tidsfristerna, men bara 6 procent hade helt uppfyllt de operativa kraven.
 
 ## Vad lagen kräver
 
@@ -29,7 +29,7 @@ Tyskland godtar flera format. obop planerar att hantera tre av dem: XRechnung, Z
 
 ## Sverige
 
-I Sverige gäller kravet fakturor till den offentliga sektorn. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) trädde i kraft 2019-04-01. För upphandlingar som har påbörjats från och med den dagen ska en leverantörs fakturor till en upphandlande myndighet vara elektroniska fakturor som följer den europeiska standarden EN 16931 (4 §), och upphandlande myndigheter ska ta emot och behandla sådana fakturor (5 §). Leverantören och den upphandlande myndigheten får komma överens om en annan standard. Lagen anger inget format. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), som sedan 2026-07-01 ansvarar för de tillhörande föreskrifterna, rekommenderar Peppol BIS Billing 3, en tillämpning av EN 16931, och [statliga myndigheter måste stödja den](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Upphandlande myndigheter ska vara registrerade i Peppol som fakturamottagare och kunna ta emot både UBL och CII.
+I Sverige gäller kravet fakturor till den offentliga sektorn. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) trädde i kraft 2019-04-01. För upphandlingar som har påbörjats från och med den dagen ska en leverantörs fakturor till en upphandlande myndighet vara elektroniska fakturor som följer den europeiska standarden EN 16931 (4 §), och upphandlande myndigheter ska ta emot och behandla sådana fakturor (5 §). Leverantören och den upphandlande myndigheten får komma överens om en annan standard. Lagen anger inget format. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [som sedan 2026-07-01 ansvarar för föreskrifterna om statliga myndigheters elektroniska informationsutbyte (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), rekommenderar Peppol BIS Billing 3, en tillämpning av EN 16931, och [statliga myndigheter måste stödja den](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Upphandlande myndigheter ska vara registrerade i Peppol som fakturamottagare och kunna ta emot både UBL och CII.
 
 ## Det här har obop i dag
 
@@ -101,26 +101,29 @@ Det tyska paketet har 2027-09-30 som måldatum för sin stabila version, tre må
 
 ## Vad som kommer härnäst
 
-Läsmodulen är under aktiv utveckling: den läser redan fakturahuvudet i varje UBL-faktura i vår testsamling på 119 exempelfiler och avvisar för stora filer och osäker XML. Härnäst läser den säljare och köpare, raderna, momsuppdelningen och summorna. Sedan kommer CII och därefter kontrollerna.
+obop har nu ett bibliotek, `obop-edi`, som läser e-fakturor i båda syntaxerna, CII och UBL: XRechnung, Peppol BIS Billing 3.0 och ren EN 16931. Det läser nummer, datum, säljare och köpare, raderna, momsuppdelningen och summorna till en post, avvisar osäker XML och testas mot 9 egna exempelfiler. Det är ännu inte kopplat till fakturaappen, så det går inte att ladda upp en e-faktura i dag. Kvar att göra: kontrollerna (att summorna stämmer, reglerna i EN 16931 och XRechnung och sökningen efter dubbletter), att läsa XML-filen i en ZUGFeRD-PDF och att koppla läsmodulen till fakturaappen.
 
 Du kan följa arbetet i [repot](https://github.com/SpaceCorps/obop), där [planen för det tyska paketet](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) och [besluten](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) bakom den är offentliga.
 
 ## Källor
 
-(hämtade 2026-11-25, och 2026-11-28 för de markerade)
+(hämtade 2026-11-25 eller det angivna datumet)
 
 - [§ 14 UStG, Ausstellung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 14b UStG, Aufbewahrung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14b.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 27 UStG, Allgemeine Übergangsvorschriften (Absatz 38)](https://www.gesetze-im-internet.de/ustg_1980/__27.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 33 UStDV, Rechnungen über Kleinbeträge](https://www.gesetze-im-internet.de/ustdv_1980/__33.html), Bundesministerium der Justiz (gesetze-im-internet.de)
-- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-11-28)
+- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-12-06)
+- [E-Rechnung ab 2027 – sind deutsche Unternehmen wirklich bereit?](https://www.quadient.com/de-de/blog/e-rechnung-ab-2027-sind-deutsche-unternehmen-wirklich-bereit), Quadient (2026-12-06)
 - [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/), Sveriges riksdag
 - [Regler för e-handel och e-faktura](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), Upphandlingsmyndigheten
-- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten
+- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten (2026-12-06)
+- [Förordning (2003:770) om statliga myndigheters elektroniska informationsutbyte, 3 § (ändrad genom SFS 2026:597)](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2003770-om-statl_sfs-2003-770/), Sveriges riksdag (2026-12-06)
 - [XRechnung](https://xeinkauf.de/xrechnung/), XStandards Einkauf (KoSIT)
 - [ZUGFeRD/Factur-X](https://www.ferd-net.de/standards/zugferd), FeRD
 - [ZUGFeRD 2.5.2 english](https://www.ferd-net.de/publikationen-produkte/publikationen/detailseite/zugferd-252-english), FeRD
 - [Peppol BIS Billing 3.0](https://docs.peppol.eu/poacc/billing/3.0/), OpenPeppol
 - [docs/spec/finance.md (sections 4.6 and 5.7, the capability table and 'Agentic first')](https://github.com/SpaceCorps/obop/blob/main/docs/spec/finance.md), obop (2026-11-28)
+- [crates/kernel/obop-edi](https://github.com/SpaceCorps/obop/tree/main/crates/kernel/obop-edi), obop (2026-12-06)
 - [docs/LOCALIZATION.md](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md), obop
 - [docs/DECISIONS.md](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md), obop

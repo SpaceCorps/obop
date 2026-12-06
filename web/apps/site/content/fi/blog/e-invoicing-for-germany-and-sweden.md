@@ -1,7 +1,7 @@
 ---
 title: "Verkkolaskutus Saksaan ja Ruotsiin: mitä rakennamme"
 description: "Saksa tekee rakenteisesta verkkolaskusta pakollisen kaikille yrityksille vuodesta 2028, ja Ruotsin julkiset hankkijat ottavat niitä jo vastaan. Näin obop aikoo lukea, tarkistaa ja kirjoittaa niitä, ja tämä on olemassa jo nyt."
-date: "2026-11-25"
+date: "2026-12-06"
 author: "Abhinav Singh"
 ---
 
@@ -13,7 +13,7 @@ Laskutussovellus, joka ei osaa kirjoittaa verkkolaskua, ei enää kelpaa Saksass
 
 Ruotsissa sama eurooppalainen standardi koskee julkisille hankkijoille lähetettäviä laskuja. Ruotsalainen yritys, joka myy kunnalle, alueelle tai valtion virastolle, tarvitsee sitä jo tänään.
 
-Monet yritykset eivät ole vielä valmiita. Verkkolaskutusohjelmistoja myyvän Quadientin vuoden 2026 raportissa, joka perustuu yli 300 saksalaiseen B2B-yritykseen, 89 prosenttia luotti ehtivänsä määräaikoihin, mutta vain 6 prosenttia oli täyttänyt toiminnalliset vaatimukset kokonaan.
+Monet yritykset eivät ole vielä valmiita. Ohjelmistotoimittaja Quadientin kyselyssä (huhtikuu 2026, yritysten oma ilmoitus) yli 300 saksalaiselle B2B-yritykselle 89 prosenttia luotti ehtivänsä määräaikoihin, mutta vain 6 prosenttia oli täyttänyt toiminnalliset vaatimukset kokonaan.
 
 ## Mitä laki vaatii
 
@@ -29,7 +29,7 @@ Saksa hyväksyy useita muotoja. obop aikoo tukea niistä kolmea: XRechnung, ZUGF
 
 ## Ruotsi
 
-Ruotsissa velvoite koskee julkiselle sektorille lähetettäviä laskuja. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) tuli voimaan 2019-04-01. Siitä päivästä alkaen aloitetuissa hankinnoissa toimittajan julkiselle hankkijalle lähettämien laskujen on oltava eurooppalaista standardia EN 16931 noudattavia sähköisiä laskuja (4 §), ja julkisten hankkijoiden on otettava vastaan ja käsiteltävä tällaisia laskuja (5 §). Toimittaja ja hankkija voivat sopia toisesta standardista. Laki ei nimeä muotoa. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), joka on vastannut asiaan liittyvistä määräyksistä 2026-07-01 alkaen, suosittelee Peppol BIS Billing 3:a, joka on EN 16931:n toteutus, ja [valtion virastojen on tuettava sitä](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Julkisten hankkijoiden on oltava rekisteröityinä Peppoliin laskujen vastaanottajina, ja niiden on pystyttävä ottamaan vastaan sekä UBL että CII.
+Ruotsissa velvoite koskee julkiselle sektorille lähetettäviä laskuja. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) tuli voimaan 2019-04-01. Siitä päivästä alkaen aloitetuissa hankinnoissa toimittajan julkiselle hankkijalle lähettämien laskujen on oltava eurooppalaista standardia EN 16931 noudattavia sähköisiä laskuja (4 §), ja julkisten hankkijoiden on otettava vastaan ja käsiteltävä tällaisia laskuja (5 §). Toimittaja ja hankkija voivat sopia toisesta standardista. Laki ei nimeä muotoa. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [joka on 2026-07-01 alkaen vastannut valtion virastojen sähköistä tiedonvaihtoa koskevista määräyksistä (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), suosittelee Peppol BIS Billing 3:a, joka on EN 16931:n toteutus, ja [valtion virastojen on tuettava sitä](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Julkisten hankkijoiden on oltava rekisteröityinä Peppoliin laskujen vastaanottajina, ja niiden on pystyttävä ottamaan vastaan sekä UBL että CII.
 
 ## Mitä obopissa on tänään
 
@@ -101,26 +101,29 @@ Saksan paketin vakaan version tavoitepäivä on 2027-09-30, kolme kuukautta enne
 
 ## Mitä seuraavaksi
 
-Lukumoduuli on aktiivisessa kehityksessä: se lukee jo jokaisen UBL-laskun otsikon 119 esimerkkitiedoston testijoukossamme ja hylkää liian suuret tiedostot ja vaarallisen XML:n. Seuraavaksi se lukee myyjän ja ostajan, rivit, arvonlisäveron erittelyn ja summat. Sen jälkeen tulee CII ja sitten tarkistukset.
+obopissa on nyt kirjasto, `obop-edi`, joka lukee verkkolaskuja molemmilla syntakseilla, CII:llä ja UBL:llä: XRechnung, Peppol BIS Billing 3.0 ja pelkkä EN 16931. Se lukee numeron, päivämäärät, myyjän ja ostajan, rivit, arvonlisäveron erittelyn ja summat yhdeksi tietueeksi, hylkää vaarallisen XML:n ja on testattu yhdeksällä omalla esimerkkitiedostolla. Sitä ei ole vielä yhdistetty laskutussovellukseen, joten verkkolaskua ei voi vielä tänään ladata. Vielä tulossa: tarkistukset (täsmäävätkö summat, EN 16931:n ja XRechnungin säännöt sekä kaksoiskappaleiden haku), ZUGFeRD-PDF:n sisältämän XML:n lukeminen ja lukumoduulin yhdistäminen laskutukseen.
 
 Voit seurata työtä [repositoriossa](https://github.com/SpaceCorps/obop), jossa [Saksan paketin suunnitelma](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) ja sen taustalla olevat [päätökset](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) ovat julkisia.
 
 ## Lähteet
 
-(haettu 2026-11-25, merkityt lähteet 2026-11-28)
+(haettu 2026-11-25 tai merkittynä päivänä)
 
 - [§ 14 UStG, Ausstellung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 14b UStG, Aufbewahrung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14b.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 27 UStG, Allgemeine Übergangsvorschriften (Absatz 38)](https://www.gesetze-im-internet.de/ustg_1980/__27.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 33 UStDV, Rechnungen über Kleinbeträge](https://www.gesetze-im-internet.de/ustdv_1980/__33.html), Bundesministerium der Justiz (gesetze-im-internet.de)
-- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-11-28)
+- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-12-06)
+- [E-Rechnung ab 2027 – sind deutsche Unternehmen wirklich bereit?](https://www.quadient.com/de-de/blog/e-rechnung-ab-2027-sind-deutsche-unternehmen-wirklich-bereit), Quadient (2026-12-06)
 - [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/), Sveriges riksdag
 - [Regler för e-handel och e-faktura](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), Upphandlingsmyndigheten
-- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten
+- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten (2026-12-06)
+- [Förordning (2003:770) om statliga myndigheters elektroniska informationsutbyte, 3 § (ändrad genom SFS 2026:597)](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2003770-om-statl_sfs-2003-770/), Sveriges riksdag (2026-12-06)
 - [XRechnung](https://xeinkauf.de/xrechnung/), XStandards Einkauf (KoSIT)
 - [ZUGFeRD/Factur-X](https://www.ferd-net.de/standards/zugferd), FeRD
 - [ZUGFeRD 2.5.2 english](https://www.ferd-net.de/publikationen-produkte/publikationen/detailseite/zugferd-252-english), FeRD
 - [Peppol BIS Billing 3.0](https://docs.peppol.eu/poacc/billing/3.0/), OpenPeppol
 - [docs/spec/finance.md (sections 4.6 and 5.7, the capability table and 'Agentic first')](https://github.com/SpaceCorps/obop/blob/main/docs/spec/finance.md), obop (2026-11-28)
+- [crates/kernel/obop-edi](https://github.com/SpaceCorps/obop/tree/main/crates/kernel/obop-edi), obop (2026-12-06)
 - [docs/LOCALIZATION.md](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md), obop
 - [docs/DECISIONS.md](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md), obop

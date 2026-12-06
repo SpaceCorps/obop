@@ -1,7 +1,7 @@
 ---
 title: "La facture électronique pour l'Allemagne et la Suède : ce que nous construisons"
 description: "L'Allemagne rend la facture électronique structurée obligatoire pour toutes les entreprises à partir de 2028, et les acheteurs publics suédois en reçoivent déjà. Voici comment obop prévoit de les lire, de les vérifier et de les écrire, et ce qui existe aujourd'hui."
-date: "2026-11-25"
+date: "2026-12-06"
 author: "Abhinav Singh"
 ---
 
@@ -13,7 +13,7 @@ Une application de facturation qui ne sait pas écrire de facture électronique 
 
 En Suède, la même norme européenne s'applique aux factures adressées aux acheteurs publics. Une entreprise suédoise qui vend à une commune, à une région ou à une administration de l'État en a besoin dès aujourd'hui.
 
-Beaucoup d'entreprises ne sont pas encore prêtes. Dans un rapport de 2026 de Quadient, un éditeur de logiciels de facture électronique, fondé sur plus de 300 entreprises B2B allemandes, 89 % se disaient confiantes de respecter les échéances, mais seulement 6 % remplissaient entièrement les exigences opérationnelles.
+Beaucoup d'entreprises ne sont pas encore prêtes. Dans une enquête de l'éditeur Quadient (avril 2026, réponses déclaratives) auprès de plus de 300 entreprises B2B allemandes, 89 % se disaient confiantes de respecter les échéances, mais seulement 6 % remplissaient entièrement les exigences opérationnelles.
 
 ## Ce que la loi exige
 
@@ -29,7 +29,7 @@ L'Allemagne accepte plusieurs formats. obop prévoit d'en prendre en charge troi
 
 ## La Suède
 
-En Suède, l'obligation porte sur les factures adressées au secteur public. La [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) est entrée en vigueur le 2019-04-01. Pour les marchés lancés à partir de cette date, les factures d'un fournisseur à un acheteur public doivent être des factures électroniques conformes à la norme européenne EN 16931 (4 §), et les acheteurs publics doivent recevoir et traiter ces factures (5 §). Le fournisseur et l'acheteur peuvent convenir d'une autre norme. La loi ne désigne aucun format. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), chargée de la réglementation correspondante depuis le 2026-07-01, recommande Peppol BIS Billing 3, une mise en œuvre d'EN 16931, et [les administrations de l'État doivent le prendre en charge](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Les acheteurs publics doivent être enregistrés dans Peppol comme destinataires de factures et pouvoir recevoir à la fois UBL et CII.
+En Suède, l'obligation porte sur les factures adressées au secteur public. La [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) est entrée en vigueur le 2019-04-01. Pour les marchés lancés à partir de cette date, les factures d'un fournisseur à un acheteur public doivent être des factures électroniques conformes à la norme européenne EN 16931 (4 §), et les acheteurs publics doivent recevoir et traiter ces factures (5 §). Le fournisseur et l'acheteur peuvent convenir d'une autre norme. La loi ne désigne aucun format. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [chargée depuis le 2026-07-01 de la réglementation sur l'échange électronique d'informations des administrations de l'État (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), recommande Peppol BIS Billing 3, une mise en œuvre d'EN 16931, et [les administrations de l'État doivent le prendre en charge](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Les acheteurs publics doivent être enregistrés dans Peppol comme destinataires de factures et pouvoir recevoir à la fois UBL et CII.
 
 ## Ce qu'obop a aujourd'hui
 
@@ -101,26 +101,29 @@ Le paquet allemand a pour date cible de sa version stable le 2027-09-30, trois m
 
 ## La suite
 
-Le module de lecture est en développement actif : il lit déjà l'en-tête de chaque facture UBL de notre jeu de test de 119 fichiers d'exemple, et refuse les fichiers trop volumineux et le XML non sûr. Ensuite, il lira le vendeur et l'acheteur, les lignes, la ventilation de la TVA et les totaux. Viendront ensuite CII, puis les vérifications.
+obop dispose désormais d'une bibliothèque, `obop-edi`, qui lit les factures électroniques dans les deux syntaxes, CII et UBL : XRechnung, Peppol BIS Billing 3.0 et EN 16931 simple. Elle lit le numéro, les dates, le vendeur et l'acheteur, les lignes, la ventilation de la TVA et les totaux dans un seul enregistrement, refuse le XML non sûr et est testée sur 9 fichiers d'exemple qui nous sont propres. Elle n'est pas encore reliée à l'application de facturation : vous ne pouvez donc pas encore y déposer une facture électronique. Restent à faire : les vérifications (que les totaux tombent juste, les règles d'EN 16931 et de XRechnung, et la recherche de doublons), la lecture du XML contenu dans un PDF ZUGFeRD, et le raccordement du module de lecture à la facturation.
 
 Vous pouvez suivre le travail dans le [dépôt](https://github.com/SpaceCorps/obop), où le [plan du paquet allemand](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) et les [décisions](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) qui le fondent sont publics.
 
 ## Sources
 
-(consultées le 2026-11-25, et le 2026-11-28 pour celles qui sont indiquées)
+(consultées le 2026-11-25 ou à la date indiquée)
 
 - [§ 14 UStG, Ausstellung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 14b UStG, Aufbewahrung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14b.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 27 UStG, Allgemeine Übergangsvorschriften (Absatz 38)](https://www.gesetze-im-internet.de/ustg_1980/__27.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 33 UStDV, Rechnungen über Kleinbeträge](https://www.gesetze-im-internet.de/ustdv_1980/__33.html), Bundesministerium der Justiz (gesetze-im-internet.de)
-- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-11-28)
+- [E-Rechnung Deutschland 2026: Die B2B-Halbzeitbilanz](https://www.quadient.com/de/ressourcen/e-rechnung-deutschland-bericht-2026), Quadient (2026-12-06)
+- [E-Rechnung ab 2027 – sind deutsche Unternehmen wirklich bereit?](https://www.quadient.com/de-de/blog/e-rechnung-ab-2027-sind-deutsche-unternehmen-wirklich-bereit), Quadient (2026-12-06)
 - [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/), Sveriges riksdag
 - [Regler för e-handel och e-faktura](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), Upphandlingsmyndigheten
-- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten
+- [E-faktura från statliga myndigheter](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), Upphandlingsmyndigheten (2026-12-06)
+- [Förordning (2003:770) om statliga myndigheters elektroniska informationsutbyte, 3 § (ändrad genom SFS 2026:597)](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2003770-om-statl_sfs-2003-770/), Sveriges riksdag (2026-12-06)
 - [XRechnung](https://xeinkauf.de/xrechnung/), XStandards Einkauf (KoSIT)
 - [ZUGFeRD/Factur-X](https://www.ferd-net.de/standards/zugferd), FeRD
 - [ZUGFeRD 2.5.2 english](https://www.ferd-net.de/publikationen-produkte/publikationen/detailseite/zugferd-252-english), FeRD
 - [Peppol BIS Billing 3.0](https://docs.peppol.eu/poacc/billing/3.0/), OpenPeppol
 - [docs/spec/finance.md (sections 4.6 and 5.7, the capability table and 'Agentic first')](https://github.com/SpaceCorps/obop/blob/main/docs/spec/finance.md), obop (2026-11-28)
+- [crates/kernel/obop-edi](https://github.com/SpaceCorps/obop/tree/main/crates/kernel/obop-edi), obop (2026-12-06)
 - [docs/LOCALIZATION.md](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md), obop
 - [docs/DECISIONS.md](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md), obop
