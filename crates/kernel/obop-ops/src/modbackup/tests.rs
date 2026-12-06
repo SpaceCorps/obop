@@ -1488,8 +1488,11 @@ fn a_sealed_backup_restores_the_read_of_a_typed_model_before_the_steps_that_use_
 /// no server is needed here).
 #[test]
 fn a_restore_that_fails_because_a_model_has_no_table_says_so_and_not_only_force() {
-    let hint = "module alpha sql step 0001 (x) failed: relation \"mod_alpha._own_alpha_item\" does not exist (SQLSTATE 42P01); the step reads {schema}._own_alpha_item, the view of a typed model of this module: it exists only when the model has its own table (`obop storage layout apply MODEL` makes it)";
-    let e = failed("alpha", hint, 12);
+    let hint = format!(
+        "module alpha sql step 0001 (x) failed: relation \"mod_alpha._own_alpha_item\" does not exist (SQLSTATE 42P01); the step reads {{schema}}._own_alpha_item, the view of a typed model of this module: it exists only when the model has its own table (`{}` makes it)",
+        obop_migrate::modsteps::LAYOUT_APPLY_COMMAND
+    );
+    let e = failed("alpha", &hint, 12);
     assert!(e.starts_with("restore_modules_failed: the 12 records are restored"));
     assert!(e.contains("has no table in this database"), "{e}");
     assert!(e.contains("obop storage layout apply MODEL"), "{e}");
@@ -1500,4 +1503,74 @@ fn a_restore_that_fails_because_a_model_has_no_table_says_so_and_not_only_force(
         "{e}"
     );
     assert!(!e.contains("has no table"), "{e}");
+}
+
+/// A real restore into a database where the model that a step reads has no table: the replay of
+/// the step fails with a missing relation, the replay adds the migrator's hint, and the message
+/// of the restore names the command to run first. `--force` fails the same way, which the message
+/// says (round 5: the first fix keyed on a text that the replay never produced).
+#[test]
+fn a_restore_into_a_database_where_the_model_has_no_table_names_the_command_to_run_first() {
+    let Some(w) = Two::new() else { return };
+    let src: Arc<dyn Backend> = obop_storage::open(w.db().url()).unwrap();
+    item_model(&src);
+    for (id, name) in [("1", "ann"), ("2", "bo")] {
+        let rec = serde_json::json!({"name": name, "email": format!("{name}@example.test")});
+        src.insert("alpha_item", id, rec.as_object().unwrap())
+            .unwrap();
+    }
+    let links = item_reads();
+    let migrator = Migrator::with_steps(src.clone(), KeyRing::default(), Vec::new())
+        .with_module_steps(item_defs().into_iter().map(|d| d.steps).collect())
+        .with_module_links(item_reads())
+        .with_module_login(Some(w.login.clone()))
+        .by("test");
+    migrator.run(false).unwrap();
+    let pool = ModuleSqlPool::open_linked(
+        &ModuleSqlConfig::new(&w.login_url),
+        &[
+            ("alpha".to_string(), SqlSession::new()),
+            ("beta".to_string(), SqlSession::new()),
+        ],
+        &links,
+    )
+    .unwrap();
+    let dir = Dir::new();
+    let mb = ModuleBackup::new(item_defs(), Some(w.login.clone()))
+        .with_links(links.clone())
+        .with_pool(pool);
+    let keys =
+        Keys::from_ring(KeyRing::from_secrets("a throw-away key for this test only", &[]).unwrap());
+    let c =
+        backup::create_at_with_modules(&src, None, Some(&mb), 0, &dir.0, &keys, T0, &mut |_| {})
+            .unwrap();
+    // The target has not declared the model: no table for it, so no view to read.
+    let Some(w2) = Two::new() else { return };
+    let dst: Arc<dyn Backend> = obop_storage::open(w2.db().url()).unwrap();
+    let side = ModuleBackup::new(item_defs(), Some(w2.login.clone())).with_links(links.clone());
+    for force in [false, true] {
+        let e = match backup::restore_with_modules(
+            &dst,
+            None,
+            Some(&side),
+            latest(),
+            &c.data_path,
+            RestoreOptions {
+                force,
+                dry_run: false,
+            },
+            &keys,
+            Vec::new(),
+            &mut |_| {},
+        ) {
+            Ok(_) => panic!("force={force}: the restore went through without the table"),
+            Err(e) => e,
+        };
+        let e = e.to_string();
+        assert!(
+            e.contains("has no table in this database")
+                && e.contains(obop_migrate::modsteps::LAYOUT_APPLY_COMMAND),
+            "force={force}: {e}"
+        );
+    }
 }

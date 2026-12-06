@@ -132,7 +132,37 @@ pub struct SqlStep {
     digest: String,
 }
 
+/// The command that gives a typed model its table, and with it the read view `_own_<model>` that
+/// a step may read (D99 Decision 18). A step that fails because the view is not there says it
+/// ([`SqlStep::missing_read_view_hint`]), in a run of the migrator and in the replay of a restore,
+/// and `obop-ops` recognises the failure of a restore by this text.
+pub const LAYOUT_APPLY_COMMAND: &str = "obop storage layout apply MODEL";
+
 impl SqlStep {
+    /// What to add to the error `e` of this step when it failed because the read view of one of the
+    /// module's own typed models is not there (the model has no table in this database): the
+    /// views the step reads, and the command that makes the table. `None` for any other failure.
+    pub fn missing_read_view_hint(&self, e: &str) -> Option<String> {
+        if !(e.contains("does not exist") || e.contains("42P01")) {
+            return None;
+        }
+        let prefix = format!("{}._own_", crate::sqllint::SELF_SCHEMA);
+        let own: Vec<&str> = self
+            .reads
+            .iter()
+            .filter(|r| r.starts_with(&prefix))
+            .map(String::as_str)
+            .collect();
+        if own.is_empty() {
+            return None;
+        }
+        // D99 Decision 18: the view of a model that is not on the typed layout is not made.
+        Some(format!(
+            "; the step reads {}, the view of a typed model of this module: it exists only when the model has its own table (`{LAYOUT_APPLY_COMMAND}` makes it) and `obop migrate run` has made the view, which it does before the module's steps",
+            own.join(", ")
+        ))
+    }
+
     /// SHA-256 of the step's definition, hex: what the ledger records and compares.
     pub fn checksum(&self) -> String {
         let text = format!(
@@ -817,20 +847,8 @@ impl Migrator {
                 .apply(&[ledger::failed_attempt(&*self.backend, row)]);
         }
         let missing = e.contains("does not exist") || e.contains("42P01");
-        let own: Vec<&String> = s
-            .reads
-            .iter()
-            .filter(|r| r.starts_with(&format!("{}.{}", crate::sqllint::SELF_SCHEMA, "_own_")))
-            .collect();
-        let hint = if !own.is_empty() && missing {
-            // D99 Decision 18: the view of a model that is not on the typed layout is not made.
-            format!(
-                "; the step reads {}, the view of a typed model of this module: it exists only when the model has its own table (`obop storage layout apply MODEL` makes it) and `obop migrate run` has made the view, which it does before the module's steps",
-                own.iter()
-                    .map(|r| r.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
+        let hint = if let Some(h) = s.missing_read_view_hint(e) {
+            h
         } else if !s.reads.is_empty() && missing {
             format!(
                 "; the step reads {}: if the module that exports it has not made the view yet (its steps run in the order of the build, each module's steps all together), put that module before this one in the build, or read the import only inside a PL/pgSQL function body, which is not looked at until it runs",

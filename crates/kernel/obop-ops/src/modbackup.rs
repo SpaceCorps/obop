@@ -420,11 +420,23 @@ pub(crate) fn preflight(
     Ok(())
 }
 
+/// The failure of a replayed step: its number and name, the error, and (D99 Decision 18) the hint
+/// of the migrator when the step failed because the read view of a typed model is not there.
+fn replay_failed(step: &obop_migrate::modsteps::SqlStep, e: &str) -> String {
+    format!(
+        "step {:04} ({}): {e}{}",
+        step.version,
+        step.name,
+        step.missing_read_view_hint(e).unwrap_or_default()
+    )
+}
+
 fn failed(module: &str, e: &str, records: usize) -> String {
     // A step that reads the view of a typed model fails when the model has no table in the target
-    // (the migrator's hint names `obop storage layout apply`): `--force` writes the schema again
-    // and fails the same way, so the message says what to do first.
-    let tail = if e.contains("obop storage layout apply") {
+    // (the hint of `SqlStep::missing_read_view_hint`, which the replay adds, names the command):
+    // `--force` writes the schema again and fails the same way, so the message says what to do
+    // first.
+    let tail = if e.contains(obop_migrate::modsteps::LAYOUT_APPLY_COMMAND) {
         "the model that a step reads has no table in this database: declare the model so that the app makes its empty table, or run `obop storage layout apply MODEL`, then run the same command again with --force"
     } else {
         "run the same command again with --force, which wipes the module's schema and writes it again"
@@ -621,14 +633,14 @@ fn one(
                 if !texts.is_empty() {
                     backend
                         .module_ddl_step(schema, &texts, &[], &limits, group.as_ref())
-                        .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
+                        .map_err(|e| replay_failed(step, &e))?;
                 }
             }
             SqlKind::SqlConcurrent => {
                 for t in &texts {
                     backend
                         .module_ddl_statement(schema, t, &limits)
-                        .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
+                        .map_err(|e| replay_failed(step, &e))?;
                 }
             }
             other => {
