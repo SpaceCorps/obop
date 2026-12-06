@@ -42,6 +42,38 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
     assert!(!src.contains("#[macro_export]"), "an exported macro");
 }
 
+/// The names inside the braces of `pub use obop_storage::typed::{...}` are part of the native API:
+/// the shape of these types is owned by `obop-storage`, and a customer crate declares its typed
+/// models with them. A name added or removed is a decision about the API, so it is listed here.
+#[test]
+fn the_names_of_the_typed_layout_are_pinned() {
+    let src = source();
+    let start = src
+        .find("pub use obop_storage::typed::{")
+        .expect("the re-export of the typed layout");
+    let inner = &src[start + "pub use obop_storage::typed::{".len()..];
+    let inner = &inner[..inner.find("};").expect("the end of the list")];
+    let names: Vec<&str> = inner
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "DefaultForm",
+            "EnumDef",
+            "Gen",
+            "IdDefault",
+            "IdType",
+            "Identity",
+            "PgType",
+            "TypedField",
+            "TypedSpec",
+        ]
+    );
+}
+
 #[test]
 fn the_trait_has_eleven_methods_and_only_the_last_eight_have_a_default() {
     let src = source();
