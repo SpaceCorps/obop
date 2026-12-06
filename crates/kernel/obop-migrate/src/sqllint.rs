@@ -660,41 +660,6 @@ impl Ctx<'_> {
     }
 }
 
-/// Words that put a relation name next to them.
-const RELATION_AFTER: [&str; 28] = [
-    "from",
-    "join",
-    "into",
-    "update",
-    "table",
-    "only",
-    "references",
-    "on",
-    "view",
-    "index",
-    "sequence",
-    "trigger",
-    "type",
-    "function",
-    "procedure",
-    "exists",
-    "like",
-    "truncate",
-    "inherits",
-    "analyze",
-    "reindex",
-    // `PARTITION OF parent`, `ATTACH PARTITION child`, `DETACH PARTITION child`.
-    "of",
-    "partition",
-    // `DELETE ... USING a.b`, `MERGE ... USING a.b`, `CALL a.p()`, `ALTER TABLE t INHERIT a.b`,
-    // `REFRESH MATERIALIZED VIEW CONCURRENTLY a.b`, `COMMENT ON COLUMN a.b.c`.
-    "using",
-    "call",
-    "inherit",
-    "concurrently",
-    "column",
-];
-
 const BAD_QUALIFIERS: [&str; 3] = ["public", "pg_catalog", "information_schema"];
 
 /// Functions and words that reach the server's files, programs, other databases or its settings.
@@ -831,6 +796,19 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 );
             }
         }
+        // `RESET search_path`, `RESET ALL`, `RESET statement_timeout`, and every other `RESET` in a
+        // function body or a template. The function's own `SET search_path = {schema}, pg_temp` is
+        // undone by `RESET search_path` or `RESET ALL`, and the connection's own path (which holds
+        // the store's schema) is then the one that finds an unqualified name; `RESET
+        // statement_timeout` lifts the limit the runner sets. A step needs none of them. (A word
+        // `reset` that is a column or a variable is followed by `=` or a dot, or comes after one.)
+        if in_body && word(t, i, "reset") && !reset_is_a_name(t, i) {
+            c.add(
+                tok.line,
+                "setting",
+                "RESET in a function body or a template is refused: RESET search_path or RESET ALL undoes the function's own search_path, and RESET of a time limit lifts the limit the runner sets. A step needs none of them (a column or a variable named reset: rename it)",
+            );
+        }
         // `ALTER ... SET SCHEMA`, at the top of a step and in a function body (where the statement
         // that holds the words starts after a `;` or a word that opens a block).
         if word(t, i, "set")
@@ -877,28 +855,27 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
         {
             check_own_view(c, t, i, &name);
         }
-        // A name qualified with a schema: `q . x`.
+        // A name qualified with a schema: `q . x`. A qualifier is a schema unless the statement
+        // itself defines it as an alias, a table, a variable or the like (then it is a column's
+        // qualifier). Every position counts, not a list of the words before a relation: a name
+        // after a comma that follows a `JOIN ... ON` condition, a type, an `INHERITS (a.b)` and an
+        // `OWNED BY a.b.c` all name a relation in a schema.
         if sym(t, i + 1, '.')
             && let Some(q) = name_of(tok)
             && !q.starts_with(OWN_PREFIX)
             && t.get(i + 2).is_some()
             && !sym(t, i.wrapping_sub(1), '.')
         {
-            let prev = i.checked_sub(1).map(|k| &t[k].t);
-            let after_keyword =
-                matches!(prev, Some(T::Word(w)) if RELATION_AFTER.contains(&w.as_str()));
-            let in_list =
-                matches!(prev, Some(T::Sym(',' | '('))) && qualifier_relation_context(t, i);
-            let relation = after_keyword || in_list;
             let bad_name = BAD_QUALIFIERS.contains(&q.as_str())
                 || q.starts_with("pg_")
                 || q.starts_with("mod_")
                 || q.starts_with("obop");
-            let is_alias = defined_elsewhere(t, i, &q);
+            // A name that is the name of a schema obop knows is never read as an alias: the
+            // statement `WITH public AS (...) DELETE FROM public.t` names the schema `public`.
+            let is_alias = !bad_name && defined_elsewhere(t, i, &q);
             // A declared import (D99 Decision 17): `mod_<exporter>._v<N>_<name>`, read only.
             let next = t.get(i + 2).and_then(name_of);
-            let import = !is_alias
-                && q.starts_with("mod_")
+            let import = q.starts_with("mod_")
                 && next
                     .as_deref()
                     .is_some_and(|v| c.imports.iter().any(|(s, w)| *s == q && w == v));
@@ -913,7 +890,7 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                         ),
                     );
                 }
-            } else if bad_name && !is_alias {
+            } else if bad_name {
                 let looks_like_export =
                     q.starts_with("mod_") && next.as_deref().is_some_and(|v| v.starts_with("_v"));
                 if looks_like_export {
@@ -932,15 +909,21 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                         format!("the schema {q:?} is not the module's own: write {{schema}}"),
                     );
                 }
-            } else if relation && !is_alias && !matches!(q.as_str(), "new" | "old" | "excluded") {
+            } else if !is_alias && !matches!(q.as_str(), "new" | "old" | "excluded") {
                 c.add(
                     tok.line,
                     "outside-schema",
-                    format!("{q:?} is not the module's own schema: every table, index, view and function of a step is written {{schema}}.name"),
+                    format!("{q:?} is not the module's own schema: every table, index, view and function of a step is written {{schema}}.name (a name qualified with something that the statement does not define is a schema, wherever it stands)"),
                 );
             }
         }
     }
+}
+
+/// The word `reset` at `i` is a name (a column or a variable) and not the statement: it is
+/// followed by `=` or a dot, or follows a dot.
+fn reset_is_a_name(t: &[Tok], i: usize) -> bool {
+    sym(t, i + 1, '=') || sym(t, i + 1, '.') || (i > 0 && sym(t, i - 1, '.'))
 }
 
 /// The names that a `GET DIAGNOSTICS` statement of PL/pgSQL reads, the ones that start with `pg_`.
@@ -1208,7 +1191,7 @@ fn check_body_statement(c: &mut Ctx, t: &[Tok], i: usize) {
         // `SET`, `RESET` and `COPY` are read elsewhere (role, search path, copy); a body runs none
         // of these.
         "import" | "security" | "do" | "listen" | "notify" | "unlisten" | "vacuum" | "cluster"
-        | "checkpoint" | "lock" | "prepare" | "deallocate" => c.add(
+        | "checkpoint" | "lock" | "prepare" | "deallocate" | "discard" => c.add(
             line,
             "statement-kind",
             format!(
@@ -1477,31 +1460,6 @@ fn import_misuse(t: &[Tok], i: usize) -> Option<&'static str> {
     }
 }
 
-/// `FROM a, b.c` and `JOIN (b.c ...`: a relation list after FROM that goes on past a comma.
-fn qualifier_relation_context(t: &[Tok], i: usize) -> bool {
-    let mut depth = 0i32;
-    for k in (0..i).rev() {
-        match &t[k].t {
-            T::Sym(')') => depth += 1,
-            T::Sym('(') => {
-                if depth == 0 {
-                    return false;
-                }
-                depth -= 1;
-            }
-            T::Word(w) if depth == 0 => match w.as_str() {
-                // `TRUNCATE a, b.c` and `DROP TABLE a, b.c` list relations like `FROM a, b.c`.
-                "from" | "join" | "using" | "truncate" | "drop" => return true,
-                "select" | "where" | "set" | "values" | "returning" | "group" | "order"
-                | "having" | "on" => return false,
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-    false
-}
-
 /// Words after which a name is a relation, a column or a value, not an alias.
 const NOT_ALIAS_AFTER: [&str; 38] = [
     "from",
@@ -1544,18 +1502,39 @@ const NOT_ALIAS_AFTER: [&str; 38] = [
     "partition",
 ];
 
+/// Words after which a bare name is a table of the search path (`FROM tag`, `UPDATE tag`): the
+/// name is then the table, and `tag.item` is its column.
+const BARE_TABLE_AFTER: [&str; 6] = ["from", "join", "into", "update", "only", "using"];
+
 /// The name occurs in the text as something the text itself defines and that is not a qualifier:
-/// an alias (`AS a`, or a name after a table's name), a table named `{schema}.name`, or a
-/// subquery's alias.
+/// an alias (`AS a`, or a name after a table's name), a table named `{schema}.name` or a bare
+/// `FROM name`, a name of a common table expression, a variable declared in a `DECLARE` section,
+/// a block label (`<<outer>>`) or a subquery's alias. The caller never asks it for a name of a
+/// schema that obop knows (`public`, `pg_*`, `mod_*`, `obop*`): those are read as schemas wherever
+/// they stand.
 fn defined_elsewhere(t: &[Tok], at: usize, q: &str) -> bool {
     t.iter().enumerate().any(|(i, x)| {
         if i == at || i == 0 || name_of(x).as_deref() != Some(q) || sym(t, i + 1, '.') {
             return false;
         }
         match &t[i - 1].t {
+            T::Word(w) if BARE_TABLE_AFTER.contains(&w.as_str()) => true,
             T::Word(w) => w == "as" || !NOT_ALIAS_AFTER.contains(&w.as_str()),
             T::Ident(_) | T::Sym(')') => true,
             T::Sym('.') => i >= 2 && t[i - 2].t == T::Schema,
+            // `<<outer>>` is a label, and `a int; r record;` declares a variable: a name that
+            // follows a `;` and is followed by a type is a declaration.
+            T::Sym('<') => true,
+            // `WITH a AS (...), y AS (...)`: a common table expression after a comma.
+            T::Sym(',') => {
+                word(t, i + 1, "as")
+                    && (sym(t, i + 2, '(')
+                        || word(t, i + 2, "materialized")
+                        || words(t, i + 2, &["not", "materialized"]))
+            }
+            T::Sym(';') => t
+                .get(i + 1)
+                .is_some_and(|n| name_of(n).is_some() || n.t == T::Schema),
             _ => false,
         }
     })
@@ -1757,9 +1736,10 @@ const TEMPLATE_VERBS: [&str; 13] = [
     "comment", "refresh", "analyze", "reindex",
 ];
 
-/// The words after which a placeholder may stand: each of them is followed by a name or a value
-/// and by nothing else.
-const PLACEHOLDER_AFTER_WORD: [&str; 39] = [
+/// The words after which a placeholder (`%I` or `%L`) may stand: each of them is followed by a name
+/// or a value and by nothing else. The positions that a template is allowed to use are exactly
+/// these words and the symbols below (D99 Decision 18 (n) lists them; the docs print them).
+const PLACEHOLDER_AFTER_WORD: [&str; 45] = [
     "from",
     "into",
     "update",
@@ -1799,6 +1779,37 @@ const PLACEHOLDER_AFTER_WORD: [&str; 39] = [
     "partition",
     "of",
     "as",
+    // Widened in round 5: ordinary maintenance statements that main accepted.
+    "default",
+    "to",
+    "between",
+    "ilike",
+    "with",
+    "escape",
+];
+
+/// More words, after which a `%L` (a value, which is always a quoted literal) may stand and a `%I`
+/// may not: a typed literal (`DATE %L`, `INTERVAL %L`), `AT TIME ZONE %L`, `FOR %L` (of `SUBSTRING`).
+const LITERAL_AFTER_WORD: [&str; 6] = ["date", "time", "timestamp", "interval", "zone", "for"];
+
+/// The words after which a bare `%I` is a relation that an unqualified name would look for in the
+/// implicit `pg_catalog` first (`FROM %I` with the argument `pg_authid`): the placeholder is
+/// written `{schema}.%I` after each of them. A statement that makes the object (`CREATE TABLE
+/// %I`) puts it in the first schema of the path, which is the module's own, so a `CREATE` is let
+/// off after the words that name what it makes.
+const RELATION_BEFORE_PLACEHOLDER: [&str; 12] = [
+    "from",
+    "join",
+    "into",
+    "update",
+    "only",
+    "on",
+    "references",
+    "table",
+    "view",
+    "sequence",
+    "index",
+    "exists",
 ];
 
 /// The words after which a placeholder may be followed by a bracket: the name of a table, a view,
@@ -1809,8 +1820,10 @@ const NAME_THEN_BRACKET_AFTER: [&str; 7] =
     ["into", "table", "on", "index", "view", "type", "exists"];
 
 /// The symbols after which a placeholder may stand.
-const PLACEHOLDER_AFTER_SYM: [char; 12] =
-    [',', '(', '.', '=', '<', '>', '+', '-', '*', '/', '|', ':'];
+const PLACEHOLDER_AFTER_SYM: [char; 21] = [
+    ',', '(', '.', '=', '<', '>', '+', '-', '*', '/', '|', ':', '[', '~', '!', '@', '#', '^', '&',
+    '%', '?',
+];
 
 /// Where the placeholders of a template stand. `%I` makes a name by `quote_ident`, which leaves a
 /// word of the language unquoted when it is not a reserved one (`drop`, `rule`, `alter`, `revoke`,
@@ -1872,10 +1885,28 @@ fn check_template_places(c: &mut Ctx, tk: &[Tok], count: usize, line: usize) {
                 // 'schema' (quote_ident leaves that word bare): after an ALTER the placeholder
                 // does not follow SET. In an UPDATE it names the column.
                 T::Word(w) if w == "set" && verb == Some("alter") => false,
-                T::Word(w) => PLACEHOLDER_AFTER_WORD.contains(&w.as_str()),
+                // `COMMENT ON %I t IS ...` with the argument 'schema' is `COMMENT ON schema t`:
+                // after COMMENT the object's kind is written out.
+                T::Word(w) if w == "on" && verb == Some("comment") => false,
+                T::Word(w) => {
+                    PLACEHOLDER_AFTER_WORD.contains(&w.as_str())
+                        || (matches!(tk[k].t, T::Sym('\u{2}'))
+                            && LITERAL_AFTER_WORD.contains(&w.as_str()))
+                }
                 T::Sym(s) => PLACEHOLDER_AFTER_SYM.contains(s),
                 _ => false,
             };
+        if place_ok
+            && matches!(tk[k].t, T::Sym('\u{1}'))
+            && matches!(&tk[k - 1].t, T::Word(w) if RELATION_BEFORE_PLACEHOLDER.contains(&w.as_str())
+                && !(verb == Some("create") && matches!(w.as_str(), "table" | "view" | "sequence" | "index" | "exists")))
+        {
+            c.add(
+                line,
+                "outside-schema",
+                "EXECUTE format: a bare %I after FROM, JOIN, INTO, UPDATE, ONLY, ON, REFERENCES, TABLE, VIEW, SEQUENCE, INDEX or IF EXISTS is looked up through the implicit pg_catalog first, so an argument 'pg_authid' names a catalogue table that the lint refuses where it is written: write {schema}.%I",
+            );
+        }
         let calls = place_ok
             && matches!(tk[k].t, T::Sym('\u{1}'))
             && sym(tk, k + 1, '(')
@@ -2021,6 +2052,15 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
     for i in 0..t.len() {
         if word(t, i, "set") {
             check_set_clause(c, t, i, true);
+        }
+        // `RESET ALL` or `RESET search_path` in the header would undo the `SET search_path` clause
+        // before it (the clauses are applied in the order written).
+        if word(t, i, "reset") && !reset_is_a_name(t, i) {
+            c.add(
+                t[i].line,
+                "setting",
+                "RESET in the header of a function undoes the SET clauses before it: a function says SET search_path = {schema}, pg_temp and nothing else of that kind",
+            );
         }
         if word(t, i, "set") && word(t, i + 1, "search_path") {
             sets += 1;

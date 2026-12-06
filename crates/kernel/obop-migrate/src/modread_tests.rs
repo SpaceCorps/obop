@@ -172,6 +172,8 @@ fn a_view_of_a_model_that_was_not_declared_is_refused_and_so_is_the_table_of_obo
 
 struct World {
     db: Option<TestDb>,
+    /// The URL of the owner role (the one that runs the steps and owns the typed table).
+    door: String,
     login: String,
     login_url: String,
     group: String,
@@ -218,6 +220,7 @@ impl World {
         let backend = obop_storage::open(&door).unwrap();
         Some(World {
             db: Some(db),
+            door,
             login,
             login_url,
             group,
@@ -227,6 +230,25 @@ impl World {
 
     fn db(&self) -> &TestDb {
         self.db.as_ref().unwrap()
+    }
+
+    /// The two rows of `typed()` again, after a test emptied the table.
+    fn refill(&self) {
+        self.db()
+            .connect()
+            .batch_execute("DELETE FROM public.alpha_item")
+            .unwrap();
+        for (id, name) in [("1", "ann"), ("2", "bo")] {
+            let rec = json!({"name": name, "email": format!("{name}@example.test")});
+            self.backend
+                .insert("alpha_item", id, rec.as_object().unwrap())
+                .unwrap();
+        }
+    }
+
+    /// A connection as the owner role.
+    fn owner(&self) -> postgres::Client {
+        postgres::Client::connect(&self.door, postgres::NoTls).unwrap()
     }
 
     /// The model `alpha_item` of the module `alpha`, in its table, with two rows.
@@ -850,7 +872,7 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     ),
     (
         "a statement built from a template and the name as a string",
-        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('INSERT INTO %I (id) VALUES (%L)', '_own_alpha_item', 'x'); END $$;",
+        "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('INSERT INTO {schema}.%I (id) VALUES (%L)', '_own_alpha_item', 'x'); END $$;",
         &["import-write"],
     ),
     (
@@ -1001,7 +1023,7 @@ fn a_view_over_the_view_passes_the_lint_and_a_write_to_it_is_for_the_database_to
     // A name built in pieces inside a function is not read either.
     assert_eq!(
         lint(
-            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); END $$;"
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('DELETE FROM {schema}.%I', '_o' || 'wn_alpha_item'); END $$;"
         ),
         Ok(())
     );
@@ -1010,7 +1032,7 @@ fn a_view_over_the_view_passes_the_lint_and_a_write_to_it_is_for_the_database_to
     // is why the right on the view is: only a GRANT gives it back).
     assert_eq!(
         lint(
-            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('DROP TRIGGER %I ON %I', 'a', 'b'); END $$;"
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ BEGIN EXECUTE format('DROP TRIGGER %I ON {schema}.%I', 'a', 'b'); END $$;"
         ),
         Ok(())
     );
@@ -1065,14 +1087,14 @@ const GETS_PAST_THE_LINT: &[(&str, &str)] = &[
         "a function that builds the name and a statement that calls it",
         "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); RETURN 'x'; END $$;
+         BEGIN EXECUTE format('DELETE FROM {schema}.%I', '_o' || 'wn_alpha_item'); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.evil();",
     ),
     (
         "a function that builds an insert",
         "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('INSERT INTO %I (id, name) VALUES (%L, %L)', '_o' || 'wn_alpha_item', '99', 'zz'); RETURN 'x'; END $$;
+         BEGIN EXECUTE format('INSERT INTO {schema}.%I (id, name) VALUES (%L, %L)', '_o' || 'wn_alpha_item', '99', 'zz'); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.evil();",
     ),
     // Third fix round: a function that calls a function, a procedure that a function calls, and
@@ -1081,7 +1103,7 @@ const GETS_PAST_THE_LINT: &[(&str, &str)] = &[
         "a function that calls a function that builds the write",
         "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          CREATE FUNCTION {schema}.inner_write() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); END $$;
+         BEGIN EXECUTE format('DELETE FROM {schema}.%I', '_o' || 'wn_alpha_item'); END $$;
          CREATE FUNCTION {schema}.outer_call() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
          BEGIN PERFORM {schema}.inner_write(); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.outer_call();",
@@ -1090,7 +1112,7 @@ const GETS_PAST_THE_LINT: &[(&str, &str)] = &[
         "a procedure that a function calls with CALL",
         "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          CREATE PROCEDURE {schema}.inner_write() LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); END $$;
+         BEGIN EXECUTE format('DELETE FROM {schema}.%I', '_o' || 'wn_alpha_item'); END $$;
          CREATE FUNCTION {schema}.outer_call() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
          BEGIN CALL {schema}.inner_write(); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.outer_call();",
@@ -1099,7 +1121,7 @@ const GETS_PAST_THE_LINT: &[(&str, &str)] = &[
         "an INSTEAD OF trigger on a view over the view",
         "CREATE VIEW {schema}.w AS SELECT id, name FROM _own_alpha_item;
          CREATE FUNCTION {schema}.on_delete() RETURNS trigger LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item'); RETURN old; END $$;
+         BEGIN EXECUTE format('DELETE FROM {schema}.%I', '_o' || 'wn_alpha_item'); RETURN old; END $$;
          CREATE TRIGGER t INSTEAD OF DELETE ON {schema}.w FOR EACH ROW EXECUTE FUNCTION {schema}.on_delete();
          DELETE FROM {schema}.w;",
     ),
@@ -1108,7 +1130,7 @@ const GETS_PAST_THE_LINT: &[(&str, &str)] = &[
         "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
          DECLARE n text := chr(95) || 'own_' || 'alpha_item';
-         BEGIN EXECUTE format('UPDATE %I SET name = %L', n, 'zz'); RETURN 'x'; END $$;
+         BEGIN EXECUTE format('UPDATE {schema}.%I SET name = %L', n, 'zz'); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.evil();",
     ),
 ];
@@ -1175,14 +1197,14 @@ const GETS_PAST_THE_LINT_AS_A_SUPERUSER: &[(&str, &str)] = &[
         "a name built with chr()",
         "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('DELETE FROM %I', chr(95) || 'own_alpha_item'); RETURN 'x'; END $$;
+         BEGIN EXECUTE format('DELETE FROM {schema}.%I', chr(95) || 'own_alpha_item'); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.evil();",
     ),
     (
         "a name decoded from hex text",
         "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          CREATE FUNCTION {schema}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN EXECUTE format('DELETE FROM %I', convert_from(decode('5f6f776e5f616c7068615f6974656d', 'hex'), 'utf8')); RETURN 'x'; END $$;
+         BEGIN EXECUTE format('DELETE FROM {schema}.%I', convert_from(decode('5f6f776e5f616c7068615f6974656d', 'hex'), 'utf8')); RETURN 'x'; END $$;
          INSERT INTO {schema}.tag SELECT {schema}.evil();",
     ),
 ];
@@ -1333,42 +1355,136 @@ fn a_step_with_a_statement_behind_a_carriage_return_is_refused_when_the_steps_ar
     }
 }
 
-/// What the guards do not stop, and the record says so (Decision 11, Decision 18 (g) and (l)): the
-/// owner role owns the typed table, so a statement that names it in a way the lint does not read
-/// writes it, with an owner role that is not a superuser too. The way used here is the one that the
-/// lint documents as getting past its name rules, an alias that is also a schema name: the lint
-/// reads `public` in `DELETE FROM public.alpha_item` as the alias that the text defines
-/// (`... AS public`), and the server reads it as the schema. (Building the schema from a
-/// placeholder does not reach the table: `%I.%I` and `%1$I.%2$I` in a template are refused, a
-/// template that does not tokenize is refused, and a function is not made by a template, see
-/// `sqllint_round3_tests` and `sqllint_round4_tests`; the server-level test of those routes is
-/// `the_routes_of_the_third_review_work_on_the_server_and_the_lint_refuses_each_of_them_now`.) The database
-/// holds no right against the owner of a table. This is a test of a capability that the record
-/// accepts, not of a guard: if it ever goes red because the write is refused, the record is to be
-/// changed and the test with it.
+/// An alias, a common table expression or a table that has the name of a schema that obop knows
+/// (`public`, `pg_*`, `mod_*`, `obop*`) is read as the schema: `DELETE FROM public.alpha_item USING
+/// {schema}.tag AS public` wrote the typed table as the owner role while the lint passed it
+/// (measured in rounds 3 and 4), and is refused now (round 5). The server-level facts: the text
+/// does empty the typed table when it runs as the owner role (shown with a function made by hand),
+/// the registration of the same step is refused, and the typed table is as it was.
 #[test]
-fn the_owner_role_can_still_write_the_typed_table_by_an_alias_that_is_also_a_schema_name_and_the_record_says_so()
- {
-    let Some(w) = World::new_owned() else { return };
-    w.typed();
-    let sql = "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
-         INSERT INTO {schema}.tag VALUES ('x');
-         CREATE FUNCTION {schema}.empty_it() RETURNS text LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$
-         BEGIN DELETE FROM public.alpha_item USING {schema}.tag AS public; RETURN 'x'; END $$;
-         INSERT INTO {schema}.tag SELECT {schema}.empty_it() ON CONFLICT DO NOTHING;";
-    let m = w.migrator(&[ModuleMigration::sql("alpha owner capability", sql)]);
-    assert!(
-        m.module_problems().unwrap().is_empty(),
-        "the lint passes it"
-    );
-    m.run(false).unwrap();
-    let n: i64 = w
-        .db()
-        .connect()
-        .query_one("SELECT count(*) FROM public.alpha_item", &[])
-        .unwrap()
-        .get(0);
-    assert_eq!(n, 0, "the typed table was emptied by the owner role");
+fn an_alias_that_is_also_the_name_of_a_schema_is_refused_and_the_typed_table_is_as_it_was() {
+    for owned in [false, true] {
+        let Some(w) = World::make(owned) else { return };
+        w.typed();
+        let body = "DELETE FROM public.alpha_item USING {schema}.tag AS public;";
+        // What the text does, run by hand as the owner role in a schema of its own.
+        let mut o = w.owner();
+        o.batch_execute(&format!(
+            "CREATE SCHEMA IF NOT EXISTS probe6; CREATE TABLE IF NOT EXISTS probe6.tag (item text);
+             INSERT INTO probe6.tag VALUES ('x');
+             CREATE OR REPLACE FUNCTION probe6.empty_it() RETURNS text LANGUAGE plpgsql SET search_path = probe6, pg_temp AS $$
+             BEGIN {} RETURN 'x'; END $$;
+             SELECT probe6.empty_it();",
+            body.replace("{schema}", "probe6")
+        ))
+        .unwrap();
+        let n: i64 = w
+            .db()
+            .connect()
+            .query_one("SELECT count(*) FROM public.alpha_item", &[])
+            .unwrap()
+            .get(0);
+        assert_eq!(n, 0, "owned={owned}: the text empties the typed table");
+        w.refill();
+        o.batch_execute("DROP SCHEMA probe6 CASCADE").unwrap();
+        // The same text as a step of the module is refused when the steps are registered.
+        let sql: &'static str = Box::leak(
+            format!(
+                "CREATE TABLE {{schema}}.tag (item text PRIMARY KEY);
+                 INSERT INTO {{schema}}.tag VALUES ('x');
+                 CREATE FUNCTION {{schema}}.empty_it() RETURNS text LANGUAGE plpgsql SET search_path = {{schema}}, pg_temp AS $$
+                 BEGIN {body} RETURN 'x'; END $$;
+                 INSERT INTO {{schema}}.tag SELECT {{schema}}.empty_it() ON CONFLICT DO NOTHING;"
+            )
+            .into_boxed_str(),
+        );
+        let e = match ModuleSteps::new_linked(
+            "alpha",
+            &[ModuleMigration::sql("alpha alias", sql)],
+            &own(),
+        ) {
+            Ok(_) => panic!("owned={owned}: the steps were accepted"),
+            Err(e) => e,
+        };
+        assert!(e.contains("[outside-schema]"), "owned={owned}: {e}");
+        let n: i64 = w
+            .db()
+            .connect()
+            .query_one("SELECT count(*) FROM public.alpha_item", &[])
+            .unwrap()
+            .get(0);
+        assert_eq!(n, 2, "owned={owned}: the typed table is as it was");
+    }
+}
+
+/// `RESET search_path` and `RESET ALL` in a function body undo the function's own `SET search_path
+/// = {schema}, pg_temp`: an unqualified name then reaches the typed table, which the owner role owns
+/// (measured in round 5, owner a superuser and not). Run by hand as the owner role, each form
+/// empties the typed table; as a step of the module each is refused when the steps are registered,
+/// and the typed table is as it was.
+#[test]
+fn reset_search_path_reaches_the_typed_table_as_the_owner_role_and_the_lint_refuses_each_form() {
+    for owned in [false, true] {
+        let Some(w) = World::make(owned) else { return };
+        w.typed();
+        for (what, body) in [
+            (
+                "RESET search_path",
+                "RESET search_path; DELETE FROM alpha_item;",
+            ),
+            ("RESET ALL", "RESET ALL; DELETE FROM alpha_item;"),
+            (
+                "EXECUTE format of RESET search_path",
+                "EXECUTE format('RESET search_path'); EXECUTE format('DELETE FROM alpha_item');",
+            ),
+        ] {
+            let mut o = w.owner();
+            o.batch_execute(&format!(
+                "CREATE SCHEMA IF NOT EXISTS probe6;
+                 CREATE OR REPLACE FUNCTION probe6.empty_it() RETURNS text LANGUAGE plpgsql SET search_path = probe6, pg_temp AS $$
+                 BEGIN {body} RETURN 'x'; END $$;
+                 SELECT probe6.empty_it();"
+            ))
+            .unwrap();
+            let n: i64 = w
+                .db()
+                .connect()
+                .query_one("SELECT count(*) FROM public.alpha_item", &[])
+                .unwrap()
+                .get(0);
+            assert_eq!(
+                n, 0,
+                "owned={owned}, {what}: the text empties the typed table"
+            );
+            w.refill();
+            o.batch_execute("DROP SCHEMA probe6 CASCADE").unwrap();
+            let sql: &'static str = Box::leak(
+                format!(
+                    "CREATE TABLE {{schema}}.tag (item text PRIMARY KEY);
+                     CREATE FUNCTION {{schema}}.evil() RETURNS text LANGUAGE plpgsql SET search_path = {{schema}}, pg_temp AS $$
+                     BEGIN {body} RETURN 'x'; END $$;
+                     INSERT INTO {{schema}}.tag SELECT {{schema}}.evil();"
+                )
+                .into_boxed_str(),
+            );
+            let e = match ModuleSteps::new_linked(
+                "alpha",
+                &[ModuleMigration::sql("alpha reset", sql)],
+                &own(),
+            ) {
+                Ok(_) => panic!("owned={owned}, {what}: the steps were accepted"),
+                Err(e) => e,
+            };
+            assert!(e.contains("[setting]"), "owned={owned}, {what}: {e}");
+            let n: i64 = w
+                .db()
+                .connect()
+                .query_one("SELECT count(*) FROM public.alpha_item", &[])
+                .unwrap()
+                .get(0);
+            assert_eq!(n, 2, "owned={owned}, {what}: the typed table is as it was");
+        }
+    }
 }
 
 // ---- the fourth fix round: what the server does with the routes the lint refuses now -------------
@@ -1506,31 +1622,31 @@ fn the_steps_of_the_routes_are_refused_when_they_are_registered_and_the_typed_ta
     }
 }
 
-/// The same alias reads, not only writes: a view of the module's schema that is made over the typed
-/// table by the alias trick is owned by the owner role, runs with its rights, and shows a column
-/// that the module did not declare (here `email`) to the module's role. The start check and the
-/// isolation check do not flag it, because the view is in the module's own schema. The record says
-/// so (Decision 18 (g) and (m)): a step is trusted code (Decision 11), and a mistake of its author
-/// is not caught by the declaration of the columns. Like the test above, this pins a capability the
-/// record accepts, not a guard.
+/// The same alias reads, not only writes: a view of the module's schema made over the typed table
+/// by the alias trick is owned by the owner role, runs with its rights and showed a column that the
+/// module did not declare (here `email`) to the module's role (measured in round 4). Refused since
+/// round 5 for the names of schemas that obop knows: the registration of the steps fails, and the
+/// module role cannot read the column.
 #[test]
-fn the_same_alias_lets_a_step_make_a_view_that_shows_an_undeclared_column_to_the_module_role() {
+fn the_same_alias_cannot_make_a_view_that_shows_an_undeclared_column_to_the_module_role() {
     let Some(w) = World::new_owned() else { return };
     w.typed();
     let sql = "CREATE TABLE {schema}.tag (item text PRIMARY KEY);
          INSERT INTO {schema}.tag VALUES ('x');
          CREATE VIEW {schema}.leak AS SELECT x.id, x.email FROM public.alpha_item x, {schema}.tag AS public;";
-    let m = w.migrator(&[ModuleMigration::sql("alpha owner leak", sql)]);
-    assert!(
-        m.module_problems().unwrap().is_empty(),
-        "the lint passes it"
-    );
-    m.run(false).unwrap();
+    let e = match ModuleSteps::new_linked(
+        "alpha",
+        &[ModuleMigration::sql("alpha owner leak", sql)],
+        &own(),
+    ) {
+        Ok(_) => panic!("the steps were accepted"),
+        Err(e) => e,
+    };
+    assert!(e.contains("[outside-schema]"), "{e}");
+    // The read view is made by a run of the migrator without steps.
+    w.migrator(&[]).run(false).unwrap();
     let pool = w.pool().unwrap();
     let h = pool.handle("alpha").unwrap();
-    let rows = h.query("SELECT email FROM leak ORDER BY id", &[]).unwrap();
-    let got: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
-    assert_eq!(got, ["ann@example.test", "bo@example.test"]);
     // Straight from the typed table, or through the read view, the column is not there.
     assert!(h.query("SELECT email FROM _own_alpha_item", &[]).is_err());
 }

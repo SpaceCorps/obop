@@ -480,26 +480,26 @@ fn the_ways_to_build_a_statement_from_pieces_say_which_the_lint_refuses() {
     for (form, sql) in [
         (
             "a name built with a concatenation, an argument of format",
-            function("EXECUTE format('DELETE FROM %I', '_o' || 'wn_alpha_item');"),
+            function("EXECUTE format('DELETE FROM {schema}.%I', '_o' || 'wn_alpha_item');"),
         ),
         (
             "a name built with chr()",
-            function("EXECUTE format('DELETE FROM %I', chr(95) || 'own_alpha_item');"),
+            function("EXECUTE format('DELETE FROM {schema}.%I', chr(95) || 'own_alpha_item');"),
         ),
         (
             "a name built from hex text",
             function(
-                "EXECUTE format('DELETE FROM %I', convert_from(decode('5f6f776e5f616c7068615f6974656d', 'hex'), 'utf8'));",
+                "EXECUTE format('DELETE FROM {schema}.%I', convert_from(decode('5f6f776e5f616c7068615f6974656d', 'hex'), 'utf8'));",
             ),
         ),
         (
             "a name in a variable",
-            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE n text; BEGIN n := '_o' || 'wn_alpha_item'; EXECUTE format('DELETE FROM %I', n); END $$;"
+            "CREATE FUNCTION {schema}.f() RETURNS void LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE n text; BEGIN n := '_o' || 'wn_alpha_item'; EXECUTE format('DELETE FROM {schema}.%I', n); END $$;"
                 .to_string(),
         ),
         (
             "a name built by format itself",
-            function("EXECUTE format('DELETE FROM %I', format('%s%s', '_o', 'wn_alpha_item'));"),
+            function("EXECUTE format('DELETE FROM {schema}.%I', format('%s%s', '_o', 'wn_alpha_item'));"),
         ),
     ] {
         passes(form, &sql);
