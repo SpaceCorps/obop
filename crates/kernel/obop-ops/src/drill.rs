@@ -157,7 +157,6 @@ fn sweep_scratch(tmp: &Path) {
     }
 }
 
-/// Compare two database URLs by host and database, ignoring user, password and parameters.
 /// A database address for a message: the login and any `password=` parameter left out.
 fn without_password(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
@@ -184,6 +183,7 @@ fn without_password(url: &str) -> String {
     }
 }
 
+/// Compare two database URLs by host and database, ignoring user, password and parameters.
 fn same_database(a: &str, b: &str) -> bool {
     let key = |u: &str| {
         let rest = u.split_once("://").map_or(u, |(_, r)| r);
