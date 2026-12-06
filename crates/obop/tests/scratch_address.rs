@@ -229,7 +229,10 @@ fn a_drill_restores_into_the_scratch_and_records_into_the_database_the_variables
         ],
         &["drill", &backup, "--keep"],
     ));
-    assert!(t.contains("DRILL PASSED") && t.contains("recorded as drill-"), "{t}");
+    assert!(
+        t.contains("DRILL PASSED") && t.contains("recorded as drill-"),
+        "{t}"
+    );
     // The copy is in the PostgreSQL scratch database (kept with --keep) ...
     assert!(scratch.records() > 0, "the drill restored into the scratch");
     // ... and the result is the evidence in the record-in database.
@@ -312,15 +315,33 @@ fn the_addresses_can_come_from_files_and_the_flag_wins_over_the_variable() {
             (SCRATCH, bad),
             (RECORD_IN, bad),
         ],
-        &["drill", &backup, "--scratch", &scratch3, "--record-in", &src],
+        &[
+            "drill",
+            &backup,
+            "--scratch",
+            &scratch3,
+            "--record-in",
+            &src,
+        ],
     ));
     assert!(t.contains("DRILL PASSED"), "{t}");
     assert_eq!(drills(&src), before + 1);
     let scratch4 = empty_sqlite(&dir, "scratch4.db");
     let t = ok(&run(
-        &[("OBOP_SECRET_KEY", KEY), ("OBOP_BACKUP_KEY", KEY), (SCRATCH, bad)],
         &[
-            "migrate", "rehearse", "--from", &backup, "--db", &src, "--scratch", &scratch4,
+            ("OBOP_SECRET_KEY", KEY),
+            ("OBOP_BACKUP_KEY", KEY),
+            (SCRATCH, bad),
+        ],
+        &[
+            "migrate",
+            "rehearse",
+            "--from",
+            &backup,
+            "--db",
+            &src,
+            "--scratch",
+            &scratch4,
         ],
     ));
     assert!(t.contains("REHEARSAL PASSED"), "{t}");
@@ -370,7 +391,10 @@ fn no_output_names_an_address_with_its_password_also_when_the_command_refuses() 
     no_secret(&t, &[&mark]);
     // A record-in database the storage layer does not know: it quotes the address it refuses.
     let t = fails(&run_with(&with(RECORD_IN, &bad), &["drill", &backup]));
-    assert!(t.contains("db.example"), "the refusal says which database: {t}");
+    assert!(
+        t.contains("db.example"),
+        "the refusal says which database: {t}"
+    );
     no_secret(&t, &[&mark]);
     // The same from files, and on the command line (the flag is still allowed).
     std::fs::write(dir.p("bad.addr"), &bad).unwrap();

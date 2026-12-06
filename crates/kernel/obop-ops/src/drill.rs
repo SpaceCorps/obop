@@ -108,21 +108,21 @@ impl Drop for ScratchDb {
                 eprintln!(
                     "warning: {} uploaded file(s) of the drilled backup could not be removed from the scratch database {}",
                     left.len(),
-                    self.url
+                    without_password(&self.url)
                 );
             }
             for schema in &self.module_schemas {
                 if let Err(e) = self.backend.module_wipe(schema, &self.module_schemas) {
                     eprintln!(
                         "warning: the module schema {schema} of the scratch database {} could not be emptied again: {e}",
-                        self.url
+                        without_password(&self.url)
                     );
                 }
             }
             if let Err(e) = self.backend.import(true, &mut || Ok(None)) {
                 eprintln!(
                     "warning: the scratch database {} could not be emptied again: {e}",
-                    self.url
+                    without_password(&self.url)
                 );
             }
             if let Some(dir) = self.url.strip_prefix("sqlite://") {
@@ -158,6 +158,32 @@ fn sweep_scratch(tmp: &Path) {
 }
 
 /// Compare two database URLs by host and database, ignoring user, password and parameters.
+/// A database address for a message: the login and any `password=` parameter left out.
+fn without_password(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    let (path, query) = rest
+        .split_once('?')
+        .map_or((rest, None), |(p, q)| (p, Some(q)));
+    let path = path
+        .rsplit_once('@')
+        .map_or(path.to_string(), |(_, h)| format!("***@{h}"));
+    let query = query.map(|q| {
+        q.split('&')
+            .map(|kv| match kv.split_once('=') {
+                Some((k, _)) if k.eq_ignore_ascii_case("password") => format!("{k}=***"),
+                _ => kv.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join("&")
+    });
+    match query {
+        Some(q) => format!("{scheme}://{path}?{q}"),
+        None => format!("{scheme}://{path}"),
+    }
+}
+
 fn same_database(a: &str, b: &str) -> bool {
     let key = |u: &str| {
         let rest = u.split_once("://").map_or(u, |(_, r)| r);
