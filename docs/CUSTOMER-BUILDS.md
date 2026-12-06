@@ -80,6 +80,45 @@ The module crate depends on `obop-native`, `obop-registry`, `obop-commands` and 
 
 Your modules register after the built-in ones and before the installer of packages, in the order of the `Build`. A package can depend on your module, and cannot take its id or its model names.
 
+### Jobs and schedules
+
+A module runs background work through the job runner of D100 (Decision 12, PROPOSED). It names its handlers and its schedules with two trait methods that have defaults (none), and reaches its own job state through `ctx.jobs`:
+
+```rust
+use obop_native::{Ctx, HandlerCtx, JobHandler, NativeModule, NewSchedule, Outcome};
+
+impl NativeModule for Visits {
+    // ... native_api, module, register as above ...
+
+    fn job_handlers(&self) -> Vec<JobHandler> {
+        vec![JobHandler::new("visits", "book_inspection", book_inspection)]
+    }
+
+    fn schedules(&self) -> Vec<NewSchedule> {
+        vec![NewSchedule::new("visits.daily", "visits", "book_inspection", "0 6 * * *")
+            .zone("Europe/Stockholm")]
+    }
+}
+
+fn book_inspection(ctx: &Ctx, job: &HandlerCtx<'_>) -> Outcome {
+    // ctx is the module's own context: its store, its SQL, its jobs, the connectors.
+    // job is the claim: job.job(), job.payload(), job.lease_lost(), job.stopping(), job.extend().
+    Outcome::Done
+}
+```
+
+The rules:
+
+- **The namespace.** A module's queues are its id, or its id and a dot and more (`visits`, `visits.reminders`). A schedule id starts with the id and a dot (`visits.daily`). The build refuses a handler or a schedule outside the namespace, a pair (queue, kind) or a schedule id named twice, a timetable or zone that is wrong or never fires, and more than 64 handlers or 64 schedules. `obop modules check` shows the refusal.
+- **Where they run.** A process with the `workers` role runs the handlers of the build; a process with the `scheduler` role declares the schedules when it starts (`obop serve --roles`, D100 Decision 9). A module that is switched off (an optional module the instance does not name) has neither handlers nor schedules, and a schedule it declared earlier is paused at the next scheduler start (paused by `obop: not declared by this build`) and resumed when the module is on again. A schedule a person paused stays paused. The jobs already in its queue wait, untouched: the runner claims only queues it has a handler for.
+- **What a handler gets.** The module's own `Ctx` (the same one `register` got) and its job as a `HandlerCtx`, which has no way to the job store. It answers an `Outcome`: `Done`, `More` with the next cursor, `Blocked` until a time, or a failure (`Outcome::retriable`, `Outcome::permanent`, and `.retry_after(..)` for a provider's `Retry-After`). A panic is a failed attempt of the handler's panic class (`JobHandler::on_panic`, retriable by default), and the worker goes on.
+- **No connection across a provider call.** A handler must not hold a database connection while it waits on a provider. `ctx.sql` and `ctx.store` take a connection per call and give it back, and the runner holds none of the job store while a handler runs, so do the provider call between calls, never inside a callback that keeps a connection or a transaction open.
+- **At least once.** A job may run twice (a lease that ran out, a crash). Make the effect idempotent: a key the receiver deduplicates, or a write that is the same when done again.
+- **The module's own state.** `ctx.jobs` (a `ModuleJobs`, `Some` for every module that is on) enqueues into the module's own queues only, and only with an idempotency key (`NewJob::new(queue, kind, payload).key(..)`), and reads only its own: `job(id)`, `history(id)`, `jobs(queue, state, limit)`, `queues()`, `schedules()` (with `next_slot_ms`), `fires(schedule, limit)` and `last_done(queue, kind)`; `Job::last_error_class()` says whether the last failure may pass on a retry. A job or a schedule of another module is answered as not found, and its queue is refused. The calls answer that the job store is not started until a process has attached one (`obop migrate jobs`, then a jobs role).
+- **Make the job types with their constructors.** `NewJob::new` and `NewSchedule::new` and their builder methods, never a struct literal, so that a field can be added without a bump.
+
+In a test, `testkit::start_jobs(&app)` gives a job store in memory on a clock the test moves, with the build's schedules declared and a runner with its handlers: `rig.reach_next_slot("visits.daily")`, then `rig.wait_for_done("visits", "book_inspection", slot, timeout)`, and `rig.module("visits")` is the module's jobs handle (`examples/native-build/native/visits/tests/module.rs`).
+
 ### Optional modules
 
 `Build::optional(module)` compiles a module in and leaves it off. It exists only where the operator lists its id in `OBOP_OPTIONAL_MODULES`, read when the process starts and nowhere else. A module that is off has no model, command, group, migration step or route and is on no surface, and its data stays where it is. A name in the list that is no optional module of the build ends the start. `Build::with_optional_modules("a,b")` gives the list in code, for tests.
@@ -165,7 +204,7 @@ fn the_build_is_sound() {
 
 `NATIVE_API_VERSION` is an integer in `obop-types`, 1 since C2. It is bumped by any breaking change of the library's public API: a public item removed, renamed or changed in signature, a changed meaning of a trait method, a changed order or timing of the registration calls, a changed rule that the test kit asserts. Additions do not bump it. `--version` prints it.
 
-The native API is the trait, `Ctx` and the number in `obop-native`, plus the types a module has to name: from `obop_registry`, `Module`, `ModuleMeta` (made by `ModuleMeta::customer`, never by a struct literal), `ModelDef`, `FieldDef`, `FieldKind` and `CommandDef`; from `obop_commands`, `Value`, `Dispatcher` (`register_crud` and `register`) and `Store`; and in the library, `Build`, `BuildError`, `run` and `App`. Everything else in obop's crates is internal and may change without a bump, even where Rust lets your crate name it.
+The native API is the trait, `Ctx`, `JobHandler`, the job types it re-exports from `obop_jobs` (D100 Decision 12) and the number in `obop-native`, plus the types a module has to name: from `obop_registry`, `Module`, `ModuleMeta` (made by `ModuleMeta::customer`, never by a struct literal), `ModelDef`, `FieldDef`, `FieldKind` and `CommandDef`; from `obop_commands`, `Value`, `Dispatcher` (`register_crud` and `register`) and `Store`; and in the library, `Build`, `BuildError`, `run` and `App`. Everything else in obop's crates is internal and may change without a bump, even where Rust lets your crate name it.
 
 Before 1.0 the native API is not one of obop's public contracts and has no deprecation window. A breaking change is allowed with a bump of the number and a line in the release notes. The fixture compiles a crate against these types, so a change that breaks the fixture is a change to the native API.
 
@@ -180,7 +219,7 @@ Before 1.0 the native API is not one of obop's public contracts and has no depre
 ## 8. What the kit does not do
 
 - It starts no server and no process. A route is checked by its binding, not by a request.
-- It does not read a module's route trees, jobs, providers or SQL migration steps. Those are separate records and each brings its own checks.
+- It does not read a module's route trees, providers or SQL migration steps. Those are separate records and each brings its own checks. Its jobs it runs with `start_jobs`, on SQLite in memory only.
 - It does not sandbox anything. A customer module is trusted code in the same process, with the same access as obop's own modules to every record and every sealed secret of its instance. A crate you pull in from a third party is your supply chain.
 - A module that panics or blocks shares the process with the rest of obop.
 
