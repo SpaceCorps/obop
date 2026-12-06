@@ -114,7 +114,7 @@ fn rig_over(store: Store, extra: Vec<obop_connectors::Provider>, row: Option<Bra
     );
     connectors::register(&d, &store, &rt);
     base::seed(&store);
-    let state = obop_http::HttpState::new(d, Arc::new(DevAuth));
+    let state = obop_http::HttpState::new(d, Arc::new(DevAuth::stock()));
     state.set_connectors(rt.clone());
     Rig {
         router: obop_http::router(state, None),
@@ -1116,7 +1116,7 @@ const CONNECTOR_RETURN_PINS: &[(&str, &str)] = &[
 #[tokio::test]
 async fn with_a_brand_row_the_return_pages_of_the_oauth_callback_say_the_name_of_the_instance() {
     let app = crate::app::App::new();
-    let state = obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth));
+    let state = obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth::stock()));
     state.set_connectors(app.connectors.clone());
     let router = obop_http::router(state, None);
     let pages = |router: axum::Router| async move {

@@ -14,6 +14,7 @@ use axum::{
     http::{HeaderMap, Request},
 };
 use http_body_util::BodyExt;
+use obop_commands::Authenticator;
 use obop_commands::{CallError, Value, errors};
 use obop_http::mcp::McpConfig;
 use obop_storage::testing::Flaky;
@@ -53,7 +54,7 @@ pub(crate) fn lead_update_in_two_batches(app: &App) {
 }
 
 fn router(app: &App) -> axum::Router {
-    router_with(app, Arc::new(DevAuth))
+    router_with(app, Arc::new(DevAuth::stock()))
 }
 
 fn router_with(app: &App, auth: Arc<dyn obop_commands::Authenticator>) -> axum::Router {
@@ -108,7 +109,7 @@ fn header<'a>(h: &'a HeaderMap, name: &str) -> &'a str {
 }
 
 fn admin() -> obop_commands::Principal {
-    crate::app::dev_principal("dev-admin").unwrap()
+    crate::app::DevAuth::stock().resolve("dev-admin").unwrap()
 }
 
 #[tokio::test]
