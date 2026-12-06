@@ -325,7 +325,7 @@ mod tests {
         assert!(check_module_schedule("feed", &foreign_queue, now).is_err());
         let bad_cron = NewSchedule::new("feed.x", "feed", "pull", "61 * * * *");
         assert!(check_module_schedule("feed", &bad_cron, now).is_err());
-        let bad_zone = NewSchedule::new("feed.x", "feed", "pull", "@daily").zone("Mars/Base");
+        let bad_zone = NewSchedule::new("feed.x", "feed", "pull", "@daily").zone("Mars/Crater");
         assert!(check_module_schedule("feed", &bad_zone, now).is_err());
         let never = NewSchedule::new("feed.x", "feed", "pull", "0 0 30 2 *");
         assert!(check_module_schedule("feed", &never, now).is_err());
