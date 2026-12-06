@@ -380,6 +380,11 @@ fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Bu
         "--scratch-file",
         crate::storage_cli::SCRATCH_VAR,
     )?;
+    // An address from the variable or a file is the operator's own, as one on the command line
+    // is (docs/DEPLOY.md "Which address a command uses"): a direct connection.
+    if let Some(a) = scratch.as_deref() {
+        crate::ops::apply_address_rule(&[a]);
+    }
     let secrets: Vec<String> = [scratch.clone(), Some(url.to_string())]
         .into_iter()
         .flatten()

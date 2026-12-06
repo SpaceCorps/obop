@@ -239,6 +239,21 @@ fn a_drill_restores_into_the_scratch_and_records_into_the_database_the_variables
     assert_eq!(drills(&src), before + 1);
     let pw = scratch.password().unwrap_or_default();
     no_secret(&t, &[&pw]);
+    // An address from the variable is the operator's own, as one on the command line is: a
+    // direct connection, which the server's transaction-pooler layout does not refuse.
+    let Some(scratch2) = PgDb::new("dp") else {
+        return;
+    };
+    let t = ok(&run(
+        &[
+            ("OBOP_BACKUP_KEY", KEY),
+            ("OBOP_SECRET_KEY", KEY),
+            ("OBOP_DB_POOLER", "transaction"),
+            (SCRATCH, &scratch2.url),
+        ],
+        &["drill", &backup],
+    ));
+    assert!(t.contains("DRILL PASSED"), "{t}");
 }
 
 #[test]

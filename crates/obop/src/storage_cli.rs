@@ -57,6 +57,14 @@ pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
         Some(_) => None,
         None => record_in.or_else(|| env_address(RECORD_IN_VAR)),
     };
+    // An address from a variable or a file is the operator's own, as one on the command line is
+    // (docs/DEPLOY.md "Which address a command uses"): a direct connection.
+    let named: Vec<&str> = [scratch.as_deref(), record_in.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|a| *a != "temp")
+        .collect();
+    crate::ops::apply_address_rule(&named);
     let backup = PathBuf::from(&args[0]);
     let production = record_in.clone().or(db);
     let ring = ring_for(production.as_deref());
@@ -257,6 +265,7 @@ fn secret_parts(url: &str) -> Vec<String> {
 fn record_from(file: &str, args: &mut Vec<String>) -> Exit {
     let server = take(args, "--server").ok_or_else(usage)?;
     let url = address(args, "--record-in", "--record-in-file", RECORD_IN_VAR)?.ok_or_else(usage)?;
+    crate::ops::apply_address_rule(&[&url]);
     let detail = take(args, "--detail").unwrap_or_default();
     if !args.is_empty() || !matches!(server.as_str(), "ok" | "skipped" | "failed") {
         return Err(usage());
