@@ -3209,6 +3209,8 @@ mod kinds_tests;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
+mod lock_timeout_tests;
+#[cfg(test)]
 mod lookup_tests;
 #[cfg(test)]
 mod mask_restore_tests;
@@ -3242,5 +3244,7 @@ mod tests;
 mod unique_bench;
 #[cfg(test)]
 mod unique_tests;
+#[cfg(test)]
+mod unique_start_tests;
 #[cfg(test)]
 mod wide_dates_tests;

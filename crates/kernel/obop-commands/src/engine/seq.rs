@@ -296,12 +296,46 @@ pub(crate) fn ensure_indexes(backend: &dyn obop_storage::Backend, def: &ModelDef
         let mut cols = vec![field];
         cols.extend(with.iter().copied());
         if let Err(e) = backend.ensure_unique(&index_name(def.name, &cols), def.name, &cols) {
-            eprintln!(
+            warn(format!(
                 "warning: no database constraint for the uniqueness of {}.{field}: {e}. It is still checked on every write",
                 def.name
-            );
+            ));
         }
     }
+}
+
+/// Print a warning of the start-up on stderr. In a test, the lines are also kept for the thread
+/// that asked (`warnings_of`), so a test can count them.
+fn warn(line: String) {
+    keep(&line);
+    eprintln!("{line}");
+}
+
+#[cfg(not(test))]
+fn keep(_line: &str) {}
+
+#[cfg(test)]
+fn keep(line: &str) {
+    WARNINGS.with(|w| {
+        if let Some(lines) = w.borrow_mut().as_mut() {
+            lines.push(line.to_string());
+        }
+    });
+}
+
+#[cfg(test)]
+thread_local! {
+    static WARNINGS: std::cell::RefCell<Option<Vec<String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` and returns, with its result, the warnings `warn` printed on this thread meanwhile.
+#[cfg(test)]
+pub(crate) fn warnings_of<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+    let before = WARNINGS.with(|w| w.replace(Some(Vec::new())));
+    let out = f();
+    let lines = WARNINGS.with(|w| w.replace(before)).unwrap_or_default();
+    (out, lines)
 }
 
 fn norm(rec: &Fields, f: &str) -> J {
