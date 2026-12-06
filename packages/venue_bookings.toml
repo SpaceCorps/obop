@@ -1,0 +1,231 @@
+[module]
+id = "venue_bookings"
+version = "0.2.0"
+name = "Venue Bookings"
+description = "Stages and bookings for a venue: book a performer into a stage slot with a status flow from requested to played or cancelled, with no double booking."
+author = "SpaceCorps"
+summary = "Book a performer on a stage at a date and time, with a status flow from requested to played or cancelled."
+license = "Apache-2.0"
+homepage = "https://github.com/SpaceCorps/obop"
+repository = "https://github.com/SpaceCorps/obop"
+keywords = ["booking", "scheduling", "venue"]
+categories = ["services"]
+maturity = "experimental"
+requires_core = "^0.2.2"
+changelog = "0.1.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking."
+home = "venue_bookings_booking"
+
+[[model]]
+name = "venue_bookings_stage"
+description = "A stage or room in the venue that can be booked."
+read_group = "venue_bookings.booker"
+write_group = "venue_bookings.manager"
+
+[model.ui]
+title = "{name}"
+list = ["name", "active"]
+order = "name asc"
+default_view = "list"
+menu = "configuration"
+
+[[model.field]]
+name = "name"
+description = "Name of the stage, for example Main room"
+class = "none"
+required = true
+min_length = 1
+
+[[model.field]]
+name = "active"
+description = "Whether the stage can be booked"
+class = "none"
+kind = "bool"
+default = true
+
+[[model]]
+name = "venue_bookings_booking"
+description = "A booking of a performer on a stage at a date and time."
+read_group = "venue_bookings.booker"
+write_group = "venue_bookings.booker"
+
+  [model.ui]
+  title = "{performer_name} on {stage_id} · {day}"
+  list = ["performer_name", "stage_id", "day", "start_minute", "end_minute", "state"]
+  card = ["stage_id", "performer_name", "day", "start_minute", "end_minute"]
+  quick_create = ["stage_id", "day", "start_minute", "performer_name"]
+  order = "day asc, start_minute asc"
+  default_view = "calendar"
+  menu = "main"
+  menu_order = 1
+  calendar = { start = "day", color = "stage_id" }
+  report = { rows = "stage_id", cols = "state" }
+
+  [[model.ui.section]]
+  label = "Booking"
+  fields = ["performer_name", "performer_email", "performer_phone", "notes"]
+
+  [[model.ui.section]]
+  label = "Stage and time"
+  fields = ["stage_id", "day", "start_minute", "end_minute"]
+
+  [[model.ui.filter]]
+  label = "Today"
+  where = "day = today"
+
+  [[model.ui.filter]]
+  label = "Coming up"
+  where = "day >= today && state != cancelled"
+
+  [[model.ui.filter]]
+  label = "Requested"
+  where = "state = requested"
+
+  [model.guard]
+  immutable_when = ["played", "cancelled"]
+  message = "A played or cancelled booking cannot be changed. Book a new one instead."
+
+  [[model.rule]]
+  key = "ends_after_start"
+  expr = "end_minute > start_minute"
+  message = "The booking ends before it starts: set an end time after the start"
+
+  [model.no_overlap]
+  rule = "no_double_booking"
+  key = ["stage_id", "day"]
+  start = "start_minute"
+  end = "end_minute"
+  ignore_states = ["cancelled"]
+  message = "The stage is already booked at that time: pick another time or another stage"
+
+  [[model.field]]
+  name = "stage_id"
+  description = "The stage this booking is for."
+  class = "none"
+  kind = "ref"
+  to = "venue_bookings_stage"
+  required = true
+  ref_filter = "active = true"
+
+  [[model.field]]
+  name = "performer_name"
+  description = "Name of the performer."
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "performer_email"
+  description = "Email of the performer."
+  class = "internal"
+  personal_data = true
+  kind = "text"
+    [model.field.ui]
+    display = "email"
+
+  [[model.field]]
+  name = "performer_phone"
+  description = "Phone of the performer."
+  class = "internal"
+  personal_data = true
+  kind = "text"
+    [model.field.ui]
+    display = "tel"
+
+  [[model.field]]
+  name = "day"
+  description = "Date of the booking (YYYY-MM-DD)."
+  class = "none"
+  kind = "date"
+  required = true
+  default = "today"
+
+  [[model.field]]
+  name = "start_minute"
+  description = "Start time, minutes after midnight."
+  class = "none"
+  kind = "number"
+  required = true
+  min = 0
+  max = 1439
+    [model.field.ui]
+    display = "time_of_day"
+    aggregate = "none"
+
+  [[model.field]]
+  name = "end_minute"
+  description = "End time, minutes after midnight."
+  class = "none"
+  kind = "number"
+  required = true
+  min = 0
+  max = 1440
+    [model.field.ui]
+    display = "time_of_day"
+    aggregate = "none"
+
+  [[model.field]]
+  name = "notes"
+  description = "Notes about the booking."
+  class = "none"
+  kind = "longtext"
+
+  [[model.field]]
+  name = "state"
+  description = "Status of the booking."
+  class = "none"
+  kind = "select"
+  options = ["requested", "confirmed", "played", "cancelled"]
+    [model.field.ui]
+    tones = { requested = "info", confirmed = "warn", played = "ok", cancelled = "neutral" }
+
+  [[model.action]]
+  name = "confirm"
+  description = "Confirm a requested booking; it must not end before it starts"
+  field = "state"
+  from = "requested"
+  to = "confirmed"
+  assert = [{ expr = "end_minute > start_minute", message = "The booking ends before it starts: set an end time after the start", key = "ends_after_start" }]
+    [model.action.ui]
+    primary = true
+    done = "Confirmed"
+
+  [[model.action]]
+  name = "mark_played"
+  description = "Mark a confirmed booking as played"
+  field = "state"
+  from = "confirmed"
+  to = "played"
+    [model.action.ui]
+    primary = true
+    confirm = "Mark this booking as played?"
+    done = "Marked as played"
+
+  [[model.action]]
+  name = "cancel_requested"
+  description = "Cancel a booking that is still requested (not yet confirmed)"
+  field = "state"
+  from = "requested"
+  to = "cancelled"
+    [model.action.ui]
+    danger = true
+    confirm = "Cancel this booking? It can no longer be changed afterwards."
+    done = "Cancelled"
+
+  [[model.action]]
+  name = "cancel_confirmed"
+  description = "Cancel a booking that was already confirmed"
+  field = "state"
+  from = "confirmed"
+  to = "cancelled"
+    [model.action.ui]
+    danger = true
+    confirm = "Cancel this booking? It can no longer be changed afterwards."
+    done = "Cancelled"
+
+[[migration]]
+from = "<0.1.0"
+op = "set_default"
+model = "venue_bookings_stage"
+field = "active"
+value = true
+description = "Stages whose active flag was never set become active, so they can still be booked"
