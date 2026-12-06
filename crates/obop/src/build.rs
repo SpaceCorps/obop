@@ -18,7 +18,11 @@
 use obop_commands::{Dispatcher, Store};
 use obop_connectors::Provider;
 use obop_http::routes::RouteTree;
-use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
+use obop_jobs::{
+    MAX_MODULE_HANDLERS, MAX_MODULE_SCHEDULES, ModuleJobs, StoreSource, check_module_handler,
+    check_module_schedule,
+};
+use obop_native::{Ctx, JobHandler, ModuleSql, NATIVE_API_VERSION, NativeModule, NewSchedule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
 use obop_storage::modlink::{LinkDecl, Links};
@@ -66,6 +70,68 @@ pub struct Build {
 pub(crate) struct Registered {
     pub(crate) on: Vec<Arc<dyn NativeModule>>,
     pub(crate) off: Vec<Module>,
+    /// The job handlers and schedules of the modules that are on (D100 Decision 12), each with
+    /// the context its module was registered with.
+    pub(crate) jobs: Vec<NativeJobs>,
+}
+
+/// What one native module that is on contributes to the job runner (D100 Decision 12): its
+/// handlers, which run with `ctx`, and its schedules. Checked against the namespace rule when the
+/// app is made.
+#[derive(Clone)]
+pub(crate) struct NativeJobs {
+    pub(crate) module: String,
+    pub(crate) ctx: Arc<Ctx>,
+    pub(crate) handlers: Vec<JobHandler>,
+    pub(crate) schedules: Vec<NewSchedule>,
+}
+
+/// The handlers and schedules a module declares, checked: names and namespace, no pair or id
+/// twice, the limits. `now` is when the first slot of a schedule is looked for.
+fn check_jobs(
+    id: &str,
+    handlers: &[JobHandler],
+    schedules: &[NewSchedule],
+    now: u64,
+) -> Result<(), String> {
+    if handlers.len() > MAX_MODULE_HANDLERS {
+        return Err(format!(
+            "declares {} job handlers; a module may declare at most {MAX_MODULE_HANDLERS}",
+            handlers.len()
+        ));
+    }
+    if schedules.len() > MAX_MODULE_SCHEDULES {
+        return Err(format!(
+            "declares {} schedules; a module may declare at most {MAX_MODULE_SCHEDULES}",
+            schedules.len()
+        ));
+    }
+    let mut pairs = BTreeSet::new();
+    for h in handlers {
+        check_module_handler(id, h.queue(), h.kind())
+            .map_err(|e| format!("job handler {}/{}: {e}", h.queue(), h.kind()))?;
+        if !pairs.insert((h.queue(), h.kind())) {
+            return Err(format!(
+                "names the job handler {}/{} twice",
+                h.queue(),
+                h.kind()
+            ));
+        }
+    }
+    let mut ids = BTreeSet::new();
+    for s in schedules {
+        check_module_schedule(id, s, now).map_err(|e| format!("schedule {}: {e}", s.id))?;
+        if !ids.insert(s.id.as_str()) {
+            return Err(format!("names the schedule {} twice", s.id));
+        }
+    }
+    Ok(())
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Why an app could not be made: the instance's key ring or secret box could not be opened, or a
@@ -737,6 +803,7 @@ impl Build {
         ctx: &Ctx,
         modules: &mut Vec<Module>,
         sql: &BTreeMap<String, ModuleSql>,
+        jobs: &StoreSource,
     ) -> Result<Registered, BuildError> {
         self.check()?;
         let built_in: Vec<String> = modules.iter().map(|m| m.id.clone()).collect();
@@ -744,6 +811,7 @@ impl Build {
         let d: &Arc<Dispatcher> = &ctx.dispatcher;
         let mut on: Vec<Arc<dyn NativeModule>> = Vec::new();
         let mut off: Vec<Module> = Vec::new();
+        let mut native_jobs: Vec<NativeJobs> = Vec::new();
         for entry in &self.modules {
             let native = &entry.module;
             let mut m = native.module();
@@ -877,13 +945,16 @@ impl Build {
                 })
                 .collect();
             // The module is handed its own context: the same dispatcher, store and connectors,
-            // and the handle of its own SQL, which no other module is given.
-            let own = Ctx::new(
-                ctx.dispatcher.clone(),
-                ctx.store.clone(),
-                ctx.connectors.clone(),
-            )
-            .with_sql(sql.get(&id).cloned());
+            // and the handle of its own SQL and of its own jobs, which no other module is given.
+            let own = Arc::new(
+                Ctx::new(
+                    ctx.dispatcher.clone(),
+                    ctx.store.clone(),
+                    ctx.connectors.clone(),
+                )
+                .with_sql(sql.get(&id).cloned())
+                .with_jobs(Some(ModuleJobs::new(&id, jobs.clone()))),
+            );
             native.register(&own);
             // What `register` did, read back: it bound every model it declared, it did not take
             // over a model of another module, and it added no model that `module()` does not name.
@@ -911,9 +982,28 @@ impl Build {
                     "register() added the model {extra}, which module() does not declare"
                 ));
             }
+            // Its jobs (D100 Decision 12): asked once, after `register`, and only of a module that
+            // is on, so a module that is off has neither handlers nor schedules.
+            let handlers = native.job_handlers();
+            let schedules = native.schedules();
+            if let Err(why) = check_jobs(&id, &handlers, &schedules, now_ms()) {
+                return refuse(why);
+            }
+            if !handlers.is_empty() || !schedules.is_empty() {
+                native_jobs.push(NativeJobs {
+                    module: id.clone(),
+                    ctx: own,
+                    handlers,
+                    schedules,
+                });
+            }
             modules.push(m);
             on.push(native.clone());
         }
-        Ok(Registered { on, off })
+        Ok(Registered {
+            on,
+            off,
+            jobs: native_jobs,
+        })
     }
 }
