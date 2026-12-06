@@ -692,6 +692,9 @@ impl JobStore for SlowSettle {
     fn dead(&self, queue: Option<&str>, limit: usize) -> Result<Vec<Job>, JobError> {
         self.inner.dead(queue, limit)
     }
+    fn last_done(&self, queue: &str, kind: &str) -> Result<Option<Job>, JobError> {
+        self.inner.last_done(queue, kind)
+    }
     fn jobs(
         &self,
         state: Option<State>,

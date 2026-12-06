@@ -3,6 +3,7 @@
 
 use crate::conformance::{Rig, shared_tests};
 use crate::schedule_conformance::schedule_tests;
+use crate::scoped_conformance::scoped_tests;
 use crate::{JobStore, ManualClock, NewJob, Options, SqliteJobs};
 use obop_storage::testing::TempPath;
 use serde_json::json;
@@ -22,6 +23,30 @@ fn rig() -> Option<Rig> {
 
 shared_tests!(rig());
 schedule_tests!(rig());
+scoped_tests!(rig());
+
+/// A module's handle over SQLite in memory: one store, opened once, that every `store()` of the
+/// rig returns (a second open of `:memory:` would be another, empty database).
+mod in_memory {
+    use crate::conformance::Rig;
+    use crate::scoped_conformance::scoped_tests;
+    use crate::{JobStore, Options, SqliteJobs};
+    use std::sync::{Arc, OnceLock};
+
+    fn rig() -> Option<Rig> {
+        let one: OnceLock<Arc<dyn JobStore>> = OnceLock::new();
+        Some(Rig::new(
+            move |o: Options| {
+                one.get_or_init(|| Arc::new(SqliteJobs::open_with(":memory:", o).unwrap()))
+                    .clone()
+            },
+            100,
+            (),
+        ))
+    }
+
+    scoped_tests!(rig());
+}
 
 #[test]
 fn an_in_memory_store_works_and_a_reopened_file_keeps_its_jobs() {
