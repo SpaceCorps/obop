@@ -337,7 +337,7 @@ fn a_bundled_package_that_uses_a_limit_must_declare_the_core_that_has_them() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 24);
+    assert_eq!(checked, 25);
 }
 
 // ---- upgrades -----------------------------------------------------------------------------

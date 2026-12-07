@@ -567,7 +567,10 @@ async fn admins_reset_others_and_the_audit_log_is_a_read_only_model() {
 async fn the_dev_authenticator_has_no_two_factor_routes() {
     let app = App::new();
     let r = obop_http::router(
-        obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(crate::app::DevAuth)),
+        obop_http::HttpState::new(
+            app.dispatcher.clone(),
+            Arc::new(crate::app::DevAuth::stock()),
+        ),
         None,
     );
     assert_eq!(
@@ -844,7 +847,7 @@ pub(crate) mod pin {
         let dev = obop_http::router(
             obop_http::HttpState::with_mcp(
                 dev_app.dispatcher.clone(),
-                Arc::new(crate::app::DevAuth),
+                Arc::new(crate::app::DevAuth::stock()),
                 obop_http::mcp::McpConfig::default(),
             ),
             None,
