@@ -176,17 +176,9 @@ fn visit(app: &obop::app::App, site: &str) {
 #[test]
 fn the_evening_schedule_publishes_the_counts_as_the_loader_account() {
     let app = obop::app::App::in_memory(&build()).unwrap();
-    // The account, made the ordinary way: by an administrator, with the two groups it needs.
-    testkit::call(
-        &app,
-        "user_account.add",
-        Value::map([
-            ("id", Value::text(ACCOUNT)),
-            ("password", Value::text("a long password nobody types")),
-            ("groups", Value::text(&format!("{LOADER},{READER}"))),
-        ]),
-    )
-    .unwrap();
+    // The account, made as an administrator makes it (`user_account.add`), with the two groups
+    // it needs and nothing else.
+    testkit::add_account(&app, ACCOUNT, &[LOADER, READER]).unwrap();
     visit(&app, "Harbour road 4");
     visit(&app, "Harbour road 4");
     visit(&app, "Main street 1");
