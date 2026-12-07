@@ -37,11 +37,14 @@ use std::path::Path;
 /// The functions that take the kind of an entry of the log: the name, the number of arguments
 /// the one meant has (0: any; the receiver of a method is not counted) and the place of the
 /// kind among them (from 0).
-const WRITERS: [(&str, usize, usize); 15] = [
+const WRITERS: [(&str, usize, usize); 16] = [
     ("record_event", 6, 3),
     // The wrapper of the command line: `record_event(backend, kind, detail)`.
     ("record_event", 3, 1),
     ("try_record_event", 6, 3),
+    // The wrapper of the command line that says so when the line could not be written:
+    // `try_record_event(backend, kind, detail)` (`obop/src/ops.rs`, used by `modules sql erase`).
+    ("try_record_event", 3, 1),
     ("event_op", 5, 2),
     ("audit_event", 5, 3),
     ("audit_row", 4, 2),
@@ -366,6 +369,8 @@ fn a(db: &dyn Backend) {
     let _ = audit_row(1, "root", "alpha_five", "d");
     // Six arguments: the kind is the fourth, not the second (that is the three-argument form).
     record_event(db, "second_arg_not_a_kind", "u", "alpha_six", "root", "d");
+    // The three-argument wrapper of the command line that reports a failed write.
+    let _ = try_record_event(&backend, "alpha_seven", "d");
 }
 fn b(&self) {
     self.audit("u", "beta_one", "d");
@@ -401,6 +406,7 @@ fn late(db: &dyn Backend) { record_event(db, 1, "u", "late_one", "root", "d"); }
         [
             "alpha_four",
             "alpha_one",
+            "alpha_seven",
             "alpha_six",
             "alpha_three",
             "alpha_two",

@@ -5,10 +5,27 @@
 //! through a real process of a customer's binary.
 
 use obop_commands::Value;
-use obop_native::{Ctx, ModuleMigration, NATIVE_API_VERSION, NativeModule};
+use obop_native::{Ctx, EraseTx, ModuleMigration, NATIVE_API_VERSION, NativeModule, PersonTable};
 use obop_registry::{CommandDef, FieldDef, ModelDef, Module, ModuleMeta};
 use obop_types::DataClass;
 use std::collections::BTreeMap;
+
+/// What the probe says about erasing a person from its `note` table (D99 Decision 16). The key is
+/// the title.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(dead_code)]
+pub enum EraseMode {
+    /// Keeps no person's rows.
+    No,
+    /// `note` is deleted by obop.
+    Delete,
+    /// `note` is erased by the module's own code, which blanks the title.
+    Hook,
+    /// The module's code deletes the rows and then fails.
+    HookFails,
+    /// Says it holds personal data and declares no table.
+    NoTables,
+}
 
 pub struct Probe {
     pub id: &'static str,
@@ -25,6 +42,8 @@ pub struct Probe {
     pub migrations: Vec<ModuleMigration>,
     /// Declare a btree index (D78) on the title, so that the model owns an `obop_ix_` index.
     pub indexed: bool,
+    /// What it says about erasing a person (D99 Decision 16).
+    pub erase: EraseMode,
 }
 
 /// The two steps of the probe: a table and a row, then a column. The example binary and
@@ -63,6 +82,7 @@ impl Probe {
             sql: false,
             migrations: Vec::new(),
             indexed: false,
+            erase: EraseMode::No,
         }
     }
 
@@ -135,6 +155,38 @@ impl NativeModule for Probe {
         self.migrations.clone()
     }
 
+    fn holds_personal_data(&self) -> bool {
+        self.erase != EraseMode::No
+    }
+
+    fn person_tables(&self) -> Vec<PersonTable> {
+        match self.erase {
+            EraseMode::No | EraseMode::NoTables => Vec::new(),
+            EraseMode::Delete => vec![PersonTable::delete_rows("note", &["title"])],
+            EraseMode::Hook | EraseMode::HookFails => vec![PersonTable::hook_rows(
+                "note",
+                &["title"],
+                "anonymise in place: the title is blanked",
+            )],
+        }
+    }
+
+    fn erase_sql(&self, tx: &mut EraseTx<'_>, _table: &str) -> Result<u64, String> {
+        let who = tx.subject().to_string();
+        if tx.dry_run() {
+            let rows = tx.query(
+                "SELECT count(*)::bigint FROM note WHERE title = $1",
+                &[&who],
+            )?;
+            return Ok(rows[0].get::<_, i64>(0) as u64);
+        }
+        if self.erase == EraseMode::HookFails {
+            tx.execute("DELETE FROM note WHERE title = $1", &[&who])?;
+            return Err("the module refused to finish".into());
+        }
+        tx.execute("UPDATE note SET title = 'erased' WHERE title = $1", &[&who])
+    }
+
     fn register(&self, ctx: &Ctx) {
         if self.forget_register {
             return;
@@ -162,5 +214,38 @@ impl NativeModule for Probe {
         let fields: BTreeMap<String, Value> =
             [("title".to_string(), Value::text("A note from the probe"))].into();
         ctx.store.insert(self.noun, fields).expect("seed");
+    }
+}
+
+/// A module that declares a table with a hook rule and never writes the hook: it keeps the
+/// trait's `erase_sql`, which refuses.
+#[allow(dead_code)]
+pub struct Forgetful(pub Probe);
+
+impl NativeModule for Forgetful {
+    fn native_api(&self) -> u32 {
+        self.0.native_api()
+    }
+    fn module(&self) -> Module {
+        self.0.module()
+    }
+    fn register(&self, ctx: &Ctx) {
+        self.0.register(ctx)
+    }
+    fn declares_sql(&self) -> bool {
+        self.0.declares_sql()
+    }
+    fn migrations(&self) -> Vec<ModuleMigration> {
+        self.0.migrations()
+    }
+    fn holds_personal_data(&self) -> bool {
+        true
+    }
+    fn person_tables(&self) -> Vec<PersonTable> {
+        vec![PersonTable::hook_rows(
+            "note",
+            &["title"],
+            "a rule nobody wrote",
+        )]
     }
 }

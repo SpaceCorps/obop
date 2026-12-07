@@ -25,6 +25,7 @@ use obop_jobs::{
 use obop_native::{Ctx, JobHandler, ModuleSql, NATIVE_API_VERSION, NativeModule, NewSchedule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
+use obop_storage::moderase::PersonTable;
 use obop_storage::modlink::{LinkDecl, Links};
 use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, SqlSession};
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,6 +63,14 @@ pub struct Build {
     providers: Vec<Provider>,
     /// The module SQL settings given in code; the environment is read when there are none (D99).
     module_sql: Option<ModuleSqlConfig>,
+}
+
+/// A module of the build that keeps a person's rows in tables of its own, with the tables it
+/// declared (D99 Decision 16): what `obop modules sql erase` works on.
+pub(crate) struct EraseModule {
+    pub(crate) id: String,
+    pub(crate) tables: Vec<PersonTable>,
+    pub(crate) module: Arc<dyn NativeModule>,
 }
 
 /// What registering the native modules of a build left: the ones that are on, which the app keeps
@@ -681,6 +690,102 @@ impl Build {
         Ok(Some(mb))
     }
 
+    /// The modules that keep a person's rows in SQL tables of their own (D99 Decision 16), in the
+    /// order of the build, on or off: a module that is off keeps its rows (D98 C3), so an erase
+    /// reaches them too. Needs no database.
+    pub(crate) fn erase_modules(&self) -> Vec<EraseModule> {
+        self.modules
+            .iter()
+            .filter(|e| e.module.holds_personal_data())
+            .map(|e| EraseModule {
+                id: e.module.module().id,
+                tables: e.module.person_tables(),
+                module: e.module.clone(),
+            })
+            .collect()
+    }
+
+    /// What a module declares about erasing a person holds together (D99 Decision 16): tables
+    /// only with `holds_personal_data()`, only with `declares_sql()`, and each declaration is a
+    /// well-formed one. Whether the database has the tables is asked by the erase itself, in a dry
+    /// run too, before it changes a row. Needs no database.
+    pub(crate) fn check_erase(&self) -> Result<(), BuildError> {
+        for e in &self.modules {
+            let m = &e.module;
+            let id = m.module().id;
+            let tables = m.person_tables();
+            if !m.holds_personal_data() {
+                if !tables.is_empty() {
+                    return Err(BuildError::new(format!(
+                        "module {id}: declares person tables (person_tables), but holds_personal_data() is false: a module that keeps a person's rows says so"
+                    )));
+                }
+                continue;
+            }
+            if !m.declares_sql() {
+                return Err(BuildError::new(format!(
+                    "module {id}: holds_personal_data() is true, but declares_sql() is false: person tables are tables of the module's own SQL schema"
+                )));
+            }
+            let problems = obop_storage::moderase::declaration_problems(&tables);
+            if !problems.is_empty() {
+                return Err(BuildError::new(format!(
+                    "module {id}: the declaration of its person tables is refused (D99 Decision 16): {}",
+                    problems.join("; ")
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// The module pool an erase runs on, opened for every module that is on or has tables in its
+    /// schema (as a backup does, so the login's group memberships are all known to the check) and
+    /// the ids of the modules it was opened for. `None` when no module owns SQL. The database
+    /// must be PostgreSQL and the module login configured, as for a backup.
+    pub(crate) fn erase_pool(
+        &self,
+        backend: &dyn obop_storage::Backend,
+    ) -> Result<Option<(ModuleSqlPool, Vec<String>)>, String> {
+        if backend.kind() != "postgres" {
+            return Err(format!(
+                "module SQL needs PostgreSQL (D99); this instance's database is {}",
+                backend.kind()
+            ));
+        }
+        let on = self.sql_module_ids_on();
+        let mut ids = Vec::new();
+        for id in self.sql_module_ids() {
+            let keep = on.contains(&id)
+                || backend
+                    .module_tables(&obop_storage::modsql::schema_of(&id))
+                    .map_err(|e| format!("module {id}: its schema could not be read: {e}"))?
+                    .iter()
+                    .any(|t| matches!(t.kind, 'r' | 'p'));
+            if keep {
+                ids.push(id);
+            }
+        }
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        let cfg = match &self.module_sql {
+            Some(c) => c.clone(),
+            None => ModuleSqlConfig::from_env()?.ok_or_else(|| {
+                format!(
+                    "module {}: owns SQL of its own, and OBOP_MODULE_DATABASE_URL is not set: an erase runs on the module pool, with the module login role (docs/DEPLOY.md, \"Module SQL\")",
+                    ids.join(", ")
+                )
+            })?,
+        };
+        let pool = ModuleSqlPool::open_linked(
+            &cfg,
+            &self.sql_sessions(&ids),
+            &self.links().map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
+        Ok(Some((pool, ids)))
+    }
+
     /// A migrator for `backend` that also runs the SQL steps of this build's modules, with the
     /// module login role of `OBOP_DB_MODULE_ROLE` (its group roles receive the grants after each
     /// step).
@@ -741,6 +846,7 @@ impl Build {
         self.linted_steps()?;
         self.check_sessions()?;
         self.check_links()?;
+        self.check_erase()?;
         for e in &self.modules {
             let m = &e.module;
             let wrote = m.native_api();

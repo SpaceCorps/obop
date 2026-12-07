@@ -198,6 +198,21 @@ pub(crate) fn record_event(backend: &Arc<dyn Backend>, kind: &str, detail: &str)
     );
 }
 
+/// [`record_event`] for a command that must say so when the line could not be written.
+pub(crate) fn try_record_event(
+    backend: &Arc<dyn Backend>,
+    kind: &str,
+    detail: &str,
+) -> Result<(), String> {
+    obop_ops::try_audit_event(
+        &**backend,
+        obop_ops::schedule::Clock::now(&obop_ops::schedule::SystemClock),
+        &operator_name(),
+        kind,
+        detail,
+    )
+}
+
 pub(crate) fn db_url(db: Option<&str>) -> String {
     db.map(String::from)
         .or_else(|| std::env::var("OBOP_DATABASE_URL").ok())
