@@ -130,6 +130,38 @@ The rules:
 - **The module's own state.** `ctx.jobs` (a `ModuleJobs`, `Some` for every module that is on) enqueues into the module's own queues only, and only with an idempotency key (`NewJob::new(queue, kind, payload).key(..)`), and reads only its own: `job(id)`, `history(id)`, `jobs(queue, state, limit)`, `queues()`, `schedules()` (with `next_slot_ms`), `fires(schedule, limit)` and `last_done(queue, kind)`; `Job::last_error_class()` says whether the last failure may pass on a retry. A job or a schedule of another module is answered as not found, and its queue is refused. The calls answer that the job store is not started until a process has attached one (`obop migrate jobs`, then a jobs role).
 - **Make the job types with their constructors.** `NewJob::new` and `NewSchedule::new` and their builder methods, never a struct literal, so that a field can be added without a bump.
 
+#### A job that acts as an account (D100 Decision 13, PROPOSED)
+
+A job that must write as somebody, for example into a read-only model of another package (D103: only an account that holds the model's write group by name writes it), acts as an ordinary local account of the instance. The handler names the account, and every job of its queue and kind runs as it:
+
+```rust
+use obop_native::{Ctx, HandlerCtx, JobAccount, JobHandler, Outcome};
+
+fn job_handlers(&self) -> Vec<JobHandler> {
+    vec![JobHandler::acting_as("visits.counts", "publish_counts", "visits-loader", publish_counts)]
+}
+
+fn publish_counts(_ctx: &Ctx, job: &HandlerCtx<'_>, account: &JobAccount) -> Outcome {
+    let rows = obop_commands::Value::List(vec![/* one row per site */]);
+    let input = obop_commands::Value::map([
+        ("rows", rows),
+        ("key", obop_commands::Value::List(vec![obop_commands::Value::text("site")])),
+    ]);
+    match account.call("visit_count.bulk_upsert", &input) {
+        Ok(_) => Outcome::Done,
+        Err(e) => Outcome::permanent(&format!("{e:?}")),
+    }
+}
+```
+
+The rules:
+
+- **The account exists already.** An administrator creates it (the command `user_account.add`, as for any account) and gives it only the groups the job needs, for a publisher the package's write group and its read group. obop makes no account for a job, gives it no group and has no new way to sign in. Name it in the code exactly as it signs in (lowercase letters, digits and `. _ - @`); the build refuses another spelling, and refuses an account that a handler of another module of the build names.
+- **Checked at each attempt and each call.** Before the handler runs the account must exist, be enabled and hold no administrative group (`platform.*`, `*.admin`, `*_admin`); otherwise the attempt fails as permanent with the reason (a store that does not answer is retriable), and the handler is not called. Each `account.call` reads the account again: one that is disabled or given an administrative group during the attempt is refused from that call on, and the attempt then ends as permanent whatever the handler answers.
+- **The account's own calls, narrowed.** A call has exactly the account's groups, the rule of a read-only model, the row rules and field groups, on the REST surface; a command that needs approval runs as it does for the account (approval is asked of an agent, not of an account). It is not a person: the commands only a person runs (approving or rejecting a plan) do not exist for it.
+- **Only the module's own jobs.** A job of the handler made by a schedule the module declares or by `ctx.jobs.enqueue` runs as the account. One made by a schedule that a person created with `schedule.create` for the same queue and kind is refused, so that holding `jobs.admin` is not a way to run as an account. Do not start an idempotency key of your own with `schedule:`.
+- **Logged.** Each attempt writes `job_ran_as` to the security log (the account, the job id, the attempt, the number of calls and refusals), and a refused one `job_account_refused` with the reason; the writes of a call name the account as their author, the surface `job` and the request `job:<job id>`.
+
 In a test, `testkit::start_jobs(&app)` gives a job store in memory on a clock the test moves, with the build's schedules declared and a runner with its handlers: `rig.reach_next_slot("visits.daily")`, then `rig.wait_for_done("visits", "book_inspection", slot, timeout)`, and `rig.module("visits")` is the module's jobs handle (`examples/native-build/native/visits/tests/module.rs`).
 
 ### Optional modules
@@ -217,7 +249,7 @@ fn the_build_is_sound() {
 
 `NATIVE_API_VERSION` is an integer in `obop-types`, 1 since C2. It is bumped by any breaking change of the library's public API: a public item removed, renamed or changed in signature, a changed meaning of a trait method, a changed order or timing of the registration calls, a changed rule that the test kit asserts. Additions do not bump it. `--version` prints it.
 
-The native API is the trait, `Ctx`, `JobHandler`, the job types it re-exports from `obop_jobs` (D100 Decision 12) and the number in `obop-native`, plus the types a module has to name: from `obop_registry`, `Module`, `ModuleMeta` (made by `ModuleMeta::customer`, never by a struct literal), `ModelDef`, `FieldDef`, `FieldKind` and `CommandDef`; from `obop_commands`, `Value`, `Dispatcher` (`register_crud` and `register`) and `Store`; and in the library, `Build`, `BuildError`, `run` and `App`. Everything else in obop's crates is internal and may change without a bump, even where Rust lets your crate name it.
+The native API is the trait, `Ctx`, `JobHandler`, the job types it re-exports from `obop_jobs` (D100 Decision 12), `JobAccount` and `AccountUse` (D100 Decision 13, with `Response` and `CallError` of `obop_commands`, which `JobAccount::call` answers) and the number in `obop-native`, plus the types a module has to name: from `obop_registry`, `Module`, `ModuleMeta` (made by `ModuleMeta::customer`, never by a struct literal), `ModelDef`, `FieldDef`, `FieldKind` and `CommandDef`; from `obop_commands`, `Value`, `Dispatcher` (`register_crud` and `register`) and `Store`; and in the library, `Build`, `BuildError`, `run` and `App`. Everything else in obop's crates is internal and may change without a bump, even where Rust lets your crate name it.
 
 Before 1.0 the native API is not one of obop's public contracts and has no deprecation window. A breaking change is allowed with a bump of the number and a line in the release notes. The fixture compiles a crate against these types, so a change that breaks the fixture is a change to the native API.
 

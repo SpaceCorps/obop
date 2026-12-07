@@ -27,7 +27,9 @@
 //! SQL, D99: its handle, `Row`, `ToSql`, for its session `SqlSession` and `DatabaseLocale`, and for
 //! its migrations `ModuleMigration`, `StepClass` and `SqlKind`; for erasing a person
 //! `PersonTable` and `EraseTx`; and, since D100 Decision 12, the module's jobs: `JobHandler` and
-//! the job types re-exported from `obop_jobs`) and the public
+//! the job types re-exported from `obop_jobs`; since D100 Decision 13, a handler that acts as an
+//! account: `JobAccount` and `AccountUse`, whose calls answer `Response` and `CallError` of
+//! `obop_commands`, which are in the native API with them) and the public
 //! methods of `obop::Build` are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
 //! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. The types of the
 //! other crates named above are pinned by compilation: the fixture `examples/native-build` is a
@@ -39,7 +41,7 @@
 //! same access to every record and every sealed secret of its own instance, and it is not
 //! sandboxed (D98, Threat model).
 
-use obop_commands::{Dispatcher, Store};
+use obop_commands::{CallError, Dispatcher, Principal, Response, Store, Value};
 use obop_connectors::Runtime as Connectors;
 use obop_registry::Module;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -318,14 +320,29 @@ pub trait NativeModule: Send + Sync + 'static {
 /// The function of a job handler: the module's context and the job.
 type RunFn = dyn Fn(&Ctx, &HandlerCtx<'_>) -> Outcome + Send + Sync;
 
+/// The function of a handler that acts as an account (D100 Decision 13): the module's context, the
+/// job and the account's handle.
+type ActingFn = dyn Fn(&Ctx, &HandlerCtx<'_>, &JobAccount) -> Outcome + Send + Sync;
+
+/// What a handler runs: a function of the module's context alone, or one that acts as an account.
+#[derive(Clone)]
+enum Body {
+    Plain(std::sync::Arc<RunFn>),
+    Acting {
+        account: String,
+        run: std::sync::Arc<ActingFn>,
+    },
+}
+
 /// One job handler of a module (D100 Decision 12): the queue and the kind it runs, the function,
-/// and the retry class of a panic.
+/// the retry class of a panic and, for a handler made with [`JobHandler::acting_as`], the account
+/// it acts as (Decision 13).
 #[derive(Clone)]
 pub struct JobHandler {
     queue: String,
     kind: String,
     on_panic: RetryClass,
-    run: std::sync::Arc<RunFn>,
+    body: Body,
 }
 
 impl JobHandler {
@@ -341,7 +358,37 @@ impl JobHandler {
             queue: queue.to_string(),
             kind: kind.to_string(),
             on_panic: RetryClass::Retriable,
-            run: std::sync::Arc::new(run),
+            body: Body::Plain(std::sync::Arc::new(run)),
+        }
+    }
+
+    /// Run the jobs of `kind` in `queue` as the local account `account` (D100 Decision 13): `run`
+    /// gets, besides the module's context and the job, a [`JobAccount`] whose calls go through the
+    /// dispatcher as that account, checked as the account's own calls are (its groups, the rule of
+    /// a read-only model, the row rules, approvals as for an account) and logged with the account
+    /// and the job. Every job of the pair runs as the account, whether a schedule of the module
+    /// made it or the module's own [`ModuleJobs::enqueue`]; a job that a schedule the module does
+    /// not declare made (one a person created) is refused.
+    ///
+    /// The account is an existing account of the instance, named as it signs in (lowercase
+    /// letters, digits and `. _ - @`, at most 64 characters), and a build refuses an account that
+    /// another module of the build names. obop makes no account for it and gives it nothing: an
+    /// administrator creates the account and gives it its groups. At each attempt, and again at
+    /// each call, the account must exist, be enabled and hold no administrative group
+    /// (`platform.*`, `*.admin`, `*_admin`); else the attempt fails as permanent with the reason
+    /// and the security log says so.
+    pub fn acting_as<F>(queue: &str, kind: &str, account: &str, run: F) -> JobHandler
+    where
+        F: Fn(&Ctx, &HandlerCtx<'_>, &JobAccount) -> Outcome + Send + Sync + 'static,
+    {
+        JobHandler {
+            queue: queue.to_string(),
+            kind: kind.to_string(),
+            on_panic: RetryClass::Retriable,
+            body: Body::Acting {
+                account: account.to_string(),
+                run: std::sync::Arc::new(run),
+            },
         }
     }
 
@@ -365,10 +412,41 @@ impl JobHandler {
         self.on_panic
     }
 
+    /// The account the handler acts as: `Some` for a handler made with [`JobHandler::acting_as`].
+    pub fn account(&self) -> Option<&str> {
+        match &self.body {
+            Body::Plain(_) => None,
+            Body::Acting { account, .. } => Some(account),
+        }
+    }
+
     /// Run the handler for one job. A panic is caught and answered as a failure of the handler's
     /// panic class, with the panic's message as the reason. For obop's own runner and the test kit.
+    ///
+    /// A handler that acts as an account is run by [`JobHandler::run_as`], with the account's
+    /// handle; given none, its attempt fails as permanent and the function is not called.
     pub fn run(&self, ctx: &Ctx, job: &HandlerCtx<'_>) -> Outcome {
-        match catch_unwind(AssertUnwindSafe(|| (self.run)(ctx, job))) {
+        match &self.body {
+            Body::Plain(run) => self.caught(|| run(ctx, job)),
+            Body::Acting { account, .. } => Outcome::permanent(&format!(
+                "the handler {}/{} acts as the account {account} and was run without its handle",
+                self.queue, self.kind
+            )),
+        }
+    }
+
+    /// Run the handler for one job with the handle of the account it acts as. A handler that acts
+    /// as no account ignores the handle. For obop's own runner and the test kit, which open the
+    /// handle ([`JobAccount::open`]) for the account that [`JobHandler::account`] names.
+    pub fn run_as(&self, ctx: &Ctx, job: &HandlerCtx<'_>, account: &JobAccount) -> Outcome {
+        match &self.body {
+            Body::Plain(run) => self.caught(|| run(ctx, job)),
+            Body::Acting { run, .. } => self.caught(|| run(ctx, job, account)),
+        }
+    }
+
+    fn caught(&self, f: impl FnOnce() -> Outcome) -> Outcome {
+        match catch_unwind(AssertUnwindSafe(f)) {
             Ok(outcome) => outcome,
             Err(p) => {
                 let reason = obop_jobs::panic_reason(&*p);
@@ -378,6 +456,173 @@ impl JobHandler {
                 }
             }
         }
+    }
+}
+
+/// What resolves the name of an account to its principal at the moment of a call: `Ok(None)` for
+/// an account that does not exist or is disabled, `Err` for a store that did not answer. obop's
+/// runner hands [`JobAccount::open`] the one of the instance's accounts.
+type Resolve = dyn Fn(&str) -> Result<Option<Principal>, String> + Send + Sync;
+
+/// The groups no account a job acts as may hold (D100 Decision 13): the platform's own groups and
+/// every administrative group, `platform.*`, `*.admin` and `*_admin`. `None` when the account
+/// holds none of them.
+fn administrative(groups: &std::collections::HashSet<String>) -> Option<String> {
+    let mut held: Vec<&str> = groups
+        .iter()
+        .map(String::as_str)
+        .filter(|g| g.starts_with("platform.") || g.ends_with(".admin") || g.ends_with("_admin"))
+        .collect();
+    held.sort_unstable();
+    held.first().map(|g| (*g).to_string())
+}
+
+/// The handle of the account a job handler acts as (D100 Decision 13), for one attempt of one job.
+///
+/// Every [`JobAccount::call`] reads the account again, so an account that an administrator
+/// disables, offboards or gives an administrative group during an attempt is refused from its next
+/// call, as its sessions are; such an attempt then ends as a permanent failure whatever the
+/// handler answers. A call is the account's own call narrowed to its own groups: the same groups,
+/// the rule of a read-only model (D103: the account must hold the write group by name), the row
+/// rules and field groups, and approvals as for an account (an approval is asked of an agent, so
+/// a command that needs one runs as it does for the account), on the REST surface. It is not a
+/// person: the commands only a person may run (deciding a plan, D97) do not exist for it, and it
+/// cannot change the account itself. The writes of a call carry the account as their author, the
+/// surface `job` and the request `job:<job id>`.
+pub struct JobAccount {
+    name: String,
+    job: String,
+    dispatcher: Arc<Dispatcher>,
+    resolve: Arc<Resolve>,
+    used: std::sync::Mutex<AccountUse>,
+}
+
+/// What an attempt did with its account: the calls, the calls that were refused, and why the
+/// account could no longer be used when it went away during the attempt.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AccountUse {
+    pub calls: u32,
+    pub refused: u32,
+    pub lost: Option<String>,
+}
+
+impl JobAccount {
+    /// Open the handle of `account` for the job `job_id`: the account must exist, be enabled and
+    /// hold no administrative group. The error is the class and the reason of the failed attempt:
+    /// `Permanent` for an account that is missing, disabled or administrative, `Retriable` for a
+    /// store that did not answer. For obop's own runner and the test kit.
+    pub fn open(
+        account: &str,
+        job_id: &str,
+        dispatcher: Arc<Dispatcher>,
+        resolve: Arc<Resolve>,
+    ) -> Result<JobAccount, (RetryClass, String)> {
+        let handle = JobAccount {
+            name: account.to_string(),
+            job: job_id.to_string(),
+            dispatcher,
+            resolve,
+            used: std::sync::Mutex::new(AccountUse::default()),
+        };
+        handle.principal().map(|_| handle)
+    }
+
+    /// The account's name, as it signs in.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The id of the job this handle acts for.
+    pub fn job_id(&self) -> &str {
+        &self.job
+    }
+
+    /// What the attempt did with the account so far.
+    pub fn used(&self) -> AccountUse {
+        self.used.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// The account as a principal now, narrowed to its own groups, or why it cannot act.
+    fn principal(&self) -> Result<Principal, (RetryClass, String)> {
+        let name = &self.name;
+        let found = (self.resolve)(name).map_err(|e| {
+            (
+                RetryClass::Retriable,
+                format!("the account {name} could not be read: {e}"),
+            )
+        })?;
+        let Some(p) = found else {
+            return Err((
+                RetryClass::Permanent,
+                format!("the account {name} does not exist or is disabled"),
+            ));
+        };
+        if p.kind != obop_commands::PrincipalKind::User || p.id != *name {
+            return Err((
+                RetryClass::Permanent,
+                format!("{name} is not a local account of this instance"),
+            ));
+        }
+        if let Some(g) = administrative(&p.groups) {
+            return Err((
+                RetryClass::Permanent,
+                format!(
+                    "the account {name} holds the administrative group {g}, and a job may not act as an account that holds platform.*, *.admin or *_admin"
+                ),
+            ));
+        }
+        // Narrowed to its own groups: the same permissions, and not a person (D97: a person
+        // decides plans; `Principal::is_person` is false for a principal with scopes).
+        let groups = p.groups.clone();
+        Ok(Principal {
+            scopes: Some(groups),
+            ..p
+        })
+    }
+
+    /// Call `command` (`model.command`) as the account, with `input`, as [`Dispatcher::call`] on
+    /// the REST surface answers it. An account that cannot act any more is refused
+    /// (`CallError::Forbidden`) and ends the attempt; one that could not be read is refused with
+    /// `storage_busy` and the handler may retry.
+    pub fn call(&self, command: &str, input: &Value) -> Result<Response, CallError> {
+        let mut used = self.used.lock().unwrap_or_else(|p| p.into_inner());
+        used.calls = used.calls.saturating_add(1);
+        if used.lost.is_some() {
+            used.refused = used.refused.saturating_add(1);
+            return Err(CallError::Forbidden(command.to_string()));
+        }
+        drop(used);
+        let p = match self.principal() {
+            Ok(p) => p,
+            Err((class, why)) => {
+                let mut used = self.used.lock().unwrap_or_else(|p| p.into_inner());
+                used.refused = used.refused.saturating_add(1);
+                return Err(match class {
+                    RetryClass::Permanent => {
+                        used.lost = Some(why);
+                        CallError::Forbidden(command.to_string())
+                    }
+                    _ => CallError::Handler(format!("storage_busy: {why}")),
+                });
+            }
+        };
+        let mut wctx = obop_storage::WriteCtx::new(&self.name, "job", command);
+        wctx.via.request_id = Some(format!("job:{}", self.job));
+        let scope = obop_storage::ctx::scope(wctx);
+        let answer = self.dispatcher.call(
+            obop_commands::Surface::Rest,
+            &p,
+            &mut obop_commands::Vault::new(),
+            command,
+            input,
+        );
+        drop(scope);
+        if answer.is_err() {
+            let mut used = self.used.lock().unwrap_or_else(|p| p.into_inner());
+            used.refused = used.refused.saturating_add(1);
+        }
+        answer
     }
 }
 

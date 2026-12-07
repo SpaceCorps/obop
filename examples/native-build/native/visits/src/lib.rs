@@ -12,10 +12,18 @@
 //! One job handler and one schedule (D100 Decision 12): every morning at 06:00 in Stockholm the
 //! schedule `visits.daily` puts a job of the kind `book_inspection` in the module's queue
 //! `visits`, and the handler books an inspection visit with the module's own context.
+//!
+//! A read-only model and a job that acts as an account (D100 Decision 13): `visit_count` holds one
+//! record per site with the number of visits, and is written only by a direct holder of
+//! `visits.loader` (`read_only`, D103). Every evening at 18:00 in Stockholm the schedule
+//! `visits.publish_counts` makes a job of the kind `publish_counts` in the queue `visits.counts`,
+//! whose handler acts as the local account `visits-loader`: it reads the visits and writes the
+//! counts with `bulk_upsert`, as that account would by hand. An administrator creates the account
+//! and gives it `visits.loader` and `visits.reader`, and nothing else.
 
 use obop_commands::Value;
 use obop_native::{
-    Ctx, HandlerCtx, JobHandler, NATIVE_API_VERSION, NativeModule, NewSchedule, Outcome,
+    Ctx, HandlerCtx, JobAccount, JobHandler, NATIVE_API_VERSION, NativeModule, NewSchedule, Outcome,
 };
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module, ModuleMeta};
 use obop_types::DataClass;
@@ -37,6 +45,15 @@ pub const BOOK: &str = "book_inspection";
 pub const DAILY: &str = "visits.daily";
 /// The site of a visit the job books.
 pub const INSPECTION_SITE: &str = "Scheduled inspection";
+/// The read-only model of the counts per site, and the group that writes it (D103).
+pub const COUNTS: &str = "visit_count";
+pub const LOADER: &str = "visits.loader";
+/// The queue, the kind and the schedule of the job that publishes the counts, and the account it
+/// acts as (D100 Decision 13).
+pub const COUNTS_QUEUE: &str = "visits.counts";
+pub const PUBLISH: &str = "publish_counts";
+pub const NIGHTLY: &str = "visits.publish_counts";
+pub const ACCOUNT: &str = "visits-loader";
 
 /// The module. It carries no state: a module is declared and registered, and the data is in the
 /// store.
@@ -69,6 +86,27 @@ impl Visits {
             ext: Default::default(),
         }
     }
+
+    /// The counts per site: read-only, so only a direct holder of `visits.loader` writes them.
+    fn counts() -> ModelDef {
+        let field =
+            |name, description| FieldDef::new(name, description, DataClass::None, false, READER);
+        ModelDef {
+            name: COUNTS,
+            description: "The number of visits of a site, published by a job",
+            read_group: READER,
+            write_group: LOADER,
+            access: None,
+            fields: vec![
+                // The key of `bulk_upsert`: one record per site.
+                field("site", "The site").required().unique(),
+                field("visits", "How many visits the site had").kind(FieldKind::Number),
+            ],
+            commands: vec![],
+            ext: Default::default(),
+        }
+        .read_only()
+    }
 }
 
 impl NativeModule for Visits {
@@ -84,7 +122,7 @@ impl NativeModule for Visits {
             id: ID.into(),
             name: "Visits".into(),
             description: "Visits to sites, with a count".into(),
-            models: vec![Self::def()],
+            models: vec![Self::def(), Self::counts()],
             // `customer` is the only way to say who wrote a module outside obop: the author and
             // the licence are the customer's, and the origin is "customer".
             meta: ModuleMeta::customer(
@@ -115,11 +153,18 @@ impl NativeModule for Visits {
     }
 
     fn job_handlers(&self) -> Vec<JobHandler> {
-        vec![JobHandler::new(QUEUE, BOOK, book_inspection)]
+        vec![
+            JobHandler::new(QUEUE, BOOK, book_inspection),
+            // D100 Decision 13: this one acts as the account `visits-loader`.
+            JobHandler::acting_as(COUNTS_QUEUE, PUBLISH, ACCOUNT, publish_counts),
+        ]
     }
 
     fn schedules(&self) -> Vec<NewSchedule> {
-        vec![NewSchedule::new(DAILY, QUEUE, BOOK, "0 6 * * *").zone("Europe/Stockholm")]
+        vec![
+            NewSchedule::new(DAILY, QUEUE, BOOK, "0 6 * * *").zone("Europe/Stockholm"),
+            NewSchedule::new(NIGHTLY, COUNTS_QUEUE, PUBLISH, "0 18 * * *").zone("Europe/Stockholm"),
+        ]
     }
 
     fn seed_demo(&self, ctx: &Ctx) {
@@ -150,5 +195,54 @@ fn book_inspection(ctx: &Ctx, job: &HandlerCtx<'_>) -> Outcome {
     match ctx.store.insert(MODEL, fields) {
         Ok(_) => Outcome::Done,
         Err(e) => Outcome::retriable(&e),
+    }
+}
+
+/// The handler of `publish_counts`, as the account `visits-loader`: it reads every visit through
+/// the module's command and writes one count per site with `bulk_upsert` (keyed by the site), so
+/// the read-only model is written exactly as that account would write it by hand, with its
+/// permissions and in its name. A refusal of a call is the attempt's failure: a store that was
+/// busy is tried again, anything else (the account lost its group, the input is wrong) is not.
+fn publish_counts(_ctx: &Ctx, job: &HandlerCtx<'_>, account: &JobAccount) -> Outcome {
+    if job.lease_lost() {
+        return Outcome::retriable("the lease was lost");
+    }
+    let visits = match account.call(&format!("{MODEL}.list"), &Value::Map(BTreeMap::new())) {
+        Ok(r) => r.value,
+        Err(e) => return refused(&e),
+    };
+    // `list` answers the rows of its first page, which is all the fixture has; a publisher of more
+    // rows pages with `search` and its cursor (D78).
+    let Value::List(rows) = visits else {
+        return Outcome::permanent("site_visit.list did not answer a list");
+    };
+    let mut per_site: BTreeMap<String, i64> = BTreeMap::new();
+    for row in &rows {
+        if let Value::Map(r) = row
+            && let Some(Value::Text(site)) = r.get("site")
+        {
+            *per_site.entry(site.clone()).or_default() += 1;
+        }
+    }
+    let rows: Vec<Value> = per_site
+        .into_iter()
+        .map(|(site, n)| Value::map([("site", Value::Text(site)), ("visits", Value::Int(n))]))
+        .collect();
+    let input = Value::map([
+        ("rows", Value::List(rows)),
+        ("key", Value::List(vec![Value::text("site")])),
+    ]);
+    match account.call(&format!("{COUNTS}.bulk_upsert"), &input) {
+        Ok(_) => Outcome::Done,
+        Err(e) => refused(&e),
+    }
+}
+
+fn refused(e: &obop_commands::CallError) -> Outcome {
+    let text = format!("{e:?}");
+    if text.contains("storage_busy") {
+        Outcome::retriable(&text)
+    } else {
+        Outcome::permanent(&text)
     }
 }

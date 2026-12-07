@@ -42,6 +42,9 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
             "pub trait NativeModule: Send + Sync + 'static {",
             // D100 Decision 12: one job handler of a module.
             "pub struct JobHandler {",
+            // D100 Decision 13: the account a handler acts as, and what an attempt did with it.
+            "pub struct JobAccount {",
+            "pub struct AccountUse {",
             "pub struct Ctx {",
         ]
     );
@@ -190,6 +193,23 @@ fn a_module_names_its_jobs_through_this_crate_alone() {
     .on_panic(obop_native::RetryClass::Permanent);
     assert_eq!((h.queue(), h.kind()), ("m", "k"));
     assert_eq!(h.panic_class(), obop_native::RetryClass::Permanent);
+    assert_eq!(h.account(), None);
+    // D100 Decision 13: a handler that acts as an account, and the handle it is given.
+    let acting = JobHandler::acting_as(
+        "m",
+        "publish",
+        "m-loader",
+        |_ctx, _job, account: &obop_native::JobAccount| {
+            let _: &str = account.name();
+            let _: &str = account.job_id();
+            let answer: Result<obop_commands::Response, obop_commands::CallError> =
+                account.call("m_model.bulk_upsert", &obop_commands::Value::Null);
+            let used: obop_native::AccountUse = account.used();
+            let _ = (answer, used.calls, used.refused, used.lost);
+            Outcome::Done
+        },
+    );
+    assert_eq!(acting.account(), Some("m-loader"));
     let s = NewSchedule::new("m.daily", "m", "k", "0 6 * * *")
         .zone("Europe/Stockholm")
         .missed(obop_native::Missed::CatchUp);
