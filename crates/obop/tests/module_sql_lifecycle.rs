@@ -398,11 +398,20 @@ fn the_backup_a_migrate_run_takes_itself_lets_a_declared_export_wait_for_its_pen
         ],
         &[("OBOP_BACKUP_DIR", dir.as_str())],
     );
-    assert_eq!(r.code, 0, "the run with its own backup:
-{}", r.text());
+    assert_eq!(
+        r.code,
+        0,
+        "the run with its own backup:
+{}",
+        r.text()
+    );
     let taken = std::fs::read_dir(&dir).unwrap().count();
-    assert!(taken > 0, "the run took no backup:
-{}", r.text());
+    assert!(
+        taken > 0,
+        "the run took no backup:
+{}",
+        r.text()
+    );
     assert_eq!(
         i.count("SELECT count(*) FROM pg_views WHERE schemaname = 'mod_source' AND viewname = '_v1_items'"),
         1
