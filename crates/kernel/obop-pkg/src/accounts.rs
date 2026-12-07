@@ -46,6 +46,8 @@ pub fn user_account_model() -> ModelDef {
             f("oid", "Input of bind_sso: the person's object id in the Microsoft directory, a GUID (not an e-mail address or a user principal name)"),
             f("sso_oid", "The object id the account is bound to for signing in with Microsoft; empty when it is not bound"),
             f("sso_only", "Whether the account signs in with Microsoft only: it has no password or passkey sign-in of its own. Input of set_sso_only (true or false)").kind(FieldKind::Bool),
+            FieldDef::new("sso_email", "The sign-in address Microsoft gave at the last open sign-in, which the grant list matches; empty when the open sign-in does not govern the account", DataClass::Internal, false, ADMIN_GROUP),
+            FieldDef::new("sso_name", "The name Microsoft gave at the last open sign-in; empty when the open sign-in does not govern the account", DataClass::Internal, false, ADMIN_GROUP),
         ],
         commands: vec![
             CommandDef::new(
@@ -168,6 +170,8 @@ fn row(u: &serde_json::Value) -> Value {
         ("sessions", Value::Int(u["sessions"].as_i64().unwrap_or(0))),
         ("sso_only", b("sso_only")),
         ("sso_oid", s(u["sso_oid"].as_str().unwrap_or(""))),
+        ("sso_email", s(u["sso_email"].as_str().unwrap_or(""))),
+        ("sso_name", s(u["sso_name"].as_str().unwrap_or(""))),
     ])
 }
 

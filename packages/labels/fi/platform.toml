@@ -695,6 +695,14 @@ description = "Poista tilin sidos Microsoft-identiteettiin. Hylätään, kun til
 label = "Aseta vain Microsoft"
 description = "Tili kirjautuu vain Microsoftilla (se hylkää silloin pelkän salasanan ja pelkän pääsyavaimen) tai asetus poistetaan. Anna id ja sso_only (true tai false). Tilin on oltava sidottu, ja vähintään kahden muun ylläpitäjän on voitava yhä kirjautua paikallisesti toisella tekijällä. Päättää tilin istunnot"
 
+[labels.fi.model.user_account.field.sso_email]
+label = "Microsoft-kirjautumisosoite"
+description = "Microsoftin viimeisessä avoimessa kirjautumisessa antama osoite, johon myöntölista vertaa; tyhjä, kun avoin kirjautuminen ei hallitse tiliä"
+
+[labels.fi.model.user_account.field.sso_name]
+label = "Microsoft-nimi"
+description = "Microsoftin viimeisessä avoimessa kirjautumisessa antama nimi; tyhjä, kun avoin kirjautuminen ei hallitse tiliä"
+
 [labels.fi.model.sso_provider]
 name = "Microsoft-kirjautuminen"
 description = "Microsoft Entra -vuokraaja, jolla henkilöt kirjautuvat: yksi vuokraaja, lukittu sen tunnuksella. Vain ylläpitäjät muuttavat sitä, ei koskaan agentti"
@@ -742,6 +750,74 @@ description = "Aseta Microsoft Entra -vuokraaja, jolla henkilöt kirjautuvat. An
 [labels.fi.model.sso_provider.action.clear]
 label = "Poista"
 description = "Poista Microsoft-kirjautumisen asetukset. Sidokset säilyvät. Vain Microsoftilla kirjautuvat tilit pääsevät silloin sisään vain ylläpitäjien kautta, joilla on salasana ja toinen tekijä. Hylätään agenteilta"
+
+[labels.fi.model.sso_provider.field.auto_create]
+label = "Tilien automaattinen luonti"
+description = "Luoko vuokraajan ensimmäinen Microsoft-kirjautuminen, johon ketään ei ole sidottu, itse vain Microsoftia käyttävän tilin (avoin kirjautuminen)"
+
+[labels.fi.model.sso_provider.field.allowed_domains]
+label = "Sallitut verkkotunnukset"
+description = "Kirjautumisosoitteiden verkkotunnukset, jotka avoin kirjautuminen hyväksyy, pilkuilla erotettuina; tyhjä ei hyväksy ketään"
+
+[labels.fi.model.sso_provider.field.default_groups]
+label = "Oletusryhmät"
+description = "Ryhmät, jotka jokaisella avoimen kirjautumisen hallitsemalla tilillä on, pilkuilla erotettuina"
+
+[labels.fi.model.sso_provider.field.trust_idp_for_admins]
+label = "Luota Microsoftiin ylläpitäjien kohdalla"
+description = "Riittääkö Microsoft-kirjautuminen myöntölistan tekemälle ylläpitäjälle ilman obopin toista tekijää"
+
+[labels.fi.model.sso_provider.action.set_open]
+label = "Aseta avoin kirjautuminen"
+description = "Muuta avointa kirjautumista: auto_create (vaatii kaksi ylläpitäjää, jotka kirjautuvat paikallisesti toisella tekijällä), allowed_domains, default_groups ja trust_idp_for_admins. Antamatta jätetty säilyttää arvonsa. Evätään agenteilta"
+
+[labels.fi.model.sso_grant]
+name = "Microsoft-kirjautumisen myöntölista"
+description = "Ryhmät, jotka kukin avoimen Microsoft-kirjautumisen osoite saa. Se päättää antamistaan ryhmistä heti ja jokaisessa kirjautumisessa; käsin annettuihin ryhmiin se ei koske. Vain ylläpitäjät muuttavat sitä; agentti voi vain ehdottaa"
+
+[labels.fi.model.sso_grant.field.email]
+label = "Kirjautumisosoite"
+description = "Merkinnän kirjautumisosoite, verrataan kirjainkoosta riippumatta"
+
+[labels.fi.model.sso_grant.field.groups]
+label = "Ryhmät"
+description = "Osoitteen ryhmät pilkuilla erotettuina. add-komennon syöte: koko lista muutoksen jälkeen"
+
+[labels.fi.model.sso_grant.field.accounts]
+label = "Tilit"
+description = "Tilit, joita avoin kirjautuminen hallitsee tällä osoitteella, pilkuilla erotettuina"
+
+[labels.fi.model.sso_grant.field.csv]
+label = "CSV-teksti"
+description = "import-komennon syöte: koko lista CSV-tekstinä sarakkein email ja groups; se korvaa listan. export-komennon tulos: lista tässä muodossa"
+
+[labels.fi.model.sso_grant.field.dry_run]
+label = "Kuivaharjoitus"
+description = "import-komennon syöte: kerro vain, mikä muuttuisi"
+
+[labels.fi.model.sso_grant.field.result]
+label = "Tulos"
+description = "remove-, import- ja apply-komentojen tulos: mikä muuttui, sanoin"
+
+[labels.fi.model.sso_grant.action.add]
+label = "Lisää"
+description = "Anna kirjautumisosoitteelle sen ryhmät (koko lista; olemassa oleva merkintä korvataan). Koskee heti osoitteen hallittua tiliä. platform.admin vain, kun jäljellä on kaksi paikallista ylläpitäjää toisella tekijällä. Anna email ja groups"
+
+[labels.fi.model.sso_grant.action.remove]
+label = "Poista"
+description = "Poista kirjautumisosoitteen merkintä. Sen antamat ryhmät otetaan tililtä heti; käsin annetut jäävät. Anna email"
+
+[labels.fi.model.sso_grant.action.import]
+label = "Tuo"
+description = "Korvaa koko lista CSV-tekstillä (sarakkeet email ja groups) ja ota se heti käyttöön. Jokainen rivi tarkistetaan ensin; yksi virheellinen rivi ei muuta mitään. Anna csv ja valinnaisesti dry_run"
+
+[labels.fi.model.sso_grant.action.export]
+label = "Vie"
+description = "Koko lista CSV-tekstinä (sarakkeet email ja groups) siinä muodossa, jonka import lukee"
+
+[labels.fi.model.sso_grant.action.apply]
+label = "Ota käyttöön"
+description = "Ota lista ja oletusryhmät nyt käyttöön jokaisella hallitulla tilillä (palautuksen jälkeen tai kun paikallisia ylläpitäjiä on taas kaksi)"
 
 [labels.fi.model.instance_brand]
 name = "Instanssin brändi"

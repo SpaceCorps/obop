@@ -695,6 +695,14 @@ description = "Supprimer le lien d’un compte avec une identité Microsoft. Ref
 label = "Définir Microsoft uniquement"
 description = "Faire se connecter un compte uniquement avec Microsoft (il refuse alors son mot de passe et sa clé d’accès seuls), ou l’annuler. Donner id et sso_only (true ou false). Le compte doit être lié, et au moins deux autres administrateurs doivent continuer à se connecter localement avec un second facteur. Met fin aux sessions du compte"
 
+[labels.fr.model.user_account.field.sso_email]
+label = "Adresse de connexion Microsoft"
+description = "L'adresse de connexion donnée par Microsoft à la dernière connexion ouverte, que compare la liste d'attribution ; vide si la connexion ouverte ne gère pas le compte"
+
+[labels.fr.model.user_account.field.sso_name]
+label = "Nom Microsoft"
+description = "Le nom donné par Microsoft à la dernière connexion ouverte ; vide si la connexion ouverte ne gère pas le compte"
+
 [labels.fr.model.sso_provider]
 name = "Connexion Microsoft"
 description = "Le locataire Microsoft Entra avec lequel les personnes se connectent : un seul locataire, fixé par son ID. Modifié uniquement par les administrateurs, jamais par un agent"
@@ -742,6 +750,74 @@ description = "Définir le locataire Microsoft Entra avec lequel les personnes s
 [labels.fr.model.sso_provider.action.clear]
 label = "Supprimer"
 description = "Supprimer la configuration de la connexion Microsoft. Les liens restent. Les comptes qui se connectent uniquement avec Microsoft ne peuvent alors entrer que par les administrateurs qui gardent un mot de passe et un second facteur. Refusé pour les agents"
+
+[labels.fr.model.sso_provider.field.auto_create]
+label = "Création automatique des comptes"
+description = "Si une première connexion Microsoft du locataire, liée à personne, crée elle-même un compte Microsoft uniquement (la connexion ouverte)"
+
+[labels.fr.model.sso_provider.field.allowed_domains]
+label = "Domaines autorisés"
+description = "Les domaines des adresses de connexion que la connexion ouverte admet, séparés par des virgules ; vide n'admet personne"
+
+[labels.fr.model.sso_provider.field.default_groups]
+label = "Groupes par défaut"
+description = "Les groupes de chaque compte que gère la connexion ouverte, séparés par des virgules"
+
+[labels.fr.model.sso_provider.field.trust_idp_for_admins]
+label = "Faire confiance à Microsoft pour les administrateurs"
+description = "Si une connexion Microsoft suffit pour un administrateur issu de la liste d'attribution, sans second facteur obop"
+
+[labels.fr.model.sso_provider.action.set_open]
+label = "Régler la connexion ouverte"
+description = "Modifier la connexion ouverte : auto_create (il faut deux administrateurs qui se connectent localement avec un second facteur), allowed_domains, default_groups et trust_idp_for_admins. Ce qui n'est pas donné garde sa valeur. Refusé aux agents"
+
+[labels.fr.model.sso_grant]
+name = "Liste d'attribution de la connexion Microsoft"
+description = "Les groupes donnés à chaque adresse de connexion de la connexion Microsoft ouverte. Elle décide des groupes qu'elle a donnés, aussitôt et à chaque connexion ; les groupes donnés à la main ne sont jamais touchés. Modifiée seulement par des administrateurs ; un agent ne peut que proposer"
+
+[labels.fr.model.sso_grant.field.email]
+label = "Adresse de connexion"
+description = "L'adresse de connexion de l'entrée, comparée sans tenir compte de la casse"
+
+[labels.fr.model.sso_grant.field.groups]
+label = "Groupes"
+description = "Les groupes de l'adresse, séparés par des virgules. Entrée de add : la liste complète après"
+
+[labels.fr.model.sso_grant.field.accounts]
+label = "Comptes"
+description = "Les comptes que la connexion ouverte gère sous cette adresse, séparés par des virgules"
+
+[labels.fr.model.sso_grant.field.csv]
+label = "Texte CSV"
+description = "Entrée de import : toute la liste en texte CSV avec les colonnes email et groups ; elle remplace la liste. Résultat de export : la liste sous cette forme"
+
+[labels.fr.model.sso_grant.field.dry_run]
+label = "Essai à blanc"
+description = "Entrée de import : dire seulement ce qui changerait"
+
+[labels.fr.model.sso_grant.field.result]
+label = "Résultat"
+description = "Résultat de remove, import et apply : ce qui a changé, en mots"
+
+[labels.fr.model.sso_grant.action.add]
+label = "Ajouter"
+description = "Donner ses groupes à une adresse de connexion (la liste complète ; une entrée existante est remplacée). S'applique aussitôt au compte géré de cette adresse. platform.admin seulement tant que restent deux administrateurs locaux avec un second facteur. Donner email et groups"
+
+[labels.fr.model.sso_grant.action.remove]
+label = "Retirer"
+description = "Retirer l'entrée d'une adresse de connexion. Les groupes qu'elle a donnés sont retirés du compte aussitôt ; ceux donnés à la main restent. Donner email"
+
+[labels.fr.model.sso_grant.action.import]
+label = "Importer"
+description = "Remplacer toute la liste par un texte CSV (colonnes email et groups) et l'appliquer aussitôt. Chaque ligne est vérifiée d'abord ; une ligne fautive ne change rien. Donner csv et, au choix, dry_run"
+
+[labels.fr.model.sso_grant.action.export]
+label = "Exporter"
+description = "Toute la liste en texte CSV (colonnes email et groups), sous la forme que lit import"
+
+[labels.fr.model.sso_grant.action.apply]
+label = "Appliquer"
+description = "Appliquer maintenant la liste et les groupes par défaut à chaque compte géré (après une restauration, ou quand il y a de nouveau deux administrateurs locaux)"
 
 [labels.fr.model.instance_brand]
 name = "Marque de l'instance"

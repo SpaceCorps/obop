@@ -3152,8 +3152,8 @@ pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
 pub use setup::{SetupApi, SetupError, SetupRequest, SetupStatus};
 pub use sign::{Client as SignClient, DoorError, SignForm, SignService};
 pub use sso::{
-    AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoIdentity, SsoLeg,
-    SsoProvider,
+    AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoGrantRow, SsoIdentity,
+    SsoLeg, SsoOpenChange, SsoProfile, SsoProvider,
 };
 pub use store::Store;
 
