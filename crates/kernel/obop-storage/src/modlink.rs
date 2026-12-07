@@ -696,7 +696,7 @@ pub fn check(
 /// [`check`], strict for every module but those of `waiting`, the modules whose steps have not
 /// all run on this database: an export of such a module, the typed reads it declares and an
 /// import of one of its exports may not exist yet (the step that makes it is pending); one that
-/// exists is checked fully. This is what a backup before `obop migrate run` asks (I-04 of the
+/// exists is checked fully. This is what a backup before `obop migrate run` asks (item 3 of the
 /// module SQL lifecycle): a module at its latest step whose export is gone is still refused.
 pub fn check_waiting(
     c: &mut impl GenericClient,

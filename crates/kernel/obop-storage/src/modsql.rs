@@ -770,7 +770,7 @@ impl ModuleSqlPool {
         // provision` made them, so that the module can be switched on, and a module switched off
         // keeps its group. The login may be a member of such a group, and the group is checked as
         // every other group is (its own schema only, member of nothing); it gets no handle. A
-        // group of a module that is not in the build at all stays a refusal (I-03 of the module
+        // group of a module that is not in the build at all stays a refusal (item 2 of the module
         // SQL lifecycle).
         let mut off_pairs: Vec<(String, String)> = Vec::new();
         for m in links.off() {
@@ -834,7 +834,7 @@ impl ModuleSqlPool {
         if problems.is_empty() {
             // Only when the roles are sound: a view is looked for with a role that may look.
             // A module whose steps have not all run (a backup before `obop migrate run`) may
-            // still wait for the step that makes its export (I-04 of the module SQL lifecycle).
+            // still wait for the step that makes its export (D99, 2026-12-07, item 3).
             problems.extend(crate::modlink::check_waiting(
                 &mut c,
                 &plan,

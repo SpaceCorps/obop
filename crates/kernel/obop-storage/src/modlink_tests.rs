@@ -717,7 +717,7 @@ fn a_wipe_that_would_drop_a_view_of_another_module_is_refused_unless_that_module
     assert_eq!(gone, ["mod_b.joined"]);
 }
 
-/// I-04 of the module SQL lifecycle. A backup before `obop migrate run` opens the pool while the
+/// D99 module SQL lifecycle, item 3. A backup before `obop migrate run` opens the pool while the
 /// step that makes an export is still pending: the export of a module named pending may not exist
 /// yet, and neither may the import of it; one that exists is checked in full. A module that is not
 /// pending (it is at its last step) keeps the strict check, also when the importer is pending.
@@ -759,7 +759,7 @@ fn a_pending_module_may_wait_for_its_export_and_a_module_at_its_last_step_may_no
     assert!(e.contains("is not a view"), "{e}");
 }
 
-/// I-03 of the module SQL lifecycle. `provision` makes the group of a module of the build that is
+/// D99 module SQL lifecycle, item 2. `provision` makes the group of a module of the build that is
 /// off (D98 C3). The pool of the modules that are on opens while the login is a member of it, and
 /// the group is checked as every group is: a right outside its own schema is refused, by name. A
 /// group of a module that is not in the build at all still stops the pool.

@@ -272,7 +272,7 @@ fn file_exists(p: &str) -> bool {
     Path::new(p).exists()
 }
 
-/// I-03 of the module SQL lifecycle. `provision` makes the group of every module of the build that
+/// D99 module SQL lifecycle, item 2. `provision` makes the group of every module of the build that
 /// owns SQL, on or off (D98 C3 says so, so that the operator can make the roles before switching
 /// the module on). The group of a module that is off must not stop the start, the backup or the
 /// migration of the modules that are on. A group of a module that is not in the build at all
@@ -319,7 +319,7 @@ fn the_group_of_an_optional_module_that_is_off_stops_no_process_and_serves_it_on
     assert_mentions(&r, &[gone.as_str()]);
 }
 
-/// I-04 of the module SQL lifecycle. An image adds a step that makes a declared export, onto a
+/// D99 module SQL lifecycle, item 3. An image adds a step that makes a declared export, onto a
 /// database that holds data. The backup taken before `obop migrate run` (by the operator, or by
 /// the run itself) must not refuse because the export's view is not there yet: the step that makes
 /// it is still pending. Once the steps have run, a view that is gone is still refused (the
@@ -361,7 +361,7 @@ fn a_backup_lets_a_declared_export_wait_for_its_pending_step_and_refuses_one_who
     assert_mentions(&r, &["mod_source._v1_items does not exist"]);
 }
 
-/// I-02 of the module SQL lifecycle. The strict order (backup, rehearse, run) of an image whose new
+/// D99 module SQL lifecycle, item 1. The strict order (backup, rehearse, run) of an image whose new
 /// module reads another module's export in a view it makes: the rehearsal must keep the
 /// exporter's schema while it runs the importer's step.
 #[test]
@@ -379,7 +379,7 @@ fn a_rehearsal_keeps_the_schema_of_a_module_whose_view_a_later_module_reads_when
     assert_eq!(i.count("SELECT count(*) FROM mod_reader.titles"), 1);
 }
 
-/// I-02 of the module SQL lifecycle, the second shape. The exporter has no step left to run (its
+/// D99 module SQL lifecycle, item 1, the second shape. The exporter has no step left to run (its
 /// export is there already) and a new module reads the export when its step runs: the rehearsal
 /// must make the exporter's schema as the copy's version says it is.
 #[test]

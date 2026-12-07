@@ -1028,7 +1028,7 @@ impl Migrator {
     /// module has a step to run (the rehearsal then makes nothing of the modules).
     ///
     /// The schemas are dropped here and never again during the run, so the steps of one module do
-    /// not take away what an earlier module's replay or steps made (I-02 of the module SQL
+    /// not take away what an earlier module's replay or steps made (item 1 of the module SQL
     /// lifecycle: a drop per module left only the last module's schema, so a step that reads
     /// another module's view at create time failed, and the rehearsal proved only the last
     /// module).

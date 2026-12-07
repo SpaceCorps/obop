@@ -752,7 +752,7 @@ fn at_step(w: &World, module: &str, version: u32) {
         .unwrap();
 }
 
-/// I-02 of the module SQL lifecycle. A rehearsal makes the schema of every module before any step
+/// D99 module SQL lifecycle, item 1. A rehearsal makes the schema of every module before any step
 /// runs, and drops what an earlier rehearsal left only once: the steps that the copy says have run
 /// are replayed for every module, in the order of the build, also for a module that has no step to
 /// run, and the steps of one module do not take away what an earlier module made. Before the fix
@@ -804,10 +804,7 @@ fn a_rehearsal_keeps_every_modules_schema_so_a_step_may_read_an_export_made_by_a
     at_step(&w, "alpha", 1);
     let m = w.migrator(
         vec![
-            alpha(
-                &[ModuleMigration::sql("alpha 1", ALPHA_1), alpha_2.clone()],
-                &links,
-            ),
+            alpha(&[ModuleMigration::sql("alpha 1", ALPHA_1), alpha_2], &links),
             beta(&[ModuleMigration::sql("beta 1", BETA_1)], &links),
         ],
         &links,

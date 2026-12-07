@@ -679,7 +679,7 @@ impl Build {
             };
             // A module whose steps have not all run on this database (a backup before `obop
             // migrate run`, by the operator or by the run itself) may still wait for the step
-            // that makes its export; a module at its latest step keeps the strict check (I-04 of
+            // that makes its export; a module at its latest step keeps the strict check (item 3 of
             // the module SQL lifecycle).
             let mut pending = Vec::new();
             if let Some(backend) = export_from {
