@@ -340,7 +340,7 @@ fn print_applied(done: &serde_json::Value) {
     }
 }
 
-/// `obop admin sso grants [list] | add EMAIL GROUPS | remove EMAIL | import FILE [--dry-run] |
+/// `obop admin sso grants [list] | get EMAIL | add EMAIL GROUPS | remove EMAIL | import FILE [--dry-run] |
 /// export [--out FILE] | apply` (D106): the grant list of the instance.
 pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) -> Exit {
     let (app, auth) = accounts_app(o)?;
@@ -361,6 +361,19 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
                     words_of(&e["accounts"])
                 );
             }
+            Ok(())
+        }
+        ["get", email] => {
+            let g = auth.operator_grants().map_err(|e| fail(&e))?;
+            let want = email.trim().to_lowercase();
+            let entries = g["entries"].as_array().cloned().unwrap_or_default();
+            let Some(e) = entries.iter().find(|e| e["email"].as_str() == Some(want.as_str()))
+            else {
+                return Err(fail(&format!("{want} is not on the grant list")));
+            };
+            println!("email: {want}");
+            println!("groups: {}", words_of(&e["groups"]));
+            println!("accounts: {}", words_of(&e["accounts"]));
             Ok(())
         }
         ["add", email, groups] => {
@@ -422,7 +435,7 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
             Ok(())
         }
         _ => Err(fail(
-            "usage: obop admin sso grants [list] | add EMAIL GROUPS | remove EMAIL | import FILE [--dry-run] | export [--out FILE] | apply",
+            "usage: obop admin sso grants [list] | get EMAIL | add EMAIL GROUPS | remove EMAIL | import FILE [--dry-run] | export [--out FILE] | apply",
         )),
     }
 }

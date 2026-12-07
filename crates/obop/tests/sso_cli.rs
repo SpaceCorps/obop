@@ -549,6 +549,23 @@ fn the_open_sign_in_and_the_grant_list_on_the_command_line_and_after_a_restore()
         l.contains("ada@example.test") && l.contains("base.user"),
         "{l}"
     );
+    let one = ok(obop(
+        &url,
+        &["admin", "sso", "grants", "get", "ADA@example.test"],
+        None,
+    ));
+    assert!(
+        one.contains("email: ada@example.test") && one.contains("groups: base.user"),
+        "{one}"
+    );
+    assert!(
+        refused(obop(
+            &url,
+            &["admin", "sso", "grants", "get", "bob@example.test"],
+            None
+        ))
+        .contains("not on the grant list")
+    );
     let csv = ok(obop(&url, &["admin", "sso", "grants", "export"], None));
     assert!(
         csv.starts_with("email,groups\nada@example.test,base.user\n"),

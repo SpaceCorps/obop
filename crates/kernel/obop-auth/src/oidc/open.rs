@@ -33,7 +33,7 @@ use super::{BREAK_GLASS_MIN, Found, LINK_TABLE, PROVIDER_ID, PROVIDER_TABLE, lin
 use crate::admin::clean_groups;
 use crate::{Auth, Change, bump_epoch, epoch_of, str_list};
 use obop_commands::{ADMIN_GROUP, MfaError, SsoError, SsoGrantRow, SsoIdentity, SsoOpenChange};
-use obop_storage::Fields;
+use obop_storage::{Fields, Op};
 use serde_json::{Value as J, json};
 
 /// The grant list: one record per address (the id is the address, lower case).
@@ -991,10 +991,16 @@ impl Auth {
         if dry_run {
             return Ok(summary);
         }
+        // The list is replaced in one batch: a store that fails half-way leaves the old list
+        // whole, never a half-replaced one.
         let stamp = obop_commands::audit::rfc3339(self.now());
+        let mut ops: Vec<Op> = Vec::new();
         for (c, _) in &current {
             if !clean.iter().any(|(e, _)| e == c) {
-                self.backend.delete(GRANT_TABLE, c).map_err(unavailable)?;
+                ops.push(Op::Delete {
+                    model: GRANT_TABLE.into(),
+                    id: c.clone(),
+                });
             }
         }
         for (e, g) in &clean {
@@ -1005,17 +1011,20 @@ impl Auth {
             f.insert("updated_by".into(), J::from(actor));
             match current.iter().find(|(c, _)| c == e) {
                 Some((_, cg)) if cg == g => {}
-                Some(_) => {
-                    self.backend
-                        .update(GRANT_TABLE, e, &f)
-                        .map_err(unavailable)?;
-                }
-                None => {
-                    self.backend
-                        .insert(GRANT_TABLE, e, &f)
-                        .map_err(unavailable)?;
-                }
+                Some(_) => ops.push(Op::Merge {
+                    model: GRANT_TABLE.into(),
+                    id: e.clone(),
+                    patch: f,
+                }),
+                None => ops.push(Op::Insert {
+                    model: GRANT_TABLE.into(),
+                    id: e.clone(),
+                    fields: f,
+                }),
             }
+        }
+        if !ops.is_empty() {
+            self.backend.apply(&ops).map_err(unavailable)?;
         }
         let open = self.open_settings()?;
         let applied = self.apply_all_locked(actor, "the grant list was imported", &open)?;

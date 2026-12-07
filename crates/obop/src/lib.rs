@@ -260,7 +260,7 @@ const USAGE: &str = "usage: obop <command>
                                                 (only for the allowed domains, never for guests), the groups every such account
                                                 gets, and whether platform.admin from the grant list needs no obop second factor.
                                                 A LIST is separated by commas or spaces; - is none. Off by default
-  admin sso grants [list] | add EMAIL GROUPS | remove EMAIL | apply
+  admin sso grants [list] | get EMAIL | add EMAIL GROUPS | remove EMAIL | apply
   admin sso grants import FILE.csv [--dry-run] | export [--out FILE]
                                                 the grant list (D106): which groups the accounts of a sign-in address get. A change
                                                 applies at once and at every sign-in; it only takes groups the list gave. Import

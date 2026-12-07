@@ -506,7 +506,14 @@ fn adding_an_entry_gives_its_groups_at_once_to_the_governed_account() {
 fn removing_an_entry_takes_the_lists_groups_and_keeps_hand_grants() {
     let r = open_world();
     grant(&r, ADA, &["sales.manager", "base.user"]);
-    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    let (_, out) = sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    // A session and an agent token of the account, resolved again after the entry goes.
+    let (token, _) = session(&out);
+    let owner = r.a.principal(ADA_LOGIN).unwrap();
+    let agent =
+        r.a.issue_agent_token_by_operator(&owner, &["sales.manager".into()], "bot", &known())
+            .unwrap();
+    assert!(r.a.resolve(&agent).unwrap().allows("sales.manager"));
     assert_eq!(
         groups(&r, ADA_LOGIN),
         vec!["staff.user", "sales.manager", "base.user"]
@@ -527,6 +534,11 @@ fn removing_an_entry_takes_the_lists_groups_and_keeps_hand_grants() {
     // The list's own group went, the hand grant stayed, the defaults stay.
     assert_eq!(groups(&r, ADA_LOGIN), vec!["staff.user", "base.user"]);
     assert_eq!(managed(&r, ADA_LOGIN), vec!["staff.user"]);
+    // At once for the open session and the agent token: both read the account's groups now.
+    let live = r.a.resolve(&token).unwrap();
+    assert!(!live.groups.contains("sales.manager"));
+    assert!(live.groups.contains("base.user"));
+    assert!(!r.a.resolve(&agent).unwrap().allows("sales.manager"));
     assert!(r.a.operator_grant_remove(ADA).is_err(), "no entry any more");
     // A group held by hand and then listed stays a hand grant (no adopt rule): removing the entry
     // again does not take it.
@@ -710,6 +722,11 @@ fn an_administrator_from_the_list_is_not_a_local_or_break_glass_administrator() 
     assert_eq!(bg, json!(["root1", "root2"]));
     r.a.operator_set_disabled("root2", true).unwrap();
     assert!(r.a.operator_set_groups("root1", &[], &known()).is_err());
+    // Nor by the guard of the last second factors: root1 is the one break-glass administrator
+    // left, so its factor is guarded, and dan's (a password and an app, but its platform.admin
+    // comes from the list) is not.
+    assert!(r.a.break_glass_shortfall("root1").unwrap().is_some());
+    assert_eq!(r.a.break_glass_shortfall("dan").unwrap(), None);
     // Taking platform.admin away by the list is never refused by the last-administrator rule.
     r.a.operator_grant_remove(ADA).unwrap();
     assert!(!groups(&r, ADA_LOGIN).contains(&ADMIN_GROUP.to_string()));
@@ -851,6 +868,62 @@ fn import_replaces_the_list_checks_every_row_first_and_export_reads_back() {
                     "grant list replaced from a file: 2 entries (1 added, 1 changed, 1 removed)"
                 ))
     );
+}
+
+#[test]
+fn an_import_the_store_refuses_half_way_leaves_the_old_list_whole() {
+    let (r, flaky) = crate::admin_tests::flaky_rig();
+    for n in ["root1", "root2"] {
+        user_with(&r.a, n, &[ADMIN_GROUP]);
+        enrol(&r.a, n);
+    }
+    r.a.operator_sso_configure(TENANT, CLIENT, Some(SECRET), Some(true))
+        .unwrap();
+    set_open(
+        &r,
+        SsoOpenChange {
+            auto_create: Some(true),
+            allowed_domains: Some(vec!["example.test".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    grant(&r, ADA, &["sales.manager"]);
+    grant(&r, BOB, &["base.user"]);
+    grant(&r, "old@example.test", &["base.user"]);
+    let before = r.a.operator_grants().unwrap()["entries"].clone();
+    // A delete, a change and an addition: one batch, refused by the store.
+    let rows = vec![
+        SsoGrantRow {
+            line: 2,
+            email: ADA.into(),
+            groups: vec!["base.user".into()],
+        },
+        SsoGrantRow {
+            line: 3,
+            email: BOB.into(),
+            groups: vec!["base.user".into()],
+        },
+        SsoGrantRow {
+            line: 4,
+            email: "new@example.test".into(),
+            groups: vec!["staff.user".into()],
+        },
+    ];
+    flaky.refuse_applies(1);
+    assert!(r.a.operator_grants_import(&rows, &known(), false).is_err());
+    assert_eq!(r.a.operator_grants().unwrap()["entries"], before);
+    // The repeat replaces the list.
+    let done = r.a.operator_grants_import(&rows, &known(), false).unwrap();
+    assert_eq!(done["removed"], json!(["old@example.test"]));
+    let after = r.a.operator_grants().unwrap();
+    let emails: Vec<&str> = after["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["email"].as_str().unwrap())
+        .collect();
+    assert_eq!(emails, [ADA, BOB, "new@example.test"]);
 }
 
 #[test]
@@ -1006,19 +1079,33 @@ fn sign_in_with_the_open_sign_in_works_on_postgres_when_available() {
         eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
         return;
     };
+    // The D91 test on PostgreSQL pins another tenant in the same database: one at a time.
+    let _turn = super::tests::POSTGRES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let b = obop_storage::open(&url).unwrap();
     let a = Auth::with_test_config(b.clone(), AuthConfig::insecure_dev());
     a.set_clock_for_test(T0);
     let r = Rig { a, b };
-    // Its own database (the D91 test on PostgreSQL pins another tenant): what an earlier,
-    // interrupted run of this test left is removed first, and every name carries the process id.
+    // What an earlier, interrupted run of either test left is removed first, and every name
+    // carries the process id.
     let pid = std::process::id();
-    for (id, f) in r.b.list(LINK_TABLE).unwrap() {
-        if f["email"].as_str().is_some_and(|e| e.starts_with("pg")) {
-            r.b.delete(LINK_TABLE, &id).unwrap();
+    let leftovers = |r: &Rig| {
+        for (id, f) in r.b.list(LINK_TABLE).unwrap() {
+            if f["email"].as_str().is_some_and(|e| e.starts_with("pg"))
+                || f["user"].as_str().is_some_and(|u| u.starts_with("pgsso"))
+            {
+                r.b.delete(LINK_TABLE, &id).unwrap();
+            }
         }
-    }
-    let _ = r.a.operator_sso_clear();
+        for (id, _) in r.b.list(GRANT_TABLE).unwrap() {
+            if id.starts_with("pg") {
+                r.b.delete(GRANT_TABLE, &id).unwrap();
+            }
+        }
+        let _ = r.a.operator_sso_clear();
+    };
+    leftovers(&r);
     for n in ["root1", "root2"] {
         let n = format!("{n}pg{pid}");
         user_with(&r.a, &n, &[ADMIN_GROUP]);
@@ -1058,4 +1145,10 @@ fn sign_in_with_the_open_sign_in_works_on_postgres_when_available() {
             .groups
             .contains("sales.manager")
     );
+    // The next test on this database finds no binding of this one, no provider and none of its
+    // accounts.
+    leftovers(&r);
+    for n in [name, format!("root1pg{pid}"), format!("root2pg{pid}")] {
+        r.b.delete("auth_user", &n).unwrap();
+    }
 }
