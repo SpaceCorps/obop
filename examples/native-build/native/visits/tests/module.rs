@@ -7,7 +7,7 @@ use example_visits::{
 };
 use obop::Build;
 use obop::testkit::{self, assert_surface_parity, check_all_modules};
-use obop_commands::Value;
+use obop_commands::{Principal, Value};
 use std::path::Path;
 use std::time::Duration;
 
@@ -182,9 +182,12 @@ fn the_evening_schedule_publishes_the_counts_as_the_loader_account() {
     visit(&app, "Harbour road 4");
     visit(&app, "Harbour road 4");
     visit(&app, "Main street 1");
-    // Read-only: not even the administrator writes it by hand (D103).
-    let by_hand = testkit::call(
+    // Read-only: an administrator does not write it by being one (D103). (The kit's own `admin`
+    // holds every group by name, the write group too, so it is not the one asked here.)
+    let administrator = Principal::user("an-administrator", &[obop_commands::ADMIN_GROUP]);
+    let by_hand = testkit::call_as(
         &app,
+        &administrator,
         &format!("{COUNTS}.create"),
         Value::map([("site", Value::text("x"))]),
     );
