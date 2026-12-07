@@ -352,9 +352,10 @@ pub(crate) fn missing_indexes_line(module: &str, refused: &[(String, String)]) -
     Some(format!(
         "warning: {n} unique {} of module {module} could not be made ({}{}): {}{}. \
          The rules are still checked on every write. When the reason is the ownership of \
-         obop_record, a command that opens the database as its owner makes them (`obop storage \
-         indexes` with OBOP_DATABASE_URL set to the owner's address); when the data breaks a \
-         rule, the records that share its key must be changed first",
+         obop_record, a command of this program that opens the database as its owner makes \
+         them (its `storage indexes` command with OBOP_DATABASE_URL set to the owner's \
+         address); when the data breaks a rule, the records that share its key must be changed \
+         first",
         if n == 1 { "index" } else { "indexes" },
         rules
             .iter()
@@ -389,25 +390,30 @@ fn keep(_line: &str) {}
 
 #[cfg(test)]
 fn keep(line: &str) {
-    WARNINGS.with(|w| {
+    sink::WARNINGS.with(|w| {
         if let Some(lines) = w.borrow_mut().as_mut() {
             lines.push(line.to_string());
         }
     });
 }
 
+/// The warnings a test asked to see, per thread (`warnings_of`).
 #[cfg(test)]
-thread_local! {
-    static WARNINGS: std::cell::RefCell<Option<Vec<String>>> =
-        const { std::cell::RefCell::new(None) };
+mod sink {
+    thread_local! {
+        pub(super) static WARNINGS: std::cell::RefCell<Option<Vec<String>>> =
+            const { std::cell::RefCell::new(None) };
+    }
 }
 
 /// Runs `f` and returns, with its result, the warnings `warn` printed on this thread meanwhile.
 #[cfg(test)]
 pub(crate) fn warnings_of<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
-    let before = WARNINGS.with(|w| w.replace(Some(Vec::new())));
+    let before = sink::WARNINGS.with(|w| w.replace(Some(Vec::new())));
     let out = f();
-    let lines = WARNINGS.with(|w| w.replace(before)).unwrap_or_default();
+    let lines = sink::WARNINGS
+        .with(|w| w.replace(before))
+        .unwrap_or_default();
     (out, lines)
 }
 
