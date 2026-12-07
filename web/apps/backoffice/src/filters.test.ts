@@ -20,7 +20,7 @@ import {
   toggleQuick,
   type QuickFilter,
 } from "./filters.ts";
-import type { Cond } from "./query.ts";
+import { matchCond, type Cond, type Lookup } from "./query.ts";
 
 beforeEach(async () => {
   provideCatalogue("en", {});
@@ -175,6 +175,19 @@ describe("quick filters", () => {
     });
     expect(q.some((x) => x.label === "Odd")).toBe(false);
   });
+  it("a saved filter that needs a date to be set is kept (accounting's Open items)", () => {
+    const m = {
+      ...ticket,
+      ui: { filter: [{ label: "Open", where: 'deadline != null && state != "closed"' }] },
+    };
+    expect(quickFilters(m, m.fields, ctx)[0]).toMatchObject({
+      label: "Open",
+      conds: [
+        { op: "isnot", f: "deadline", v: [""] },
+        { op: "isnot", f: "state", v: ["closed"] },
+      ],
+    });
+  });
   it("a saved filter shows the label the package translated it with (U10)", async () => {
     const m = {
       ...ticket,
@@ -266,6 +279,19 @@ describe("where", () => {
     expect(w("opened_on >= today-7")).toEqual([{ op: "range", f: "opened_on", min: "2026-11-08" }]);
     expect(w("is_set(priority)")).toEqual([{ op: "isnot", f: "priority", v: [""] }]);
     expect(w("!active")).toEqual([{ op: "bool", f: "active", v: false }]);
+  });
+  it("reads a date that must be set, as `!= null` or is_set, and matches only dated rows", () => {
+    const set: Cond[] = [{ op: "isnot", f: "deadline", v: [""] }];
+    expect(w("deadline != null")).toEqual(set);
+    expect(w("is_set(deadline)")).toEqual(set);
+    expect(w("deadline == null")).toEqual([{ op: "empty", f: "deadline" }]);
+    const lk: Lookup = { refText: (_m, id) => id, refIds: () => [] };
+    const dated = matchCond(set[0]!, { id: "1", deadline: "2026-12-31" }, ticket.fields, lk);
+    const undated = matchCond(set[0]!, { id: "2", deadline: null }, ticket.fields, lk);
+    expect([dated, undated]).toEqual([true, false]);
+    // Kinds that still cannot say "not None" in the browser.
+    expect(w("health_note != null")).toBeNull();
+    expect(w("is_set(health_note)")).toBeNull();
   });
   it('reads a text that must differ (Contacts opens with name != "[erased]", U1)', () => {
     expect(w('subject != "[erased]"')).toEqual([{ op: "isnot", f: "subject", v: ["[erased]"] }]);

@@ -24,6 +24,24 @@
 //! was. No row passes through a JSON number in obop's code. A sequence is the pseudo-row
 //! `sql.<schema>.$seq` with the sequence's name as id and `{"last": n, "called": bool}`.
 //!
+//! **Order.** Every line of a backup is written in a fixed order, so that a database restored from a
+//! backup backs up to the same `content_sha256` ([`rows_sql`]). The rows of a table follow the
+//! primary key of the table (the key columns only, not the `INCLUDE` columns of its index), so the
+//! index can serve the order of a key with no collation; a key column that has a collation is
+//! ordered by the bytes of its values (`COLLATE "C"`), so that the locale of a database does not
+//! decide, and that order is a sort, not the index. A table with no primary key, or a key of a type this cannot order that way, follows the
+//! bytes of the text of its row (`COLLATE "C"`). Rows with the same text are the same line. Without
+//! this the rows came in whatever order a scan returned them, and that order is not a property of
+//! the data: PostgreSQL starts the scan of a table of more than a quarter of `shared_buffers` where
+//! the last scan of it reached (`synchronize_seqscans`), so a reader that stopped early (a `LIMIT`,
+//! a probe, an interrupted query) moved the start of the next scan, and the same rows came back
+//! rotated, in the source and in a restored copy alike, with no write in between.
+//! **Cost.** A backup now sorts what the index of the key cannot serve: a table with a text key,
+//! a table with no key, and a table whose rows lie far from the order of the key (the planner may
+//! then read the rows by the index, at random, or sort them). Measured at 200,000 and 1,000,000
+//! rows the read of a table takes between one and three times as long as before, and a sort that
+//! does not fit in `work_mem` uses temporary disk of about the size of the table.
+//!
 //! **Digest.** For every table that is exported the export computes, in the same snapshot, the
 //! row count and an md5 digest in two levels: the md5 of each row's text goes into one of 4096
 //! buckets by its first three hex digits; each bucket has the md5 of its sorted row digests; the
@@ -226,6 +244,89 @@ pub(crate) fn facts_sql(schema: &str, table: &str, kind: char) -> String {
     )
 }
 
+/// How the rows of one table are put in order for a backup (see the module text, "Order").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RowOrder {
+    /// The columns of the primary key in key order, each quoted, with whether the column has a
+    /// collation that is not `C` and so is ordered `COLLATE "C"`.
+    Key(Vec<(String, bool)>),
+    /// The bytes of the text of the row.
+    Text,
+}
+
+/// The order a table's rows are written in: its primary key when it has one that can be ordered
+/// without the locale of the database, else the bytes of the row text. A column is taken as it is
+/// when its type has no collation (`attcollation = 0`) and is a base type or an enum, or when its
+/// collation is `C` or `POSIX`; a column that has another collation is ordered `COLLATE "C"`; a
+/// column of any other kind (a domain over a type without collation, a composite, a range) sends
+/// the table to the order of its text.
+pub(crate) fn row_order_of(
+    c: &mut impl postgres::GenericClient,
+    schema: &str,
+    table: &str,
+) -> PR<RowOrder> {
+    // The key of a partitioned table is the one of its parent; an inheritance child has its own.
+    // Only the key columns count: an INCLUDE column of the key's index is not part of the key and
+    // may be of a type that has no ordering (json, xml, point).
+    let rows = c.query(
+        "SELECT quote_ident(a.attname::text), \
+                CASE WHEN a.attcollation = 0 AND t.typtype IN ('b', 'e') THEN 'plain' \
+                     WHEN a.attcollation IN (950, 951) AND t.typtype IN ('b', 'd') THEN 'plain' \
+                     WHEN a.attcollation <> 0 AND t.typtype IN ('b', 'd') THEN 'collated' \
+                     ELSE 'other' END \
+         FROM pg_index i \
+         CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord) \
+         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum \
+         JOIN pg_type t ON t.oid = a.atttypid \
+         WHERE i.indrelid = $1::text::regclass AND i.indisprimary \
+           AND k.ord <= i.indnkeyatts \
+         ORDER BY k.ord",
+        &[&qname(schema, table)],
+    )?;
+    let mut key = Vec::with_capacity(rows.len());
+    for r in &rows {
+        let (col, class): (String, String) = (r.get(0), r.get(1));
+        match class.as_str() {
+            "plain" => key.push((col, false)),
+            "collated" => key.push((col, true)),
+            _ => return Ok(RowOrder::Text),
+        }
+    }
+    Ok(if key.is_empty() {
+        RowOrder::Text
+    } else {
+        RowOrder::Key(key)
+    })
+}
+
+/// The statement that reads the text of every row of one table in the order of `order` (see the
+/// module text). `ONLY` as in [`facts_sql`].
+pub(crate) fn rows_sql(schema: &str, table: &str, kind: char, order: &RowOrder) -> String {
+    let only = if kind == 'p' { "" } else { "ONLY " };
+    let from = qname(schema, table);
+    match order {
+        RowOrder::Key(cols) => {
+            let by: Vec<String> = cols
+                .iter()
+                .map(|(c, collated)| {
+                    if *collated {
+                        format!("w.{c} COLLATE \"C\"")
+                    } else {
+                        format!("w.{c}")
+                    }
+                })
+                .collect();
+            format!(
+                "SELECT w.*::text FROM {only}{from} w ORDER BY {}",
+                by.join(", ")
+            )
+        }
+        RowOrder::Text => format!(
+            "SELECT t FROM (SELECT w.*::text AS t FROM {only}{from} w) s ORDER BY t COLLATE \"C\""
+        ),
+    }
+}
+
 fn tables_of(c: &mut impl postgres::GenericClient, schema: &str) -> PR<Vec<ModuleTable>> {
     let rows = c.query(
         "SELECT c.relname::text, c.relkind::text, c.relispartition \
@@ -314,11 +415,8 @@ pub(crate) fn export(
                 };
                 // The count of a large table takes a while, and the main transaction was idle.
                 main.batch_execute("SELECT 1")?;
-                let only = if t.kind == 'p' { "" } else { "ONLY " };
-                let stmt = tx.prepare(&format!(
-                    "SELECT w.*::text FROM {only}{} w",
-                    qname(&schema, &t.name)
-                ))?;
+                let order = row_order_of(tx, &schema, &t.name)?;
+                let stmt = tx.prepare(&rows_sql(&schema, &t.name, t.kind, &order))?;
                 let portal = tx.bind(&stmt, &[])?;
                 let model = pseudo_model(&schema, &t.name);
                 let mut n = 0u64;

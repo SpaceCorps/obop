@@ -4,6 +4,7 @@
 
 use crate::conformance::{Rig, START, shared_tests};
 use crate::schedule_conformance::schedule_tests;
+use crate::scoped_conformance::scoped_tests;
 use crate::{
     Claim, Grants, JobError, JobStore, ManualClock, NewJob, Options, Outcome, PgJobs, State,
     schema_digest,
@@ -30,6 +31,7 @@ fn rig() -> Option<Rig> {
 
 shared_tests!(rig());
 schedule_tests!(rig());
+scoped_tests!(rig());
 
 const LEASE: Duration = Duration::from_secs(30);
 

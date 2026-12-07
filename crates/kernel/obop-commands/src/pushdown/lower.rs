@@ -387,6 +387,10 @@ pub(crate) fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
             .map(Instant::canonical)
             .filter(|t| t.len() == 27)
             .map(Val::Text),
+        // A date or an instant of a typed model (D104, OR-47 (e)): the column's own type reads
+        // the canonical text, `infinity` and the years beyond 9999 and before 1 AD included.
+        (FieldKind::Date, Key::Wide(k)) => Some(Val::Text(obop_values::wide::date_text(*k))),
+        (FieldKind::Datetime, Key::Wide(k)) => Some(Val::Text(obop_values::wide::instant_text(*k))),
         (FieldKind::Decimal { .. } | FieldKind::Numeric, Key::Dec(d)) => {
             Some(Val::Dec(d.to_string()))
         }

@@ -13,7 +13,7 @@ use crate::pushdown::lower::{Ctx, Loc};
 use obop_registry::FieldKind;
 use obop_storage::spec::{
     AggGroup, AggKey, AggMeasure, AggPage, AggSpec, AvgForm, BucketUnit, Cell, Col, CollName,
-    Ident, QuerySpec, Slot,
+    Ident, QuerySpec, Slot, WIDE_INF,
 };
 use obop_values::{Bucket, Round};
 use std::collections::BTreeMap;
@@ -191,6 +191,17 @@ fn key_value(g: &GroupBy, cell: &Cell) -> Option<Value> {
         (Cell::Int(p), FieldKind::Select(o)) => o
             .get(usize::try_from(p.checked_sub(1)?).ok()?)
             .map(|s| Value::text(s))?,
+        // The bucket of a date or an instant of a typed table is the index of its period on the
+        // calendar, `infinity` and `-infinity` as `WIDE_INF`: the label is written here, as the
+        // in-memory evaluator writes it (`aggregate::render`).
+        (Cell::Int(i), FieldKind::Date | FieldKind::Datetime) if g.wide => {
+            let key = match *i {
+                WIDE_INF => obop_values::wide::POS_INF,
+                i if i == -WIDE_INF => obop_values::wide::NEG_INF,
+                i => i128::from(i),
+            };
+            Value::Text(obop_values::wide::bucket_label(key, g.bucket?))
+        }
         (Cell::Int(i), _) => Value::Int(*i),
         (Cell::Bool(b), _) => Value::Bool(*b),
         (Cell::Text(t), _) => Value::text(t),

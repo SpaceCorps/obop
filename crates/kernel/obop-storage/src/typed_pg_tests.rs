@@ -13,7 +13,7 @@ use crate::{ApplyError, Backend, Fields, Op};
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-fn fields(v: J) -> Fields {
+pub(crate) fn fields(v: J) -> Fields {
     match v {
         J::Object(m) => m,
         _ => panic!("an object"),
@@ -36,7 +36,7 @@ fn field(name: &str, ty: PgType) -> TypedField {
 
 /// A model with every column type of D104 Decision 3, a `bigserial` key, an identity column, a
 /// default of each closed form and two generated columns.
-fn everything() -> TypedSpec {
+pub(crate) fn everything() -> TypedSpec {
     let mut code = field("code", PgType::Text);
     code.collation = Some("C".into());
     code.not_null = true;
@@ -100,7 +100,7 @@ fn everything() -> TypedSpec {
     .expect("a valid spec")
 }
 
-fn insert(b: &dyn Backend, model: &str, id: &str, v: J) -> Result<(), ApplyError> {
+pub(crate) fn insert(b: &dyn Backend, model: &str, id: &str, v: J) -> Result<(), ApplyError> {
     b.apply_checked(&[Op::Insert {
         model: model.into(),
         id: id.into(),
@@ -118,7 +118,7 @@ fn merge(b: &dyn Backend, model: &str, id: &str, v: J) -> Result<(), ApplyError>
 
 const REF: &str = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
 
-fn sample() -> J {
+pub(crate) fn sample() -> J {
     json!({
         "code": "ab",
         "n_small": -32768,

@@ -53,6 +53,10 @@ pub fn backoff_delay_ms(b: &Backoff, failures: u32, jitter_per_mille: u32) -> u6
     delay - delay * jitter / 1000
 }
 
+/// How the dead reason of a job that failed for good starts; [`crate::Job::last_error_class`]
+/// reads it.
+pub(crate) const PERMANENT_PREFIX: &str = "permanent failure: ";
+
 /// Decide what an outcome does. `now` is the store's clock, `jitter` the thousandths to take off a
 /// backoff.
 pub(crate) fn settle(r: &Running, outcome: &Outcome, now: Ms, jitter: u32) -> Next {
@@ -78,7 +82,7 @@ pub(crate) fn settle(r: &Running, outcome: &Outcome, now: Ms, jitter: u32) -> Ne
             ..
         } => Next::Dead {
             failures: r.failures + 1,
-            reason: format!("permanent failure: {}", clean_text(reason)),
+            reason: format!("{PERMANENT_PREFIX}{}", clean_text(reason)),
             outcome: "dead",
         },
         Outcome::Failed {

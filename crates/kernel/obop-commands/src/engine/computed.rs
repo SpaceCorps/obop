@@ -38,14 +38,28 @@ const MAX_DEPTH: usize = 8;
 /// instants, which are stored as text but compute as numbers and points in time (D72); a value
 /// that is not valid for its kind (data that bypassed validation) counts as empty.
 pub(crate) fn to_v(kind: Option<&FieldKind>, j: Option<&J>) -> V {
+    to_v_in(false, kind, j)
+}
+
+/// `to_v` for a record of a model that may hold dates and instants over PostgreSQL's whole range
+/// (`wide`: a typed model, D104 and OR-47 (e)): a date is its order key (`V::Date`) and an
+/// instant its 128-bit count of microseconds, in the canonical text of `obop_values::wide` and in
+/// no other, as the stores write it. Every other model reads the years 0001 to 9999.
+pub(crate) fn to_v_in(wide: bool, kind: Option<&FieldKind>, j: Option<&J>) -> V {
     match (kind, j) {
+        (Some(FieldKind::Date), Some(J::String(s))) if wide => {
+            obop_values::wide::date_key(s).map_or(V::Null, V::Date)
+        }
+        (Some(FieldKind::Datetime), Some(J::String(s))) if wide => {
+            obop_values::wide::instant_key(s).map_or(V::Null, V::Instant)
+        }
         (Some(FieldKind::Decimal { .. }), Some(J::String(s))) => {
             Decimal::parse(s).map_or(V::Null, V::Dec)
         }
         (Some(FieldKind::Datetime), Some(J::String(s))) => {
             // Only the canonical text is an instant (D72); any other spelling is data that
             // bypassed validation and counts as empty, as it does in a filter.
-            crate::query::stored_instant(s).map_or(V::Null, |i| V::Instant(i.micros()))
+            crate::query::stored_instant(s).map_or(V::Null, |i| V::Instant(i128::from(i.micros())))
         }
         (_, Some(J::Number(n))) => n.as_i64().map_or(V::Null, V::Int),
         (_, Some(J::String(s))) => V::Text(s.clone()),
@@ -58,8 +72,19 @@ pub(crate) fn to_v(kind: Option<&FieldKind>, j: Option<&J>) -> V {
 /// its `round` mode (`half_even` by default) and must fit its precision; a value that cannot be
 /// represented is empty, like any computed value that cannot be computed.
 pub(crate) fn from_v(kind: &FieldKind, v: V) -> J {
+    from_v_in(false, kind, v)
+}
+
+/// `from_v` for a model that may hold the whole range of PostgreSQL's dates and instants (see
+/// [`to_v_in`]).
+pub(crate) fn from_v_in(wide: bool, kind: &FieldKind, v: V) -> J {
     match (kind, v) {
         (_, V::Null) => J::Null,
+        (FieldKind::Date, V::Date(k)) if wide => J::from(obop_values::wide::date_text(k)),
+        (FieldKind::Datetime, V::Instant(us)) if wide => {
+            J::from(obop_values::wide::instant_text(us))
+        }
+        (_, V::Date(k)) => J::from(obop_values::wide::date_text(k)),
         (
             FieldKind::Decimal {
                 precision,
@@ -76,14 +101,18 @@ pub(crate) fn from_v(kind: &FieldKind, v: V) -> J {
             d.fit(*precision, *scale, round.unwrap_or_default())
                 .map_or(J::Null, |d| J::from(d.to_string()))
         }
-        (FieldKind::Datetime, V::Instant(us)) => {
-            Instant::from_micros(us).map_or(J::Null, |i| J::from(i.canonical()))
-        }
+        (FieldKind::Datetime, V::Instant(us)) => i64::try_from(us)
+            .ok()
+            .and_then(Instant::from_micros)
+            .map_or(J::Null, |i| J::from(i.canonical())),
         (_, V::Int(n)) => J::from(n),
         (_, V::Text(s)) => J::from(s),
         (_, V::Bool(b)) => J::from(b),
         (_, V::Dec(d)) => J::from(d.to_string()),
-        (_, V::Instant(us)) => Instant::from_micros(us).map_or(J::Null, |i| J::from(i.canonical())),
+        (_, V::Instant(us)) => i64::try_from(us)
+            .ok()
+            .and_then(Instant::from_micros)
+            .map_or(J::Null, |i| J::from(i.canonical())),
     }
 }
 
@@ -155,13 +184,21 @@ struct RecEnv<'a, 'b> {
 }
 
 impl Env for RecEnv<'_, '_> {
+    fn wide(&self) -> bool {
+        self.def.ext.typed.is_some()
+    }
+
     fn field(&self, name: &str) -> Result<V, String> {
         if name == "id" {
             return Ok(V::Text(self.id.to_string()));
         }
         let field = self.def.fields.iter().find(|f| f.name == name);
         let Some((c, kind)) = field.and_then(|f| f.computed.clone().map(|c| (c, &f.kind))) else {
-            return Ok(to_v(field.map(|f| &f.kind), self.rec.get(name)));
+            return Ok(to_v_in(
+                self.def.ext.typed.is_some(),
+                field.map(|f| &f.kind),
+                self.rec.get(name),
+            ));
         };
         if let Some(v) = self.memo.borrow().get(name) {
             return Ok(v.clone());
@@ -400,7 +437,11 @@ impl<'a> Computer<'a> {
                 .map(|f| {
                     (
                         f.name.to_string(),
-                        from_v(&f.kind, env.field(f.name).unwrap_or(V::Null)),
+                        from_v_in(
+                            def.ext.typed.is_some(),
+                            &f.kind,
+                            env.field(f.name).unwrap_or(V::Null),
+                        ),
                     )
                 })
                 .collect()
@@ -552,7 +593,7 @@ mod tests {
         let at = |s: &str| to_v(Some(&FieldKind::Datetime), Some(&J::from(s)));
         let canonical = "2026-03-29T01:30:00.000000Z";
         let micros = Instant::parse(canonical).unwrap().micros();
-        assert!(matches!(at(canonical), V::Instant(us) if us == micros));
+        assert!(matches!(at(canonical), V::Instant(us) if us == i128::from(micros)));
         for other in [
             "2026-03-29T01:30:00Z",
             "2026-03-29T03:30:00.000000+02:00",

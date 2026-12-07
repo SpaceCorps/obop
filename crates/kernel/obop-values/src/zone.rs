@@ -7,7 +7,7 @@
 //! (`2026e`) is reported by `/api/meta`. Tests can swap the source for a fixture
 //! ([`ZoneDb::fixture`]) that redefines named zones with POSIX rules.
 
-use crate::datetime::{Bucket, Instant, bucket_label, bucket_label_pg};
+use crate::datetime::{Bucket, Instant, bucket_label, bucket_label_pg, days_from_civil};
 use jiff::tz::{TimeZone, TimeZoneDatabase};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -182,6 +182,48 @@ impl Zone {
     /// `YYYY-MM-DD` of this instant in this zone: the explicit "date in zone" conversion.
     pub fn date_text(&self, at: Instant) -> String {
         self.bucket(at, Bucket::Day)
+    }
+
+    /// Seconds the local clock is ahead of UTC at an instant of the whole range of PostgreSQL
+    /// (a 128-bit count of microseconds since 1970, see [`crate::wide`]). Past the years the
+    /// database of zones holds, the rules go on as they stand after its last change, which is
+    /// what PostgreSQL does; the calendar repeats every 400 years, so such an instant has the
+    /// offset of the instant in years 3000 to 3399 that falls on the same day of the same week
+    /// of the same year of the cycle.
+    pub fn offset_secs_wide(&self, micros: i128) -> i32 {
+        const CYCLE_US: i128 = 146_097 * 86_400 * 1_000_000;
+        let us = if micros > i128::from(jiff_max_micros()) {
+            let base = i128::from(days_from_civil(3000, 1, 1)) * 86_400 * 1_000_000;
+            micros - (micros - base).div_euclid(CYCLE_US) * CYCLE_US
+        } else {
+            micros
+        };
+        let us = i64::try_from(us).unwrap_or(0);
+        self.tz
+            .to_offset(
+                jiff::Timestamp::from_microsecond(us.clamp(jiff_min_micros(), jiff_max_micros()))
+                    .unwrap_or(jiff::Timestamp::MIN),
+            )
+            .seconds()
+    }
+
+    /// The bucket of an instant of the whole range of PostgreSQL on the wall clock of this zone
+    /// (see [`crate::wide::bucket_of_days`]): the two infinities stay infinities. As PostgreSQL's
+    /// `AT TIME ZONE` does, it refuses an instant whose local time lies outside the range of an
+    /// instant (an instant within a day of either end, in a zone that moves the clock out of it).
+    pub fn bucket_wide(&self, micros: i128, b: Bucket) -> Result<i128, String> {
+        use crate::wide::{NEG_INF, POS_INF, bucket_of_days, max_micros, min_micros};
+        if micros == POS_INF || micros == NEG_INF {
+            return Ok(micros);
+        }
+        let local = micros + i128::from(self.offset_secs_wide(micros)) * 1_000_000;
+        if !(min_micros()..=max_micros()).contains(&local) {
+            return Err(format!(
+                "timestamp out of range: the time of an instant in {} is outside the years PostgreSQL holds",
+                self.name
+            ));
+        }
+        Ok(bucket_of_days(local.div_euclid(86_400_000_000), b))
     }
 }
 

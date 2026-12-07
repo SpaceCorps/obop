@@ -968,6 +968,132 @@ fn a_json_null_of_a_json_field_is_kept_by_the_swap_and_the_way_back() {
     assert_eq!(export_all(&*b), before, "and after the way back");
 }
 
+/// OR-47 (a) and the owner's ruling of 2026-12-04: a JSON null is a value of a `json` field, so a
+/// column that is NOT NULL (a required field) holds it as `'null'`. The swap converts a model whose
+/// required `json` field holds a JSON null on some records and a value on the rest, the export and
+/// its hash are the same after the swap and after the way back, and the plan still refuses a
+/// record that has no key at all (SQL NULL), and a null of a field of another kind.
+#[test]
+fn a_required_json_field_holding_a_json_null_converts_and_round_trips_with_equal_digests() {
+    use sha2::{Digest, Sha256};
+    let (db, b) = need_db!();
+    let spec = || {
+        let mut code = field("code", PgType::Text);
+        code.not_null = true;
+        let mut meta = field("meta", PgType::Jsonb);
+        meta.not_null = true;
+        TypedSpec::new(
+            "swap_req",
+            IdType::BigInt,
+            IdDefault::Sequence,
+            vec![code, meta, field("loose", PgType::Jsonb)],
+            vec![],
+        )
+        .unwrap()
+    };
+    let metas = [
+        J::Null,
+        json!({"a": [1, null], "b": {"c": null}}),
+        J::Null,
+        json!(0),
+        json!("x"),
+        json!([]),
+        J::Null,
+    ];
+    for (i, meta) in metas.iter().enumerate() {
+        let mut d = json!({"code": format!("c{i}"), "meta": meta});
+        if i == 0 {
+            d["loose"] = J::Null;
+        }
+        if i == 1 {
+            d["loose"] = json!({"k": null});
+        }
+        b.insert("swap_req", &(i + 1).to_string(), &fields(d))
+            .unwrap();
+    }
+    let hash = |rows: &[(String, String, Fields)]| -> String {
+        let mut h = Sha256::new();
+        for (m, id, f) in rows.iter().filter(|(m, _, _)| m == "swap_req") {
+            h.update(
+                format!(
+                    "{m}	{id}	{}
+",
+                    J::Object(f.clone())
+                )
+                .as_bytes(),
+            );
+        }
+        h.finalize().iter().map(|x| format!("{x:02x}")).collect()
+    };
+    let before = export_all(&*b);
+    let want = hash(&before);
+    assert_eq!(
+        before
+            .iter()
+            .filter(|(m, _, f)| m == "swap_req" && f["meta"].is_null())
+            .count(),
+        3
+    );
+    b.layout_set(&spec(), "test").unwrap();
+    let plan = b.layout_plan("swap_req", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    assert_eq!(plan.null_keys, 0, "{plan:?}");
+    // The rehearsal of the swap is the same copy and the same comparison, and it succeeds.
+    let done = b.layout_apply("swap_req", &SwapOptions::default()).unwrap();
+    assert_eq!(done.records, 7);
+    assert_eq!(
+        hash(&export_all(&*b)),
+        want,
+        "the export hash after the swap"
+    );
+    assert_eq!(export_all(&*b), before);
+    let r = client(&db)
+        .query_one(
+            "SELECT count(*) FILTER (WHERE meta = 'null'::jsonb), count(*) FILTER (WHERE meta IS NULL),                     count(*) FILTER (WHERE loose = 'null'::jsonb), count(*) FILTER (WHERE loose IS NULL)              FROM swap_req",
+            &[],
+        )
+        .unwrap();
+    let got: Vec<i64> = (0..4).map(|i| r.get(i)).collect();
+    assert_eq!(
+        got,
+        vec![3, 0, 1, 5],
+        "'null' in meta (never SQL NULL), loose apart from absent"
+    );
+    b.layout_revert("swap_req", &SwapOptions::default())
+        .unwrap();
+    assert_eq!(hash(&export_all(&*b)), want, "and after the way back");
+    assert_eq!(export_all(&*b), before);
+    // A record with no `meta` key is still refused as required, never its value, and so is one
+    // whose key holds a null in a text field (the one empty value of every other kind).
+    b.insert("swap_req", "8", &fields(json!({"code": "no meta"})))
+        .unwrap();
+    b.insert(
+        "swap_req",
+        "9",
+        &fields(json!({"code": null, "meta": null})),
+    )
+    .unwrap();
+    let plan = b.layout_plan("swap_req", LayoutDirection::Apply).unwrap();
+    let mut refused: Vec<(String, String)> = plan
+        .refused
+        .iter()
+        .map(|x| (x.id.clone(), x.field.clone()))
+        .collect();
+    refused.sort();
+    assert_eq!(
+        refused,
+        vec![
+            ("8".to_string(), "meta".to_string()),
+            ("9".to_string(), "code".to_string())
+        ],
+        "{plan:?}"
+    );
+    assert_eq!(
+        plan.null_keys, 1,
+        "the null of the text field is counted and gone: {plan:?}"
+    );
+}
+
 #[test]
 fn an_undeclared_key_of_a_waiting_model_can_be_left_or_dropped_but_not_set() {
     // Q171: a record that holds a key the model does not declare stays repairable. A write that
@@ -1047,4 +1173,107 @@ fn an_export_just_after_a_swap_in_another_process_leaves_no_model_out() {
     })
     .unwrap();
     assert_eq!(seen, 5, "export_all too");
+}
+
+/// The dates and instants PostgreSQL stores beyond the years 0001 to 9999, and `infinity`, go into
+/// the table and back (D104 Decision 9, OR-47 (e)): the export after the conversion and after the
+/// way back is the export before, byte for byte and by its hash, for every edge of the ranges.
+#[test]
+fn layout_round_trip_keeps_dates_and_instants_beyond_the_years_0001_to_9999() {
+    use sha2::{Digest, Sha256};
+    let (db, b) = need_db!();
+    let days = [
+        "-infinity",
+        "4714-11-24 BC",
+        "0044-03-15 BC",
+        "0001-12-31 BC",
+        "0001-01-01",
+        "2024-02-29",
+        "9999-12-31",
+        "10000-01-01",
+        "200000-07-01",
+        "5874897-12-31",
+        "infinity",
+    ];
+    let ats = [
+        "-infinity",
+        "4714-11-24T00:00:00.000000Z BC",
+        "0044-03-15T10:00:00.000000Z BC",
+        "0001-12-31T23:59:59.999999Z BC",
+        "0001-01-01T00:00:00.000000Z",
+        "2026-03-29T01:00:00.000000Z",
+        "9999-12-31T23:59:59.999999Z",
+        "10000-01-01T00:00:00.000000Z",
+        "200000-07-01T12:00:00.000000Z",
+        "294276-12-31T23:59:59.999999Z",
+        "infinity",
+    ];
+    for (i, (d, a)) in days.iter().zip(ats).enumerate() {
+        let mut v = doc(i + 1);
+        v["day"] = json!(d);
+        v["at"] = json!(a);
+        b.insert("swap_a", &(i + 1).to_string(), &fields(v))
+            .unwrap();
+    }
+    b.layout_set(&spec("swap_a"), "test").unwrap();
+    let digest = |rows: &[(String, String, Fields)]| {
+        let text = serde_json::to_string(rows).unwrap();
+        Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let before = export_all(&*b);
+    let plan = b.layout_plan("swap_a", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{plan:?}");
+    assert_eq!(plan.records, days.len() as u64);
+    b.layout_apply("swap_a", &SwapOptions::default()).unwrap();
+    assert!(table_exists(&db, "swap_a"));
+    assert_eq!(doc_rows(&db, "swap_a"), 0);
+    let after = export_all(&*b);
+    assert_eq!(after, before);
+    assert_eq!(digest(&after), digest(&before), "the same hash");
+    // The table holds them as PostgreSQL's own types do.
+    let mut c = client(&db);
+    let rows = c
+        .query(
+            "SELECT day::text, at::text, day = 'infinity'::date, at = '-infinity'::timestamptz FROM swap_a ORDER BY obop_seq",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(rows[0].get::<_, String>(0), "-infinity");
+    assert_eq!(rows[1].get::<_, String>(0), "4714-11-24 BC");
+    assert_eq!(rows[9].get::<_, String>(0), "5874897-12-31");
+    assert!(rows[10].get::<_, bool>(2));
+    assert!(rows[0].get::<_, bool>(3));
+    // A write through the table and the way back.
+    b.apply_checked(&[Op::Insert {
+        model: "swap_a".into(),
+        id: "50".into(),
+        fields: fields({
+            let mut v = doc(50);
+            // The database computes this one.
+            v.as_object_mut().unwrap().remove("doubled");
+            v["day"] = json!("-infinity");
+            v["at"] = json!("infinity");
+            v
+        }),
+    }])
+    .unwrap();
+    b.apply_checked(&[Op::Delete {
+        model: "swap_a".into(),
+        id: "50".into(),
+    }])
+    .unwrap();
+    let back = b.layout_revert("swap_a", &SwapOptions::default()).unwrap();
+    assert_eq!(back.records, days.len() as u64);
+    assert!(!table_exists(&db, "swap_a"));
+    assert_eq!(doc_rows(&db, "swap_a"), days.len() as i64);
+    let again = export_all(&*b);
+    assert_eq!(again, before);
+    assert_eq!(
+        digest(&again),
+        digest(&before),
+        "the same hash after the way back"
+    );
 }

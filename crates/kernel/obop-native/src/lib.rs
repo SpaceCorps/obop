@@ -25,9 +25,10 @@
 //!
 //! Only this crate's own exports (the trait, `Ctx` and the version, and the eight of a module's own
 //! SQL, D99: its handle, `Row`, `ToSql`, for its session `SqlSession` and `DatabaseLocale`, and for
-//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`, and for erasing a person
-//! `PersonTable` and `EraseTx`) and the public methods of
-//! `obop::Build` are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
+//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`; for erasing a person
+//! `PersonTable` and `EraseTx`; and, since D100 Decision 12, the module's jobs: `JobHandler` and
+//! the job types re-exported from `obop_jobs`) and the public
+//! methods of `obop::Build` are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
 //! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. The types of the
 //! other crates named above are pinned by compilation: the fixture `examples/native-build` is a
 //! customer crate that CI builds against them, so a change that breaks it is a change to the
@@ -41,6 +42,7 @@
 use obop_commands::{Dispatcher, Store};
 use obop_connectors::Runtime as Connectors;
 use obop_registry::Module;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 /// A module's own SQL (D99): the handle that runs its static statements on the module pool as its
@@ -71,6 +73,16 @@ pub use obop_storage::modlink::{SqlExport, SqlImport};
 /// `PersonTable::hook_rows(table, columns, rule)`, which the module's own `erase_sql` erases) and the
 /// transaction `erase_sql` is handed.
 pub use obop_storage::moderase::{EraseTx, PersonTable};
+
+/// A module's jobs (D100 Decision 12, J04 and J07): what `NativeModule::job_handlers` and
+/// `NativeModule::schedules` are made of, the module's handle in [`Ctx::jobs`] and what its calls
+/// answer. `NewJob` and `NewSchedule` are made with their `new` and builder methods, never by a
+/// struct literal, so that a field can be added without a bump; the enums are
+/// `#[non_exhaustive]`.
+pub use obop_jobs::{
+    Backoff, Claim, Enqueued, Fire, FireOutcome, HandlerCtx, Job, JobError, Missed, ModuleJobs,
+    NewJob, NewSchedule, Outcome, QueueStats, RetryClass, Run, Schedule, State,
+};
 
 /// The version of this API: an integer that counts its breaking changes (D98 Decision 6). A
 /// module states the number it was written for ([`NativeModule::native_api`]) and the build
@@ -229,9 +241,107 @@ pub trait NativeModule: Send + Sync + 'static {
         ))
     }
 
+    /// The module's job handlers (D100 Decision 12): for each (queue, kind) the function that runs
+    /// such a job on a process with the `workers` role. The queue is in the module's namespace:
+    /// the module's id, or the id and a dot and more (`visits`, `visits.reminders`); a build
+    /// refuses another queue, a pair named twice and more than 64 handlers. Called once per app,
+    /// after `register`; a module that is switched off is not asked and has no handler. Default:
+    /// none. It must return the same list each time.
+    ///
+    /// A handler runs on a worker thread of its own under a lease (D100 Decisions 4 to 6) and is
+    /// given the module's own [`Ctx`] (its SQL, its jobs, the connectors with the provider
+    /// sessions of D101) and its job ([`HandlerCtx`]). Delivery is at least once: a handler whose
+    /// effect cannot be repeated makes it idempotent itself. A handler must not hold a database
+    /// connection while it waits on a provider: [`ModuleSql`] and the store take a connection per
+    /// call and give it back, so do the provider call between calls, never inside a callback that
+    /// keeps one. A panic is a failed attempt of the handler's [`JobHandler::on_panic`] class
+    /// (retriable unless it says otherwise) and the worker goes on.
+    fn job_handlers(&self) -> Vec<JobHandler> {
+        Vec::new()
+    }
+
+    /// The module's schedules (D100 Decision 12): `NewSchedule::new(id, queue, kind, timetable)`
+    /// with its zone, payload and missed-run policy. The id starts with the module's id and a dot
+    /// (`visits.daily`) and the queue is in the module's namespace; a build refuses another, a
+    /// timetable or zone that is wrong or never fires, an id named twice and more than 64
+    /// schedules. A process with the `scheduler` role declares them when it starts (the same call
+    /// on every process, every start: the pause and the cursor stay unless the timetable or the
+    /// zone changed). A declared schedule that the build no longer declares (its module is
+    /// switched off or dropped it) is paused at that start and resumed when a build declares it
+    /// again. Default: none. It must return the same list each time.
+    fn schedules(&self) -> Vec<NewSchedule> {
+        Vec::new()
+    }
+
     /// Fake demo records, written with the demo data of the built-in modules and under the same
     /// rule: only into an instance that holds no parties yet. Does nothing by default.
     fn seed_demo(&self, _ctx: &Ctx) {}
+}
+
+/// The function of a job handler: the module's context and the job.
+type RunFn = dyn Fn(&Ctx, &HandlerCtx<'_>) -> Outcome + Send + Sync;
+
+/// One job handler of a module (D100 Decision 12): the queue and the kind it runs, the function,
+/// and the retry class of a panic.
+#[derive(Clone)]
+pub struct JobHandler {
+    queue: String,
+    kind: String,
+    on_panic: RetryClass,
+    run: std::sync::Arc<RunFn>,
+}
+
+impl JobHandler {
+    /// Run the jobs of `kind` in `queue` (a queue of the module's namespace) with `run`, which
+    /// answers how the attempt ended: `Outcome::Done`, `Outcome::More` with the next cursor,
+    /// `Outcome::Blocked` until a time, or a failure (`Outcome::retriable`,
+    /// `Outcome::permanent`, with `retry_after` for a provider's `Retry-After`).
+    pub fn new<F>(queue: &str, kind: &str, run: F) -> JobHandler
+    where
+        F: Fn(&Ctx, &HandlerCtx<'_>) -> Outcome + Send + Sync + 'static,
+    {
+        JobHandler {
+            queue: queue.to_string(),
+            kind: kind.to_string(),
+            on_panic: RetryClass::Retriable,
+            run: std::sync::Arc::new(run),
+        }
+    }
+
+    /// The retry class of an attempt whose handler panicked: `Retriable` (the default) counts a
+    /// failure and retries with backoff up to the job's maximum; `Permanent` dead-letters the job
+    /// at once, for a handler whose panic means the job itself is wrong.
+    pub fn on_panic(mut self, class: RetryClass) -> JobHandler {
+        self.on_panic = class;
+        self
+    }
+
+    pub fn queue(&self) -> &str {
+        &self.queue
+    }
+
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+
+    pub fn panic_class(&self) -> RetryClass {
+        self.on_panic
+    }
+
+    /// Run the handler for one job. A panic is caught and answered as a failure of the handler's
+    /// panic class, with the panic's message as the reason. For obop's own runner and the test kit.
+    pub fn run(&self, ctx: &Ctx, job: &HandlerCtx<'_>) -> Outcome {
+        match catch_unwind(AssertUnwindSafe(|| (self.run)(ctx, job))) {
+            Ok(outcome) => outcome,
+            Err(p) => {
+                let reason = obop_jobs::panic_reason(&*p);
+                match self.on_panic {
+                    RetryClass::Permanent => Outcome::permanent(&reason),
+                    _ => Outcome::retriable(&reason),
+                }
+            }
+        }
+    }
 }
 
 /// What a native module is handed to register itself and to seed demo data. New members are added
@@ -253,6 +363,12 @@ pub struct Ctx {
     /// `modules labels`), which opens no database. A module's `register` must not need it to
     /// describe itself.
     pub sql: Option<ModuleSql>,
+    /// The module's jobs (D100 Decision 12): enqueue into its own queues with an idempotency key,
+    /// read its jobs, queues, schedules and the last done run per queue and kind. `Some` for every
+    /// native module that is on (the calls answer that the job store is not started until a
+    /// process attaches one), `None` in a context made with [`Ctx::new`] alone. The handle reaches
+    /// only the module's own namespace.
+    pub jobs: Option<ModuleJobs>,
 }
 
 impl Ctx {
@@ -264,12 +380,19 @@ impl Ctx {
             store,
             connectors,
             sql: None,
+            jobs: None,
         }
     }
 
     /// The same context with the SQL handle of one module. For obop's own app.
     pub fn with_sql(mut self, sql: Option<ModuleSql>) -> Self {
         self.sql = sql;
+        self
+    }
+
+    /// The same context with the jobs handle of one module. For obop's own app.
+    pub fn with_jobs(mut self, jobs: Option<ModuleJobs>) -> Self {
+        self.jobs = jobs;
         self
     }
 }

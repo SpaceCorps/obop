@@ -5,6 +5,7 @@
 
 pub mod datetime;
 pub mod decimal;
+pub mod wide;
 pub mod zone;
 
 #[cfg(test)]

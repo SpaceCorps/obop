@@ -281,6 +281,9 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
             for f in &model.fields {
                 let options: Vec<String> = f.options.iter().map(|o| o.to_string()).collect();
                 let mut sch = match f.kind {
+                    // A typed model's dates hold `infinity` and years that no JSON Schema `format`
+                    // allows (D104, OR-47 (e)).
+                    "date" | "datetime" if f.wide_range => json!({"type": "string"}),
                     // Exact decimals travel as strings (D72), never as JSON numbers.
                     "decimal" => json!({
                         "type": "string",
@@ -323,6 +326,12 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                             ", except in bulk_create and obop import, which round with {r}"
                         )),
                     )),
+                    "date" if f.wide_range => desc.push_str(
+                        " (a calendar date from 4714-11-24 BC to 5874897-12-31, or infinity or -infinity, in the form PostgreSQL writes it: 2026-03-29, 0044-03-15 BC, 10000-01-01, a year of four digits at least and ' BC' after a year before 1 AD)",
+                    ),
+                    "datetime" if f.wide_range => desc.push_str(
+                        " (an instant from 4714-11-24 BC to 294276-12-31, or infinity or -infinity: send RFC 3339 with an explicit offset or Z, a year of four to six digits, and ' BC' after the instant for a year before 1 AD; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ with the same year and era rules; microsecond precision)",
+                    ),
                     "datetime" => desc.push_str(
                         " (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
                     ),

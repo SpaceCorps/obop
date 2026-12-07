@@ -608,6 +608,11 @@ pub struct FieldInfo {
     pub descriptions: Texts,
     /// Select option -> language -> label.
     pub option_labels: BTreeMap<String, Texts>,
+    /// A `date` or `datetime` of a typed model (D104, OR-47 (e)): it holds PostgreSQL's whole
+    /// range, from 4714-11-24 BC (a date to 5874897-12-31 AD, an instant to 294276-12-31 AD) and
+    /// `infinity` and `-infinity`, in the text PostgreSQL writes them in. Always false for another
+    /// kind and for a model that is not typed, whose dates keep the years 0001 to 9999.
+    pub wide_range: bool,
     /// The field is the target of an action: it moves only through the model's actions (D48).
     pub governed: bool,
     /// Computed from the record and its children when read; read-only (D57).
@@ -1099,6 +1104,8 @@ impl Dispatcher {
                                     .map(|t| t.entry.descriptions.clone())
                                     .unwrap_or_default(),
                                 option_labels: ftr.map(|t| t.options.clone()).unwrap_or_default(),
+                                wide_range: m.def.ext.typed.is_some()
+                                    && matches!(f.kind.name(), "date" | "datetime"),
                                 governed: m.def.governed_fields().contains(&f.name),
                                 computed: f.computed.is_some(),
                                 unique: f.unique.is_some() || f.sequence.is_some(),
@@ -3202,6 +3209,8 @@ mod kinds_tests;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
+mod lock_timeout_tests;
+#[cfg(test)]
 mod lookup_tests;
 #[cfg(test)]
 mod mask_restore_tests;
@@ -3222,6 +3231,8 @@ mod pushdown_tests;
 #[cfg(test)]
 mod read_only_tests;
 #[cfg(test)]
+mod required_json_null_tests;
+#[cfg(test)]
 mod shows_option_tests;
 #[cfg(test)]
 mod sso_anon_tests;
@@ -3232,4 +3243,8 @@ mod tests;
 #[cfg(test)]
 mod unique_bench;
 #[cfg(test)]
+mod unique_start_tests;
+#[cfg(test)]
 mod unique_tests;
+#[cfg(test)]
+mod wide_dates_tests;

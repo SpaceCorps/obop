@@ -312,6 +312,87 @@ pub(crate) fn count(c: &mut Client, spec: &TypedSpec) -> PR<usize> {
     Ok(r.get::<_, i64>(0) as usize)
 }
 
+/// What an `INSERT` of one record names: its canonical id, the columns it writes (the id first,
+/// then each given column that the database does not compute), whether it overrides an identity,
+/// and the object that `jsonb_to_record` takes apart. Two records with the same `cols` and
+/// `overriding` go through the same statement text, which is what lets a restore write many in
+/// one statement.
+pub(crate) struct Shape {
+    pub(crate) id: String,
+    pub(crate) cols: Vec<String>,
+    pub(crate) overriding: bool,
+    pub(crate) obj: Fields,
+}
+
+/// A create (`restoring` false) names the columns the record gives: a column it leaves out gets
+/// its default, as an `INSERT` that does not name it does.
+///
+/// A restore (`restoring` true) writes back what a backup holds, and the document of a row leaves
+/// out exactly its NULL columns ([`doc_expr`]): so an absent field is NULL there, also in a column
+/// that has a default (W63, H-16: a nullable `qty integer DEFAULT 1` that held NULL used to come
+/// back as 1). A restore therefore names every column that the database does not compute and that
+/// has no identity, whether or not the record gives it; `jsonb_to_record` gives NULL for a missing
+/// key, and `->` does the same for a `json` column, whose JSON null stays apart because the record
+/// gives it as a value (D104 Decision 2, OR-47). The one exception is a `NOT NULL` column with a
+/// default: a backup of a typed table always gives it, and a record that leaves it out (a document
+/// written before the model had its table) keeps getting the default, as before, rather than a
+/// NULL that the column refuses. An identity column is `NOT NULL` too and is left to its sequence
+/// when absent.
+///
+/// `list_plain` is for a restore that writes many records in one statement: by the rule above,
+/// records that differ only in which nullable columns are NULL share one statement.
+pub(crate) fn shape(
+    spec: &TypedSpec,
+    id: &str,
+    fields: &Fields,
+    restoring: bool,
+    list_plain: bool,
+) -> Result<Shape> {
+    let id = spec
+        .canon_id(id)
+        .map_err(|e| format!("{} {id}: the id {e}", spec.model))?;
+    let mut obj = Fields::new();
+    obj.insert("id".into(), J::String(id.clone()));
+    let mut cols: Vec<String> = vec!["id".into()];
+    if list_plain || restoring {
+        for f in &spec.fields {
+            if f.generated.is_some() {
+                continue;
+            }
+            if let Some(v) = fields.get(&f.name) {
+                cols.push(f.name.clone());
+                obj.insert(f.name.clone(), v.clone());
+            } else if f.identity.is_none() && (f.default.is_none() || (restoring && !f.not_null)) {
+                // Absent: NULL. A column without a default is NULL whether or not it is named;
+                // naming it keeps the records of a run in one statement.
+                cols.push(f.name.clone());
+            }
+        }
+    } else {
+        for (k, v) in fields {
+            let Some(f) = spec.field(k) else { continue };
+            if f.generated.is_some() {
+                continue;
+            }
+            cols.push(f.name.clone());
+            obj.insert(k.clone(), v.clone());
+        }
+    }
+    let always = spec
+        .fields
+        .iter()
+        .any(|f| f.identity == Some(Identity::Always) && fields.contains_key(&f.name));
+    let overriding = (restoring && (spec.id_default == IdDefault::Identity || always))
+        || spec.id_default == IdDefault::Identity
+        || always;
+    Ok(Shape {
+        id,
+        cols,
+        overriding,
+        obj,
+    })
+}
+
 /// `INSERT` of one record under its id. `restoring` writes an `identity always` column too.
 pub(crate) fn insert(
     c: &mut Client,
@@ -320,35 +401,42 @@ pub(crate) fn insert(
     fields: &Fields,
     restoring: bool,
 ) -> PR<()> {
-    let id = spec
-        .canon_id(id)
-        .map_err(|e| format!("{} {id}: the id {e}", spec.model))?;
-    let mut obj = Fields::new();
-    obj.insert("id".into(), J::String(id));
-    let mut cols: Vec<&str> = vec!["id"];
-    for (k, v) in fields {
-        let Some(f) = spec.field(k) else { continue };
-        if f.generated.is_some() {
-            continue;
-        }
-        cols.push(f.name.as_str());
-        obj.insert(k.clone(), v.clone());
-    }
+    let s = shape(spec, id, fields, restoring, false)?;
+    let cols: Vec<&str> = s.cols.iter().map(String::as_str).collect();
     let list: Vec<String> = cols.iter().map(|c| q(c)).collect();
     let src: Vec<String> = cols.iter().map(|c| source_expr(spec, c, "$1")).collect();
-    let overriding = (restoring
-        && (spec.id_default == IdDefault::Identity
-            || spec
-                .fields
-                .iter()
-                .any(|f| f.identity == Some(Identity::Always) && fields.contains_key(&f.name))))
-        || (spec.id_default == IdDefault::Identity)
-        || spec
-            .fields
-            .iter()
-            .any(|f| f.identity == Some(Identity::Always) && fields.contains_key(&f.name));
     let sql = format!(
         "INSERT INTO {} ({}){} SELECT {} FROM jsonb_to_record($1::jsonb) AS x({})",
+        q(&spec.model),
+        list.join(", "),
+        if s.overriding {
+            " OVERRIDING SYSTEM VALUE"
+        } else {
+            ""
+        },
+        src.join(", "),
+        record_def(spec, &cols)
+    );
+    c.execute(&sql, &[&J::Object(s.obj)])?;
+    Ok(())
+}
+
+/// `INSERT` of many records of one [`Shape`] in one statement: `$1` is `objs`, a JSON array of their
+/// objects, taken apart in array order (`WITH ORDINALITY ... ORDER BY`), so the sequences of the
+/// table draw in the order of the array, as a loop of [`insert`] would draw. Each value goes
+/// through the same expression as in `insert`.
+pub(crate) fn insert_many(
+    c: &mut Client,
+    spec: &TypedSpec,
+    cols: &[String],
+    overriding: bool,
+    objs: &J,
+) -> PR<()> {
+    let cols: Vec<&str> = cols.iter().map(String::as_str).collect();
+    let list: Vec<String> = cols.iter().map(|c| q(c)).collect();
+    let src: Vec<String> = cols.iter().map(|c| source_expr(spec, c, "e.v")).collect();
+    let sql = format!(
+        "INSERT INTO {} ({}){} SELECT {} FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS e(v, ord)          CROSS JOIN LATERAL jsonb_to_record(e.v) AS x({}) ORDER BY e.ord",
         q(&spec.model),
         list.join(", "),
         if overriding {
@@ -359,8 +447,35 @@ pub(crate) fn insert(
         src.join(", "),
         record_def(spec, &cols)
     );
-    c.execute(&sql, &[&J::Object(obj)])?;
+    c.execute(&sql, &[objs])?;
     Ok(())
+}
+
+/// The documents of the records with these canonical ids, in the order of `ids` (`None` where a
+/// record is missing): what a restore reads back to compare the columns that the database
+/// computes, for many records in one statement.
+pub(crate) fn get_many(
+    c: &mut Client,
+    spec: &TypedSpec,
+    ids: &[String],
+) -> PR<Vec<Option<Fields>>> {
+    let key = match spec.id_type {
+        IdType::Text => "u.s".to_string(),
+        _ => format!("(u.s)::{}", id_sql_type(spec)),
+    };
+    let sql = format!(
+        "SELECT u.ord::bigint, {} FROM unnest($1::text[]) WITH ORDINALITY AS u(s, ord)          JOIN {} {A} ON {A}.\"id\" = {key}",
+        doc_expr(spec, A),
+        q(&spec.model)
+    );
+    let mut out: Vec<Option<Fields>> = vec![None; ids.len()];
+    for r in c.query(&sql, &[&ids])? {
+        let ord = r.get::<_, i64>(0) as usize;
+        if let Some(slot) = ord.checked_sub(1).and_then(|i| out.get_mut(i)) {
+            *slot = Some(fields_of(r.get::<_, J>(1))?);
+        }
+    }
+    Ok(out)
 }
 
 /// Replace the writable columns of a record by `fields` (a column that `fields` leaves out
@@ -605,6 +720,9 @@ impl Layout for TypedLayout {
             }
             _ => expr.to_string(),
         }
+    }
+    fn wide_dates(&self) -> bool {
+        true
     }
     fn id_cmp(&self, alias: &str) -> Result<String> {
         if self.spec.id_type.is_integer() {

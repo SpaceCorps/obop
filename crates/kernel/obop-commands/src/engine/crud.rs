@@ -74,6 +74,11 @@ struct Held {
     say_value: bool,
 }
 
+/// Whether `model` is a typed model (D104): its dates and instants hold PostgreSQL's whole range.
+fn typed_model(lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>, model: &str) -> bool {
+    lookup(model).is_some_and(|d| d.ext.typed.is_some())
+}
+
 fn check_json(
     reads: &dyn Reads,
     gate: &Gate<'_>,
@@ -141,10 +146,20 @@ fn check_json(
             true => Ok(()),
             false => kinds::check_date_limits(model, f, t, say_value),
         },
+        // A date of a typed model over PostgreSQL's whole range, `infinity` included (D104,
+        // OR-47 (e)): in the canonical form of `obop_values::wide`, as it is stored.
+        (FieldKind::Date, J::String(t)) if typed_model(lookup, model) => {
+            kinds::check_canonical(model, name, kind, true, t)?;
+            match unchanged {
+                true => Ok(()),
+                false => kinds::check_date_limits(model, f, t, say_value),
+            }
+        }
         // Decimals and instants are stored as canonical text (D72); every write path
         // canonicalises first, so anything else here is refused.
         (FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric, J::String(t)) => {
-            kinds::check_canonical(model, name, kind, t)?;
+            let wide = matches!(kind, FieldKind::Datetime) && typed_model(lookup, model);
+            kinds::check_canonical(model, name, kind, wide, t)?;
             if matches!(kind, FieldKind::Decimal { .. }) && !unchanged {
                 kinds::check_decimal_limits(model, f, t, say_value)?;
             }
@@ -280,7 +295,10 @@ fn check_with(
                 return Err(format!("{}.{} is required", def.name, f.name));
             }
             None => {}
-            Some(J::Null) if f.required => {
+            // A JSON null of a `json` field is a value, as `jsonb` 'null' is one for a NOT NULL
+            // column, so a required `json` field holds it (OR-47, 2026-12-04). In a field of any
+            // other kind a null is the one empty value and a required field refuses it.
+            Some(J::Null) if f.required && !f.kind.keeps_json_null() => {
                 return Err(format!(
                     "{}.{} is required and cannot be null",
                     def.name, f.name

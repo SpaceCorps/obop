@@ -23,6 +23,13 @@
 //! while the job tables are not in a backup. A row without the tables counts as a step that has not
 //! run, and the step runs again.
 //!
+//! **The jobs of native modules** (D100 Decision 12). The handlers that the native modules of the
+//! build declare (`NativeModule::job_handlers`) are the runner's handlers on a process with the
+//! `workers` role, each run with its module's own context. A process with the `scheduler` role
+//! declares the modules' schedules when it starts (`declare_schedules`), and pauses a declared
+//! schedule that the build no longer declares (its module is switched off, or dropped it); it
+//! resumes such a schedule when a build declares it again. A schedule a person paused stays paused.
+//!
 //! **Which processes have the store.** A process with a jobs role has it. A process with only
 //! `http` has it too when the step has run (a worker node made the schema), so that the Jobs page
 //! and the commands work on every web node, and so do `obop call` and `obop mcp`. Without the step
@@ -31,7 +38,7 @@
 
 use crate::App;
 use obop_jobs::{
-    Handlers, JobError, JobStore, PgJobs, Runner, RunnerConfig, Shutdown, SqliteJobs,
+    HandlerCtx, Handlers, JobError, JobStore, PgJobs, Runner, RunnerConfig, Shutdown, SqliteJobs,
     effective_concurrency, schema_digest, sqlite_schema_digest,
 };
 use obop_migrate::ledger::{self, Entry};
@@ -310,10 +317,66 @@ impl Host {
     }
 }
 
-/// The handlers this build registers: none. Core has none, and neither `obop::Build` nor a
-/// `NativeModule` has a door to add one yet (D100, "Not delivered").
-fn handlers(_app: &App) -> Handlers {
-    Handlers::new()
+/// The handlers this build registers: those of its native modules that are on (D100 Decision 12),
+/// each run with its module's own context. Core has none of its own.
+pub(crate) fn handlers(app: &App) -> Handlers {
+    let mut out = Handlers::new();
+    for m in &app.native_jobs {
+        for h in &m.handlers {
+            let (ctx, handler) = (m.ctx.clone(), h.clone());
+            out.register(h.queue(), h.kind(), move |job| {
+                handler.run(&ctx, &HandlerCtx::new(job))
+            });
+        }
+    }
+    out
+}
+
+/// Who pauses a declared schedule that the build does not declare. A schedule paused by anyone
+/// else (a person, an agent) is left as it is.
+pub const NOT_DECLARED_BY: &str = "obop: not declared by this build";
+const NOT_DECLARED_REASON: &str = "the build of the scheduler that started does not declare this schedule: its module is switched off or no longer declares it; it is resumed when a build declares it again";
+
+/// What [`declare_schedules`] did.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Declared {
+    /// Schedules of the build's modules, made or brought to their definition.
+    pub declared: usize,
+    /// Declared schedules the build does not declare, paused now.
+    pub paused: usize,
+    /// Schedules this rule had paused that the build declares again, resumed now.
+    pub resumed: usize,
+}
+
+/// Declare the schedules of the build's native modules (D100 Decision 12), the step of a process
+/// with the `scheduler` role when it starts. Idempotent: every process may run it at every start.
+pub fn declare_schedules(app: &App, store: &dyn JobStore) -> Result<Declared, String> {
+    let mut out = Declared::default();
+    let mut ours = std::collections::BTreeSet::new();
+    for m in &app.native_jobs {
+        for s in &m.schedules {
+            let made = store
+                .declare_schedule(s.clone())
+                .map_err(|e| format!("module {}: schedule {}: {e}", m.module, s.id))?;
+            ours.insert(made.id.clone());
+            out.declared += 1;
+            if made.paused && made.paused_by == NOT_DECLARED_BY {
+                store
+                    .resume_schedule(&made.id)
+                    .map_err(|e| format!("module {}: schedule {}: {e}", m.module, s.id))?;
+                out.resumed += 1;
+            }
+        }
+    }
+    for s in store.schedules().map_err(|e| e.to_string())? {
+        if s.declared && !s.paused && !ours.contains(&s.id) {
+            store
+                .pause_schedule(&s.id, NOT_DECLARED_BY, NOT_DECLARED_REASON)
+                .map_err(|e| format!("schedule {}: {e}", s.id))?;
+            out.paused += 1;
+        }
+    }
+    Ok(out)
 }
 
 /// How many connections of the record store's pool the runner leaves to requests
@@ -413,6 +476,15 @@ pub fn start_with(
     };
     cfg.workers = roles.workers;
     cfg.scheduler = roles.scheduler;
+    if roles.scheduler {
+        let d = declare_schedules(app, &*store).map_err(|e| format!("error: jobs: {e}"))?;
+        if d != Declared::default() {
+            eprintln!(
+                "jobs: scheduler: {} schedule(s) of the build's modules declared, {} paused that the build does not declare, {} resumed",
+                d.declared, d.paused, d.resumed
+            );
+        }
+    }
     let pool = (kind == "postgres")
         .then(|| obop_storage::PgPoolConfig::from_env().map(|p| p.size))
         .transpose()?;
@@ -446,3 +518,6 @@ pub fn start_with(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod module_tests;

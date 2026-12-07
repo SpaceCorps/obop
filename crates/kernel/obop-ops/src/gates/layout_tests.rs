@@ -344,3 +344,77 @@ fn the_full_path_apply_and_revert_under_the_gates_of_a_migration_run() {
             .any(|r| r.id.ends_with("revert"))
     );
 }
+
+/// OR-47 (a) and the owner's ruling of 2026-12-04: a required `json` field (a NOT NULL column) that
+/// holds a JSON null on some records converts, and the rehearsal, which compares the digest of the
+/// export before the swap, after it and after the way back, passes: the digest counts the null key.
+#[test]
+fn a_rehearsal_of_a_model_with_a_required_json_field_holding_json_null_passes_on_equal_digests() {
+    let db = need_db!();
+    let scratch = need_db!();
+    let dir = Dir::new();
+    let b = obop_storage::open(db.url()).unwrap();
+    let mut meta = TypedField::new("meta", PgType::Jsonb);
+    meta.not_null = true;
+    let spec = TypedSpec::new(
+        "gl_j",
+        IdType::Text,
+        IdDefault::None,
+        vec![TypedField::new("name", PgType::Text), meta],
+        vec![],
+    )
+    .unwrap();
+    for (i, meta) in [
+        serde_json::Value::Null,
+        json!({"a": [1, null]}),
+        serde_json::Value::Null,
+        json!(5),
+    ]
+    .iter()
+    .enumerate()
+    {
+        b.insert(
+            "gl_j",
+            &format!("r{i}"),
+            &f(json!({"name": format!("n{i}"), "meta": meta})),
+        )
+        .unwrap();
+    }
+    b.layout_set(&spec, "test").unwrap();
+    let clock = Arc::new(FakeClock::at(T0));
+    let mut g = gate(&b, db.url(), &clock, Mode::Strict);
+    g.options.disk_attested = true;
+    let plan = g.layout_plan("gl_j", LayoutDirection::Apply).unwrap();
+    assert!(plan.clean(), "{}", describe_plan(&plan));
+    g.layout_store_plan(&plan).unwrap();
+    let backup = backup_now(&b, &dir, "b1", &clock);
+    let receipt = dir.0.join("receipt.json");
+    let r = receipt_for(&g, &plan, &backup, &scratch, &receipt, "gl_j");
+    assert!(r.passed, "{}", r.render());
+    assert_eq!(r.records, 4);
+    // The digest before the swap counts the null key of the required field.
+    let keep = spec.null_keeping_fields();
+    assert_eq!(keep, vec!["meta".to_string()]);
+    let with = export_digest(&*b, "gl_j", &keep).unwrap();
+    let without = export_digest(&*b, "gl_j", &[]).unwrap();
+    assert_ne!(with.digest, without.digest, "the null key is counted");
+    g.options.backup_file = Some(backup);
+    g.options.receipt = Some(receipt);
+    let ran = g
+        .layout_run("gl_j", LayoutDirection::Apply, false, &mut |_| {})
+        .unwrap();
+    assert_eq!(ran.done.unwrap().records, 4);
+    assert!(table_exists(&db, "gl_j"));
+    // The records of the model are the same after the swap (the whole export also holds the
+    // ledger row the swap wrote, so the digest of the whole database is not compared here).
+    let mut rows = Vec::new();
+    b.export(100, &mut |batch| {
+        rows.extend(batch.iter().filter(|(m, _, _)| m == "gl_j").cloned());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0].2.get("meta"), Some(&serde_json::Value::Null));
+    assert_eq!(rows[2].2.get("meta"), Some(&serde_json::Value::Null));
+    assert_eq!(rows[3].2["meta"], json!(5));
+}
