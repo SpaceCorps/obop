@@ -558,8 +558,10 @@ impl Auth {
                 *passkeys.entry(o.to_string()).or_default() += 1;
             }
         }
-        // Who is bound to a Microsoft identity (D91): the object id, never a name or an address.
+        // Who is bound to a Microsoft identity (D91): the object id. A binding the open sign-in
+        // governs (D106) also has the address and the name the token gave.
         let mut bound: std::collections::HashMap<String, String> = Default::default();
+        let mut profile: std::collections::HashMap<String, (J, J)> = Default::default();
         for (_, l) in self
             .backend
             .list(crate::oidc::LINK_TABLE)
@@ -570,6 +572,15 @@ impl Auth {
                 l.get("oid").and_then(J::as_str),
             ) {
                 bound.insert(u.to_string(), o.to_string());
+                if l.get("open").and_then(J::as_bool) == Some(true) {
+                    profile.insert(
+                        u.to_string(),
+                        (
+                            l.get("email").cloned().unwrap_or(J::Null),
+                            l.get("name").cloned().unwrap_or(J::Null),
+                        ),
+                    );
+                }
             }
         }
         let mut users: Vec<J> = self
@@ -581,6 +592,8 @@ impl Auth {
                 json!({
                     "sso_only": u.get("sso_only").and_then(J::as_bool) == Some(true),
                     "sso_oid": bound.get(&name),
+                    "sso_email": profile.get(&name).map(|p| p.0.clone()).unwrap_or(J::Null),
+                    "sso_name": profile.get(&name).map(|p| p.1.clone()).unwrap_or(J::Null),
                     "name": name,
                     "groups": str_list(&u["groups"]),
                     "admin": str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP),
