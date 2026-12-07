@@ -11,6 +11,8 @@ use obop_storage::testing::TestDb;
 use obop_storage::{Fields, TableClass};
 use std::path::PathBuf;
 
+mod order;
+
 const T0: u64 = 1_800_000_000;
 
 const TABLES: &str = "
