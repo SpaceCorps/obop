@@ -25,7 +25,7 @@ use obop_storage::moderase::{
 type Hook = Box<dyn Fn(&mut EraseTx<'_>, &str) -> Result<u64, String>>;
 
 /// What the command prints at the end of every run, so nobody reads "erased" as more than it is.
-const SCOPE: &str = "scope: the tables the modules declared, in the module schemas of this database. Not touched: the records obop itself holds about the person (erase those with their own command, for example party.erase) and backups, which age out with their retention (docs/DEPLOY.md, \"Module SQL\")";
+const SCOPE: &str = "scope: the tables the modules declared, in the module schemas of this database. Not touched: the records obop itself holds about the person (erase those with their own command, for example party.erase), job rows (a queued payload and the history of its attempts stay in the job queue of the instance) and backups, which age out with their retention (docs/DEPLOY.md, \"Module SQL\")";
 
 /// `obop modules sql erase [--list | --subject KEY [--dry-run]]`.
 pub(super) fn modules_sql_erase(
