@@ -324,12 +324,23 @@ pub(crate) struct Shape {
     pub(crate) obj: Fields,
 }
 
-/// `list_plain` is for a restore that writes many records in one statement: it names every
-/// column that has no default, identity or computed value, whether or not the record gives it. An
-/// absent column and a NULL one are the same for such a column (`jsonb_to_record` gives NULL for a
-/// missing key, and `->` does the same for a `json` column), so the result is the same rows, and
-/// records that differ only in which of those columns are NULL share one statement. A column with
-/// a default is named only when the record gives it, as before: absent means the default.
+/// A create (`restoring` false) names the columns the record gives: a column it leaves out gets
+/// its default, as an `INSERT` that does not name it does.
+///
+/// A restore (`restoring` true) writes back what a backup holds, and the document of a row leaves
+/// out exactly its NULL columns ([`doc_expr`]): so an absent field is NULL there, also in a column
+/// that has a default (W63, H-16: a nullable `qty integer DEFAULT 1` that held NULL used to come
+/// back as 1). A restore therefore names every column that the database does not compute and that
+/// has no identity, whether or not the record gives it; `jsonb_to_record` gives NULL for a missing
+/// key, and `->` does the same for a `json` column, whose JSON null stays apart because the record
+/// gives it as a value (D104 Decision 2, OR-47). The one exception is a `NOT NULL` column with a
+/// default: a backup of a typed table always gives it, and a record that leaves it out (a document
+/// written before the model had its table) keeps getting the default, as before, rather than a
+/// NULL that the column refuses. An identity column is `NOT NULL` too and is left to its sequence
+/// when absent.
+///
+/// `list_plain` is for a restore that writes many records in one statement: by the rule above,
+/// records that differ only in which nullable columns are NULL share one statement.
 pub(crate) fn shape(
     spec: &TypedSpec,
     id: &str,
@@ -343,7 +354,7 @@ pub(crate) fn shape(
     let mut obj = Fields::new();
     obj.insert("id".into(), J::String(id.clone()));
     let mut cols: Vec<String> = vec!["id".into()];
-    if list_plain {
+    if list_plain || restoring {
         for f in &spec.fields {
             if f.generated.is_some() {
                 continue;
@@ -351,7 +362,9 @@ pub(crate) fn shape(
             if let Some(v) = fields.get(&f.name) {
                 cols.push(f.name.clone());
                 obj.insert(f.name.clone(), v.clone());
-            } else if f.default.is_none() && f.identity.is_none() {
+            } else if f.identity.is_none() && (f.default.is_none() || (restoring && !f.not_null)) {
+                // Absent: NULL. A column without a default is NULL whether or not it is named;
+                // naming it keeps the records of a run in one statement.
                 cols.push(f.name.clone());
             }
         }

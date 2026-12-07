@@ -606,3 +606,92 @@ fn the_ledger_is_written_in_the_step_transaction_on_postgresql_too() {
     );
     assert!(!rows(&a).iter().any(|r| r.id == ledger::core_id(4)));
 }
+
+/// A failed attempt of core step 2 with `note`, as the migrator makes it at `ms`.
+fn failed_at(note: &str, ms: u64) -> Entry {
+    Entry {
+        id: ledger::core_failed_id(2, ms),
+        module: "core".into(),
+        kind: "rust".into(),
+        step: "0002".into(),
+        version: Some(2),
+        name: "two".into(),
+        class: Class::Backfill,
+        ddl: ledger::Ddl::None,
+        checksum: "cd".repeat(32),
+        status: EntryStatus::Failed,
+        at: 1_700_000_000,
+        duration_ms: 3,
+        by: "tester".into(),
+        role: "application".into(),
+        app_version: obop_types::CORE_VERSION.into(),
+        backup_id: None,
+        restore_point: None,
+        note: note.into(),
+        attempts: 1,
+    }
+}
+
+/// H-17 (W63): the id of a failed attempt is its millisecond. Two attempts that failed for
+/// different reasons in the same millisecond used to get the same id, and the second overwrote the
+/// first (the flake of the test above: its last attempt, for another reason, sometimes landed in
+/// the millisecond of the first and left one row where there must be two). A new failed row never
+/// takes the id of a row that exists; the same reason still folds into its row.
+#[test]
+fn a_failed_attempt_in_the_same_millisecond_for_another_reason_keeps_both_rows() {
+    let b = mem();
+    let failed = |b: &Arc<dyn Backend>| -> Vec<Entry> {
+        rows(b)
+            .into_iter()
+            .filter(|r| r.status == EntryStatus::Failed)
+            .collect()
+    };
+    b.apply(&[ledger::failed_attempt(&*b, failed_at("first reason", 1000))])
+        .unwrap();
+    b.apply(&[ledger::failed_attempt(&*b, failed_at("first reason", 1000))])
+        .unwrap();
+    let f = failed(&b);
+    assert_eq!(f.len(), 1, "the same reason folds: {f:?}");
+    assert_eq!(
+        (f[0].id.as_str(), f[0].attempts),
+        ("core/0002/failed-1000", 2)
+    );
+    // Another reason, in the same millisecond: a row of its own, the first kept as it was.
+    b.apply(&[ledger::failed_attempt(
+        &*b,
+        failed_at("another reason", 1000),
+    )])
+    .unwrap();
+    let f = failed(&b);
+    assert_eq!(f.len(), 2, "{f:?}");
+    assert_eq!(
+        (f[0].id.as_str(), f[0].note.as_str(), f[0].attempts),
+        ("core/0002/failed-1000", "first reason", 2)
+    );
+    assert_eq!(
+        (f[1].id.as_str(), f[1].note.as_str(), f[1].attempts),
+        ("core/0002/failed-1001", "another reason", 1)
+    );
+    // The first reason again, in the same millisecond once more: the last row is of another
+    // reason, so a new row, at the next free millisecond.
+    b.apply(&[ledger::failed_attempt(&*b, failed_at("first reason", 1000))])
+        .unwrap();
+    let f = failed(&b);
+    assert_eq!(f.len(), 3, "{f:?}");
+    assert_eq!(
+        (f[2].id.as_str(), f[2].note.as_str(), f[2].attempts),
+        ("core/0002/failed-1002", "first reason", 1)
+    );
+    // The same for a module's SQL step.
+    let m = mem();
+    let mut a = failed_at("one", 7);
+    a.kind = "sql".into();
+    a.module = "notes".into();
+    a.id = ledger::sql_failed_id("notes", 2, 7);
+    let mut other = a.clone();
+    other.note = "two".into();
+    m.apply(&[ledger::failed_attempt(&*m, a)]).unwrap();
+    m.apply(&[ledger::failed_attempt(&*m, other)]).unwrap();
+    let ids: Vec<String> = failed(&m).into_iter().map(|r| r.id).collect();
+    assert_eq!(ids, ["sql/notes/0002/failed-7", "sql/notes/0002/failed-8"]);
+}
