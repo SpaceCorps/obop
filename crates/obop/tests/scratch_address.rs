@@ -475,3 +475,44 @@ fn no_output_names_an_address_with_its_password_also_when_the_command_refuses() 
     assert!(t.contains("DRILL PASSED"), "{t}");
     no_secret(&t, &[&pw]);
 }
+
+#[test]
+fn the_instances_own_database_is_never_the_scratch_also_when_a_variable_names_the_record_in() {
+    let dir = Dir::new("own");
+    let (_src, backup) = source(&dir);
+    let own = empty_sqlite(&dir, "own.db");
+    let other = empty_sqlite(&dir, "other.db");
+    let env = [
+        ("OBOP_BACKUP_KEY", KEY),
+        ("OBOP_SECRET_KEY", KEY),
+        ("OBOP_DATABASE_URL", own.as_str()),
+        (SCRATCH, own.as_str()),
+    ];
+    let t = fails(&run(&env, &["drill", &backup]));
+    assert!(t.contains("production database"), "{t}");
+    // A variable for the record-in database does not displace the check.
+    let mut with_record_in = env.to_vec();
+    with_record_in.push((RECORD_IN, other.as_str()));
+    let t = fails(&run(&with_record_in, &["drill", &backup]));
+    assert!(t.contains("production database"), "{t}");
+    assert_eq!(
+        obop_storage::open(&own).unwrap().total().unwrap(),
+        0,
+        "nothing was restored into the instance's own database"
+    );
+}
+
+#[test]
+fn a_sqlite_record_in_that_holds_a_password_text_is_refused_without_it() {
+    let dir = Dir::new("sqlpw");
+    let (_src, backup) = source(&dir);
+    let mark = format!("Zq9pw{}", std::process::id());
+    let odd = format!("sqlite:host=x password={mark}");
+    let keys = [("OBOP_BACKUP_KEY", KEY), ("OBOP_SECRET_KEY", KEY)];
+    let mut env = keys.to_vec();
+    env.push((RECORD_IN, odd.as_str()));
+    let t = fails(&run(&env, &["drill", &backup]));
+    no_secret(&t, &[&mark]);
+    let t = fails(&run(&keys, &["drill", &backup, "--record-in", &odd]));
+    no_secret(&t, &[&mark]);
+}

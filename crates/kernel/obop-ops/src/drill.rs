@@ -182,7 +182,7 @@ fn without_password(url: &str) -> String {
 }
 
 /// Compare two database URLs by host and database, ignoring user, password and parameters.
-fn same_database(a: &str, b: &str) -> bool {
+pub fn same_database(a: &str, b: &str) -> bool {
     let key = |u: &str| {
         let rest = u.split_once("://").map_or(u, |(_, r)| r);
         let rest = rest.rsplit_once('@').map_or(rest, |(_, r)| r);

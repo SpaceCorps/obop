@@ -73,6 +73,17 @@ pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let avoid = production
         .clone()
         .or_else(|| env_address("OBOP_DATABASE_URL"));
+    // Whatever else names the database to protect, a scratch that is the instance's own database
+    // (the one OBOP_DATABASE_URL names) is refused: a variable for the record-in database must not
+    // displace this check.
+    if let (Some(s), Some(own)) = (scratch.as_deref(), env_address("OBOP_DATABASE_URL"))
+        && s != "temp"
+        && obop_ops::drill::same_database(&own, s)
+    {
+        return Err(fail(
+            "error: the scratch database is the production database: a drill restores into a copy, never into the database it protects",
+        ));
+    }
     let secrets: Vec<String> = [scratch.clone(), record_in.clone(), avoid.clone()]
         .into_iter()
         .flatten()
@@ -166,7 +177,7 @@ fn open_record_in(url: &str) -> Result<std::sync::Arc<dyn obop_storage::Backend>
         && path != ":memory:"
         && !std::path::Path::new(path).exists()
     {
-        return Err(fail(&format!("no database at {path}")));
+        return Err(fail(&scrub(&format!("no database at {path}"), url)));
     }
     obop_storage::open(url)
         .map_err(|e| fail(&scrub(&format!("cannot open the database: {e}"), url)))
