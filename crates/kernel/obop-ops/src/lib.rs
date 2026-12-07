@@ -49,8 +49,23 @@ pub fn audit_event(
     kind: &str,
     detail: &str,
 ) {
-    let (id, f) = audit_row(at, actor, kind, detail);
-    if let Err(e) = backend.insert("security_event", &id, &f) {
+    if let Err(e) = try_audit_event(backend, at, actor, kind, detail) {
         eprintln!("could not write security event {kind}: {e}");
     }
+}
+
+/// [`audit_event`] for a caller that must know whether the line was written (an operator command
+/// whose action has already been committed and must not be reported as fully logged when it was
+/// not).
+pub fn try_audit_event(
+    backend: &dyn obop_storage::Backend,
+    at: u64,
+    actor: &str,
+    kind: &str,
+    detail: &str,
+) -> Result<(), String> {
+    let (id, f) = audit_row(at, actor, kind, detail);
+    backend
+        .insert("security_event", &id, &f)
+        .map_err(|e| e.to_string())
 }

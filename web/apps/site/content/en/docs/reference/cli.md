@@ -72,6 +72,7 @@ obop agent-token alice --scopes crm.user --label triage-bot
 | `obop modules update ID` / `update-all` | Updates one package (or every one that can be) in one atomic operation, with the data steps the new version declares. `obop modules plan ID` shows the changes first.                                                        |
 | `obop modules rollback ID`              | Puts a package back to the version before its last update, when the update did not delete data.                                                                                                                              |
 | `obop modules sql provision`            | Customer builds only. Makes the roles, schemas and grants of the modules that own SQL, as the owner role (`--db`). `--dry-run` prints what each module declares and the statements. The login role is `OBOP_DB_MODULE_ROLE`. |
+| `obop modules sql erase`                | Customer builds only. `--list` shows what the modules declared as keyed by a person. `--subject KEY` erases that person from all of them in one transaction, or from none if any table fails. `--dry-run` only counts.       |
 
 These are operator tools: they write to the database directly. Inside an instance, administrators do the same from _Customize_.
 
