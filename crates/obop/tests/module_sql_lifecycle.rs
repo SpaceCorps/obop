@@ -184,11 +184,12 @@ impl Instance {
         self.db.connect().query_one(query, &[]).unwrap().get(0)
     }
 
-    /// The strict order of an upgrade: rehearse the backup `from` on an empty scratch database,
-    /// then run with the backup and the receipt.
+    /// The strict order of an upgrade (D73): store the plan, rehearse the backup `from` on an
+    /// empty scratch database, then run with the backup and the receipt.
     fn rehearse_and_run(&self, stage: u32, on: &str, from: &str) {
         let scratch = obop_storage::testing::TestDb::new().unwrap();
         let owner = self.owner();
+        self.ok(stage, on, &["migrate", "plan", "--db", owner.as_str()]);
         let from = self.file(from);
         let receipt = self.file("receipt.json");
         let r = self.run(

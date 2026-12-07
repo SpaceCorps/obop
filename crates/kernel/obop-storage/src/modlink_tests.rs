@@ -716,3 +716,93 @@ fn a_wipe_that_would_drop_a_view_of_another_module_is_refused_unless_that_module
     let gone = dependents_gone(&mut w.admin(), &readers).unwrap();
     assert_eq!(gone, ["mod_b.joined"]);
 }
+
+/// I-04 of the module SQL lifecycle. A backup before `obop migrate run` opens the pool while the
+/// step that makes an export is still pending: the export of a module named pending may not exist
+/// yet, and neither may the import of it; one that exists is checked in full. A module that is not
+/// pending (it is at its last step) keeps the strict check, also when the importer is pending.
+#[test]
+fn a_pending_module_may_wait_for_its_export_and_a_module_at_its_last_step_may_not() {
+    let Some(w) = World::new(&["a", "b"]) else {
+        return;
+    };
+    let ids = w.ids(&["a", "b"]);
+    let links = b_reads_a();
+    provision_linked(w.db().url(), &w.login, &ids, Some(&links)).unwrap();
+    let e = w.open(&["a", "b"], &links).unwrap_err();
+    assert!(
+        e.contains("the export mod_a._v1_rows does not exist"),
+        "{e}"
+    );
+    // The exporter's step is pending: the export and the import wait.
+    w.open(&["a", "b"], &links.clone().with_pending(vec!["a".into()]))
+        .unwrap();
+    assert_eq!(
+        links.clone().with_pending(vec!["a".into()]).pending(),
+        ["a"]
+    );
+    // Only the importer is pending: the exporter is at its last step and its view is gone.
+    let e = w
+        .open(&["a", "b"], &links.clone().with_pending(vec!["b".into()]))
+        .unwrap_err();
+    assert!(
+        e.contains("the export mod_a._v1_rows does not exist"),
+        "{e}"
+    );
+    // What exists is checked in full, pending or not: a table with the export's name.
+    w.admin()
+        .batch_execute("CREATE TABLE mod_a._v1_rows (id int)")
+        .unwrap();
+    let e = w
+        .open(&["a", "b"], &links.clone().with_pending(vec!["a".into()]))
+        .unwrap_err();
+    assert!(e.contains("is not a view"), "{e}");
+}
+
+/// I-03 of the module SQL lifecycle. `provision` makes the group of a module of the build that is
+/// off (D98 C3). The pool of the modules that are on opens while the login is a member of it, and
+/// the group is checked as every group is: a right outside its own schema is refused, by name. A
+/// group of a module that is not in the build at all still stops the pool.
+#[test]
+fn the_group_of_a_module_that_is_off_is_checked_and_does_not_stop_the_pool() {
+    let Some(mut w) = World::new(&["a", "c"]) else {
+        return;
+    };
+    let on = Links::new(vec![decl("a", &[], &[])], vec![]);
+    let with_c_off = Links::new(vec![decl("a", &[], &[])], vec!["c".into()]);
+    assert_eq!(with_c_off.off(), ["c"]);
+    let c = w.group("c");
+    // Not known to be off: a group the login could become.
+    let e = w.open(&["a"], &on).unwrap_err();
+    assert!(e.contains(&format!("is a member of {c}")), "{e}");
+    w.open(&["a"], &with_c_off).unwrap();
+    // The off module's group reaches its own schema only.
+    w.admin()
+        .batch_execute(&format!(
+            "CREATE TABLE mod_a.t (id int); GRANT USAGE ON SCHEMA mod_a TO \"{c}\"; GRANT SELECT ON mod_a.t TO \"{c}\";"
+        ))
+        .unwrap();
+    let e = w.open(&["a"], &with_c_off).unwrap_err();
+    assert!(
+        e.contains(&format!("the role {c} has privileges on mod_a.t")),
+        "{e}"
+    );
+    w.admin()
+        .batch_execute(&format!(
+            "REVOKE ALL ON mod_a.t FROM \"{c}\"; REVOKE ALL ON SCHEMA mod_a FROM \"{c}\";"
+        ))
+        .unwrap();
+    w.open(&["a"], &with_c_off).unwrap();
+    // A group of a module that is not in the build.
+    let gone = w.group("gone");
+    w.groups.push(gone.clone());
+    w.admin()
+        .batch_execute(&format!(
+            "CREATE ROLE \"{gone}\" NOLOGIN; GRANT \"{gone}\" TO \"{}\" WITH INHERIT FALSE, SET TRUE",
+            w.login
+        ))
+        .unwrap();
+    let e = w.open(&["a"], &with_c_off).unwrap_err();
+    assert!(e.contains(&format!("is a member of {gone}")), "{e}");
+    assert!(!e.contains(&format!("is a member of {c}")), "{e}");
+}
