@@ -397,6 +397,213 @@ fn a_schedule_a_person_made_does_not_run_as_the_account() {
     stop(r);
 }
 
+/// What a person with `jobs.admin` does through the commands: delete the declared schedule and
+/// make one of the same id, for the handler's queue and kind, with the payload and the timetable
+/// they choose (`payload` None: the declared payload, an empty object).
+fn replace_by_hand(app: &App, payload: Option<&str>) {
+    let ops = Principal::user("ops", &["jobs.admin"]);
+    let call = |command: &str, input: Value| {
+        app.dispatcher
+            .call(
+                obop_commands::Surface::Rest,
+                &ops,
+                &mut obop_commands::Vault::new(),
+                command,
+                &input,
+            )
+            .unwrap_or_else(|e| panic!("{command}: {e:?}"))
+    };
+    call(
+        "schedule.delete",
+        Value::map([("id", Value::text(SCHEDULE))]),
+    );
+    let base = |p: Option<&str>| match p {
+        Some(p) => Value::map([
+            ("name", Value::text(SCHEDULE)),
+            ("queue", Value::text(QUEUE)),
+            ("kind", Value::text(KIND)),
+            ("timetable", Value::text("@every 1s")),
+            ("payload", Value::text(p)),
+        ]),
+        None => Value::map([
+            ("name", Value::text(SCHEDULE)),
+            ("queue", Value::text(QUEUE)),
+            ("kind", Value::text(KIND)),
+            ("timetable", Value::text("@every 1s")),
+        ]),
+    };
+    call("schedule.create", base(payload));
+}
+
+/// The first dead job of the queue, once there is one.
+fn first_dead(store: &dyn obop_jobs::JobStore) -> obop_jobs::Job {
+    let mut dead = None;
+    wait("a dead job", || {
+        dead = store.dead(Some(QUEUE), 10).unwrap().into_iter().next();
+        dead.is_some()
+    });
+    dead.unwrap()
+}
+
+/// A person with `jobs.admin` deletes the module's declared schedule and makes one of the same id
+/// with a payload and a timetable of their own: the job of that schedule does not run as the
+/// account (the declared row is gone, the new row is not a declared one, and the job's payload is
+/// not the module's).
+#[test]
+fn a_schedule_made_by_hand_under_a_declared_id_does_not_run_as_the_account() {
+    let notes: Notes = Arc::default();
+    // Declared with a timetable that does not fire during the test: only the forged one does.
+    let declared = NewSchedule::new(SCHEDULE, QUEUE, KIND, "@yearly");
+    let (app, store, r) = memory_rig(&build(vec![publisher(&notes)], vec![declared]));
+    add_account(&app, ACCOUNT, &[LOADER]);
+    replace_by_hand(&app, Some(r#"{"chosen":"by the person"}"#));
+    let dead = first_dead(&*store);
+    assert!(
+        dead.key
+            .as_deref()
+            .unwrap()
+            .starts_with(&format!("schedule:{SCHEDULE}:")),
+        "{dead:?}"
+    );
+    assert!(
+        dead.dead_reason.starts_with("permanent failure: "),
+        "{}",
+        dead.dead_reason
+    );
+    assert!(
+        dead.dead_reason
+            .contains("not what the module's declaration"),
+        "{}",
+        dead.dead_reason
+    );
+    assert!(notes.lock().unwrap().is_empty(), "the handler ran");
+    assert!(titles(&app).is_empty(), "{:?}", titles(&app));
+    let refused = events(&app, "job_account_refused");
+    assert!(
+        refused
+            .iter()
+            .any(|e| e.starts_with(&format!("{ACCOUNT}|job:"))),
+        "{refused:?}"
+    );
+    stop(r);
+}
+
+/// The same with the module's own payload (nothing differs in the job): the schedule row is a
+/// person's, so its timing is not the module's, and the job is refused.
+#[test]
+fn a_schedule_made_by_hand_with_the_declared_payload_is_still_not_the_modules() {
+    let notes: Notes = Arc::default();
+    let declared = NewSchedule::new(SCHEDULE, QUEUE, KIND, "@yearly");
+    let (app, store, r) = memory_rig(&build(vec![publisher(&notes)], vec![declared]));
+    add_account(&app, ACCOUNT, &[LOADER]);
+    replace_by_hand(&app, None);
+    let dead = first_dead(&*store);
+    assert!(
+        dead.dead_reason
+            .contains("was made by a command, not declared by the module"),
+        "{}",
+        dead.dead_reason
+    );
+    assert!(notes.lock().unwrap().is_empty(), "the handler ran");
+    stop(r);
+}
+
+/// A job of the module's own schedule whose row a person deleted is refused until a build
+/// declares the schedule again.
+#[test]
+fn a_job_of_a_deleted_declared_schedule_does_not_run_as_the_account() {
+    let notes: Notes = Arc::default();
+    let declared = NewSchedule::new(SCHEDULE, QUEUE, KIND, "@yearly");
+    let (app, store, r) = memory_rig(&build(vec![publisher(&notes)], vec![declared]));
+    add_account(&app, ACCOUNT, &[LOADER]);
+    let ops = Principal::user("ops", &["jobs.admin"]);
+    app.dispatcher
+        .call(
+            obop_commands::Surface::Rest,
+            &ops,
+            &mut obop_commands::Vault::new(),
+            "schedule.delete",
+            &Value::map([("id", Value::text(SCHEDULE))]),
+        )
+        .unwrap();
+    let id = enqueue(&*store, &format!("schedule:{SCHEDULE}:1"));
+    let why = dead_reason(&*store, &id);
+    assert!(why.contains("no longer exists"), "{why}");
+    assert!(notes.lock().unwrap().is_empty(), "the handler ran");
+    stop(r);
+}
+
+/// The writes of a call carry the account as author, the surface `job` and the request
+/// `job:<job id>` (the history of the record, which the model keeps for this test).
+#[test]
+fn the_writes_of_a_job_name_the_account_the_surface_and_the_job() {
+    let notes: Notes = Arc::default();
+    let (app, store, r) = memory_rig(&build(vec![publisher(&notes)], vec![]));
+    add_account(&app, ACCOUNT, &[LOADER]);
+    app.store.backend().track(
+        MODEL,
+        obop_storage::Track {
+            history: true,
+            fields: [("title".to_string(), obop_storage::Treat::Plain)].into(),
+            ..obop_storage::Track::default()
+        },
+    );
+    let id = enqueue(&*store, "k-history");
+    wait("the job to be done", || {
+        store.get(&id).unwrap().unwrap().state == State::Done
+    });
+    let rows = app.store.backend().list(MODEL).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let record = rows[0].0.clone();
+    let changes = app
+        .store
+        .backend()
+        .history(&obop_storage::HistoryQuery::of(MODEL, &record, 10))
+        .unwrap();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    let c = &changes[0];
+    assert_eq!(c.actor, ACCOUNT, "{c:?}");
+    assert_eq!(c.via.get("surface"), Some(&json!("job")), "{:?}", c.via);
+    assert_eq!(
+        c.via.get("request_id"),
+        Some(&json!(format!("job:{id}"))),
+        "{:?}",
+        c.via
+    );
+    assert_eq!(
+        c.via.get("command"),
+        Some(&json!(format!("{MODEL}.create"))),
+        "{:?}",
+        c.via
+    );
+    stop(r);
+}
+
+/// A handler that panics: the attempt fails (as for any handler) and the security log still names
+/// the account and the job.
+#[test]
+fn a_panicking_acting_handler_fails_the_attempt_and_is_logged() {
+    let h = JobHandler::acting_as(QUEUE, KIND, ACCOUNT, |_, _, _| panic!("the handler broke"));
+    let (app, store, r) = memory_rig(&build(vec![h], vec![]));
+    add_account(&app, ACCOUNT, &[LOADER]);
+    let id = store
+        .enqueue(
+            NewJob::new(QUEUE, KIND, json!({}))
+                .key("k-panic")
+                .max_attempts(1),
+        )
+        .unwrap()
+        .id;
+    let _ = dead_reason(&*store, &id);
+    let ran = events(&app, "job_ran_as");
+    assert!(
+        ran.iter()
+            .any(|e| e.starts_with(&format!("{ACCOUNT}|job:{id}|")) && e.contains("0 call(s)")),
+        "{ran:?}"
+    );
+    stop(r);
+}
+
 #[test]
 fn an_account_disabled_during_the_attempt_ends_it_as_permanent() {
     let seen: Notes = Arc::default();

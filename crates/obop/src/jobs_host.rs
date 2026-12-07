@@ -325,8 +325,12 @@ pub(crate) fn handlers(app: &App) -> Handlers {
     let resolve = account::resolver(app);
     let log = app.store.backend();
     for m in &app.native_jobs {
-        let declared: Arc<std::collections::BTreeSet<String>> =
-            Arc::new(m.schedules.iter().map(|s| s.id.clone()).collect());
+        let declared: Arc<std::collections::BTreeMap<String, obop_jobs::NewSchedule>> = Arc::new(
+            m.schedules
+                .iter()
+                .map(|s| (s.id.clone(), s.clone()))
+                .collect(),
+        );
         for h in &m.handlers {
             let (ctx, handler) = (m.ctx.clone(), h.clone());
             match h.account() {

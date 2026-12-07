@@ -169,15 +169,16 @@ fn visit(app: &obop::app::App, site: &str) {
 }
 
 /// D100 Decision 13, end to end: the evening schedule's job acts as the local account
-/// `visits-loader`, which an administrator created with `visits.loader` and `visits.reader` only,
+/// `visits-loader`, made with `visits.loader` and `visits.reader` only,
 /// and writes the read-only model `visit_count` with `bulk_upsert`; the administrator, who holds
 /// the write group only by being one, cannot write it, and the security log names the account
 /// and the job.
 #[test]
 fn the_evening_schedule_publishes_the_counts_as_the_loader_account() {
     let app = obop::app::App::in_memory(&build()).unwrap();
-    // The account, made as an administrator makes it (`user_account.add`), with the two groups
-    // it needs and nothing else.
+    // The account, with the two groups it needs and nothing else. (An administrator makes it with
+    // `user_account.add`, which is not bound without an identity provider; the kit makes the same
+    // local account directly.)
     testkit::add_account(&app, ACCOUNT, &[LOADER, READER]).unwrap();
     visit(&app, "Harbour road 4");
     visit(&app, "Harbour road 4");
