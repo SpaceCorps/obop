@@ -241,7 +241,7 @@ async fn bad_input_with_the_code_is_400_and_a_body_that_is_not_json_is_a_wrong_c
 async fn under_dev_auth_the_routes_do_not_exist() {
     let app = App::new();
     let r = obop_http::router(
-        obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth)),
+        obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth::stock())),
         None,
     );
     let (s, _, _) = raw(&r, "GET", "/api/auth/setup", J::Null).await;

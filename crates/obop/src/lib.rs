@@ -196,6 +196,8 @@ mod update_tests;
 mod upload_cmd;
 #[cfg(test)]
 mod upload_cmd_tests;
+#[cfg(test)]
+mod venue_bookings_tests;
 
 use app::{App, DevAuth};
 pub use build::{Build, BuildError};
@@ -1050,11 +1052,7 @@ fn open_app_for_calls(o: &Opts) -> Result<App, ExitCode> {
 
 fn authenticator(app: &App, o: &Opts) -> Arc<dyn Authenticator> {
     if o.dev_auth {
-        // A customer's build: the dev principals also hold the groups of its modules.
-        match app.customer_groups() {
-            groups if groups.is_empty() => Arc::new(DevAuth),
-            groups => Arc::new(app::DevAuthPlus(groups)),
-        }
+        Arc::new(DevAuth::new(app))
     } else {
         let a = Auth::new(app.store.backend());
         // The set-up page (D96): the first administrator gets what `obop admin create NAME
@@ -2627,7 +2625,7 @@ mod tests {
         let app = App::new();
         app.seed_demo();
         obop_http::router(
-            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth)),
+            obop_http::HttpState::new(app.dispatcher.clone(), Arc::new(DevAuth::new(&app))),
             None,
         )
     }
@@ -2813,7 +2811,7 @@ mod tests {
     fn mcp_lists_and_calls_tools() {
         let app = App::new();
         app.seed_demo();
-        let p = app::dev_principal("dev-agent").unwrap();
+        let p = app::dev_principal("dev-agent", &app).unwrap();
         let mut v = obop_mcp::Session::new();
         let list = obop_mcp::handle(
             &app.dispatcher,
@@ -4234,6 +4232,7 @@ mod bundled_packages {
         ("purchase_order", "received"),
         ("subscriptions_subscription", "cancelled"),
         ("timesheets_entry", "approved"),
+        ("venue_bookings_booking", "played"),
     ];
 
     fn call(
@@ -4328,6 +4327,8 @@ mod bundled_packages {
         fn input(&mut self, model: &str, state: Option<&str>, open: &mut Vec<String>) -> Value {
             let fields: Vec<FieldInfo> = self.meta[model].fields.clone();
             let mut m = BTreeMap::new();
+            let mut number_seq: i64 = 0;
+            let mut datetime_seq: i64 = 0;
             for f in fields {
                 // Computed values, numbers and read-only fields (D95) are the system's to give.
                 if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
@@ -4360,13 +4361,19 @@ mod bundled_packages {
                         Value::Text("sample".chars().take(max).collect())
                     }
                     "longtext" => Value::text("a longer sample text"),
-                    "number" => Value::Int(1),
+                    "number" => {
+                        number_seq += 1;
+                        Value::Int(number_seq)
+                    }
                     "money" => Value::Int(12_345),
                     // The sample periods (2026-01-31) are closed by the walk below, and an entry
                     // dated in a closed period is frozen by its lock date (D77).
                     "date" if model == "accounting_move" => Value::text("2026-02-15"),
                     "date" => Value::text("2026-01-31"),
-                    "datetime" => Value::text("2026-01-31T09:30:00Z"),
+                    "datetime" => {
+                        datetime_seq += 1;
+                        Value::Text(format!("2026-01-31T{:02}:30:00Z", (9 + datetime_seq) % 24))
+                    }
                     "decimal" => Value::Text(match f.scale.unwrap_or(0) {
                         0 => "1".to_string(),
                         n => format!("1.{}", "5".repeat(usize::from(n))),
@@ -4430,7 +4437,7 @@ mod bundled_packages {
             id
         }
 
-        fn create(&self, model: &str, input: Value) -> String {
+        fn create(&self, model: &str, mut input: Value) -> String {
             // A signing link is made by `sign_link.create`, which mints the secret and takes only
             // the request: the sample (every field filled in) is written to the store instead.
             if model == "sign_link" {
@@ -4451,6 +4458,12 @@ mod bundled_packages {
             }
             // The evidence fields of a signature request belong to the signer door; only an
             // administrator writes them by hand.
+            // venue_bookings: end_minute must be greater than start_minute (end > start).
+            if model == "venue_bookings_booking"
+                && let Value::Map(m) = &mut input
+            {
+                m.insert("end_minute".to_string(), Value::Int(2));
+            }
             let p = if self.pkg_models.contains(model) && model != "sign_request" {
                 &self.pkg_user
             } else {
@@ -4474,6 +4487,10 @@ mod bundled_packages {
             if model == "sign_request" {
                 fields.remove("document_id");
                 fields.remove("document_file");
+            }
+            // venue_bookings: end_minute must be greater than start_minute (end > start).
+            if model == "venue_bookings_booking" {
+                fields.insert("end_minute".to_string(), Value::Int(2));
             }
             let id = self.app.store.insert(model, fields).unwrap();
             // An entry is posted only with an amount (accounting 0.3.1): one balanced line.
@@ -5326,7 +5343,7 @@ mod bundled_packages {
                 }
             }
         }
-        assert_eq!(files.len(), 6 * 34);
+        assert_eq!(files.len(), 6 * 35);
         let refs: Vec<&str> = files.iter().map(String::as_str).collect();
         assert!(modules_check_files(&refs, true).is_ok());
     }
