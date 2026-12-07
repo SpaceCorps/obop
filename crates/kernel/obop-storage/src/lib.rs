@@ -1289,7 +1289,13 @@ pub mod modbackup;
 #[cfg(test)]
 mod modbackup_tests;
 pub mod modddl;
+pub mod moderase;
+#[cfg(test)]
+mod moderase_tests;
 pub mod modlink;
+pub mod modread;
+#[cfg(test)]
+mod modread_tests;
 mod modsession;
 pub mod modsql;
 #[cfg(test)]

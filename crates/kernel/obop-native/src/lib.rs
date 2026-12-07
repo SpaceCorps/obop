@@ -25,8 +25,9 @@
 //!
 //! Only this crate's own exports (the trait, `Ctx` and the version, and the eight of a module's own
 //! SQL, D99: its handle, `Row`, `ToSql`, for its session `SqlSession` and `DatabaseLocale`, and for
-//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`; and, since D100 Decision 12, the
-//! module's jobs: `JobHandler` and the job types re-exported from `obop_jobs`) and the public
+//! its migrations `ModuleMigration`, `StepClass` and `SqlKind`; for erasing a person
+//! `PersonTable` and `EraseTx`; and, since D100 Decision 12, the module's jobs: `JobHandler` and
+//! the job types re-exported from `obop_jobs`) and the public
 //! methods of `obop::Build` are pinned by a test (`tests/surface.rs`); `ModuleMigration` has private fields and
 //! the two enums are `#[non_exhaustive]`, so that they can grow without a bump. The types of the
 //! other crates named above are pinned by compilation: the fixture `examples/native-build` is a
@@ -66,6 +67,29 @@ pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};
 /// view `_v<version>_<name>` of the module's own schema; an import names the exporting module, the
 /// name and the version, and is read as `mod_<module>._v<version>_<name>` with `SELECT` only.
 pub use obop_storage::modlink::{SqlExport, SqlImport};
+
+/// Erasing a person from a module's own tables (D99 Decision 16): what `NativeModule::person_tables`
+/// returns (`PersonTable::delete_rows(table, columns)`, which obop erases itself, and
+/// `PersonTable::hook_rows(table, columns, rule)`, which the module's own `erase_sql` erases) and the
+/// transaction `erase_sql` is handed.
+pub use obop_storage::moderase::{EraseTx, PersonTable};
+
+/// The typed layout of a model (D104), declared from Rust: `ModelDef::with_typed(TypedSpec::new(model,
+/// IdType::Text, IdDefault::None, fields, enums)?)` gives the model a table of its own on
+/// PostgreSQL, with the columns of `TypedField::new(name, PgType::...)` and the contract of
+/// D104 Decision 2 on every backend. A module that reads the table in its own SQL
+/// (`NativeModule::sql_reads`) needs this declaration, since a model on the document layout has
+/// no columns to read. These types are part of the native API from D99 Decision 18 on: a change
+/// to them that breaks a module bumps `NATIVE_API_VERSION`.
+pub use obop_storage::typed::{
+    DefaultForm, EnumDef, Gen, IdDefault, IdType, Identity, PgType, TypedField, TypedSpec,
+};
+
+/// Reads of the module's own typed models (D99 Decision 18): what `NativeModule::sql_reads`
+/// returns. A read names a model of the module that is on the typed layout (D104) and the columns
+/// of its table that the module's SQL may `SELECT`; personal or sensitive columns are named apart,
+/// with `with_personal`.
+pub use obop_storage::modread::SqlRead;
 
 /// A module's jobs (D100 Decision 12, J04 and J07): what `NativeModule::job_handlers` and
 /// `NativeModule::schedules` are made of, the module's handle in [`Ctx::jobs`] and what its calls
@@ -189,6 +213,68 @@ pub trait NativeModule: Send + Sync + 'static {
     ///
     /// [`declares_sql`]: NativeModule::declares_sql
     fn sql_imports(&self) -> Vec<SqlImport> {
+        Vec::new()
+    }
+
+    /// Whether the module keeps rows about a person in its own SQL tables (D99 Decision 16).
+    /// Default false. A module that says true must also return true from [`declares_sql`] and
+    /// declare the tables in [`person_tables`], and `obop modules sql erase` then erases a person
+    /// from them.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    /// [`person_tables`]: NativeModule::person_tables
+    fn holds_personal_data(&self) -> bool {
+        false
+    }
+
+    /// The tables of the module's schema that are keyed by a person, each with the column or
+    /// columns that carry the key and how it is erased (D99 Decision 16): `PersonTable::delete_rows`
+    /// for a table obop deletes the person's rows from, `PersonTable::hook_rows` for a table the
+    /// module's own [`erase_sql`] erases (a history that is anonymised in place). They are erased
+    /// in this order, so a table that points at another is listed first. Needs no database. A
+    /// module that returns tables must also return true from [`holds_personal_data`], and the
+    /// reverse. Default: none. It must return the same value each time.
+    ///
+    /// [`erase_sql`]: NativeModule::erase_sql
+    /// [`holds_personal_data`]: NativeModule::holds_personal_data
+    fn person_tables(&self) -> Vec<PersonTable> {
+        Vec::new()
+    }
+
+    /// Erase the person `tx.subject()` from `table`, a table that [`person_tables`] declared with
+    /// `PersonTable::hook_rows`, and say how many rows were erased. In a dry run (`tx.dry_run()`) count
+    /// the rows instead and change nothing; the transaction is read only then, so a write is
+    /// refused. Run as the module's role, in the one transaction of the whole erase: a failure
+    /// here rolls back the erase of every module. Every statement is a `&'static str` with bound
+    /// parameters. The return value is a count and never a value of a row. The default refuses,
+    /// so a module that declares a hook table and forgets to write the hook fails its first dry
+    /// run, before anything changes.
+    ///
+    /// [`person_tables`]: NativeModule::person_tables
+    fn erase_sql(&self, tx: &mut EraseTx<'_>, table: &str) -> Result<u64, String> {
+        let _ = tx;
+        Err(format!(
+            "the table {table} is declared with a hook rule, and the module does not implement erase_sql"
+        ))
+    }
+
+    /// The typed tables of this module's own models that its SQL reads (D99 Decision 18):
+    /// `SqlRead::new("<model>", &["<column>", ...])`, with `.with_personal(&[...])` for the columns
+    /// of personal or sensitive data. The model must belong to this module and be on the typed
+    /// layout (`ModelDef::with_typed`); a column is `id` or a stored field, and a field that is
+    /// secret, unclassified (counted as secret), hidden or computed is refused; a column that is
+    /// personal or sensitive is refused unless it is named in `with_personal`. The app is refused,
+    /// with the module's and the model's name, when any of this is wrong.
+    ///
+    /// obop grants the module's group role `SELECT` on exactly those columns of the table, and
+    /// nothing more on it, and makes the view `_own_<model>` in the module's schema with those
+    /// columns, which a migration step and a statement name as `{schema}._own_<model>` and can only
+    /// read. SQL applies no row rule, field group or masking (D40, D58, D79): the module sees every
+    /// row of those columns. A module that returns reads must also return true from
+    /// [`declares_sql`]. Default: none. It must return the same value each time.
+    ///
+    /// [`declares_sql`]: NativeModule::declares_sql
+    fn sql_reads(&self) -> Vec<SqlRead> {
         Vec::new()
     }
 

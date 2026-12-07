@@ -388,6 +388,38 @@ fn tables_a_module_declares_derived_or_cache_are_left_out_and_named() {
     assert!(!seen.contains("sql.mod_notes.lines") && seen.contains("sql.mod_notes.items"));
 }
 
+/// A table of the module's schema whose comment starts with the text that obop puts on a read view
+/// is not left out of a backup: only a view named `_own_...` with that comment is (round 5: the
+/// filter looked at the comment alone, and the lint lets a step write that comment on a table).
+#[test]
+fn a_table_with_the_comment_of_a_read_view_is_still_exported() {
+    let Some(w) = World::new(true, true) else {
+        return;
+    };
+    w.admin()
+        .batch_execute(&format!(
+            "CREATE TABLE mod_notes.marked (id int); INSERT INTO mod_notes.marked VALUES (1), (2);
+             COMMENT ON TABLE mod_notes.marked IS 'obop: read view of the model x';
+             GRANT SELECT, INSERT, UPDATE, DELETE ON mod_notes.marked TO \"{}\"",
+            w.group
+        ))
+        .unwrap();
+    let spec = w.export_spec(&[]);
+    let mut seen = std::collections::BTreeSet::new();
+    main_backend(&w)
+        .export_all(100, Some(&spec), &mut |rows| {
+            for (m, _, _) in rows {
+                seen.insert(m.clone());
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert!(
+        seen.contains("sql.mod_notes.marked"),
+        "the table with the comment is exported: {seen:?}"
+    );
+}
+
 #[test]
 fn rows_come_back_with_their_own_types_and_the_digest_of_each_table_is_the_same() {
     let Some(src) = World::new(true, true) else {
@@ -652,4 +684,109 @@ fn the_digest_statement_groups_row_digests_into_buckets() {
     assert!(sql.contains("left(h, 3)"), "{sql}");
     assert!(sql.contains("FROM ONLY \"mod_notes\".\"items\""), "{sql}");
     assert!(facts_sql("mod_notes", "p", 'p').contains("FROM \"mod_notes\".\"p\""));
+}
+
+#[test]
+fn rows_are_read_in_the_order_of_the_key_or_of_the_row_text() {
+    // Read from the statement itself; the order of real rows is checked in the test below and in
+    // the backup tests of `obop-ops` (`modbackup::tests::order`).
+    let key = RowOrder::Key(vec![("\"id\"".into(), false), ("\"code\"".into(), true)]);
+    let sql = rows_sql("mod_notes", "items", 'r', &key);
+    assert_eq!(
+        sql,
+        "SELECT w.*::text FROM ONLY \"mod_notes\".\"items\" w ORDER BY w.\"id\", w.\"code\" COLLATE \"C\""
+    );
+    let text = rows_sql("mod_notes", "items", 'p', &RowOrder::Text);
+    assert!(text.contains("FROM \"mod_notes\".\"items\" w"), "{text}");
+    assert!(text.ends_with("ORDER BY t COLLATE \"C\""), "{text}");
+}
+
+#[test]
+fn a_table_is_ordered_by_its_primary_key_without_the_locale_of_the_database() {
+    let Some(db) = TestDb::new() else { return };
+    let mut c = db.connect();
+    c.batch_execute(
+        "CREATE SCHEMA mod_ord;
+         CREATE TYPE mod_ord.mood AS ENUM ('calm', 'angry');
+         CREATE DOMAIN mod_ord.small AS integer;
+         CREATE TABLE mod_ord.by_number (id bigint PRIMARY KEY, v text);
+         CREATE TABLE mod_ord.by_text (code text PRIMARY KEY, v text);
+         CREATE TABLE mod_ord.by_c_text (code text COLLATE \"C\" PRIMARY KEY, v text);
+         CREATE TABLE mod_ord.by_two (a integer, \"B b\" varchar(10), v text, PRIMARY KEY (\"B b\", a));
+         CREATE TABLE mod_ord.by_enum (m mod_ord.mood PRIMARY KEY);
+         CREATE TABLE mod_ord.by_uuid (u uuid PRIMARY KEY);
+         CREATE TABLE mod_ord.by_domain (d mod_ord.small PRIMARY KEY);
+         CREATE TABLE mod_ord.by_array (t text[] PRIMARY KEY);
+         CREATE TABLE mod_ord.by_include (id integer, j json, PRIMARY KEY (id) INCLUDE (j));
+         CREATE TABLE mod_ord.no_key (a integer, v text);
+         CREATE TABLE mod_ord.unique_only (a integer UNIQUE NOT NULL, v text);",
+    )
+    .unwrap();
+    let mut order = |t: &str| {
+        row_order_of(&mut c, "mod_ord", t)
+            .ok()
+            .expect("the order of the table")
+    };
+    assert_eq!(
+        order("by_number"),
+        RowOrder::Key(vec![("id".into(), false)])
+    );
+    assert_eq!(order("by_text"), RowOrder::Key(vec![("code".into(), true)]));
+    assert_eq!(
+        order("by_c_text"),
+        RowOrder::Key(vec![("code".into(), false)])
+    );
+    assert_eq!(
+        order("by_two"),
+        RowOrder::Key(vec![("\"B b\"".into(), true), ("a".into(), false)])
+    );
+    assert_eq!(order("by_enum"), RowOrder::Key(vec![("m".into(), false)]));
+    assert_eq!(order("by_uuid"), RowOrder::Key(vec![("u".into(), false)]));
+    assert_eq!(order("by_array"), RowOrder::Key(vec![("t".into(), true)]));
+    // An INCLUDE column is not part of the key: a type with no ordering (json) there is no problem.
+    assert_eq!(
+        order("by_include"),
+        RowOrder::Key(vec![("id".into(), false)])
+    );
+    // A domain over a type without a collation is not taken as it is: the text of the row.
+    assert_eq!(order("by_domain"), RowOrder::Text);
+    // A unique index that is not the primary key does not count.
+    assert_eq!(order("no_key"), RowOrder::Text);
+    assert_eq!(order("unique_only"), RowOrder::Text);
+    // The statement of the INCLUDE table runs.
+    let sql = rows_sql("mod_ord", "by_include", 'r', &order("by_include"));
+    c.batch_execute("INSERT INTO mod_ord.by_include VALUES (2, '{}'), (1, '[]')")
+        .unwrap();
+    assert_eq!(c.query(&sql, &[]).unwrap().len(), 2);
+}
+
+#[test]
+fn a_text_key_comes_in_byte_order_whatever_the_collation_of_the_database() {
+    let Some(db) = TestDb::new() else { return };
+    let mut c = db.connect();
+    c.batch_execute(
+        "CREATE SCHEMA mod_ord;
+         CREATE TABLE mod_ord.k (code text PRIMARY KEY, v integer);
+         CREATE TABLE mod_ord.t (a text, b integer);
+         INSERT INTO mod_ord.k VALUES ('b', 1), ('B', 2), ('a', 3), ('C', 4), ('_x', 5), ('Z', 6), ('é', 7), ('e', 8);
+         INSERT INTO mod_ord.t VALUES ('b', 1), ('B', 2), ('a', 3), ('C', 4), ('_x', 5), ('Z', 6), ('é', 7), ('e', 8), ('e', 8);",
+    )
+    .unwrap();
+    for (table, expect_key) in [("k", true), ("t", false)] {
+        let order = row_order_of(&mut c, "mod_ord", table)
+            .ok()
+            .expect("the order of the table");
+        assert_eq!(matches!(order, RowOrder::Key(_)), expect_key, "{table}");
+        let sql = rows_sql("mod_ord", table, 'r', &order);
+        let got: Vec<String> = c
+            .query(&sql, &[])
+            .unwrap()
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        let mut want = got.clone();
+        want.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+        assert_eq!(got, want, "{table}: {got:?}");
+        assert_eq!(got.len(), if expect_key { 8 } else { 9 });
+    }
 }

@@ -248,6 +248,13 @@ fn row_id(row: &Entry) -> String {
 /// with its `attempts` counted up and the time and duration of this one. A server that an
 /// orchestrator restarts every few seconds against a step that keeps failing would otherwise add
 /// a row on every start (K5). A different reason, or a run in between, starts a new row.
+///
+/// The id of a new row is its millisecond, and two attempts can fail in the same one (W63, H-17:
+/// an attempt for another reason right after the first attempt of a folded row took the folded
+/// row's id, and its write replaced that row). A new row therefore never takes the id of a row
+/// that exists: it moves to the next free millisecond, and it is written as an insert, which
+/// refuses an id that exists rather than replacing its row (the write is best effort for the
+/// caller, so a refusal loses this attempt's row, never an earlier one).
 pub fn failed_attempt(backend: &dyn Backend, mut row: Entry) -> Op {
     let own = row_id(&row);
     let prefix = format!("{own}/failed-");
@@ -264,13 +271,28 @@ pub fn failed_attempt(backend: &dyn Backend, mut row: Entry) -> Op {
     {
         attempts = f.get("attempts").and_then(J::as_u64).unwrap_or(1) + 1;
         row.id = id.clone();
+        row.attempts = attempts;
+        return row.put();
     }
     row.attempts = attempts;
-    Op::Put {
-        model: MODEL.into(),
-        id: row.id.clone(),
-        fields: row.to_fields(),
+    let taken = |id: &str| rows.iter().any(|(i, _)| i == id);
+    if taken(&row.id) {
+        row.id = match row
+            .id
+            .strip_prefix(&prefix)
+            .and_then(|t| t.parse::<u64>().ok())
+        {
+            Some(ms) => (ms + 1..)
+                .map(|n| format!("{prefix}{n}"))
+                .find(|id| !taken(id))
+                .unwrap_or_else(|| row.id.clone()),
+            None => (2u64..)
+                .map(|n| format!("{}-{n}", row.id))
+                .find(|id| !taken(id))
+                .unwrap_or_else(|| row.id.clone()),
+        };
     }
+    row.insert()
 }
 
 /// Every row of the ledger, in the order they were written.

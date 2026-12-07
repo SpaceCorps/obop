@@ -917,12 +917,13 @@ impl Backend for Pg {
             // to reach more than its own schema.
             if let Some(r) = role {
                 let module = schema.strip_prefix("mod_").unwrap_or(schema);
-                let mut problems = crate::modsql::isolation_problems_with(
+                let mut problems = crate::modsql::isolation_problems_reads(
                     c,
                     &r.group,
                     &[(r.group.clone(), schema.to_string())],
                     false,
                     &r.imports,
+                    &r.reads,
                 )?;
                 // Decision 17: no view of another module that read this one was dropped with it.
                 let gone = crate::modlink::dependents_gone(c, &readers)?;

@@ -30,6 +30,12 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
             "pub use obop_migrate::{Class as StepClass, ModuleMigration, SqlKind};",
             // D99 Decision 17: reads between modules.
             "pub use obop_storage::modlink::{SqlExport, SqlImport};",
+            // D99 Decision 16: erasing a person from a module's own tables.
+            "pub use obop_storage::moderase::{EraseTx, PersonTable};",
+            // D99 Decision 18: the typed layout of a model (D104), declared from Rust.
+            "pub use obop_storage::typed::{",
+            // D99 Decision 18: reads of the module's own typed models.
+            "pub use obop_storage::modread::SqlRead;",
             // D100 Decision 12: a module's jobs (one `pub use` over several lines).
             "pub use obop_jobs::{",
             "pub use obop_types::NATIVE_API_VERSION;",
@@ -42,8 +48,40 @@ fn the_crate_root_exports_the_trait_the_context_the_version_number_and_the_sql_h
     assert!(!src.contains("#[macro_export]"), "an exported macro");
 }
 
+/// The names inside the braces of `pub use obop_storage::typed::{...}` are part of the native API:
+/// the shape of these types is owned by `obop-storage`, and a customer crate declares its typed
+/// models with them. A name added or removed is a decision about the API, so it is listed here.
 #[test]
-fn the_trait_has_twelve_methods_and_only_the_last_nine_have_a_default() {
+fn the_names_of_the_typed_layout_are_pinned() {
+    let src = source();
+    let start = src
+        .find("pub use obop_storage::typed::{")
+        .expect("the re-export of the typed layout");
+    let inner = &src[start + "pub use obop_storage::typed::{".len()..];
+    let inner = &inner[..inner.find("};").expect("the end of the list")];
+    let names: Vec<&str> = inner
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "DefaultForm",
+            "EnumDef",
+            "Gen",
+            "IdDefault",
+            "IdType",
+            "Identity",
+            "PgType",
+            "TypedField",
+            "TypedSpec",
+        ]
+    );
+}
+
+#[test]
+fn the_trait_has_sixteen_methods_and_only_the_last_thirteen_have_a_default() {
     let src = source();
     let methods: Vec<&str> = src
         .lines()
@@ -69,6 +107,13 @@ fn the_trait_has_twelve_methods_and_only_the_last_nine_have_a_default() {
             // Added with D99 Decision 17: a default too (no exports and no imports).
             "fn sql_exports(&self) -> Vec<SqlExport> {",
             "fn sql_imports(&self) -> Vec<SqlImport> {",
+            // Added with D99 Decision 16 (erasing a person): defaults too (holds nothing, no
+            // tables, and a hook that refuses until the module writes one).
+            "fn holds_personal_data(&self) -> bool {",
+            "fn person_tables(&self) -> Vec<PersonTable> {",
+            "fn erase_sql(&self, tx: &mut EraseTx<'_>, table: &str) -> Result<u64, String> {",
+            // Added with D99 Decision 18: a default too (no reads), so the number stays 1.
+            "fn sql_reads(&self) -> Vec<SqlRead> {",
             // Added with D100 Decision 12 (J04): defaults too (no handler and no schedule), so a
             // module written before them compiles unchanged and the number does not move.
             "fn job_handlers(&self) -> Vec<JobHandler> {",
