@@ -6,13 +6,31 @@
 //! the rule:
 //!
 //! - **dynamic SQL**: `DO`, a top-level `EXECUTE`, and `EXECUTE` in a function body unless it is
-//!   `EXECUTE format('literal', ...)` whose literal has only `%I`, `%L` and `%%` in it;
+//!   `EXECUTE format('literal', ...)` whose literal has only `%I`, `%L` and `%%` in it, and whose
+//!   placeholders stand where a name or a value stands (after `FROM`, `INTO`, `UPDATE`, `JOIN`,
+//!   `TABLE`, `SET`, `WHERE`, `AND`, a bracket, a comma, a dot or an operator), never where a word
+//!   of the statement stands: `quote_ident` leaves `drop`, `rule`, `alter` and the like bare, so
+//!   `format('%I %I', 'drop', 'rule')` would build a keyword. The numbered forms `%1$I` and `%1$L`
+//!   are read as the plain ones. A placeholder before a dot stands for a schema and is refused:
+//!   write `{schema}.%I`. A statement of a template that has a placeholder starts with `SELECT`,
+//!   `INSERT`, `UPDATE`, `DELETE`, `WITH`, `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `COMMENT`,
+//!   `REFRESH`, `ANALYZE` or `REINDEX` written out, and a `%I` followed by a bracket is a table, a
+//!   view, an index or a type, never a function. A template must tokenize: one that leaves a
+//!   comment, a string, a dollar-quoted text or a quoted name open is refused, because an argument
+//!   closes it and the text after it is a statement of the argument's own. A template makes no
+//!   function and no procedure: the body of one is read only where it is written in the step. `EXECUTE FUNCTION f()` and `EXECUTE PROCEDURE f()` are not dynamic only as
+//!   the last clause of a `CREATE TRIGGER`: in a body `function` and `procedure` are names of
+//!   variables, and `EXECUTE function;` runs the text in one. A function of the module with the
+//!   name `format` or `set_config` is refused, because a call of `format` with a signature that
+//!   fits better would be made to it and not to the server's;
 //! - **`SECURITY DEFINER`**: a function that would run with the owner's rights (`SECURITY INVOKER`
 //!   is the default and is allowed);
 //! - **anything outside the module's schema**: a statement without `{schema}`, a name qualified
 //!   with `public`, `pg_catalog`, `information_schema`, another `mod_*` schema or any schema but
-//!   `{schema}` where a relation is meant, a name that starts with `obop` or `pg_`, `dblink`,
-//!   large-object and file functions, `OWNER TO`, `SET SCHEMA`, `TABLESPACE`;
+//!   `{schema}` where a relation is meant (after `FROM`, `JOIN`, `USING`, `INTO`, `UPDATE`, `CALL`
+//!   and the other words that precede one), a name that starts with `obop` or `pg_`, `dblink`,
+//!   large-object and file functions, `OWNER TO`, `SET SCHEMA` (also in a function body),
+//!   `TABLESPACE`;
 //! - **grants and role changes**: `GRANT`, `REVOKE`, `CREATE ROLE`, `ALTER ROLE`, `SET ROLE`,
 //!   `RESET ROLE`, `SET SESSION AUTHORIZATION`, `ALTER DEFAULT PRIVILEGES`. The
 //!   platform makes the grants (`obop modules sql provision` and the runner of the step); the same in a
@@ -28,7 +46,8 @@
 //! - **`COPY`**, in any form (`COPY ... PROGRAM` runs a command, `COPY ... FROM 'file'` reads the
 //!   server's files);
 //! - every function (`CREATE FUNCTION`, `CREATE PROCEDURE`) without `SET search_path = {schema},
-//!   pg_temp`, and every language but `plpgsql` and `sql`;
+//!   pg_temp`, every language but `plpgsql` and `sql`, and a function with a second `language`
+//!   word (a parameter named `language`);
 //! - every statement kind that is not on the list below (`SELECT` is not on it: a step changes
 //!   things, and a query that changes something is an `INSERT`, `UPDATE` or `DELETE`). A `WITH` must lead to an
 //!   `INSERT`, `UPDATE` or `DELETE`;
@@ -44,13 +63,42 @@
 //!
 //! Where the text is `{schema}`, the runner puts the schema's name. Only that placeholder exists.
 //!
+//! **The read view of a typed model** (D99 Decision 18). A name that starts with `_own_` is obop's:
+//! the lint reads the name, however it is qualified or quoted, and not only `{schema}._own_x`. A
+//! declared view is read in `FROM`, `JOIN` and `USING` and nowhere else (`import-write`), a row lock
+//! on it (`FOR UPDATE`, `FOR SHARE`) is refused (`row-lock`), an undeclared one or one in another
+//! schema is refused (`outside-schema`), and a string that holds the name as a word is refused.
+//! A string constant is read as the server reads it: the escapes of `E'...'` and `U&'...'` are
+//! decoded, and two constants with a line break between them are one. The tokenizer agrees with the
+//! server's scanner on the line break (a line feed, a carriage return and the two together are one
+//! break each: a `--` comment ends at any of them, and two constants are joined across any of them),
+//! on white space (a space, a tab, a line feed, a carriage return, a form feed and a vertical tab,
+//! and nothing else) and on names (every character outside ASCII is a letter of a name, so a
+//! no-break space is no blank). A text with a zero character is refused. A function body written as
+//! a string of its own with an escape form or a backslash is refused (`escape-body`): write it as
+//! `AS $$ ... $$`. The lint reads words and not values, so it does not see a name that a function
+//! builds from pieces (`'_o' || 'wn_x'`, `chr()`, text decoded from hex) and hands to `EXECUTE
+//! format`, and it does not see a write to a view of the module's own that is made over the read
+//! view. The database refuses those writes: the owner role holds no write right on the view (an
+//! owner role that is not a superuser), and three rules on the view fail a write to it or to a
+//! view over it (any owner role, a superuser too; `obop-storage`, `modread`). What an owner role
+//! can still do on purpose is in D99 Decision 18.
+//!
 //! **What this is not.** It is a guard against a mistake and against a copy-paste from a source
 //! that was not written for obop, read by a person in review too. The native module is trusted
 //! code (D98): it can run anything on its own connection. What the roles hold for a statement that
 //! gets past the lint is the module role of S1 (it cannot read obop's records) and the rule that
 //! the runner runs only what the lint passed. The lint reads tokens, not the parse tree: a
-//! determined author can get around the name rules (an alias that is also a schema name), which is
-//! why the rules about the roles do not depend on it.
+//! determined author can get around the name rules, which is why the rules about the roles do not
+//! depend on it. Three things get past it on purpose, because the owner role is trusted code
+//! (D99 Decision 11), and they are the whole list: a statement that names a table of another schema
+//! through an alias that is also a schema name (`DELETE FROM public.x USING {schema}.t AS public`,
+//! which writes the typed table, or reads its undeclared columns into a view of the module's own
+//! schema); a name written in a string that a function turns into an object (`nextval('public.x')`);
+//! and what a superuser or a role that can `GRANT` as the owner does by hand. A schema built from
+//! placeholders, an argument that closes a comment or a string of the template, and a function made
+//! by a template are not among them: each is refused (D99 Decision 18 (m), with the test under each
+//! claim).
 
 use crate::ddl;
 
@@ -84,7 +132,8 @@ pub struct Problem {
     pub line: usize,
     /// A short stable name of the rule: `dynamic-sql`, `security-definer`, `outside-schema`,
     /// `grant`, `role-change`, `copy`, `placeholder`, `search-path`, `language`, `statement-kind`,
-    /// `concurrently`, `rerunnable`, `unpriced`, `syntax`, `setting`.
+    /// `concurrently`, `rerunnable`, `unpriced`, `syntax`, `setting`, `import-write`, `row-lock`,
+    /// `escape-body`.
     pub rule: &'static str,
     pub message: String,
 }
@@ -134,12 +183,67 @@ struct Tok {
     end: usize,
 }
 
+/// The byte offsets at which a line starts, the first line apart. The server's scanner ends a line
+/// at a line feed, at a carriage return, and at the two together (one break); so does this.
+fn line_starts(sql: &str) -> Vec<usize> {
+    let bytes = sql.as_bytes();
+    let mut starts = Vec::new();
+    let mut k = 0;
+    while k < bytes.len() {
+        match bytes[k] {
+            b'\n' => starts.push(k + 1),
+            b'\r' => {
+                if bytes.get(k + 1) == Some(&b'\n') {
+                    k += 1;
+                }
+                starts.push(k + 1);
+            }
+            _ => {}
+        }
+        k += 1;
+    }
+    starts
+}
+
+/// The line, counted from 1, of the byte offset `pos`.
+fn line_at(starts: &[usize], pos: usize) -> usize {
+    1 + starts.partition_point(|&s| s <= pos)
+}
+
+/// What the server's scanner calls white space: a space, a tab, a line feed, a carriage return, a
+/// form feed and a vertical tab. Nothing else is: a no-break space or a line separator is a letter
+/// of a name to the server.
+fn is_blank(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
+}
+
+/// The first character of a name or a word, as the server's scanner reads it: a letter of the
+/// alphabet, an underscore, or any character outside ASCII (the server takes every byte from 128
+/// up as a letter of a name).
+fn is_name_start(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_' || !c.is_ascii()
+}
+
+/// A character that goes on a name: a start, a digit, or (in a name, not in a dollar-quote tag) `$`.
+fn is_name_char(c: char) -> bool {
+    is_name_start(c) || c.is_ascii_digit() || c == '$'
+}
+
 fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
+    // The wire protocol ends a query at a zero byte (and the client refuses a text that has one):
+    // what follows it would be read by the lint and never by the server.
+    if let Some(p) = sql.find('\0') {
+        return Err((
+            line_at(&line_starts(sql), p),
+            "the text has a zero character in it, which a query cannot hold".into(),
+        ));
+    }
     let b: Vec<(usize, char)> = sql.char_indices().collect();
     let at_end = |i: usize| b.get(i).map_or(sql.len(), |x| x.0);
+    let starts = line_starts(sql);
+    let line_of = |pos: usize| line_at(&starts, pos);
     let mut out: Vec<Tok> = Vec::new();
     let mut i = 0;
-    let mut line = 1;
     let push = |out: &mut Vec<Tok>, t: T, line: usize, s: usize, e: usize| {
         out.push(Tok {
             t,
@@ -150,13 +254,13 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
     };
     while i < b.len() {
         let (pos, c) = b[i];
-        if c == '\n' {
-            line += 1;
-            i += 1;
-        } else if c.is_whitespace() {
+        let line = line_of(pos);
+        if is_blank(c) {
             i += 1;
         } else if c == '-' && b.get(i + 1).map(|x| x.1) == Some('-') {
-            while i < b.len() && b[i].1 != '\n' {
+            // A comment ends at a line feed or at a carriage return: the server's scanner takes
+            // either as the end of a line.
+            while i < b.len() && b[i].1 != '\n' && b[i].1 != '\r' {
                 i += 1;
             }
         } else if c == '/' && b.get(i + 1).map(|x| x.1) == Some('*') {
@@ -173,53 +277,93 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
                         depth -= 1;
                         i += 2;
                     }
-                    (Some('\n'), _) => {
-                        line += 1;
-                        i += 1;
-                    }
                     (Some(_), _) => i += 1,
                     (None, _) => return Err((start_line, "a comment is not closed".into())),
                 }
             }
         } else if c == '\'' {
             let start_line = line;
-            // `E'...'` lets a backslash escape the quote.
+            // `E'...'` has C-style escapes (a backslash and the next characters stand for one
+            // character, or a byte), and `U&'...'` has unicode escapes: the lint reads the text
+            // the server will read, so a name or a keyword written with an escape is seen.
             let escapes =
                 matches!(out.last(), Some(Tok{t: T::Word(w), end, ..}) if w == "e" && *end == pos);
-            let mut s = String::new();
+            let unicode = !escapes
+                && out.len() >= 2
+                && matches!(&out[out.len() - 1], Tok{t: T::Sym('&'), end, ..} if *end == pos)
+                && matches!(&out[out.len() - 2], Tok{t: T::Word(w), end, ..}
+                    if w == "u" && *end == out[out.len() - 1].start);
             let first = if escapes {
+                out.pop().map_or(pos, |t| t.start)
+            } else if unicode {
+                out.pop();
                 out.pop().map_or(pos, |t| t.start)
             } else {
                 pos
             };
+            let mut s: Vec<u8> = Vec::new();
             i += 1;
             loop {
                 match b.get(i).map(|x| x.1) {
                     None => return Err((start_line, "a string literal is not closed".into())),
                     Some('\\') if escapes => {
-                        s.push('\\');
-                        if let Some(n) = b.get(i + 1) {
-                            s.push(n.1);
-                        }
-                        i += 2;
+                        i = decode_escape(&b, i, &mut s);
                     }
                     Some('\'') if b.get(i + 1).map(|x| x.1) == Some('\'') => {
-                        s.push('\'');
+                        s.push(b'\'');
                         i += 2;
                     }
                     Some('\'') => {
                         i += 1;
+                        // Two string constants with a line break between them are one:
+                        // `'abc'<newline>'def'`. The server's scanner reads it so: blanks and
+                        // `--` comments, then ONE line break (a line feed or a carriage return),
+                        // then blanks and whole comment lines, then the quote. A carriage return
+                        // alone is a line break, and a vertical tab is a blank.
+                        let at = |k: usize| b.get(k).map(|x| x.1);
+                        let mut k = i;
+                        loop {
+                            match at(k) {
+                                Some(' ' | '\t' | '\u{b}' | '\u{c}') => k += 1,
+                                Some('-') if at(k + 1) == Some('-') => {
+                                    while at(k).is_some_and(|x| x != '\n' && x != '\r') {
+                                        k += 1;
+                                    }
+                                }
+                                _ => break,
+                            }
+                        }
+                        let mut joined = false;
+                        if matches!(at(k), Some('\n' | '\r')) {
+                            k += 1;
+                            loop {
+                                match at(k) {
+                                    Some(x) if is_blank(x) => k += 1,
+                                    Some('-') if at(k + 1) == Some('-') => {
+                                        while at(k).is_some_and(|x| x != '\n' && x != '\r') {
+                                            k += 1;
+                                        }
+                                    }
+                                    _ => break,
+                                }
+                            }
+                            joined = at(k) == Some('\'');
+                        }
+                        if joined {
+                            i = k + 1;
+                            continue;
+                        }
                         break;
                     }
                     Some(ch) => {
-                        if ch == '\n' {
-                            line += 1;
-                        }
-                        s.push(ch);
+                        let mut buf = [0u8; 4];
+                        s.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
                         i += 1;
                     }
                 }
             }
+            let s = String::from_utf8_lossy(&s).into_owned();
+            let s = if unicode { unescape_unicode(&s) } else { s };
             push(&mut out, T::Str(s), start_line, first, at_end(i));
         } else if c == '"' {
             let mut name = String::new();
@@ -262,8 +406,10 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
             }
             push(&mut out, T::Num, line, pos, at_end(i));
         } else if c == '$' {
+            // A dollar-quote tag is a name without a `$` in it. Its first character is not a
+            // digit: a digit after `$` is a parameter, read above.
             let mut j = i + 1;
-            while j < b.len() && (b[j].1.is_alphanumeric() || b[j].1 == '_') {
+            while j < b.len() && is_name_char(b[j].1) && b[j].1 != '$' {
                 j += 1;
             }
             if b.get(j).map(|x| x.1) != Some('$') {
@@ -279,7 +425,6 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
             };
             let body = &rest[..found];
             let start_line = line;
-            line += body.matches('\n').count();
             let stop = tag_end + found + tag.len();
             while i < b.len() && b[i].0 < stop {
                 i += 1;
@@ -288,14 +433,16 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
         } else if c == '{' && sql[pos..].starts_with("{schema}") {
             i += "{schema}".len();
             push(&mut out, T::Schema, line, pos, pos + "{schema}".len());
-        } else if c.is_alphabetic() || c == '_' {
-            while i < b.len() && (b[i].1.is_alphanumeric() || b[i].1 == '_' || b[i].1 == '$') {
+        } else if is_name_start(c) {
+            // A word is read as the server reads it: every character outside ASCII belongs to it.
+            while i < b.len() && is_name_char(b[i].1) {
                 i += 1;
             }
             let w = sql[pos..at_end(i)].to_lowercase();
             push(&mut out, T::Word(w), line, pos, at_end(i));
         } else if c.is_ascii_digit() {
-            while i < b.len() && (b[i].1.is_alphanumeric() || b[i].1 == '.' || b[i].1 == '_') {
+            while i < b.len() && (b[i].1.is_ascii_alphanumeric() || b[i].1 == '.' || b[i].1 == '_')
+            {
                 i += 1;
             }
             push(&mut out, T::Num, line, pos, at_end(i));
@@ -307,12 +454,112 @@ fn tokenize(sql: &str) -> Result<Vec<Tok>, (usize, String)> {
     Ok(out)
 }
 
-/// The name that `U&"..."` stands for with the default escape character: `\XXXX`, `\+XXXXXX` and
-/// `\\`. What is not a well-formed escape stays as written (the server would refuse it).
+/// The backslash escape of an `E'...'` string at `b[i]` (the backslash): what the server's scanner
+/// makes of it, written to `out` as bytes (an octal or hex escape is a byte, and the bytes of a
+/// string make UTF-8 together). Returns the index after the escape. `\0`-style escapes that make a
+/// zero byte, and malformed `\u` and `\U`, are errors for the server; here they add nothing.
+fn decode_escape(b: &[(usize, char)], i: usize, out: &mut Vec<u8>) -> usize {
+    let at = |k: usize| b.get(k).map(|x| x.1);
+    let Some(n) = at(i + 1) else { return i + 1 };
+    let push_char = |out: &mut Vec<u8>, ch: char| {
+        let mut buf = [0u8; 4];
+        out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+    };
+    match n {
+        '0'..='7' => {
+            let mut v: u32 = 0;
+            let mut k = i + 1;
+            while k < i + 4 && at(k).is_some_and(|d| ('0'..='7').contains(&d)) {
+                v = v * 8 + at(k).and_then(|d| d.to_digit(8)).unwrap_or(0);
+                k += 1;
+            }
+            if v & 0xff != 0 {
+                out.push((v & 0xff) as u8);
+            }
+            k
+        }
+        'x' => {
+            let mut v: u32 = 0;
+            let mut k = i + 2;
+            while k < i + 4 && at(k).is_some_and(|d| d.is_ascii_hexdigit()) {
+                v = v * 16 + at(k).and_then(|d| d.to_digit(16)).unwrap_or(0);
+                k += 1;
+            }
+            if k == i + 2 {
+                out.push(b'x');
+            } else if v != 0 {
+                out.push(v as u8);
+            }
+            k
+        }
+        'u' | 'U' => {
+            let len = if n == 'u' { 4 } else { 8 };
+            let hex = |from: usize, len: usize| -> Option<u32> {
+                let s: String = (from..from + len).filter_map(at).collect();
+                (s.chars().count() == len && s.chars().all(|d| d.is_ascii_hexdigit()))
+                    .then(|| u32::from_str_radix(&s, 16).ok())
+                    .flatten()
+            };
+            let Some(mut v) = hex(i + 2, len) else {
+                out.push(n as u8);
+                return i + 2;
+            };
+            let mut k = i + 2 + len;
+            // A high surrogate and the low one after it make one character.
+            if (0xD800..0xDC00).contains(&v)
+                && at(k) == Some('\\')
+                && matches!(at(k + 1), Some('u'))
+                && let Some(lo) = hex(k + 2, 4)
+                && (0xDC00..0xE000).contains(&lo)
+            {
+                v = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00);
+                k += 6;
+            }
+            if let Some(ch) = char::from_u32(v).filter(|ch| *ch != '\0') {
+                push_char(out, ch);
+            }
+            k
+        }
+        'b' => {
+            out.push(8);
+            i + 2
+        }
+        'f' => {
+            out.push(12);
+            i + 2
+        }
+        'n' => {
+            out.push(b'\n');
+            i + 2
+        }
+        'r' => {
+            out.push(b'\r');
+            i + 2
+        }
+        't' => {
+            out.push(b'\t');
+            i + 2
+        }
+        other => {
+            push_char(out, other);
+            i + 2
+        }
+    }
+}
+
+/// The name that `U&"..."` (and the text of `U&'...'`) stands for with the default escape
+/// character: `\XXXX`, `\+XXXXXX` and `\\`, with a high and a low surrogate making one character.
+/// What is not a well-formed escape stays as written (the server would refuse it).
 fn unescape_unicode(s: &str) -> String {
     let c: Vec<char> = s.chars().collect();
     let mut out = String::new();
     let mut i = 0;
+    let hex_at = |from: usize, len: usize| -> Option<u32> {
+        let h: String = c.iter().skip(from).take(len).collect();
+        (h.chars().count() == len && h.chars().all(|d| d.is_ascii_hexdigit()))
+            .then(|| u32::from_str_radix(&h, 16).ok())
+            .flatten()
+    };
     while i < c.len() {
         if c[i] != '\\' {
             out.push(c[i]);
@@ -328,15 +575,28 @@ fn unescape_unicode(s: &str) -> String {
             Some('+') => (2, 6),
             _ => (1, 4),
         };
-        let hex: String = c.iter().skip(i + skip).take(len).collect();
-        match u32::from_str_radix(&hex, 16)
-            .ok()
-            .filter(|_| hex.len() == len)
-            .and_then(char::from_u32)
-        {
-            Some(ch) => {
-                out.push(ch);
-                i += skip + len;
+        match hex_at(i + skip, len) {
+            Some(mut v) => {
+                let mut next = i + skip + len;
+                if skip == 1
+                    && (0xD800..0xDC00).contains(&v)
+                    && c.get(next) == Some(&'\\')
+                    && let Some(lo) = hex_at(next + 1, 4)
+                    && (0xDC00..0xE000).contains(&lo)
+                {
+                    v = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00);
+                    next += 5;
+                }
+                match char::from_u32(v) {
+                    Some(ch) => {
+                        out.push(ch);
+                        i = next;
+                    }
+                    None => {
+                        out.push('\\');
+                        i += 1;
+                    }
+                }
             }
             None => {
                 out.push('\\');
@@ -369,6 +629,14 @@ fn name_of(t: &Tok) -> Option<String> {
 
 // ---- the lint --------------------------------------------------------------------------------
 
+/// The schema key of the entries of `Ctx::imports` that are the module's own read views (D99
+/// Decision 18): `{schema}._own_<model>`.
+pub const SELF_SCHEMA: &str = "{schema}";
+
+/// The prefix of the read views obop makes in a module's schema (D99 Decision 18). It is obop's:
+/// a name that starts with it is the view of a declared read, or it is refused.
+const OWN_PREFIX: &str = "_own_";
+
 struct Ctx<'a> {
     statement: usize,
     problems: &'a mut Vec<Problem>,
@@ -392,34 +660,6 @@ impl Ctx<'_> {
     }
 }
 
-/// Words that put a relation name next to them.
-const RELATION_AFTER: [&str; 23] = [
-    "from",
-    "join",
-    "into",
-    "update",
-    "table",
-    "only",
-    "references",
-    "on",
-    "view",
-    "index",
-    "sequence",
-    "trigger",
-    "type",
-    "function",
-    "procedure",
-    "exists",
-    "like",
-    "truncate",
-    "inherits",
-    "analyze",
-    "reindex",
-    // `PARTITION OF parent`, `ATTACH PARTITION child`, `DETACH PARTITION child`.
-    "of",
-    "partition",
-];
-
 const BAD_QUALIFIERS: [&str; 3] = ["public", "pg_catalog", "information_schema"];
 
 /// Functions and words that reach the server's files, programs, other databases or its settings.
@@ -441,6 +681,12 @@ const BANNED_WORDS: [(&str, &str); 13] = [
 
 fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
     for (i, tok) in t.iter().enumerate() {
+        // A function with the name of one that the lint trusts in a call.
+        if let Some((k, name)) = created_function_name(t, i)
+            && let Some((_, rule, why)) = TRUSTED_FUNCTIONS.iter().find(|(n, ..)| *n == name)
+        {
+            c.add(t[k].line, rule, format!("a function named {name}: {why}"));
+        }
         // Names that are obop's, or the server's catalogue.
         if let Some(n) = name_of(tok) {
             if n == "obop" || n.starts_with("obop_") || n.starts_with("obop-") {
@@ -550,7 +796,29 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 );
             }
         }
-        if !in_body && word(t, 0, "alter") && word(t, i, "set") && word(t, i + 1, "schema") {
+        // `RESET search_path`, `RESET ALL`, `RESET statement_timeout`, and every other `RESET` in a
+        // function body or a template. The function's own `SET search_path = {schema}, pg_temp` is
+        // undone by `RESET search_path` or `RESET ALL`, and the connection's own path (which holds
+        // the store's schema) is then the one that finds an unqualified name; `RESET
+        // statement_timeout` lifts the limit the runner sets. A step needs none of them. (A word
+        // `reset` that is a column or a variable is followed by `=` or a dot, or comes after one.)
+        if in_body && word(t, i, "reset") && !reset_is_a_name(t, i) {
+            c.add(
+                tok.line,
+                "setting",
+                "RESET in a function body or a template is refused: RESET search_path or RESET ALL undoes the function's own search_path, and RESET of a time limit lifts the limit the runner sets. A step needs none of them (a column or a variable named reset: rename it)",
+            );
+        }
+        // `ALTER ... SET SCHEMA`, at the top of a step and in a function body (where the statement
+        // that holds the words starts after a `;` or a word that opens a block).
+        if word(t, i, "set")
+            && word(t, i + 1, "schema")
+            && (if in_body {
+                statement_verb(t, i) == Some("alter")
+            } else {
+                word(t, 0, "alter")
+            })
+        {
             c.add(
                 tok.line,
                 "outside-schema",
@@ -577,27 +845,38 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                 "COPY reads or writes the server's files and runs programs",
             );
         }
-        // A name qualified with a schema: `q . x`.
+        // D99 Decision 18: the read view of one of the module's own typed models, `_own_<model>`,
+        // which obop makes from `NativeModule::sql_reads`. Every way a statement can name it is
+        // read here, by the name and not by the way it is qualified: `{schema}._own_x`, `_own_x`
+        // (found through the search path), `"_own_x"`, `public._own_x`, `ONLY _own_x`, and so on.
+        if matches!(tok.t, T::Word(_) | T::Ident(_))
+            && let Some(name) = name_of(tok)
+            && name.starts_with(OWN_PREFIX)
+        {
+            check_own_view(c, t, i, &name);
+        }
+        // A name qualified with a schema: `q . x`. A qualifier is a schema unless the statement
+        // itself defines it as an alias, a table, a variable or the like (then it is a column's
+        // qualifier). Every position counts, not a list of the words before a relation: a name
+        // after a comma that follows a `JOIN ... ON` condition, a type, an `INHERITS (a.b)` and an
+        // `OWNED BY a.b.c` all name a relation in a schema.
         if sym(t, i + 1, '.')
             && let Some(q) = name_of(tok)
+            && !q.starts_with(OWN_PREFIX)
             && t.get(i + 2).is_some()
             && !sym(t, i.wrapping_sub(1), '.')
         {
-            let prev = i.checked_sub(1).map(|k| &t[k].t);
-            let after_keyword =
-                matches!(prev, Some(T::Word(w)) if RELATION_AFTER.contains(&w.as_str()));
-            let in_list =
-                matches!(prev, Some(T::Sym(',' | '('))) && qualifier_relation_context(t, i);
-            let relation = after_keyword || in_list;
             let bad_name = BAD_QUALIFIERS.contains(&q.as_str())
                 || q.starts_with("pg_")
                 || q.starts_with("mod_")
                 || q.starts_with("obop");
+            // A name that is the name of a schema obop knows is never read as an alias (the
+            // `bad_name` branch below does not ask): the statement `WITH public AS (...) DELETE
+            // FROM public.t` names the schema `public`.
             let is_alias = defined_elsewhere(t, i, &q);
             // A declared import (D99 Decision 17): `mod_<exporter>._v<N>_<name>`, read only.
             let next = t.get(i + 2).and_then(name_of);
-            let import = !is_alias
-                && q.starts_with("mod_")
+            let import = q.starts_with("mod_")
                 && next
                     .as_deref()
                     .is_some_and(|v| c.imports.iter().any(|(s, w)| *s == q && w == v));
@@ -612,7 +891,7 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                         ),
                     );
                 }
-            } else if bad_name && !is_alias {
+            } else if bad_name {
                 let looks_like_export =
                     q.starts_with("mod_") && next.as_deref().is_some_and(|v| v.starts_with("_v"));
                 if looks_like_export {
@@ -631,15 +910,21 @@ fn check_references(c: &mut Ctx, t: &[Tok], in_body: bool) {
                         format!("the schema {q:?} is not the module's own: write {{schema}}"),
                     );
                 }
-            } else if relation && !is_alias && !matches!(q.as_str(), "new" | "old" | "excluded") {
+            } else if !is_alias && !matches!(q.as_str(), "new" | "old" | "excluded") {
                 c.add(
                     tok.line,
                     "outside-schema",
-                    format!("{q:?} is not the module's own schema: every table, index, view and function of a step is written {{schema}}.name"),
+                    format!("{q:?} is not the module's own schema: every table, index, view and function of a step is written {{schema}}.name (a name qualified with something that the statement does not define is a schema, wherever it stands)"),
                 );
             }
         }
     }
+}
+
+/// The word `reset` at `i` is a name (a column or a variable) and not the statement: it is
+/// followed by `=` or a dot, or follows a dot.
+fn reset_is_a_name(t: &[Tok], i: usize) -> bool {
+    sym(t, i + 1, '=') || sym(t, i + 1, '.') || (i > 0 && sym(t, i - 1, '.'))
 }
 
 /// The names that a `GET DIAGNOSTICS` statement of PL/pgSQL reads, the ones that start with `pg_`.
@@ -810,7 +1095,13 @@ fn check_set_clause(c: &mut Ctx, t: &[Tok], i: usize, header: bool) {
         c.add(
             line,
             "setting",
-            "session_replication_role switches off the triggers and foreign keys that the database enforces",
+            "session_replication_role switches off the triggers, the rules and the foreign keys that the database enforces",
+        );
+    } else if name == "standard_conforming_strings" {
+        c.add(
+            line,
+            "setting",
+            format!("{name} changes how the server reads a backslash in a string, which the lint reads as the server does with the default"),
         );
     } else if name.contains('.') {
         c.add(
@@ -901,7 +1192,7 @@ fn check_body_statement(c: &mut Ctx, t: &[Tok], i: usize) {
         // `SET`, `RESET` and `COPY` are read elsewhere (role, search path, copy); a body runs none
         // of these.
         "import" | "security" | "do" | "listen" | "notify" | "unlisten" | "vacuum" | "cluster"
-        | "checkpoint" | "lock" | "prepare" | "deallocate" => c.add(
+        | "checkpoint" | "lock" | "prepare" | "deallocate" | "discard" => c.add(
             line,
             "statement-kind",
             format!(
@@ -924,6 +1215,217 @@ fn statement_verb(t: &[Tok], i: usize) -> Option<&str> {
         Some(T::Word(w)) => Some(w.as_str()),
         _ => None,
     }
+}
+
+/// A name that starts with `_own_` at token `i`, however it is written (D99 Decision 18). It is
+/// either one of the module's declared reads, which a statement may read and nothing more, or it
+/// is refused by name. What the lint looks at is the name, and not how it is qualified: a step
+/// runs as the owner role, which owns the typed table, and the view is a simple view that PostgreSQL
+/// would let a write go through, so the lint may not leave a way of naming it unread. (The
+/// database holds the same line for what the lint cannot see: see `obop-storage`, `modread`.)
+fn check_own_view(c: &mut Ctx, t: &[Tok], i: usize, name: &str) {
+    let line = t[i].line;
+    // Where the name starts as written: `a.b._own_x` starts at `a`.
+    let mut s = i;
+    while s >= 2 && sym(t, s - 1, '.') && (name_of(&t[s - 2]).is_some() || t[s - 2].t == T::Schema)
+    {
+        s -= 2;
+    }
+    let shown: String = t[s..=i]
+        .iter()
+        .map(|x| match &x.t {
+            T::Schema => "{schema}".to_string(),
+            T::Sym(c) => c.to_string(),
+            _ => name_of(x).unwrap_or_default(),
+        })
+        .collect();
+    let declared = c
+        .imports
+        .iter()
+        .any(|(sch, w)| sch == SELF_SCHEMA && w == name);
+    if !declared {
+        c.add(
+            line,
+            "outside-schema",
+            format!(
+                "{shown} is not a declared read of this module: obop makes the views `_own_<model>` from NativeModule::sql_reads (D99 Decision 18), and the prefix is reserved"
+            ),
+        );
+        return;
+    }
+    if s != i && !(s + 2 == i && t[s].t == T::Schema) {
+        c.add(
+            line,
+            "outside-schema",
+            format!(
+                "{shown}: the read view of a typed model is in the module's own schema: write {{schema}}.{name}, or {name} alone"
+            ),
+        );
+    }
+    if let Some(why) = own_view_misuse(t, s, i) {
+        c.add(
+            line,
+            "import-write",
+            format!("{shown} is obop's read view of a typed model: {why}"),
+        );
+    } else if let Some(lock) = row_lock_in_statement(t, s) {
+        c.add(
+            line,
+            "row-lock",
+            format!(
+                "{shown} is obop's read view of a typed model, and the statement locks rows ({lock}): a lock on the view locks the rows of the typed table for the rest of the transaction and holds up the model's own commands. Read without the locking clause"
+            ),
+        );
+    }
+}
+
+/// A row-locking clause (`FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`, `FOR KEY SHARE`) in the
+/// statement that the token `s` is in, in the words as written. (`FOR` of a loop or of a trigger
+/// is followed by something else.) Any such clause counts, whatever it says after `OF`: a statement
+/// that reads the view and locks something is not read-only.
+fn row_lock_in_statement(t: &[Tok], s: usize) -> Option<String> {
+    let mut from = s;
+    while from > 0 && !at_statement_start(t, from) {
+        from -= 1;
+    }
+    let to = (s..t.len()).find(|&k| sym(t, k, ';')).unwrap_or(t.len());
+    (from..to).find_map(|k| {
+        if !word(t, k, "for") {
+            return None;
+        }
+        [
+            &["update"][..],
+            &["share"][..],
+            &["no", "key", "update"][..],
+            &["key", "share"][..],
+        ]
+        .iter()
+        .find(|w| words(t, k + 1, w))
+        .map(|w| format!("FOR {}", w.join(" ").to_uppercase()))
+    })
+}
+
+/// Why the read view named at tokens `s..=i` may not be used where it is; `None` when the use is
+/// a read. The view is read in `FROM`, `JOIN` and `USING` (and as a column's qualifier,
+/// `_own_x.id`, and as a row type, `_own_x%ROWTYPE`, `SETOF _own_x`), and nowhere else: every
+/// other place a relation can be named is a write, a change of the view or a way around it
+/// (`INSERT INTO`, `UPDATE`, `DELETE FROM`, `MERGE INTO`, `ONLY`, `TRUNCATE`, `TABLE`, `ON` of a
+/// trigger, a policy or an index, `REFERENCES`, `LIKE`, `INHERITS`, `TO` of a rule, and the
+/// statements that name an object to change it). It is a list of what is allowed.
+fn own_view_misuse(t: &[Tok], s: usize, i: usize) -> Option<&'static str> {
+    const READ_ONLY: &str = "it is read with SELECT, and only read (after FROM, JOIN or USING): to change the records of the model use the model's commands, and keep what the module writes itself in a table of {schema}";
+    if matches!(
+        statement_verb(t, s),
+        Some(
+            "drop"
+                | "alter"
+                | "comment"
+                | "analyze"
+                | "reindex"
+                | "truncate"
+                | "grant"
+                | "revoke"
+                | "copy"
+                | "lock"
+                | "vacuum"
+                | "cluster"
+                | "refresh"
+                | "security"
+                | "reassign"
+                | "import"
+        )
+    ) {
+        return Some(
+            "DROP, ALTER, COMMENT, GRANT, REVOKE, TRUNCATE, COPY and the like name only objects of the module's own schema: obop makes and changes this view, and a step never does",
+        );
+    }
+    // A column's qualifier (`_own_x.id`) or a row type.
+    if sym(t, i + 1, '.') || (sym(t, i + 1, '%') && word(t, i + 2, "rowtype")) {
+        return None;
+    }
+    let mut p = s;
+    if p >= 1 && word(t, p - 1, "only") {
+        p -= 1;
+    }
+    let mut q = p;
+    while q >= 1 && sym(t, q - 1, '(') {
+        q -= 1;
+    }
+    let Some(prev) = q.checked_sub(1).map(|k| &t[k].t) else {
+        return Some(READ_ONLY);
+    };
+    let read = match prev {
+        T::Word(w) => match w.as_str() {
+            "from" => !(q >= 2 && word(t, q - 2, "delete")),
+            "join" | "using" | "lateral" | "setof" => true,
+            _ => false,
+        },
+        T::Sym(',') => in_from_list(t, q - 1),
+        _ => false,
+    };
+    if read { None } else { Some(READ_ONLY) }
+}
+
+/// The comma at `comma` is in the list of a `FROM`, a `JOIN ... ON ...,` or a `USING`: walking
+/// back at the same bracket depth finds one of those words before it finds a word that starts a
+/// list of something else.
+fn in_from_list(t: &[Tok], comma: usize) -> bool {
+    let mut depth = 0i32;
+    for k in (0..comma).rev() {
+        match &t[k].t {
+            T::Sym(')') => depth += 1,
+            T::Sym('(') => {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+            }
+            T::Word(w) if depth == 0 => match w.as_str() {
+                "from" | "join" | "using" => return true,
+                "select" | "where" | "set" | "values" | "returning" | "group" | "order"
+                | "having" | "into" | "update" | "insert" | "delete" | "table" | "with"
+                | "limit" | "union" | "intersect" | "except" => return false,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    false
+}
+
+/// A string that names the view of a typed model: `'_own_x'`, `'INSERT INTO _own_x ...'`. The
+/// lint does not read a string as SQL, and a statement built from one (`EXECUTE format(..., '_own_x')`
+/// in a function body) would write the view as the owner role. The name must stand in the statement,
+/// where it is read, so a string that holds it as a word (not as the tail of another word, as in
+/// `my_own_thing`) is refused. A string built in pieces gets past this; the database holds that line
+/// (`obop-storage`, `modread`: the owner role holds no write right on the view).
+fn check_own_strings(c: &mut Ctx, t: &[Tok]) {
+    for tok in t {
+        if let T::Str(s) = &tok.t
+            && names_own_view(s)
+        {
+            c.add(
+                tok.line,
+                "import-write",
+                "a string names the read view of a typed model (`_own_...`): a string is not read as SQL by this check, and a statement built from it could write the view; name the view in the statement itself, where it is read, and only read",
+            );
+        }
+    }
+}
+
+fn names_own_view(s: &str) -> bool {
+    let l = s.to_lowercase();
+    let b = l.as_bytes();
+    let mut from = 0;
+    while let Some(p) = l[from..].find(OWN_PREFIX) {
+        let at = from + p;
+        if at == 0 || !(b[at - 1].is_ascii_alphanumeric() || b[at - 1] == b'_' || b[at - 1] == b'$')
+        {
+            return true;
+        }
+        from = at + 1;
+    }
+    false
 }
 
 /// Why the import named at token `i` (the schema) may not be used where it is: the other module's
@@ -957,30 +1459,6 @@ fn import_misuse(t: &[Tok], i: usize) -> Option<&'static str> {
         },
         _ => None,
     }
-}
-
-/// `FROM a, b.c` and `JOIN (b.c ...`: a relation list after FROM that goes on past a comma.
-fn qualifier_relation_context(t: &[Tok], i: usize) -> bool {
-    let mut depth = 0i32;
-    for k in (0..i).rev() {
-        match &t[k].t {
-            T::Sym(')') => depth += 1,
-            T::Sym('(') => {
-                if depth == 0 {
-                    return false;
-                }
-                depth -= 1;
-            }
-            T::Word(w) if depth == 0 => match w.as_str() {
-                "from" | "join" | "using" => return true,
-                "select" | "where" | "set" | "values" | "returning" | "group" | "order"
-                | "having" | "on" => return false,
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-    false
 }
 
 /// Words after which a name is a relation, a column or a value, not an alias.
@@ -1025,18 +1503,39 @@ const NOT_ALIAS_AFTER: [&str; 38] = [
     "partition",
 ];
 
+/// Words after which a bare name is a table of the search path (`FROM tag`, `UPDATE tag`): the
+/// name is then the table, and `tag.item` is its column.
+const BARE_TABLE_AFTER: [&str; 6] = ["from", "join", "into", "update", "only", "using"];
+
 /// The name occurs in the text as something the text itself defines and that is not a qualifier:
-/// an alias (`AS a`, or a name after a table's name), a table named `{schema}.name`, or a
-/// subquery's alias.
+/// an alias (`AS a`, or a name after a table's name), a table named `{schema}.name` or a bare
+/// `FROM name`, a name of a common table expression, a variable declared in a `DECLARE` section,
+/// a block label (`<<outer>>`) or a subquery's alias. The caller never asks it for a name of a
+/// schema that obop knows (`public`, `pg_*`, `mod_*`, `obop*`): those are read as schemas wherever
+/// they stand.
 fn defined_elsewhere(t: &[Tok], at: usize, q: &str) -> bool {
     t.iter().enumerate().any(|(i, x)| {
         if i == at || i == 0 || name_of(x).as_deref() != Some(q) || sym(t, i + 1, '.') {
             return false;
         }
         match &t[i - 1].t {
+            T::Word(w) if BARE_TABLE_AFTER.contains(&w.as_str()) => true,
             T::Word(w) => w == "as" || !NOT_ALIAS_AFTER.contains(&w.as_str()),
             T::Ident(_) | T::Sym(')') => true,
             T::Sym('.') => i >= 2 && t[i - 2].t == T::Schema,
+            // `<<outer>>` is a label, and `a int; r record;` declares a variable: a name that
+            // follows a `;` and is followed by a type is a declaration.
+            T::Sym('<') => true,
+            // `WITH a AS (...), y AS (...)`: a common table expression after a comma.
+            T::Sym(',') => {
+                word(t, i + 1, "as")
+                    && (sym(t, i + 2, '(')
+                        || word(t, i + 2, "materialized")
+                        || words(t, i + 2, &["not", "materialized"]))
+            }
+            T::Sym(';') => t
+                .get(i + 1)
+                .is_some_and(|n| name_of(n).is_some() || n.t == T::Schema),
             _ => false,
         }
     })
@@ -1091,13 +1590,425 @@ fn format_is_safe(s: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The statement that starts at token `s` is `CREATE [OR REPLACE] [CONSTRAINT] TRIGGER`.
+fn starts_create_trigger(t: &[Tok], s: usize) -> bool {
+    if !word(t, s, "create") {
+        return false;
+    }
+    let mut k = s + 1;
+    if words(t, k, &["or", "replace"]) {
+        k += 2;
+    }
+    if word(t, k, "constraint") {
+        k += 1;
+    }
+    word(t, k, "trigger")
+}
+
+/// The `EXECUTE` at token `i` is the last clause of a `CREATE TRIGGER`: `EXECUTE FUNCTION f(...)`
+/// or `EXECUTE PROCEDURE f(...)`, which names a function and does not run text. Only that.
+/// `function` and `procedure` are ordinary names in PL/pgSQL (`DECLARE function text; ... EXECUTE
+/// function;` runs the text in the variable), so the two words alone prove nothing. The statement
+/// the `EXECUTE` is in must be a `CREATE TRIGGER` (read from where that statement starts: the
+/// start of the text for a statement of a step, the nearest start of a statement in a function
+/// body), and the words must be followed by the name of a function, written `name` or
+/// `{schema}.name`, and an opening bracket.
+fn is_trigger_clause(t: &[Tok], i: usize, body: bool) -> bool {
+    if !(word(t, i + 1, "function") || word(t, i + 1, "procedure")) {
+        return false;
+    }
+    let mut s = i;
+    if body {
+        while s > 0 && !at_statement_start(t, s) {
+            s -= 1;
+        }
+    } else {
+        s = 0;
+    }
+    if !starts_create_trigger(t, s) {
+        return false;
+    }
+    let is_name = |k: usize| {
+        t.get(k)
+            .is_some_and(|x| name_of(x).is_some() || x.t == T::Schema)
+    };
+    let mut k = i + 2;
+    if !is_name(k) {
+        return false;
+    }
+    while sym(t, k + 1, '.') && is_name(k + 2) {
+        k += 2;
+    }
+    sym(t, k + 1, '(')
+}
+
+/// The functions whose name the lint trusts in a call: `format` (in `EXECUTE format(...)`) and
+/// `set_config` (the setting of the module's own). A function of the module's schema with one of
+/// these names and a signature that fits the call better than the server's own is called in its
+/// place (a function of the server in `pg_catalog` is found first only when the signatures are the
+/// same), so a function of that name is refused wherever it is made.
+const TRUSTED_FUNCTIONS: [(&str, &str, &str); 2] = [
+    (
+        "format",
+        "dynamic-sql",
+        "the lint trusts the name format in EXECUTE format('template', ...): a function of the module's schema with that name and a signature that fits a call better than the server's is called instead, and would hand any text to EXECUTE",
+    ),
+    (
+        "set_config",
+        "setting",
+        "the lint trusts the name set_config in set_config('mod_<id>.<name>', value, true): a function of the module's schema with that name could be called instead",
+    ),
+];
+
+/// A `CREATE [OR REPLACE] FUNCTION|PROCEDURE name` at token `i`: the index of the name's last part
+/// and the name, `{schema}.f`, `f` or any other qualified form (the lint refuses the others
+/// elsewhere).
+fn created_function_name(t: &[Tok], i: usize) -> Option<(usize, String)> {
+    if !word(t, i, "create") {
+        return None;
+    }
+    let mut k = i + 1;
+    if words(t, k, &["or", "replace"]) {
+        k += 2;
+    }
+    if !(word(t, k, "function") || word(t, k, "procedure")) {
+        return None;
+    }
+    k += 1;
+    while t.get(k).is_some_and(|x| x.t == T::Schema) && sym(t, k + 1, '.') {
+        k += 2;
+    }
+    let mut name = name_of(t.get(k)?)?;
+    while sym(t, k + 1, '.') {
+        k += 2;
+        name = name_of(t.get(k)?)?;
+    }
+    Some((k, name))
+}
+
+/// The template of an `EXECUTE format` with each `%I` and `%L` (and `%1$I`, `%1$L`) replaced by a
+/// marker character that is a token of its own (`\u{1}` for `%I`, `\u{2}` for `%L`), and how many
+/// placeholders there were.
+fn mark_placeholders(tpl: &str) -> (String, usize) {
+    let c: Vec<char> = tpl.chars().collect();
+    let mut out = String::new();
+    let mut n = 0;
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] != '%' {
+            out.push(c[i]);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        match c.get(i) {
+            Some('%') => {
+                out.push('%');
+                i += 1;
+            }
+            Some(k @ ('I' | 'L')) => {
+                out.push(if *k == 'I' { '\u{1}' } else { '\u{2}' });
+                n += 1;
+                i += 1;
+            }
+            Some(d) if d.is_ascii_digit() => {
+                let mut j = i;
+                while c.get(j).is_some_and(char::is_ascii_digit) {
+                    j += 1;
+                }
+                match (c.get(j), c.get(j + 1)) {
+                    (Some('$'), Some(k @ ('I' | 'L'))) => {
+                        out.push(if *k == 'I' { '\u{1}' } else { '\u{2}' });
+                        n += 1;
+                        i = j + 2;
+                    }
+                    _ => out.push('%'),
+                }
+            }
+            _ => out.push('%'),
+        }
+    }
+    (out, n)
+}
+
+/// The words that a statement of a template with a placeholder may start with.
+const TEMPLATE_VERBS: [&str; 13] = [
+    "select", "insert", "update", "delete", "with", "create", "alter", "drop", "truncate",
+    "comment", "refresh", "analyze", "reindex",
+];
+
+/// The words after which a placeholder (`%I` or `%L`) may stand: each of them is followed by a name
+/// or a value and by nothing else. The positions that a template is allowed to use are exactly
+/// these words and the symbols below (D99 Decision 18 (n) lists them; the docs print them).
+const PLACEHOLDER_AFTER_WORD: [&str; 45] = [
+    "from",
+    "into",
+    "update",
+    "join",
+    "table",
+    "only",
+    "index",
+    "view",
+    "sequence",
+    "column",
+    "constraint",
+    "exists",
+    "set",
+    "where",
+    "and",
+    "or",
+    "not",
+    "by",
+    "select",
+    "distinct",
+    "in",
+    "is",
+    "like",
+    "then",
+    "else",
+    "when",
+    "case",
+    "values",
+    "returning",
+    "using",
+    "type",
+    "trigger",
+    "on",
+    "references",
+    "limit",
+    "offset",
+    "partition",
+    "of",
+    "as",
+    // Widened in round 5: ordinary maintenance statements that main accepted.
+    "default",
+    "to",
+    "between",
+    "ilike",
+    "with",
+    "escape",
+];
+
+/// More words, after which a `%L` (a value, which is always a quoted literal) may stand and a `%I`
+/// may not: a typed literal (`DATE %L`, `INTERVAL %L`), `AT TIME ZONE %L`, `FOR %L` (of `SUBSTRING`).
+const LITERAL_AFTER_WORD: [&str; 6] = ["date", "time", "timestamp", "interval", "zone", "for"];
+
+/// The words after which a bare `%I` is a relation that an unqualified name would look for in the
+/// implicit `pg_catalog` first (`FROM %I` with the argument `pg_authid`): the placeholder is
+/// written `{schema}.%I` after each of them. A statement that makes the object (`CREATE TABLE
+/// %I`) puts it in the first schema of the path, which is the module's own, so a `CREATE` is let
+/// off after the words that name what it makes.
+const RELATION_BEFORE_PLACEHOLDER: [&str; 12] = [
+    "from",
+    "join",
+    "into",
+    "update",
+    "only",
+    "on",
+    "references",
+    "table",
+    "view",
+    "sequence",
+    "index",
+    "exists",
+];
+
+/// The words after which a placeholder may be followed by a bracket: the name of a table, a view,
+/// an index or a type, and the list of its columns. After any other word or symbol a name that is
+/// followed by a bracket is a call of a function, whose name an argument would say (and the lint
+/// reads the names of the functions it refuses, not the names that are built).
+const NAME_THEN_BRACKET_AFTER: [&str; 7] =
+    ["into", "table", "on", "index", "view", "type", "exists"];
+
+/// The symbols after which a placeholder may stand.
+const PLACEHOLDER_AFTER_SYM: [char; 21] = [
+    ',', '(', '.', '=', '<', '>', '+', '-', '*', '/', '|', ':', '[', '~', '!', '@', '#', '^', '&',
+    '%', '?',
+];
+
+/// Where the placeholders of a template stand. `%I` makes a name by `quote_ident`, which leaves a
+/// word of the language unquoted when it is not a reserved one (`drop`, `rule`, `alter`, `revoke`,
+/// `do`, `set`, `delete`, `truncate` and many more stay as they are), and `%L` makes a string
+/// literal. A placeholder in a place where the language expects a name or a value gets one. A
+/// placeholder anywhere else would let an argument say a word of the statement (`format('%I %L',
+/// 'do', '...')` is `do '...'`, a block of any text), or end a string, a quoted name or a comment
+/// of the template (an argument with a quote in it), so the lint refuses it. The template says
+/// what the statement is: it starts with a word that is not a placeholder, and each placeholder
+/// follows a word or a symbol that expects a name or a value.
+fn check_template_places(c: &mut Ctx, tk: &[Tok], count: usize, line: usize) {
+    let is_marker = |x: &Tok| matches!(x.t, T::Sym('\u{1}' | '\u{2}'));
+    let standing = tk.iter().filter(|x| is_marker(x)).count();
+    if standing != count {
+        c.add(
+            line,
+            "dynamic-sql",
+            "EXECUTE format: a %I or %L stands inside a string, a quoted name, a dollar-quoted text or a comment of the template: an argument with a quote in it would end that text and the rest would be read as SQL. Put each placeholder where a name or a value stands, outside any quote",
+        );
+        return;
+    }
+    let mut from = 0;
+    let mut spoken = false;
+    for (k, x) in tk.iter().enumerate() {
+        if matches!(x.t, T::Sym(';')) {
+            from = k + 1;
+            spoken = false;
+            continue;
+        }
+        if !is_marker(x) {
+            continue;
+        }
+        let verb = match tk.get(from).map(|y| &y.t) {
+            Some(T::Word(w)) => Some(w.as_str()),
+            _ => None,
+        };
+        let verb_ok = verb.is_some_and(|w| TEMPLATE_VERBS.contains(&w));
+        if !verb_ok && !spoken {
+            spoken = true;
+            c.add(
+                line,
+                "dynamic-sql",
+                "EXECUTE format: a statement of a template with a %I or %L starts with SELECT, INSERT, UPDATE, DELETE, WITH, CREATE, ALTER, DROP, TRUNCATE, COMMENT, REFRESH, ANALYZE or REINDEX written out: a statement that starts with a placeholder, or with another word, would let an argument say what the statement is",
+            );
+        }
+        // A placeholder that stands for a schema (or an alias): `%I.%I`, `%1$I.%2$I`. The lint
+        // reads the name of a schema where it is written, and a built one is not written: an
+        // argument 'public' would name the typed table's schema. The schema is written out.
+        if sym(tk, k + 1, '.') {
+            c.add(
+                line,
+                "outside-schema",
+                "EXECUTE format: a %I or %L before a dot stands for a schema or an alias, and the lint reads the name of a schema where it is written, not where it is built (`%I.%I` and `%1$I.%2$I` could name any schema): write {schema}.%I",
+            );
+        }
+        let place_ok = k > from
+            && match &tk[k - 1].t {
+                // `ALTER TABLE t SET %I public` is `SET SCHEMA public` when the argument is
+                // 'schema' (quote_ident leaves that word bare): after an ALTER the placeholder
+                // does not follow SET. In an UPDATE it names the column.
+                T::Word(w) if w == "set" && verb == Some("alter") => false,
+                // `COMMENT ON %I t IS ...` with the argument 'schema' is `COMMENT ON schema t`:
+                // after COMMENT the object's kind is written out.
+                T::Word(w) if w == "on" && verb == Some("comment") => false,
+                T::Word(w) => {
+                    PLACEHOLDER_AFTER_WORD.contains(&w.as_str())
+                        || (matches!(tk[k].t, T::Sym('\u{2}'))
+                            && LITERAL_AFTER_WORD.contains(&w.as_str()))
+                }
+                T::Sym(s) => PLACEHOLDER_AFTER_SYM.contains(s),
+                _ => false,
+            };
+        if place_ok
+            && matches!(tk[k].t, T::Sym('\u{1}'))
+            && matches!(&tk[k - 1].t, T::Word(w) if RELATION_BEFORE_PLACEHOLDER.contains(&w.as_str())
+                && !(verb == Some("create") && matches!(w.as_str(), "table" | "view" | "sequence" | "index" | "exists")))
+        {
+            c.add(
+                line,
+                "outside-schema",
+                "EXECUTE format: a bare %I after FROM, JOIN, INTO, UPDATE, ONLY, ON, REFERENCES, TABLE, VIEW, SEQUENCE, INDEX or IF EXISTS is looked up through the implicit pg_catalog first, so an argument 'pg_authid' names a catalogue table that the lint refuses where it is written: write {schema}.%I",
+            );
+        }
+        let calls = place_ok
+            && matches!(tk[k].t, T::Sym('\u{1}'))
+            && sym(tk, k + 1, '(')
+            && !{
+                // The word before the name, whatever the name is qualified with.
+                let mut h = k - 1;
+                while h >= 2 && matches!(tk[h].t, T::Sym('.')) {
+                    h -= 2;
+                }
+                matches!(&tk[h].t, T::Word(w) if NAME_THEN_BRACKET_AFTER.contains(&w.as_str()))
+            };
+        if calls {
+            c.add(
+                line,
+                "dynamic-sql",
+                "EXECUTE format: a %I followed by a bracket, where the name is not a table, a view, an index or a type, is a call of a function whose name an argument says: the lint reads the names of the functions it refuses, and a built name is not read. Write the function's name in the template",
+            );
+        }
+        if !place_ok {
+            c.add(
+                line,
+                "dynamic-sql",
+                "EXECUTE format: a %I or %L stands where a word of the statement can stand, and quote_ident leaves most words of the language as they are (an argument 'drop' makes the word drop): a placeholder follows FROM, INTO, UPDATE, JOIN, TABLE, SET, WHERE, AND, OR, a bracket, a comma, a dot or an operator, where a name or a value is expected",
+            );
+        }
+    }
+}
+
+/// The template of an `EXECUTE format`, read as SQL. It is read from the text with each placeholder
+/// marked (`mark_placeholders`, which knows the numbered forms `%1$I` and `%2$L` as it knows `%I`
+/// and `%L`), never from the text as written: what is checked is what the server will get, with a
+/// name or a literal where a placeholder stands.
+///
+/// A template that does not tokenize is refused. An unclosed comment, string, dollar-quoted text
+/// or quoted name is closed by an argument (`format('DELETE FROM {schema}.t WHERE /* %L', 'x */
+/// true; DELETE FROM other.t -- ')` is two statements), and nothing in it would be read.
+fn check_template(c: &mut Ctx, tpl: &str, line: usize) {
+    let (marked, count) = mark_placeholders(tpl);
+    let tk = match tokenize(&marked) {
+        Ok(tk) => tk,
+        Err((_, why)) => {
+            c.add(
+                line,
+                "dynamic-sql",
+                format!(
+                    "EXECUTE format: the template is not SQL the lint can read ({why}): a comment, a string, a dollar-quoted text or a quoted name that the template leaves open is closed by an argument, and the text after it is then a statement of the argument's own. Close each of them in the template"
+                ),
+            );
+            return;
+        }
+    };
+    if count > 0 {
+        check_template_places(c, &tk, count, line);
+    }
+    // The template is SQL too: the name rules apply to what it names, with a name (`x`) or a
+    // literal (`'x'`) where a placeholder stands.
+    let text = marked.replace('\u{1}', "x").replace('\u{2}', "'x'");
+    let Ok(inner) = tokenize(&text) else {
+        c.add(
+            line,
+            "dynamic-sql",
+            "EXECUTE format: the template is not SQL the lint can read",
+        );
+        return;
+    };
+    let mut sub = Vec::new();
+    let mut cc = Ctx {
+        statement: c.statement,
+        problems: &mut sub,
+        module: c.module,
+        imports: c.imports,
+    };
+    check_references(&mut cc, &inner, true);
+    // A function or a procedure made by the template has a body, and a body is read only where it
+    // is written as the step's own text (`lint_body_text`): the body of one that the template
+    // makes would run unread. Make the function in the step.
+    for i in 0..inner.len() {
+        if created_function_name(&inner, i).is_some() {
+            cc.add(
+                inner[i].line,
+                "dynamic-sql",
+                "CREATE FUNCTION and CREATE PROCEDURE are not made by a template: the body of such a function is read only where it is written in the step. Write the function as a statement of the step",
+            );
+        }
+    }
+    for mut p in sub {
+        p.line = line;
+        p.message = format!("in the EXECUTE format template: {}", p.message);
+        c.problems.push(p);
+    }
+}
+
 fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
     for (i, tok) in t.iter().enumerate() {
         if !word(t, i, "execute") {
             continue;
         }
         // `CREATE TRIGGER ... EXECUTE FUNCTION f()` and `EXECUTE PROCEDURE f()` are not dynamic.
-        if word(t, i + 1, "function") || word(t, i + 1, "procedure") {
+        // Nothing else that starts `EXECUTE function` or `EXECUTE procedure` is: in a function
+        // body those are names of variables.
+        if is_trigger_clause(t, i, body) {
             continue;
         }
         if !body {
@@ -1115,22 +2026,16 @@ fn check_execute(c: &mut Ctx, t: &[Tok], body: bool) {
             if let Err(why) = format_is_safe(tpl) {
                 c.add(tok.line, "dynamic-sql", format!("EXECUTE format: {why}"));
             }
-            // The template is SQL too: the name rules apply to what it names.
-            if let Ok(inner) = tokenize(&tpl.replace("%I", "x").replace("%L", "'x'")) {
-                let mut sub = Vec::new();
-                let mut cc = Ctx {
-                    statement: c.statement,
-                    problems: &mut sub,
-                    module: c.module,
-                    imports: c.imports,
-                };
-                check_references(&mut cc, &inner, true);
-                for mut p in sub {
-                    p.line = tok.line;
-                    p.message = format!("in the EXECUTE format template: {}", p.message);
-                    c.problems.push(p);
-                }
+            // The template is the literal and nothing joined to it: `format('a' || 'b', ...)`
+            // would leave everything after the first piece unread.
+            if !(sym(t, i + 4, ',') || sym(t, i + 4, ')')) {
+                c.add(
+                    tok.line,
+                    "dynamic-sql",
+                    "EXECUTE format: the template is one literal, with nothing joined to it (a template written in pieces is read in the first piece only)",
+                );
             }
+            check_template(c, tpl, tok.line);
             continue;
         }
         c.add(
@@ -1148,6 +2053,15 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
     for i in 0..t.len() {
         if word(t, i, "set") {
             check_set_clause(c, t, i, true);
+        }
+        // `RESET ALL` or `RESET search_path` in the header would undo the `SET search_path` clause
+        // before it (the clauses are applied in the order written).
+        if word(t, i, "reset") && !reset_is_a_name(t, i) {
+            c.add(
+                t[i].line,
+                "setting",
+                "RESET in the header of a function undoes the SET clauses before it: a function says SET search_path = {schema}, pg_temp and nothing else of that kind",
+            );
         }
         if word(t, i, "set") && word(t, i + 1, "search_path") {
             sets += 1;
@@ -1169,9 +2083,12 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
             "a function says SET search_path = {schema}, pg_temp, once: it then runs as its caller and finds its own schema's objects first, and nobody else's",
         );
     }
-    // The language: plpgsql or sql.
+    // The language: plpgsql or sql. One `language` word only: a parameter named language, whose
+    // type is called `sql`, would stand before the real clause and be read as it.
+    let languages = (0..t.len()).filter(|&i| word(t, i, "language")).count();
     let lang = (0..t.len()).find(|&i| word(t, i, "language"));
-    let ok = lang.is_some_and(|i| {
+    let ok = languages == 1
+        && lang.is_some_and(|i| {
         matches!(t.get(i + 1).map(|x| &x.t), Some(T::Word(w)) if w == "plpgsql" || w == "sql")
             || matches!(t.get(i + 1).map(|x| &x.t), Some(T::Str(w)) if w.eq_ignore_ascii_case("plpgsql") || w.eq_ignore_ascii_case("sql"))
     });
@@ -1179,7 +2096,7 @@ fn check_function_header(c: &mut Ctx, t: &[Tok], line: usize) {
         c.add(
             line,
             "language",
-            "a function is LANGUAGE plpgsql or LANGUAGE sql: other languages run code the lint cannot read",
+            "a function has one LANGUAGE clause, plpgsql or sql: other languages run code the lint cannot read (a parameter or a column named language is refused too: rename it)",
         );
     }
     if (0..t.len()).any(|i| word(t, i, "begin") && word(t, i + 1, "atomic")) {
@@ -1356,7 +2273,7 @@ fn main_verb(t: &[Tok]) -> Option<&str> {
         return Some(first.as_str());
     }
     let mut depth = 0i32;
-    for x in &t[1..] {
+    for (k, x) in t.iter().enumerate().skip(1) {
         match &x.t {
             T::Sym('(') => depth += 1,
             T::Sym(')') => depth -= 1,
@@ -1365,7 +2282,12 @@ fn main_verb(t: &[Tok]) -> Option<&str> {
                     && matches!(
                         w.as_str(),
                         "select" | "insert" | "update" | "delete" | "values" | "table"
-                    ) =>
+                    )
+                    // The name of a common table expression: `WITH update AS (...)`,
+                    // `WITH RECURSIVE update(a) AS (...)`, `WITH a AS (...), update AS (...)`.
+                    // `update` and `delete` are names the language lets a table or a
+                    // column have.
+                    && !(word(t, k - 1, "with") || word(t, k - 1, "recursive") || sym(t, k - 1, ',')) =>
             {
                 return Some(w.as_str());
             }
@@ -1401,6 +2323,94 @@ pub fn lint_linked(
     kind: SqlKind,
 ) -> Result<Vec<Statement>, Vec<Problem>> {
     lint_in(Some(module), imports, sql, kind)
+}
+
+/// A string constant as written (`raw`, with its prefix) that is an escape string (`E'...'`,
+/// `U&'...'`) or has a backslash in it: a body in such a form is refused.
+fn is_escape_text(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    lower.starts_with('e') || lower.starts_with("u&") || raw.contains('\\')
+}
+
+/// The text of a function body, read as SQL: its words, its `EXECUTE`s and its strings, and the
+/// function that it makes in a dollar-quoted text or a string of its own (the words of that text
+/// are read like the others, and its header like a function of the step). A dollar-quoted text of
+/// another kind is a string: it may not name the read view of a typed model. Lines count from 1
+/// at the first line of `body`.
+fn lint_body_text(c: &mut Ctx, body: &str, depth: usize) {
+    if depth > 4 {
+        c.add(
+            1,
+            "syntax",
+            "functions are made inside functions to a depth that the lint does not follow",
+        );
+        return;
+    }
+    let bt = match tokenize(body) {
+        Ok(t) => t,
+        Err((l, m)) => {
+            c.add(l, "syntax", format!("in the body: {m}"));
+            return;
+        }
+    };
+    check_references(c, &bt, true);
+    check_execute(c, &bt, true);
+    check_own_strings(c, &bt);
+    for (k, tok) in bt.iter().enumerate() {
+        let text = match &tok.t {
+            T::Body(b) => b.as_str(),
+            T::Str(s) if k > 0 && word(&bt, k - 1, "as") => s.as_str(),
+            _ => continue,
+        };
+        // The statement the text is in: a `CREATE FUNCTION` or `CREATE PROCEDURE`, or not.
+        let mut from = k;
+        while from > 0 && !at_statement_start(&bt, from) {
+            from -= 1;
+        }
+        let makes_function = word(&bt, from, "create")
+            && bt
+                .iter()
+                .skip(from)
+                .take(5)
+                .any(|x| matches!(&x.t, T::Word(w) if w == "function" || w == "procedure"));
+        if !makes_function {
+            if matches!(tok.t, T::Body(_)) && names_own_view(text) {
+                check_own_strings(
+                    c,
+                    &[Tok {
+                        t: T::Str(text.to_string()),
+                        ..tok.clone()
+                    }],
+                );
+            }
+            continue;
+        }
+        let end = (k..bt.len())
+            .find(|&j| sym(&bt, j, ';'))
+            .unwrap_or(bt.len());
+        check_function_header(c, &bt[from..end], bt[from].line);
+        if matches!(tok.t, T::Str(_)) && is_escape_text(&body[tok.start..tok.end]) {
+            c.add(
+                tok.line,
+                "escape-body",
+                "a function body written as E'...', U&'...' or a string with a backslash is not allowed: write the body as a dollar-quoted text: AS $$ ... $$",
+            );
+        }
+        let mut sub = Vec::new();
+        {
+            let mut cc = Ctx {
+                statement: c.statement,
+                problems: &mut sub,
+                module: c.module,
+                imports: c.imports,
+            };
+            lint_body_text(&mut cc, text, depth + 1);
+        }
+        for mut p in sub {
+            p.line += tok.line - 1;
+            c.problems.push(p);
+        }
+    }
 }
 
 fn lint_in(
@@ -1480,42 +2490,62 @@ fn lint_in(
             check_function_header(&mut c, g, line);
         }
         // Bodies and function bodies given as strings.
-        for tok in g.iter() {
+        for (k, tok) in g.iter().enumerate() {
+            let after_as = k > 0 && word(g, k - 1, "as");
             let inner = match &tok.t {
                 T::Body(b) => Some(b.as_str()),
                 T::Str(s)
                     if is_function
                         && g.iter().any(|x| matches!(&x.t, T::Word(w) if w == "as"))
-                        && s.contains(char::is_whitespace) =>
+                        && (after_as || s.contains(char::is_whitespace)) =>
                 {
+                    // A body written as a string of its own: a way to write a name or a keyword
+                    // that the lint reads as the server does only if it decodes every escape. The
+                    // lint decodes them, and refuses the forms all the same: a body is one more
+                    // place where a lint that is one escape form behind is passed by every rule.
+                    if is_escape_text(&sql[tok.start..tok.end]) {
+                        c.add(
+                            tok.line,
+                            "escape-body",
+                            "a function body written as E'...', U&'...' or a string with a backslash is not allowed: a name or a keyword can be written with an escape in it. Write the body as a dollar-quoted text: AS $$ ... $$",
+                        );
+                    }
                     Some(s.as_str())
                 }
                 _ => None,
             };
-            let Some(body) = inner else { continue };
+            let Some(body) = inner else {
+                // A string literal: the lint does not read it as SQL, and it may not name the view
+                // of a typed model (D99 Decision 18).
+                check_own_strings(&mut c, std::slice::from_ref(tok));
+                continue;
+            };
             if !is_function {
                 // A dollar-quoted text in a statement that is not a function: a literal.
+                if names_own_view(body) {
+                    check_own_strings(
+                        &mut c,
+                        &[Tok {
+                            t: T::Str(body.to_string()),
+                            ..tok.clone()
+                        }],
+                    );
+                }
                 continue;
             }
-            match tokenize(body) {
-                Ok(bt) => {
-                    let mut sub = Vec::new();
-                    {
-                        let mut cc = Ctx {
-                            statement: n + 1,
-                            problems: &mut sub,
-                            module,
-                            imports,
-                        };
-                        check_references(&mut cc, &bt, true);
-                        check_execute(&mut cc, &bt, true);
-                    }
-                    for mut p in sub {
-                        p.line += tok.line - 1;
-                        c.problems.push(p);
-                    }
-                }
-                Err((l, m)) => c.add(tok.line + l - 1, "syntax", format!("in the body: {m}")),
+            let mut sub = Vec::new();
+            {
+                let mut cc = Ctx {
+                    statement: n + 1,
+                    problems: &mut sub,
+                    module,
+                    imports,
+                };
+                lint_body_text(&mut cc, body, 0);
+            }
+            for mut p in sub {
+                p.line += tok.line - 1;
+                c.problems.push(p);
             }
         }
         if kind == SqlKind::Sql
