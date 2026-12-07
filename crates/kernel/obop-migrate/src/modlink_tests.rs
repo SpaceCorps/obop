@@ -737,3 +737,94 @@ fn an_up_to_date_database_gets_the_grants_the_declarations_say_and_loses_the_one
     let e = m3.sync_module_links().unwrap_err();
     assert!(e.contains("does not export _v1_rows"), "{e}");
 }
+
+/// The copy a rehearsal starts from: its records say which step each module is at, and it holds
+/// no module tables (a rehearsal restores the records of a backup only).
+fn at_step(w: &World, module: &str, version: u32) {
+    let mut f = obop_storage::Fields::new();
+    f.insert("version".into(), serde_json::Value::from(version));
+    w.backend
+        .apply(&[obop_storage::Op::Put {
+            model: crate::META_MODEL.into(),
+            id: format!("sql-{module}"),
+            fields: f,
+        }])
+        .unwrap();
+}
+
+/// I-02 of the module SQL lifecycle. A rehearsal makes the schema of every module before any step
+/// runs, and drops what an earlier rehearsal left only once: the steps that the copy says have run
+/// are replayed for every module, in the order of the build, also for a module that has no step to
+/// run, and the steps of one module do not take away what an earlier module made. Before the fix
+/// the schemas were dropped once per module with pending steps, so beta's step, which makes a
+/// view over alpha's export when it runs, found no `mod_alpha`, and only the last module was
+/// proved.
+#[test]
+fn a_rehearsal_keeps_every_modules_schema_so_a_step_may_read_an_export_made_by_an_earlier_module() {
+    let Some(w) = World::new() else { return };
+    let links = cycle();
+    let opts = crate::RunOptions {
+        window: true,
+        rehearsal: true,
+        ..crate::RunOptions::default()
+    };
+    let alpha_2 = ModuleMigration::sql(
+        "alpha 2",
+        "ALTER TABLE {schema}.secret ADD COLUMN since date;",
+    )
+    .tables(&["secret"]);
+    // Alpha has run its first step and has nothing left; beta is new.
+    at_step(&w, "alpha", 1);
+    let m = w.migrator(
+        vec![
+            alpha(&[ModuleMigration::sql("alpha 1", ALPHA_1)], &links),
+            beta(&[ModuleMigration::sql("beta 1", BETA_1)], &links),
+        ],
+        &links,
+    );
+    let r = m.run_with(&opts).unwrap();
+    assert_eq!(
+        r.module_applied
+            .iter()
+            .map(|x| (x.0.as_str(), x.1))
+            .collect::<Vec<_>>(),
+        [("beta", 1)]
+    );
+    assert_eq!(w.count("SELECT count(*) FROM mod_beta.joined"), 1);
+    assert_eq!(w.count("SELECT count(*) FROM mod_alpha.secret"), 2);
+    m.drop_rehearsal_schemas().unwrap();
+    assert_eq!(
+        w.count("SELECT count(*) FROM pg_namespace WHERE nspname IN ('mod_alpha', 'mod_beta')"),
+        0,
+        "nothing of the modules is left"
+    );
+    // Alpha has a step to run as well: both modules are proved, in the order of the build, and
+    // beta's step still finds alpha's export.
+    w.backend.import(true, &mut || Ok(None)).unwrap();
+    at_step(&w, "alpha", 1);
+    let m = w.migrator(
+        vec![
+            alpha(
+                &[ModuleMigration::sql("alpha 1", ALPHA_1), alpha_2.clone()],
+                &links,
+            ),
+            beta(&[ModuleMigration::sql("beta 1", BETA_1)], &links),
+        ],
+        &links,
+    );
+    let r = m.run_with(&opts).unwrap();
+    assert_eq!(
+        r.module_applied
+            .iter()
+            .map(|x| (x.0.as_str(), x.1))
+            .collect::<Vec<_>>(),
+        [("alpha", 2), ("beta", 1)]
+    );
+    assert_eq!(
+        w.count("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'mod_alpha' AND table_name = 'secret' AND column_name = 'since'"),
+        1,
+        "alpha's step 2 is still there after beta's step ran"
+    );
+    assert_eq!(w.count("SELECT count(*) FROM mod_beta.joined"), 1);
+    m.drop_rehearsal_schemas().unwrap();
+}
