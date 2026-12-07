@@ -365,10 +365,31 @@ fn module_summary(applied: &[(String, u32, String, String)]) -> String {
     format!("; module steps: {}", parts.join(", "))
 }
 
-/// `obop migrate rehearse --from BACKUP [--scratch URL] [--db URL] [--out FILE] [--allow-plain]`.
+/// `obop migrate rehearse --from BACKUP [--scratch URL | --scratch-file FILE] [--db URL]
+/// [--out FILE] [--allow-plain]`.
+///
+/// Without `--scratch` the scratch database is the one `OBOP_SCRATCH_DATABASE_URL` names (else a
+/// temporary SQLite file), so an address with a password need not be on the command line, where
+/// the machine's process list shows it; `--scratch-file` reads it from a file instead. The flag
+/// wins; no message prints the address with its password.
 fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let from = take(args, "--from").ok_or_else(usage)?;
-    let scratch = take(args, "--scratch");
+    let scratch = crate::storage_cli::address(
+        args,
+        "--scratch",
+        "--scratch-file",
+        crate::storage_cli::SCRATCH_VAR,
+    )?;
+    // An address from the variable or a file is the operator's own, as one on the command line
+    // is (docs/DEPLOY.md "Which address a command uses"): a direct connection.
+    if let Some(a) = scratch.as_deref() {
+        crate::ops::apply_address_rule(&[a]);
+    }
+    let secrets: Vec<String> = [scratch.clone(), Some(url.to_string())]
+        .into_iter()
+        .flatten()
+        .collect();
+    let scrubbed = |t: &str| crate::storage_cli::scrub_all(t, &secrets);
     let out = take(args, "--out");
     let keys = backup_keys_for(args).map_err(|e| fail(&e))?;
     if !args.is_empty() {
@@ -397,8 +418,8 @@ fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Bu
             .module_steps()
             .map_err(|e| fail(&format!("error: {e}")))?,
     })
-    .map_err(|e| crate::backup_cli::failure_of("error", &e))?;
-    print!("{}", r.render());
+    .map_err(|e| crate::backup_cli::failure_of("error", &scrubbed(&e)))?;
+    print!("{}", scrubbed(&r.render()));
     if let Some(out) = out {
         let j = r
             .receipt(now)
