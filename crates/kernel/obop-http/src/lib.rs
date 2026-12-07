@@ -1560,7 +1560,7 @@ mod fault_answers {
         obop_storage::fault::clear();
         let (r, lines) = super::log_capture::captured(|| {
             respond(Err(CallError::Handler(
-                "lock_timeout: waited 60 s for the write lock dispatcher.txn, which another write held the whole time".into(),
+                "lock_timeout: gave up waiting for the write lock dispatcher.txn (the limit is 60 s for each wait), which another write held".into(),
             )))
         });
         assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);

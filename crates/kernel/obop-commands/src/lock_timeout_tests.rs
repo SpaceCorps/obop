@@ -117,7 +117,7 @@ fn a_write_that_waits_out_the_write_lock_is_a_503_to_retry_and_changes_nothing()
 #[test]
 fn a_lock_timeout_after_a_write_of_the_same_request_says_partial() {
     let e = CallError::Handler(
-        "lock_timeout: waited 60 s for the write lock dispatcher.txn, which another write held the whole time".into(),
+        "lock_timeout: gave up waiting for the write lock dispatcher.txn (the limit is 60 s for each wait), which another write held".into(),
     );
     let wrote = Outcome {
         wrote: true,

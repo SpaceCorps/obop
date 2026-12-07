@@ -761,7 +761,7 @@ pub(crate) fn lock_timeout_refusal(key: &str, wait: std::time::Duration) -> Stri
     coded(
         code::LOCK_TIMEOUT,
         &format!(
-            "waited {} s for the write lock {key}, which another write held the whole time",
+            "gave up waiting for the write lock {key} (the limit is {} s for each wait), which another write held",
             wait.as_secs_f64()
         ),
     )
