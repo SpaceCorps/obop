@@ -1683,6 +1683,7 @@ mod tests {
             oid: "o".into(),
             amr: vec![],
             auth_time: None,
+            profile: Default::default(),
         }
     }
 

@@ -187,6 +187,64 @@ pub struct SsoIdentity {
     /// The `amr` claim as a list (absent: empty).
     pub amr: Vec<String>,
     pub auth_time: Option<u64>,
+    /// What the token says about the person beyond who they are (D106). Read by the verifier
+    /// after the signature; used only by an open sign-in (a provider with `auto_create` on) and
+    /// never stored, logged or shown otherwise.
+    pub profile: SsoProfile,
+}
+
+/// The profile claims of a verified id token that an open sign-in reads (D106). With the scope
+/// `openid profile` that obop asks for, Microsoft's documentation of v2.0 id tokens names
+/// `preferred_username` and `name` as the claims of the `profile` scope, `idp` as the claim that
+/// names another identity provider than the issuer (a guest), and `acct` as an optional claim of
+/// the app registration (0 a member of the tenant, 1 a guest). General knowledge, not tried
+/// against a real tenant. Its `Debug` form names which claims are present, never their values.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct SsoProfile {
+    /// `preferred_username`, lower case, when it is text of at most 256 characters without
+    /// control characters. The address an open sign-in admits and matches the grant list on.
+    pub username: Option<String>,
+    /// `name`, when it is text of at most 256 characters; control characters are dropped.
+    pub name: Option<String>,
+    /// `idp`, when present. A value that is not text is `"?"`, so a rule that refuses a present
+    /// `idp` refuses it too.
+    pub idp: Option<String>,
+    /// `acct`, when present. A value that is not a whole number is `u64::MAX`.
+    pub acct: Option<u64>,
+}
+
+impl std::fmt::Debug for SsoProfile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let set = |o: bool| if o { "(present)" } else { "(absent)" };
+        f.debug_struct("SsoProfile")
+            .field("username", &set(self.username.is_some()))
+            .field("name", &set(self.name.is_some()))
+            .field("idp", &set(self.idp.is_some()))
+            .field("acct", &self.acct)
+            .finish()
+    }
+}
+
+/// A change of the open sign-in settings of the provider (D106); `None` keeps the stored value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SsoOpenChange {
+    /// Whether a verified sign-in that nobody is bound to makes an account and binds it.
+    pub auto_create: Option<bool>,
+    /// The domains whose addresses an open sign-in admits (exact, lower case). Empty: none.
+    pub allowed_domains: Option<Vec<String>>,
+    /// The groups every account of an open sign-in holds while it is governed by the list.
+    pub default_groups: Option<Vec<String>>,
+    /// Whether a Microsoft sign-in is enough for an administrator the grant list made.
+    pub trust_idp_for_admins: Option<bool>,
+}
+
+/// One row of a grant list file (D106): an address and the groups it is granted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SsoGrantRow {
+    /// The line of the file, for messages.
+    pub line: usize,
+    pub email: String,
+    pub groups: Vec<String>,
 }
 
 impl SsoIdentity {
@@ -349,4 +407,62 @@ pub trait SsoApi: Send + Sync {
     /// The accounts with their binding and SSO-only flag, and how many break-glass administrators
     /// the instance has. For administrators.
     fn bindings(&self, admin: &Principal) -> Result<serde_json::Value, SsoError>;
+
+    // ---- the open sign-in and the grant list (D106; an identity provider without them refuses) ----
+
+    /// Change the open sign-in settings of the provider. `known` are the registered groups.
+    fn set_open(
+        &self,
+        _admin: &Principal,
+        _change: &SsoOpenChange,
+        _known: &[String],
+    ) -> Result<serde_json::Value, SsoError> {
+        Err(no_open())
+    }
+
+    /// The grant list: every entry with the accounts it governs, and the settings.
+    fn grants(&self, _admin: &Principal) -> Result<serde_json::Value, SsoError> {
+        Err(no_open())
+    }
+
+    /// Set the groups of one address (an entry is made or replaced) and apply it at once.
+    fn grant_set(
+        &self,
+        _admin: &Principal,
+        _email: &str,
+        _groups: &[String],
+        _known: &[String],
+    ) -> Result<serde_json::Value, SsoError> {
+        Err(no_open())
+    }
+
+    /// Remove the entry of one address and apply that at once.
+    fn grant_remove(
+        &self,
+        _admin: &Principal,
+        _email: &str,
+    ) -> Result<serde_json::Value, SsoError> {
+        Err(no_open())
+    }
+
+    /// Replace the whole list by `rows` (all rows are checked first; one bad row changes
+    /// nothing) and apply it at once; `dry_run` only says what would change.
+    fn grants_import(
+        &self,
+        _admin: &Principal,
+        _rows: &[SsoGrantRow],
+        _known: &[String],
+        _dry_run: bool,
+    ) -> Result<serde_json::Value, SsoError> {
+        Err(no_open())
+    }
+
+    /// Apply the list and the default groups to every governed account now.
+    fn grants_apply(&self, _admin: &Principal) -> Result<serde_json::Value, SsoError> {
+        Err(no_open())
+    }
+}
+
+fn no_open() -> SsoError {
+    SsoError::Unavailable("this identity provider has no open sign-in".into())
 }

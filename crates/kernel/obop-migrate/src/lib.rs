@@ -951,7 +951,13 @@ impl Migrator {
                 }
             }
         }
+        // A rehearsal makes every module's schema once, before the reads of the typed models
+        // (they are views in those schemas), and replays the steps that have run after them.
+        let rehearsed = opts.rehearsal && self.clear_rehearsal()?;
         self.sync_reads_first(opts, &mut report)?;
+        if rehearsed {
+            self.replay_rehearsal()?;
+        }
         self.run_modules(opts, &mut report)?;
         self.sync_links(opts, &mut report)?;
         Ok(report)

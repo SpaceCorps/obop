@@ -720,12 +720,37 @@ impl Build {
                     )
                 })?,
             };
+            // A module whose steps have not all run on this database (a backup before `obop
+            // migrate run`, by the operator or by the run itself) may still wait for the step
+            // that makes its export; a module at its latest step keeps the strict check (item 3 of
+            // the module SQL lifecycle).
+            let mut pending = Vec::new();
+            if let Some(backend) = export_from {
+                for d in mb.modules() {
+                    let stored = backend
+                        .get(obop_migrate::META_MODEL, &format!("sql-{}", d.steps.module))
+                        .map_err(|e| {
+                            format!(
+                                "module {}: its version could not be read: {e}",
+                                d.steps.module
+                            )
+                        })?
+                        .and_then(|f| f.get("version").and_then(serde_json::Value::as_u64))
+                        .unwrap_or(0);
+                    if stored < u64::from(d.steps.latest()) {
+                        pending.push(d.steps.module.clone());
+                    }
+                }
+            }
             // The sessions the modules declare, as the serving pool opens it: a database of a
             // locale a module did not declare is refused here too.
             let pool = ModuleSqlPool::open_linked(
                 &cfg,
                 &self.sql_sessions(&ids),
-                &self.links().map_err(|e| e.to_string())?,
+                &self
+                    .links()
+                    .map_err(|e| e.to_string())?
+                    .with_pending(pending),
             )
             .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
             mb = mb.with_pool(pool);

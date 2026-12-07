@@ -695,6 +695,14 @@ description = "Usuń powiązanie konta z tożsamością Microsoft. Odmowa, dopó
 label = "Ustaw tylko Microsoft"
 description = "Sprawia, że konto loguje się wyłącznie przez Microsoft (odrzuca wtedy samo hasło i sam klucz dostępu), albo to cofa. Podaj id i sso_only (true lub false). Konto musi być powiązane, a co najmniej dwóch innych administratorów musi nadal logować się lokalnie z drugim składnikiem. Kończy sesje konta"
 
+[labels.pl.model.user_account.field.sso_email]
+label = "Adres logowania Microsoft"
+description = "Adres logowania podany przez Microsoft przy ostatnim otwartym logowaniu, z którym porównuje lista uprawnień; pusty, gdy otwarte logowanie nie zarządza kontem"
+
+[labels.pl.model.user_account.field.sso_name]
+label = "Nazwa Microsoft"
+description = "Nazwa podana przez Microsoft przy ostatnim otwartym logowaniu; pusta, gdy otwarte logowanie nie zarządza kontem"
+
 [labels.pl.model.sso_provider]
 name = "Logowanie przez Microsoft"
 description = "Dzierżawa Microsoft Entra, przez którą logują się osoby: jedna dzierżawa, ustalona jej identyfikatorem. Zmieniają ją tylko administratorzy, nigdy agent"
@@ -742,6 +750,74 @@ description = "Ustaw dzierżawę Microsoft Entra, przez którą logują się oso
 [labels.pl.model.sso_provider.action.clear]
 label = "Usuń"
 description = "Usuń konfigurację logowania przez Microsoft. Powiązania pozostają. Konta logujące się wyłącznie przez Microsoft mogą wtedy wejść tylko przez administratorów, którzy zachowują hasło i drugi składnik. Odmowa dla agentów"
+
+[labels.pl.model.sso_provider.field.auto_create]
+label = "Automatyczne tworzenie kont"
+description = "Czy pierwsze logowanie Microsoft z dzierżawy, do którego nikt nie jest powiązany, samo tworzy konto tylko z Microsoft (otwarte logowanie)"
+
+[labels.pl.model.sso_provider.field.allowed_domains]
+label = "Dozwolone domeny"
+description = "Domeny adresów logowania, które otwarte logowanie dopuszcza, rozdzielone przecinkami; puste nie dopuszcza nikogo"
+
+[labels.pl.model.sso_provider.field.default_groups]
+label = "Grupy domyślne"
+description = "Grupy każdego konta zarządzanego przez otwarte logowanie, rozdzielone przecinkami"
+
+[labels.pl.model.sso_provider.field.trust_idp_for_admins]
+label = "Ufaj Microsoft dla administratorów"
+description = "Czy logowanie Microsoft wystarcza administratorowi z listy uprawnień, bez drugiego składnika obop"
+
+[labels.pl.model.sso_provider.action.set_open]
+label = "Ustaw otwarte logowanie"
+description = "Zmień otwarte logowanie: auto_create (wymaga dwóch administratorów logujących się lokalnie z drugim składnikiem), allowed_domains, default_groups i trust_idp_for_admins. To, czego nie podano, zachowuje wartość. Odmowa dla agentów"
+
+[labels.pl.model.sso_grant]
+name = "Lista uprawnień logowania Microsoft"
+description = "Grupy nadawane każdemu adresowi logowania w otwartym logowaniu Microsoft. Decyduje o nadanych przez siebie grupach od razu i przy każdym logowaniu; grupy nadane ręcznie pozostają. Zmieniają ją tylko administratorzy; agent może tylko zaproponować zmianę"
+
+[labels.pl.model.sso_grant.field.email]
+label = "Adres logowania"
+description = "Adres logowania wpisu, porównywany bez względu na wielkość liter"
+
+[labels.pl.model.sso_grant.field.groups]
+label = "Grupy"
+description = "Grupy adresu, rozdzielone przecinkami. Dane wejściowe add: pełna lista po zmianie"
+
+[labels.pl.model.sso_grant.field.accounts]
+label = "Konta"
+description = "Konta zarządzane przez otwarte logowanie pod tym adresem, rozdzielone przecinkami"
+
+[labels.pl.model.sso_grant.field.csv]
+label = "Tekst CSV"
+description = "Dane wejściowe import: cała lista jako tekst CSV z kolumnami email i groups; zastępuje listę. Wynik export: lista w tej postaci"
+
+[labels.pl.model.sso_grant.field.dry_run]
+label = "Próba na sucho"
+description = "Dane wejściowe import: tylko powiedz, co by się zmieniło"
+
+[labels.pl.model.sso_grant.field.result]
+label = "Wynik"
+description = "Wynik remove, import i apply: co się zmieniło, słowami"
+
+[labels.pl.model.sso_grant.action.add]
+label = "Dodaj"
+description = "Nadaj adresowi logowania jego grupy (pełna lista; istniejący wpis jest zastępowany). Działa od razu na zarządzane konto tego adresu. platform.admin tylko, dopóki zostaje dwóch lokalnych administratorów z drugim składnikiem. Podaj email i groups"
+
+[labels.pl.model.sso_grant.action.remove]
+label = "Usuń"
+description = "Usuń wpis adresu logowania. Nadane przez niego grupy są od razu odbierane kontu; nadane ręcznie zostają. Podaj email"
+
+[labels.pl.model.sso_grant.action.import]
+label = "Importuj"
+description = "Zastąp całą listę tekstem CSV (kolumny email i groups) i od razu ją zastosuj. Każdy wiersz jest najpierw sprawdzany; jeden błędny wiersz niczego nie zmienia. Podaj csv i opcjonalnie dry_run"
+
+[labels.pl.model.sso_grant.action.export]
+label = "Eksportuj"
+description = "Cała lista jako tekst CSV (kolumny email i groups), w postaci, którą czyta import"
+
+[labels.pl.model.sso_grant.action.apply]
+label = "Zastosuj"
+description = "Zastosuj teraz listę i grupy domyślne do każdego zarządzanego konta (po przywróceniu lub gdy znów jest dwóch lokalnych administratorów)"
 
 [labels.pl.model.instance_brand]
 name = "Marka instancji"

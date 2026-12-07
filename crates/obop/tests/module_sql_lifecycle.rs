@@ -1,0 +1,455 @@
+//! The life of module SQL across images, through a real process of a customer's binary (the
+//! example `module_lifecycle`) and a real PostgreSQL database (the server `OBOP_TEST_POSTGRES_URL`
+//! names; these tests skip without it). Each test is an operator's order of commands:
+//!
+//! - an optional module that is off has a group role (`obop modules sql provision` covers it, D98
+//!   C3), and no process may refuse to start because of it;
+//! - a backup taken before `obop migrate run` (the strict order of D73: backup, rehearse, run) of
+//!   an image that adds an export lets the export wait for the step that makes it, and still
+//!   refuses an export whose step has run and whose view is gone;
+//! - a rehearsal keeps the schema of a module whose view a later module's step reads when it is
+//!   made, and makes the schema of a module that has no step left to run.
+//!
+//! The binary is built by `cargo test -p obop` (the examples of the package are built in the same
+//! run); a run of this test alone builds it first with `cargo build -p obop --example
+//! module_lifecycle`.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const SECRET: &str = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
+
+fn lifecycle_bin() -> PathBuf {
+    let mut path = std::env::current_exe().unwrap();
+    path.pop();
+    if path.ends_with("deps") {
+        path.pop();
+    }
+    let bin = path
+        .join("examples")
+        .join(format!("module_lifecycle{}", std::env::consts::EXE_SUFFIX));
+    assert!(
+        bin.exists(),
+        "{} is missing: run `cargo test -p obop`, or `cargo build -p obop --example module_lifecycle` first",
+        bin.display()
+    );
+    bin
+}
+
+struct Ran {
+    out: String,
+    err: String,
+    code: i32,
+}
+
+impl Ran {
+    fn text(&self) -> String {
+        format!("exit {}\n{}{}", self.code, self.out, self.err)
+    }
+}
+
+/// One database of the test with its module login, and the commands an operator runs on it.
+struct Instance {
+    db: obop_storage::testing::TestDb,
+    login: String,
+    login_url: String,
+    dir: PathBuf,
+}
+
+impl Instance {
+    fn new(tag: &str) -> Option<Instance> {
+        if std::env::var("OBOP_MODULE_DATABASE_URL").is_ok() {
+            eprintln!("skipped: OBOP_MODULE_DATABASE_URL is set in this environment");
+            return None;
+        }
+        let mut db = obop_storage::testing::TestDb::new()?;
+        let login_url = db
+            .role(
+                "modsql",
+                "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+            )
+            .unwrap();
+        let login = db.role_name("modsql");
+        let dir = std::env::temp_dir().join(format!(
+            "obop-module-lifecycle-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Some(Instance {
+            db,
+            login,
+            login_url,
+            dir,
+        })
+    }
+
+    fn owner(&self) -> String {
+        self.db.url().to_string()
+    }
+
+    fn file(&self, name: &str) -> String {
+        self.dir.join(name).to_string_lossy().into_owned()
+    }
+
+    /// Run the binary of image `stage` with the optional modules `on`, against this database.
+    fn run(&self, stage: u32, on: &str, args: &[&str]) -> Ran {
+        self.run_with_env(stage, on, args, &[])
+    }
+
+    /// As [`Instance::run`], with more environment variables set (for the run only).
+    fn run_with_env(&self, stage: u32, on: &str, args: &[&str], env: &[(&str, &str)]) -> Ran {
+        let stage = stage.to_string();
+        let owner = self.owner();
+        let mut cmd = Command::new(lifecycle_bin());
+        cmd.args(args)
+            .current_dir(&self.dir)
+            .env_remove("OBOP_TOKEN")
+            .env_remove("OBOP_BACKUP_DIR")
+            .env("OBOP_DATABASE_URL", &owner)
+            .env("OBOP_MODULE_DATABASE_URL", &self.login_url)
+            .env("OBOP_DB_MODULE_ROLE", &self.login)
+            .env("OBOP_OPTIONAL_MODULES", on)
+            .env("OBOP_SECRET_KEY", SECRET)
+            .env("OBOP_UPDATE_FEED", "off")
+            .env("LIFECYCLE_STAGE", &stage)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        let mut child = cmd.spawn().unwrap();
+        child.stdin.take().unwrap().write_all(b"").unwrap();
+        let o = child.wait_with_output().unwrap();
+        Ran {
+            out: String::from_utf8_lossy(&o.stdout).into_owned(),
+            err: String::from_utf8_lossy(&o.stderr).into_owned(),
+            code: o.status.code().unwrap_or(-1),
+        }
+    }
+
+    /// Run, and fail the test with what the command said unless it ended with status 0.
+    fn ok(&self, stage: u32, on: &str, args: &[&str]) -> Ran {
+        let r = self.run(stage, on, args);
+        assert_eq!(
+            r.code,
+            0,
+            "{args:?} (image {stage}, on {on:?}):\n{}",
+            r.text()
+        );
+        r
+    }
+
+    fn provision(&self, stage: u32, on: &str) -> Ran {
+        let owner = self.owner();
+        self.ok(
+            stage,
+            on,
+            &["modules", "sql", "provision", "--db", owner.as_str()],
+        )
+    }
+
+    fn migrate_relaxed(&self, stage: u32, on: &str) -> Ran {
+        let owner = self.owner();
+        self.ok(
+            stage,
+            on,
+            &[
+                "migrate",
+                "run",
+                "--db",
+                owner.as_str(),
+                "--gates",
+                "relaxed",
+                "--disk-ok",
+            ],
+        )
+    }
+
+    fn backup(&self, stage: u32, on: &str, name: &str) -> Ran {
+        let owner = self.owner();
+        let out = self.file(name);
+        self.run(
+            stage,
+            on,
+            &["backup", "--db", owner.as_str(), "--out", out.as_str()],
+        )
+    }
+
+    /// A command that opens the app with the module pool, as `obop serve` does at start.
+    fn open_app(&self, stage: u32, on: &str) -> Ran {
+        let owner = self.owner();
+        self.run(stage, on, &["modules", "list", "--db", owner.as_str()])
+    }
+
+    fn sql(&self, statement: &str) {
+        self.db.connect().batch_execute(statement).unwrap();
+    }
+
+    fn count(&self, query: &str) -> i64 {
+        self.db.connect().query_one(query, &[]).unwrap().get(0)
+    }
+
+    /// The strict order of an upgrade (D73): store the plan, rehearse the backup `from` on an
+    /// empty scratch database, then run with the backup and the receipt.
+    fn rehearse_and_run(&self, stage: u32, on: &str, from: &str) {
+        let scratch = obop_storage::testing::TestDb::new().unwrap();
+        let owner = self.owner();
+        self.ok(stage, on, &["migrate", "plan", "--db", owner.as_str()]);
+        let from = self.file(from);
+        let receipt = self.file("receipt.json");
+        let r = self.run(
+            stage,
+            on,
+            &[
+                "migrate",
+                "rehearse",
+                "--db",
+                owner.as_str(),
+                "--from",
+                from.as_str(),
+                "--scratch",
+                scratch.url(),
+                "--out",
+                receipt.as_str(),
+            ],
+        );
+        assert!(
+            r.code == 0 && r.out.contains("REHEARSAL PASSED"),
+            "the rehearsal of image {stage}:\n{}",
+            r.text()
+        );
+        // The rehearsal leaves nothing of the modules in the database it was lent.
+        let mut c = scratch.connect();
+        let left: i64 = c
+            .query_one(
+                "SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'mod\\_%'",
+                &[],
+            )
+            .unwrap()
+            .get(0);
+        assert_eq!(left, 0, "module schemas left in the scratch database");
+        self.ok(
+            stage,
+            on,
+            &[
+                "migrate",
+                "run",
+                "--db",
+                owner.as_str(),
+                "--backup",
+                from.as_str(),
+                "--rehearsal",
+                receipt.as_str(),
+                "--disk-ok",
+            ],
+        );
+    }
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+        // The group roles belong to the server, not to the database: drop them once the database
+        // and its grants are gone.
+        let groups: Vec<String> = ["source", "reader", "extra", "gone"]
+            .iter()
+            .filter_map(|m| obop_storage::modsql::group_role_of(&self.login, m).ok())
+            .collect();
+        let admin = self.db.admin_url().to_string();
+        let name = self.db.name().to_string();
+        if let Ok(mut c) = postgres::Client::connect(&admin, postgres::NoTls) {
+            let _ = c.batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"));
+            for g in groups {
+                let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS \"{g}\""));
+            }
+        }
+    }
+}
+
+fn assert_mentions(r: &Ran, what: &[&str]) {
+    let text = r.text();
+    for w in what {
+        assert!(text.contains(w), "expected {w:?} in:\n{text}");
+    }
+}
+
+fn file_exists(p: &str) -> bool {
+    Path::new(p).exists()
+}
+
+/// D99 module SQL lifecycle, item 2. `provision` makes the group of every module of the build that
+/// owns SQL, on or off (D98 C3 says so, so that the operator can make the roles before switching
+/// the module on). The group of a module that is off must not stop the start, the backup or the
+/// migration of the modules that are on. A group of a module that is not in the build at all
+/// still stops them.
+#[test]
+fn the_group_of_an_optional_module_that_is_off_stops_no_process_and_serves_it_once_switched_on() {
+    let Some(i) = Instance::new("off") else {
+        return;
+    };
+    let p = i.provision(1, "");
+    assert_mentions(&p, &["module source", "module extra"]);
+    i.migrate_relaxed(1, "");
+    i.sql("INSERT INTO mod_source.item (title) VALUES ('second')");
+    let r = i.open_app(1, "");
+    assert_eq!(r.code, 0, "the app with extra off:\n{}", r.text());
+    let r = i.backup(1, "", "off.obbk");
+    assert_eq!(r.code, 0, "a backup with extra off:\n{}", r.text());
+    assert!(file_exists(&i.file("off.obbk")));
+    i.migrate_relaxed(1, "");
+    // Switched on: provision keeps what it made, the step runs, and every process opens.
+    let p = i.provision(1, "extra");
+    assert_mentions(&p, &["kept"]);
+    let m = i.migrate_relaxed(1, "extra");
+    assert_mentions(&m, &["module extra sql step 0001"]);
+    let r = i.open_app(1, "extra");
+    assert_eq!(r.code, 0, "the app with extra on:\n{}", r.text());
+    let r = i.backup(1, "extra", "on.obbk");
+    assert_eq!(r.code, 0, "a backup with extra on:\n{}", r.text());
+    // Off again: its data stays, and its group (which reaches its own schema only) still stops
+    // nothing.
+    let r = i.open_app(1, "");
+    assert_eq!(r.code, 0, "the app with extra off again:\n{}", r.text());
+    let r = i.backup(1, "", "off-again.obbk");
+    assert_eq!(r.code, 0, "a backup with extra off again:\n{}", r.text());
+    // The protection stays: a group of a module that is not in the build, which the login can
+    // become, stops the start.
+    let gone = obop_storage::modsql::group_role_of(&i.login, "gone").unwrap();
+    i.sql(&format!(
+        "CREATE ROLE \"{gone}\" NOLOGIN; GRANT \"{gone}\" TO \"{}\" WITH INHERIT FALSE, SET TRUE",
+        i.login
+    ));
+    let r = i.open_app(1, "extra");
+    assert_ne!(r.code, 0, "{}", r.text());
+    assert_mentions(&r, &[gone.as_str()]);
+}
+
+/// D99 module SQL lifecycle, item 3. An image adds a step that makes a declared export, onto a
+/// database that holds data. The backup taken before `obop migrate run` (by the operator, or by
+/// the run itself) must not refuse because the export's view is not there yet: the step that makes
+/// it is still pending. Once the steps have run, a view that is gone is still refused (the
+/// protection of D99 Decision 17).
+#[test]
+fn a_backup_lets_a_declared_export_wait_for_its_pending_step_and_refuses_one_whose_step_ran() {
+    let Some(i) = Instance::new("export") else {
+        return;
+    };
+    i.provision(1, "extra");
+    i.migrate_relaxed(1, "extra");
+    i.sql("INSERT INTO mod_source.item (title) VALUES ('second')");
+    // Image 2 adds the export.
+    i.provision(2, "extra");
+    let r = i.backup(2, "extra", "pre2.obbk");
+    assert_eq!(
+        r.code,
+        0,
+        "the backup before the run of image 2:\n{}",
+        r.text()
+    );
+    // Image 3 adds an importer too, whose step is pending as well.
+    i.provision(3, "extra");
+    let r = i.backup(3, "extra", "pre3.obbk");
+    assert_eq!(
+        r.code,
+        0,
+        "the backup before the run of image 3:\n{}",
+        r.text()
+    );
+    i.migrate_relaxed(3, "extra");
+    assert_eq!(i.count("SELECT count(*) FROM mod_reader.titles"), 2);
+    let r = i.backup(3, "extra", "after.obbk");
+    assert_eq!(r.code, 0, "the backup after the run:\n{}", r.text());
+    // The step that makes the view has run; the view is gone: refused, by name.
+    i.sql("DROP VIEW mod_source._v1_items CASCADE");
+    let r = i.backup(3, "extra", "gone.obbk");
+    assert_ne!(r.code, 0, "{}", r.text());
+    assert_mentions(&r, &["mod_source._v1_items does not exist"]);
+}
+
+/// D99 module SQL lifecycle, item 3, the path of `obop migrate run`: the run takes the backup
+/// itself when `OBOP_BACKUP_DIR` is set, before it runs the steps. Image 2 adds an export to a
+/// database at image 1, so the export's view waits for its step when that backup is taken, and
+/// the backup must not refuse.
+#[test]
+fn the_backup_a_migrate_run_takes_itself_lets_a_declared_export_wait_for_its_pending_step() {
+    let Some(i) = Instance::new("run-backup") else {
+        return;
+    };
+    i.provision(1, "extra");
+    i.migrate_relaxed(1, "extra");
+    i.provision(2, "extra");
+    let dir = i.file("own-backups");
+    std::fs::create_dir_all(&dir).unwrap();
+    let owner = i.owner();
+    let r = i.run_with_env(
+        2,
+        "extra",
+        &[
+            "migrate",
+            "run",
+            "--db",
+            owner.as_str(),
+            "--gates",
+            "relaxed",
+            "--disk-ok",
+        ],
+        &[("OBOP_BACKUP_DIR", dir.as_str())],
+    );
+    assert_eq!(
+        r.code,
+        0,
+        "the run with its own backup:
+{}",
+        r.text()
+    );
+    let taken = std::fs::read_dir(&dir).unwrap().count();
+    assert!(
+        taken > 0,
+        "the run took no backup:
+{}",
+        r.text()
+    );
+    assert_eq!(
+        i.count("SELECT count(*) FROM pg_views WHERE schemaname = 'mod_source' AND viewname = '_v1_items'"),
+        1
+    );
+}
+
+/// D99 module SQL lifecycle, item 1. The strict order (backup, rehearse, run) of an image whose new
+/// module reads another module's export in a view it makes: the rehearsal must keep the
+/// exporter's schema while it runs the importer's step.
+#[test]
+fn a_rehearsal_keeps_the_schema_of_a_module_whose_view_a_later_module_reads_when_its_step_runs() {
+    let Some(i) = Instance::new("rehearse-both") else {
+        return;
+    };
+    i.provision(1, "extra");
+    i.migrate_relaxed(1, "extra");
+    let r = i.backup(1, "extra", "pre.obbk");
+    assert_eq!(r.code, 0, "{}", r.text());
+    // Image 3: source has a step to run (the export) and reader is new.
+    i.provision(3, "extra");
+    i.rehearse_and_run(3, "extra", "pre.obbk");
+    assert_eq!(i.count("SELECT count(*) FROM mod_reader.titles"), 1);
+}
+
+/// D99 module SQL lifecycle, item 1, the second shape. The exporter has no step left to run (its
+/// export is there already) and a new module reads the export when its step runs: the rehearsal
+/// must make the exporter's schema as the copy's version says it is.
+#[test]
+fn a_rehearsal_makes_the_schema_of_a_module_with_no_pending_step_when_a_pending_step_reads_its_view()
+ {
+    let Some(i) = Instance::new("rehearse-one") else {
+        return;
+    };
+    i.provision(2, "extra");
+    i.migrate_relaxed(2, "extra");
+    let r = i.backup(2, "extra", "pre.obbk");
+    assert_eq!(r.code, 0, "{}", r.text());
+    i.provision(3, "extra");
+    i.rehearse_and_run(3, "extra", "pre.obbk");
+    assert_eq!(i.count("SELECT count(*) FROM mod_reader.titles"), 1);
+}
