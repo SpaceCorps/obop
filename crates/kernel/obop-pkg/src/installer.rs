@@ -2961,6 +2961,7 @@ pub fn admin_module() -> Module {
             crate::service_accounts::service_key_model(),
             crate::route_owner::route_owner_model(),
             crate::sso::sso_provider_model(),
+            crate::sso::sso_grant_model(),
             // The instance branding (docs/spec/branding.md): `get`, `configure` and `clear`, bound
             // by `crate::brand::register`; no list, so it is not in `/api/meta`.
             crate::brand::instance_brand_model(),

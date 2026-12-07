@@ -254,6 +254,17 @@ const USAGE: &str = "usage: obop <command>
   admin sso only USER on|off                    make USER sign in with Microsoft only (needs a binding, one sign-in with the button
                                                 after it, and two other administrators who keep a password
                                                 and a second factor), or turn that off
+  admin sso set auto_create|trust_idp_for_admins on|off
+  admin sso set allowed_domains|default_groups LIST
+                                                the open sign-in (D106): make an account at a person's first Microsoft sign-in
+                                                (only for the allowed domains, never for guests), the groups every such account
+                                                gets, and whether platform.admin from the grant list needs no obop second factor.
+                                                A LIST is separated by commas or spaces; - is none. Off by default
+  admin sso grants [list] | add EMAIL GROUPS | remove EMAIL | apply
+  admin sso grants import FILE.csv [--dry-run] | export [--out FILE]
+                                                the grant list (D106): which groups the accounts of a sign-in address get. A change
+                                                applies at once and at every sign-in; it only takes groups the list gave. Import
+                                                replaces the list (columns email, groups; one bad row changes nothing)
   admin brand status                            the instance branding (name, slug, logo, a title and a message per language, and the
                                                 title, logo address, accent and tab icon of the public shop): what is in force and
                                                 where each value comes from, the titles and messages that are stored, and any
@@ -753,6 +764,10 @@ pub fn run(build: Build) -> ExitCode {
             )
         }
         ["admin", "sso", "clear"] => accounts_cmd::sso_clear(&opts),
+        ["admin", "sso", "set", setting, value] => accounts_cmd::sso_set(&opts, setting, value),
+        ["admin", "sso", "grants", words @ ..] => {
+            accounts_cmd::sso_grants(&opts, words, has("--dry-run"), out_file)
+        }
         ["admin", "sso", verb @ ("bind" | "unbind" | "only"), user] => {
             accounts_cmd::sso_account(&opts, verb, user, None)
         }

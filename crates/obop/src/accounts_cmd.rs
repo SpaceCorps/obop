@@ -147,6 +147,9 @@ pub fn sso_status(o: &Opts) -> Exit {
         ),
         None => println!("provider: none configured"),
     }
+    if let Some(p) = s["provider"].as_object() {
+        print_open(&serde_json::Value::Object(p.clone()));
+    }
     for a in s["accounts"].as_array().into_iter().flatten() {
         if a["bound"] == true || a["sso_only"] == true {
             println!(
@@ -254,6 +257,167 @@ pub fn sso_account(o: &Opts, verb: &str, user: &str, arg: Option<&str>) -> Exit 
     .map_err(|e| fail(&e))?;
     println!("{done}");
     Ok(())
+}
+
+/// `obop admin sso set auto_create|trust_idp_for_admins on|off` and `obop admin sso set
+/// allowed_domains|default_groups LIST` (D106): the open sign-in of the provider. A list is
+/// separated by commas, semicolons, bars or spaces; `-` is the empty list.
+pub fn sso_set(o: &Opts, setting: &str, value: &str) -> Exit {
+    let mut change = obop_commands::SsoOpenChange::default();
+    let flag = || match value {
+        "on" | "true" => Ok(true),
+        "off" | "false" => Ok(false),
+        _ => Err(fail(&format!("{setting} is on or off, not {value:?}"))),
+    };
+    let list = || {
+        if value == "-" {
+            Vec::new()
+        } else {
+            split_cell_groups(value)
+        }
+    };
+    match setting {
+        "auto_create" => change.auto_create = Some(flag()?),
+        "trust_idp_for_admins" => change.trust_idp_for_admins = Some(flag()?),
+        "allowed_domains" => change.allowed_domains = Some(list()),
+        "default_groups" => change.default_groups = Some(list()),
+        _ => {
+            return Err(fail(
+                "usage: obop admin sso set auto_create|trust_idp_for_admins on|off, or set allowed_domains|default_groups LIST (- for none)",
+            ));
+        }
+    }
+    let (app, auth) = accounts_app(o)?;
+    let s = auth
+        .operator_sso_set_open(&change, &app.dispatcher.known_groups())
+        .map_err(|e| fail(&e))?;
+    print_open(&s);
+    println!("recorded in the security log");
+    Ok(())
+}
+
+fn words_of(v: &serde_json::Value) -> String {
+    let w: Vec<&str> = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str())
+        .collect();
+    if w.is_empty() {
+        "none".into()
+    } else {
+        w.join(", ")
+    }
+}
+
+fn print_open(s: &serde_json::Value) {
+    let on = |k: &str| if s[k] == true { "on" } else { "off" };
+    println!(
+        "open sign-in: auto_create {}, allowed_domains {}, default_groups {}, trust_idp_for_admins {}",
+        on("auto_create"),
+        words_of(&s["allowed_domains"]),
+        words_of(&s["default_groups"]),
+        on("trust_idp_for_admins")
+    );
+}
+
+fn print_applied(done: &serde_json::Value) {
+    for a in done["applied"].as_array().into_iter().flatten() {
+        println!(
+            "  {}: added {}; removed {}{}",
+            a["user"].as_str().unwrap_or(""),
+            words_of(&a["added"]),
+            words_of(&a["removed"]),
+            if a["held"].as_array().is_some_and(|h| !h.is_empty()) {
+                format!(
+                    "; held back {} (fewer than two break-glass administrators)",
+                    words_of(&a["held"])
+                )
+            } else {
+                String::new()
+            }
+        );
+    }
+}
+
+/// `obop admin sso grants [list] | add EMAIL GROUPS | remove EMAIL | import FILE [--dry-run] |
+/// export [--out FILE] | apply` (D106): the grant list of the instance.
+pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) -> Exit {
+    let (app, auth) = accounts_app(o)?;
+    let known = app.dispatcher.known_groups();
+    match words {
+        [] | ["list"] => {
+            let g = auth.operator_grants().map_err(|e| fail(&e))?;
+            print_open(&g["settings"]);
+            let entries = g["entries"].as_array().cloned().unwrap_or_default();
+            if entries.is_empty() {
+                println!("the grant list is empty");
+            }
+            for e in &entries {
+                println!(
+                    "{:<40} {}  (accounts: {})",
+                    e["email"].as_str().unwrap_or(""),
+                    words_of(&e["groups"]),
+                    words_of(&e["accounts"])
+                );
+            }
+            Ok(())
+        }
+        ["add", email, groups] => {
+            let done = auth
+                .operator_grant_set(email, &split_cell_groups(groups), &known)
+                .map_err(|e| fail(&e))?;
+            println!("{email}: the grant list now gives {}", words_of(&done["groups"]));
+            print_applied(&done);
+            Ok(())
+        }
+        ["remove", email] => {
+            let done = auth.operator_grant_remove(email).map_err(|e| fail(&e))?;
+            println!("{email}: removed from the grant list");
+            print_applied(&done);
+            Ok(())
+        }
+        ["import", file] => {
+            let bytes =
+                std::fs::read(file).map_err(|e| fail(&format!("cannot read {file}: {e}")))?;
+            let rows = obop_pkg::grant_rows(&bytes).map_err(|e| fail(&format!("{file}: {e}")))?;
+            let done = auth
+                .operator_grants_import(&rows, &known, dry_run)
+                .map_err(|e| fail(&e))?;
+            println!(
+                "{}{} entries: added {}; changed {}; removed {}",
+                if dry_run { "dry run, nothing changed: " } else { "" },
+                done["entries"],
+                words_of(&done["added"]),
+                words_of(&done["changed"]),
+                words_of(&done["removed"])
+            );
+            print_applied(&done);
+            Ok(())
+        }
+        ["export"] => {
+            let g = auth.operator_grants().map_err(|e| fail(&e))?;
+            let text = obop_pkg::grants_csv(&g["entries"]);
+            match out {
+                Some(path) => {
+                    write_private(path, &text)
+                        .map_err(|e| fail(&format!("cannot write {path}: {e}")))?;
+                    println!("grant list written to {path}");
+                }
+                None => print!("{text}"),
+            }
+            Ok(())
+        }
+        ["apply"] => {
+            let done = auth.operator_grants_apply().map_err(|e| fail(&e))?;
+            println!("grant list applied");
+            print_applied(&done);
+            Ok(())
+        }
+        _ => Err(fail(
+            "usage: obop admin sso grants [list] | add EMAIL GROUPS | remove EMAIL | import FILE [--dry-run] | export [--out FILE] | apply",
+        )),
+    }
 }
 
 /// Groups in a cell of an import file: separated by commas, semicolons, bars or spaces.

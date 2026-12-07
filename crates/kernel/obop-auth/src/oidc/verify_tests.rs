@@ -821,3 +821,55 @@ fn rows_the_review_of_the_mutations_found_missing() {
         TENANT
     );
 }
+
+/// D106: the profile claims the open sign-in reads (`preferred_username`, `name`, `idp`, `acct`)
+/// are read bounded and cleaned, a claim of the wrong type is never "absent" where that would
+/// admit a guest, and the debug form of an identity shows none of their values.
+#[test]
+fn the_profile_claims_are_read_bounded_and_never_shown() {
+    let s = StandIn::new();
+    let mut c = claims();
+    c["preferred_username"] = json!("  Ada@Example.TEST ");
+    c["name"] = json!("Ada\u{7}  Example");
+    let id = verify_id_token(&s.token(&c), &keys(&s), &expect()).unwrap();
+    assert_eq!(id.profile.username.as_deref(), Some("ada@example.test"));
+    assert_eq!(id.profile.name.as_deref(), Some("Ada  Example"));
+    assert_eq!((id.profile.idp.clone(), id.profile.acct), (None, None));
+    let shown = format!("{id:?}");
+    for secret in ["ada@example", "Ada", "Example"] {
+        assert!(!shown.contains(secret), "{secret} in {shown}");
+    }
+    // Too long, not text, or with a control character: absent.
+    for bad in [
+        json!(format!("{}@example.test", "a".repeat(MAX_PROFILE_CHARS))),
+        json!(["ada@example.test"]),
+        json!("ada\n@example.test"),
+        json!(""),
+    ] {
+        let (s, t) = with(|c| c["preferred_username"] = bad.clone());
+        let id = verify_id_token(&t, &keys(&s), &expect()).unwrap();
+        assert_eq!(id.profile.username, None, "{bad}");
+    }
+    // `idp` and `acct` of the wrong type are kept as markers, never dropped.
+    let (s, t) = with(|c| {
+        c["idp"] = json!({"x": 1});
+        c["acct"] = json!("0");
+    });
+    let id = verify_id_token(&t, &keys(&s), &expect()).unwrap();
+    assert_eq!(id.profile.idp.as_deref(), Some("?"));
+    assert_eq!(id.profile.acct, Some(u64::MAX));
+    let (s, t) = with(|c| {
+        c["idp"] = json!("live.com");
+        c["acct"] = json!(1);
+    });
+    let id = verify_id_token(&t, &keys(&s), &expect()).unwrap();
+    assert_eq!(id.profile.idp.as_deref(), Some("live.com"));
+    assert_eq!(id.profile.acct, Some(1));
+    // A JSON null is absent.
+    let (s, t) = with(|c| {
+        c["idp"] = J::Null;
+        c["acct"] = J::Null;
+    });
+    let id = verify_id_token(&t, &keys(&s), &expect()).unwrap();
+    assert_eq!((id.profile.idp, id.profile.acct), (None, None));
+}
