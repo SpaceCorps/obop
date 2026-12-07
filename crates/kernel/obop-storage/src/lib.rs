@@ -1293,6 +1293,9 @@ pub mod moderase;
 #[cfg(test)]
 mod moderase_tests;
 pub mod modlink;
+pub mod modread;
+#[cfg(test)]
+mod modread_tests;
 mod modsession;
 pub mod modsql;
 #[cfg(test)]

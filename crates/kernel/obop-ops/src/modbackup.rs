@@ -197,6 +197,7 @@ impl ModuleBackup {
             } else {
                 Vec::new()
             },
+            reads: self.links.read_allowances_of(module),
             last_step,
         }))
     }
@@ -419,9 +420,29 @@ pub(crate) fn preflight(
     Ok(())
 }
 
-fn failed(module: &str, e: &str, records: usize) -> String {
+/// The failure of a replayed step: its number and name, the error, and (D99 Decision 18) the hint
+/// of the migrator when the step failed because the read view of a typed model is not there.
+fn replay_failed(step: &obop_migrate::modsteps::SqlStep, e: &str) -> String {
     format!(
-        "{MODULES_FAILED}: the {records} records are restored, but module {module} could not be: {e}. Its tables are not complete; run the same command again with --force, which wipes the module's schema and writes it again"
+        "step {:04} ({}): {e}{}",
+        step.version,
+        step.name,
+        step.missing_read_view_hint(e).unwrap_or_default()
+    )
+}
+
+fn failed(module: &str, e: &str, records: usize) -> String {
+    // A step that reads the view of a typed model fails when the model has no table in the target
+    // (the hint of `SqlStep::missing_read_view_hint`, which the replay adds, names the command):
+    // `--force` writes the schema again and fails the same way, so the message says what to do
+    // first.
+    let tail = if e.contains(obop_migrate::modsteps::LAYOUT_APPLY_COMMAND) {
+        "the model that a step reads has no table in this database: declare the model so that the app makes its empty table, or run `obop storage layout apply MODEL`, then run the same command again with --force"
+    } else {
+        "run the same command again with --force, which wipes the module's schema and writes it again"
+    };
+    format!(
+        "{MODULES_FAILED}: the {records} records are restored, but module {module} could not be: {e}. Its tables are not complete; {tail}"
     )
 }
 
@@ -480,6 +501,22 @@ pub(crate) fn restore(
                     .module_wipe(&d.steps.schema, &covered)
                     .map_err(|e| failed(&d.steps.module, &e, records))?;
             }
+        }
+        // D99 Decision 18: a step of a module may read the view of one of its own typed models
+        // (`{schema}._own_<model>`), so the views and the grants of the reads are made before the
+        // steps are replayed (the wipe above took the views with the schemas). A model that is not
+        // typed in the target is waiting, not a failure: the records were restored into the layout
+        // the target has.
+        if let Some(login) = &mb.login_role
+            && mb.links.modules().iter().any(|d| !d.reads.is_empty())
+        {
+            let plan = mb
+                .links
+                .plan(login)
+                .map_err(|e| failed("(reads)", &e, records))?;
+            backend
+                .module_links_sync(&plan, false)
+                .map_err(|e| failed("(reads)", &e, records))?;
         }
         for def in order {
             let name = def.steps.module.clone();
@@ -596,14 +633,14 @@ fn one(
                 if !texts.is_empty() {
                     backend
                         .module_ddl_step(schema, &texts, &[], &limits, group.as_ref())
-                        .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
+                        .map_err(|e| replay_failed(step, &e))?;
                 }
             }
             SqlKind::SqlConcurrent => {
                 for t in &texts {
                     backend
                         .module_ddl_statement(schema, t, &limits)
-                        .map_err(|e| format!("step {:04} ({}): {e}", step.version, step.name))?;
+                        .map_err(|e| replay_failed(step, &e))?;
                 }
             }
             other => {

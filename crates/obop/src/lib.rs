@@ -1257,6 +1257,21 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         for s in grants {
             println!("{s};");
         }
+        // D99 Decision 18: the reads of a module's own typed models are made by obop, from the
+        // catalogue of typed tables, which a script that connects to nothing cannot read.
+        for m in plan.modules.iter().filter(|m| !m.reads.is_empty()) {
+            for r in &m.reads {
+                println!(
+                    "-- Module {}: reads the typed table of its model {} ({}). `obop modules sql provision` and `obop migrate run` make the view {}.{} and grant SELECT on those columns to {}, once the model is on the typed layout; this script does not.",
+                    m.module,
+                    r.model,
+                    r.columns.join(", "),
+                    m.schema,
+                    r.view,
+                    m.group
+                );
+            }
+        }
         println!("COMMIT;");
         return Ok(());
     }

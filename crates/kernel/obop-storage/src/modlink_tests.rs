@@ -17,6 +17,7 @@ fn decl(module: &str, exports: &[SqlExport], imports: &[SqlImport]) -> LinkDecl 
         module: module.to_string(),
         exports: exports.to_vec(),
         imports: imports.to_vec(),
+        reads: Vec::new(),
     }
 }
 

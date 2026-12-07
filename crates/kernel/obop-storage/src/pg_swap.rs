@@ -915,6 +915,28 @@ pub(crate) fn revert(pg: &Pg, model: &str, opts: &SwapOptions) -> Result<SwapDon
                 "{model}: {stray} document rows of this model exist beside its table (layout_stray_rows); nothing was changed"
             )));
         }
+        // A view that reads the table (a module's read of its own model, D99 Decision 18) would
+        // stop the drop at the end: say so before anything is copied.
+        let readers: Vec<String> = c
+            .query(
+                "SELECT DISTINCT vn.nspname::text || '.' || v.relname::text \
+                   FROM pg_rewrite r \
+                   JOIN pg_class v ON v.oid = r.ev_class \
+                   JOIN pg_namespace vn ON vn.oid = v.relnamespace \
+                   JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
+                                   AND d.refclassid = 'pg_class'::regclass \
+                  WHERE d.refobjid = $1::text::regclass AND v.oid <> d.refobjid ORDER BY 1",
+                &[&q(model)],
+            )?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        if !readers.is_empty() {
+            return Err(PErr::Msg(format!(
+                "{model}: the table is read by {} (a module's SQL reads it, D99 Decision 18, or a view of the operator's); the way back would drop the table: take the read out of the module and run `obop migrate run`, or drop the view, and run it again; nothing was changed",
+                readers.join(", ")
+            )));
+        }
         let have: i64 = c
             .query_one(&format!("SELECT count(*) FROM {}", q(model)), &[])?
             .get(0);

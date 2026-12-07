@@ -400,11 +400,11 @@ impl Build {
         for e in &self.modules {
             let m = &e.module;
             let id = m.module().id;
-            let (exports, imports) = (m.sql_exports(), m.sql_imports());
+            let (exports, imports, reads) = (m.sql_exports(), m.sql_imports(), m.sql_reads());
             if !m.declares_sql() {
-                if !exports.is_empty() || !imports.is_empty() {
+                if !exports.is_empty() || !imports.is_empty() || !reads.is_empty() {
                     return Err(BuildError::new(format!(
-                        "module {id}: declares SQL exports or imports, but declares_sql() is false: a module that owns SQL says so"
+                        "module {id}: declares SQL exports, imports or reads, but declares_sql() is false: a module that owns SQL says so"
                     )));
                 }
                 continue;
@@ -416,6 +416,7 @@ impl Build {
                     module: id,
                     exports,
                     imports,
+                    reads,
                 });
             }
         }
@@ -424,12 +425,23 @@ impl Build {
 
     /// The declarations of exports and imports hold together (see [`Build::links`]).
     pub(crate) fn check_links(&self) -> Result<(), BuildError> {
-        let problems = self.links()?.problems();
+        let mut problems = self.links()?.problems();
+        // D99 Decision 18: what a module reads of its own typed models is checked against the
+        // models it declares, which `Links` does not know.
+        for e in &self.modules {
+            let reads = e.module.sql_reads();
+            if !reads.is_empty() {
+                problems.extend(obop_registry::ext::read_problems(
+                    &e.module.module(),
+                    &reads,
+                ));
+            }
+        }
         if problems.is_empty() {
             Ok(())
         } else {
             Err(BuildError::new(format!(
-                "SQL exports and imports refused (D99 Decision 17):
+                "SQL exports, imports and reads refused (D99 Decisions 17 and 18):
 {}",
                 problems.join(
                     "
@@ -526,11 +538,17 @@ impl Build {
             }
             // The views of other modules this module declared it imports may be named in its steps
             // (D99 Decision 17), and nothing else of another module's schema.
-            let imports: Vec<(String, String)> = m
+            let mut imports: Vec<(String, String)> = m
                 .sql_imports()
                 .iter()
                 .map(|i| (format!("mod_{}", i.module()), i.view()))
                 .collect();
+            // And the views of its own typed models that it declared it reads (D99 Decision 18).
+            imports.extend(
+                m.sql_reads()
+                    .iter()
+                    .map(|r| (obop_migrate::SELF_SCHEMA.to_string(), r.view())),
+            );
             let steps = obop_migrate::ModuleSteps::new_linked(&id, &migrations, &imports)
                 .map_err(|err| {
                     BuildError::new(format!(
