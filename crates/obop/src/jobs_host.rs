@@ -318,15 +318,35 @@ impl Host {
 }
 
 /// The handlers this build registers: those of its native modules that are on (D100 Decision 12),
-/// each run with its module's own context. Core has none of its own.
+/// each run with its module's own context, and a handler that acts as an account with that
+/// account's handle (Decision 13, `account`). Core has none of its own.
 pub(crate) fn handlers(app: &App) -> Handlers {
     let mut out = Handlers::new();
+    let resolve = account::resolver(app);
+    let log = app.store.backend();
     for m in &app.native_jobs {
+        let declared: Arc<std::collections::BTreeMap<String, obop_jobs::NewSchedule>> = Arc::new(
+            m.schedules
+                .iter()
+                .map(|s| (s.id.clone(), s.clone()))
+                .collect(),
+        );
         for h in &m.handlers {
             let (ctx, handler) = (m.ctx.clone(), h.clone());
-            out.register(h.queue(), h.kind(), move |job| {
-                handler.run(&ctx, &HandlerCtx::new(job))
-            });
+            match h.account() {
+                None => {
+                    out.register(h.queue(), h.kind(), move |job| {
+                        handler.run(&ctx, &HandlerCtx::new(job))
+                    });
+                }
+                Some(name) => {
+                    let (m, name, declared) = (m.clone(), name.to_string(), declared.clone());
+                    let (resolve, log) = (resolve.clone(), log.clone());
+                    out.register(h.queue(), h.kind(), move |job| {
+                        account::run(&m, &handler, &name, &declared, &resolve, &log, job)
+                    });
+                }
+            }
         }
     }
     out
@@ -516,8 +536,13 @@ pub fn start_with(
     })
 }
 
+mod account;
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod account_tests;
 
 #[cfg(test)]
 mod module_tests;

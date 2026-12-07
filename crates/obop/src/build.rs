@@ -126,12 +126,55 @@ fn check_jobs(
                 h.kind()
             ));
         }
+        if let Some(account) = h.account() {
+            check_job_account(account).map_err(|e| {
+                format!(
+                    "job handler {}/{}: the account {account:?}: {e}",
+                    h.queue(),
+                    h.kind()
+                )
+            })?;
+        }
     }
     let mut ids = BTreeSet::new();
     for s in schedules {
         check_module_schedule(id, s, now).map_err(|e| format!("schedule {}: {e}", s.id))?;
         if !ids.insert(s.id.as_str()) {
             return Err(format!("names the schedule {} twice", s.id));
+        }
+    }
+    Ok(())
+}
+
+/// The name of an account a job handler acts as (D100 Decision 13): a user name as an account
+/// signs in with it, which is stored in lowercase, so that the name in the code is the stored one.
+fn check_job_account(name: &str) -> Result<(), String> {
+    let ok = !name.is_empty()
+        && name.chars().count() <= 64
+        && name.chars().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-' | '@')
+        });
+    if ok {
+        Ok(())
+    } else {
+        Err("is not the name of a local account (lowercase letters, digits and . _ - @, at most 64 characters)".into())
+    }
+}
+
+/// The accounts the handlers of the modules act as (D100 Decision 13): one module per account, so
+/// that a module cannot act as the account another module of the build acts as.
+fn check_job_accounts(modules: &[NativeJobs]) -> Result<(), BuildError> {
+    let mut owner: BTreeMap<&str, &str> = BTreeMap::new();
+    for m in modules {
+        for account in m.handlers.iter().filter_map(JobHandler::account) {
+            if let Some(other) = owner.insert(account, &m.module)
+                && other != m.module
+            {
+                return Err(BuildError::new(format!(
+                    "module {}: a job handler acts as the account {account}, which a job handler of the module {other} acts as; an account is acted as by one module",
+                    m.module
+                )));
+            }
         }
     }
     Ok(())
@@ -1149,6 +1192,7 @@ impl Build {
             modules.push(m);
             on.push(native.clone());
         }
+        check_job_accounts(&native_jobs)?;
         Ok(Registered {
             on,
             off,

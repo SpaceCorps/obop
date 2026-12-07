@@ -16,7 +16,8 @@
 //!
 //! For a module's jobs (D100 Decision 12), [`start_jobs`] gives a test a job store on a clock it
 //! moves and a runner with the build's handlers and schedules, so that a scheduled run of a module
-//! is proved end to end without a server.
+//! is proved end to end without a server; [`add_account`] makes the local account that a handler
+//! made with `JobHandler::acting_as` acts as (Decision 13).
 //!
 //! And three helpers to start an app: [`App::in_memory`], [`App::in_postgres`] and
 //! [`in_each_store`], which runs a test over an in-memory store, SQLite in memory and, when
@@ -93,6 +94,19 @@ pub fn admin(app: &App) -> Principal {
     let groups = app.all_groups();
     let groups: Vec<&str> = groups.iter().map(String::as_str).collect();
     Principal::user("testkit-admin", &groups)
+}
+
+/// Create the local account `name`, enabled and holding `groups`, as an administrator does with
+/// `user_account.add` (D69), for a test of a job handler that acts as an account (D100 Decision
+/// 13). Its password is a fixed one of the kit and the hashing is the cheap one of tests. The error
+/// is the refusal: a name that is not a user name, or an account that exists already.
+pub fn add_account(app: &App, name: &str, groups: &[&str]) -> Result<(), String> {
+    let groups: Vec<String> = groups.iter().map(|g| (*g).to_string()).collect();
+    obop_auth::Auth::with_test_params(app.store.backend()).create_user(
+        name,
+        "a password of the test kit",
+        &groups,
+    )
 }
 
 /// Call `command` (`model.command`) on the REST surface as a principal that holds every group.
