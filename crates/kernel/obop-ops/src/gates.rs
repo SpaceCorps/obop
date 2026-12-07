@@ -47,7 +47,9 @@ use std::time::{Duration, Instant};
 pub const MAX_BACKUP_AGE: Duration = Duration::from_secs(24 * 3600);
 /// How long a rehearsal receipt counts: a week, so it belongs to this release and this data.
 pub const RECEIPT_MAX_AGE: u64 = 7 * 86_400;
-/// The longest a statement that locks a table may take in a rehearsal: one second.
+/// The longest a rehearsal may hold a lock that keeps writers out of a table that exists: one
+/// second. On PostgreSQL the lock itself is timed (`locks`); on another engine, the transaction of
+/// a table-locking step.
 pub const MAX_LOCK_MS: u64 = 1000;
 /// How long the preflight waits for the migration lock before it says another process holds it.
 pub const LOCK_WAIT: Duration = Duration::from_secs(3);
@@ -1186,6 +1188,9 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
     let plan = m.plan()?;
     let before = scratch.backend.total()?;
     let mut checks = Vec::new();
+    // On PostgreSQL the locks the run holds are watched from a connection of their own: the
+    // `lock_time` check reads them (W63, H-18). Another engine keeps the step times.
+    let watch = (engine == "postgres").then(|| locks::LockWatch::start(&scratch.url));
     let started = Instant::now();
     let run = m.run_with(&RunOptions {
         window: true,
@@ -1193,6 +1198,7 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
         ..RunOptions::default()
     });
     let total_ms = started.elapsed().as_millis() as u64;
+    let held = watch.map(|w| w.and_then(locks::LockWatch::finish));
     match &run {
         Ok(r) => add(
             &mut checks,
@@ -1238,51 +1244,62 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
         }
     }
     let longest = steps.iter().map(|s| s.2).max().unwrap_or(0);
-    // A statement that locks a table for longer than a second fails the gate; a data step is
-    // reported but is one transaction on row locks.
-    let mut slow: Vec<String> = plan
-        .steps
-        .iter()
-        .filter(|s| s.ddl.holds_a_long_lock())
-        .filter_map(|s| {
-            steps
+    // A lock that keeps writers out of a table for longer than a second fails the gate. On
+    // PostgreSQL that is the lock itself, as the watcher saw it (see `locks`); on another engine,
+    // where locks cannot be read, it is the time of a table-locking step's transaction. A data
+    // step is reported but is one transaction on row locks.
+    let (lock_ok, lock_detail) = match held {
+        Some(Ok(held)) => locks::verdict(&held, MAX_LOCK_MS, longest),
+        Some(Err(e)) => (
+            false,
+            format!("the locks of the run could not be watched, so their time is not known: {e}"),
+        ),
+        None => {
+            let mut slow: Vec<String> = plan
+                .steps
                 .iter()
-                .find(|t| t.0 == s.version && t.1 == s.name && t.2 > MAX_LOCK_MS)
-                .map(|t| format!("step {} held its lock for {} ms", t.0, t.2))
-        })
-        .collect();
-    slow.extend(
-        plan.module_steps
-            .iter()
-            .filter(|s| s.ddl.holds_a_long_lock() && s.kind == "sql")
-            .filter_map(|s| {
-                let name = format!("{}: {}", s.module, s.name);
-                steps
+                .filter(|s| s.ddl.holds_a_long_lock())
+                .filter_map(|s| {
+                    steps
+                        .iter()
+                        .find(|t| t.0 == s.version && t.1 == s.name && t.2 > MAX_LOCK_MS)
+                        .map(|t| format!("step {} held its lock for {} ms", t.0, t.2))
+                })
+                .collect();
+            slow.extend(
+                plan.module_steps
                     .iter()
-                    .find(|t| t.0 == s.version && t.1 == name && t.2 > MAX_LOCK_MS)
-                    .map(|t| {
-                        format!(
-                            "{} sql step {:04} held its lock for {} ms",
-                            s.module, t.0, t.2
-                        )
-                    })
-            }),
-    );
+                    .filter(|s| s.ddl.holds_a_long_lock() && s.kind == "sql")
+                    .filter_map(|s| {
+                        let name = format!("{}: {}", s.module, s.name);
+                        steps
+                            .iter()
+                            .find(|t| t.0 == s.version && t.1 == name && t.2 > MAX_LOCK_MS)
+                            .map(|t| {
+                                format!(
+                                    "{} sql step {:04} held its lock for {} ms",
+                                    s.module, t.0, t.2
+                                )
+                            })
+                    }),
+            );
+            if slow.is_empty() {
+                (
+                    true,
+                    format!(
+                        "no table-locking step took longer than {MAX_LOCK_MS} ms (longest transaction {longest} ms)"
+                    ),
+                )
+            } else {
+                (false, slow.join("; "))
+            }
+        }
+    };
     add(
         &mut checks,
         "lock_time",
-        if slow.is_empty() {
-            Level::Pass
-        } else {
-            Level::Fail
-        },
-        if slow.is_empty() {
-            format!(
-                "no table-locking step took longer than {MAX_LOCK_MS} ms (longest transaction {longest} ms)"
-            )
-        } else {
-            slow.join("; ")
-        },
+        if lock_ok { Level::Pass } else { Level::Fail },
+        lock_detail,
     );
     let vr = m.verify()?;
     add(
@@ -1475,6 +1492,7 @@ pub fn rollback(
 
 mod layout;
 pub use layout::*;
+mod locks;
 
 #[cfg(test)]
 mod layout_tests;

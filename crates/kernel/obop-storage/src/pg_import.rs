@@ -11,11 +11,12 @@
 //!   ORDINALITY ... ORDER BY ord`.
 //! * Typed tables: `INSERT ... SELECT ... FROM jsonb_array_elements($1) WITH ORDINALITY ...
 //!   jsonb_to_record ... ORDER BY ord`, one statement per run of records that write the same
-//!   columns. A column without a default, identity or computed value is always named, so records
-//!   that differ only in which of those columns are NULL are one statement; a column with a
-//!   default is named only when the record gives it (absent means the default), so records that
-//!   differ there are different statements. The values that the database computes are read back
-//!   in one statement per run.
+//!   columns. Every column without an identity or a computed value is named, given or not: a
+//!   backup leaves out exactly the NULL columns of a row, so an absent field is NULL, also where
+//!   the column has a default (`pg_typed::shape`). Records that differ only in which nullable
+//!   columns are NULL are therefore one statement; a `NOT NULL` column with a default is named
+//!   only when the record gives it, so records that differ there are different statements. The
+//!   values that the database computes are read back in one statement per run.
 //!
 //! Every value is a bound parameter; the statement text holds only validated identifiers. A run
 //! is written when it holds [`ImportBatch::rows`] records or about [`ImportBatch::bytes`] bytes of
