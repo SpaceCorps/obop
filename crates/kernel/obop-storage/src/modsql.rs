@@ -717,6 +717,12 @@ impl ModuleSqlPool {
     /// view of its own schema, when a declared import is missing or not granted to the importer's
     /// group, and when a group holds more of another module's schema than its declared imports
     /// (`SELECT` on the exact view, nothing else).
+    ///
+    /// The login may also be a member of the group of a module of the build that is off
+    /// ([`Links::off`](crate::modlink::Links::off), D98 C3); that group is checked as every
+    /// group is and gets no handle. The exports of the modules of
+    /// [`Links::pending`](crate::modlink::Links::pending) may wait for their step
+    /// ([`check_waiting`](crate::modlink::check_waiting)).
     pub fn open_linked(
         cfg: &ModuleSqlConfig,
         modules: &[(String, SqlSession)],
@@ -760,16 +766,41 @@ impl ModuleSqlPool {
             pairs.push((group_role_of(&login, m)?, schema_of(m)));
         }
         let plan = links.plan(&login)?;
-        let mut problems = isolation_problems(&mut c, &login, &pairs, true)?;
+        // The groups of the modules of the build that are off (D98 C3): `obop modules sql
+        // provision` made them, so that the module can be switched on, and a module switched off
+        // keeps its group. The login may be a member of such a group, and the group is checked as
+        // every other group is (its own schema only, member of nothing); it gets no handle. A
+        // group of a module that is not in the build at all stays a refusal (I-03 of the module
+        // SQL lifecycle).
+        let mut off_pairs: Vec<(String, String)> = Vec::new();
+        for m in links.off() {
+            let schema = schema_of(m);
+            if pairs.iter().any(|(_, s)| *s == schema) {
+                continue;
+            }
+            let group = group_role_of(&login, m)?;
+            let there = c
+                .query_opt("SELECT 1 FROM pg_roles WHERE rolname = $1::text", &[&group])
+                .map_err(|e| db_text(&e))?
+                .is_some();
+            if there {
+                off_pairs.push((group, schema));
+            }
+        }
+        let known: Vec<(String, String)> = pairs.iter().chain(&off_pairs).cloned().collect();
+        let mut problems = isolation_problems(&mut c, &login, &known, true)?;
         for (g, _) in &pairs {
             problems.extend(isolation_problems_reads(
                 &mut c,
                 g,
-                &pairs,
+                &known,
                 false,
                 &plan.allowed_imports(g),
                 &plan.allowed_reads(g),
             )?);
+        }
+        for (g, _) in &off_pairs {
+            problems.extend(isolation_problems(&mut c, g, &known, false)?);
         }
         let mut unmet = Vec::new();
         for (((m, session), (g, s)), settings) in modules.iter().zip(&pairs).zip(&sessions) {
@@ -802,7 +833,13 @@ impl ModuleSqlPool {
         }
         if problems.is_empty() {
             // Only when the roles are sound: a view is looked for with a role that may look.
-            problems.extend(crate::modlink::check(&mut c, &plan, true)?);
+            // A module whose steps have not all run (a backup before `obop migrate run`) may
+            // still wait for the step that makes its export (I-04 of the module SQL lifecycle).
+            problems.extend(crate::modlink::check_waiting(
+                &mut c,
+                &plan,
+                links.pending(),
+            )?);
         }
         if !problems.is_empty() {
             return Err(format!(
