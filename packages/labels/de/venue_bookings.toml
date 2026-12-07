@@ -1,0 +1,116 @@
+# German labels of venue_bookings (machine-drafted).
+
+[labels.de.module]
+name = "Veranstaltungsbuchungen"
+description = "Bühnen und Buchungen für einen Veranstaltungsort: einen Künstler in einen Bühnenslot buchen, mit einem Statusablauf von angefragt über bestätigt bis gespielt oder storniert, ohne Doppelbuchung."
+summary = "Künstler auf einer Bühne buchen, mit Statusablauf von angefragt bis gespielt oder storniert."
+
+[labels.de.model.venue_bookings_stage]
+name = "Bühne"
+plural = "Bühnen"
+description = "Eine Bühne oder ein Raum im Veranstaltungsort, der gebucht werden kann."
+
+[labels.de.model.venue_bookings_stage.field.name]
+label = "Name"
+description = "Name der Bühne, zum Beispiel Hauptbühne"
+
+[labels.de.model.venue_bookings_stage.field.active]
+label = "Aktiv"
+description = "Ob die Bühne gebucht werden kann"
+
+[labels.de.model.venue_bookings_booking]
+name = "Buchung"
+plural = "Buchungen"
+description = "Eine Buchung eines Künstlers auf einer Bühne an einem bestimmten Datum und Uhrzeit."
+
+[labels.de.model.venue_bookings_booking.guard]
+message = "Eine gespielte oder stornierte Buchung kann nicht geändert werden. Erstellen Sie stattdessen eine neue."
+
+[labels.de.model.venue_bookings_booking.field.stage_id]
+label = "Bühne"
+description = "Die Bühne, für die diese Buchung gilt"
+
+[labels.de.model.venue_bookings_booking.field.performer_name]
+label = "Name Künstler"
+description = "Name des Künstlers"
+
+[labels.de.model.venue_bookings_booking.field.performer_email]
+label = "E-Mail Künstler"
+description = "E-Mail-Adresse des Künstlers"
+
+[labels.de.model.venue_bookings_booking.field.performer_phone]
+label = "Telefon Künstler"
+description = "Telefonnummer des Künstlers"
+
+[labels.de.model.venue_bookings_booking.field.day]
+label = "Tag"
+description = "Datum der Buchung (YYYY-MM-DD)"
+
+[labels.de.model.venue_bookings_booking.field.start_minute]
+label = "Beginn"
+description = "Startzeit in Minuten seit Mitternacht, zum Beispiel 540 für 09:00"
+
+[labels.de.model.venue_bookings_booking.field.end_minute]
+label = "Ende"
+description = "Endzeit in Minuten seit Mitternacht, zum Beispiel 600 für 10:00"
+
+[labels.de.model.venue_bookings_booking.field.notes]
+label = "Notizen"
+description = "Hinweise zur Buchung"
+
+[labels.de.model.venue_bookings_booking.field.state]
+label = "Status"
+description = "Status der Buchung: angefragt, bestätigt, gespielt, storniert"
+
+[labels.de.model.venue_bookings_booking.field.state.options]
+requested = "Angefragt"
+confirmed = "Bestätigt"
+played = "Gespielt"
+cancelled = "Storniert"
+
+[labels.de.model.venue_bookings_booking.action.confirm]
+label = "Bestätigen"
+description = "Eine angeforderte Buchung bestätigen"
+done = "Bestätigt"
+
+[labels.de.model.venue_bookings_booking.action.confirm.assert.ends_after_start]
+message = "Die Buchung endet vor ihrem Beginn: Setzen Sie eine Endzeit auf oder nach der Startzeit"
+
+[labels.de.model.venue_bookings_booking.action.mark_played]
+label = "Als gespielt markieren"
+description = "Eine bestätigte Buchung als gespielt markieren"
+confirm = "Diese Buchung als gespielt markieren?"
+done = "Als gespielt markiert"
+
+[labels.de.model.venue_bookings_booking.action.cancel_requested]
+label = "Stornieren"
+description = "Eine angeforderte Buchung stornieren"
+confirm = "Diese Buchung stornieren? Sie kann danach nicht mehr geändert werden."
+done = "Storniert"
+
+[labels.de.model.venue_bookings_booking.action.cancel_confirmed]
+label = "Stornieren"
+description = "Eine bestätigte Buchung stornieren"
+confirm = "Diese Buchung stornieren? Sie kann danach nicht mehr geändert werden."
+done = "Storniert"
+
+[labels.de.model.venue_bookings_booking.rule.ends_after_start]
+message = "Die Buchung endet vor ihrem Beginn: Setzen Sie eine Endzeit auf oder nach der Startzeit"
+
+[labels.de.model.venue_bookings_booking.rule.no_double_booking]
+message = "Die Bühne ist zu dieser Zeit bereits gebucht: Wählen Sie eine andere Zeit oder eine andere Bühne"
+
+[labels.de.model.venue_bookings_booking.section.booking]
+label = "Buchung"
+
+[labels.de.model.venue_bookings_booking.section.stage_and_time]
+label = "Bühne und Zeit"
+
+[labels.de.model.venue_bookings_booking.filter.today]
+label = "Heute"
+
+[labels.de.model.venue_bookings_booking.filter.coming_up]
+label = "Demnächst"
+
+[labels.de.model.venue_bookings_booking.filter.requested]
+label = "Angefragt"

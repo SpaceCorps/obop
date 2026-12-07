@@ -1,0 +1,115 @@
+# French names, plurals and display labels of venue_bookings (D52, D95).
+
+[labels.fr.module]
+name = "Réservations de scène"
+description = "Scènes et réservations pour un lieu : réservez un artiste sur un créneau de scène avec un flux de statuts de demandé à joué ou annulé, sans double réservation."
+
+[labels.fr.model.venue_bookings_stage]
+name = "Scène"
+plural = "Scènes"
+description = "Une scène ou une salle du lieu qui peut être réservée."
+
+[labels.fr.model.venue_bookings_stage.field.name]
+label = "Nom"
+description = "Nom de la scène, par exemple Salle principale"
+
+[labels.fr.model.venue_bookings_stage.field.active]
+label = "Active"
+description = "Indique si la scène peut être réservée"
+
+[labels.fr.model.venue_bookings_booking]
+name = "Réservation"
+plural = "Réservations"
+description = "Une réservation d'un artiste sur une scène à une date et une heure."
+
+[labels.fr.model.venue_bookings_booking.guard]
+message = "Une réservation jouée ou annulée ne peut pas être modifiée. Effectuez plutôt une nouvelle réservation."
+
+[labels.fr.model.venue_bookings_booking.rule.ends_after_start]
+message = "La réservation se termine avant de commencer : définissez une heure de fin égale ou postérieure au début"
+
+[labels.fr.model.venue_bookings_booking.rule.no_double_booking]
+message = "La scène est déjà réservée à cette heure : choisissez une autre heure ou une autre scène"
+
+[labels.fr.model.venue_bookings_booking.section.booking]
+label = "Réservation"
+
+[labels.fr.model.venue_bookings_booking.section.stage_and_time]
+label = "Scène et horaire"
+
+[labels.fr.model.venue_bookings_booking.filter.today]
+label = "Aujourd'hui"
+
+[labels.fr.model.venue_bookings_booking.filter.coming_up]
+label = "À venir"
+
+[labels.fr.model.venue_bookings_booking.filter.requested]
+label = "Demandées"
+
+[labels.fr.model.venue_bookings_booking.field.stage_id]
+label = "Scène"
+description = "La scène concernée par cette réservation."
+
+[labels.fr.model.venue_bookings_booking.field.performer_name]
+label = "Artiste"
+description = "Nom de l'artiste."
+
+[labels.fr.model.venue_bookings_booking.field.performer_email]
+label = "E-mail de l'artiste"
+description = "Adresse e-mail de l'artiste."
+
+[labels.fr.model.venue_bookings_booking.field.performer_phone]
+label = "Téléphone de l'artiste"
+description = "Téléphone de l'artiste."
+
+[labels.fr.model.venue_bookings_booking.field.day]
+label = "Jour"
+description = "Date de la réservation (YYYY-MM-DD)."
+
+[labels.fr.model.venue_bookings_booking.field.start_minute]
+label = "Début"
+description = "Heure de début en minutes depuis minuit."
+
+[labels.fr.model.venue_bookings_booking.field.end_minute]
+label = "Fin"
+description = "Heure de fin en minutes depuis minuit."
+
+[labels.fr.model.venue_bookings_booking.field.notes]
+label = "Notes"
+description = "Notes sur la réservation."
+
+[labels.fr.model.venue_bookings_booking.field.state]
+label = "Statut"
+description = "Statut de la réservation."
+
+[labels.fr.model.venue_bookings_booking.field.state.options]
+requested = "Demandée"
+confirmed = "Confirmée"
+played = "Jouée"
+cancelled = "Annulée"
+
+[labels.fr.model.venue_bookings_booking.action.confirm]
+label = "Confirmer"
+description = "Confirmer une réservation demandée ; elle ne doit pas se terminer avant de commencer"
+done = "Confirmée"
+
+[labels.fr.model.venue_bookings_booking.action.confirm.assert.ends_after_start]
+message = "La réservation se termine avant de commencer : définissez une heure de fin égale ou postérieure au début"
+
+[labels.fr.model.venue_bookings_booking.action.mark_played]
+label = "Marquer comme jouée"
+description = "Marquer une réservation confirmée comme jouée"
+confirm = "Marquer cette réservation comme jouée ?"
+done = "Marquée comme jouée"
+
+[labels.fr.model.venue_bookings_booking.action.cancel_requested]
+label = "Annuler"
+description = "Annuler une réservation demandée"
+confirm = "Annuler cette réservation ? Elle ne pourra plus être modifiée ensuite."
+done = "Annulée"
+
+[labels.fr.model.venue_bookings_booking.action.cancel_confirmed]
+label = "Annuler"
+description = "Annuler une réservation confirmée"
+confirm = "Annuler cette réservation ? Elle ne pourra plus être modifiée ensuite."
+done = "Annulée"
