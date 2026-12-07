@@ -427,7 +427,7 @@ impl JobHandler {
     /// handle; given none, its attempt fails as permanent and the function is not called.
     pub fn run(&self, ctx: &Ctx, job: &HandlerCtx<'_>) -> Outcome {
         match &self.body {
-            Body::Plain(run) => self.caught(|| run(ctx, job)),
+            Body::Plain(run) => caught(self.on_panic, || run(ctx, job)),
             Body::Acting { account, .. } => Outcome::permanent(&format!(
                 "the handler {}/{} acts as the account {account} and was run without its handle",
                 self.queue, self.kind
@@ -440,20 +440,23 @@ impl JobHandler {
     /// handle ([`JobAccount::open`]) for the account that [`JobHandler::account`] names.
     pub fn run_as(&self, ctx: &Ctx, job: &HandlerCtx<'_>, account: &JobAccount) -> Outcome {
         match &self.body {
-            Body::Plain(run) => self.caught(|| run(ctx, job)),
-            Body::Acting { run, .. } => self.caught(|| run(ctx, job, account)),
+            Body::Plain(run) => caught(self.on_panic, || run(ctx, job)),
+            Body::Acting { run, .. } => caught(self.on_panic, || run(ctx, job, account)),
         }
     }
+}
 
-    fn caught(&self, f: impl FnOnce() -> Outcome) -> Outcome {
-        match catch_unwind(AssertUnwindSafe(f)) {
-            Ok(outcome) => outcome,
-            Err(p) => {
-                let reason = obop_jobs::panic_reason(&*p);
-                match self.on_panic {
-                    RetryClass::Permanent => Outcome::permanent(&reason),
-                    _ => Outcome::retriable(&reason),
-                }
+/// Run a handler's function, answering a panic as a failure of the class `on_panic` with the
+/// panic's message as the reason. A free function, so that the pin of the trait's methods in
+/// `tests/surface.rs` (every line that starts with four spaces and `fn`) sees only the trait.
+fn caught(on_panic: RetryClass, f: impl FnOnce() -> Outcome) -> Outcome {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(outcome) => outcome,
+        Err(p) => {
+            let reason = obop_jobs::panic_reason(&*p);
+            match on_panic {
+                RetryClass::Permanent => Outcome::permanent(&reason),
+                _ => Outcome::retriable(&reason),
             }
         }
     }
@@ -475,6 +478,44 @@ fn administrative(groups: &std::collections::HashSet<String>) -> Option<String> 
         .collect();
     held.sort_unstable();
     held.first().map(|g| (*g).to_string())
+}
+
+/// The account `name` as a principal now, narrowed to its own groups, or why it cannot act.
+/// A free function, for the same reason as [`caught`].
+fn principal_of(name: &str, resolve: &Resolve) -> Result<Principal, (RetryClass, String)> {
+    let found = resolve(name).map_err(|e| {
+        (
+            RetryClass::Retriable,
+            format!("the account {name} could not be read: {e}"),
+        )
+    })?;
+    let Some(p) = found else {
+        return Err((
+            RetryClass::Permanent,
+            format!("the account {name} does not exist or is disabled"),
+        ));
+    };
+    if p.kind != obop_commands::PrincipalKind::User || p.id != *name {
+        return Err((
+            RetryClass::Permanent,
+            format!("{name} is not a local account of this instance"),
+        ));
+    }
+    if let Some(g) = administrative(&p.groups) {
+        return Err((
+            RetryClass::Permanent,
+            format!(
+                "the account {name} holds the administrative group {g}, and a job may not act as an account that holds platform.*, *.admin or *_admin"
+            ),
+        ));
+    }
+    // Narrowed to its own groups: the same permissions, and not a person (D97: a person
+    // decides plans; `Principal::is_person` is false for a principal with scopes).
+    let groups = p.groups.clone();
+    Ok(Principal {
+        scopes: Some(groups),
+        ..p
+    })
 }
 
 /// The handle of the account a job handler acts as (D100 Decision 13), for one attempt of one job.
@@ -525,7 +566,7 @@ impl JobAccount {
             resolve,
             used: std::sync::Mutex::new(AccountUse::default()),
         };
-        handle.principal().map(|_| handle)
+        principal_of(&handle.name, &*handle.resolve).map(|_| handle)
     }
 
     /// The account's name, as it signs in.
@@ -543,44 +584,6 @@ impl JobAccount {
         self.used.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
-    /// The account as a principal now, narrowed to its own groups, or why it cannot act.
-    fn principal(&self) -> Result<Principal, (RetryClass, String)> {
-        let name = &self.name;
-        let found = (self.resolve)(name).map_err(|e| {
-            (
-                RetryClass::Retriable,
-                format!("the account {name} could not be read: {e}"),
-            )
-        })?;
-        let Some(p) = found else {
-            return Err((
-                RetryClass::Permanent,
-                format!("the account {name} does not exist or is disabled"),
-            ));
-        };
-        if p.kind != obop_commands::PrincipalKind::User || p.id != *name {
-            return Err((
-                RetryClass::Permanent,
-                format!("{name} is not a local account of this instance"),
-            ));
-        }
-        if let Some(g) = administrative(&p.groups) {
-            return Err((
-                RetryClass::Permanent,
-                format!(
-                    "the account {name} holds the administrative group {g}, and a job may not act as an account that holds platform.*, *.admin or *_admin"
-                ),
-            ));
-        }
-        // Narrowed to its own groups: the same permissions, and not a person (D97: a person
-        // decides plans; `Principal::is_person` is false for a principal with scopes).
-        let groups = p.groups.clone();
-        Ok(Principal {
-            scopes: Some(groups),
-            ..p
-        })
-    }
-
     /// Call `command` (`model.command`) as the account, with `input`, as [`Dispatcher::call`] on
     /// the REST surface answers it. An account that cannot act any more is refused
     /// (`CallError::Forbidden`) and ends the attempt; one that could not be read is refused with
@@ -593,7 +596,7 @@ impl JobAccount {
             return Err(CallError::Forbidden(command.to_string()));
         }
         drop(used);
-        let p = match self.principal() {
+        let p = match principal_of(&self.name, &*self.resolve) {
             Ok(p) => p,
             Err((class, why)) => {
                 let mut used = self.used.lock().unwrap_or_else(|p| p.into_inner());
