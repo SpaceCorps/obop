@@ -685,6 +685,7 @@ fn a_table_is_ordered_by_its_primary_key_without_the_locale_of_the_database() {
          CREATE TABLE mod_ord.by_uuid (u uuid PRIMARY KEY);
          CREATE TABLE mod_ord.by_domain (d mod_ord.small PRIMARY KEY);
          CREATE TABLE mod_ord.by_array (t text[] PRIMARY KEY);
+         CREATE TABLE mod_ord.by_include (id integer, j json, PRIMARY KEY (id) INCLUDE (j));
          CREATE TABLE mod_ord.no_key (a integer, v text);
          CREATE TABLE mod_ord.unique_only (a integer UNIQUE NOT NULL, v text);",
     )
@@ -710,11 +711,21 @@ fn a_table_is_ordered_by_its_primary_key_without_the_locale_of_the_database() {
     assert_eq!(order("by_enum"), RowOrder::Key(vec![("m".into(), false)]));
     assert_eq!(order("by_uuid"), RowOrder::Key(vec![("u".into(), false)]));
     assert_eq!(order("by_array"), RowOrder::Key(vec![("t".into(), true)]));
+    // An INCLUDE column is not part of the key: a type with no ordering (json) there is no problem.
+    assert_eq!(
+        order("by_include"),
+        RowOrder::Key(vec![("id".into(), false)])
+    );
     // A domain over a type without a collation is not taken as it is: the text of the row.
     assert_eq!(order("by_domain"), RowOrder::Text);
     // A unique index that is not the primary key does not count.
     assert_eq!(order("no_key"), RowOrder::Text);
     assert_eq!(order("unique_only"), RowOrder::Text);
+    // The statement of the INCLUDE table runs.
+    let sql = rows_sql("mod_ord", "by_include", 'r', &order("by_include"));
+    c.batch_execute("INSERT INTO mod_ord.by_include VALUES (2, '{}'), (1, '[]')")
+        .unwrap();
+    assert_eq!(c.query(&sql, &[]).unwrap().len(), 2);
 }
 
 #[test]

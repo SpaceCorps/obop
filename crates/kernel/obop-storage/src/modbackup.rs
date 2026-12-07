@@ -26,15 +26,21 @@
 //!
 //! **Order.** Every line of a backup is written in a fixed order, so that a database restored from a
 //! backup backs up to the same `content_sha256` ([`rows_sql`]). The rows of a table follow the
-//! primary key of the table, so its index serves the order; a key column that has a collation is
+//! primary key of the table (the key columns only, not the `INCLUDE` columns of its index), so the
+//! index can serve the order of a key with no collation; a key column that has a collation is
 //! ordered by the bytes of its values (`COLLATE "C"`), so that the locale of a database does not
-//! decide. A table with no primary key, or a key of a type this cannot order that way, follows the
+//! decide, and that order is a sort, not the index. A table with no primary key, or a key of a type this cannot order that way, follows the
 //! bytes of the text of its row (`COLLATE "C"`). Rows with the same text are the same line. Without
 //! this the rows came in whatever order a scan returned them, and that order is not a property of
 //! the data: PostgreSQL starts the scan of a table of more than a quarter of `shared_buffers` where
 //! the last scan of it reached (`synchronize_seqscans`), so a reader that stopped early (a `LIMIT`,
 //! a probe, an interrupted query) moved the start of the next scan, and the same rows came back
 //! rotated, in the source and in a restored copy alike, with no write in between.
+//! **Cost.** A backup now sorts what the index of the key cannot serve: a table with a text key,
+//! a table with no key, and a table whose rows lie far from the order of the key (the planner may
+//! then read the rows by the index, at random, or sort them). Measured at 200,000 and 1,000,000
+//! rows the read of a table takes between one and three times as long as before, and a sort that
+//! does not fit in `work_mem` uses temporary disk of about the size of the table.
 //!
 //! **Digest.** For every table that is exported the export computes, in the same snapshot, the
 //! row count and an md5 digest in two levels: the md5 of each row's text goes into one of 4096
@@ -260,6 +266,8 @@ pub(crate) fn row_order_of(
     table: &str,
 ) -> PR<RowOrder> {
     // The key of a partitioned table is the one of its parent; an inheritance child has its own.
+    // Only the key columns count: an INCLUDE column of the key's index is not part of the key and
+    // may be of a type that has no ordering (json, xml, point).
     let rows = c.query(
         "SELECT quote_ident(a.attname::text), \
                 CASE WHEN a.attcollation = 0 AND t.typtype IN ('b', 'e') THEN 'plain' \
@@ -271,6 +279,7 @@ pub(crate) fn row_order_of(
          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum \
          JOIN pg_type t ON t.oid = a.atttypid \
          WHERE i.indrelid = $1::text::regclass AND i.indisprimary \
+           AND k.ord <= i.indnkeyatts \
          ORDER BY k.ord",
         &[&qname(schema, table)],
     )?;
