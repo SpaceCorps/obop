@@ -367,7 +367,9 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
             let g = auth.operator_grants().map_err(|e| fail(&e))?;
             let want = email.trim().to_lowercase();
             let entries = g["entries"].as_array().cloned().unwrap_or_default();
-            let Some(e) = entries.iter().find(|e| e["email"].as_str() == Some(want.as_str()))
+            let Some(e) = entries
+                .iter()
+                .find(|e| e["email"].as_str() == Some(want.as_str()))
             else {
                 return Err(fail(&format!("{want} is not on the grant list")));
             };
