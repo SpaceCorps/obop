@@ -95,6 +95,11 @@ impl Instance {
 
     /// Run the binary of image `stage` with the optional modules `on`, against this database.
     fn run(&self, stage: u32, on: &str, args: &[&str]) -> Ran {
+        self.run_with_env(stage, on, args, &[])
+    }
+
+    /// As [`Instance::run`], with more environment variables set (for the run only).
+    fn run_with_env(&self, stage: u32, on: &str, args: &[&str], env: &[(&str, &str)]) -> Ran {
         let stage = stage.to_string();
         let owner = self.owner();
         let mut cmd = Command::new(lifecycle_bin());
@@ -112,6 +117,9 @@ impl Instance {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
         let mut child = cmd.spawn().unwrap();
         child.stdin.take().unwrap().write_all(b"").unwrap();
         let o = child.wait_with_output().unwrap();
@@ -359,6 +367,46 @@ fn a_backup_lets_a_declared_export_wait_for_its_pending_step_and_refuses_one_who
     let r = i.backup(3, "extra", "gone.obbk");
     assert_ne!(r.code, 0, "{}", r.text());
     assert_mentions(&r, &["mod_source._v1_items does not exist"]);
+}
+
+/// D99 module SQL lifecycle, item 3, the path of `obop migrate run`: the run takes the backup
+/// itself when `OBOP_BACKUP_DIR` is set, before it runs the steps. Image 2 adds an export to a
+/// database at image 1, so the export's view waits for its step when that backup is taken, and
+/// the backup must not refuse.
+#[test]
+fn the_backup_a_migrate_run_takes_itself_lets_a_declared_export_wait_for_its_pending_step() {
+    let Some(i) = Instance::new("run-backup") else {
+        return;
+    };
+    i.provision(1, "extra");
+    i.migrate_relaxed(1, "extra");
+    i.provision(2, "extra");
+    let dir = i.file("own-backups");
+    std::fs::create_dir_all(&dir).unwrap();
+    let owner = i.owner();
+    let r = i.run_with_env(
+        2,
+        "extra",
+        &[
+            "migrate",
+            "run",
+            "--db",
+            owner.as_str(),
+            "--gates",
+            "relaxed",
+            "--disk-ok",
+        ],
+        &[("OBOP_BACKUP_DIR", dir.as_str())],
+    );
+    assert_eq!(r.code, 0, "the run with its own backup:
+{}", r.text());
+    let taken = std::fs::read_dir(&dir).unwrap().count();
+    assert!(taken > 0, "the run took no backup:
+{}", r.text());
+    assert_eq!(
+        i.count("SELECT count(*) FROM pg_views WHERE schemaname = 'mod_source' AND viewname = '_v1_items'"),
+        1
+    );
 }
 
 /// D99 module SQL lifecycle, item 1. The strict order (backup, rehearse, run) of an image whose new
