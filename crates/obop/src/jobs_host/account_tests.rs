@@ -472,7 +472,7 @@ fn a_schedule_made_by_hand_under_a_declared_id_does_not_run_as_the_account() {
     );
     assert!(
         dead.dead_reason
-            .contains("not what the module's declaration"),
+            .contains("payload that the module's declaration"),
         "{}",
         dead.dead_reason
     );
@@ -530,6 +530,150 @@ fn a_job_of_a_deleted_declared_schedule_does_not_run_as_the_account() {
     let why = dead_reason(&*store, &id);
     assert!(why.contains("no longer exists"), "{why}");
     assert!(notes.lock().unwrap().is_empty(), "the handler ran");
+    stop(r);
+}
+
+const PAGES: u64 = 3;
+
+/// A handler that pages: each attempt writes one item as the account, for the page its payload
+/// names (the declared payload, an empty object, is page 0), and answers `More` with the next page
+/// as its resume cursor (D100 Decision 12) until the last page.
+fn paging_publisher(notes: &Notes) -> JobHandler {
+    let notes = notes.clone();
+    JobHandler::acting_as(
+        QUEUE,
+        KIND,
+        ACCOUNT,
+        move |_ctx, job: &HandlerCtx<'_>, account: &JobAccount| {
+            let page = job.job().payload["page"].as_u64().unwrap_or(0);
+            let title = format!("item of job {} page {page}", job.job().id);
+            let input = Value::map([("title", Value::text(&title))]);
+            let answer = account.call(&format!("{MODEL}.create"), &input);
+            notes
+                .lock()
+                .unwrap()
+                .push(format!("page {page}:{}", answer.is_ok()));
+            match answer {
+                Err(e) => Outcome::retriable(&format!("{e:?}")),
+                Ok(_) if page + 1 < PAGES => Outcome::More {
+                    payload: Some(json!({ "page": page + 1 })),
+                    after: Duration::from_millis(1),
+                },
+                Ok(_) => Outcome::Done,
+            }
+        },
+    )
+}
+
+/// A job of a declared schedule that pages with a resume cursor in `More` runs every page as the
+/// account: the cursor is the module's own payload, not a payload that differs from the
+/// declaration (the check the module's schedule must pass before each attempt).
+fn a_paged_scheduled_job_runs_every_page_as_its_account(
+    app: &App,
+    store: &dyn obop_jobs::JobStore,
+    notes: &Notes,
+) {
+    wait("a paged job to be done", || {
+        store.last_done(QUEUE, KIND).unwrap().is_some()
+    });
+    let done = store.last_done(QUEUE, KIND).unwrap().unwrap();
+    assert!(
+        done.key
+            .as_deref()
+            .is_some_and(|k| k.starts_with(&format!("schedule:{SCHEDULE}:"))),
+        "{done:?}"
+    );
+    assert_eq!(done.attempts as u64, PAGES, "{done:?}");
+    for page in 0..PAGES {
+        assert!(
+            titles(app).contains(&format!("item of job {} page {page}", done.id)),
+            "{:?}",
+            titles(app)
+        );
+    }
+    assert!(
+        store.dead(Some(QUEUE), 10).unwrap().is_empty(),
+        "{:?}",
+        store.dead(Some(QUEUE), 10).unwrap()
+    );
+    assert!(
+        events(app, "job_account_refused").is_empty(),
+        "{:?}",
+        events(app, "job_account_refused")
+    );
+    assert!(notes.lock().unwrap().contains(&"page 2:true".to_string()));
+}
+
+fn paged_build(notes: &Notes) -> Build {
+    build(
+        vec![paging_publisher(notes)],
+        vec![NewSchedule::new(SCHEDULE, QUEUE, KIND, "@every 1s")],
+    )
+}
+
+#[test]
+fn a_paged_scheduled_job_runs_every_page_as_its_account_on_memory() {
+    let notes: Notes = Arc::default();
+    let (app, store, r) = memory_rig(&paged_build(&notes));
+    add_account(&app, ACCOUNT, &[LOADER]);
+    a_paged_scheduled_job_runs_every_page_as_its_account(&app, &*store, &notes);
+    stop(r);
+}
+
+#[test]
+fn a_paged_scheduled_job_runs_every_page_as_its_account_on_sqlite() {
+    let path = obop_storage::testing::TempPath::new("obop-job-account-paged");
+    let url = path.url();
+    let notes: Notes = Arc::default();
+    let app = App::with_build(Store::open(&url).unwrap(), &paged_build(&notes)).unwrap();
+    add_account(&app, ACCOUNT, &[LOADER]);
+    let host = start_all(&app, &url);
+    let store = open_store(&url, "sqlite").unwrap();
+    a_paged_scheduled_job_runs_every_page_as_its_account(&app, &*store, &notes);
+    host.shutdown();
+}
+
+#[test]
+fn a_paged_scheduled_job_runs_every_page_as_its_account_on_postgres() {
+    let Some(db) = obop_storage::testing::TestDb::new() else {
+        eprintln!("skipped: OBOP_TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let notes: Notes = Arc::default();
+    let app = App::with_build(Store::open(db.url()).unwrap(), &paged_build(&notes)).unwrap();
+    add_account(&app, ACCOUNT, &[LOADER]);
+    let host = start_all(&app, db.url());
+    let store = open_store(db.url(), "postgres").unwrap();
+    a_paged_scheduled_job_runs_every_page_as_its_account(&app, &*store, &notes);
+    host.shutdown();
+}
+
+/// A person's job that was refused and is then revived (`job.revive` keeps the payload) is
+/// refused again: a revive is not a page the module's handler asked for.
+#[test]
+fn a_revived_job_of_a_schedule_made_by_hand_is_refused_again() {
+    let notes: Notes = Arc::default();
+    let declared = NewSchedule::new(SCHEDULE, QUEUE, KIND, "@yearly");
+    let (app, store, r) = memory_rig(&build(vec![publisher(&notes)], vec![declared]));
+    add_account(&app, ACCOUNT, &[LOADER]);
+    replace_by_hand(&app, Some(r#"{"chosen":"by the person"}"#));
+    let dead = first_dead(&*store);
+    // The person's schedule is paused so that no other job comes; then the dead one is revived.
+    store.pause_schedule(SCHEDULE, "test", "test").unwrap();
+    store.revive(&dead.id).unwrap();
+    wait("the revived job to be refused again", || {
+        let j = store.get(&dead.id).unwrap().unwrap();
+        j.state == State::Dead && j.attempts >= 2
+    });
+    let j = store.get(&dead.id).unwrap().unwrap();
+    assert!(
+        j.dead_reason
+            .contains("payload that the module's declaration"),
+        "{}",
+        j.dead_reason
+    );
+    assert!(notes.lock().unwrap().is_empty(), "the handler ran");
+    assert!(titles(&app).is_empty(), "{:?}", titles(&app));
     stop(r);
 }
 

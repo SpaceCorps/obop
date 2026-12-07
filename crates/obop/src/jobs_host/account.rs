@@ -4,7 +4,8 @@
 //!
 //! 1. A job that a schedule made (its key is `schedule:<id>:<slot>`, J2) must come from a schedule
 //!    that the handler's module declares, and the job must be what that declaration makes: the
-//!    same queue, kind and payload, and the stored schedule of that id must still be a declared
+//!    same queue and kind, and the same payload unless an earlier attempt of the job ended in
+//!    `more` (the payload is then the module's own resume cursor), and the stored schedule of that id must still be a declared
 //!    one (`declared`), not one a person made with `schedule.create` (group `jobs.admin`) after
 //!    deleting the declared row with `schedule.delete`. So holding `jobs.admin` is not a way to
 //!    run code as an account one does not hold, nor to give the account's job an input or a
@@ -62,10 +63,33 @@ fn check_schedule(
         ));
     };
     let j = job.job();
-    if want.queue != j.queue || want.kind != j.kind || want.payload != j.payload {
+    if want.queue != j.queue || want.kind != j.kind {
         return perm(format!(
-            "the schedule {id} made it, and the job is not what the module's declaration of that schedule makes (queue, kind or payload differ): a schedule made by a command under that name is not the module's"
+            "the schedule {id} made it, and the job is not what the module's declaration of that schedule makes (queue or kind differ): a schedule made by a command under that name is not the module's"
         ));
+    }
+    if want.payload != j.payload {
+        // The payload of a job is the declaration's until a handler of the module changes it:
+        // `Outcome::More` stores the handler's resume cursor as the next payload (D100 Decision 12).
+        // Every attempt passes this check before it runs, so a run of the job that ended in
+        // `more` proves the first attempt had the declared payload and that the payload now is
+        // the module's own cursor. A job whose payload differs and that never ended an attempt in
+        // `more` carries a payload of someone else's (a schedule made by a command under a
+        // declared id), whatever the stored schedule says now.
+        match job.store().history(&j.id) {
+            Err(e) => {
+                return Err((
+                    RetryClass::Retriable,
+                    format!("not run: the attempts of the job could not be read: {e}"),
+                ));
+            }
+            Ok(runs) if runs.iter().any(|r| r.outcome == "more") => {}
+            Ok(_) => {
+                return perm(format!(
+                    "the schedule {id} made it, and the job does not carry the payload that the module's declaration of that schedule gives it, and it has not paged on from a first attempt that did: a schedule made by a command under that name is not the module's"
+                ));
+            }
+        }
     }
     match job.store().schedule(id) {
         Err(e) => Err((
