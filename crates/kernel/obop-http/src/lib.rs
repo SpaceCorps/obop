@@ -1071,7 +1071,11 @@ fn respond(r: Result<obop_commands::Response, CallError>) -> Response {
         Err(e) => {
             // `classify` reads what this request did to the store (the scope `blocking` opened).
             let c = errors::classify(&e);
-            if c.applied.is_some() {
+            if c.code == errors::code::LOCK_TIMEOUT {
+                // J6: the operator sees writes that queue for the write lock past its wait. The
+                // code only: the text is the dispatcher's own, but a log line needs no more.
+                log_line(&format!("write lock wait ran out on a call: {}", c.code));
+            } else if c.applied.is_some() {
                 // The explanation of a refusal reaches no caller, but the operator needs it. Only
                 // the text the store itself made is printed: the text of a call that failed of its
                 // own after a fault was noted can carry what the caller sent (a name, an address,
@@ -1547,6 +1551,31 @@ mod fault_answers {
         // An error of the command itself is still the caller's.
         let r = respond(Err(CallError::Handler("name is required".into())));
         assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+    }
+
+    /// J6: a write that waited out the write lock (`dispatcher.txn`) is a 503 the client may
+    /// repeat after `Retry-After`, with `X-Obop-Applied`, never the 400 of a call that is wrong.
+    #[test]
+    fn a_write_that_waited_out_the_write_lock_is_a_503_with_a_time_to_wait() {
+        obop_storage::fault::clear();
+        let (r, lines) = super::log_capture::captured(|| {
+            respond(Err(CallError::Handler(
+                "lock_timeout: gave up waiting for the write lock dispatcher.txn (the limit is 60 s for each wait), which another write held".into(),
+            )))
+        });
+        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(retry_after(&r).as_deref(), Some("5"));
+        assert_eq!(
+            r.headers()
+                .get("x-obop-applied")
+                .and_then(|v| v.to_str().ok()),
+            Some("none")
+        );
+        // The operator sees it as what it is, not as a fault of the store.
+        assert_eq!(
+            lines,
+            vec!["write lock wait ran out on a call: lock_timeout"]
+        );
     }
 
     #[test]

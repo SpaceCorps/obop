@@ -505,9 +505,10 @@ impl Dispatcher {
             if let Err(e) = seq::ensure_layout(&*store.backend, module, def) {
                 panic!("{e}");
             }
-            // Database constraints for the unique fields (D57); a write is checked either way.
-            seq::ensure_indexes(&*store.backend, def);
         }
+        // Database constraints for the unique fields (D57), those the database lacks; a write is
+        // checked either way.
+        seq::ensure_indexes(&*store.backend, &module.id, &module.models);
         self.register_guards(module, store);
         self.blob_service
             .get_or_init(|| crate::BlobService::new(self, store.clone()));

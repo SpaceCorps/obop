@@ -330,6 +330,19 @@ impl Plans {
     }
 }
 
+/// The refusal of a write whose lock could not be taken: a wait that ran out (the exact words
+/// every backend uses, "timed out waiting for lock dispatcher.txn") is `lock_timeout` with the
+/// lock and the wait (J6), which the surfaces answer as "retry later"; any other error (a refused
+/// connection, a storage fault the pool noted) is passed on as it is.
+fn lock_refusal(e: String) -> String {
+    if e == format!("timed out waiting for lock {TXN_KEY}") {
+        let wait = obop_storage::lock_wait(TXN_KEY).unwrap_or(obop_storage::LOCK_WAIT);
+        crate::errors::lock_timeout_refusal(TXN_KEY, wait)
+    } else {
+        e
+    }
+}
+
 pub(crate) fn txn_lock<'a>(
     shared: Option<&Shared>,
     local: &'a Mutex<()>,
@@ -339,7 +352,7 @@ pub(crate) fn txn_lock<'a>(
         return Ok(TxnGuard::Nested);
     }
     let g = match shared {
-        Some(s) => TxnGuard::Shared(s.backend.lock(TXN_KEY)?, Holder),
+        Some(s) => TxnGuard::Shared(s.backend.lock(TXN_KEY).map_err(lock_refusal)?, Holder),
         None => TxnGuard::Local(local.lock().unwrap_or_else(|e| e.into_inner()), Holder),
     };
     HELD.with(|h| h.set(key));
