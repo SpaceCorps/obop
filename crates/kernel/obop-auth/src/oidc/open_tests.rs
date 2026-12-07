@@ -5,7 +5,7 @@
 //! `soft.rs`; nothing here is Entra. The HTTP round trip is in `crates/obop/src/sso_tests/open.rs`,
 //! and the command line with a backup and a restore in `crates/obop/tests/sso_cli.rs`.
 
-use super::open::{GRANT_TABLE, MANAGED_FIELD, SIGN_IN_ACTOR};
+use super::open::{GRANT_TABLE, SIGN_IN_ACTOR};
 use super::soft::StandIn;
 use super::verify::AUTHORITY;
 use super::{LINK_TABLE, link_key};
@@ -13,8 +13,8 @@ use crate::mfa::EVENT_TABLE;
 use crate::mfa_tests::{PW, Rig, T0, enforcing, enrol, rig_with, user_with};
 use crate::{Auth, AuthConfig};
 use obop_commands::{
-    ADMIN_GROUP, Authenticator, LoginOutcome, MfaError, Principal, SsoApi, SsoError,
-    SsoGrantRow, SsoIdentity, SsoOpenChange,
+    ADMIN_GROUP, Authenticator, LoginOutcome, MfaError, Principal, SsoApi, SsoError, SsoGrantRow,
+    SsoIdentity, SsoOpenChange,
 };
 use serde_json::{Value as J, json};
 
@@ -30,6 +30,9 @@ const SECRET: &str = "client-secret-value-9f3a";
 const ADA: &str = "ada@example.test";
 const BOB: &str = "bob@example.test";
 const ADA_LOGIN: &str = "ms.0f0f0f0f";
+
+/// A change of the claims of a token.
+type Edit = Box<dyn Fn(&mut J)>;
 
 fn known() -> Vec<String> {
     ["base.user", "staff.user", "sales.manager", ADMIN_GROUP]
@@ -112,9 +115,7 @@ fn person(r: &Rig, oid: &str, email: &str) -> SsoIdentity {
 /// A whole sign-in of the back office: the one-time code and its exchange.
 fn sign_in(r: &Rig, id: &SsoIdentity) -> Result<(String, LoginOutcome), String> {
     let code = sso(r).begin(id, BINDER).map_err(|e| format!("{e:?}"))?;
-    sso(r)
-        .exchange(&code, BINDER)
-        .map_err(|e| format!("{e:?}"))
+    sso(r).exchange(&code, BINDER).map_err(|e| format!("{e:?}"))
 }
 
 fn session(out: &LoginOutcome) -> (String, bool) {
@@ -135,7 +136,7 @@ fn groups(r: &Rig, user: &str) -> Vec<String> {
 
 fn managed(r: &Rig, user: &str) -> Vec<String> {
     let u = r.b.get("auth_user", user).unwrap().unwrap();
-    crate::str_list(u.get(MANAGED_FIELD).unwrap_or(&J::Null))
+    crate::str_list(super::open::managed_of(&u).unwrap_or(&J::Null))
 }
 
 fn events(r: &Rig, kind: &str) -> Vec<(String, String, String)> {
@@ -198,12 +199,17 @@ fn auto_create_off_leaves_the_sign_in_as_it_was() {
     r.a.operator_sso_bind("ada", ADA_OID).unwrap();
     let (name, out) = sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
     assert_eq!(name, "ada");
-    assert!(matches!(out, LoginOutcome::MfaRequired { .. } | LoginOutcome::Session { .. }));
+    assert!(matches!(
+        out,
+        LoginOutcome::MfaRequired { .. } | LoginOutcome::Session { .. }
+    ));
     assert_eq!(groups(&r, "ada"), vec!["base.user"]);
     assert!(managed(&r, "ada").is_empty());
-    let link = r
-        .b
-        .get(LINK_TABLE, &link_key(&format!("{AUTHORITY}/{TENANT}/v2.0"), TENANT, ADA_OID))
+    let link =
+        r.b.get(
+            LINK_TABLE,
+            &link_key(&format!("{AUTHORITY}/{TENANT}/v2.0"), TENANT, ADA_OID),
+        )
         .unwrap()
         .unwrap();
     for k in ["email", "name", "open", "auto_created"] {
@@ -253,11 +259,16 @@ fn a_first_sign_in_makes_one_microsoft_only_account_and_binds_it() {
     // The log: the account and its binding, by the sign-in itself.
     let made = events(&r, "user_create");
     assert!(
-        made.iter()
-            .any(|(u, a, d)| u == ADA_LOGIN && a == SIGN_IN_ACTOR && d.contains("first Microsoft sign-in")),
+        made.iter().any(|(u, a, d)| u == ADA_LOGIN
+            && a == SIGN_IN_ACTOR
+            && d.contains("first Microsoft sign-in")),
         "{made:?}"
     );
-    assert!(events(&r, "oidc_bind").iter().any(|(u, _, d)| u == ADA_LOGIN && d.contains(ADA_OID)));
+    assert!(
+        events(&r, "oidc_bind")
+            .iter()
+            .any(|(u, _, d)| u == ADA_LOGIN && d.contains(ADA_OID))
+    );
 }
 
 #[test]
@@ -272,8 +283,17 @@ fn a_second_sign_in_reuses_the_account_and_its_binding() {
     assert_eq!(accounts(&r), n);
     assert_eq!(r.b.list(LINK_TABLE).unwrap().len(), 1);
     // Nothing changed hands, so no new epoch was written.
-    assert_eq!(r.b.get("auth_user", ADA_LOGIN).unwrap().unwrap()["epoch"], epoch);
-    assert_eq!(events(&r, "user_create").iter().filter(|(u, _, _)| u == ADA_LOGIN).count(), 1);
+    assert_eq!(
+        r.b.get("auth_user", ADA_LOGIN).unwrap().unwrap()["epoch"],
+        epoch
+    );
+    assert_eq!(
+        events(&r, "user_create")
+            .iter()
+            .filter(|(u, _, _)| u == ADA_LOGIN)
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -281,7 +301,10 @@ fn an_address_outside_the_allowed_domains_is_refused_and_nothing_is_written() {
     let r = open_world();
     let before = accounts(&r);
     let e = refused(sign_in(&r, &person(&r, ADA_OID, "ada@elsewhere.test")));
-    assert!(e.contains("the domain elsewhere.test of the sign-in address is not on the allowed list"), "{e}");
+    assert!(
+        e.contains("the domain elsewhere.test of the sign-in address is not on the allowed list"),
+        "{e}"
+    );
     // A sub-domain is another domain.
     let e = refused(sign_in(&r, &person(&r, ADA_OID, "ada@mail.example.test")));
     assert!(e.contains("mail.example.test"), "{e}");
@@ -289,7 +312,11 @@ fn an_address_outside_the_allowed_domains_is_refused_and_nothing_is_written() {
     assert!(r.b.list(LINK_TABLE).unwrap().is_empty());
     // The line names the object id, the tenant and the domain, never the token.
     let lines = events(&r, "oidc_refused");
-    assert!(lines.iter().any(|(_, _, d)| d.contains(ADA_OID) && d.contains(TENANT)));
+    assert!(
+        lines
+            .iter()
+            .any(|(_, _, d)| d.contains(ADA_OID) && d.contains(TENANT))
+    );
     // An empty list admits nobody.
     set_open(
         &r,
@@ -309,16 +336,24 @@ fn a_guest_or_external_account_is_refused() {
     let r = open_world();
     let before = accounts(&r);
     let issuer = format!("{AUTHORITY}/{TENANT}/v2.0");
-    let cases: Vec<(Box<dyn Fn(&mut J)>, &str)> = vec![
+    let cases: Vec<(Edit, &str)> = vec![
         // Another tenant's account invited as a guest: `idp` names its home tenant.
         (
-            Box::new(|c: &mut J| c["idp"] = json!(format!("https://sts.windows.net/{OTHER_TENANT}/"))),
+            Box::new(|c: &mut J| {
+                c["idp"] = json!(format!("https://sts.windows.net/{OTHER_TENANT}/"))
+            }),
             "another identity provider",
         ),
         // A personal Microsoft account invited as a guest.
-        (Box::new(|c: &mut J| c["idp"] = json!("live.com")), "another identity provider"),
+        (
+            Box::new(|c: &mut J| c["idp"] = json!("live.com")),
+            "another identity provider",
+        ),
         // An `idp` that is not even text is not "absent".
-        (Box::new(|c: &mut J| c["idp"] = json!(7)), "another identity provider"),
+        (
+            Box::new(|c: &mut J| c["idp"] = json!(7)),
+            "another identity provider",
+        ),
         // The optional claim `acct`: 1 is a guest; a value that is not a number is refused too.
         (Box::new(|c: &mut J| c["acct"] = json!(1)), "guest (acct)"),
         (Box::new(|c: &mut J| c["acct"] = json!("0")), "guest (acct)"),
@@ -373,9 +408,18 @@ fn a_token_without_a_sign_in_address_is_refused() {
         }),
     ));
     assert!(e.contains("no sign-in address (preferred_username"), "{e}");
-    for bad in ["ada", "ada@", "@example.test", "a da@example.test", "ada@example"] {
+    for bad in [
+        "ada",
+        "ada@",
+        "@example.test",
+        "a da@example.test",
+        "ada@example",
+    ] {
         let e = refused(sign_in(&r, &person(&r, ADA_OID, bad)));
-        assert!(e.contains("not an e-mail address") || e.contains("not on the allowed list"), "{bad}: {e}");
+        assert!(
+            e.contains("not an e-mail address") || e.contains("not on the allowed list"),
+            "{bad}: {e}"
+        );
     }
     // A claim that is not text, or too long, is absent.
     let e = refused(sign_in(
@@ -388,7 +432,12 @@ fn a_token_without_a_sign_in_address_is_refused() {
     assert!(e.contains("no sign-in address"), "{e}");
     assert_eq!(accounts(&r), before);
     // The address is compared without regard to case.
-    assert_eq!(sign_in(&r, &person(&r, ADA_OID, "Ada@Example.TEST")).unwrap().0, ADA_LOGIN);
+    assert_eq!(
+        sign_in(&r, &person(&r, ADA_OID, "Ada@Example.TEST"))
+            .unwrap()
+            .0,
+        ADA_LOGIN
+    );
     let l = &r.b.list(LINK_TABLE).unwrap()[0].1;
     assert_eq!(l["email"], ADA);
 }
@@ -404,9 +453,15 @@ fn the_login_is_derived_from_the_object_id_and_steps_past_a_taken_name() {
     assert_eq!(groups(&r, ADA_LOGIN), vec!["base.user"]);
     assert_eq!(r.b.list(LINK_TABLE).unwrap().len(), 1);
     // The same object id signs in to the same account again.
-    assert_eq!(sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap().0, "ms.0f0f0f0f1111");
+    assert_eq!(
+        sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap().0,
+        "ms.0f0f0f0f1111"
+    );
     // Another object id gets its own.
-    assert_eq!(sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap().0, "ms.0b0b0b0b");
+    assert_eq!(
+        sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap().0,
+        "ms.0b0b0b0b"
+    );
 }
 
 // ---- the grant list ----------------------------------------------------------------------------
@@ -420,17 +475,31 @@ fn adding_an_entry_gives_its_groups_at_once_to_the_governed_account() {
     assert_eq!(done["applied"][0]["user"], ADA_LOGIN);
     assert_eq!(done["applied"][0]["added"], json!(["sales.manager"]));
     // At once: the live session sees it on its next request, no sign-in needed.
-    assert!(r.a.resolve(&token).unwrap().groups.contains("sales.manager"));
+    assert!(
+        r.a.resolve(&token)
+            .unwrap()
+            .groups
+            .contains("sales.manager")
+    );
     assert_eq!(managed(&r, ADA_LOGIN), vec!["staff.user", "sales.manager"]);
     // An entry for an address nobody signed in with yet changes nothing now.
     let done = grant(&r, BOB, &["sales.manager"]);
     assert_eq!(done["applied"], json!([]));
     // ... and gives its groups at Bob's first sign-in.
     sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap();
-    assert_eq!(groups(&r, "ms.0b0b0b0b"), vec!["staff.user", "sales.manager"]);
+    assert_eq!(
+        groups(&r, "ms.0b0b0b0b"),
+        vec!["staff.user", "sales.manager"]
+    );
     // Unknown groups are refused; the address is checked.
-    assert!(r.a.operator_grant_set(ADA, &["no.such".into()], &known()).is_err());
-    assert!(r.a.operator_grant_set("not-an-address", &["base.user".into()], &known()).is_err());
+    assert!(
+        r.a.operator_grant_set(ADA, &["no.such".into()], &known())
+            .is_err()
+    );
+    assert!(
+        r.a.operator_grant_set("not-an-address", &["base.user".into()], &known())
+            .is_err()
+    );
 }
 
 #[test]
@@ -438,13 +507,20 @@ fn removing_an_entry_takes_the_lists_groups_and_keeps_hand_grants() {
     let r = open_world();
     grant(&r, ADA, &["sales.manager", "base.user"]);
     sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
-    assert_eq!(groups(&r, ADA_LOGIN), vec!["staff.user", "sales.manager", "base.user"]);
+    assert_eq!(
+        groups(&r, ADA_LOGIN),
+        vec!["staff.user", "sales.manager", "base.user"]
+    );
     // An administrator takes base.user away by hand and gives it back by hand: a hand grant now.
     let g = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     r.a.operator_set_groups(ADA_LOGIN, &g(&["staff.user", "sales.manager"]), &known())
         .unwrap();
-    r.a.operator_set_groups(ADA_LOGIN, &g(&["staff.user", "sales.manager", "base.user"]), &known())
-        .unwrap();
+    r.a.operator_set_groups(
+        ADA_LOGIN,
+        &g(&["staff.user", "sales.manager", "base.user"]),
+        &known(),
+    )
+    .unwrap();
     assert_eq!(managed(&r, ADA_LOGIN), vec!["staff.user", "sales.manager"]);
     let done = r.a.operator_grant_remove(ADA).unwrap();
     assert_eq!(done["applied"][0]["removed"], json!(["sales.manager"]));
@@ -473,12 +549,19 @@ fn a_sign_in_applies_the_list() {
     assert_eq!(groups(&r, ADA_LOGIN), vec!["staff.user"]);
     let (_, out) = sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
     let (token, _) = session(&out);
-    assert!(r.a.resolve(&token).unwrap().groups.contains("sales.manager"));
+    assert!(
+        r.a.resolve(&token)
+            .unwrap()
+            .groups
+            .contains("sales.manager")
+    );
     // A line names the account and the actor of the sign-in.
     assert!(
         events(&r, "user_groups")
             .iter()
-            .any(|(u, a, d)| u == ADA_LOGIN && a == SIGN_IN_ACTOR && d.contains("added sales.manager"))
+            .any(|(u, a, d)| u == ADA_LOGIN
+                && a == SIGN_IN_ACTOR
+                && d.contains("added sales.manager"))
     );
     // And when the entry is gone the next sign-in takes it away.
     r.b.delete(GRANT_TABLE, ADA).unwrap();
@@ -533,7 +616,11 @@ fn a_sign_in_that_grants_platform_admin_gives_a_working_session_at_once_with_tru
     grant(&r, ADA, &[ADMIN_GROUP]);
     // The first sign-in makes the account, gives it platform.admin, and the session it gets is
     // whole: the change of groups (and of the epoch) inside the sign-in does not end it.
-    let (name, out) = sign_in(&r, &person_with(&r, ADA_OID, ADA, |c| c["amr"] = json!(["pwd"]))).unwrap();
+    let (name, out) = sign_in(
+        &r,
+        &person_with(&r, ADA_OID, ADA, |c| c["amr"] = json!(["pwd"])),
+    )
+    .unwrap();
     assert_eq!(name, ADA_LOGIN);
     let (token, limited) = session(&out);
     assert!(!limited, "a whole session, no obop second factor asked");
@@ -550,7 +637,11 @@ fn a_sign_in_that_grants_platform_admin_gives_a_working_session_at_once_with_tru
     assert!(!limited);
     assert!(r.a.resolve(&token).unwrap().groups.contains(ADMIN_GROUP));
     let login = events(&r, "oidc_login");
-    assert!(login.iter().any(|(u, _, d)| u == ADA_LOGIN && d.contains("trust_idp_for_admins")));
+    assert!(
+        login
+            .iter()
+            .any(|(u, _, d)| u == ADA_LOGIN && d.contains("trust_idp_for_admins"))
+    );
     // A later change of groups does not limit the trusted administrator's live session.
     grant(&r, ADA, &[ADMIN_GROUP, "sales.manager"]);
     let p = r.a.resolve(&token).unwrap();
@@ -658,7 +749,11 @@ fn the_open_sign_in_is_switched_on_only_with_two_break_glass_administrators() {
         ..Default::default()
     };
     // No provider yet.
-    assert!(set_open(&r, on.clone()).unwrap_err().contains("configure the provider"));
+    assert!(
+        set_open(&r, on.clone())
+            .unwrap_err()
+            .contains("configure the provider")
+    );
     r.a.operator_sso_configure(TENANT, CLIENT, Some(SECRET), Some(true))
         .unwrap();
     let e = set_open(&r, on.clone()).unwrap_err();
@@ -692,8 +787,12 @@ fn the_open_sign_in_is_switched_on_only_with_two_break_glass_administrators() {
     assert_eq!(p["auto_create"], true);
     assert_eq!(p["allowed_domains"], json!(["example.test", "example.org"]));
     // A configure of the provider keeps the open settings.
-    r.a.operator_sso_configure(TENANT, CLIENT, None, None).unwrap();
-    assert_eq!(r.a.operator_sso_status().unwrap()["provider"]["auto_create"], true);
+    r.a.operator_sso_configure(TENANT, CLIENT, None, None)
+        .unwrap();
+    assert_eq!(
+        r.a.operator_sso_status().unwrap()["provider"]["auto_create"],
+        true
+    );
 }
 
 // ---- the file form, the log, the address ------------------------------------------------------------
@@ -712,10 +811,15 @@ fn import_replaces_the_list_checks_every_row_first_and_export_reads_back() {
     // One bad row (an unknown group, an address twice, not an address) changes nothing.
     for bad in [
         vec![row(2, ADA, &["base.user"]), row(3, BOB, &["no.such"])],
-        vec![row(2, ADA, &["base.user"]), row(3, "ADA@example.test", &["base.user"])],
+        vec![
+            row(2, ADA, &["base.user"]),
+            row(3, "ADA@example.test", &["base.user"]),
+        ],
         vec![row(2, "nobody", &["base.user"])],
     ] {
-        let e = r.a.operator_grants_import(&bad, &known(), false).unwrap_err();
+        let e =
+            r.a.operator_grants_import(&bad, &known(), false)
+                .unwrap_err();
         assert!(e.contains("nothing was changed"), "{e}");
     }
     assert_eq!(groups(&r, ADA_LOGIN), vec!["staff.user", "sales.manager"]);
@@ -742,7 +846,10 @@ fn import_replaces_the_list_checks_every_row_first_and_export_reads_back() {
     assert!(
         events(&r, "oidc_provider_configured")
             .iter()
-            .any(|(_, a, d)| a == "operator" && d.contains("grant list replaced from a file: 2 entries (1 added, 1 changed, 1 removed)"))
+            .any(|(_, a, d)| a == "operator"
+                && d.contains(
+                    "grant list replaced from a file: 2 entries (1 added, 1 changed, 1 removed)"
+                ))
     );
 }
 
@@ -761,7 +868,10 @@ fn the_lines_of_the_log_name_the_account_and_never_the_token() {
     let sig = token.rsplit('.').next().unwrap();
     for (_, f) in r.b.list(EVENT_TABLE).unwrap() {
         let text = J::Object(f.clone()).to_string();
-        assert!(!text.contains(sig) && !text.contains(&token[..40]), "a token in the log: {text}");
+        assert!(
+            !text.contains(sig) && !text.contains(&token[..40]),
+            "a token in the log: {text}"
+        );
         assert!(!text.contains(NONCE), "the nonce in the log: {text}");
         // The lines about the account's groups name the account and not its address.
         if f["kind"] == "user_groups" {
@@ -773,7 +883,8 @@ fn the_lines_of_the_log_name_the_account_and_never_the_token() {
     assert!(
         events(&r, "oidc_provider_configured")
             .iter()
-            .any(|(_, a, d)| a == "operator" && d.contains(&format!("grant list: {ADA} grants sales.manager")))
+            .any(|(_, a, d)| a == "operator"
+                && d.contains(&format!("grant list: {ADA} grants sales.manager")))
     );
     // The `Debug` form of an identity keeps the address out.
     assert!(!format!("{id:?}").contains(ADA));
@@ -790,7 +901,10 @@ fn a_hand_bound_account_is_governed_after_its_first_open_sign_in_and_unbound_acc
     // The sign-in records the address and applies the list and the defaults; the hand grant stays.
     let (name, _) = sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
     assert_eq!(name, "ada");
-    assert_eq!(groups(&r, "ada"), vec!["base.user", "staff.user", "sales.manager"]);
+    assert_eq!(
+        groups(&r, "ada"),
+        vec!["base.user", "staff.user", "sales.manager"]
+    );
     assert_eq!(managed(&r, "ada"), vec!["staff.user", "sales.manager"]);
     // The break-glass administrators and every account without a binding are never touched.
     grant(&r, "root1@example.test", &["sales.manager"]);
@@ -845,7 +959,9 @@ fn the_phone_sign_in_makes_the_account_too() {
     let f = sso(&r).sign_in_for_flow(&person(&r, ADA_OID, ADA)).unwrap();
     assert_eq!(f.user, ADA_LOGIN);
     session(&f.outcome);
-    let stored = r.b.get("auth_user", ADA_LOGIN).unwrap().unwrap()["epoch"].as_str().map(String::from);
+    let stored = r.b.get("auth_user", ADA_LOGIN).unwrap().unwrap()["epoch"]
+        .as_str()
+        .map(String::from);
     assert_eq!(f.epoch, stored);
 }
 
@@ -857,12 +973,19 @@ fn only_a_whole_administrator_session_changes_the_list() {
     for p in [Principal::user("ada", &["base.user"]), limited] {
         let s = sso(&r);
         assert_eq!(s.grants(&p).unwrap_err(), SsoError::NotFound);
-        assert_eq!(s.grant_set(&p, ADA, &[], &known()).unwrap_err(), SsoError::NotFound);
+        assert_eq!(
+            s.grant_set(&p, ADA, &[], &known()).unwrap_err(),
+            SsoError::NotFound
+        );
         assert_eq!(s.grant_remove(&p, ADA).unwrap_err(), SsoError::NotFound);
-        assert_eq!(s.grants_import(&p, &[], &known(), true).unwrap_err(), SsoError::NotFound);
+        assert_eq!(
+            s.grants_import(&p, &[], &known(), true).unwrap_err(),
+            SsoError::NotFound
+        );
         assert_eq!(s.grants_apply(&p).unwrap_err(), SsoError::NotFound);
         assert_eq!(
-            s.set_open(&p, &SsoOpenChange::default(), &known()).unwrap_err(),
+            s.set_open(&p, &SsoOpenChange::default(), &known())
+                .unwrap_err(),
             SsoError::NotFound
         );
     }
@@ -887,8 +1010,15 @@ fn sign_in_with_the_open_sign_in_works_on_postgres_when_available() {
     let a = Auth::with_test_config(b.clone(), AuthConfig::insecure_dev());
     a.set_clock_for_test(T0);
     let r = Rig { a, b };
-    // A fresh database per run: this test owns every account and binding it reads.
+    // Its own database (the D91 test on PostgreSQL pins another tenant): what an earlier,
+    // interrupted run of this test left is removed first, and every name carries the process id.
     let pid = std::process::id();
+    for (id, f) in r.b.list(LINK_TABLE).unwrap() {
+        if f["email"].as_str().is_some_and(|e| e.starts_with("pg")) {
+            r.b.delete(LINK_TABLE, &id).unwrap();
+        }
+    }
+    let _ = r.a.operator_sso_clear();
     for n in ["root1", "root2"] {
         let n = format!("{n}pg{pid}");
         user_with(&r.a, &n, &[ADMIN_GROUP]);
@@ -922,6 +1052,10 @@ fn sign_in_with_the_open_sign_in_works_on_postgres_when_available() {
         groups: vec!["sales.manager".into()],
     }];
     r.a.operator_grants_import(&rows, &known(), false).unwrap();
-    assert!(r.a.resolve(&token).unwrap().groups.contains("sales.manager"));
+    assert!(
+        r.a.resolve(&token)
+            .unwrap()
+            .groups
+            .contains("sales.manager")
+    );
 }
-

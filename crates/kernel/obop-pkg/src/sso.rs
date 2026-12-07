@@ -92,8 +92,9 @@ pub fn sso_grant_model() -> ModelDef {
     let f =
         |name, description| FieldDef::new(name, description, DataClass::None, false, ADMIN_GROUP);
     // An address and a name are personal data (D9): internal, not public.
-    let p =
-        |name, description| FieldDef::new(name, description, DataClass::Internal, false, ADMIN_GROUP);
+    let p = |name, description| {
+        FieldDef::new(name, description, DataClass::Internal, false, ADMIN_GROUP)
+    };
     ModelDef {
         name: "sso_grant",
         description: "The grant list of the open Microsoft sign-in: the groups each sign-in address is given. It decides the groups it gave to the accounts the open sign-in governs, at once and at every sign-in; groups given by hand are never touched. Changed only by administrators; an agent can only propose a change",
@@ -165,7 +166,12 @@ pub fn grants_csv(entries: &serde_json::Value) -> String {
 /// separated by semicolons, bars or spaces, or by commas inside a quoted cell).
 pub fn grant_rows(bytes: &[u8]) -> Result<Vec<SsoGrantRow>, String> {
     let table = obop_commands::csv::parse(bytes, obop_commands::csv::MAX_ROWS)?;
-    let col = |name: &str| table.headers.iter().position(|h| h.trim().eq_ignore_ascii_case(name));
+    let col = |name: &str| {
+        table
+            .headers
+            .iter()
+            .position(|h| h.trim().eq_ignore_ascii_case(name))
+    };
     let (Some(e), Some(g)) = (col("email"), col("groups")) else {
         return Err("the first line must name the columns email and groups".into());
     };
@@ -176,7 +182,9 @@ pub fn grant_rows(bytes: &[u8]) -> Result<Vec<SsoGrantRow>, String> {
         .find(|(i, _)| *i != e && *i != g)
         .map(|(_, h)| h)
     {
-        return Err(format!("unknown column {bad:?}; the columns are email and groups"));
+        return Err(format!(
+            "unknown column {bad:?}; the columns are email and groups"
+        ));
     }
     Ok(table
         .rows
@@ -197,7 +205,12 @@ pub fn grant_rows(bytes: &[u8]) -> Result<Vec<SsoGrantRow>, String> {
 
 fn names(v: &serde_json::Value) -> String {
     v.as_array()
-        .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
         .unwrap_or_default()
 }
 
@@ -260,7 +273,10 @@ fn flag_of(x: &std::collections::BTreeMap<String, Value>, k: &str) -> Result<Opt
     }
 }
 
-fn csv_list(x: &std::collections::BTreeMap<String, Value>, k: &str) -> Result<Option<Vec<String>>, String> {
+fn csv_list(
+    x: &std::collections::BTreeMap<String, Value>,
+    k: &str,
+) -> Result<Option<Vec<String>>, String> {
     match x.get(k) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Text(t)) => Ok(Some(
@@ -308,8 +324,14 @@ fn row(
         ("break_glass", Value::Text(names.join(", "))),
         ("break_glass_enough", flag(&b["break_glass_enough"])),
         ("auto_create", flag(&p["auto_create"])),
-        ("allowed_domains", Value::Text(self::names(&p["allowed_domains"]))),
-        ("default_groups", Value::Text(self::names(&p["default_groups"]))),
+        (
+            "allowed_domains",
+            Value::Text(self::names(&p["allowed_domains"])),
+        ),
+        (
+            "default_groups",
+            Value::Text(self::names(&p["default_groups"])),
+        ),
         ("trust_idp_for_admins", flag(&p["trust_idp_for_admins"])),
     ])))
 }
@@ -457,7 +479,10 @@ pub(crate) fn register(d: &Arc<Dispatcher>, auth: Arc<dyn Authenticator>) {
                 .find(|r| matches!(r, Value::Map(m) if m.get("id") == Some(&Value::text(&email))))
                 .unwrap_or_else(|| Value::map([("id", s(&email)), ("email", s(&email))]));
             if let Value::Map(m) = &mut r {
-                m.insert("result".into(), Value::Text(applied_words(&done["applied"])));
+                m.insert(
+                    "result".into(),
+                    Value::Text(applied_words(&done["applied"])),
+                );
             }
             Ok(r)
         }),

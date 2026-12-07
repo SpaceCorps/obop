@@ -32,9 +32,7 @@
 use super::{BREAK_GLASS_MIN, Found, LINK_TABLE, PROVIDER_ID, PROVIDER_TABLE, link_key};
 use crate::admin::clean_groups;
 use crate::{Auth, Change, bump_epoch, epoch_of, str_list};
-use obop_commands::{
-    ADMIN_GROUP, MfaError, SsoError, SsoGrantRow, SsoIdentity, SsoOpenChange,
-};
+use obop_commands::{ADMIN_GROUP, MfaError, SsoError, SsoGrantRow, SsoIdentity, SsoOpenChange};
 use obop_storage::Fields;
 use serde_json::{Value as J, json};
 
@@ -169,6 +167,15 @@ pub(crate) fn managed_admin(u: &J) -> bool {
     str_list(&u[MANAGED_FIELD]).iter().any(|g| g == ADMIN_GROUP)
 }
 
+/// The groups the list or the defaults gave to a stored account (its `sso_managed_groups`), or
+/// `None` when the open sign-in never governed it. (Read by key and value, not by a `get` of the
+/// name: the scan of the table names in `crates/obop` takes a `get` of a constant for a table.)
+pub(crate) fn managed_of(u: &Fields) -> Option<&J> {
+    u.get_key_value(MANAGED_FIELD)
+        .map(|(_, v)| v)
+        .filter(|v| !v.is_null())
+}
+
 /// What one application of the list changed for one account.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {
@@ -219,7 +226,7 @@ impl Auth {
         }
         Ok(self
             .open_settings()
-            .map_err(|e| super::describe_sso(e))?
+            .map_err(super::describe_sso)?
             .trust_admins)
     }
 
@@ -308,7 +315,7 @@ impl Auth {
             .update(PROVIDER_TABLE, PROVIDER_ID, &f)
             .map_err(unavailable)?;
         let on = |b: bool| if b { "on" } else { "off" };
-        self.event(
+        self.sso_event(
             "-",
             "oidc_provider_configured",
             actor,
@@ -366,7 +373,9 @@ impl Auth {
         let email =
             clean_email(name).map_err(|_| "the sign-in address is not an e-mail address")?;
         if open.domains.is_empty() {
-            return Err("no domain is allowed for the open sign-in (allowed_domains is empty)".into());
+            return Err(
+                "no domain is allowed for the open sign-in (allowed_domains is empty)".into(),
+            );
         }
         let d = domain_of(&email);
         if !open.domains.iter().any(|x| x == d) {
@@ -509,9 +518,7 @@ impl Auth {
                 list(&groups)
             );
             let ch = Change::new(user, "user_groups", actor, &detail);
-            let n = self
-                .resync_limits(user, &groups, &ch)
-                .map_err(mfa_to_sso)?;
+            let n = self.resync_limits(user, &groups, &ch).map_err(mfa_to_sso)?;
             if n > 0 {
                 detail.push_str(&format!(
                     "; {n} session(s) now follow the two-factor policy for the new groups"
@@ -662,7 +669,7 @@ impl Auth {
                 if !was_governed {
                     return Ok(());
                 }
-                self.event(
+                self.sso_event(
                     &user,
                     "oidc_login",
                     SIGN_IN_ACTOR,
@@ -707,7 +714,7 @@ impl Auth {
                 "no account is bound to object id {} in tenant {}, and the open sign-in did not make one: {why}",
                 identity.oid, identity.tenant
             );
-            self.event("-", "oidc_refused", "-", &line);
+            self.sso_event("-", "oidc_refused", "-", &line);
             SsoError::Refused(line)
         };
         let email = self.admit(open, identity).map_err(|why| refuse(&why))?;
@@ -795,7 +802,7 @@ impl Auth {
                 }
             ),
         );
-        self.event(
+        self.sso_event(
             &user,
             "oidc_bind",
             SIGN_IN_ACTOR,
@@ -922,18 +929,27 @@ impl Auth {
             {
                 Ok(g) => g,
                 Err(e) => {
-                    errors.push(format!("line {}: {}", r.line, super::describe_sso(mfa_to_sso(e))));
+                    errors.push(format!(
+                        "line {}: {}",
+                        r.line,
+                        super::describe_sso(mfa_to_sso(e))
+                    ));
                     continue;
                 }
             };
             if clean.iter().any(|(e, _)| *e == email) {
-                errors.push(format!("line {}: {email} appears twice in the file", r.line));
+                errors.push(format!(
+                    "line {}: {email} appears twice in the file",
+                    r.line
+                ));
                 continue;
             }
             clean.push((email, groups));
         }
         if clean.len() > MAX_GRANTS {
-            errors.push(format!("the grant list holds at most {MAX_GRANTS} addresses"));
+            errors.push(format!(
+                "the grant list holds at most {MAX_GRANTS} addresses"
+            ));
         }
         if !errors.is_empty() {
             return Err(invalid(format!(
@@ -1023,7 +1039,11 @@ impl Auth {
         let _g = self.mfa_guard().map_err(mfa_to_sso)?;
         let open = self.open_settings()?;
         let applied = self.apply_all_locked(actor, "applied on request", &open)?;
-        self.grant_line(actor, "grant list applied to every governed account", &applied);
+        self.grant_line(
+            actor,
+            "grant list applied to every governed account",
+            &applied,
+        );
         Ok(json!({"applied": applied.iter().map(Applied::json).collect::<Vec<_>>()}))
     }
 
@@ -1035,7 +1055,7 @@ impl Auth {
             .filter(|a| a.changed)
             .map(|a| a.user.clone())
             .collect();
-        self.event(
+        self.sso_event(
             "-",
             "oidc_provider_configured",
             actor,

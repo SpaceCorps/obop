@@ -343,7 +343,7 @@ impl Auth {
         patch.insert("groups".into(), json!(after));
         // What the grant list of the open sign-in gave (D106) and is taken away by hand stops
         // being the list's: a group added back by hand later is a hand grant.
-        if let Some(m) = u.get(crate::oidc::open::MANAGED_FIELD).filter(|m| !m.is_null()) {
+        if let Some(m) = u.as_object().and_then(crate::oidc::open::managed_of) {
             let kept: Vec<String> = str_list(m)
                 .into_iter()
                 .filter(|g| after.contains(g))

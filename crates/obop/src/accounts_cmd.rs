@@ -367,7 +367,10 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
             let done = auth
                 .operator_grant_set(email, &split_cell_groups(groups), &known)
                 .map_err(|e| fail(&e))?;
-            println!("{email}: the grant list now gives {}", words_of(&done["groups"]));
+            println!(
+                "{email}: the grant list now gives {}",
+                words_of(&done["groups"])
+            );
             print_applied(&done);
             Ok(())
         }
@@ -386,7 +389,11 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
                 .map_err(|e| fail(&e))?;
             println!(
                 "{}{} entries: added {}; changed {}; removed {}",
-                if dry_run { "dry run, nothing changed: " } else { "" },
+                if dry_run {
+                    "dry run, nothing changed: "
+                } else {
+                    ""
+                },
                 done["entries"],
                 words_of(&done["added"]),
                 words_of(&done["changed"]),

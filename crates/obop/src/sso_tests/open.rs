@@ -64,7 +64,11 @@ async fn open_a_first_sign_in_over_http_makes_an_administrator_from_the_list_wit
     assert_eq!(ex.status, 200, "{}", ex.body);
     assert_eq!(ex.json()["user"], "ms.0e0e0e0e", "{}", ex.body);
     let token = ex.json()["token"].as_str().unwrap().to_string();
-    assert!(ex.json().get("mfa_enrolment_required").is_none(), "{}", ex.body);
+    assert!(
+        ex.json().get("mfa_enrolment_required").is_none(),
+        "{}",
+        ex.body
+    );
     let p = w.auth.resolve(&token).expect("the session works");
     assert!(p.groups.contains("platform.admin") && !p.mfa_limited);
     let (s, b) = post(r, Some(&token), "/api/sso_grant/list", json!({})).await;
@@ -90,7 +94,14 @@ async fn open_a_first_sign_in_over_http_makes_an_administrator_from_the_list_wit
             .iter()
             .any(|l| l.contains("elsewhere.test") && l.contains(BOSS_OID))
     );
-    assert!(w.app.store.backend().get("auth_user", "ms.0d0d0d0d").unwrap().is_none());
+    assert!(
+        w.app
+            .store
+            .backend()
+            .get("auth_user", "ms.0d0d0d0d")
+            .unwrap()
+            .is_none()
+    );
     // Nothing of the provider's tokens is anywhere.
     w.assert_nowhere(CLIENT_SECRET);
     w.assert_nowhere(ACCESS_TOKEN);

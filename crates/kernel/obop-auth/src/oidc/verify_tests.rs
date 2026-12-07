@@ -6,6 +6,7 @@
 use super::soft::{Entra, StandIn};
 use super::verify::*;
 use crate::webauthn::{b64url, b64url_decode};
+use obop_commands::SsoIdentity;
 use serde_json::{Value as J, json};
 
 const TENANT: &str = "11111111-2222-3333-4444-555555555555";
@@ -736,6 +737,12 @@ fn the_identity_is_the_object_id_and_no_address_or_name_changes_it() {
     let who = |f: fn(&mut J)| {
         let (s, t) = with(f);
         verify_id_token(&t, &keys(&s), &expect()).unwrap()
+    };
+    // The profile claims are read for the open sign-in of D106 (the admission and the grant
+    // list); they are not the identity, which is the rest of it.
+    let who = |f: fn(&mut J)| SsoIdentity {
+        profile: Default::default(),
+        ..who(f)
     };
     let base = who(|_| {});
     let changed = who(|c| {

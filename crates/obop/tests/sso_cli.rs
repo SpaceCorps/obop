@@ -431,8 +431,12 @@ fn the_open_sign_in_and_the_grant_list_on_the_command_line_and_after_a_restore()
     ));
     // No provider yet.
     assert!(
-        refused(obop(&url, &["admin", "sso", "set", "allowed_domains", "example.test"], None))
-            .contains("configure the provider")
+        refused(obop(
+            &url,
+            &["admin", "sso", "set", "allowed_domains", "example.test"],
+            None
+        ))
+        .contains("configure the provider")
     );
     ok(obop(
         &url,
@@ -455,64 +459,174 @@ fn the_open_sign_in_and_the_grant_list_on_the_command_line_and_after_a_restore()
         "{s}"
     );
     // The switch needs two break-glass administrators; one without a second factor is none.
-    let e = refused(obop(&url, &["admin", "sso", "set", "auto_create", "on"], None));
+    let e = refused(obop(
+        &url,
+        &["admin", "sso", "set", "auto_create", "on"],
+        None,
+    ));
     assert!(e.contains("at least 2 administrators"), "{e}");
-    assert!(refused(obop(&url, &["admin", "sso", "set", "auto_create", "maybe"], None)).contains("on or off"));
-    assert!(refused(obop(&url, &["admin", "sso", "set", "colour", "red"], None)).contains("usage"));
-    ok(obop(&url, &["admin", "sso", "set", "allowed_domains", "example.test,Example.ORG"], None));
-    ok(obop(&url, &["admin", "sso", "set", "default_groups", "base.user"], None));
     assert!(
-        refused(obop(&url, &["admin", "sso", "set", "default_groups", "platform.admin"], None))
-            .contains("not a default group")
+        refused(obop(
+            &url,
+            &["admin", "sso", "set", "auto_create", "maybe"],
+            None
+        ))
+        .contains("on or off")
     );
-    let s = ok(obop(&url, &["admin", "sso", "set", "trust_idp_for_admins", "on"], None));
+    assert!(refused(obop(&url, &["admin", "sso", "set", "colour", "red"], None)).contains("usage"));
+    ok(obop(
+        &url,
+        &[
+            "admin",
+            "sso",
+            "set",
+            "allowed_domains",
+            "example.test,Example.ORG",
+        ],
+        None,
+    ));
+    ok(obop(
+        &url,
+        &["admin", "sso", "set", "default_groups", "base.user"],
+        None,
+    ));
+    assert!(
+        refused(obop(
+            &url,
+            &["admin", "sso", "set", "default_groups", "platform.admin"],
+            None
+        ))
+        .contains("not a default group")
+    );
+    let s = ok(obop(
+        &url,
+        &["admin", "sso", "set", "trust_idp_for_admins", "on"],
+        None,
+    ));
     assert!(
         s.contains("auto_create off, allowed_domains example.test, example.org, default_groups base.user, trust_idp_for_admins on"),
         "{s}"
     );
     // The list.
     assert!(ok(obop(&url, &["admin", "sso", "grants"], None)).contains("the grant list is empty"));
-    ok(obop(&url, &["admin", "sso", "grants", "add", "Ada@Example.test", "base.user"], None));
+    ok(obop(
+        &url,
+        &[
+            "admin",
+            "sso",
+            "grants",
+            "add",
+            "Ada@Example.test",
+            "base.user",
+        ],
+        None,
+    ));
     assert!(
-        refused(obop(&url, &["admin", "sso", "grants", "add", "bob@example.test", "no.such"], None))
-            .contains("not a registered permission group")
+        refused(obop(
+            &url,
+            &[
+                "admin",
+                "sso",
+                "grants",
+                "add",
+                "bob@example.test",
+                "no.such"
+            ],
+            None
+        ))
+        .contains("not a registered permission group")
     );
-    assert!(refused(obop(&url, &["admin", "sso", "grants", "add", "nobody", "base.user"], None)).contains("address"));
+    assert!(
+        refused(obop(
+            &url,
+            &["admin", "sso", "grants", "add", "nobody", "base.user"],
+            None
+        ))
+        .contains("address")
+    );
     let l = ok(obop(&url, &["admin", "sso", "grants", "list"], None));
-    assert!(l.contains("ada@example.test") && l.contains("base.user"), "{l}");
+    assert!(
+        l.contains("ada@example.test") && l.contains("base.user"),
+        "{l}"
+    );
     let csv = ok(obop(&url, &["admin", "sso", "grants", "export"], None));
-    assert!(csv.starts_with("email,groups\nada@example.test,base.user\n"), "{csv}");
+    assert!(
+        csv.starts_with("email,groups\nada@example.test,base.user\n"),
+        "{csv}"
+    );
     // Import: a dry run changes nothing, a bad row changes nothing, the real run replaces.
     let file = dir.0.join("grants.csv");
-    std::fs::write(&file, "email,groups\nbob@example.test,base.user\ncat@example.test,\n").unwrap();
+    std::fs::write(
+        &file,
+        "email,groups\nbob@example.test,base.user\ncat@example.test,\n",
+    )
+    .unwrap();
     let f = file.to_str().unwrap();
-    let d = ok(obop(&url, &["admin", "sso", "grants", "import", f, "--dry-run"], None));
-    assert!(d.contains("dry run") && d.contains("removed ada@example.test"), "{d}");
+    let d = ok(obop(
+        &url,
+        &["admin", "sso", "grants", "import", f, "--dry-run"],
+        None,
+    ));
+    assert!(
+        d.contains("dry run") && d.contains("removed ada@example.test"),
+        "{d}"
+    );
     assert!(ok(obop(&url, &["admin", "sso", "grants"], None)).contains("ada@example.test"));
     let bad = dir.0.join("bad.csv");
-    std::fs::write(&bad, "email,groups\nbob@example.test,base.user\nbob@example.test,base.user\n").unwrap();
-    let e = refused(obop(&url, &["admin", "sso", "grants", "import", bad.to_str().unwrap()], None));
+    std::fs::write(
+        &bad,
+        "email,groups\nbob@example.test,base.user\nbob@example.test,base.user\n",
+    )
+    .unwrap();
+    let e = refused(obop(
+        &url,
+        &["admin", "sso", "grants", "import", bad.to_str().unwrap()],
+        None,
+    ));
     assert!(e.contains("nothing was changed"), "{e}");
     ok(obop(&url, &["admin", "sso", "grants", "import", f], None));
     let l = ok(obop(&url, &["admin", "sso", "grants"], None));
-    assert!(l.contains("bob@example.test") && !l.contains("ada@example.test"), "{l}");
+    assert!(
+        l.contains("bob@example.test") && !l.contains("ada@example.test"),
+        "{l}"
+    );
     // Export to a private file, never over one.
     let out = dir.0.join("out.csv");
     let o = out.to_str().unwrap();
-    ok(obop(&url, &["admin", "sso", "grants", "export", "--out", o], None));
-    assert!(std::fs::read_to_string(&out).unwrap().contains("bob@example.test,base.user"));
-    refused(obop(&url, &["admin", "sso", "grants", "export", "--out", o], None));
+    ok(obop(
+        &url,
+        &["admin", "sso", "grants", "export", "--out", o],
+        None,
+    ));
+    assert!(
+        std::fs::read_to_string(&out)
+            .unwrap()
+            .contains("bob@example.test,base.user")
+    );
+    refused(obop(
+        &url,
+        &["admin", "sso", "grants", "export", "--out", o],
+        None,
+    ));
     ok(obop(&url, &["admin", "sso", "grants", "apply"], None));
     // A backup and a restore bring the list and the settings back as they were.
     let backups = dir.0.join("backups");
-    ok(obop(&url, &["backup", "--out", backups.to_str().unwrap()], None));
+    ok(obop(
+        &url,
+        &["backup", "--out", backups.to_str().unwrap()],
+        None,
+    ));
     let file = std::fs::read_dir(&backups)
         .unwrap()
         .map(|e| e.unwrap().path())
         .find(|p| p.to_string_lossy().ends_with(".obbk"))
         .expect("a backup file");
     let copy = format!("sqlite://{}", dir.0.join("copy.sqlite").display());
-    ok(obop(&copy, &["restore", "--from", file.to_str().unwrap()], None));
+    ok(obop(
+        &copy,
+        &["restore", "--from", file.to_str().unwrap()],
+        None,
+    ));
     let l = ok(obop(&copy, &["admin", "sso", "grants"], None));
     assert!(
         l.contains("bob@example.test")
@@ -524,12 +638,24 @@ fn the_open_sign_in_and_the_grant_list_on_the_command_line_and_after_a_restore()
     // On the restored copy an import applies at once, and the original is not touched.
     let again = dir.0.join("again.csv");
     std::fs::write(&again, "email,groups\nada@example.test,base.user\n").unwrap();
-    ok(obop(&copy, &["admin", "sso", "grants", "import", again.to_str().unwrap()], None));
+    ok(obop(
+        &copy,
+        &["admin", "sso", "grants", "import", again.to_str().unwrap()],
+        None,
+    ));
     assert!(ok(obop(&copy, &["admin", "sso", "grants"], None)).contains("ada@example.test"));
     assert!(!ok(obop(&url, &["admin", "sso", "grants"], None)).contains("ada@example.test"));
     // Remove, and a second remove is refused.
-    ok(obop(&url, &["admin", "sso", "grants", "remove", "bob@example.test"], None));
-    refused(obop(&url, &["admin", "sso", "grants", "remove", "bob@example.test"], None));
+    ok(obop(
+        &url,
+        &["admin", "sso", "grants", "remove", "bob@example.test"],
+        None,
+    ));
+    refused(obop(
+        &url,
+        &["admin", "sso", "grants", "remove", "bob@example.test"],
+        None,
+    ));
     let s = ok(obop(&url, &["admin", "sso", "status"], None));
     assert!(s.contains("break-glass administrators"), "{s}");
 }

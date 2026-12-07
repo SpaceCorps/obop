@@ -404,7 +404,7 @@ impl Auth {
                     && str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
                     && u.get("disabled").and_then(J::as_bool) != Some(true)
                     && u.get("sso_only").and_then(J::as_bool) != Some(true)
-                    && !str_list(u.get(open::MANAGED_FIELD).unwrap_or(&J::Null))
+                    && !str_list(open::managed_of(u).unwrap_or(&J::Null))
                         .iter()
                         .any(|g| g == ADMIN_GROUP)
             })
@@ -994,7 +994,7 @@ impl Auth {
                 "governed": link.is_some_and(|(_, l)| l.get("open").and_then(J::as_bool) == Some(true)),
                 "email": link.and_then(|(_, l)| l.get("email")).cloned().unwrap_or(J::Null),
                 "display_name": link.and_then(|(_, l)| l.get("name")).cloned().unwrap_or(J::Null),
-                "managed_groups": str_list(u.get(open::MANAGED_FIELD).unwrap_or(&J::Null)),
+                "managed_groups": str_list(open::managed_of(&u).unwrap_or(&J::Null)),
             }));
         }
         rows.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
