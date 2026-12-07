@@ -157,30 +157,28 @@ fn sweep_scratch(tmp: &Path) {
     }
 }
 
-/// A database address for a message: the login and any `password=` parameter left out.
+/// A database address for a message: the login and any `password=` parameter left out. The login
+/// ends at the last `@` of the whole address, also when its password holds an unencoded `?` (the
+/// PostgreSQL client reads it up to the first `@` and opens such an address).
 fn without_password(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_string();
     };
-    let (path, query) = rest
-        .split_once('?')
-        .map_or((rest, None), |(p, q)| (p, Some(q)));
-    let path = path
+    let rest = rest
         .rsplit_once('@')
-        .map_or(path.to_string(), |(_, h)| format!("***@{h}"));
-    let query = query.map(|q| {
-        q.split('&')
-            .map(|kv| match kv.split_once('=') {
-                Some((k, _)) if k.eq_ignore_ascii_case("password") => format!("{k}=***"),
-                _ => kv.to_string(),
-            })
-            .collect::<Vec<_>>()
-            .join("&")
-    });
-    match query {
-        Some(q) => format!("{scheme}://{path}?{q}"),
-        None => format!("{scheme}://{path}"),
-    }
+        .map_or(rest.to_string(), |(_, h)| format!("***@{h}"));
+    let Some((path, query)) = rest.split_once('?') else {
+        return format!("{scheme}://{rest}");
+    };
+    let query = query
+        .split('&')
+        .map(|kv| match kv.split_once('=') {
+            Some((k, _)) if k.eq_ignore_ascii_case("password") => format!("{k}=***"),
+            _ => kv.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{scheme}://{path}?{query}")
 }
 
 /// Compare two database URLs by host and database, ignoring user, password and parameters.

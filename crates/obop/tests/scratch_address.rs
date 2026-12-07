@@ -404,13 +404,33 @@ fn no_output_names_an_address_with_its_password_also_when_the_command_refuses() 
         &["migrate", "rehearse", "--from", &backup, "--db", &src],
     ));
     no_secret(&t, &[&mark]);
-    // A record-in database the storage layer does not know: it quotes the address it refuses.
+    // A record-in database the storage layer does not know: the storage layer quotes the address
+    // it refuses, so the command refuses it first, naming the variable and not the value.
     let t = fails(&run_with(&with(RECORD_IN, &bad), &["drill", &backup]));
-    assert!(
-        t.contains("db.example"),
-        "the refusal says which database: {t}"
-    );
-    no_secret(&t, &[&mark]);
+    assert!(t.contains(RECORD_IN), "the refusal names the variable: {t}");
+    no_secret(&t, &[&mark, "db.example"]);
+    // Forms that are no URL at all, such as the keyword form with a password, are no exception.
+    let kept = dir.s("kept.json");
+    ok(&run(&keys, &["drill", &backup, "--record-later", &kept]));
+    let keyword = format!("host=db.example user=ops password={mark} dbname=scratch");
+    let typo = format!("postgres:ops:{mark}@db.example/scratch");
+    for odd in [&keyword, &typo] {
+        let t = fails(&run_with(&with(RECORD_IN, odd), &["drill", &backup]));
+        no_secret(&t, &[&mark, "db.example"]);
+        let t = fails(&run_with(
+            &with(RECORD_IN, odd),
+            &["drill", "--record-from", &kept, "--server", "ok"],
+        ));
+        no_secret(&t, &[&mark, "db.example"]);
+        std::fs::write(dir.p("odd.addr"), odd).unwrap();
+        let t = fails(&run(
+            &keys,
+            &["drill", &backup, "--record-in-file", &dir.s("odd.addr")],
+        ));
+        no_secret(&t, &[&mark, "db.example"]);
+        let t = fails(&run(&keys, &["drill", &backup, "--record-in", odd]));
+        no_secret(&t, &[&mark, "db.example"]);
+    }
     // The same from files, and on the command line (the flag is still allowed).
     std::fs::write(dir.p("bad.addr"), &bad).unwrap();
     let t = fails(&run(
@@ -425,8 +445,6 @@ fn no_output_names_an_address_with_its_password_also_when_the_command_refuses() 
     no_secret(&t, &[&mark]);
     let t = fails(&run(&keys, &["drill", &backup, "--record-in", &bad]));
     no_secret(&t, &[&mark]);
-    let kept = dir.s("kept.json");
-    ok(&run(&keys, &["drill", &backup, "--record-later", &kept]));
     let t = fails(&run_with(
         &with(RECORD_IN, &bad),
         &["drill", "--record-from", &kept, "--server", "ok"],

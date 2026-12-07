@@ -146,6 +146,19 @@ fn record(url: &str, rec: &DrillRecord) -> Exit {
 /// failure names the database without its password (the storage layer quotes an address it does
 /// not support whole).
 fn open_record_in(url: &str) -> Result<std::sync::Arc<dyn obop_storage::Backend>, ExitCode> {
+    // The storage layer quotes an address it does not support, whole. A value that is not one of
+    // the forms it opens (a `host=... password=...` text, a typo) is refused here, by the names
+    // of the flag, the file flag and the variable only, never by the value.
+    let lower = url.to_ascii_lowercase();
+    if !(lower == "memory:"
+        || lower.starts_with("sqlite:")
+        || lower.starts_with("postgres://")
+        || lower.starts_with("postgresql://"))
+    {
+        return Err(fail(&format!(
+            "error: the record-in database must be a postgres:// or sqlite: address (from --record-in, --record-in-file or {RECORD_IN_VAR})"
+        )));
+    }
     if let Some(path) = url
         .strip_prefix("sqlite://")
         .or_else(|| url.strip_prefix("sqlite:"))
@@ -241,6 +254,14 @@ pub(crate) fn scrub_all(text: &str, urls: &[String]) -> String {
 fn secret_parts(url: &str) -> Vec<String> {
     let mut out = Vec::new();
     let Some((_, rest)) = url.split_once("://") else {
+        // The keyword form (`host=h user=u password=pw`): the value of each `password` key.
+        for kv in url.split_whitespace() {
+            if let Some((k, v)) = kv.split_once('=')
+                && k.eq_ignore_ascii_case("password")
+            {
+                out.push(v.trim_matches('\'').to_string());
+            }
+        }
         return out;
     };
     if let Some((userinfo, _)) = rest.rsplit_once('@')
@@ -896,6 +917,9 @@ mod tests {
         assert!(t.contains("db.example:5432/scratch"), "{t}");
         let url = "postgres://db/scratch?user=ops&password=s3cret-pw";
         let t = scrub(&format!("unsupported database url: {url}"), url);
+        assert!(!t.contains("s3cret-pw"), "{t}");
+        let kw = "host=db.example user=ops password=s3cret-pw dbname=scratch";
+        let t = scrub(&format!("unsupported database url: {kw}"), kw);
         assert!(!t.contains("s3cret-pw"), "{t}");
         // A text without the address is left alone, and so is an address without a password.
         assert_eq!(scrub("all well", url), "all well");

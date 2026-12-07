@@ -593,6 +593,15 @@ fn a_scratch_address_in_a_warning_has_no_password() {
         without_password("postgres://h/db?user=u&PASSWORD=s3cret-pw"),
         "postgres://h/db?user=u&PASSWORD=***"
     );
+    // A password with an unencoded `?` is still the login: it is cut at the last `@`.
+    assert_eq!(
+        without_password("postgres://ops:ab?cd@h/db"),
+        "postgres://***@h/db"
+    );
+    assert_eq!(
+        without_password("postgres://ops:ab?cd@h/db?password=zz&x=1"),
+        "postgres://***@h/db?password=***&x=1"
+    );
     assert_eq!(without_password("postgres://h/db"), "postgres://h/db");
     assert_eq!(without_password("sqlite:///tmp/x.db"), "sqlite:///tmp/x.db");
     assert_eq!(without_password("temp"), "temp");
