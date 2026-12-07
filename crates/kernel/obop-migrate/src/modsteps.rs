@@ -897,9 +897,6 @@ impl Migrator {
             let facts: SchemaFacts =
                 self.backend
                     .module_schema_facts(&m.schema, &tables, group.as_deref())?;
-            if opts.rehearsal {
-                self.prepare_rehearsal(m, current)?;
-            }
             for s in pending {
                 let started = Instant::now();
                 let texts = s.texts();
@@ -1023,24 +1020,56 @@ impl Migrator {
     }
 
     /// A rehearsal runs on a copy of the records that holds no module tables (it restores the
-    /// records of a backup only, not its module rows): make the schema, and run the steps that the
-    /// copy's version says have run, without a ledger row, so that the steps still to run find
-    /// what they change.
-    fn prepare_rehearsal(&self, m: &ModuleSteps, current: u32) -> Result<(), String> {
-        let limits = self.limits(m.session);
-        // A rehearsal starts from nothing of the module's: what an earlier one left in the scratch
-        // database (it was killed, or its clean-up failed) would make the first step fail.
+    /// records of a backup only, not its module rows). Before anything of the modules is made, the
+    /// schemas that an earlier rehearsal left in the scratch database (it was killed, or its
+    /// clean-up failed) are dropped, once, and the schema of EVERY module of the migrator is made,
+    /// also of a module that has no step to run: a pending step may read another module's export
+    /// when it runs. True when this was done; nothing is done, and false is returned, when no
+    /// module has a step to run (the rehearsal then makes nothing of the modules).
+    ///
+    /// The schemas are dropped here and never again during the run, so the steps of one module do
+    /// not take away what an earlier module's replay or steps made (item 1 of the module SQL
+    /// lifecycle: a drop per module left only the last module's schema, so a step that reads
+    /// another module's view at create time failed, and the rehearsal proved only the last
+    /// module).
+    pub(crate) fn clear_rehearsal(&self) -> Result<bool, String> {
+        let mut pending = false;
+        for m in &self.modules {
+            let current = self.module_stored(&m.module)?;
+            if m.steps.iter().any(|s| s.version > current) {
+                pending = true;
+                break;
+            }
+        }
+        if !pending {
+            return Ok(false);
+        }
         self.drop_rehearsal_schemas()?;
-        self.backend.module_ddl_statement(
-            &m.schema,
-            &format!("CREATE SCHEMA IF NOT EXISTS {}", m.schema),
-            &limits,
-        )?;
-        for s in m.steps.iter().filter(|s| s.version <= current) {
-            for t in s.texts() {
-                self.with_lock_retries(|| {
-                    self.backend.module_ddl_statement(&m.schema, &t, &limits)
-                })?;
+        for m in &self.modules {
+            self.backend.module_ddl_statement(
+                &m.schema,
+                &format!("CREATE SCHEMA IF NOT EXISTS {}", m.schema),
+                &self.limits(m.session),
+            )?;
+        }
+        Ok(true)
+    }
+
+    /// The second half of preparing a rehearsal, after the reads of the modules' own typed models
+    /// are made ([`clear_rehearsal`](Self::clear_rehearsal) made the schemas): every module's
+    /// steps that the copy's version says have run are run again, without a ledger row, in the
+    /// order of the build and each module's steps in their order, as they ran on the database the
+    /// copy was taken of. The steps still to run then find what they change and what they read.
+    pub(crate) fn replay_rehearsal(&self) -> Result<(), String> {
+        for m in &self.modules {
+            let current = self.module_stored(&m.module)?;
+            let limits = self.limits(m.session);
+            for s in m.steps.iter().filter(|s| s.version <= current) {
+                for t in s.texts() {
+                    self.with_lock_retries(|| {
+                        self.backend.module_ddl_statement(&m.schema, &t, &limits)
+                    })?;
+                }
             }
         }
         Ok(())

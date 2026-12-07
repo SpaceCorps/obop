@@ -156,6 +156,9 @@ pub struct LinkDecl {
 pub struct Links {
     mods: Vec<LinkDecl>,
     off: Vec<String>,
+    /// The modules whose steps have not all run on the database being checked (its version is
+    /// below the build's latest step): their exports may wait for the step that makes them.
+    pending: Vec<String>,
 }
 
 /// A view of another module's schema, by the two parts of its name.
@@ -176,7 +179,30 @@ impl Links {
     /// `mods`: the modules that own SQL and are on, in the order of the build, each with what it
     /// declares (possibly nothing). `off`: the ids of modules of the build that own SQL and are off.
     pub fn new(mods: Vec<LinkDecl>, off: Vec<String>) -> Self {
-        Self { mods, off }
+        Self {
+            mods,
+            off,
+            pending: Vec::new(),
+        }
+    }
+
+    /// The ids of the modules of the build that own SQL and are off (D98 C3).
+    pub fn off(&self) -> &[String] {
+        &self.off
+    }
+
+    /// The same links, for a database on which the modules `ids` still have steps to run (a
+    /// backup before `obop migrate run`): the pool's check lets an export of such a module, and
+    /// an import of it, wait for its step ([`check_waiting`]). A module that is not named keeps
+    /// the strict check.
+    pub fn with_pending(mut self, ids: Vec<String>) -> Self {
+        self.pending = ids;
+        self
+    }
+
+    /// The modules named by [`Links::with_pending`].
+    pub fn pending(&self) -> &[String] {
+        &self.pending
     }
 
     /// No module declares an export or an import.
@@ -603,7 +629,7 @@ pub fn dependents_gone(
 fn import_problems(
     c: &mut impl GenericClient,
     m: &PlanModule,
-    strict: bool,
+    strict: &dyn Fn(&ViewRef) -> bool,
 ) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     // The server refuses a privilege question about a role that is not there.
@@ -623,7 +649,7 @@ fn import_problems(
     for i in &m.imports {
         let what = format!("module {}: the import {}.{}", m.module, i.schema, i.view);
         match exists(c, &i.schema, &i.view)? {
-            None if strict => out.push(format!(
+            None if strict(i) => out.push(format!(
                 "{what} does not exist: the exporting module has not made it (run `obop migrate run`)"
             )),
             None => {}
@@ -664,14 +690,46 @@ pub fn check(
     plan: &LinkPlan,
     strict: bool,
 ) -> Result<Vec<String>, String> {
+    check_by(c, plan, &|_| !strict)
+}
+
+/// [`check`], strict for every module but those of `waiting`, the modules whose steps have not
+/// all run on this database: an export of such a module, the typed reads it declares and an
+/// import of one of its exports may not exist yet (the step that makes it is pending); one that
+/// exists is checked fully. This is what a backup before `obop migrate run` asks (item 3 of the
+/// module SQL lifecycle): a module at its latest step whose export is gone is still refused.
+pub fn check_waiting(
+    c: &mut impl GenericClient,
+    plan: &LinkPlan,
+    waiting: &[String],
+) -> Result<Vec<String>, String> {
+    check_by(c, plan, &|m| waiting.iter().any(|w| w == m))
+}
+
+/// The check, with `waits(module)` true for a module whose views may not exist yet.
+fn check_by(
+    c: &mut impl GenericClient,
+    plan: &LinkPlan,
+    waits: &dyn Fn(&str) -> bool,
+) -> Result<Vec<String>, String> {
+    let exporter_waits = |i: &ViewRef| {
+        plan.modules
+            .iter()
+            .find(|m| m.schema == i.schema)
+            .map_or_else(
+                || waits(i.schema.strip_prefix("mod_").unwrap_or(&i.schema)),
+                |m| waits(&m.module),
+            )
+    };
     let mut out = Vec::new();
     for m in &plan.modules {
+        let strict = !waits(&m.module);
         for v in &m.exports {
             if strict || exists(c, &m.schema, v)?.is_some() {
                 out.extend(export_problems(c, &m.module, &m.schema, v)?);
             }
         }
-        out.extend(import_problems(c, m, strict)?);
+        out.extend(import_problems(c, m, &|i| !exporter_waits(i))?);
         if !m.reads.is_empty() {
             let role_there: bool = c
                 .query_one(

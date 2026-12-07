@@ -180,8 +180,18 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             // that cannot be opened stops that run (a backup without them would be answered as
             // good). A preview, a run with a backup made elsewhere and a database with nothing
             // pending do not need them and no longer fail for them.
-            let takes_backup =
-                !dry && backup_file.is_none() && backup_dir.is_some() && !st.pending.is_empty();
+            // Steps of a module that owns SQL count too: the gate takes the backup for them as
+            // for obop's own, and that backup needs the module pool (item 3 of the module SQL
+            // lifecycle).
+            let module_pending = m
+                .module_status()
+                .map_err(|e| fail(&e))?
+                .iter()
+                .any(|ms| !ms.pending.is_empty());
+            let takes_backup = !dry
+                && backup_file.is_none()
+                && backup_dir.is_some()
+                && (!st.pending.is_empty() || module_pending);
             let blobs = if takes_backup {
                 Some(Arc::new(crate::ops::blob_catalog(&backend, &url)?)
                     as Arc<dyn obop_storage::blob::Blobs>)
