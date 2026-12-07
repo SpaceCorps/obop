@@ -646,6 +646,17 @@ impl Installer {
             .contains(id)
     }
 
+    /// The ids of the packages this installer has registered in this process's dispatcher, sorted.
+    /// Never a built-in module or one the binary registers itself.
+    pub fn package_ids(&self) -> Vec<String> {
+        self.ours
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned()
+            .collect()
+    }
+
     /// Why a package may not take the id, if it may not: a module of the program has it, or some
     /// module that this installer did not make has been registered under it since (the dispatcher
     /// knows). `d` is `None` when the dispatcher is gone: only the ids known at the start count.
