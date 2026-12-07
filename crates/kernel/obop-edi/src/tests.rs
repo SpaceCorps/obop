@@ -154,6 +154,112 @@ fn the_node_limit_holds() {
     assert!(e.contains("nodes limit"), "{e}");
 }
 
+// ---- Attribute limit (prescan) ------------------------------------------------------------------
+
+const TOO_MANY_ATTRIBUTES: &str = "not well-formed XML: an element has more than 64 attributes";
+
+/// ` a0="" a1="" ...`, `n` attributes.
+fn attributes(n: usize) -> String {
+    (0..n).map(|i| format!(" a{i}=\"\"")).collect()
+}
+
+/// Sample 01 with `extra` put in the start tag of `rsm:ExchangedDocument`.
+fn with_document_attributes(extra: &str) -> String {
+    edit(
+        S01,
+        "<rsm:ExchangedDocument>",
+        &format!("<rsm:ExchangedDocument{extra}>"),
+    )
+}
+
+/// Sample 01 with `markup` put just before `rsm:ExchangedDocument`.
+fn with_markup_before_document(markup: &str) -> String {
+    edit(
+        S01,
+        "<rsm:ExchangedDocument>",
+        &format!("{markup}<rsm:ExchangedDocument>"),
+    )
+}
+
+#[test]
+fn the_attribute_limit_is_64_per_element() {
+    assert_eq!(ATTRIBUTES_LIMIT, 64);
+    let inv = read_str(&with_document_attributes(&attributes(64))).unwrap();
+    assert_eq!(inv.number, "RE-2026-4711");
+    assert_eq!(
+        err(&with_document_attributes(&attributes(65))),
+        TOO_MANY_ATTRIBUTES
+    );
+}
+
+#[test]
+fn namespace_declarations_count_as_attributes() {
+    // The root of sample 01 declares 4 namespaces.
+    let root = "xmlns:udt=\"urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100\"";
+    assert!(read_str(&edit(S01, root, &format!("{root}{}", attributes(60)))).is_ok());
+    assert_eq!(
+        err(&edit(S01, root, &format!("{root}{}", attributes(61)))),
+        TOO_MANY_ATTRIBUTES
+    );
+}
+
+#[test]
+fn a_megabyte_element_with_100_000_attributes_is_refused() {
+    let xml = format!("<a{}/>", attributes(100_000));
+    assert!(xml.len() > 900_000, "{}", xml.len());
+    assert_eq!(err(&xml), TOO_MANY_ATTRIBUTES);
+}
+
+#[test]
+fn equals_signs_inside_quoted_values_are_not_attributes() {
+    let many = "=".repeat(100);
+    let tag =
+        format!(" double=\"{many}\" single='{many}' mixed=\"it's {many}\" other='say \"{many}\"'");
+    assert!(read_str(&with_document_attributes(&tag)).is_ok());
+}
+
+#[test]
+fn attributes_inside_a_comment_cdata_or_processing_instruction_are_not_counted() {
+    // Each holds a `>` before a tag with too many attributes: only skipping the whole construct
+    // (to `-->`, `]]>` or `?>`) passes.
+    let fake = format!("<x{}>", attributes(100));
+    for markup in [
+        format!("<!-- > {fake} -->"),
+        format!("<![CDATA[ > {fake} ]]>"),
+        format!("<?obop > {fake} ?>"),
+    ] {
+        let xml = with_markup_before_document(&markup);
+        assert_eq!(
+            read_str(&xml).map(|i| i.number),
+            Ok("RE-2026-4711".into()),
+            "{markup}"
+        );
+    }
+}
+
+#[test]
+fn a_construct_cut_off_is_left_to_the_parser() {
+    for cut in ["<!-- ", "<![CDATA[ ", "<?obop ", "<!DOCTYPE x [", "<x a=\""] {
+        let xml = format!("<a>{cut}{}", attributes(100));
+        let e = err(&xml);
+        assert!(e.starts_with("not well-formed XML: "), "{cut}: {e}");
+        assert_ne!(e, TOO_MANY_ATTRIBUTES, "{cut}");
+    }
+}
+
+#[test]
+fn utf16_is_refused_whatever_the_declaration_says() {
+    let s = edit(S01, "encoding=\"UTF-8\"", "encoding=\"UTF-16\"");
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(s.encode_utf16().flat_map(u16::to_le_bytes));
+    assert_eq!(
+        read(&bytes),
+        Err(ReadError::NotXml(
+            "not UTF-8 (invalid byte at offset 0)".into()
+        ))
+    );
+}
+
 #[test]
 fn broken_xml_says_where() {
     let e = err(&S01.replacen("</rsm:ExchangedDocument>", "", 1));

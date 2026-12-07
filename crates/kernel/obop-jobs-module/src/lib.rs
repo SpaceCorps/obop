@@ -62,7 +62,8 @@ impl Jobs {
             .is_some()
     }
 
-    pub(crate) fn current(&self) -> Option<Arc<dyn JobStore>> {
+    /// The attached store, if any. What a native module's jobs handle asks (D100 Decision 12).
+    pub fn current(&self) -> Option<Arc<dyn JobStore>> {
         self.store.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 

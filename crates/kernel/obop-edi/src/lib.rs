@@ -2,14 +2,21 @@
 //!
 //! [`read`] takes the bytes of an XML file and returns the business terms obop uses (number,
 //! dates, seller, buyer, lines, VAT breakdown and totals) or a [`ReadError`] that says what is
-//! wrong. Supported: the UN/CEFACT CII D16B syntax of XRechnung and of plain EN 16931.
+//! wrong. Supported: XRechnung, Peppol BIS Billing 3.0 and plain EN 16931, in the UN/CEFACT
+//! CII D16B syntax and in the OASIS UBL 2.1 syntax (`Invoice` and `CreditNote`). Both syntaxes
+//! fill the same record.
 //!
 //! The reader only reads. It does not add up the totals, apply the business rules of
 //! EN 16931 (BR-*) or XRechnung (BR-DE-*), or look for duplicates: those are separate steps,
 //! so that a file with a wrong total can still be shown to the person who has to reject it.
 //!
-//! Safety: the input must be UTF-8 (a byte order mark is allowed), DTDs are refused (no entity
-//! expansion, nothing is fetched), and at most [`NODES_LIMIT`] XML nodes are parsed.
+//! Safety: DTDs are refused (no entity expansion, nothing is fetched), at most [`NODES_LIMIT`]
+//! XML nodes are parsed, and an element may have at most [`ATTRIBUTES_LIMIT`] attributes (counted
+//! in one pass before parsing, because the parser's time grows with the square of an element's
+//! attributes).
+//!
+//! Only UTF-8 is accepted (a byte order mark is allowed): an invoice in ISO-8859-1 or UTF-16 is
+//! refused with [`ReadError::NotXml`], whatever its XML declaration says.
 //!
 //! ```
 //! let xml = std::fs::read(concat!(
@@ -25,10 +32,13 @@
 mod cii;
 mod error;
 mod model;
+mod prescan;
+mod ubl;
 mod xml;
 
 pub use error::ReadError;
 pub use model::{Date, EInvoice, Format, Line, Party, Totals, VatGroup};
+pub use prescan::ATTRIBUTES_LIMIT;
 
 /// The most XML nodes (elements, text, comments, ...) a file may have. An XRechnung with a
 /// few thousand lines stays far below it; it bounds memory on hostile input.
@@ -37,7 +47,8 @@ pub const NODES_LIMIT: u32 = 1_000_000;
 /// Read an e-invoice from the bytes of its XML file.
 ///
 /// The syntax is chosen by the namespace URI and local name of the root element, never by its
-/// prefix. Errors: [`ReadError::NotXml`] (not UTF-8, a DTD, too large or not well-formed),
+/// prefix. Errors: [`ReadError::NotXml`] (not UTF-8, a DTD, too many nodes or attributes, or
+/// not well-formed),
 /// [`ReadError::UnknownFormat`] (another kind of XML), [`ReadError::Missing`] and
 /// [`ReadError::Invalid`] (a business term is absent or cannot be read).
 pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
@@ -48,6 +59,7 @@ pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
         })
     })?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    prescan::check(text)?;
 
     let options = roxmltree::ParsingOptions {
         allow_dtd: false,
@@ -66,9 +78,16 @@ pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
         return Err(ReadError::NotXml(DTD_REFUSED.to_owned()));
     }
 
-    match (root.tag_name().namespace(), root.tag_name().name()) {
-        (Some(cii::RSM), cii::ROOT) => cii::read(root),
-        _ => Err(ReadError::UnknownFormat),
+    let (ns, name) = (
+        root.tag_name().namespace().unwrap_or(""),
+        root.tag_name().name(),
+    );
+    if (ns, name) == (cii::RSM, cii::ROOT) {
+        return cii::read(root);
+    }
+    match ubl::Kind::of_root(ns, name) {
+        Some(kind) => ubl::read(root, kind),
+        None => Err(ReadError::UnknownFormat),
     }
 }
 
@@ -76,3 +95,5 @@ const DTD_REFUSED: &str = "a DTD (<!DOCTYPE ...>) is not allowed";
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ubl_tests;

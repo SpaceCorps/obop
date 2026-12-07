@@ -581,3 +581,28 @@ fn a_drill_without_the_key_carries_the_stable_code_for_the_exit_status() {
     let r = run(&broken).unwrap();
     assert!(!r.passed() && r.error_code().is_none());
 }
+
+/// The warnings of a scratch database that could not be emptied name it without its password.
+#[test]
+fn a_scratch_address_in_a_warning_has_no_password() {
+    assert_eq!(
+        without_password("postgres://u:s3cret-pw@h:5432/db?sslmode=require"),
+        "postgres://***@h:5432/db?sslmode=require"
+    );
+    assert_eq!(
+        without_password("postgres://h/db?user=u&PASSWORD=s3cret-pw"),
+        "postgres://h/db?user=u&PASSWORD=***"
+    );
+    // A password with an unencoded `?` is still the login: it is cut at the last `@`.
+    assert_eq!(
+        without_password("postgres://ops:ab?cd@h/db"),
+        "postgres://***@h/db"
+    );
+    assert_eq!(
+        without_password("postgres://ops:ab?cd@h/db?password=zz&x=1"),
+        "postgres://***@h/db?password=***&x=1"
+    );
+    assert_eq!(without_password("postgres://h/db"), "postgres://h/db");
+    assert_eq!(without_password("sqlite:///tmp/x.db"), "sqlite:///tmp/x.db");
+    assert_eq!(without_password("temp"), "temp");
+}

@@ -761,6 +761,20 @@ impl JobStore for SqliteJobs {
         })
     }
 
+    fn last_done(&self, queue: &str, kind: &str) -> Result<Option<Job>, JobError> {
+        check_name("queue", queue)?;
+        check_name("kind", kind)?;
+        let sql = format!(
+            "SELECT {COLS} FROM obop_jobs_job WHERE state = 'done' AND queue = ?1 AND kind = ?2 ORDER BY finished_ms DESC, id DESC LIMIT 1"
+        );
+        self.read(|c| {
+            c.query_row(&sql, params![queue, kind], |r| Ok(job_of(r)))
+                .optional()
+                .map_err(unavailable)?
+                .transpose()
+        })
+    }
+
     fn revive(&self, id: &str) -> Result<(), JobError> {
         let now = self.now();
         self.write(|tx| {

@@ -674,10 +674,10 @@ fn a_sparse_typed_restore_is_few_statements_and_equals_the_one_record_restore() 
             assert_eq!(export(&*b), rows);
             let w = WRITES.with(|w| w.borrow().clone());
             assert_eq!(w.iter().map(|x| x.0).sum::<usize>(), 450);
-            // Only the column with a default splits a run (given or not: two shapes, and a
-            // record that gives it in the middle of a run of those that do not), so the number
-            // of statements stays near the number of changes of that one column, not of the
-            // 12 others. Before, every change of any column was a new statement.
+            // The number of statements stays near the number of batches, not the number of
+            // changes of the 13 columns. Before, every change of any column was a new statement,
+            // and until W63 (H-16) a change of `qty`, the column with a default, still was; a
+            // restore now names it given or not, so the changes of `qty` are only a margin here.
             let changes = rows
                 .windows(2)
                 .filter(|p| p[0].2.contains_key("qty") != p[1].2.contains_key("qty"))
@@ -783,6 +783,161 @@ fn a_refused_record_in_a_run_is_named() {
             assert_eq!(strip(dump(&db, &["t_all", "t_small"])), strip(before));
         }
     }
+}
+
+// ---- a NULL in a column that has a default ------------------------------------------------------------------
+
+/// A model whose nullable columns have defaults: `qty integer DEFAULT 1`, `doc jsonb DEFAULT
+/// '{"d": 1}'`, next to a `NOT NULL` column with a default and a plain one.
+fn defaulted_typed() -> TypedSpec {
+    let mut qty = TypedField::new("qty", PgType::Integer);
+    qty.default = Some(crate::typed::DefaultForm::Literal(json!(1)));
+    let mut d = TypedField::new("doc", PgType::Jsonb);
+    d.default = Some(crate::typed::DefaultForm::Literal(json!({"d": 1})));
+    let mut kind = TypedField::new("kind", PgType::Text);
+    kind.default = Some(crate::typed::DefaultForm::Literal(json!("x")));
+    kind.not_null = true;
+    TypedSpec::new(
+        "t_defaulted",
+        IdType::Text,
+        IdDefault::None,
+        vec![qty, d, kind, TypedField::new("note", PgType::Text)],
+        vec![],
+    )
+    .unwrap()
+}
+
+/// The rows of the table as PostgreSQL prints them, column by column, in the order of the key.
+fn defaulted_rows(db: &TestDb) -> Vec<String> {
+    client(db)
+        .query(
+            "SELECT id || '|' || coalesce(qty::text, 'NULL') || '|' ||
+                    coalesce(doc::text, 'NULL') || '|' || kind || '|' || coalesce(note, 'NULL')
+               FROM t_defaulted ORDER BY id",
+            &[],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+/// H-16 (W63): a backup leaves a NULL column out of the record, and a restore used to name a column
+/// that has a default only when the record gave it, so a NULL came back as the default (`qty`
+/// NULL as 1, a `jsonb` SQL NULL as `{"d": 1}`). A restore gives back exactly what the table held,
+/// on the path of one record per statement and on the batched path with records of mixed shapes;
+/// a JSON null in a `jsonb` column stays a JSON null; a create that leaves the column out still
+/// gets the default.
+#[test]
+fn a_restore_gives_back_a_null_in_a_column_that_has_a_default() {
+    if TestDb::new().is_none() {
+        return;
+    }
+    let src = TestDb::new().expect("a database");
+    let b = store(&src, 1, 1);
+    b.layout_set(&defaulted_typed(), "test").unwrap();
+    // Interleaved, so that a batch holds records that give and leave out each column. A create
+    // that leaves a column out gets its default, so a NULL is written by a put, which makes a
+    // column it leaves out NULL.
+    for i in 0..30 {
+        let id = format!("r{i:02}");
+        let (v, put) = match i % 6 {
+            0 => (
+                json!({"note": "qty null"}),
+                Some(json!({"kind": "x", "note": "qty null", "doc": {"d": 1}})),
+            ),
+            1 => (json!({"qty": 5, "doc": {"a": i}}), None),
+            2 => (json!({}), None),
+            3 => (
+                json!({"doc": null}),
+                Some(json!({"kind": "x", "doc": null})),
+            ),
+            4 => (json!({"doc": null, "kind": "y"}), None),
+            _ => (
+                json!({"qty": 7, "note": "doc becomes SQL NULL"}),
+                Some(json!({"qty": 7, "kind": "z"})),
+            ),
+        };
+        insert(&*b, "t_defaulted", &id, v).unwrap();
+        if let Some(p) = put {
+            b.apply_checked(&[Op::Put {
+                model: "t_defaulted".into(),
+                id: id.clone(),
+                fields: fields(p),
+            }])
+            .unwrap();
+        }
+    }
+    let wanted = defaulted_rows(&src);
+    // The source holds each case the restore must keep apart.
+    for case in [
+        "r00|NULL|{\"d\": 1}|x|qty null",
+        "r01|5|{\"a\": 1}|x|NULL",
+        "r02|1|{\"d\": 1}|x|NULL",
+        "r03|NULL|null|x|NULL",
+        "r04|1|null|y|NULL",
+        "r05|7|NULL|z|NULL",
+    ] {
+        assert!(wanted.iter().any(|w| w == case), "{case} in {wanted:#?}");
+    }
+    let rows = export(&*b);
+    assert_eq!(rows.len(), 30);
+    for (rows_per, chunk) in [(1, 100), (500, 100), (4, 7)] {
+        let db = TestDb::new().expect("a database");
+        let t = store(&db, rows_per, 4 << 20);
+        t.layout_set(&defaulted_typed(), "test").unwrap();
+        assert_eq!(restore(&*t, &rows, chunk).unwrap(), 30);
+        assert_eq!(
+            defaulted_rows(&db),
+            wanted,
+            "{rows_per} record(s) per statement: the restored table differs from the source"
+        );
+        assert_eq!(
+            export(&*t),
+            rows,
+            "{rows_per}: the export of the restored table"
+        );
+        // A create that leaves the columns out still gets their defaults.
+        insert(&*t, "t_defaulted", "new", json!({"note": "made after"})).unwrap();
+        assert!(
+            defaulted_rows(&db)
+                .iter()
+                .any(|r| r == "new|1|{\"d\": 1}|x|made after"),
+            "{rows_per}: {:#?}",
+            defaulted_rows(&db)
+        );
+    }
+}
+
+/// H-16 (W63), without a server: which columns a restore names. A restore names every column
+/// that is not computed and has no identity, given or not (absent means NULL), except a `NOT
+/// NULL` column with a default, which a backup of a typed table always gives; a create names only
+/// what it is given (absent means the default).
+#[test]
+fn a_restore_names_a_nullable_column_with_a_default_that_the_record_leaves_out() {
+    let spec = defaulted_typed();
+    let given = fields(json!({"note": "n"}));
+    let cols = |restoring: bool, list_plain: bool| -> Vec<String> {
+        crate::pg_typed::shape(&spec, "a", &given, restoring, list_plain)
+            .unwrap()
+            .cols
+    };
+    for list_plain in [false, true] {
+        let c = cols(true, list_plain);
+        assert!(
+            c.contains(&"qty".to_string()) && c.contains(&"doc".to_string()),
+            "a restore (list_plain {list_plain}) names qty and doc: {c:?}"
+        );
+        assert!(
+            !c.contains(&"kind".to_string()),
+            "a NOT NULL column with a default that the record leaves out keeps its default: {c:?}"
+        );
+    }
+    assert_eq!(
+        cols(false, false),
+        ["id", "note"],
+        "a create names what it is given"
+    );
 }
 
 // ---- a rate, not a test ----------------------------------------------------------------------------------
