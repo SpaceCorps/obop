@@ -1980,8 +1980,8 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
     }
     // So is a bad OBOP_EXTRA_PUBLIC_URLS (D107): a typo there would send a sign-in to the main
     // address instead of the one that was meant, so it is refused here and not at the first sign-in.
-    let extra_addresses = obop_http::mcp::extra_public_urls_from_env()
-        .map_err(|e| fail(&format!("error: {e}")))?;
+    let extra_addresses =
+        obop_http::public_urls::from_env().map_err(|e| fail(&format!("error: {e}")))?;
     if !extra_addresses.is_empty() {
         eprintln!(
             "further public addresses of this instance: {}",

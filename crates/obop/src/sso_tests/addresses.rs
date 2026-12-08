@@ -18,7 +18,14 @@ async fn two_addresses() -> World {
     };
     // The requests of these tests carry no `X-Forwarded-Proto`: the case of a platform whose edge
     // does not send it.
-    world_full(App::new(), true, AuthConfig::insecure_dev(), Some("/admin"), Some(mcp)).await
+    world_full(
+        App::new(),
+        true,
+        AuthConfig::insecure_dev(),
+        Some("/admin"),
+        Some(mcp),
+    )
+    .await
 }
 
 /// The whole round trip as one browser at `host`: start, "Microsoft" says yes, callback, exchange.
@@ -42,8 +49,14 @@ async fn round_trip(w: &World, host: &str, extra: &[(&str, &str)]) -> (String, S
 async fn flow_a_declared_host_comes_back_to_itself_with_no_forwarded_protocol() {
     let w = two_addresses().await;
     let (redirect_uri, back, cookie) = round_trip(&w, "admin.test", &[]).await;
-    assert_eq!(redirect_uri, CALLBACK_EXTRA, "the address it was declared with");
-    assert!(cookie.contains("; Secure") && cookie.contains("HttpOnly"), "{cookie}");
+    assert_eq!(
+        redirect_uri, CALLBACK_EXTRA,
+        "the address it was declared with"
+    );
+    assert!(
+        cookie.contains("; Secure") && cookie.contains("HttpOnly"),
+        "{cookie}"
+    );
     assert!(back.starts_with("/admin/#oidc="), "{back}");
 }
 
@@ -56,7 +69,10 @@ async fn flow_the_main_host_and_every_other_host_keep_the_main_address() {
     assert!(back.starts_with("/admin/#oidc="), "{back}");
     // A host nobody declared, with a forwarded host and protocol that name the declared one: the
     // request does not choose; it gets the main address.
-    let forged = [("x-forwarded-host", "admin.test"), ("x-forwarded-proto", "http")];
+    let forged = [
+        ("x-forwarded-host", "admin.test"),
+        ("x-forwarded-proto", "http"),
+    ];
     let (redirect_uri, _, _) = round_trip(&w, "evil.test", &forged).await;
     assert_eq!(redirect_uri, CALLBACK_MAIN);
     // Not the same host in another spelling either.
@@ -78,7 +94,10 @@ async fn flow_a_declared_host_signs_in_end_to_end() {
     let back = w.send_to("admin.test", "GET", &uri, &jar, None, &[]).await;
     jar.absorb(&back);
     let l = back.location();
-    let code = l.strip_prefix("/admin/#oidc=").unwrap_or_else(|| panic!("{l}")).to_string();
+    let code = l
+        .strip_prefix("/admin/#oidc=")
+        .unwrap_or_else(|| panic!("{l}"))
+        .to_string();
     let x = w.exchange(&mut jar, &code).await;
     assert_eq!(x.status, 200, "{}", x.body);
     assert!(x.body.contains("token"), "a session came back");
@@ -95,5 +114,9 @@ async fn failures_a_flow_begun_in_one_browser_does_not_finish_in_another() {
     // The callback arrives with no cookie of the flow (another host, another browser).
     let other = Jar::default();
     let back = w.send_to("app.test", "GET", &uri, &other, None, &[]).await;
-    assert!(back.location().starts_with("/admin/#oidc_error="), "{}", back.location());
+    assert!(
+        back.location().starts_with("/admin/#oidc_error="),
+        "{}",
+        back.location()
+    );
 }

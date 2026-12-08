@@ -165,7 +165,10 @@ fn a_bad_list_of_extra_public_addresses_stops_the_server_with_a_clear_message() 
     // The extra addresses are what a request of another host does not get: without a main address
     // there is nothing for that request to get.
     let e = refused(&[("OBOP_EXTRA_PUBLIC_URLS", "https://admin.example.com")]);
-    assert!(e.contains("OBOP_EXTRA_PUBLIC_URLS needs OBOP_PUBLIC_URL"), "{e}");
+    assert!(
+        e.contains("OBOP_EXTRA_PUBLIC_URLS needs OBOP_PUBLIC_URL"),
+        "{e}"
+    );
 }
 
 /// `obop serve --dev-auth` with these variables, up and listening.

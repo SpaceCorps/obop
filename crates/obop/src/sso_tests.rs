@@ -429,7 +429,8 @@ impl Idp {
         );
         assert_eq!(p["code_challenge_method"], "S256");
         assert!(
-            [CALLBACK, CALLBACK_HTTPS, CALLBACK_MAIN, CALLBACK_EXTRA].contains(&p["redirect_uri"].as_str()),
+            [CALLBACK, CALLBACK_HTTPS, CALLBACK_MAIN, CALLBACK_EXTRA]
+                .contains(&p["redirect_uri"].as_str()),
             "{}",
             p["redirect_uri"]
         );
