@@ -12,7 +12,10 @@
 //! instance has a brand row, the shell is also rewritten with it: the first `<title>` becomes the
 //! name, every `<link rel="icon">` (whatever its `href`: the build prefixes the base, so under
 //! `/admin/` it reads `/admin/favicon.svg`) becomes the one link to the logo route with the logo's
-//! version, and `<meta name="obop-brand" content="…">` is added, one JSON object with the `name`,
+//! version, every `<link rel="apple-touch-icon">` is dropped (it points at the product's own PNG, which a
+//! brand has no way to replace: the server cannot draw a PNG from the logo, so a phone makes its home-screen
+//! icon from the page instead of showing the product's mark under the brand's name), and
+//! `<meta name="obop-brand" content="…">` is added, one JSON object with the `name`,
 //! the effective `slug`, the non-empty `messages`, the logo's version `v` and the theme `accent`
 //! when it is a valid `#rrggbb`, and nothing else (no titles, no switch). These are public by
 //! design. The page reads the tag before its first render, as it reads the language.
@@ -359,6 +362,20 @@ fn is_icon_link(html: &[u8], tag: &Tag) -> bool {
         })
 }
 
+/// Whether a `<link>` is a home-screen icon: its `rel` has the token `apple-touch-icon` or
+/// `apple-touch-icon-precomposed`, in any case. (`icon` and `mask-icon` are other tokens.)
+fn is_apple_touch_link(html: &[u8], tag: &Tag) -> bool {
+    tag.name == "link"
+        && !tag.closing
+        && attributes(html, tag).iter().any(|(k, v)| {
+            k == "rel"
+                && v.split_ascii_whitespace().any(|t| {
+                    t.eq_ignore_ascii_case("apple-touch-icon")
+                        || t.eq_ignore_ascii_case("apple-touch-icon-precomposed")
+                })
+        })
+}
+
 /// A JSON string, as `serde_json` writes it.
 fn json_text(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
@@ -507,7 +524,8 @@ fn apply_edits(
 
 /// `html` with the brand: the first `<title>` replaced by the escaped name, every
 /// `<link rel="icon">` of the head replaced by the one link to the logo (the first in place, the
-/// others dropped) and the `obop-brand` tag added to the head, right after the tag that declares
+/// others dropped), every `<link rel="apple-touch-icon">` of the head dropped (the product's own PNG
+/// cannot be replaced by a logo that is an SVG) and the `obop-brand` tag added to the head, right after the tag that declares
 /// the character encoding (so that this declaration stays within the first 1024 bytes of the
 /// document whatever the brand holds; as the first thing in the head when there is none). Only
 /// the head is read and nothing else is touched. `Err` names, in a fixed phrase, why the document
@@ -559,6 +577,9 @@ fn brand_rewrite(html: &[u8], shown: &Shown) -> Result<Vec<u8>, &'static str> {
                 String::new()
             },
         ));
+    }
+    for touch in tags.iter().filter(|t| is_apple_touch_link(html, t)) {
+        edits.push((touch.start, touch.end, String::new()));
     }
     apply_edits(html, edits)
 }
@@ -1655,7 +1676,6 @@ mod tests {
         let shown = shown_of(&[("name", "MOHV")], None);
         let kept = [
             "<link rel=\"stylesheet\" href=\"/a.css\">",
-            "<link rel=\"apple-touch-icon\" href=\"/touch.png\">",
             "<link rel=\"mask-icon\" href=\"/mask.svg\">",
             "<link rel=\"icons\" href=\"/not-an-icon.svg\">",
             "<link rel=\"preload\" as=\"image\" href=\"/icon.svg\">",
@@ -1690,6 +1710,41 @@ mod tests {
         assert!(out.contains("<title>MOHV</title>"), "{out}");
         assert!(out.contains("<svg><title>drawing</title></svg>"), "{out}");
         assert!(!out.contains("data-x"), "{out}");
+    }
+
+    #[test]
+    fn a_home_screen_icon_link_of_the_head_is_dropped_so_the_products_own_png_is_never_shown_under_a_brand()
+     {
+        let shown = shown_of(&[("name", "MOHV")], None);
+        let link = format!(
+            "<link rel=\"icon\" href=\"/api/brand/logo.svg?v={}\" type=\"image/svg+xml\">",
+            shown.v()
+        );
+        for touch in [
+            "<link rel=\"apple-touch-icon\" href=\"/touch.png\">",
+            "<link rel=\"apple-touch-icon-precomposed\" href=\"/pre.png\" sizes=\"180x180\">",
+            "<LINK REL=\"Apple-Touch-Icon\" href=\"/up.png\">",
+            "<link href='/a>b.png' title='a > b' rel='apple-touch-icon'>",
+            "<link rel=\"apple-touch-icon\" href=\"/a.png\"><link rel=\"apple-touch-icon\" href=\"/b.png\" sizes=\"120x120\">",
+        ] {
+            let page = format!(
+                "<html><head><title>obop</title><link rel=\"icon\" href=\"/x.svg\">{touch}<link rel=\"manifest\" href=\"/m.json\"></head><body></body></html>"
+            );
+            let out = rewritten(&page, &shown).unwrap();
+            assert!(!out.contains(".png"), "{touch}: {out}");
+            assert!(
+                !out.to_ascii_lowercase().contains("apple-touch"),
+                "{touch}: {out}"
+            );
+            assert!(
+                out.contains(&format!("{link}<link rel=\"manifest\" href=\"/m.json\">")),
+                "{touch}: the other links stay where they were: {out}"
+            );
+        }
+        // Only a link of the head is touched: one in the body or in a comment is not.
+        let page = "<html><head><title>obop</title><link rel=\"icon\" href=\"/x.svg\"><!-- <link rel=\"apple-touch-icon\" href=\"/c.png\"> --></head><body><link rel=\"apple-touch-icon\" href=\"/b.png\"></body></html>";
+        let out = rewritten(page, &shown).unwrap();
+        assert!(out.contains("/c.png") && out.contains("/b.png"), "{out}");
     }
 
     #[test]
