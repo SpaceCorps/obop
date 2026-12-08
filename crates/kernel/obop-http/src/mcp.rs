@@ -32,6 +32,11 @@ pub struct McpConfig {
     pub allowed_origins: Vec<String>,
     /// The external URL of the instance (`https://acme.example.com`), when a proxy hides it.
     pub public_url: Option<String>,
+    /// Further external addresses of the same instance (`OBOP_EXTRA_PUBLIC_URLS`, D107). A
+    /// request whose `Host` is exactly the host of one of these gets that address as its own
+    /// (the issuer, the sign-in redirect, the audience of a token); any other request gets
+    /// `public_url`. Only meaningful with a `public_url`.
+    pub extra_public_urls: Vec<String>,
     pub max_body_bytes: usize,
     /// Requests per token per minute.
     pub rate_per_minute: u32,
@@ -45,6 +50,7 @@ impl Default for McpConfig {
         Self {
             allowed_origins: Vec::new(),
             public_url: None,
+            extra_public_urls: Vec::new(),
             max_body_bytes: 1024 * 1024,
             rate_per_minute: 600,
             session_ttl: Duration::from_secs(2 * 3600),
@@ -55,14 +61,19 @@ impl Default for McpConfig {
 }
 
 impl McpConfig {
-    /// `OBOP_PUBLIC_URL`, `OBOP_ALLOWED_ORIGINS` (comma separated) and `OBOP_MCP_RATE_PER_MINUTE`.
+    /// `OBOP_PUBLIC_URL`, `OBOP_EXTRA_PUBLIC_URLS` (comma separated), `OBOP_ALLOWED_ORIGINS`
+    /// (comma separated) and `OBOP_MCP_RATE_PER_MINUTE`.
     pub fn from_env() -> Self {
         let d = Self::default();
+        let public_url = std::env::var("OBOP_PUBLIC_URL")
+            .ok()
+            .map(|u| u.trim().trim_end_matches('/').to_string())
+            .filter(|u| split_origin(u).is_some());
         Self {
-            public_url: std::env::var("OBOP_PUBLIC_URL")
-                .ok()
-                .map(|u| u.trim().trim_end_matches('/').to_string())
-                .filter(|u| split_origin(u).is_some()),
+            // Validated at start-up by `obop serve` (`extra_public_urls_from_env`); a bad list
+            // declares nothing.
+            extra_public_urls: extra_public_urls_from_env().unwrap_or_default(),
+            public_url,
             // Validated at start-up by `obop serve` (cors::from_env); a bad list allows nothing.
             allowed_origins: crate::cors::from_env().unwrap_or_default(),
             rate_per_minute: std::env::var("OBOP_MCP_RATE_PER_MINUTE")
@@ -72,6 +83,58 @@ impl McpConfig {
             ..d
         }
     }
+}
+
+/// The most addresses `OBOP_EXTRA_PUBLIC_URLS` may declare.
+const MAX_EXTRA_PUBLIC_URLS: usize = 16;
+
+/// `OBOP_EXTRA_PUBLIC_URLS`, validated against `OBOP_PUBLIC_URL` (D107). Unset or empty is an
+/// empty list.
+pub fn extra_public_urls_from_env() -> Result<Vec<String>, String> {
+    parse_extra_public_urls(
+        &std::env::var("OBOP_EXTRA_PUBLIC_URLS").unwrap_or_default(),
+        std::env::var("OBOP_PUBLIC_URL").ok().as_deref(),
+    )
+}
+
+/// A comma separated list of addresses, each `http(s)://host[:port]` with nothing after the
+/// host: no path, query, fragment or user name, only the characters a `Host` may carry. They are
+/// written in lower case without a closing slash. A list needs the main address (`main`, the
+/// value of `OBOP_PUBLIC_URL`), because that is what a request of any other host gets; an entry
+/// equal to the main address is dropped; at most 16 entries. One bad entry refuses the whole list,
+/// so a typo is seen at start and not as a sign-in that goes to the wrong place.
+pub fn parse_extra_public_urls(list: &str, main: Option<&str>) -> Result<Vec<String>, String> {
+    let main = main
+        .map(|m| m.trim().trim_end_matches('/').to_ascii_lowercase())
+        .filter(|m| split_origin(m).is_some());
+    let mut out: Vec<String> = Vec::new();
+    for raw in list.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+        let e = raw.trim_end_matches('/').to_ascii_lowercase();
+        let ok = split_origin(&e).is_some_and(|(_, a)| {
+            a.len() <= 255 && a.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
+        });
+        if !ok {
+            return Err(format!(
+                "OBOP_EXTRA_PUBLIC_URLS has an invalid entry {raw:?}: each entry is http:// or https:// and a host (and a port), with no path, query, user name or wildcard"
+            ));
+        }
+        if main.as_deref() != Some(e.as_str()) && !out.contains(&e) {
+            out.push(e);
+        }
+    }
+    if !out.is_empty() && main.is_none() {
+        return Err(
+            "OBOP_EXTRA_PUBLIC_URLS needs OBOP_PUBLIC_URL: the main address is what a request of any other host gets"
+                .into(),
+        );
+    }
+    if out.len() > MAX_EXTRA_PUBLIC_URLS {
+        return Err(format!(
+            "OBOP_EXTRA_PUBLIC_URLS has {} entries; at most {MAX_EXTRA_PUBLIC_URLS}",
+            out.len()
+        ));
+    }
+    Ok(out)
 }
 
 /// MCP sessions and rate limits live in the storage backend (B1), so a client may send its
@@ -122,9 +185,13 @@ impl McpState {
     }
 
     /// The external base URL: the configured public URL, or scheme and host of the request.
+    /// With `extra_public_urls` (D107), a request whose `Host` is exactly the authority of one of
+    /// them gets that address (its own scheme included, whatever `X-Forwarded-Proto` says); every
+    /// other request gets the configured public URL. The request never chooses the answer: it
+    /// can only pick one of the addresses the operator wrote down.
     pub(crate) fn base_url(&self, h: &HeaderMap) -> String {
         if let Some(u) = &self.cfg.public_url {
-            return u.clone();
+            return self.declared_for(h).unwrap_or_else(|| u.clone());
         }
         let host = h
             .get(header::HOST)
@@ -142,6 +209,21 @@ impl McpState {
             "http"
         };
         format!("{proto}://{host}")
+    }
+
+    /// The declared extra address whose authority is exactly the `Host` of the request (compared
+    /// in lower case; a `Host` with another spelling, a closing dot or a default port does not
+    /// match), or `None`.
+    fn declared_for(&self, h: &HeaderMap) -> Option<String> {
+        if self.cfg.extra_public_urls.is_empty() {
+            return None;
+        }
+        let host = h.get(header::HOST)?.to_str().ok()?.to_ascii_lowercase();
+        self.cfg
+            .extra_public_urls
+            .iter()
+            .find(|u| split_origin(u).is_some_and(|(_, a)| a == host))
+            .cloned()
     }
 
     /// The origin a browser reports for this instance, and the relying party id that goes with
@@ -342,6 +424,15 @@ pub fn origin_allowed(cfg: &McpConfig, origin: &str, host: Option<&str>) -> bool
     if cfg.allowed_origins.contains(&o) {
         return true;
     }
+    // The declared extra addresses count as the instance's own, but only beside a main one.
+    let extras: &[String] = if cfg.public_url.is_some() {
+        &cfg.extra_public_urls
+    } else {
+        &[]
+    };
+    if extras.contains(&o) {
+        return true;
+    }
     let public = cfg
         .public_url
         .as_deref()
@@ -355,7 +446,12 @@ pub fn origin_allowed(cfg: &McpConfig, origin: &str, host: Option<&str>) -> bool
     let Some(host) = host.map(str::to_ascii_lowercase) else {
         return false;
     };
-    authority == host && (is_loopback(&host) || public.as_ref().is_some_and(|(_, a)| *a == host))
+    authority == host
+        && (is_loopback(&host)
+            || public.as_ref().is_some_and(|(_, a)| *a == host)
+            || extras
+                .iter()
+                .any(|u| split_origin(u).is_some_and(|(_, a)| a == host)))
 }
 
 // ---- responses ------------------------------------------------------------------------------
@@ -1033,6 +1129,149 @@ mod tests {
         let (_st, out, _id) = finish_after_a_commit(50);
         assert!(out.wrote && out.partial, "{out:?}");
         assert!(out.fault.is_some());
+    }
+
+    // ---- D107: further public addresses of one instance --------------------------------------
+
+    fn two_addresses() -> McpConfig {
+        McpConfig {
+            public_url: Some("https://app.example.com".into()),
+            extra_public_urls: vec!["https://admin.example.com".into()],
+            ..McpConfig::default()
+        }
+    }
+
+    fn state_for(cfg: McpConfig) -> McpState {
+        let (_flaky, backend) = obop_storage::testing::Flaky::memory();
+        McpState::new(
+            cfg,
+            Arc::new(SharedState {
+                backend,
+                ring: obop_keys::KeyRing::for_tests(),
+            }),
+        )
+    }
+
+    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for (k, v) in pairs {
+            h.insert(
+                axum::http::HeaderName::from_bytes(k.as_bytes()).unwrap(),
+                axum::http::HeaderValue::from_str(v).unwrap(),
+            );
+        }
+        h
+    }
+
+    #[test]
+    fn a_declared_host_gets_its_own_address_and_any_other_host_gets_the_main_one() {
+        let st = state_for(two_addresses());
+        // The declared host: its own address, with its own scheme, whatever the proxy says.
+        for proto in [&[][..], &[("x-forwarded-proto", "https")], &[("x-forwarded-proto", "http")]] {
+            let mut p = vec![("host", "admin.example.com")];
+            p.extend_from_slice(proto);
+            assert_eq!(st.base_url(&headers(&p)), "https://admin.example.com", "{p:?}");
+        }
+        // The main host and a host nobody declared: the main address.
+        assert_eq!(st.base_url(&headers(&[("host", "app.example.com")])), "https://app.example.com");
+        assert_eq!(st.base_url(&headers(&[("host", "evil.test")])), "https://app.example.com");
+        assert_eq!(st.base_url(&headers(&[])), "https://app.example.com");
+        // Only `Host` chooses: a forwarded host does not.
+        assert_eq!(
+            st.base_url(&headers(&[("host", "evil.test"), ("x-forwarded-host", "admin.example.com")])),
+            "https://app.example.com"
+        );
+    }
+
+    #[test]
+    fn a_host_must_equal_a_declared_one_exactly() {
+        let st = state_for(two_addresses());
+        for host in [
+            "admin.example.com.",
+            "admin.example.com:443",
+            "admin.example.com:8080",
+            "xadmin.example.com",
+            "admin.example.com.evil.test",
+            "evil.test/admin.example.com",
+            "admin.example.com evil.test",
+            "",
+        ] {
+            let mut h = HeaderMap::new();
+            if let Ok(v) = axum::http::HeaderValue::from_str(host) {
+                h.insert(header::HOST, v);
+            }
+            assert_eq!(st.base_url(&h), "https://app.example.com", "Host {host:?}");
+        }
+        // Upper case is the same host.
+        assert_eq!(st.base_url(&headers(&[("host", "ADMIN.Example.COM")])), "https://admin.example.com");
+    }
+
+    #[test]
+    fn without_a_declared_address_nothing_changes() {
+        let st = state_for(McpConfig {
+            public_url: Some("https://app.example.com".into()),
+            ..McpConfig::default()
+        });
+        assert_eq!(st.base_url(&headers(&[("host", "admin.example.com")])), "https://app.example.com");
+        // And with no public URL at all the address is still made from the request.
+        let none = state_for(McpConfig::default());
+        assert_eq!(
+            none.base_url(&headers(&[("host", "admin.example.com"), ("x-forwarded-proto", "https")])),
+            "https://admin.example.com"
+        );
+        // The extras do nothing without a main address.
+        let lone = state_for(McpConfig {
+            extra_public_urls: vec!["https://admin.example.com".into()],
+            ..McpConfig::default()
+        });
+        assert_eq!(lone.base_url(&headers(&[("host", "admin.example.com")])), "http://admin.example.com");
+    }
+
+    #[test]
+    fn the_list_is_checked_as_a_whole_when_the_server_starts() {
+        let main = Some("https://app.example.com/");
+        assert_eq!(
+            parse_extra_public_urls(" https://Admin.example.com/ , https://admin.example.com, https://app.example.com ", main).unwrap(),
+            vec!["https://admin.example.com".to_string()]
+        );
+        assert_eq!(parse_extra_public_urls("", main).unwrap(), Vec::<String>::new());
+        assert_eq!(parse_extra_public_urls("", None).unwrap(), Vec::<String>::new());
+        for bad in [
+            "admin.example.com",
+            "ftp://admin.example.com",
+            "https://admin.example.com/path",
+            "https://admin.example.com?x=1",
+            "https://user@admin.example.com",
+            "https://*.example.com",
+            "https://",
+            "https://ok.example.com, https://bad host.example.com",
+        ] {
+            let e = parse_extra_public_urls(bad, main).unwrap_err();
+            assert!(e.contains("OBOP_EXTRA_PUBLIC_URLS has an invalid entry"), "{bad}: {e}");
+        }
+        let e = parse_extra_public_urls("https://admin.example.com", None).unwrap_err();
+        assert!(e.contains("needs OBOP_PUBLIC_URL"), "{e}");
+        let many = (0..17).map(|i| format!("https://h{i}.example.com")).collect::<Vec<_>>().join(",");
+        assert!(parse_extra_public_urls(&many, main).unwrap_err().contains("at most 16"));
+    }
+
+    #[test]
+    fn the_declared_addresses_are_the_instances_own_origins_for_the_mcp_check() {
+        let c = two_addresses();
+        assert!(origin_allowed(&c, "https://admin.example.com", Some("admin.example.com")));
+        assert!(origin_allowed(&c, "https://admin.example.com/", None));
+        assert!(origin_allowed(&c, "https://app.example.com", Some("app.example.com")));
+        assert!(!origin_allowed(&c, "https://evil.test", Some("evil.test")));
+        // As for the main address: an origin equal to a declared address passes whatever the
+        // Host; an origin that is not one passes only when it is the Host it was sent to.
+        assert!(origin_allowed(&c, "https://admin.example.com", Some("evil.test")));
+        assert!(!origin_allowed(&c, "https://other.example.com", Some("admin.example.com")));
+        // Declared addresses do nothing without a main one.
+        let lone = McpConfig {
+            extra_public_urls: vec!["https://admin.example.com".into()],
+            ..McpConfig::default()
+        };
+        assert!(!origin_allowed(&lone, "https://admin.example.com", Some("admin.example.com")));
     }
 
     #[test]

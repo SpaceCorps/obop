@@ -12,6 +12,8 @@ fn obop() -> Command {
         .env("OBOP_REQUIRE_MFA_FOR_ADMINS", "0")
         .env_remove("OBOP_DATABASE_URL")
         .env_remove("OBOP_ALLOWED_ORIGINS")
+        .env_remove("OBOP_PUBLIC_URL")
+        .env_remove("OBOP_EXTRA_PUBLIC_URLS")
         .env_remove("OBOP_DEFAULT_LANGUAGE")
         .env_remove("OBOP_ZONE")
         .env_remove("OBOP_METRICS_TOKEN")
@@ -140,6 +142,30 @@ fn other_invalid_allowed_origins_are_refused_at_startup_too() {
             "{bad}: {e}"
         );
     }
+}
+
+#[test]
+fn a_bad_list_of_extra_public_addresses_stops_the_server_with_a_clear_message() {
+    // D107: a typo must be seen at start, not as a sign-in that goes to the wrong address.
+    for bad in [
+        "admin.example.com",
+        "https://admin.example.com/path",
+        "https://*.example.com",
+        "https://user@admin.example.com",
+    ] {
+        let e = refused(&[
+            ("OBOP_PUBLIC_URL", "https://app.example.com"),
+            ("OBOP_EXTRA_PUBLIC_URLS", bad),
+        ]);
+        assert!(
+            e.contains("OBOP_EXTRA_PUBLIC_URLS has an invalid entry"),
+            "{bad}: {e}"
+        );
+    }
+    // The extra addresses are what a request of another host does not get: without a main address
+    // there is nothing for that request to get.
+    let e = refused(&[("OBOP_EXTRA_PUBLIC_URLS", "https://admin.example.com")]);
+    assert!(e.contains("OBOP_EXTRA_PUBLIC_URLS needs OBOP_PUBLIC_URL"), "{e}");
 }
 
 /// `obop serve --dev-auth` with these variables, up and listening.
