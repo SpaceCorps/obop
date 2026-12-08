@@ -78,11 +78,22 @@ fn present(v: Option<&J>) -> Option<&J> {
     v.filter(|v| !v.is_null() && v.as_str() != Some(""))
 }
 
-/// Numbers by value, texts (dates, canonical instants) as text.
-fn order(a: &J, b: &J) -> Option<Ordering> {
+/// Numbers by value, texts (dates, canonical instants) as text. `wide`: the model is a typed one
+/// (D104, OR-47 (e)), whose dates and instants hold PostgreSQL's whole range and `infinity`: they
+/// are compared by their place on the calendar, as the text of year 10000 is below that of year
+/// 9999 and the text of a year before 1 AD ends in ` BC`.
+fn order(a: &J, b: &J, wide: bool) -> Option<Ordering> {
     match (a, b) {
         (J::Number(x), J::Number(y)) => x.as_f64()?.partial_cmp(&y.as_f64()?),
-        (J::String(x), J::String(y)) => Some(x.cmp(y)),
+        (J::String(x), J::String(y)) => {
+            let key = |s: &str| {
+                obop_values::wide::instant_key(s).or_else(|| obop_values::wide::date_key(s))
+            };
+            if wide && let (Some(p), Some(q)) = (key(x), key(y)) {
+                return Some(p.cmp(&q));
+            }
+            Some(x.cmp(y))
+        }
         _ => None,
     }
 }
@@ -125,6 +136,7 @@ fn clashes(unit: &Unit<'_>, def: &ModelDef, n: &NoOverlap, id: &str, rec: &Field
         return Ok(false);
     };
     let capacity = capacity(unit, def, n, rec)?;
+    let wide = def.ext.typed.is_some();
     // The parts of the other records' times that fall inside this one's.
     let mut inside: Vec<(J, J)> = Vec::new();
     // No key: every record of the model (a handful of fiscal years) is compared.
@@ -149,7 +161,7 @@ fn clashes(unit: &Unit<'_>, def: &ModelDef, n: &NoOverlap, id: &str, rec: &Field
         };
         // `[a, b)` and `[c, d)` meet when a < d and c < b; with the ends inside, when a <= d
         // and c <= b.
-        let before = |a: &J, b: &J| match order(a, b) {
+        let before = |a: &J, b: &J| match order(a, b, wide) {
             Some(Ordering::Less) => true,
             Some(Ordering::Equal) => n.inclusive_end,
             _ => false,
@@ -158,13 +170,13 @@ fn clashes(unit: &Unit<'_>, def: &ModelDef, n: &NoOverlap, id: &str, rec: &Field
             if capacity <= 1 {
                 return Ok(true);
             }
-            let later = |a: &J, b: &J| order(a, b) == Some(Ordering::Greater);
+            let later = |a: &J, b: &J| order(a, b, wide) == Some(Ordering::Greater);
             let from = if later(os, start) { os } else { start };
             let to = if later(oe, end) { end } else { oe };
             inside.push((from.clone(), to.clone()));
         }
     }
-    Ok(most_at_once(&inside, n.inclusive_end) + 1 > capacity)
+    Ok(most_at_once(&inside, n.inclusive_end, wide) + 1 > capacity)
 }
 
 /// How many records of one key may overlap: the number field `capacity` names on the record the
@@ -189,13 +201,13 @@ fn capacity(unit: &Unit<'_>, def: &ModelDef, n: &NoOverlap, rec: &Fields) -> R<u
 
 /// The largest number of the intervals `[from, to)` (`[from, to]` when `inclusive`) that hold one
 /// moment together.
-fn most_at_once(spans: &[(J, J)], inclusive: bool) -> u64 {
+fn most_at_once(spans: &[(J, J)], inclusive: bool, wide: bool) -> u64 {
     // An end before a start at the same point: one booking may end when the next begins. With
     // the ends inside, a start comes first: a day that ends one and starts another holds both.
     let mut points: Vec<(&J, i8)> = spans.iter().flat_map(|(a, b)| [(a, 1), (b, -1)]).collect();
     points.sort_by(|(a, x), (b, y)| {
         let tie = if inclusive { y.cmp(x) } else { x.cmp(y) };
-        order(a, b).unwrap_or(Ordering::Equal).then(tie)
+        order(a, b, wide).unwrap_or(Ordering::Equal).then(tie)
     });
     let (mut now, mut most) = (0i64, 0i64);
     for (_, d) in points {

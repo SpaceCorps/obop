@@ -927,8 +927,10 @@ fn all_of(port: u16, t: &str, model: &str) -> Vec<J> {
 /// Run through a local delay proxy of about 30 ms a round trip (a stand-in for a database on
 /// another machine; `OBOP_TEST_TIME_FACTOR=10` stretches the HTTP wait), the orders of the second
 /// process wait for the write lock (`dispatcher.txn`) longer than its fixed 60 s and are refused
-/// with "timed out waiting for lock dispatcher.txn" (400): the first import holds that lock for its
-/// whole commit, two statements a row (docs/DEPLOY.md, "Locks"). That run is not part of this test.
+/// with `lock_timeout` (503 with `Retry-After`, `applied` none: nothing of it was written and the
+/// same call can be repeated; before J6 was fixed this was a 400 with "timed out waiting for lock
+/// dispatcher.txn"): the first import holds that lock for its whole commit, two statements a row
+/// (docs/DEPLOY.md, "Locks"). That run is not part of this test.
 #[test]
 fn two_processes_importing_1000_rows_at_once_keep_sequences_and_unique_keys() {
     let Some(p) = pair(&[("OBOP_BULK_PER_MINUTE", "0")]) else {

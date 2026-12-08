@@ -113,6 +113,11 @@ pub fn declared_effective(m: &ModelDef) -> Vec<&IndexDef> {
 /// field is a column of a declared or automatic btree index (a GIN index has no such limit), or
 /// of a D57 unique index.
 pub fn is_text_indexed(m: &ModelDef, field: &FieldDef) -> bool {
+    // A typed model's records are in a table of its own, which has none of these indexes yet
+    // (D104 Decision 8): its text fields are held to no btree limit, as the source's are not.
+    if m.ext.typed.is_some() {
+        return false;
+    }
     if field.unique.is_some() {
         return true;
     }
@@ -134,6 +139,9 @@ pub fn is_text_indexed(m: &ModelDef, field: &FieldDef) -> bool {
 /// `unique_with` fields. A value written to any of them counts toward
 /// [`INDEXED_ROW_TEXT_MAX_BYTES`] with the others of its group.
 pub fn text_row_groups(m: &ModelDef) -> Vec<Vec<&'static str>> {
+    if m.ext.typed.is_some() {
+        return Vec::new();
+    }
     let is_text = |n: &str| {
         field_of(m, n).is_some_and(|f| {
             f.computed.is_none() && matches!(f.kind, FieldKind::Text | FieldKind::LongText)
@@ -175,6 +183,8 @@ fn not_indexable(f: &FieldDef) -> Option<&'static str> {
         Some("is computed, so it is not stored")
     } else if matches!(f.kind, FieldKind::Image(_) | FieldKind::File(_)) {
         Some("is an image or file field, whose value is a blob id and not indexed")
+    } else if matches!(f.kind, FieldKind::Json | FieldKind::TextList) {
+        Some("is a json or text_list field, which has no sort key and is not indexed")
     } else {
         None
     }

@@ -150,6 +150,7 @@ fn check_value(
     store: &Store,
     pending: &[(String, String)],
     model: &str,
+    wide: bool,
     f: &FieldDef,
     v: &Value,
 ) -> Result<(), String> {
@@ -168,8 +169,15 @@ fn check_value(
         (FieldKind::Date, Value::Text(t)) if is_valid_date(t) => {
             crate::kinds::check_date_limits(model, f, t, true)
         }
-        (FieldKind::Decimal { .. } | FieldKind::Datetime, Value::Text(t)) => {
-            crate::kinds::check_canonical(model, name, kind, t)?;
+        // A date of a typed model over PostgreSQL's whole range (D104, OR-47 (e)).
+        (FieldKind::Date, Value::Text(t)) if wide => {
+            crate::kinds::check_canonical(model, name, kind, true, t)?;
+            crate::kinds::check_date_limits(model, f, t, true)
+        }
+        (FieldKind::Json, v) if crate::kinds::json_ok(&v.to_json()) => Ok(()),
+        (FieldKind::TextList, v) if crate::kinds::text_list_ok(&v.to_json()) => Ok(()),
+        (FieldKind::Decimal { .. } | FieldKind::Datetime | FieldKind::Numeric, Value::Text(t)) => {
+            crate::kinds::check_canonical(model, name, kind, wide, t)?;
             if matches!(kind, FieldKind::Decimal { .. }) {
                 crate::kinds::check_decimal_limits(model, f, t, true)?;
             }
@@ -218,14 +226,15 @@ pub fn validate_with(
                 return Err(format!("{}.{} is required", def.name, f.name));
             }
             None => {}
-            Some(Value::Null) if f.required => {
+            // A JSON null of a required `json` field is a value (OR-47, 2026-12-04).
+            Some(Value::Null) if f.required && !f.kind.keeps_json_null() => {
                 return Err(format!(
                     "{}.{} is required and cannot be null",
                     def.name, f.name
                 ));
             }
             Some(Value::Null) => {}
-            Some(v) => check_value(store, pending, def.name, f, v)?,
+            Some(v) => check_value(store, pending, def.name, def.ext.typed.is_some(), f, v)?,
         }
     }
     Ok(())
@@ -406,6 +415,17 @@ impl Dispatcher {
         self.register_read_only_models(module, store, &[model]);
     }
 
+    /// Make the tables of the typed models of `module` (D104), or say why one cannot be had (a
+    /// changed declaration, a model that already holds documents, a name that is taken). Nothing
+    /// is registered, so a caller that can refuse an install or an update does so before it
+    /// touches what is registered. `register_crud` does the same and stops the process instead.
+    pub fn prepare_layouts(&self, module: &Module, store: &Store) -> Result<(), String> {
+        for def in &module.models {
+            seq::ensure_layout(&*store.backend, module, def)?;
+        }
+        Ok(())
+    }
+
     /// Register `get`, `list`, `search`, `create`, `update` and `delete` for every model of
     /// `module` against `store`, and the guards the registry metadata implies.
     pub fn register_crud(&self, module: &Module, store: &Store) {
@@ -479,9 +499,16 @@ impl Dispatcher {
                     crud::update(&e, &def, input)
                 }),
             );
-            // Database constraints for the unique fields (D57); a write is checked either way.
-            seq::ensure_indexes(&*store.backend, def);
+            // The table of a typed model (D104), before the first write to it. A caller that
+            // can refuse (the package installer) asked `prepare_layouts` first, so this does
+            // not fail there; a module of the program with a table it cannot have stops here.
+            if let Err(e) = seq::ensure_layout(&*store.backend, module, def) {
+                panic!("{e}");
+            }
         }
+        // Database constraints for the unique fields (D57), those the database lacks; a write is
+        // checked either way.
+        seq::ensure_indexes(&*store.backend, &module.id, &module.models);
         self.register_guards(module, store);
         self.blob_service
             .get_or_init(|| crate::BlobService::new(self, store.clone()));

@@ -14,6 +14,7 @@ obop-commands.workspace = true
 obop-connectors.workspace = true
 obop-storage.workspace = true
 obop-migrate.workspace = true
+obop-jobs.workspace = true
 
 [lints]
 workspace = true

@@ -17,13 +17,15 @@
 //!    `exp` in the future, `nbf` and `iat` not in the future (a skew of two minutes), `oid` and
 //!    `tid` GUIDs, `amr` read as a list of strings (absent or of another type: no `mfa`), and
 //!    `auth_time` kept when it is a non-negative whole number that fits in 64 bits.
+//! 5. The profile claims of D106 (`preferred_username`, `name`, `idp`, `acct`), read into
+//!    `SsoIdentity::profile` and used only by an open sign-in.
 //!
 //! The issuer format `https://login.microsoftonline.com/<tenant id>/v2.0` is Microsoft's
 //! documented one for v2.0 tokens (general knowledge, not tried against a real tenant).
 
 use crate::totp::ct_eq;
 use crate::webauthn::{b64url_decode, rsa_public_key_der};
-use obop_commands::SsoIdentity;
+use obop_commands::{SsoIdentity, SsoProfile};
 use ring::signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
 use serde_json::Value as J;
 
@@ -393,5 +395,43 @@ fn claims(c: &J, exp: &Expect<'_>) -> Result<SsoIdentity, VerifyError> {
         oid,
         amr,
         auth_time,
+        profile: profile(c),
     })
+}
+
+/// The longest profile claim read (D106).
+pub const MAX_PROFILE_CHARS: usize = 256;
+
+/// The profile claims an open sign-in reads (D106), only from a token whose signature and
+/// claims passed. A claim of another type, too long, or with control characters is absent,
+/// except `idp` and `acct`, which an open sign-in refuses when present at all: a value of
+/// another type is kept as `"?"` and `u64::MAX`, so a malformed one never reads as "absent".
+fn profile(c: &J) -> SsoProfile {
+    let short = |k: &str| {
+        c[k].as_str()
+            .filter(|s| !s.is_empty() && s.chars().count() <= MAX_PROFILE_CHARS)
+    };
+    let username = short("preferred_username")
+        .filter(|s| !s.chars().any(char::is_control))
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+    let name = short("name")
+        .map(|s| s.chars().filter(|c| !c.is_control()).collect::<String>())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let idp = match c.get("idp") {
+        None | Some(J::Null) => None,
+        Some(J::String(s)) => Some(s.chars().take(MAX_PROFILE_CHARS).collect()),
+        Some(_) => Some("?".to_string()),
+    };
+    let acct = match c.get("acct") {
+        None | Some(J::Null) => None,
+        Some(v) => Some(v.as_u64().unwrap_or(u64::MAX)),
+    };
+    SsoProfile {
+        username,
+        name,
+        idp,
+        acct,
+    }
 }

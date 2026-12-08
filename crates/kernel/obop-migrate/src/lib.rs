@@ -43,7 +43,7 @@ pub use ddl::Class as DdlClass;
 pub use ledger::{Class, Entry, Status as EntryStatus};
 pub use modsteps::{ModuleMigration, ModuleStatus, ModuleSteps, PlanModuleStep, SqlStep};
 pub use plan::{Plan, PlanStep};
-pub use sqllint::{Problem, SqlKind};
+pub use sqllint::{Problem, SELF_SCHEMA, SqlKind};
 
 pub const META_MODEL: &str = "obop_meta";
 pub const META_ID: &str = "schema";
@@ -239,6 +239,8 @@ pub struct RunReport {
     pub applied: Vec<(u32, &'static str, String)>,
     /// `(module, version, name, what it did)` for each SQL step of a native module (D99, S2).
     pub module_applied: Vec<(String, u32, &'static str, String)>,
+    /// What the run granted and revoked between modules (D99 Decision 17), one line each.
+    pub module_links: Vec<String>,
     pub dry_run: bool,
 }
 
@@ -344,6 +346,8 @@ pub struct Migrator {
     module_login: Option<String>,
     /// The limits and retries of module DDL.
     policy: ddl::Policy,
+    /// What the modules export and import (D99 Decision 17; see `obop_storage::modlink`).
+    links: obop_storage::modlink::Links,
 }
 
 fn now_secs() -> u64 {
@@ -373,6 +377,7 @@ impl Migrator {
             modules: Vec::new(),
             module_login: None,
             policy: ddl::Policy::default(),
+            links: obop_storage::modlink::Links::default(),
         }
     }
 
@@ -832,15 +837,16 @@ impl Migrator {
                 ));
             }
         }
-        // A rehearsal makes the schemas it needs itself; the time zones are asked about all the
-        // same, or it would pass steps that had run under another zone than the declared one.
+        // A rehearsal makes the schemas it needs itself; the sessions (time zone and database
+        // locale) are asked about all the same, or it would pass steps that had run under
+        // another zone or another locale than the declared one.
         let unready = if opts.rehearsal {
-            self.module_zone_problems()?
+            self.module_session_problems()?
         } else {
             self.module_problems()?
         };
         if let Some(p) = unready.first() {
-            return Err(p.clone());
+            return Err(format!("{p} (no step was run)"));
         }
         if let Some(st) = self.module_status()?.iter().find(|st| st.ahead) {
             return Err(format!(
@@ -945,7 +951,15 @@ impl Migrator {
                 }
             }
         }
+        // A rehearsal makes every module's schema once, before the reads of the typed models
+        // (they are views in those schemas), and replays the steps that have run after them.
+        let rehearsed = opts.rehearsal && self.clear_rehearsal()?;
+        self.sync_reads_first(opts, &mut report)?;
+        if rehearsed {
+            self.replay_rehearsal()?;
+        }
         self.run_modules(opts, &mut report)?;
+        self.sync_links(opts, &mut report)?;
         Ok(report)
     }
 
@@ -1124,9 +1138,23 @@ impl Migrator {
 #[cfg(test)]
 mod ledger_tests;
 #[cfg(test)]
+mod modlink_tests;
+#[cfg(test)]
+mod modread_tests;
+#[cfg(test)]
 mod modsteps_tests;
 #[cfg(test)]
 mod review_tests;
+#[cfg(test)]
+mod sqllint_escape_tests;
+#[cfg(test)]
+mod sqllint_forms_tests;
+#[cfg(test)]
+mod sqllint_round3_tests;
+#[cfg(test)]
+mod sqllint_round4_tests;
+#[cfg(test)]
+mod sqllint_round5_tests;
 #[cfg(test)]
 mod sqllint_tests;
 #[cfg(test)]

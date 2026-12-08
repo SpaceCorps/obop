@@ -2029,6 +2029,10 @@ fn eight_racers_for_one_code_leave_exactly_one_winner_in_every_round() {
     }
 }
 
+/// The tests of the provider on PostgreSQL share one database, and so its one provider record and
+/// its bindings: they take turns, or one pins its tenant while the other still has a binding.
+pub(super) static POSTGRES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The same flow on a real PostgreSQL: `OBOP_TEST_POSTGRES_URL=postgres://... cargo test -p obop-auth`.
 /// The provider and its bindings are one set per database, so the test clears what it made.
 #[test]
@@ -2037,6 +2041,7 @@ fn sign_in_with_microsoft_works_on_postgres_when_available() {
         eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
         return;
     };
+    let _turn = POSTGRES.lock().unwrap_or_else(|e| e.into_inner());
     let b = obop_storage::open(&url).unwrap();
     let a = Auth::with_test_config(b.clone(), AuthConfig::insecure_dev());
     a.set_clock_for_test(T0);
@@ -2046,9 +2051,11 @@ fn sign_in_with_microsoft_works_on_postgres_when_available() {
         format!("{pid:08x}-1111-2222-3333-444444444444"),
     );
     let tenant = format!("{pid:08x}-2222-3333-4444-555555555555");
-    // Whatever an earlier, interrupted run left.
+    // Whatever an earlier, interrupted run of this test or of the open sign-in's test left.
     for (id, f) in b.list(LINK_TABLE).unwrap() {
-        if f["user"].as_str().is_some_and(|u| u.starts_with("pgsso")) {
+        if f["user"].as_str().is_some_and(|u| u.starts_with("pgsso"))
+            || f["email"].as_str().is_some_and(|e| e.starts_with("pg"))
+        {
             b.delete(LINK_TABLE, &id).unwrap();
         }
     }

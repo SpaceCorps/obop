@@ -773,7 +773,12 @@ type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<ModelDef>>;
 
 fn kind_class_ok(target: &FieldKind, src: &FieldKind) -> bool {
     match target {
-        FieldKind::Text | FieldKind::LongText => !matches!(src, FieldKind::Bool),
+        FieldKind::Text | FieldKind::LongText => {
+            !matches!(src, FieldKind::Bool | FieldKind::Json | FieldKind::TextList)
+        }
+        FieldKind::Numeric => matches!(src, FieldKind::Numeric),
+        FieldKind::Json => matches!(src, FieldKind::Json),
+        FieldKind::TextList => matches!(src, FieldKind::TextList),
         FieldKind::Number | FieldKind::Money => matches!(src, FieldKind::Number | FieldKind::Money),
         FieldKind::Date => matches!(src, FieldKind::Date),
         FieldKind::Datetime => matches!(src, FieldKind::Datetime),
@@ -954,7 +959,8 @@ impl Ctx<'_> {
                     target.name
                 ));
             }
-            if f.required && matches!(src, Src::Const(Lit::Null)) {
+            // `$null` is a value of a `json` field (OR-47, 2026-12-04), so a required one takes it.
+            if f.required && !f.kind.keeps_json_null() && matches!(src, Src::Const(Lit::Null)) {
                 return Err(format!(
                     "{what}: {}.{k} is required and cannot be emptied with $null",
                     target.name
@@ -1609,7 +1615,15 @@ fn check_rules_with(
                 if f.computed.is_some() {
                     bad(fp.clone(), "a computed field cannot be unique".into());
                 }
-                if matches!(f.kind, FieldKind::Bool | FieldKind::LongText) {
+                // The kinds of D104 are out too: `1.5` and `1.50` are one `numeric` to PostgreSQL
+                // and two texts to a rule of uniqueness, and a json value or a list has no key.
+                let no_key = |k: &FieldKind| {
+                    matches!(
+                        k,
+                        FieldKind::Numeric | FieldKind::Json | FieldKind::TextList
+                    )
+                };
+                if matches!(f.kind, FieldKind::Bool | FieldKind::LongText) || no_key(&f.kind) {
                     bad(
                         fp.clone(),
                         "unique needs a text, number, money, date, select or ref field".into(),
@@ -1628,6 +1642,10 @@ fn check_rules_with(
                         Some(_) if !seen.insert(*w) => {
                             bad(fp.clone(), format!("unique_with lists {w} twice"))
                         }
+                        Some(d) if no_key(&d.kind) => bad(
+                            fp.clone(),
+                            format!("unique_with: {w} is a {} field", d.kind.name()),
+                        ),
                         Some(_) => {}
                     }
                 }
@@ -1902,6 +1920,43 @@ mod tests {
             Effect::set_state_children("t_item", "lose"),
         ]));
         assert_eq!(problems(&m), Vec::<String>::new());
+    }
+
+    /// `$null` is a JSON null; a required `json` field holds one as a value (OR-47, 2026-12-04),
+    /// and a required field of any other kind still cannot be emptied with it.
+    #[test]
+    fn an_effect_may_write_null_to_a_required_json_field_and_to_no_other_required_field() {
+        let with = |effect: Effect| {
+            module(vec![
+                model(
+                    "t_order",
+                    vec![f("customer"), f("state").select(&["draft", "done"])],
+                    act(vec![effect]),
+                ),
+                model(
+                    "t_item",
+                    vec![
+                        f("sku").required(),
+                        f("meta").kind(FieldKind::Json).required(),
+                        f("n").kind(FieldKind::Number).required(),
+                    ],
+                    vec![],
+                ),
+            ])
+        };
+        let full = |k: &str| -> Effect {
+            let mut m = vec![("sku", "x"), ("meta", "$null"), ("n", "1")];
+            for e in &mut m {
+                if e.0 == k {
+                    e.1 = "$null";
+                }
+            }
+            Effect::create("t_item", &m)
+        };
+        // `meta` is a json field: a null is its value.
+        assert_eq!(problems(&with(full("meta"))), Vec::<String>::new());
+        has(&with(full("sku")), "cannot be emptied with $null");
+        has(&with(full("n")), "cannot be emptied with $null");
     }
 
     #[test]
@@ -2186,6 +2241,38 @@ mod tests {
         // Without a message of its own there is nothing to translate.
         let bare = Assertion::parse("total > 0", None).unwrap();
         assert_eq!(bare.failure_in(Some("x")), "assertion failed: total > 0");
+    }
+
+    #[test]
+    fn no_expression_and_no_unique_rule_reads_a_kind_of_d104() {
+        for kind in [FieldKind::Numeric, FieldKind::Json, FieldKind::TextList] {
+            let name = kind.name();
+            let doc = |extra: FieldDef, cmds: Vec<CommandDef>| {
+                module(vec![model(
+                    "t_doc",
+                    vec![f("amount").kind(kind.clone()), extra],
+                    cmds,
+                )])
+            };
+            let read = format!("t_doc.amount is a {name} field, which an expression does not read");
+            for source in ["amount > \"5\"", "is_set(amount)"] {
+                let command = CommandDef::new("close", "d", "t.user").assertion(source);
+                has(&doc(f("note"), vec![command]), &read);
+            }
+            has(&doc(f("copy").computed("amount"), vec![]), &read);
+            has(
+                &doc(f("note").unique_with(&["amount"]), vec![]),
+                &format!("unique_with: amount is a {name} field"),
+            );
+            has(
+                &module(vec![model(
+                    "t_doc",
+                    vec![f("amount").kind(kind.clone()).unique()],
+                    vec![],
+                )]),
+                "unique needs a text, number, money, date, select or ref field",
+            );
+        }
     }
 
     #[test]

@@ -23,6 +23,10 @@
 //! it goes (D100): the move of the connector queue onto it (J4), and what the record lists under
 //! "Not delivered".
 //!
+//! A native module reaches the store only through its own [`ModuleJobs`] (D100 Decision 12): it
+//! enqueues into and reads the queues of its namespace, and its handlers see their job through
+//! [`HandlerCtx`].
+//!
 //! Delivery is at least once. A handler whose side effect cannot be made safe to repeat must make
 //! it idempotent itself; a handler that writes to PostgreSQL calls [`PgJobs::guard`] in the same
 //! transaction as its write.
@@ -32,6 +36,7 @@ mod pg;
 mod plan;
 mod runner;
 mod schedule;
+mod scoped;
 mod sqlite;
 mod timetable;
 mod types;
@@ -42,6 +47,8 @@ mod conformance;
 mod pg_tests;
 #[cfg(test)]
 mod schedule_conformance;
+#[cfg(test)]
+mod scoped_conformance;
 #[cfg(test)]
 mod sqlite_tests;
 
@@ -55,6 +62,10 @@ pub use runner::{
 pub use schedule::{
     DEFAULT_GRACE_MS, Fire, FireOutcome, MAX_FIRE_BATCH, MAX_GRACE_MS, Missed, NEVER_MS,
     NewSchedule, Schedule, slot_key,
+};
+pub use scoped::{
+    HandlerCtx, MAX_MODULE_HANDLERS, MAX_MODULE_SCHEDULES, ModuleJobs, StoreSource,
+    check_module_handler, check_module_schedule, in_namespace, is_schedule_of, panic_reason,
 };
 pub use sqlite::{SqliteJobs, sqlite_schema_digest, sqlite_schema_sql};
 pub use timetable::{MAX_EVERY_MS, MIN_EVERY_MS, Timetable, Zone};
@@ -105,6 +116,10 @@ pub trait JobStore: Send + Sync {
         queue: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Job>, JobError>;
+
+    /// The job of `kind` in `queue` that finished as `done` most recently, if any. What a module
+    /// reads to know when a piece of its work last succeeded (D100 Decision 12).
+    fn last_done(&self, queue: &str, kind: &str) -> Result<Option<Job>, JobError>;
 
     /// Put a dead job back in its queue, now, with a fresh failure budget. Refused for a job that
     /// is not dead.

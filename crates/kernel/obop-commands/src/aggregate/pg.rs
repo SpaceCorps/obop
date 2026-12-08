@@ -39,15 +39,23 @@ pub(super) enum PgVal {
     Int(i64),
     Dec(Decimal),
     Str(String),
+    /// The order key of a date or an instant of a typed model (`obop_values::wide`).
+    Wide(i128),
     /// The 0-based position of a select's option.
     Pos(usize),
     Bool,
 }
 
-pub(super) fn pg_value(kind: &FieldKind, v: Option<&J>) -> Option<PgVal> {
+pub(super) fn pg_value(kind: &FieldKind, wide: bool, v: Option<&J>) -> Option<PgVal> {
     Some(match (kind, v?) {
+        (FieldKind::Date, J::String(s)) if wide => PgVal::Wide(obop_values::wide::date_key(s)?),
+        (FieldKind::Datetime, J::String(s)) if wide => {
+            PgVal::Wide(obop_values::wide::instant_key(s)?)
+        }
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => PgVal::Int(n.as_i64()?),
-        (FieldKind::Decimal { .. }, J::String(s)) => PgVal::Dec(Decimal::parse(s).ok()?),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
+            PgVal::Dec(Decimal::parse(s).ok()?)
+        }
         (FieldKind::Date, J::String(s)) => {
             parse_date(s)?;
             PgVal::Str(s.clone())
@@ -79,6 +87,8 @@ enum Seen {
     Int(Option<i64>),
     Dec(Option<PgNum>),
     Str(Option<String>),
+    /// The smallest or largest date or instant of a typed model, by its key.
+    Wide(Option<i128>),
     Pos(Option<usize>),
     /// Text is compared by the database, so every distinct value is kept until it can be ranked.
     Texts(BTreeSet<String>),
@@ -91,6 +101,7 @@ impl Seen {
             (Agg::Sum | Agg::Avg, _) => Seen::Sum { sum: None, n: 0 },
             (_, Some(FieldKind::Number | FieldKind::Money)) => Seen::Int(None),
             (_, Some(FieldKind::Decimal { .. })) => Seen::Dec(None),
+            (_, Some(FieldKind::Date | FieldKind::Datetime)) if m.wide => Seen::Wide(None),
             (_, Some(FieldKind::Date | FieldKind::Datetime)) => Seen::Str(None),
             (_, Some(FieldKind::Select(_))) => Seen::Pos(None),
             _ => Seen::Texts(BTreeSet::new()),
@@ -145,6 +156,11 @@ impl Seen {
                     .is_none_or(|b| better(s.as_str().cmp(b.as_str())))
                 {
                     *best = Some(s);
+                }
+            }
+            (Seen::Wide(best), PgVal::Wide(k)) => {
+                if best.is_none_or(|b| better(k.cmp(&b))) {
+                    *best = Some(k);
                 }
             }
             (Seen::Pos(best), PgVal::Pos(p)) => {
@@ -215,6 +231,7 @@ impl Aggregate {
             if !visible(f) || !q.matches_with(id, f, text, &skip) {
                 return Ok(true);
             }
+            self.wide_range(f)?;
             total += 1;
             let key: GKey = self
                 .group_by
@@ -233,7 +250,7 @@ impl Aggregate {
             });
             acc.count += 1;
             for (i, g) in self.group_by.iter().enumerate() {
-                if matches!(g.kind, FieldKind::Decimal { .. })
+                if matches!(g.kind, FieldKind::Decimal { .. } | FieldKind::Numeric)
                     && let Some(J::String(s)) = f.get(&g.field)
                     && let Ok(d) = Decimal::parse(s)
                 {
@@ -242,7 +259,7 @@ impl Aggregate {
             }
             for (i, m) in measured.iter().enumerate() {
                 if let Some(kind) = &m.kind
-                    && let Some(v) = pg_value(kind, f.get(&m.field))
+                    && let Some(v) = pg_value(kind, m.wide, f.get(&m.field))
                 {
                     acc.seen[i].see(m, v);
                 }
@@ -252,27 +269,40 @@ impl Aggregate {
         let mut entries: Vec<(GKey, PgAcc)> = groups.into_iter().collect();
         // Text keys and text extremes are ranked by the database, in one read.
         let ruled = |k: &FieldKind| matches!(k, FieldKind::Text | FieldKind::LongText);
-        let mut strings = BTreeSet::new();
+        // One set of strings per collation: the instance's, and each one a typed field declares
+        // (D104 Decision 5 (c)).
+        let mut strings: BTreeMap<_, BTreeSet<String>> = BTreeMap::new();
         for (key, acc) in &entries {
             for (g, part) in self.group_by.iter().zip(key) {
                 if let (true, Some(Key::Str(s))) = (ruled(&g.kind), part) {
-                    strings.insert(s.clone());
+                    strings
+                        .entry(q.coll_of(&g.field, &rules.coll).clone())
+                        .or_default()
+                        .insert(s.clone());
                 }
             }
-            for s in &acc.seen {
+            for (m, s) in measured.iter().zip(&acc.seen) {
                 if let Seen::Texts(set) = s {
-                    strings.extend(set.iter().cloned());
+                    strings
+                        .entry(q.coll_of(&m.field, &rules.coll).clone())
+                        .or_default()
+                        .extend(set.iter().cloned());
                 }
             }
         }
-        let ask = TextAsk {
-            coll: None,
-            rank: strings.into_iter().collect(),
-            contains: Vec::new(),
-        };
-        let answer = rules.ask(ask.clone())?;
-        let ranks = DbText::new(ask, &[], answer)?;
-        entries.sort_by(|(a, _), (b, _)| self.cmp_keys(&|x, y| ranks.compare(x, y), &ruled, a, b));
+        let mut ranks = DbText::new(rules.coll.clone(), q.colls().clone());
+        for (coll, set) in strings {
+            let ask = TextAsk {
+                coll: None,
+                rank: set.into_iter().collect(),
+                contains: Vec::new(),
+            };
+            let answer = rules.ask_in(&coll, ask.clone())?;
+            ranks.add(&coll, ask, &[], answer)?;
+        }
+        entries.sort_by(|(a, _), (b, _)| {
+            self.cmp_keys(&|f, x, y| ranks.compare(f, x, y), &ruled, a, b)
+        });
         let mut out = Vec::with_capacity(entries.len());
         for (key, acc) in entries {
             let mut k = BTreeMap::new();
@@ -319,7 +349,15 @@ fn render_measure(m: &Measure, seen: &Seen, ranks: &DbText) -> Value {
             }
             _ => sum_value(m, s),
         },
-        Seen::Int(None) | Seen::Dec(None) | Seen::Str(None) | Seen::Pos(None) => Value::Null,
+        Seen::Int(None)
+        | Seen::Dec(None)
+        | Seen::Str(None)
+        | Seen::Wide(None)
+        | Seen::Pos(None) => Value::Null,
+        Seen::Wide(Some(k)) => Value::Text(match &m.kind {
+            Some(FieldKind::Datetime) => obop_values::wide::instant_text(*k),
+            _ => obop_values::wide::date_text(*k),
+        }),
         Seen::Int(Some(i)) => Value::Int(*i),
         Seen::Dec(Some(d)) => Value::Text(d.to_text()),
         Seen::Str(Some(s)) => Value::Text(s.clone()),
@@ -328,7 +366,7 @@ fn render_measure(m: &Measure, seen: &Seen, ranks: &DbText) -> Value {
             _ => Value::Null,
         },
         Seen::Texts(set) => {
-            let pick = |a: &&String, b: &&String| ranks.compare(a, b);
+            let pick = |a: &&String, b: &&String| ranks.compare(&m.field, a, b);
             let best = if m.f == Agg::Max {
                 set.iter().max_by(pick)
             } else {

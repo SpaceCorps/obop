@@ -1,0 +1,1202 @@
+{
+  "/": {
+    "hash": "3c6a35941a5a3e35",
+    "date": "2026-12-04"
+  },
+  "/about/": {
+    "hash": "6d2377c1ac7a763d",
+    "date": "2026-12-04"
+  },
+  "/about/community/": {
+    "hash": "94d8d58a32554f94",
+    "date": "2026-12-04"
+  },
+  "/about/status/": {
+    "hash": "a57d2432188d8ee4",
+    "date": "2026-12-04"
+  },
+  "/apps/": {
+    "hash": "affe5b9133994875",
+    "date": "2026-12-04"
+  },
+  "/apps/accounting/": {
+    "hash": "e9b326dad5f8b24c",
+    "date": "2026-12-04"
+  },
+  "/apps/appointments/": {
+    "hash": "6c8a146c378b312c",
+    "date": "2026-12-04"
+  },
+  "/apps/connectors/": {
+    "hash": "21e492b8ee82c15b",
+    "date": "2026-12-04"
+  },
+  "/apps/contacts/": {
+    "hash": "7ca5407d1ea41f9f",
+    "date": "2026-12-04"
+  },
+  "/apps/crm/": {
+    "hash": "57f7f7b0aa48bec0",
+    "date": "2026-12-04"
+  },
+  "/apps/dashboards/": {
+    "hash": "79b4fbf718f20792",
+    "date": "2026-12-04"
+  },
+  "/apps/documents/": {
+    "hash": "e2779665e1c4b09c",
+    "date": "2026-12-04"
+  },
+  "/apps/ecommerce/": {
+    "hash": "515a107ee7fd8be2",
+    "date": "2026-12-04"
+  },
+  "/apps/email-marketing/": {
+    "hash": "4b8bf35c9e0f0f1e",
+    "date": "2026-12-04"
+  },
+  "/apps/expenses/": {
+    "hash": "07d94184ae48817c",
+    "date": "2026-12-04"
+  },
+  "/apps/field-service/": {
+    "hash": "5ac9276f17aed0ad",
+    "date": "2026-12-04"
+  },
+  "/apps/fleet/": {
+    "hash": "55a05bf725fcc649",
+    "date": "2026-12-04"
+  },
+  "/apps/helpdesk/": {
+    "hash": "737adef320bc9d68",
+    "date": "2026-12-04"
+  },
+  "/apps/hr/": {
+    "hash": "9d699643d2efe8f8",
+    "date": "2026-12-04"
+  },
+  "/apps/inventory/": {
+    "hash": "a18c6c40f298c2bd",
+    "date": "2026-12-04"
+  },
+  "/apps/invoicing/": {
+    "hash": "da23e3495c760227",
+    "date": "2026-12-04"
+  },
+  "/apps/knowledge/": {
+    "hash": "ecb19112dba4a651",
+    "date": "2026-12-04"
+  },
+  "/apps/manufacturing/": {
+    "hash": "7b9f284c7de46433",
+    "date": "2026-12-04"
+  },
+  "/apps/planning/": {
+    "hash": "0124328bccd35825",
+    "date": "2026-12-04"
+  },
+  "/apps/pos/": {
+    "hash": "18ab58c9d94d517c",
+    "date": "2026-12-04"
+  },
+  "/apps/products/": {
+    "hash": "05786e590c8684b9",
+    "date": "2026-12-04"
+  },
+  "/apps/projects/": {
+    "hash": "c9378820c43ed815",
+    "date": "2026-12-04"
+  },
+  "/apps/purchase/": {
+    "hash": "71fb48cf736e30a8",
+    "date": "2026-12-04"
+  },
+  "/apps/sales/": {
+    "hash": "e94cc15f2231d056",
+    "date": "2026-12-04"
+  },
+  "/apps/sign/": {
+    "hash": "8fa410d645010b5b",
+    "date": "2026-12-04"
+  },
+  "/apps/subscriptions/": {
+    "hash": "180a65f934f6915e",
+    "date": "2026-12-04"
+  },
+  "/apps/timesheets/": {
+    "hash": "0fb03169f2bedb68",
+    "date": "2026-12-04"
+  },
+  "/apps/website/": {
+    "hash": "f0b5cac73613f2b9",
+    "date": "2026-12-04"
+  },
+  "/brand/": {
+    "hash": "a7dd51b80d303d5f",
+    "date": "2026-12-04"
+  },
+  "/changelog/": {
+    "hash": "b3f0b264a559de7b",
+    "date": "2026-12-04"
+  },
+  "/contact/": {
+    "hash": "b205daee2939e3ef",
+    "date": "2026-12-04"
+  },
+  "/de/": {
+    "hash": "a2ef4ab60786f4ea",
+    "date": "2026-12-04"
+  },
+  "/de/about/": {
+    "hash": "ae7fb6f30470a079",
+    "date": "2026-12-04"
+  },
+  "/de/apps/": {
+    "hash": "3d5eeb55a9d636ca",
+    "date": "2026-12-04"
+  },
+  "/de/apps/accounting/": {
+    "hash": "3550b7bb0a611bf6",
+    "date": "2026-12-04"
+  },
+  "/de/apps/appointments/": {
+    "hash": "f162cd6cf7b8a23f",
+    "date": "2026-12-04"
+  },
+  "/de/apps/connectors/": {
+    "hash": "86c5c249c78fb478",
+    "date": "2026-12-04"
+  },
+  "/de/apps/contacts/": {
+    "hash": "14857c7479536101",
+    "date": "2026-12-04"
+  },
+  "/de/apps/crm/": {
+    "hash": "6a38b8b3bc06c0db",
+    "date": "2026-12-04"
+  },
+  "/de/apps/dashboards/": {
+    "hash": "e79a614471a528b3",
+    "date": "2026-12-04"
+  },
+  "/de/apps/documents/": {
+    "hash": "308673fd773f3500",
+    "date": "2026-12-04"
+  },
+  "/de/apps/ecommerce/": {
+    "hash": "4e76c90a5ad4bbc2",
+    "date": "2026-12-04"
+  },
+  "/de/apps/email-marketing/": {
+    "hash": "c77846763f92e5a4",
+    "date": "2026-12-04"
+  },
+  "/de/apps/expenses/": {
+    "hash": "418e7518cea8b48b",
+    "date": "2026-12-04"
+  },
+  "/de/apps/field-service/": {
+    "hash": "4aa478a00f4f5f17",
+    "date": "2026-12-04"
+  },
+  "/de/apps/fleet/": {
+    "hash": "25916fdc81181c80",
+    "date": "2026-12-04"
+  },
+  "/de/apps/helpdesk/": {
+    "hash": "c0fe736323e3f5f5",
+    "date": "2026-12-04"
+  },
+  "/de/apps/hr/": {
+    "hash": "139ef6804448b801",
+    "date": "2026-12-04"
+  },
+  "/de/apps/inventory/": {
+    "hash": "4c4b5941bbd89320",
+    "date": "2026-12-04"
+  },
+  "/de/apps/invoicing/": {
+    "hash": "dc9a2d77e9cf0541",
+    "date": "2026-12-04"
+  },
+  "/de/apps/knowledge/": {
+    "hash": "51413b8adc519d59",
+    "date": "2026-12-04"
+  },
+  "/de/apps/manufacturing/": {
+    "hash": "673607600328c8ff",
+    "date": "2026-12-04"
+  },
+  "/de/apps/planning/": {
+    "hash": "e705f14d99ae4b1b",
+    "date": "2026-12-04"
+  },
+  "/de/apps/pos/": {
+    "hash": "032bd753597e2e3d",
+    "date": "2026-12-04"
+  },
+  "/de/apps/products/": {
+    "hash": "e722967dad10e4e0",
+    "date": "2026-12-04"
+  },
+  "/de/apps/projects/": {
+    "hash": "77ee1f64981cf7ab",
+    "date": "2026-12-04"
+  },
+  "/de/apps/purchase/": {
+    "hash": "7b951b756e0215d7",
+    "date": "2026-12-04"
+  },
+  "/de/apps/sales/": {
+    "hash": "be1ab6793ef976b2",
+    "date": "2026-12-04"
+  },
+  "/de/apps/sign/": {
+    "hash": "7315553c52f7daa8",
+    "date": "2026-12-04"
+  },
+  "/de/apps/subscriptions/": {
+    "hash": "e8a4229e25a8abc1",
+    "date": "2026-12-04"
+  },
+  "/de/apps/timesheets/": {
+    "hash": "4179614cb71f6c5a",
+    "date": "2026-12-04"
+  },
+  "/de/apps/website/": {
+    "hash": "7ca2ac71532160a5",
+    "date": "2026-12-04"
+  },
+  "/de/docs/agents/": {
+    "hash": "5236e06875427dfe",
+    "date": "2026-12-04"
+  },
+  "/de/docs/agents/mcp/": {
+    "hash": "0fc9bcb642fdf509",
+    "date": "2026-12-04"
+  },
+  "/de/docs/agents/tokens/": {
+    "hash": "05345087e7f73a71",
+    "date": "2026-12-04"
+  },
+  "/de/docs/getting-started/": {
+    "hash": "23f78be947075fa2",
+    "date": "2026-12-04"
+  },
+  "/de/platform/": {
+    "hash": "2bf4a4910e2fee1f",
+    "date": "2026-12-04"
+  },
+  "/de/pricing/": {
+    "hash": "774d9a4060fe09ae",
+    "date": "2026-12-04"
+  },
+  "/de/search/": {
+    "hash": "88f38b5a4c5629f3",
+    "date": "2026-12-04"
+  },
+  "/docs/": {
+    "hash": "0571a3edfbd91b48",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/": {
+    "hash": "f1488a669bdd70fa",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/approvals/": {
+    "hash": "0ca993abf895628f",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/cli/": {
+    "hash": "08ad0f94069d0b27",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/masking/": {
+    "hash": "736fbf406be95110",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/mcp/": {
+    "hash": "0c7d9be576276304",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/rest/": {
+    "hash": "a4b3a91e80e73d5f",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/safety/": {
+    "hash": "ce173c42d6b93d3f",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/tokens/": {
+    "hash": "0af38cb2e263032a",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/troubleshooting/": {
+    "hash": "3194edbea0338b05",
+    "date": "2026-12-04"
+  },
+  "/docs/agents/workflows/": {
+    "hash": "4a0fba0e715a0175",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/": {
+    "hash": "3ef5a5a2b3ba030c",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/apps-and-modules/": {
+    "hash": "eaf5c73dc9e53cff",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/connectors/": {
+    "hash": "4b3c33944dffda05",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/data-classes-and-masking/": {
+    "hash": "224ad8f757910e41",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/instances/": {
+    "hash": "0e7ae93db76a3be2",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/permission-groups/": {
+    "hash": "28d5294f9781a8a7",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/two-factor-authentication/": {
+    "hash": "db6281660d76870b",
+    "date": "2026-12-04"
+  },
+  "/docs/concepts/workflows-and-approvals/": {
+    "hash": "7b23af06d80abb5f",
+    "date": "2026-12-04"
+  },
+  "/docs/getting-started/": {
+    "hash": "6bc0fc566380bac3",
+    "date": "2026-12-04"
+  },
+  "/docs/reference/cli/": {
+    "hash": "9a3a3fed93108dcc",
+    "date": "2026-12-04"
+  },
+  "/docs/reference/environment/": {
+    "hash": "946951a4bf84308d",
+    "date": "2026-12-04"
+  },
+  "/docs/reference/faq/": {
+    "hash": "485e98d48aaf1807",
+    "date": "2026-12-04"
+  },
+  "/docs/reference/module-manifest/": {
+    "hash": "11b3e1b7899b71bf",
+    "date": "2026-12-04"
+  },
+  "/docs/reference/rest-api/": {
+    "hash": "d92bf59b1c2fa069",
+    "date": "2026-12-04"
+  },
+  "/docs/reference/security/": {
+    "hash": "a63ae84c717f650a",
+    "date": "2026-12-04"
+  },
+  "/docs/reference/self-hosting/": {
+    "hash": "8934bc3e27fd8de6",
+    "date": "2026-12-04"
+  },
+  "/docs/web-shop/": {
+    "hash": "b71ffc115249f449",
+    "date": "2026-12-04"
+  },
+  "/es/": {
+    "hash": "623b313e080eb987",
+    "date": "2026-12-04"
+  },
+  "/es/about/": {
+    "hash": "69cda619ecdc3472",
+    "date": "2026-12-04"
+  },
+  "/es/apps/": {
+    "hash": "55239a07d032bd21",
+    "date": "2026-12-04"
+  },
+  "/es/apps/accounting/": {
+    "hash": "b462e78ca01e8cf8",
+    "date": "2026-12-04"
+  },
+  "/es/apps/appointments/": {
+    "hash": "9f1ec9b9a1c4f846",
+    "date": "2026-12-04"
+  },
+  "/es/apps/connectors/": {
+    "hash": "4a110ae1d019e0c6",
+    "date": "2026-12-04"
+  },
+  "/es/apps/contacts/": {
+    "hash": "14481aa2a69b4654",
+    "date": "2026-12-04"
+  },
+  "/es/apps/crm/": {
+    "hash": "663fb5e33384ee04",
+    "date": "2026-12-04"
+  },
+  "/es/apps/dashboards/": {
+    "hash": "600e7600c672024d",
+    "date": "2026-12-04"
+  },
+  "/es/apps/documents/": {
+    "hash": "abf0826d34c3754b",
+    "date": "2026-12-04"
+  },
+  "/es/apps/ecommerce/": {
+    "hash": "214423c4ce066e24",
+    "date": "2026-12-04"
+  },
+  "/es/apps/email-marketing/": {
+    "hash": "2bc75c890efa2c9f",
+    "date": "2026-12-04"
+  },
+  "/es/apps/expenses/": {
+    "hash": "7bd05348976950b5",
+    "date": "2026-12-04"
+  },
+  "/es/apps/field-service/": {
+    "hash": "ac166cf185802292",
+    "date": "2026-12-04"
+  },
+  "/es/apps/fleet/": {
+    "hash": "a4640292a110e8a7",
+    "date": "2026-12-04"
+  },
+  "/es/apps/helpdesk/": {
+    "hash": "f5db06861bc4ca83",
+    "date": "2026-12-04"
+  },
+  "/es/apps/hr/": {
+    "hash": "5776bc4ea84e29d8",
+    "date": "2026-12-04"
+  },
+  "/es/apps/inventory/": {
+    "hash": "9d7fc348c8b7dadb",
+    "date": "2026-12-04"
+  },
+  "/es/apps/invoicing/": {
+    "hash": "f0fba3ddd4be86b1",
+    "date": "2026-12-04"
+  },
+  "/es/apps/knowledge/": {
+    "hash": "dd3037aae3bbf32e",
+    "date": "2026-12-04"
+  },
+  "/es/apps/manufacturing/": {
+    "hash": "0312fa6c9d0133a0",
+    "date": "2026-12-04"
+  },
+  "/es/apps/planning/": {
+    "hash": "64a73658dd0e8d91",
+    "date": "2026-12-04"
+  },
+  "/es/apps/pos/": {
+    "hash": "03e66b82603e44ec",
+    "date": "2026-12-04"
+  },
+  "/es/apps/products/": {
+    "hash": "b83c6ae5c9bc9b62",
+    "date": "2026-12-04"
+  },
+  "/es/apps/projects/": {
+    "hash": "83ec2799ef1ea5fa",
+    "date": "2026-12-04"
+  },
+  "/es/apps/purchase/": {
+    "hash": "2952bcfed07dab10",
+    "date": "2026-12-04"
+  },
+  "/es/apps/sales/": {
+    "hash": "8bb5ce0fbab9e7d7",
+    "date": "2026-12-04"
+  },
+  "/es/apps/sign/": {
+    "hash": "291edf81ebbd9c23",
+    "date": "2026-12-04"
+  },
+  "/es/apps/subscriptions/": {
+    "hash": "5190b31503003502",
+    "date": "2026-12-04"
+  },
+  "/es/apps/timesheets/": {
+    "hash": "f20b1bb24eb67d82",
+    "date": "2026-12-04"
+  },
+  "/es/apps/website/": {
+    "hash": "5b77b63b4cced70a",
+    "date": "2026-12-04"
+  },
+  "/es/docs/agents/": {
+    "hash": "7e47b31ebdde60cf",
+    "date": "2026-12-04"
+  },
+  "/es/docs/agents/mcp/": {
+    "hash": "06dadbdfd8364a73",
+    "date": "2026-12-04"
+  },
+  "/es/docs/agents/tokens/": {
+    "hash": "a98b1273e4cebe8a",
+    "date": "2026-12-04"
+  },
+  "/es/docs/getting-started/": {
+    "hash": "290f76842deea3de",
+    "date": "2026-12-04"
+  },
+  "/es/platform/": {
+    "hash": "728c3c12426a853e",
+    "date": "2026-12-04"
+  },
+  "/es/pricing/": {
+    "hash": "535af7095cedea71",
+    "date": "2026-12-04"
+  },
+  "/es/search/": {
+    "hash": "c7ecfd1936e8cdd1",
+    "date": "2026-12-04"
+  },
+  "/fi/": {
+    "hash": "8746eb5645c7878f",
+    "date": "2026-12-04"
+  },
+  "/fi/about/": {
+    "hash": "4a830efdae9aab29",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/": {
+    "hash": "b667830090e97d58",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/accounting/": {
+    "hash": "409090c52c861be1",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/appointments/": {
+    "hash": "1e2e18ad507dd95a",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/connectors/": {
+    "hash": "df88c507af1d305e",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/contacts/": {
+    "hash": "e8390a44b4e96f54",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/crm/": {
+    "hash": "7ae63b1fe703871f",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/dashboards/": {
+    "hash": "9855851699b27eda",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/documents/": {
+    "hash": "54b41a4a532afd51",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/ecommerce/": {
+    "hash": "236a002899c9e546",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/email-marketing/": {
+    "hash": "1747955d504c5583",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/expenses/": {
+    "hash": "79b0b8ac2fbce0ad",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/field-service/": {
+    "hash": "7a9428521c0e6c54",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/fleet/": {
+    "hash": "d47c1b537e9008dd",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/helpdesk/": {
+    "hash": "301a783c47d7c5c1",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/hr/": {
+    "hash": "b3d99d7ecb62b940",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/inventory/": {
+    "hash": "7de554b82cacf2fc",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/invoicing/": {
+    "hash": "ccc8a58577e8fc3b",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/knowledge/": {
+    "hash": "a43e6d4d11653434",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/manufacturing/": {
+    "hash": "604814bbcfc83e53",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/planning/": {
+    "hash": "06157fd0ff761862",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/pos/": {
+    "hash": "4a7cd5df9321e7d0",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/products/": {
+    "hash": "4f6dd560d1a81056",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/projects/": {
+    "hash": "b253614e98853d1c",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/purchase/": {
+    "hash": "9246450043801c5d",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/sales/": {
+    "hash": "6c58d43e089f559c",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/sign/": {
+    "hash": "1e8dc851e221a9f6",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/subscriptions/": {
+    "hash": "2ea747fc99f5d660",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/timesheets/": {
+    "hash": "a61d2478d08fa2db",
+    "date": "2026-12-04"
+  },
+  "/fi/apps/website/": {
+    "hash": "2295c3c0d2d138b3",
+    "date": "2026-12-04"
+  },
+  "/fi/docs/agents/": {
+    "hash": "97a95c089544e01f",
+    "date": "2026-12-04"
+  },
+  "/fi/docs/agents/mcp/": {
+    "hash": "89e4c2b872f58aa1",
+    "date": "2026-12-04"
+  },
+  "/fi/docs/agents/tokens/": {
+    "hash": "f94e54320f20c69f",
+    "date": "2026-12-04"
+  },
+  "/fi/docs/getting-started/": {
+    "hash": "d07a176fe86a3ff6",
+    "date": "2026-12-04"
+  },
+  "/fi/platform/": {
+    "hash": "f3e0d0c072355485",
+    "date": "2026-12-04"
+  },
+  "/fi/pricing/": {
+    "hash": "9eefe4af796b397d",
+    "date": "2026-12-04"
+  },
+  "/fi/search/": {
+    "hash": "114a37a321e7cbdd",
+    "date": "2026-12-04"
+  },
+  "/fr/": {
+    "hash": "67d5f9ff7fb56cdf",
+    "date": "2026-12-04"
+  },
+  "/fr/about/": {
+    "hash": "4c75312280f82120",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/": {
+    "hash": "0f99106107e38b38",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/accounting/": {
+    "hash": "dc789e686ac6b149",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/appointments/": {
+    "hash": "3ece20bcd1c78bbf",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/connectors/": {
+    "hash": "1c28d661b5a10486",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/contacts/": {
+    "hash": "7cd6c7086e386804",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/crm/": {
+    "hash": "dd2aafb0de7a5a8a",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/dashboards/": {
+    "hash": "616bf3b7d952b6e4",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/documents/": {
+    "hash": "ac3d581a8ab1cc0c",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/ecommerce/": {
+    "hash": "470d65e154f91b52",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/email-marketing/": {
+    "hash": "dbeb43e65c3a072f",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/expenses/": {
+    "hash": "4f115fba18f7b04d",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/field-service/": {
+    "hash": "ceb9c61acc1b5f19",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/fleet/": {
+    "hash": "9e43f70872b3266e",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/helpdesk/": {
+    "hash": "1a9963dae99a3ee0",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/hr/": {
+    "hash": "bdf68c3c137bbfe7",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/inventory/": {
+    "hash": "0c89928f7c54f0c0",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/invoicing/": {
+    "hash": "e7d71896b111daec",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/knowledge/": {
+    "hash": "dfd85311015477b4",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/manufacturing/": {
+    "hash": "f168325958631621",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/planning/": {
+    "hash": "60c0de16a17b94d7",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/pos/": {
+    "hash": "a8e92b814596f61c",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/products/": {
+    "hash": "04140402d612a7b0",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/projects/": {
+    "hash": "f48c88e382fbcd71",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/purchase/": {
+    "hash": "7b42b14f1bd1dc15",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/sales/": {
+    "hash": "98a54c383444e48f",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/sign/": {
+    "hash": "a9a15f3357b3602e",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/subscriptions/": {
+    "hash": "53d505a80b00ee24",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/timesheets/": {
+    "hash": "8c537a05a2cce5a5",
+    "date": "2026-12-04"
+  },
+  "/fr/apps/website/": {
+    "hash": "15ffad83e2f54fa0",
+    "date": "2026-12-04"
+  },
+  "/fr/docs/agents/": {
+    "hash": "7bb15d79126d4bba",
+    "date": "2026-12-04"
+  },
+  "/fr/docs/agents/mcp/": {
+    "hash": "b33126c437025c39",
+    "date": "2026-12-04"
+  },
+  "/fr/docs/agents/tokens/": {
+    "hash": "7ce841001940d2a1",
+    "date": "2026-12-04"
+  },
+  "/fr/docs/getting-started/": {
+    "hash": "a8ca4e197775a6bf",
+    "date": "2026-12-04"
+  },
+  "/fr/platform/": {
+    "hash": "c38575f7cb95908b",
+    "date": "2026-12-04"
+  },
+  "/fr/pricing/": {
+    "hash": "301258d598f4439c",
+    "date": "2026-12-04"
+  },
+  "/fr/search/": {
+    "hash": "9d73e2b2737fddf6",
+    "date": "2026-12-04"
+  },
+  "/marketplace/": {
+    "hash": "bf918759a3e41476",
+    "date": "2026-12-04"
+  },
+  "/pl/": {
+    "hash": "9d29be6d0e252adf",
+    "date": "2026-12-04"
+  },
+  "/pl/about/": {
+    "hash": "78de52a3ec8b82b0",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/": {
+    "hash": "d6b3f0880a672543",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/accounting/": {
+    "hash": "474bd6e68b3d69b0",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/appointments/": {
+    "hash": "5df641ff676e990e",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/connectors/": {
+    "hash": "cacc8bdabb61d19c",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/contacts/": {
+    "hash": "1f840cb5c73bb48c",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/crm/": {
+    "hash": "6967f4003ffc5a86",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/dashboards/": {
+    "hash": "9d6bd59def22ccf5",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/documents/": {
+    "hash": "11dd957ef9049903",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/ecommerce/": {
+    "hash": "e96437f731a1763e",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/email-marketing/": {
+    "hash": "197a8340054ffd6e",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/expenses/": {
+    "hash": "8c55126ce6d0fea3",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/field-service/": {
+    "hash": "b3dc8096d88b71ab",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/fleet/": {
+    "hash": "afc3f606c5a70c59",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/helpdesk/": {
+    "hash": "3c008589b951b8c0",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/hr/": {
+    "hash": "2a974fe9e87da8d1",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/inventory/": {
+    "hash": "1f276a2d923cfcd3",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/invoicing/": {
+    "hash": "e253c778fe0b273d",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/knowledge/": {
+    "hash": "19d1f75878d71260",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/manufacturing/": {
+    "hash": "9a755b3eb172f4df",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/planning/": {
+    "hash": "085f7d61cbc3f6cc",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/pos/": {
+    "hash": "a2e3b06b01115706",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/products/": {
+    "hash": "64a672b2ae668f28",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/projects/": {
+    "hash": "07be05f9def2be4f",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/purchase/": {
+    "hash": "d36d9ec838e887ff",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/sales/": {
+    "hash": "9ecdfc539c80f2df",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/sign/": {
+    "hash": "6db02071a7085ccb",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/subscriptions/": {
+    "hash": "149f246c051d2e39",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/timesheets/": {
+    "hash": "ea6d6a91979fe4a4",
+    "date": "2026-12-04"
+  },
+  "/pl/apps/website/": {
+    "hash": "e0daf4e24b1fd0cc",
+    "date": "2026-12-04"
+  },
+  "/pl/docs/agents/": {
+    "hash": "c8508eb891931ba6",
+    "date": "2026-12-04"
+  },
+  "/pl/docs/agents/mcp/": {
+    "hash": "d7c31b1d0e6d1ec3",
+    "date": "2026-12-04"
+  },
+  "/pl/docs/agents/tokens/": {
+    "hash": "d84dc64b0f802a7e",
+    "date": "2026-12-04"
+  },
+  "/pl/docs/getting-started/": {
+    "hash": "e8aa69bc5bba04d3",
+    "date": "2026-12-04"
+  },
+  "/pl/platform/": {
+    "hash": "dd7a6662d2f1bfe3",
+    "date": "2026-12-04"
+  },
+  "/pl/pricing/": {
+    "hash": "7fa80f996453f3f7",
+    "date": "2026-12-04"
+  },
+  "/pl/search/": {
+    "hash": "abf8dd68c6aead1b",
+    "date": "2026-12-04"
+  },
+  "/platform/": {
+    "hash": "5c76e45c4a37e852",
+    "date": "2026-12-04"
+  },
+  "/pricing/": {
+    "hash": "6529d42fe68f1f4b",
+    "date": "2026-12-04"
+  },
+  "/privacy/": {
+    "hash": "1461eb609b6968a6",
+    "date": "2026-12-04"
+  },
+  "/roadmap/": {
+    "hash": "4223fc9195bb8ac7",
+    "date": "2026-12-04"
+  },
+  "/search/": {
+    "hash": "0a85497afcfb1345",
+    "date": "2026-12-04"
+  },
+  "/security/": {
+    "hash": "0fbf6beaca74569f",
+    "date": "2026-12-04"
+  },
+  "/sv/": {
+    "hash": "f86ca4ce0db20d15",
+    "date": "2026-12-04"
+  },
+  "/sv/about/": {
+    "hash": "c0c462cb38632b97",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/": {
+    "hash": "8ad318fc034a73f6",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/accounting/": {
+    "hash": "7669ab6f4a783601",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/appointments/": {
+    "hash": "d400ee2e8e679400",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/connectors/": {
+    "hash": "e02f9de28edf680a",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/contacts/": {
+    "hash": "dbc168b1fe6bd6ca",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/crm/": {
+    "hash": "742b5c1cbcc24d0e",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/dashboards/": {
+    "hash": "7fc12d432388333b",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/documents/": {
+    "hash": "4c56138eb3a7bef8",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/ecommerce/": {
+    "hash": "aefa17f3470b366e",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/email-marketing/": {
+    "hash": "164819ca0863d817",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/expenses/": {
+    "hash": "c895298335952807",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/field-service/": {
+    "hash": "391b6ce1108e8bc3",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/fleet/": {
+    "hash": "6bc6da63d8d426b0",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/helpdesk/": {
+    "hash": "b4653396948314c8",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/hr/": {
+    "hash": "484a6d30076d9765",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/inventory/": {
+    "hash": "7625c13e310902b1",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/invoicing/": {
+    "hash": "1ccfa8250e1ca846",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/knowledge/": {
+    "hash": "a91e66ce50f0ca41",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/manufacturing/": {
+    "hash": "0035289639e4b2e7",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/planning/": {
+    "hash": "743188b9785f5509",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/pos/": {
+    "hash": "253ec99f580d8639",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/products/": {
+    "hash": "fc1cdc891fc891c3",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/projects/": {
+    "hash": "6439d5610635e678",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/purchase/": {
+    "hash": "d6a027f814305017",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/sales/": {
+    "hash": "f044ca31af66b069",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/sign/": {
+    "hash": "ca488411ef5b0984",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/subscriptions/": {
+    "hash": "8883804182c95b92",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/timesheets/": {
+    "hash": "500498044bc93545",
+    "date": "2026-12-04"
+  },
+  "/sv/apps/website/": {
+    "hash": "0c94cdd90e067e7a",
+    "date": "2026-12-04"
+  },
+  "/sv/docs/agents/": {
+    "hash": "00949998f78a22dd",
+    "date": "2026-12-04"
+  },
+  "/sv/docs/agents/mcp/": {
+    "hash": "905afeba33f70f05",
+    "date": "2026-12-04"
+  },
+  "/sv/docs/agents/tokens/": {
+    "hash": "1a77d2bb0d23e279",
+    "date": "2026-12-04"
+  },
+  "/sv/docs/getting-started/": {
+    "hash": "cc64b7bf9c5e33ba",
+    "date": "2026-12-04"
+  },
+  "/sv/platform/": {
+    "hash": "5920cc20684064d5",
+    "date": "2026-12-04"
+  },
+  "/sv/pricing/": {
+    "hash": "8b65c8f75d248766",
+    "date": "2026-12-04"
+  },
+  "/sv/search/": {
+    "hash": "1c306f165ecaedf0",
+    "date": "2026-12-04"
+  },
+  "/terms/": {
+    "hash": "ff18192dc365f863",
+    "date": "2026-12-04"
+  }
+}

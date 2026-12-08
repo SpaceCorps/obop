@@ -33,6 +33,14 @@ pub(crate) fn client_address(
         .unwrap_or_default()
 }
 
+/// The address the trusted proxy wrote, and only that: `None` when there is no usable entry, where
+/// `client_address` would fall back to the peer. For a limit that must not put every caller of a
+/// misconfigured proxy into one bucket (the open limit of D102 Decision 16): the caller has first
+/// made sure that the server runs behind a proxy it trusts.
+pub(crate) fn forwarded_address(headers: &HeaderMap) -> Option<String> {
+    forwarded_entry(headers)
+}
+
 /// The address chain a forwarded call carries to an upstream service (D102 R3): the
 /// `X-Forwarded-For` lines the caller sent, as they came (bytes that are not text are dropped), with
 /// the address of the socket peer added last, the way a proxy extends it. The upstream service reads

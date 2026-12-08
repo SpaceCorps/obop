@@ -2211,12 +2211,36 @@
       "route_owner": {
         "description": "Who answers a route that an upstream service can answer: the instance (local) or the upstream service. A flip takes effect on the next request. Only operators who hold routes.operator themselves may flip a route, and only a person",
         "properties": {
+          "access": {
+            "description": "Result of status: key when the route asks for a service key, open when it asks for none",
+            "type": "string"
+          },
           "breaker": {
             "description": "The breaker of the tree's upstream service as the server last reported it: closed, open or half_open, or unknown before a request",
             "type": "string"
           },
           "breaker_since": {
             "description": "When the breaker last changed state, in seconds since 1970",
+            "type": "integer"
+          },
+          "caller": {
+            "description": "Input of status: a caller to count (the id of a service account, or unknown:XXXXXXXX for an unknown key as the log shows it). Result: the same",
+            "type": "string"
+          },
+          "caller_calls": {
+            "description": "Result of status when caller is given: the calls of that caller in the last 28 days",
+            "type": "integer"
+          },
+          "calls": {
+            "description": "Result of status: the calls of the last 28 days (today and the 27 days before), both owners together",
+            "type": "integer"
+          },
+          "calls_local": {
+            "description": "Result of status: the calls of the last 28 days that the instance answered",
+            "type": "integer"
+          },
+          "calls_upstream": {
+            "description": "Result of status: the calls of the last 28 days that the upstream service answered",
             "type": "integer"
           },
           "changed_at": {
@@ -2227,12 +2251,40 @@
             "description": "Who last set the owner",
             "type": "string"
           },
+          "contract": {
+            "description": "Result of status: the contract of the route, name@major",
+            "type": "string"
+          },
+          "group": {
+            "description": "Result of status: the group an account needs for the route; empty for an open route",
+            "type": "string"
+          },
+          "idle": {
+            "description": "Result of status: true when the route had no call in the last 28 days",
+            "type": "boolean"
+          },
           "kind": {
             "description": "route, or fallback for the paths of the tree that no route owns",
             "type": "string"
           },
+          "limit_per_day": {
+            "description": "Result of status: the calls one address may make to an open route in a UTC day; empty when there is none or the route is not open",
+            "type": "integer"
+          },
+          "methods": {
+            "description": "Result of status: the methods of the route, separated by commas",
+            "type": "string"
+          },
+          "no_limit": {
+            "description": "Result of status: true for an open route that has no limit per address",
+            "type": "boolean"
+          },
           "owner": {
             "description": "local or upstream. Input of set: who answers the route from now on",
+            "type": "string"
+          },
+          "path": {
+            "description": "Result of status: the path of the route below its tree's prefix",
             "type": "string"
           },
           "previous": {
@@ -2432,7 +2484,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived",
+            "description": "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused",
             "type": "string"
           },
           "user": {
@@ -2570,9 +2622,47 @@
         },
         "type": "object"
       },
+      "sso_grant": {
+        "description": "The grant list of the open Microsoft sign-in: the groups each sign-in address is given. It decides the groups it gave to the accounts the open sign-in governs, at once and at every sign-in; groups given by hand are never touched. Changed only by administrators; an agent can only propose a change",
+        "properties": {
+          "accounts": {
+            "description": "The accounts the open sign-in governs under this address, separated by commas",
+            "type": "string"
+          },
+          "csv": {
+            "description": "Input of import: the whole list as CSV text with the columns email and groups (the groups separated by semicolons or spaces); it replaces the list. Result of export: the list in that form",
+            "type": "string"
+          },
+          "dry_run": {
+            "description": "Input of import: only say what would change",
+            "type": "boolean"
+          },
+          "email": {
+            "description": "The sign-in address of the entry, compared without regard to case",
+            "type": "string"
+          },
+          "groups": {
+            "description": "The groups the address is given, separated by commas. Input of add: the complete list afterwards",
+            "type": "string"
+          },
+          "result": {
+            "description": "Result of remove, import and apply: what changed, in words",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "sso_provider": {
         "description": "The Microsoft Entra tenant people sign in with: one tenant, pinned by its id. Changed only by administrators, never by an agent",
         "properties": {
+          "allowed_domains": {
+            "description": "The domains of the sign-in addresses the open sign-in admits, separated by commas; empty admits nobody",
+            "type": "string"
+          },
+          "auto_create": {
+            "description": "Whether a first Microsoft sign-in of the tenant that nobody is bound to makes a Microsoft-only account by itself (the open sign-in)",
+            "type": "boolean"
+          },
           "break_glass": {
             "description": "The administrators who sign in locally with a password and a second factor (the way in when Microsoft cannot be reached), separated by commas",
             "type": "string"
@@ -2587,6 +2677,10 @@
           },
           "client_secret": {
             "description": "Input of configure: the client secret of the app registration, kept sealed under the server secret. Never shown",
+            "type": "string"
+          },
+          "default_groups": {
+            "description": "The groups every account the open sign-in governs holds, separated by commas",
             "type": "string"
           },
           "enabled": {
@@ -2608,6 +2702,10 @@
           "tenant": {
             "description": "The tenant id (a GUID) every Microsoft sign-in is checked against",
             "type": "string"
+          },
+          "trust_idp_for_admins": {
+            "description": "Whether a Microsoft sign-in is enough for an administrator the grant list made, with no obop second factor",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -2733,6 +2831,14 @@
             "description": "Signed-in sessions that are still valid",
             "type": "integer"
           },
+          "sso_email": {
+            "description": "The sign-in address Microsoft gave at the last open sign-in, which the grant list matches; empty when the open sign-in does not govern the account",
+            "type": "string"
+          },
+          "sso_name": {
+            "description": "The name Microsoft gave at the last open sign-in; empty when the open sign-in does not govern the account",
+            "type": "string"
+          },
           "sso_oid": {
             "description": "The object id the account is bound to for signing in with Microsoft; empty when it is not bound",
             "type": "string"
@@ -2756,7 +2862,7 @@
   "info": {
     "description": "Every model has the same generated commands: list, search, get, create, update, delete and its own actions, all POST with a JSON body. Personal and financial fields are masked for agent tokens; irreversible steps answer 202 with a plan for a human to approve. Errors are JSON with error, code and hint. Every operation can answer 503 (storage_busy, storage_unavailable or storage_timeout) with a Retry-After header; its applied field says what became of the request's own changes: none (repeat it), unknown (after storage_unavailable: read before you repeat a write) or partial (a step was refused after a change committed: do not repeat it blindly). Sign in (or present a token) to see the commands your token may use; this document lists only those.",
     "title": "obop instance API",
-    "version": "0.2.2"
+    "version": "0.2.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6845,6 +6951,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -6861,6 +6968,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -6882,7 +6990,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -6938,6 +7046,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -6992,6 +7101,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -7909,6 +8019,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -7925,6 +8036,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -7946,7 +8058,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -8002,6 +8114,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -8056,6 +8169,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -9638,6 +9752,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -9654,6 +9769,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -9675,7 +9791,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -9731,6 +9847,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -9785,6 +9902,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -10543,6 +10661,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -10559,6 +10678,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -10580,7 +10700,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -10636,6 +10756,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -10690,6 +10811,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -11242,6 +11364,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -11258,6 +11381,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -11279,7 +11403,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -11335,6 +11459,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -11389,6 +11514,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -12195,6 +12321,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -12211,6 +12338,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -12232,7 +12360,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -12288,6 +12416,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -12342,6 +12471,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -15460,6 +15590,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -15476,6 +15607,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -15497,7 +15629,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -15553,6 +15685,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -15607,6 +15740,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -17287,6 +17421,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -17303,6 +17438,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -17324,7 +17460,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -17380,6 +17516,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -17434,6 +17571,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -19204,6 +19342,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -19220,6 +19359,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -19241,7 +19381,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -19297,6 +19437,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -19351,6 +19492,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -21527,6 +21669,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -21543,6 +21686,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -21564,7 +21708,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -21620,6 +21764,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -21674,6 +21819,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -23510,6 +23656,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -23526,6 +23673,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -23547,7 +23695,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -23603,6 +23751,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -23657,6 +23806,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -25439,6 +25589,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -25455,6 +25606,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -25476,7 +25628,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -25532,6 +25684,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -25586,6 +25739,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -26290,6 +26444,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -26306,6 +26461,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -26327,7 +26483,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -26383,6 +26539,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -26437,6 +26594,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -27615,6 +27773,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -27631,6 +27790,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -27652,7 +27812,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -27708,6 +27868,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -27762,6 +27923,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -29836,6 +29998,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -29852,6 +30015,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -29873,7 +30037,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -29929,6 +30093,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -29983,6 +30148,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -31144,6 +31310,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -31160,6 +31327,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -31181,7 +31349,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -31237,6 +31405,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -31291,6 +31460,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -33051,6 +33221,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -33067,6 +33238,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -33088,7 +33260,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -33144,6 +33316,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -33198,6 +33371,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -34845,6 +35019,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -34861,6 +35036,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -34882,7 +35058,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -34938,6 +35114,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -34992,6 +35169,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -36458,6 +36636,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -36474,6 +36653,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -36495,7 +36675,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -36551,6 +36731,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -36605,6 +36786,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -37156,6 +37338,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -37172,6 +37355,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -37193,7 +37377,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -37249,6 +37433,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -37303,6 +37488,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -38694,6 +38880,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -38710,6 +38897,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -38731,7 +38919,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -38787,6 +38975,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -38841,6 +39030,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -40599,6 +40789,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -40615,6 +40806,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -40636,7 +40828,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -40692,6 +40884,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -40746,6 +40939,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -42144,6 +42338,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -42160,6 +42355,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -42181,7 +42377,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -42237,6 +42433,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -42291,6 +42488,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -42883,6 +43081,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -42899,6 +43098,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -42920,7 +43120,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -42976,6 +43176,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -43030,6 +43231,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -43324,6 +43526,130 @@
           }
         ],
         "summary": "Say who answers a route from the next request: give id (a route id, or TREE:fallback for the paths of a tree that no route owns) and owner (local or upstream). Only a person who holds routes.operator may run it",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/route_owner/status": {
+      "post": {
+        "operationId": "route_owner.status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/route_owner"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read-only: every route of the module route trees with its owner, its calls of the last 28 days by owner (the instance or the upstream service), and whether an open route has no limit per address. Give id for one route and caller for the calls of one caller. A route with no call in 28 days says idle",
         "tags": [
           "Customize"
         ]
@@ -44918,6 +45244,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -44934,6 +45261,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -44955,7 +45283,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -45011,6 +45339,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -45065,6 +45394,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -46610,6 +46940,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -46626,6 +46957,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -46647,7 +46979,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -46703,6 +47035,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -46757,6 +47090,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -47904,6 +48238,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -47920,6 +48255,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -47941,7 +48277,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -47997,6 +48333,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -48051,6 +48388,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -48478,6 +48816,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -48494,6 +48833,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -48515,7 +48855,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -48571,6 +48911,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -48625,6 +48966,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -49552,6 +49894,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -49568,6 +49911,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -49589,7 +49933,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -49645,6 +49989,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -49699,6 +50044,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -50751,6 +51097,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -50767,6 +51114,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -50788,7 +51136,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -50844,6 +51192,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -50898,6 +51247,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -51533,6 +51883,1208 @@
         ]
       }
     },
+    "/api/sso_grant/add": {
+      "post": {
+        "description": "Irreversible or money-moving: an agent token only proposes this and a human approves.",
+        "operationId": "sso_grant.add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/sso_grant"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Give a sign-in address its groups (the complete list; an existing entry is replaced). Applies at once to the account the open sign-in governs under that address. platform.admin is given only while two administrators who sign in locally with a second factor remain. Give email and groups",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_grant/apply": {
+      "post": {
+        "description": "Irreversible or money-moving: an agent token only proposes this and a human approves.",
+        "operationId": "sso_grant.apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/sso_grant"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Apply the grant list and the default groups to every account the open sign-in governs now (after a restore, or once two local administrators exist again)",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_grant/export": {
+      "post": {
+        "operationId": "sso_grant.export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/sso_grant"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The whole grant list as CSV text (columns email and groups), the form import reads",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_grant/get": {
+      "post": {
+        "operationId": "sso_grant.get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/sso_grant"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read one sso_grant",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_grant/import": {
+      "post": {
+        "description": "Irreversible or money-moving: an agent token only proposes this and a human approves.",
+        "operationId": "sso_grant.import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/sso_grant"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace the whole grant list by a CSV text (columns email and groups) and apply it at once. Every row is checked first; one bad row changes nothing. Give csv and optionally dry_run",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_grant/list": {
+      "post": {
+        "operationId": "sso_grant.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/sso_grant"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Records."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List sso_grant records",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_grant/remove": {
+      "post": {
+        "description": "Irreversible or money-moving: an agent token only proposes this and a human approves.",
+        "operationId": "sso_grant.remove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/sso_grant"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove the entry of a sign-in address. The groups it gave are taken from the account at once; groups given by hand stay. Give email",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_grant/search": {
+      "post": {
+        "operationId": "sso_grant.search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "after": {
+                    "description": "The next of the previous page, unchanged, with the same filter, order and lang and a limit: the page that follows it (D78)",
+                    "type": "string"
+                  },
+                  "aggregate": {
+                    "description": "Groups with counts and sums over every matching record instead of rows",
+                    "properties": {
+                      "group_by": {
+                        "items": {
+                          "oneOf": [
+                            {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
+                              "type": "string"
+                            },
+                            {
+                              "properties": {
+                                "bucket": {
+                                  "enum": [
+                                    "day",
+                                    "week",
+                                    "iso_week",
+                                    "month",
+                                    "quarter",
+                                    "year"
+                                  ],
+                                  "type": "string"
+                                },
+                                "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
+                                  "type": "string"
+                                },
+                                "zone": {
+                                  "description": "IANA zone name for a datetime, default the platform zone",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "field"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        "maxItems": 2,
+                        "type": "array"
+                      },
+                      "measures": {
+                        "items": {
+                          "properties": {
+                            "field": {
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
+                              "type": "string"
+                            },
+                            "op": {
+                              "enum": [
+                                "count",
+                                "sum",
+                                "min",
+                                "max",
+                                "avg"
+                              ],
+                              "type": "string"
+                            },
+                            "round": {
+                              "description": "avg only",
+                              "enum": [
+                                "half_even",
+                                "half_up",
+                                "down"
+                              ],
+                              "type": "string"
+                            },
+                            "scale": {
+                              "description": "avg only",
+                              "maximum": 12,
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "op"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 8,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "filter": {
+                    "items": {
+                      "properties": {
+                        "bucket": {
+                          "description": "On a date or datetime: compare the period the field falls in (value is the label, 2026-04 or 2026-W15); the explicit date-in-zone conversion",
+                          "enum": [
+                            "day",
+                            "week",
+                            "iso_week",
+                            "month",
+                            "quarter",
+                            "year"
+                          ],
+                          "type": "string"
+                        },
+                        "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
+                          "type": "string"
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "ne",
+                            "contains",
+                            "in",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_null"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {},
+                        "zone": {
+                          "description": "With bucket on a datetime: an IANA zone name, default the platform zone",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "op"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "lang": {
+                    "description": "BCP-47 tag that picks the text collation",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "order": {
+                    "items": {
+                      "properties": {
+                        "dir": {
+                          "enum": [
+                            "asc",
+                            "desc"
+                          ],
+                          "type": "string"
+                        },
+                        "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "total": {
+                    "description": "How the total is counted (default exact); total_is_estimate says when it is an estimate",
+                    "enum": [
+                      "exact",
+                      "estimate",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "updated_since": {
+                    "description": "A model that tracks changes only: records changed at or after this instant, ordered by updated_at and id; next_since continues",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "value": {
+                      "properties": {
+                        "groups": {
+                          "items": {
+                            "properties": {
+                              "count": {
+                                "type": "integer"
+                              },
+                              "key": {
+                                "type": "object"
+                              },
+                              "measures": {
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "next": {
+                          "description": "Pass as after to get the next page; null on the last page",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "next_since": {
+                          "description": "With updated_since, on the last page: the instant to continue from",
+                          "type": "string"
+                        },
+                        "rows": {
+                          "items": {
+                            "$ref": "#/components/schemas/sso_grant"
+                          },
+                          "type": "array"
+                        },
+                        "total": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "total_is_estimate": {
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "description": "One line per record, as in rows of the page; then one last line: {\"_stream_end\": N, \"denied\": [..]} (with next_since after an updated_since read) when every row was sent, or {\"_stream_error\": {code, status, body}, \"resume\": CURSOR} when a page failed (search again with the same filter, order and lang and after = CURSOR). A stream without a last line was cut.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A page of records and the total."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Search sso_grant records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
     "/api/sso_provider/clear": {
       "post": {
         "operationId": "sso_provider.clear",
@@ -52033,6 +53585,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -52049,6 +53602,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -52070,7 +53624,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -52126,6 +53680,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -52180,6 +53735,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -52350,6 +53906,130 @@
           }
         ],
         "summary": "Search sso_provider records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
+        "tags": [
+          "Customize"
+        ]
+      }
+    },
+    "/api/sso_provider/set_open": {
+      "post": {
+        "operationId": "sso_provider.set_open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {
+                      "$ref": "#/components/schemas/sso_provider"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A record."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change the open sign-in: auto_create (true: a first Microsoft sign-in of the tenant makes a Microsoft-only account by itself; needs two administrators who sign in locally with a second factor), allowed_domains (the domains of the sign-in addresses it admits, separated by commas; empty admits nobody), default_groups (the groups every account it governs holds) and trust_idp_for_admins (true: a Microsoft sign-in is enough for an administrator the grant list made). What is not given keeps its value. Refused for agents",
         "tags": [
           "Customize"
         ]
@@ -52722,6 +54402,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -52738,6 +54419,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -52759,7 +54441,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -52815,6 +54497,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -52869,6 +54552,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },
@@ -54151,6 +55835,7 @@
                         "items": {
                           "oneOf": [
                             {
+                              "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                               "type": "string"
                             },
                             {
@@ -54167,6 +55852,7 @@
                                   "type": "string"
                                 },
                                 "field": {
+                                  "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                                   "type": "string"
                                 },
                                 "zone": {
@@ -54188,7 +55874,7 @@
                         "items": {
                           "properties": {
                             "field": {
-                              "description": "Omit for count of every record; count with a field counts the records where it is not empty",
+                              "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. Omit for count of every record; count with a field counts the records where it is not empty",
                               "type": "string"
                             },
                             "op": {
@@ -54244,6 +55930,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)",
                           "type": "string"
                         },
                         "op": {
@@ -54298,6 +55985,7 @@
                           "type": "string"
                         },
                         "field": {
+                          "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)",
                           "type": "string"
                         }
                       },

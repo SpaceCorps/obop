@@ -14,9 +14,18 @@ use obop_ops::schedule::{Clock, SystemClock};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-/// `obop drill BACKUP [--scratch URL] [--keep] [--migrate] [--record-in URL] [--plane NAME]
-/// [--allow-plain] [--record-later FILE]`, and `obop drill --record-from FILE --server
-/// ok|skipped|failed --record-in URL`.
+/// `obop drill BACKUP [--scratch URL | --scratch-file FILE] [--keep] [--migrate]
+/// [--record-in URL | --record-in-file FILE] [--plane NAME] [--allow-plain] [--record-later FILE]`,
+/// and `obop drill --record-from FILE --server ok|skipped|failed [--record-in URL |
+/// --record-in-file FILE]`.
+///
+/// An address with a password on the command line is in the machine's process list, so neither
+/// address has to be there: without `--scratch` the scratch database is the one
+/// `OBOP_SCRATCH_DATABASE_URL` names (else a temporary SQLite file), and without `--record-in` the
+/// result goes into the one `OBOP_RECORD_IN_DATABASE_URL` names (not with `--record-later`, which
+/// keeps it in a file on purpose). `--scratch-file` and `--record-in-file` read the address from a
+/// file instead. The flag wins over the file and the variable; no message prints an address with
+/// its password.
 ///
 /// Restores BACKUP into a scratch database, checks the copy and exits non-zero unless every check
 /// passed (status 3 when a sealed backup's key is not configured, 4 for a plain backup offered to
@@ -32,10 +41,10 @@ pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     if let Some(file) = take(args, "--record-from") {
         return record_from(&file, args);
     }
-    let scratch = take(args, "--scratch");
+    let scratch = address(args, "--scratch", "--scratch-file", SCRATCH_VAR)?;
     let keep = has(args, "--keep");
     let migrate = has(args, "--migrate");
-    let record_in = take(args, "--record-in");
+    let record_in = given_address(args, "--record-in", "--record-in-file")?;
     let record_later = take(args, "--record-later");
     let plane = take(args, "--plane").unwrap_or_else(|| "main".into());
     let db = take(args, "--db");
@@ -43,9 +52,43 @@ pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
     if args.len() != 1 || (record_later.is_some() && record_in.is_some()) {
         return Err(usage());
     }
+    // The variable is the operator's standing choice; `--record-later` is this run's.
+    let record_in = match record_later {
+        Some(_) => None,
+        None => record_in.or_else(|| env_address(RECORD_IN_VAR)),
+    };
+    // An address from a variable or a file is the operator's own, as one on the command line is
+    // (docs/DEPLOY.md "Which address a command uses"): a direct connection.
+    let named: Vec<&str> = [scratch.as_deref(), record_in.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|a| *a != "temp")
+        .collect();
+    crate::ops::apply_address_rule(&named);
     let backup = PathBuf::from(&args[0]);
     let production = record_in.clone().or(db);
     let ring = ring_for(production.as_deref());
+    // The scratch may now come from the environment, beside the instance's own address: the drill
+    // refuses that one too when nothing else names the database it protects.
+    let avoid = production
+        .clone()
+        .or_else(|| env_address("OBOP_DATABASE_URL"));
+    // Whatever else names the database to protect, a scratch that is the instance's own database
+    // (the one OBOP_DATABASE_URL names) is refused: a variable for the record-in database must not
+    // displace this check.
+    if let (Some(s), Some(own)) = (scratch.as_deref(), env_address("OBOP_DATABASE_URL"))
+        && s != "temp"
+        && obop_ops::drill::same_database(&own, s)
+    {
+        return Err(fail(
+            "error: the scratch database is the production database: a drill restores into a copy, never into the database it protects",
+        ));
+    }
+    let secrets: Vec<String> = [scratch.clone(), record_in.clone(), avoid.clone()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let scrubbed = |t: &str| scrub_all(t, &secrets);
     let now = SystemClock.now();
     let scratch = match scratch.as_deref() {
         None | Some("temp") => Scratch::TempSqlite,
@@ -65,20 +108,20 @@ pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
         keys,
         ring,
         scratch,
-        avoid: production.clone(),
+        avoid,
         plane,
         now,
         migrate,
         modules,
     })
-    .map_err(|e| fail(&format!("error: {e}")))?;
-    print!("{}", report.render());
+    .map_err(|e| fail(&scrubbed(&format!("error: {e}"))))?;
+    print!("{}", scrubbed(&report.render()));
     if let Some(file) = record_later {
         let j = serde_json::json!({"id": report.record.id, "fields": report.record.to_fields()});
         std::fs::write(&file, format!("{j:#}\n"))
             .map_err(|e| fail(&format!("cannot write {file}: {e}")))?;
         println!(
-            "the result is kept in {file}, not recorded yet: `obop drill --record-from {file} --server ok|skipped|failed --record-in URL` records it"
+            "the result is kept in {file}, not recorded yet: `obop drill --record-from {file} --server ok|skipped|failed` with --record-in URL, --record-in-file FILE or {RECORD_IN_VAR} records it"
         );
     }
     if let Some(url) = record_in {
@@ -92,10 +135,10 @@ pub fn drill_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
 }
 
 fn record(url: &str, rec: &DrillRecord) -> Exit {
-    let b = open_existing(url)?;
+    let b = open_record_in(url)?;
     Catalog::new(&*b)
         .record_drill(rec)
-        .map_err(|e| fail(&format!("could not record the drill: {e}")))?;
+        .map_err(|e| fail(&scrub(&format!("could not record the drill: {e}"), url)))?;
     record_event(
         &b,
         "drill_recorded",
@@ -106,14 +149,155 @@ fn record(url: &str, rec: &DrillRecord) -> Exit {
             if rec.passed { "passed" } else { "FAILED" }
         ),
     );
-    println!("recorded as {} in {}", rec.id, crate::ops::redact(url));
+    println!("recorded as {} in {}", rec.id, scrub(url, url));
     Ok(())
 }
 
-/// `obop drill --record-from FILE --server ok|skipped|failed --record-in URL`.
+/// As `open_existing`, for an address that may have come from the environment or a file: a
+/// failure names the database without its password (the storage layer quotes an address it does
+/// not support whole).
+fn open_record_in(url: &str) -> Result<std::sync::Arc<dyn obop_storage::Backend>, ExitCode> {
+    // The storage layer quotes an address it does not support, whole. A value that is not one of
+    // the forms it opens (a `host=... password=...` text, a typo) is refused here, by the names
+    // of the flag, the file flag and the variable only, never by the value.
+    let lower = url.to_ascii_lowercase();
+    if !(lower == "memory:"
+        || lower.starts_with("sqlite:")
+        || lower.starts_with("postgres://")
+        || lower.starts_with("postgresql://"))
+    {
+        return Err(fail(&format!(
+            "error: the record-in database must be a postgres:// or sqlite: address (from --record-in, --record-in-file or {RECORD_IN_VAR})"
+        )));
+    }
+    if let Some(path) = url
+        .strip_prefix("sqlite://")
+        .or_else(|| url.strip_prefix("sqlite:"))
+        && !path.is_empty()
+        && path != ":memory:"
+        && !std::path::Path::new(path).exists()
+    {
+        return Err(fail(&scrub(&format!("no database at {path}"), url)));
+    }
+    obop_storage::open(url)
+        .map_err(|e| fail(&scrub(&format!("cannot open the database: {e}"), url)))
+}
+
+/// The variable that names the scratch database of `obop migrate rehearse` and `obop drill` when
+/// `--scratch` is not given.
+pub(crate) const SCRATCH_VAR: &str = "OBOP_SCRATCH_DATABASE_URL";
+/// The variable that names the database `obop drill` records its result in when `--record-in` is
+/// not given.
+pub(crate) const RECORD_IN_VAR: &str = "OBOP_RECORD_IN_DATABASE_URL";
+
+/// A database address given with `flag`, or read from the file `file_flag` names (trimmed; the
+/// file's text is never printed). Both at once is refused: one of them would be ignored.
+pub(crate) fn given_address(
+    args: &mut Vec<String>,
+    flag: &str,
+    file_flag: &str,
+) -> Result<Option<String>, ExitCode> {
+    match (take(args, flag), take(args, file_flag)) {
+        (Some(_), Some(_)) => Err(fail(&format!(
+            "error: give {flag} or {file_flag}, not both"
+        ))),
+        (Some(v), None) => Ok(Some(v)),
+        (None, Some(path)) => {
+            let text = std::fs::read_to_string(&path).map_err(|e| {
+                fail(&format!(
+                    "error: cannot read {path}, the file {file_flag} names: {}",
+                    e.kind()
+                ))
+            })?;
+            let v = text.trim();
+            if v.is_empty() {
+                return Err(fail(&format!(
+                    "error: {path}, the file {file_flag} names, holds no address"
+                )));
+            }
+            Ok(Some(v.to_string()))
+        }
+        (None, None) => Ok(None),
+    }
+}
+
+/// The address an environment variable names; an empty one counts as not set.
+pub(crate) fn env_address(var: &str) -> Option<String> {
+    std::env::var(var)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// The address of `flag`, else of the file `file_flag` names, else of the variable `var`.
+pub(crate) fn address(
+    args: &mut Vec<String>,
+    flag: &str,
+    file_flag: &str,
+    var: &str,
+) -> Result<Option<String>, ExitCode> {
+    Ok(given_address(args, flag, file_flag)?.or_else(|| env_address(var)))
+}
+
+/// `text` with the address `url` and its secret parts taken out: the address is shown without
+/// its password, and the password (of the login, or a `password=` parameter) nowhere.
+pub(crate) fn scrub(text: &str, url: &str) -> String {
+    if url.is_empty() {
+        return text.to_string();
+    }
+    let mut t = text.replace(url, &crate::ops::redact(url));
+    for secret in secret_parts(url) {
+        // A very short "secret" would blank out ordinary words; it is no secret either.
+        if secret.len() >= 4 {
+            t = t.replace(&secret, "***");
+        }
+    }
+    t
+}
+
+/// [`scrub`] for each of `urls`.
+pub(crate) fn scrub_all(text: &str, urls: &[String]) -> String {
+    urls.iter().fold(text.to_string(), |t, u| scrub(&t, u))
+}
+
+/// The password of the login of `url` (`scheme://user:password@host`) and of its `password=`
+/// parameters.
+fn secret_parts(url: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some((_, rest)) = url.split_once("://") else {
+        // The keyword form (`host=h user=u password=pw`): the value of each `password` key.
+        for kv in url.split_whitespace() {
+            if let Some((k, v)) = kv.split_once('=')
+                && k.eq_ignore_ascii_case("password")
+            {
+                out.push(v.trim_matches('\'').to_string());
+            }
+        }
+        return out;
+    };
+    if let Some((userinfo, _)) = rest.rsplit_once('@')
+        && let Some((_, password)) = userinfo.split_once(':')
+    {
+        out.push(password.to_string());
+    }
+    if let Some((_, query)) = rest.split_once('?') {
+        for kv in query.split('&') {
+            if let Some((k, v)) = kv.split_once('=')
+                && k.eq_ignore_ascii_case("password")
+            {
+                out.push(v.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// `obop drill --record-from FILE --server ok|skipped|failed [--record-in URL | --record-in-file
+/// FILE]` (else `OBOP_RECORD_IN_DATABASE_URL`).
 fn record_from(file: &str, args: &mut Vec<String>) -> Exit {
     let server = take(args, "--server").ok_or_else(usage)?;
-    let url = take(args, "--record-in").ok_or_else(usage)?;
+    let url = address(args, "--record-in", "--record-in-file", RECORD_IN_VAR)?.ok_or_else(usage)?;
+    crate::ops::apply_address_rule(&[&url]);
     let detail = take(args, "--detail").unwrap_or_default();
     if !args.is_empty() || !matches!(server.as_str(), "ok" | "skipped" | "failed") {
         return Err(usage());
@@ -180,8 +364,11 @@ pub fn storage_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
         return Err(usage());
     }
     args.remove(0);
-    let url = db_url(take(args, "--db").as_deref());
+    let db_flag = take(args, "--db");
+    let db_given = db_flag.is_some() || std::env::var("OBOP_DATABASE_URL").is_ok();
+    let url = db_url(db_flag.as_deref());
     match verb.as_deref() {
+        Some("layout") => crate::layout_cli::layout_cmd(args, &url, db_given, build),
         Some("check") => {
             let strict = has(args, "--strict");
             let plane = take(args, "--plane").unwrap_or_else(|| "main".into());
@@ -728,5 +915,39 @@ mod tests {
             Some("verify-ca")
         );
         assert_eq!(query_param("postgres://h/db", "sslmode"), None);
+    }
+
+    #[test]
+    fn a_scrubbed_text_names_the_database_without_its_password() {
+        let url = "postgres://ops:s3cret-pw@db.example:5432/scratch?sslmode=require";
+        let t = scrub(
+            &format!("error: cannot open {url}; password s3cret-pw"),
+            url,
+        );
+        assert!(!t.contains("s3cret-pw"), "{t}");
+        assert!(t.contains("db.example:5432/scratch"), "{t}");
+        let url = "postgres://db/scratch?user=ops&password=s3cret-pw";
+        let t = scrub(&format!("unsupported database url: {url}"), url);
+        assert!(!t.contains("s3cret-pw"), "{t}");
+        let kw = "host=db.example user=ops password=s3cret-pw dbname=scratch";
+        let t = scrub(&format!("unsupported database url: {kw}"), kw);
+        assert!(!t.contains("s3cret-pw"), "{t}");
+        // A text without the address is left alone, and so is an address without a password.
+        assert_eq!(scrub("all well", url), "all well");
+        assert_eq!(
+            scrub("in sqlite://x.db", "sqlite://x.db"),
+            "in sqlite://x.db"
+        );
+        let all = scrub_all(
+            "a postgres://a:pw-one-x@h/1 b postgres://b:pw-two-x@h/2",
+            &[
+                "postgres://a:pw-one-x@h/1".into(),
+                "postgres://b:pw-two-x@h/2".into(),
+            ],
+        );
+        assert!(
+            !all.contains("pw-one-x") && !all.contains("pw-two-x"),
+            "{all}"
+        );
     }
 }

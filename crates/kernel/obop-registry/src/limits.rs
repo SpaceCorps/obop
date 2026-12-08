@@ -446,6 +446,27 @@ impl FieldDef {
     pub fn check_date(&self, s: &str) -> Result<(), Breach> {
         let l = self.declared_limits();
         let Some(day) = day_number(s) else {
+            // A date of a typed model beyond the years 0001 to 9999, or `infinity` (D104, OR-47
+            // (e)): held to the bounds by its place on the calendar, as any other day.
+            if let Some(k) = obop_values::wide::date_key(s) {
+                let key = |m: u32| {
+                    i128::from(obop_values::datetime::days_from_civil(
+                        i64::from(m / 10_000),
+                        i64::from(m / 100 % 100),
+                        i64::from(m % 100),
+                    ))
+                };
+                if let Some(Bound::Date(m)) = l.min
+                    && k < key(m)
+                {
+                    return Err(Breach::Below(Bound::Date(m)));
+                }
+                if let Some(Bound::Date(m)) = l.max
+                    && k > key(m)
+                {
+                    return Err(Breach::Above(Bound::Date(m)));
+                }
+            }
             return Ok(());
         };
         if let Some(Bound::Date(m)) = l.min

@@ -279,7 +279,28 @@ pub fn provision(
     login_role: &str,
     modules: &[String],
 ) -> Result<Vec<String>, String> {
+    provision_linked(owner_url, login_role, modules, None)
+}
+
+/// [`provision`], and with `links` the grants between modules too (D99 Decision 17): for each
+/// declared import whose view exists, `USAGE` on the exporter's schema and `SELECT` on the view for
+/// the importer's group, and a revoke of whatever a group holds of another module's schema that is
+/// not a declared import. The isolation check then lets exactly those imports through. A view that
+/// does not exist yet is left for `obop migrate run`, which makes the grant when the exporting
+/// module's steps have run. Without `links` nothing between modules is granted or revoked.
+pub fn provision_linked(
+    owner_url: &str,
+    login_role: &str,
+    modules: &[String],
+    links: Option<&crate::modlink::Links>,
+) -> Result<Vec<String>, String> {
     check_login_role(login_role)?;
+    if let Some(l) = links {
+        let declared = l.problems();
+        if !declared.is_empty() {
+            return Err(declared.join("; "));
+        }
+    }
     let mut groups = Vec::new();
     for m in modules {
         groups.push((m.clone(), group_role_of(login_role, m)?));
@@ -340,6 +361,25 @@ pub fn provision(
             }
         ));
     }
+    let plan = match links {
+        Some(l) => Some(l.plan(login_role)?),
+        None => None,
+    };
+    if let Some(plan) = &plan {
+        let done = crate::modlink::sync(&mut tx, plan, false)
+            .map_err(|e| format!("the grants between modules: {e}"))?;
+        for g in &done.granted {
+            lines.push(format!("link: {g}"));
+        }
+        for r in &done.revoked {
+            lines.push(format!("link: revoked {r}"));
+        }
+        for w in &done.waiting {
+            lines.push(format!(
+                "link: {w}; `obop migrate run` grants it once the exporting module's steps have run"
+            ));
+        }
+    }
     // The whole result is checked before anything is kept.
     let mut problems = Vec::new();
     let allowed: Vec<(String, String)> = groups
@@ -348,7 +388,17 @@ pub fn provision(
         .collect();
     problems.extend(isolation_problems(&mut tx, login_role, &allowed, true)?);
     for (g, _) in &allowed {
-        problems.extend(isolation_problems(&mut tx, g, &allowed, false)?);
+        let imports = plan
+            .as_ref()
+            .map(|p| p.allowed_imports(g))
+            .unwrap_or_default();
+        let reads = plan
+            .as_ref()
+            .map(|p| p.allowed_reads(g))
+            .unwrap_or_default();
+        problems.extend(isolation_problems_reads(
+            &mut tx, g, &allowed, false, &imports, &reads,
+        )?);
     }
     if !problems.is_empty() {
         return Err(format!(
@@ -397,6 +447,39 @@ pub fn isolation_problems(
     modules: &[(String, String)],
     login: bool,
 ) -> Result<Vec<String>, String> {
+    isolation_problems_with(c, role, modules, login, &[])
+}
+
+/// [`isolation_problems`] with the views the role may read of other modules' schemas (D99
+/// Decision 17), as `schema.view`. A privilege on one of them is no finding when the object is a
+/// view and the privilege is `SELECT` and nothing more: no `INSERT`, `UPDATE`, `DELETE`,
+/// `TRUNCATE`, `REFERENCES` or `TRIGGER`, on the view or on any column of it. Every other privilege
+/// outside the role's own schema is a finding, a table of the same module included.
+pub fn isolation_problems_with(
+    c: &mut impl GenericClient,
+    role: &str,
+    modules: &[(String, String)],
+    login: bool,
+    imports: &[String],
+) -> Result<Vec<String>, String> {
+    isolation_problems_reads(c, role, modules, login, imports, &[])
+}
+
+/// [`isolation_problems_with`] and the typed tables of the module's own models that the role may
+/// read (D99 Decision 18). A privilege on such a table is no finding when it is `SELECT` of the
+/// declared columns and nothing more: the table is the one that obop's view of the model reads
+/// through, the role holds no right on the table as a whole, no `INSERT`, `UPDATE`, `REFERENCES`
+/// on any column, and no `SELECT` on a column that was not declared. A column more is a finding
+/// that names the table.
+pub fn isolation_problems_reads(
+    c: &mut impl GenericClient,
+    role: &str,
+    modules: &[(String, String)],
+    login: bool,
+    imports: &[String],
+    reads: &[crate::modread::ReadAllow],
+) -> Result<Vec<String>, String> {
+    let read_tables = crate::modread::allowed_tables(c, role, reads)?;
     let mut out = Vec::new();
     let sql_err = |e: postgres::Error| db_text(&e);
     let Some(r) = c
@@ -475,26 +558,57 @@ pub fn isolation_problems(
             list(schemas)
         ));
     }
-    let tables: Vec<String> = c
-        .query(
-            "SELECT n.nspname::text || '.' || c.relname::text \
+    let tables_sql = crate::modread::with_maintain(
+        c,
+        "SELECT n.nspname::text || '.' || c.relname::text \
              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
              WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') \
                AND n.nspname !~ '^pg_(toast|temp)' AND n.nspname::text <> ALL ($2::text[]) \
                AND ((c.relkind IN ('r', 'p', 'v', 'm', 'f') AND (has_table_privilege($1::text, c.oid, \
-                      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') \
+                      'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}') \
                       OR has_any_column_privilege($1::text, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))) \
                  OR (c.relkind = 'S' AND has_sequence_privilege($1::text, c.oid, 'USAGE, SELECT, UPDATE'))) \
+               AND NOT (c.relkind = 'v' AND n.nspname::text || '.' || c.relname::text = ANY ($3::text[]) \
+                        AND NOT has_table_privilege($1::text, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER{M}') \
+                        AND NOT has_any_column_privilege($1::text, c.oid, 'INSERT, UPDATE, REFERENCES')) \
+               AND c.oid::bigint <> ALL ($4::bigint[]) \
              ORDER BY 1",
-            &[&role, &own],
-        )
+    )?;
+    let tables: Vec<String> = c
+        .query(&tables_sql, &[&role, &own, &imports, &read_tables])
         .map_err(sql_err)?
         .iter()
         .map(|r| r.get(0))
         .collect();
     if !tables.is_empty() {
+        // A right that reaches the role through PUBLIC, default privileges or a role it is a
+        // member of is not one that a `REVOKE` from the role takes away: say where to look.
+        let through_public: Vec<String> = c
+            .query(
+                "SELECT n.nspname::text || '.' || c.relname::text \
+                   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                  WHERE n.nspname::text || '.' || c.relname::text = ANY ($1::text[]) \
+                    AND (EXISTS (SELECT 1 FROM aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a \
+                                  WHERE a.grantee = 0) \
+                         OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
+                                     WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL AND a.grantee = 0)) \
+                  ORDER BY 1",
+                &[&tables],
+            )
+            .map_err(sql_err)?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        let hint = if through_public.is_empty() {
+            "; if the role holds nothing in its own name, the right comes from default privileges (ALTER DEFAULT PRIVILEGES) or from a role it is a member of: look with `\\dp` and `\\ddp` in psql".to_string()
+        } else {
+            format!(
+                "; PUBLIC holds a right on {}, and the role has it through PUBLIC, which a REVOKE from the role does not remove: look with `\\dp` and `\\ddp` in psql, and run REVOKE ALL ON TABLE <table> FROM PUBLIC",
+                list(through_public)
+            )
+        };
         out.push(format!(
-            "the role {role} has privileges on {}, outside its own schema",
+            "the role {role} has privileges on {}, outside its own schema{hint}",
             list(tables)
         ));
     }
@@ -594,6 +708,30 @@ impl ModuleSqlPool {
         cfg: &ModuleSqlConfig,
         modules: &[(String, SqlSession)],
     ) -> Result<Self, String> {
+        Self::open_linked(cfg, modules, &crate::modlink::Links::default())
+    }
+
+    /// [`open_with`](Self::open_with) with what the modules declare they export and import
+    /// (D99 Decision 17). Besides everything `open_with` refuses, the pool is refused when a
+    /// declaration does not hold together, when a declared export is missing or is not a plain
+    /// view of its own schema, when a declared import is missing or not granted to the importer's
+    /// group, and when a group holds more of another module's schema than its declared imports
+    /// (`SELECT` on the exact view, nothing else).
+    ///
+    /// The login may also be a member of the group of a module of the build that is off
+    /// ([`Links::off`](crate::modlink::Links::off), D98 C3); that group is checked as every
+    /// group is and gets no handle. The exports of the modules of
+    /// [`Links::pending`](crate::modlink::Links::pending) may wait for their step
+    /// ([`check_waiting`](crate::modlink::check_waiting)).
+    pub fn open_linked(
+        cfg: &ModuleSqlConfig,
+        modules: &[(String, SqlSession)],
+        links: &crate::modlink::Links,
+    ) -> Result<Self, String> {
+        let declared = links.problems();
+        if !declared.is_empty() {
+            return Err(declared.join("; "));
+        }
         let mut sessions: Vec<Arc<str>> = Vec::new();
         for (m, session) in modules {
             let text = session
@@ -627,9 +765,42 @@ impl ModuleSqlPool {
         for (m, _) in modules {
             pairs.push((group_role_of(&login, m)?, schema_of(m)));
         }
-        let mut problems = isolation_problems(&mut c, &login, &pairs, true)?;
+        let plan = links.plan(&login)?;
+        // The groups of the modules of the build that are off (D98 C3): `obop modules sql
+        // provision` made them, so that the module can be switched on, and a module switched off
+        // keeps its group. The login may be a member of such a group, and the group is checked as
+        // every other group is (its own schema only, member of nothing); it gets no handle. A
+        // group of a module that is not in the build at all stays a refusal (item 2 of the module
+        // SQL lifecycle).
+        let mut off_pairs: Vec<(String, String)> = Vec::new();
+        for m in links.off() {
+            let schema = schema_of(m);
+            if pairs.iter().any(|(_, s)| *s == schema) {
+                continue;
+            }
+            let group = group_role_of(&login, m)?;
+            let there = c
+                .query_opt("SELECT 1 FROM pg_roles WHERE rolname = $1::text", &[&group])
+                .map_err(|e| db_text(&e))?
+                .is_some();
+            if there {
+                off_pairs.push((group, schema));
+            }
+        }
+        let known: Vec<(String, String)> = pairs.iter().chain(&off_pairs).cloned().collect();
+        let mut problems = isolation_problems(&mut c, &login, &known, true)?;
         for (g, _) in &pairs {
-            problems.extend(isolation_problems(&mut c, g, &pairs, false)?);
+            problems.extend(isolation_problems_reads(
+                &mut c,
+                g,
+                &known,
+                false,
+                &plan.allowed_imports(g),
+                &plan.allowed_reads(g),
+            )?);
+        }
+        for (g, _) in &off_pairs {
+            problems.extend(isolation_problems(&mut c, g, &known, false)?);
         }
         let mut unmet = Vec::new();
         for (((m, session), (g, s)), settings) in modules.iter().zip(&pairs).zip(&sessions) {
@@ -660,6 +831,16 @@ impl ModuleSqlPool {
                 })?;
             unmet.extend(session_problems(&mut c, m, g, session, settings)?);
         }
+        if problems.is_empty() {
+            // Only when the roles are sound: a view is looked for with a role that may look.
+            // A module whose steps have not all run (a backup before `obop migrate run`) may
+            // still wait for the step that makes its export (D99, 2026-12-07, item 3).
+            problems.extend(crate::modlink::check_waiting(
+                &mut c,
+                &plan,
+                links.pending(),
+            )?);
+        }
         if !problems.is_empty() {
             return Err(format!(
                 "the module roles are not as module SQL needs them ({}); the operator runs `obop modules sql provision` with the owner role, or fixes the roles by hand (docs/DEPLOY.md, \"Module SQL\")",
@@ -678,6 +859,30 @@ impl ModuleSqlPool {
             modules: pairs,
             sessions,
         })
+    }
+
+    /// A module's group role, its schema and its session statements, for an erase (D99 Decision
+    /// 16), which runs the tables of several modules in one transaction.
+    pub(crate) fn erase_session(&self, module_id: &str) -> Option<(String, String, Arc<str>)> {
+        let i = self
+            .modules
+            .iter()
+            .position(|(_, s)| *s == schema_of(module_id))?;
+        let (group, schema) = self.modules[i].clone();
+        Some((group, schema, self.sessions[i].clone()))
+    }
+
+    pub(crate) fn lock_timeout_ms(&self) -> u64 {
+        self.inner.cfg.lock_timeout_ms
+    }
+
+    /// One transaction on the pool that `f` commits or not, with the batch class's time limit
+    /// (the caller sets its own `SET LOCAL statement_timeout`).
+    pub(crate) fn run_batch<T>(
+        &self,
+        f: impl FnOnce(&mut Client) -> crate::pgpool::PR<(T, bool)>,
+    ) -> Result<T, String> {
+        self.inner.pool.tx_decide(Class::Batch, false, f)
     }
 
     /// The login role the pool is connected as.
@@ -716,8 +921,38 @@ pub(crate) fn time_zone_listed(c: &mut Client, zone: &str) -> Result<bool, postg
     .get(0))
 }
 
+/// The line to say when the database was created with another locale than the module declares,
+/// and nothing when it did, or the module declares none. Asked when the pool is opened and before
+/// a module's migration steps: a step builds indexes and keeps text, and that is ordered by the
+/// locale of the database it is built in.
+pub(crate) fn locale_problem(
+    c: &mut Client,
+    module: &str,
+    session: &SqlSession,
+) -> Result<Option<String>, postgres::Error> {
+    let Some(wanted) = session.locale() else {
+        return Ok(None);
+    };
+    let r = c
+        .query_one(
+            "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text,                     daticurules::text, pg_encoding_to_char(encoding)::text              FROM pg_database WHERE datname = current_database()",
+            &[],
+        )?;
+    let found = FoundLocale {
+        provider: r.get(0),
+        locale: r.get(1),
+        collate: r.get(2),
+        ctype: r.get(3),
+        rules: r.get(4),
+        encoding: r.get(5),
+    };
+    Ok((!wanted.is(&found)).then(|| format!(
+        "module {module}: declares a database of the locale ({wanted}), and this database was created with ({found}). The locale of a database cannot be changed: make a database with the declared locale and move the instance into it (docs/DEPLOY.md, \"Module SQL\")"
+    )))
+}
+
 /// What of one module's declared session this server and database do not meet, one line each.
-fn session_problems(
+pub(crate) fn session_problems(
     c: &mut Client,
     module: &str,
     group: &str,
@@ -744,29 +979,7 @@ fn session_problems(
             ));
         }
     }
-    if let Some(wanted) = session.locale() {
-        let r = c
-            .query_one(
-                "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text, \
-                        daticurules::text, pg_encoding_to_char(encoding)::text \
-                 FROM pg_database WHERE datname = current_database()",
-                &[],
-            )
-            .map_err(|e| db_text(&e))?;
-        let found = FoundLocale {
-            provider: r.get(0),
-            locale: r.get(1),
-            collate: r.get(2),
-            ctype: r.get(3),
-            rules: r.get(4),
-            encoding: r.get(5),
-        };
-        if !wanted.is(&found) {
-            out.push(format!(
-                "module {module}: declares a database of the locale ({wanted}), and this database was created with ({found}). The locale of a database cannot be changed: make a database with the declared locale and move the instance into it (docs/DEPLOY.md, \"Module SQL\")"
-            ));
-        }
-    }
+    out.extend(locale_problem(c, module, session).map_err(|e| db_text(&e))?);
     Ok(out)
 }
 

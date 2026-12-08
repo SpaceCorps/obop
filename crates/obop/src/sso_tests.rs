@@ -32,6 +32,7 @@ const HOST: &str = "obop.test";
 const CALLBACK: &str = "http://obop.test/api/auth/oidc/callback";
 const CALLBACK_HTTPS: &str = "https://obop.test/api/auth/oidc/callback";
 
+mod open;
 mod phone;
 mod sites;
 

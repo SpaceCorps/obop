@@ -11,13 +11,333 @@
 //! compare, range and order as `Col::Text` in that collation, and `contains` is `Pred::ILike`;
 //! the `lang` hint does not change the order, and ICU is not needed. Ids and refs keep byte
 //! order under both rules.
+//!
+//! A name may be a path `r1.r2.f` (D105 Decision 6): [`Ctx::locate`] adds the joins it needs to
+//! the spec, each with the row rule of its model for the caller in its `ON`, and the condition or
+//! the key is lowered on the last field as `At(join, ...)`. A computed field that is exactly one
+//! child aggregate (Decision 8) is a column too: a correlated subquery over the children the
+//! caller may see. Any other computed field is left to memory.
 
-use crate::query::{Cond, Key, Op, QueryParts, Sort, slot_of, text_ruled};
-use obop_registry::FieldKind;
+use crate::engine::Actor;
+use crate::query::{Cond, Key, Op, PathInfo, QueryParts, Sort, slot_of, text_ruled};
+use obop_registry::expr::{AggFn, Expr};
+use obop_registry::{FieldKind, ModelDef};
 use obop_storage::spec::{
-    CmpOp, Col, CollName, CollTag, Ident, OrderCol, OrderKey, Pred, QueryCaps, Slot, Val, Vals,
+    ChildAgg, ChildFn, CmpOp, Col, CollName, CollTag, Ident, Join, OrderCol, OrderKey, Pred,
+    QueryCaps, Slot, Val, Vals,
 };
 use obop_values::Instant;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// What a name of a query needs to be read in the database: the model searched, the paths of the
+/// call, the registry and the caller (for the row rules of the models a path or a child
+/// aggregate reads).
+pub(crate) struct Ctx<'a> {
+    pub def: &'a ModelDef,
+    pub paths: &'a BTreeMap<String, PathInfo>,
+    pub look: &'a dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    pub actor: &'a Actor,
+    pub computed: &'a dyn Fn(&str) -> bool,
+    /// `OBOP_CHILD_TOTALS_IN_DATABASE` (D105 Decision 8): while it is off, a computed field that
+    /// aggregates children is left to memory.
+    pub child_totals: bool,
+}
+
+/// Where a name is read: on a joined record or on the searched one, as a field of that record or
+/// as the column of a child aggregate.
+#[derive(Debug)]
+pub(crate) struct Loc {
+    pub join: Option<u8>,
+    /// The field on the record (`id` is the record's id).
+    pub leaf: String,
+    /// The column of a computed field that is one child aggregate.
+    pub col: Option<Col>,
+}
+
+impl Ctx<'_> {
+    /// Where `name` is read, adding the joins of a path to `joins`; `None` when the database
+    /// cannot read it exactly (a computed field of another shape, a rule that is not compiled).
+    pub(crate) fn locate(&self, joins: &mut Vec<Join>, name: &str) -> Option<Loc> {
+        if name.contains('.') {
+            let info = self.paths.get(name)?;
+            let mut work = joins.clone();
+            let mut from: Option<u8> = None;
+            for hop in &info.hops {
+                let (via, model) = (Ident::new(hop.via).ok()?, Ident::new(hop.model).ok()?);
+                let at = match work
+                    .iter()
+                    .position(|j| j.from == from && j.via == via && j.model == model)
+                {
+                    Some(i) => i,
+                    None => {
+                        let target = (self.look)(hop.model)?;
+                        let rule = super::rule::compile(&target, self.actor, self.look).ok()?;
+                        work.push(Join {
+                            from,
+                            via,
+                            model,
+                            rule,
+                        });
+                        work.len() - 1
+                    }
+                };
+                from = Some(u8::try_from(at).ok()?);
+            }
+            *joins = work;
+            return Some(Loc {
+                join: from,
+                leaf: info.leaf.clone(),
+                col: None,
+            });
+        }
+        if (self.computed)(name) {
+            if !self.child_totals {
+                return None;
+            }
+            let col = self.child_col(name)?;
+            return Some(Loc {
+                join: None,
+                leaf: name.to_string(),
+                col: Some(col),
+            });
+        }
+        Some(Loc {
+            join: None,
+            leaf: name.to_string(),
+            col: None,
+        })
+    }
+
+    /// The column of the computed field `name` when its expression is exactly the count, sum,
+    /// minimum or maximum of the children (a whole number held in a stored field of the child),
+    /// with or without a `where` that lowers (see [`where_pred`]), which the database computes
+    /// over the children the caller may see (D105 Decision 8). Every other computed field, a
+    /// `where` that does not lower, an amount of decimals or arithmetic around the aggregate, is
+    /// evaluated in memory.
+    fn child_col(&self, name: &str) -> Option<Col> {
+        let field = self.def.fields.iter().find(|f| f.name == name)?;
+        if !matches!(field.kind, FieldKind::Number | FieldKind::Money) {
+            return None;
+        }
+        let computed = field.computed.as_ref()?;
+        let Expr::Agg {
+            func,
+            child,
+            via,
+            field: measured,
+            filter,
+        } = &computed.expr
+        else {
+            return None;
+        };
+        let (cm, via) =
+            obop_registry::expr::resolve_child(self.def, child, via.as_deref(), self.look).ok()?;
+        let rule = super::rule::compile(&cm, self.actor, self.look).ok()?;
+        let filter = match filter {
+            None => Pred::True,
+            Some(w) => where_pred(&cm, w)?,
+        };
+        let whole = |f: &str| {
+            cm.fields.iter().any(|d| {
+                d.name == f
+                    && d.computed.is_none()
+                    && matches!(d.kind, FieldKind::Number | FieldKind::Money)
+            })
+        };
+        let (func, measured) = match (func, measured.as_deref()) {
+            (AggFn::Count, None) => (ChildFn::Count, None),
+            (AggFn::Sum, Some(f)) if whole(f) => (ChildFn::Sum, Some(Ident::new(f).ok()?)),
+            (AggFn::Min, Some(f)) if whole(f) => (ChildFn::Min, Some(Ident::new(f).ok()?)),
+            (AggFn::Max, Some(f)) if whole(f) => (ChildFn::Max, Some(Ident::new(f).ok()?)),
+            _ => return None,
+        };
+        Some(Col::Child(Box::new(ChildAgg {
+            func,
+            child: Ident::new(cm.name).ok()?,
+            via: Ident::new(via).ok()?,
+            field: measured,
+            rule,
+            filter,
+        })))
+    }
+}
+
+/// The `where` of a child aggregate as a condition on the child, when it uses only comparisons of
+/// a stored field of the child with a literal, `&&`, `||`, `!` and `is_set` (D105 Decision 8, Q197
+/// as the owner ruled it on 2026-12-02); `None` for anything else, which memory evaluates.
+///
+/// Every part takes an empty value as the expression language does, so the condition is never
+/// `NULL` in the database (which is what makes `!` safe): an empty number is `0`, so
+/// `qty == 0` holds for an empty `qty`; an empty text is `""`; text compares by code point
+/// (`Slot::Str` is `COLLATE "C"`). A whole-number field is compared with a whole-number literal
+/// and a text, long text, reference, date or select field with a text literal; any other pair is
+/// left to memory. The condition equals the evaluator for values that validation lets in; for a
+/// stored value of the wrong shape (a float in a whole-number field, an object in a text field)
+/// the database reads the slot's empty value where the evaluator reads its own.
+pub(crate) fn where_pred(cm: &ModelDef, e: &Expr) -> Option<Pred> {
+    use obop_registry::expr::BinOp;
+    match e {
+        Expr::Bool(b) => Some(if *b { Pred::True } else { Pred::False }),
+        Expr::Not(a) => Some(Pred::Not(Box::new(where_pred(cm, a)?))),
+        Expr::Bin(BinOp::And, a, b) => {
+            Some(Pred::and(vec![where_pred(cm, a)?, where_pred(cm, b)?]))
+        }
+        Expr::Bin(BinOp::Or, a, b) => Some(Pred::or(vec![where_pred(cm, a)?, where_pred(cm, b)?])),
+        Expr::IsSet(f) => {
+            let (col, kind) = stored(cm, f)?;
+            Some(match kind {
+                Lit::Int => Pred::IsNull { col, null: false },
+                // An empty text is not set either.
+                Lit::Text => Pred::and(vec![
+                    Pred::IsNull {
+                        col: col.clone(),
+                        null: false,
+                    },
+                    Pred::Cmp {
+                        col,
+                        op: CmpOp::Ne,
+                        val: Val::Text(String::new()),
+                    },
+                ]),
+            })
+        }
+        Expr::Bin(
+            op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge),
+            a,
+            b,
+        ) => {
+            let (op, field, lit) = match (&**a, &**b) {
+                (Expr::Field(f), l) => (*op, f, literal(l)?),
+                (l, Expr::Field(f)) => (flip(*op), f, literal(l)?),
+                _ => return None,
+            };
+            let (col, kind) = stored(cm, field)?;
+            let (val, empty) = match (kind, lit) {
+                (Lit::Int, Literal::Int(n)) => (Val::Int(n), Val::Int(0)),
+                (Lit::Text, Literal::Text(t)) => (Val::Text(t), Val::Text(String::new())),
+                _ => return None,
+            };
+            let cmp = match op {
+                BinOp::Eq => CmpOp::Eq,
+                BinOp::Ne => CmpOp::Ne,
+                BinOp::Lt => CmpOp::Lt,
+                BinOp::Le => CmpOp::Lte,
+                BinOp::Gt => CmpOp::Gt,
+                _ => CmpOp::Gte,
+            };
+            // An empty value compares as `0` or `""` does: the comparison of that is a constant.
+            let when_empty = if holds(cmp, &empty, &val) {
+                Pred::True
+            } else {
+                Pred::False
+            };
+            Some(Pred::or(vec![
+                Pred::and(vec![
+                    Pred::IsNull {
+                        col: col.clone(),
+                        null: true,
+                    },
+                    when_empty,
+                ]),
+                Pred::and(vec![
+                    Pred::IsNull {
+                        col: col.clone(),
+                        null: false,
+                    },
+                    Pred::Cmp { col, op: cmp, val },
+                ]),
+            ]))
+        }
+        _ => None,
+    }
+}
+
+/// How a stored field of a child is read in a `where`.
+enum Lit {
+    Int,
+    Text,
+}
+
+enum Literal {
+    Int(i64),
+    Text(String),
+}
+
+fn literal(e: &Expr) -> Option<Literal> {
+    match e {
+        Expr::Int(n) => Some(Literal::Int(*n)),
+        Expr::Neg(a) => match &**a {
+            Expr::Int(n) => n.checked_neg().map(Literal::Int),
+            _ => None,
+        },
+        Expr::Text(t) => Some(Literal::Text(t.clone())),
+        _ => None,
+    }
+}
+
+/// `l op r` with the operands swapped.
+fn flip(op: obop_registry::expr::BinOp) -> obop_registry::expr::BinOp {
+    use obop_registry::expr::BinOp;
+    match op {
+        BinOp::Lt => BinOp::Gt,
+        BinOp::Le => BinOp::Ge,
+        BinOp::Gt => BinOp::Lt,
+        BinOp::Ge => BinOp::Le,
+        other => other,
+    }
+}
+
+/// Whether `a op b` holds for two values of one type.
+fn holds(op: CmpOp, a: &Val, b: &Val) -> bool {
+    let ord = match (a, b) {
+        (Val::Int(x), Val::Int(y)) => x.cmp(y),
+        (Val::Text(x), Val::Text(y)) => x.as_bytes().cmp(y.as_bytes()),
+        _ => return false,
+    };
+    match op {
+        CmpOp::Eq => ord.is_eq(),
+        CmpOp::Ne => ord.is_ne(),
+        CmpOp::Lt => ord.is_lt(),
+        CmpOp::Lte => ord.is_le(),
+        CmpOp::Gt => ord.is_gt(),
+        CmpOp::Gte => ord.is_ge(),
+    }
+}
+
+/// The column of the stored field `name` of the child `cm` and how a `where` reads it: a
+/// whole-number field as `Slot::Int`, a text-like field as `Slot::Str` (`COLLATE "C"`). A computed
+/// field, an `id` and any other kind are left to memory.
+fn stored(cm: &ModelDef, name: &str) -> Option<(Col, Lit)> {
+    let f = cm.fields.iter().find(|f| f.name == name)?;
+    if f.computed.is_some() {
+        return None;
+    }
+    let (slot, lit) = match f.kind {
+        FieldKind::Number | FieldKind::Money => (Slot::Int, Lit::Int),
+        FieldKind::Text
+        | FieldKind::LongText
+        | FieldKind::Ref(_)
+        | FieldKind::Date
+        | FieldKind::Select(_) => (Slot::Str, Lit::Text),
+        _ => return None,
+    };
+    Some((
+        Col::Field {
+            slot,
+            field: Ident::new(name).ok()?,
+        },
+        lit,
+    ))
+}
+
+/// `pred` about the joined record `join`, when there is one.
+fn at(join: Option<u8>, pred: Pred) -> Pred {
+    match (join, pred) {
+        (Some(j), p) if !matches!(p, Pred::True | Pred::False) => Pred::At(j, Box::new(p)),
+        (_, p) => p,
+    }
+}
 
 /// What a query becomes in the database.
 #[derive(Debug)]
@@ -49,6 +369,8 @@ pub(crate) fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
     if id_field {
         return match key {
             Key::Str(s) => Some(Val::Text(s.clone())),
+            // The integer key of a typed model: the layout reads the text as a number.
+            Key::Int(n) => Some(Val::Text(n.to_string())),
             _ => None,
         };
     }
@@ -65,7 +387,13 @@ pub(crate) fn val(kind: &FieldKind, id_field: bool, key: &Key) -> Option<Val> {
             .map(Instant::canonical)
             .filter(|t| t.len() == 27)
             .map(Val::Text),
-        (FieldKind::Decimal { .. }, Key::Dec(d)) => Some(Val::Dec(d.to_string())),
+        // A date or an instant of a typed model (D104, OR-47 (e)): the column's own type reads
+        // the canonical text, `infinity` and the years beyond 9999 and before 1 AD included.
+        (FieldKind::Date, Key::Wide(k)) => Some(Val::Text(obop_values::wide::date_text(*k))),
+        (FieldKind::Datetime, Key::Wide(k)) => Some(Val::Text(obop_values::wide::instant_text(*k))),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, Key::Dec(d)) => {
+            Some(Val::Dec(d.to_string()))
+        }
         // The key is the 0-based option position, the slot is 1-based.
         (FieldKind::Select(_), Key::Int(p)) => p.checked_add(1).map(Val::Int),
         (FieldKind::Text | FieldKind::LongText | FieldKind::Ref(_), Key::Str(s)) => {
@@ -135,21 +463,29 @@ fn column(field: &str, kind: &FieldKind) -> Result<Option<Col>, ()> {
     })
 }
 
-/// One condition, or `None` when the database cannot check it exactly.
+/// One condition on the field `leaf` of a record (the condition's own field, or the last field of
+/// its path), or `None` when the database cannot check it exactly. `over` is the column of a
+/// computed child aggregate.
 fn cond(
     c: &Cond,
+    leaf: &str,
+    over: Option<Col>,
     caps: &QueryCaps,
-    computed: &dyn Fn(&str) -> bool,
     coll: Option<&CollName>,
 ) -> Option<Pred> {
-    if c.bucket.is_some() || computed(&c.field) {
+    if c.bucket.is_some() {
         return None;
     }
-    let id_field = c.field == "id";
-    if let Some(coll) = coll.filter(|_| text_ruled(&c.field, &c.kind)) {
-        return database_text(c, coll);
+    let id_field = leaf == "id";
+    if over.is_none()
+        && let Some(coll) = coll.filter(|_| text_ruled(leaf, &c.kind))
+    {
+        return database_text(c, leaf, coll);
     }
-    let col = column(&c.field, &c.kind).ok()?;
+    let col = match over {
+        Some(o) => Some(o),
+        None => column(leaf, &c.kind).ok()?,
+    };
     let Some(col) = col else {
         // An image or a file: its key is always empty (`stored_key` says so for every value).
         return Some(match &c.op {
@@ -207,8 +543,8 @@ fn cond(
 
 /// A condition on a text or long text field under the database's text rules: the column in the
 /// collation, `contains` as the database's `ILIKE` of the needle as written.
-fn database_text(c: &Cond, coll: &CollName) -> Option<Pred> {
-    let field = Ident::new(&c.field).ok()?;
+fn database_text(c: &Cond, leaf: &str, coll: &CollName) -> Option<Pred> {
+    let field = Ident::new(leaf).ok()?;
     let col = Col::Text {
         field: field.clone(),
         coll: coll.clone(),
@@ -254,15 +590,13 @@ fn database_text(c: &Cond, coll: &CollName) -> Option<Pred> {
 
 fn order_key(
     s: &Sort,
+    loc: &Loc,
     lang: Option<&icu_locale::Locale>,
     caps: &QueryCaps,
-    computed: &dyn Fn(&str) -> bool,
     coll: Option<&CollName>,
 ) -> Option<Option<OrderKey>> {
-    if s.field != "id" && computed(&s.field) {
-        return None;
-    }
-    let col = match (&s.kind, s.field.as_str()) {
+    let col = match (&s.kind, loc.leaf.as_str()) {
+        _ if loc.col.is_some() => OrderCol::Col(loc.col.clone()?),
         (_, "id") => OrderCol::Col(Col::Id),
         // Under the database's text rules: its collation, whatever the `lang` hint says.
         (FieldKind::Text | FieldKind::LongText, f) if coll.is_some() => OrderCol::Col(Col::Text {
@@ -286,6 +620,10 @@ fn order_key(
             None => return Some(None),
         },
     };
+    let col = match loc.join {
+        Some(j) => OrderCol::At(j, Box::new(col)),
+        None => col,
+    };
     // Under the database's rules empty values go where PostgreSQL puts NULLs: last when
     // ascending, first when descending. Under obop's own rules they go last in both directions.
     Some(Some(OrderKey {
@@ -295,19 +633,41 @@ fn order_key(
     }))
 }
 
-/// Lower the conditions and the order of `parts`. `computed` says which fields are computed;
-/// `coll` is the collation of the database's text rules (`None`: obop's own rules).
+/// The collation of the database's text rules for `field`: the one a typed column declares
+/// (D104 Decision 5 (c)), else the instance's. Under obop's own rules (`None`) nothing changes.
+/// `field` is the name the call gave, so a path has the collation of the model it ends at.
+fn field_coll<'a>(
+    coll: Option<&'a CollName>,
+    parts: &'a QueryParts<'_>,
+    field: &str,
+) -> Option<&'a CollName> {
+    coll.map(|d| parts.colls.get(field).unwrap_or(d))
+}
+
+/// Lower the conditions and the order of `parts`; the joins that paths need are added to
+/// `joins`. `coll` is the collation of the database's text rules (`None`: obop's own rules).
 pub(crate) fn lower(
     parts: &QueryParts<'_>,
     caps: &QueryCaps,
-    computed: &dyn Fn(&str) -> bool,
+    ctx: &Ctx<'_>,
+    joins: &mut Vec<Join>,
     coll: Option<&CollName>,
 ) -> Lowered {
     let mut preds = Vec::new();
     let mut exact = true;
     let mut pushed = Vec::with_capacity(parts.conds.len());
     for c in parts.conds {
-        match cond(c, caps, computed, coll) {
+        let lowered = ctx.locate(joins, &c.field).and_then(|loc| {
+            cond(
+                c,
+                &loc.leaf,
+                loc.col,
+                caps,
+                field_coll(coll, parts, &c.field),
+            )
+            .map(|p| at(loc.join, p))
+        });
+        match lowered {
             Some(p) => {
                 preds.push(p);
                 pushed.push(true);
@@ -321,7 +681,10 @@ pub(crate) fn lower(
     let mut keys = Vec::new();
     let mut order_ok = true;
     for s in parts.order {
-        match order_key(s, parts.lang, caps, computed, coll) {
+        let key = ctx.locate(joins, &s.field).and_then(|loc| {
+            order_key(s, &loc, parts.lang, caps, field_coll(coll, parts, &s.field))
+        });
+        match key {
             Some(Some(k)) => keys.push(k),
             Some(None) => {}
             None => {
@@ -428,12 +791,97 @@ mod tests {
         m(vec![("field", t(f)), ("op", t(op)), ("value", v)])
     }
 
+    /// `lower` over a model whose names are not paths and whose computed fields are the ones
+    /// `computed` says (none of them a child aggregate).
+    fn lw(
+        query: &Query,
+        caps: &QueryCaps,
+        computed: &dyn Fn(&str) -> bool,
+        coll: Option<&CollName>,
+    ) -> Lowered {
+        let def = model();
+        let actor = Actor::default();
+        let ctx = Ctx {
+            def: &def,
+            paths: query.paths(),
+            look: &|_| None,
+            actor: &actor,
+            computed,
+            child_totals: true,
+        };
+        let mut joins = Vec::new();
+        lower(&query.parts(), caps, &ctx, &mut joins, coll)
+    }
+
     fn caps(lower: bool, tags: &[CollTag]) -> QueryCaps {
         let mut c = QueryCaps::default();
         c.pushdown = true;
         c.lower = lower;
         c.collations = tags.to_vec();
         c
+    }
+
+    fn wp(src: &str) -> Option<Pred> {
+        where_pred(&model(), &Expr::parse(src).unwrap())
+    }
+
+    /// The `where` of a child aggregate (Q197): only comparisons of a stored whole-number or text
+    /// field with a literal, `&&`, `||`, `!` and `is_set` lower, and an empty value compares as
+    /// `0` or `""` does, so the condition is never empty in the database.
+    #[test]
+    fn a_where_lowers_only_the_forms_the_decision_names() {
+        // `n == 0` holds for an empty `n`: the empty case is the constant `true`.
+        let p = wp("n == 0").unwrap();
+        assert!(
+            matches!(&p, Pred::Or(ps) if ps.len() == 2
+                && matches!(&ps[0], Pred::IsNull { null: true, .. })
+                && matches!(&ps[1], Pred::And(a) if a.len() == 2
+                    && matches!(&a[1], Pred::Cmp { op: CmpOp::Eq, val: Val::Int(0), .. }))),
+            "{p:?}"
+        );
+        // `n > 3` does not hold for an empty `n`: only a set `n` can match.
+        let p = wp("n > 3").unwrap();
+        assert!(
+            matches!(&p, Pred::And(a) if a.len() == 2
+                && matches!(&a[0], Pred::IsNull { null: false, .. })
+                && matches!(&a[1], Pred::Cmp { op: CmpOp::Gt, val: Val::Int(3), .. })),
+            "{p:?}"
+        );
+        // A literal on the left reads the same comparison turned round; a text compares with a
+        // text literal in byte order, and an empty text is `""`.
+        assert_eq!(wp("3 < n"), wp("n > 3"));
+        assert_eq!(wp("-2 <= n"), wp("n >= -2"));
+        assert!(matches!(
+            wp("state == \"open\" || title > \"m\""),
+            Some(Pred::Or(_))
+        ));
+        assert!(matches!(wp("!(n > 3)"), Some(Pred::Not(_))));
+        assert!(matches!(wp("is_set(title) && n != 1"), Some(Pred::And(_))));
+        assert!(matches!(
+            wp("is_set(n)"),
+            Some(Pred::IsNull { null: false, .. })
+        ));
+        // A date and a reference are texts.
+        assert!(wp("due >= \"2026-01-01\"").is_some());
+        assert!(wp("owner == \"u1\"").is_some());
+        // Everything else is left to memory: arithmetic, a text with a number, a boolean field,
+        // a decimal, an instant, an unknown field, `id`, a field against a field, `if`.
+        for src in [
+            "n + 1 > 2",
+            "title == 3",
+            "n == \"3\"",
+            "ok == true",
+            "ok",
+            "price > 1",
+            "at > \"2026-01-01T00:00:00.000000Z\"",
+            "nope == 1",
+            "id == \"a\"",
+            "n > n",
+            "if(n > 1, 1, 0)",
+            "n",
+        ] {
+            assert!(wp(src).is_none(), "{src}");
+        }
     }
 
     #[test]
@@ -450,7 +898,7 @@ mod tests {
             vec![],
             None,
         );
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
+        let l = lw(&query, &caps(true, &[]), &|_| false, None);
         assert!(l.exact);
         let Pred::And(ps) = l.filter else {
             panic!("{:?}", l.filter)
@@ -499,7 +947,7 @@ mod tests {
             vec![("title", "desc"), ("owner", "asc")],
             Some("sv"),
         );
-        let l = lower(&query.parts(), &caps(false, &[]), &|f| f == "n", Some(&en));
+        let l = lw(&query, &caps(false, &[]), &|f| f == "n", Some(&en));
         assert!(!l.exact);
         assert_eq!(l.pushed, [true, true, true, true, true, false]);
         let text = Col::Text {
@@ -556,7 +1004,7 @@ mod tests {
             })
         ));
         // Without a collation the same query needs ICU and a tag for `sv`.
-        let own = lower(&query.parts(), &caps(false, &[]), &|_| false, None);
+        let own = lw(&query, &caps(false, &[]), &|_| false, None);
         assert!(!own.exact && own.order.is_none());
     }
 
@@ -578,10 +1026,10 @@ mod tests {
             None,
         );
         // Without ICU, contains is not checked; a bucket never is; the id is never a contains.
-        let l = lower(&query.parts(), &caps(false, &[]), &|_| false, None);
+        let l = lw(&query, &caps(false, &[]), &|_| false, None);
         assert!(!l.exact);
         assert!(matches!(l.filter, Pred::Cmp { .. }), "{:?}", l.filter);
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
+        let l = lw(&query, &caps(true, &[]), &|_| false, None);
         assert!(!l.exact);
         assert!(
             matches!(&l.filter, Pred::And(p) if p.len() == 2),
@@ -590,7 +1038,7 @@ mod tests {
         );
         // A computed field is never checked.
         let only = q(vec![c("n", "eq", Value::Int(1))], vec![], None);
-        let l = lower(&only.parts(), &caps(true, &[]), &|f| f == "n", None);
+        let l = lw(&only, &caps(true, &[]), &|f| f == "n", None);
         assert!(!l.exact && l.filter == Pred::True);
     }
 
@@ -608,7 +1056,7 @@ mod tests {
             (Some("en-US-posix"), None),
         ] {
             let query = q(vec![], vec![("title", "desc")], lang);
-            let l = lower(&query.parts(), &caps(true, all), &|_| false, None);
+            let l = lw(&query, &caps(true, all), &|_| false, None);
             match pushed {
                 Some(tag) => assert_eq!(
                     l.order.unwrap()[0].col,
@@ -621,7 +1069,7 @@ mod tests {
                 None => assert!(l.order.is_none(), "{lang:?}"),
             }
             // A collation that failed its probe is not used.
-            let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
+            let l = lw(&query, &caps(true, &[]), &|_| false, None);
             assert!(l.order.is_none());
         }
         // A ref, the id and the typed kinds need no collation; an image key is dropped.
@@ -635,7 +1083,7 @@ mod tests {
             ],
             Some("nb"),
         );
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
+        let l = lw(&query, &caps(true, &[]), &|_| false, None);
         let keys = l.order.unwrap();
         assert_eq!(keys.len(), 3);
         assert!(matches!(
@@ -650,7 +1098,7 @@ mod tests {
         // An order by an image alone is the id order of the oracle, not insertion order.
         for dir in ["asc", "desc"] {
             let query = q(vec![], vec![("pic", dir)], None);
-            let keys = lower(&query.parts(), &caps(true, &[]), &|_| false, None)
+            let keys = lw(&query, &caps(true, &[]), &|_| false, None)
                 .order
                 .unwrap();
             assert_eq!(keys.len(), 1, "{dir}");
@@ -658,7 +1106,7 @@ mod tests {
         }
         // No order at all stays insertion order.
         let query = q(vec![], vec![], None);
-        let l = lower(&query.parts(), &caps(true, &[]), &|_| false, None);
+        let l = lw(&query, &caps(true, &[]), &|_| false, None);
         assert!(l.order.unwrap().is_empty());
     }
 }

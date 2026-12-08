@@ -19,6 +19,14 @@
 //!   (a computed `public_field`; the over-fetch of D76 is the next package), or the database
 //!   raised a data exception.
 //!
+//! A name of a filter, an order or an aggregate may be a path across up to three references,
+//! while the switch is `on` (D105 Decision 6, and Q199, answered by the owner on 2026-12-04):
+//! each hop is a `LEFT JOIN` whose `ON` holds the target model's row rule for
+//! the caller, so a record the caller may not see is an empty value and the row stays. A computed
+//! field that is exactly one child aggregate is a correlated subquery over the children the
+//! caller may see (Decision 8). What does not lower is finished in memory, where `engine::paths`
+//! reads the paths into the rows first.
+//!
 //! Defence in depth: the rows the database returns are checked by the gate (`Gate::visible`),
 //! the definition of the row rule, before anything is shown. A row the gate refuses means the
 //! compiled rule and the gate disagree: the call falls back to the oracle (with
@@ -162,6 +170,10 @@ pub struct Settings {
     /// `OBOP_QUERY_PAGING` (D78 Decision 7): the refusals and the default order of a call that
     /// pages.
     paging: AtomicBool,
+    /// `OBOP_CHILD_TOTALS_IN_DATABASE` (D105 Decision 8, the owner's ruling of 2026-12-02, OR-46):
+    /// the whole of Decision 8 (what a child total counts, a sum of no child, and the totals
+    /// computed in the database). Off: child totals are what they were before D105.
+    child_totals: AtomicBool,
     /// `OBOP_SYNC_OVERLAP_MS` (D78 Decision 9).
     sync_overlap_ms: AtomicU64,
     /// The key ring of the server, which seals the cursors of paging (`Dispatcher::set_shared`).
@@ -189,6 +201,7 @@ impl Settings {
             sampled: AtomicU64::new(0),
             check_failed_at: AtomicU64::new(0),
             paging: AtomicBool::new(false),
+            child_totals: AtomicBool::new(false),
             sync_overlap_ms: AtomicU64::new(DEFAULT_SYNC_OVERLAP_MS),
             ring: RwLock::new(None),
             process_ring: std::sync::OnceLock::new(),
@@ -237,6 +250,16 @@ impl Settings {
             Some("on") => s.set_paging(true),
             Some(v) => eprintln!("OBOP_QUERY_PAGING: {v:?} is not on or off; paging stays off"),
         }
+        match env("OBOP_CHILD_TOTALS_IN_DATABASE")
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            None | Some("" | "off") => {}
+            Some("on") => s.set_child_totals(true),
+            Some(v) => eprintln!(
+                "OBOP_CHILD_TOTALS_IN_DATABASE: {v:?} is not on or off; child totals stay as they were"
+            ),
+        }
         if let Some(v) = env("OBOP_SYNC_OVERLAP_MS").filter(|v| !v.trim().is_empty()) {
             match v.trim().parse::<u64>() {
                 Ok(n) => s.set_sync_overlap_ms(n),
@@ -280,6 +303,24 @@ impl Settings {
     }
     pub fn set_paging(&self, on: bool) {
         self.paging.store(on, Relaxed);
+    }
+    /// `OBOP_CHILD_TOTALS_IN_DATABASE` (D105 Decision 8): on means a computed child total counts
+    /// only the children the reader may see, a sum of no child is empty (Q195), a reference
+    /// filter counts the caller's children (Q198), and the totals a statement can compute are
+    /// computed in the database (Q197). Off, the default, changes nothing of today's totals.
+    pub fn child_totals(&self) -> bool {
+        self.child_totals.load(Relaxed)
+    }
+    pub fn set_child_totals(&self, on: bool) {
+        self.child_totals.store(on, Relaxed);
+    }
+    /// Paths in a filter, an order, a group key or a measure (D105 Decision 6) are a field of the
+    /// call only while `OBOP_QUERY_PUSHDOWN` is `on`; otherwise a path is a field that does not
+    /// exist, as it is on a server of an older release (Q199: the owner ruled on 2026-12-04, OR-52,
+    /// that a path answers only while the switch is `on`). `shadow` measures and does not widen
+    /// what a caller may ask.
+    pub fn paths(&self) -> bool {
+        forced_paths() || self.mode() == Mode::On
     }
     /// `OBOP_SYNC_OVERLAP_MS`.
     pub fn sync_overlap_ms(&self) -> u64 {
@@ -618,9 +659,19 @@ fn plan(
     })?;
     let computed = |n: &str| def.computed_fields().any(|f| f.name == n);
     let parts = q.parts();
-    let lowered = lower::lower(&parts, caps, &computed, coll.as_ref());
+    let ctx = lower::Ctx {
+        def,
+        paths: q.paths(),
+        look: &look,
+        actor,
+        computed: &computed,
+        child_totals: eng.pushdown.child_totals(),
+    };
+    let mut joins = Vec::new();
+    let lowered = lower::lower(&parts, caps, &ctx, &mut joins, coll.as_ref());
     let mut spec = QuerySpec::new(model);
     spec.filter = Pred::and(vec![rule, lowered.filter]);
+    spec.joins = joins;
     spec.strict = eng.pushdown.strict();
     match lowered.order {
         Some(order) if lowered.exact && !aggregate => {
@@ -671,6 +722,18 @@ fn forced_oracle() -> bool {
 
 #[cfg(not(test))]
 fn forced_oracle() -> bool {
+    false
+}
+
+/// A test may let the paths answer with the switch off, to compare the evaluator with the
+/// database; the gate has a test of its own.
+#[cfg(test)]
+fn forced_paths() -> bool {
+    force::PATHS.with(|c| c.get())
+}
+
+#[cfg(not(test))]
+fn forced_paths() -> bool {
     false
 }
 
@@ -744,26 +807,35 @@ pub(crate) fn pushed_list(
     let (rows, total, estimate) = match plan.strategy {
         Strategy::Push => {
             if has_computed {
-                Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
+                Computer::new(&reads, &look, rows.len() > 16)
+                    .for_reader(eng, actor)
+                    .fill_all(def, &mut rows);
             }
             (rows, page.total, page.total_is_estimate)
         }
         _ => {
             // The rest is the oracle's own path over the candidates, under the call's text rules.
             let db = plan.rules(backend);
+            // The paths of the call are read into the candidates, as the oracle reads them.
+            crate::engine::paths::fill(q, &reads, &look, actor, &mut rows)?;
             let needs_early =
                 has_computed && q.touches(&|n| def.computed_fields().any(|f| f.name == n));
-            let (rows, total) = if needs_early {
-                Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
+            let (mut page, total) = if needs_early {
+                Computer::new(&reads, &look, rows.len() > 16)
+                    .for_reader(eng, actor)
+                    .fill_all(def, &mut rows);
                 q.apply_rules(rows, db.as_ref())?
             } else {
                 let (mut page, total) = q.apply_rules(rows, db.as_ref())?;
                 if has_computed {
-                    Computer::new(&reads, &look, page.len() > 16).fill_all(def, &mut page);
+                    Computer::new(&reads, &look, page.len() > 16)
+                        .for_reader(eng, actor)
+                        .fill_all(def, &mut page);
                 }
                 (page, total)
             };
-            (rows, Some(total as u64), false)
+            crate::engine::paths::strip(&mut page);
+            (page, Some(total as u64), false)
         }
     };
     took(plan.strategy);
@@ -797,12 +869,21 @@ pub(crate) fn aggregate(
         return Ok(None);
     };
     let is_computed = |n: &str| def.computed_fields().any(|f| f.name == n);
+    let look = lookup_fn(eng);
+    let ctx = lower::Ctx {
+        def,
+        paths: q.paths(),
+        look: &look,
+        actor,
+        computed: &is_computed,
+        child_totals: eng.pushdown.child_totals(),
+    };
     // Under the database's text rules an aggregate is one `GROUP BY` statement when every part
     // of it lowers (D105): the filter and the row rule, each key and each measure. The gate
     // cannot check the rows of a group, so what stands in for it is the differential test and
     // shadow mode.
     if let (true, Some(coll)) = (plan.exact, plan.coll.as_ref())
-        && let Some(spec) = q.lower_aggregate(plan.spec.clone(), coll, &is_computed)
+        && let Some(spec) = q.lower_aggregate(plan.spec.clone(), coll, &ctx)
     {
         match backend.aggregate_query(&spec)? {
             Some(page) if page.overflow => {
@@ -825,10 +906,10 @@ pub(crate) fn aggregate(
     }
     let db = plan.rules(backend);
     let reads = Plain(backend);
-    let look = lookup_fn(eng);
     let gate = Gate::new(&reads, &look, actor);
     let loads = q.aggregate_fields().iter().any(|n| is_computed(n))
         || q.touches(&is_computed)
+        || q.has_paths()
         || gate.reads_store(def);
     let result = if loads {
         // Computed fields must be evaluated and a rule that reads the store cannot run inside the
@@ -848,7 +929,10 @@ pub(crate) fn aggregate(
             took(Strategy::Oracle);
             return Ok(None);
         }
-        Computer::new(&reads, &look, rows.len() > 16).fill_all(def, &mut rows);
+        crate::engine::paths::fill(q, &reads, &look, actor, &mut rows)?;
+        Computer::new(&reads, &look, rows.len() > 16)
+            .for_reader(eng, actor)
+            .fill_all(def, &mut rows);
         q.run_aggregate_rows(&rows, &|_| true, db.as_ref())
     } else {
         let refused = std::cell::Cell::new(false);
@@ -1013,6 +1097,7 @@ pub(crate) mod trace {
 pub(crate) mod force {
     thread_local! {
         pub(crate) static ORACLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        pub(crate) static PATHS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 }
 

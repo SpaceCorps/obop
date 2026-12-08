@@ -903,6 +903,18 @@ impl JobStore for PgJobs {
         })
     }
 
+    fn last_done(&self, queue: &str, kind: &str) -> Result<Option<Job>, JobError> {
+        check_name("queue", queue)?;
+        check_name("kind", kind)?;
+        let sql = format!(
+            "SELECT {COLS} FROM obop_jobs.job j WHERE j.state = 'done' AND j.queue = $1 AND j.kind = $2 ORDER BY j.finished_ms DESC, j.id DESC LIMIT 1"
+        );
+        self.tx(|tx| {
+            let row = tx.query_opt(&sql, &[&queue, &kind]).map_err(unavailable)?;
+            row.as_ref().map(job_of).transpose()
+        })
+    }
+
     fn revive(&self, id: &str) -> Result<(), JobError> {
         let now = self.now();
         self.tx(|tx| {

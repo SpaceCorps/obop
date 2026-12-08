@@ -6,7 +6,7 @@
 use crate::modsteps::{ModuleMigration, ModuleSteps};
 use crate::tests::{marking, mem, ring};
 use crate::{EntryStatus, Migrator, RunOptions, ddl, ledger};
-use obop_storage::modsql::{SqlSession, group_role_of, provision};
+use obop_storage::modsql::{DatabaseLocale, SqlSession, group_role_of, provision};
 use obop_storage::testing::TestDb;
 use obop_storage::{Backend, Fields, Op};
 use serde_json::Value as J;
@@ -1059,7 +1059,11 @@ fn a_time_zone_the_server_does_not_list_runs_no_step() {
                     ..RunOptions::default()
                 })
                 .unwrap_err();
-            assert_eq!(e, problems[0], "rehearsal {rehearsal}");
+            assert_eq!(
+                e,
+                format!("{} (no step was run)", problems[0]),
+                "rehearsal {rehearsal}"
+            );
         }
         assert!(w.rows().is_empty(), "no ledger row");
         assert_eq!(m.module_stored("notes").unwrap(), 0);
@@ -1068,4 +1072,284 @@ fn a_time_zone_the_server_does_not_list_runs_no_step() {
             0
         );
     }
+}
+
+/// What the lanes of a customer write (D99 Decision 11, amended): a partitioned table with a
+/// default partition and a stored generated column, an append-only guard that a transaction-local
+/// setting of the module lifts, a function that counts the rows it deleted with `GET DIAGNOSTICS`
+/// and carries a function-level `SET timezone`, and a function that reads a caught error with
+/// `GET STACKED DIAGNOSTICS`.
+const FORMS_STEP: &str = "
+CREATE TABLE {schema}.obs (
+    id bigserial,
+    observed_on date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC')::date),
+    note text NOT NULL,
+    note_len int GENERATED ALWAYS AS (length(note)) STORED,
+    PRIMARY KEY (id, observed_on)
+) PARTITION BY RANGE (observed_on);
+CREATE TABLE {schema}.obs_2026 PARTITION OF {schema}.obs
+    FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+CREATE TABLE {schema}.obs_other PARTITION OF {schema}.obs DEFAULT;
+CREATE FUNCTION {schema}.obs_guard() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp
+AS $$
+BEGIN
+    IF current_setting('mod_notes.retention', true) = 'on' THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'obs is append only';
+END
+$$;
+CREATE TRIGGER obs_guard BEFORE DELETE ON {schema}.obs
+    FOR EACH ROW EXECUTE FUNCTION {schema}.obs_guard();
+CREATE FUNCTION {schema}.retain(days int) RETURNS bigint
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp SET timezone = 'Europe/Stockholm'
+AS $$
+DECLARE n bigint;
+BEGIN
+    PERFORM set_config('mod_notes.retention', 'on', true);
+    DELETE FROM {schema}.obs WHERE observed_on < current_date - days;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM set_config('mod_notes.retention', 'off', true);
+    RETURN n;
+END
+$$;
+CREATE FUNCTION {schema}.lift() RETURNS void
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp
+AS $$
+BEGIN
+    PERFORM set_config('mod_notes.retention', 'on', true);
+END
+$$;
+CREATE FUNCTION {schema}.try_delete(p bigint) RETURNS text
+    LANGUAGE plpgsql SET search_path = {schema}, pg_temp
+AS $$
+DECLARE msg text; ctx text;
+BEGIN
+    DELETE FROM {schema}.obs WHERE id = p;
+    RETURN 'deleted';
+EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS msg = MESSAGE_TEXT, ctx = PG_EXCEPTION_CONTEXT;
+    RETURN msg || ' / ' || (length(ctx) > 0)::text;
+END
+$$;
+";
+
+#[test]
+fn partitions_generated_columns_a_local_setting_and_diagnostics_run_as_the_lint_passed_them() {
+    let Some(w) = World::new(true) else { return };
+    let migrations = [ModuleMigration::sql("the forms", FORMS_STEP).tables(&["obs"])];
+    let m = w.migrator(&migrations);
+    assert_eq!(m.run(false).unwrap().module_applied.len(), 1);
+    assert!(m.verify().unwrap().ok(), "{:?}", m.verify().unwrap());
+    let mut c = w.admin();
+    c.batch_execute(&format!("SET ROLE \"{}\"", w.group))
+        .unwrap();
+    c.batch_execute(
+        "INSERT INTO mod_notes.obs (observed_on, note) VALUES
+            ('2026-03-01', 'in the year'), (current_date - 10, 'old'), ('2090-01-01', 'far away')",
+    )
+    .unwrap();
+    // The stored generated column, and the rows in the partitions they belong to.
+    let rows = c
+        .query(
+            "SELECT note, note_len, tableoid::regclass::text FROM mod_notes.obs ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    let got: Vec<(String, i32, String)> = rows
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(
+        got[0],
+        ("in the year".into(), 11, "mod_notes.obs_2026".into())
+    );
+    assert_eq!(got[2], ("far away".into(), 8, "mod_notes.obs_other".into()));
+    // A plain delete meets the guard, and `GET STACKED DIAGNOSTICS` reads the error it raised.
+    let e = c
+        .batch_execute("DELETE FROM mod_notes.obs WHERE note = 'old'")
+        .unwrap_err();
+    assert_eq!(db_text(&e), "obs is append only");
+    let said: String = c
+        .query_one("SELECT mod_notes.try_delete(1)", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(said, "obs is append only / true");
+    // `lift()` sets the setting and returns, and the statement is its own transaction: the
+    // next statement on the same connection finds the setting gone. (A session-scoped setting,
+    // `false` in `set_config`, would still say `on` here; the lint refuses that.)
+    c.batch_execute("SELECT mod_notes.lift()").unwrap();
+    let lifted: Option<String> = c
+        .query_one("SELECT current_setting('mod_notes.retention', true)", &[])
+        .unwrap()
+        .get(0);
+    assert!(
+        lifted.as_ref().is_none_or(|f| f.is_empty()),
+        "a setting set with true ends with its transaction: {lifted:?}"
+    );
+    let mut tx = c.transaction().unwrap();
+    tx.batch_execute("SELECT mod_notes.lift()").unwrap();
+    let inside: Option<String> = tx
+        .query_one("SELECT current_setting('mod_notes.retention', true)", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        inside.as_deref(),
+        Some("on"),
+        "it holds inside the transaction"
+    );
+    tx.commit().unwrap();
+    // The function sets the module's setting for its own transaction, counts with `GET
+    // DIAGNOSTICS`, and the setting is gone with the transaction.
+    let n: i64 = c
+        .query_one("SELECT mod_notes.retain(5)", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 2, "the two rows that are more than five days old");
+    let left: i64 = c
+        .query_one("SELECT count(*) FROM mod_notes.obs", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(left, 1, "the row of 2090 stays");
+    let flag: Option<String> = c
+        .query_one("SELECT current_setting('mod_notes.retention', true)", &[])
+        .unwrap()
+        .get(0);
+    assert!(
+        flag.as_ref().is_none_or(|f| f != "on"),
+        "the setting must not outlive the call: {flag:?}"
+    );
+    // The function-level time zone is part of the function and does not change the session's.
+    let config: Vec<String> = c
+        .query_one(
+            "SELECT proconfig FROM pg_proc WHERE proname = 'retain' AND pronamespace = 'mod_notes'::regnamespace",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert!(
+        config.iter().any(|x| x == "TimeZone=Europe/Stockholm"),
+        "{config:?}"
+    );
+    let zone: String = c.query_one("SHOW timezone", &[]).unwrap().get(0);
+    assert_ne!(zone, "Europe/Stockholm");
+}
+
+#[test]
+fn a_rehearsal_runs_the_steps_of_either_kind_under_the_session_of_its_module() {
+    let Some(w) = World::new(false) else { return };
+    for (name, value) in HOSTILE {
+        w.admin()
+            .batch_execute(&format!(
+                "ALTER DATABASE {} SET {name} = {value}",
+                w.db().name()
+            ))
+            .unwrap();
+    }
+    let modules = vec![
+        ModuleSteps::new(
+            "notes",
+            &[
+                ModuleMigration::sql("see the session", SESSION_STEP).tables(&["seen"]),
+                ModuleMigration::concurrent("see it again", SESSION_BACKFILL),
+            ],
+        )
+        .unwrap()
+        .with_session(
+            SqlSession::new()
+                .time_zone("Europe/Stockholm")
+                .date_style("SQL, DMY"),
+        ),
+    ];
+    let m = Migrator::with_steps(w.backend.clone(), ring(), Vec::new())
+        .with_module_steps(modules)
+        .by("rehearsal");
+    let r = m
+        .run_with(&RunOptions {
+            window: true,
+            rehearsal: true,
+            ..RunOptions::default()
+        })
+        .unwrap();
+    assert_eq!(r.module_applied.len(), 2);
+    let expected =
+        "Europe/Stockholm 2026-04-03 23:00 | 1 day 02:00:00 | 0.30000000000000004 | \\x4142 | on";
+    let rows = w
+        .admin()
+        .query("SELECT v FROM mod_notes.seen ORDER BY n", &[])
+        .unwrap();
+    let got: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(got, [expected, expected]);
+}
+
+/// The locale this test server made the scratch database with, as a module declares it.
+fn locale_of(w: &World) -> DatabaseLocale {
+    let r = w
+        .admin()
+        .query_one(
+            "SELECT datlocprovider::text, datcollate::text, datctype::text FROM pg_database              WHERE datname = current_database()",
+            &[],
+        )
+        .unwrap();
+    let provider: String = r.get(0);
+    assert_eq!(provider, "c", "the test server's databases are libc");
+    let collate: &'static str = Box::leak(r.get::<_, String>(1).into_boxed_str());
+    let ctype: &'static str = Box::leak(r.get::<_, String>(2).into_boxed_str());
+    DatabaseLocale::libc(collate).ctype(ctype)
+}
+
+#[test]
+fn a_database_of_another_locale_runs_no_step_and_the_declared_one_runs_them() {
+    let Some(w) = World::new(true) else { return };
+    let here = locale_of(&w);
+    let migrations = [
+        ModuleMigration::sql("see the session", SESSION_STEP).tables(&["seen"]),
+        ModuleMigration::concurrent("see it again", SESSION_BACKFILL),
+    ];
+    let with = |locale: DatabaseLocale| {
+        Migrator::with_steps(w.backend.clone(), ring(), Vec::new())
+            .with_module_steps(vec![
+                ModuleSteps::new("notes", &migrations)
+                    .unwrap()
+                    .with_session(SqlSession::new().database_locale(locale)),
+            ])
+            .with_module_login(Some(w.login.clone()))
+            .by("test")
+    };
+    // Another locale, and the same locale in another encoding: each is refused by the module's
+    // name, by the plan's gate and by a run, before any step, schema object or ledger row.
+    for wanted in [DatabaseLocale::libc("tlh_QO.utf8"), here.encoding("LATIN1")] {
+        let m = with(wanted);
+        let problems = m.module_problems().unwrap();
+        assert!(
+            problems.len() == 1
+                && problems[0].starts_with("module notes: declares a database of the locale")
+                && problems[0].contains("this database was created with ("),
+            "{problems:?}"
+        );
+        for rehearsal in [false, true] {
+            let e = m
+                .run_with(&RunOptions {
+                    rehearsal,
+                    ..RunOptions::default()
+                })
+                .unwrap_err();
+            assert_eq!(
+                e,
+                format!("{} (no step was run)", problems[0]),
+                "rehearsal {rehearsal}"
+            );
+        }
+        assert!(w.rows().is_empty(), "no ledger row");
+        assert_eq!(m.module_stored("notes").unwrap(), 0);
+        assert_eq!(
+            w.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'mod_notes'"),
+            0
+        );
+    }
+    // The database's own locale, and a module that declares none: nothing in the way.
+    let m = with(here);
+    assert_eq!(m.module_problems().unwrap(), Vec::<String>::new());
+    assert_eq!(m.run(false).unwrap().module_applied.len(), 2);
 }

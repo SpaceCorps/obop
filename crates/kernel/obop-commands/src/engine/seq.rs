@@ -269,19 +269,152 @@ pub(crate) fn index_names(def: &ModelDef) -> Vec<String> {
         .collect()
 }
 
-/// Create the database constraints of `def`. A database that already holds duplicates keeps
-/// working (the write-time check still applies); the failure is reported.
-pub(crate) fn ensure_indexes(backend: &dyn obop_storage::Backend, def: &ModelDef) {
-    for (field, with) in unique_specs(def) {
-        let mut cols = vec![field];
-        cols.extend(with.iter().copied());
-        if let Err(e) = backend.ensure_unique(&index_name(def.name, &cols), def.name, &cols) {
-            eprintln!(
-                "warning: no database constraint for the uniqueness of {}.{field}: {e}. It is still checked on every write",
+/// Declare the typed layout of `def` to the store (D104): on PostgreSQL its table is made or
+/// checked here, and on every backend the contract of its columns is kept from now on. A model
+/// whose table cannot be had is not served: a process that went on would write its records as
+/// documents next to a table of the same name. The error says which model and why.
+pub(crate) fn ensure_layout(
+    backend: &dyn obop_storage::Backend,
+    module: &obop_registry::Module,
+    def: &ModelDef,
+) -> Result<(), String> {
+    match &def.ext.typed {
+        Some(typed) => backend.layout_set(&typed.0, &module.id).map_err(|e| {
+            format!(
+                "the typed layout of {} could not be set up, and the model is not served: {e}",
                 def.name
-            );
+            )
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Create the database constraints of `defs` (the models of one module) that the database does not
+/// have yet. The names it has are read once (`Backend::unique_indexes`) and only a missing one is
+/// asked for: the same meaning as `CREATE UNIQUE INDEX IF NOT EXISTS`, which on PostgreSQL needs
+/// the ownership of `obop_record` even when the index is there, so a serving role that does not
+/// own it printed one warning per rule at every start. A backend that lists none (memory) or
+/// cannot list them is asked for every rule, as before. A database that already holds duplicates
+/// keeps working (the write-time check still applies). What could not be made is said in ONE
+/// line for the module: how many, which rules, why, and how the owner makes them.
+pub(crate) fn ensure_indexes<'a>(
+    backend: &dyn obop_storage::Backend,
+    module: &str,
+    defs: impl IntoIterator<Item = &'a ModelDef>,
+) {
+    let have: std::collections::HashSet<String> = backend
+        .unique_indexes()
+        .map(|names| names.into_iter().collect())
+        .unwrap_or_default();
+    let mut refused: Vec<(String, String)> = Vec::new();
+    for def in defs {
+        for (field, with) in unique_specs(def) {
+            let mut cols = vec![field];
+            cols.extend(with.iter().copied());
+            let name = index_name(def.name, &cols);
+            if have.contains(&name) {
+                continue;
+            }
+            if let Err(e) = backend.ensure_unique(&name, def.name, &cols) {
+                refused.push((format!("{}.{field}", def.name), e));
+            }
         }
     }
+    if let Some(line) = missing_indexes_line(module, &refused) {
+        warn(line);
+    }
+}
+
+/// How many rule names and reasons the line names before it says how many more there are.
+const NAMED: usize = 10;
+
+/// The one line for the unique indexes of `module` that could not be made, or `None` when all
+/// could. `refused` holds the rule (`model.field`) and the database's reason.
+pub(crate) fn missing_indexes_line(module: &str, refused: &[(String, String)]) -> Option<String> {
+    if refused.is_empty() {
+        return None;
+    }
+    let more = |n: usize| {
+        if n > NAMED {
+            format!(" and {} more", n - NAMED)
+        } else {
+            String::new()
+        }
+    };
+    let rules: Vec<&str> = refused.iter().map(|(r, _)| r.as_str()).collect();
+    let mut reasons: Vec<&str> = Vec::new();
+    for (_, e) in refused {
+        if !reasons.contains(&e.as_str()) {
+            reasons.push(e);
+        }
+    }
+    let n = refused.len();
+    Some(format!(
+        "warning: {n} unique {} of module {module} could not be made ({}{}): {}{}. \
+         The rules are still checked on every write. When the reason is the ownership of \
+         obop_record, a command of this program that opens the database as its owner makes \
+         them (its `storage indexes` command with OBOP_DATABASE_URL set to the owner's \
+         address); when the data breaks a rule, the records that share its key must be changed \
+         first",
+        if n == 1 { "index" } else { "indexes" },
+        rules
+            .iter()
+            .take(NAMED)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", "),
+        more(rules.len()),
+        reasons
+            .iter()
+            .take(3)
+            .copied()
+            .collect::<Vec<_>>()
+            .join("; "),
+        if reasons.len() > 3 {
+            format!(" and {} other reasons", reasons.len() - 3)
+        } else {
+            String::new()
+        },
+    ))
+}
+
+/// Print a warning of the start-up on stderr. In a test, the lines are also kept for the thread
+/// that asked (`warnings_of`), so a test can count them.
+fn warn(line: String) {
+    keep(&line);
+    eprintln!("{line}");
+}
+
+#[cfg(not(test))]
+fn keep(_line: &str) {}
+
+#[cfg(test)]
+fn keep(line: &str) {
+    sink::WARNINGS.with(|w| {
+        if let Some(lines) = w.borrow_mut().as_mut() {
+            lines.push(line.to_string());
+        }
+    });
+}
+
+/// The warnings a test asked to see, per thread (`warnings_of`).
+#[cfg(test)]
+mod sink {
+    thread_local! {
+        pub(super) static WARNINGS: std::cell::RefCell<Option<Vec<String>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+}
+
+/// Runs `f` and returns, with its result, the warnings `warn` printed on this thread meanwhile.
+#[cfg(test)]
+pub(crate) fn warnings_of<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+    let before = sink::WARNINGS.with(|w| w.replace(Some(Vec::new())));
+    let out = f();
+    let lines = sink::WARNINGS
+        .with(|w| w.replace(before))
+        .unwrap_or_default();
+    (out, lines)
 }
 
 fn norm(rec: &Fields, f: &str) -> J {

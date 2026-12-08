@@ -695,6 +695,14 @@ description = "Quitar el vínculo de una cuenta con una identidad Microsoft. Se 
 label = "Definir solo Microsoft"
 description = "Hacer que una cuenta inicie sesión solo con Microsoft (rechaza entonces la contraseña y la clave de acceso por sí solas), o desactivarlo. Indique id y sso_only (true o false). La cuenta debe estar vinculada y al menos otros dos administradores deben seguir iniciando sesión localmente con un segundo factor. Cierra las sesiones de la cuenta"
 
+[labels.es.model.user_account.field.sso_email]
+label = "Dirección de inicio de sesión de Microsoft"
+description = "La dirección que dio Microsoft en el último inicio de sesión abierto, con la que compara la lista de concesiones; vacía si el inicio de sesión abierto no gestiona la cuenta"
+
+[labels.es.model.user_account.field.sso_name]
+label = "Nombre de Microsoft"
+description = "El nombre que dio Microsoft en el último inicio de sesión abierto; vacío si el inicio de sesión abierto no gestiona la cuenta"
+
 [labels.es.model.sso_provider]
 name = "Inicio de sesión con Microsoft"
 description = "El inquilino de Microsoft Entra con el que inician sesión las personas: un solo inquilino, fijado por su ID. Solo lo cambian los administradores, nunca un agente"
@@ -742,6 +750,74 @@ description = "Establecer el inquilino de Microsoft Entra con el que inician ses
 [labels.es.model.sso_provider.action.clear]
 label = "Eliminar"
 description = "Eliminar la configuración del inicio de sesión con Microsoft. Los vínculos se conservan. Las cuentas que inician sesión solo con Microsoft solo podrán entrar entonces por los administradores que conservan contraseña y segundo factor. Se rechaza para agentes"
+
+[labels.es.model.sso_provider.field.auto_create]
+label = "Creación automática de cuentas"
+description = "Si un primer inicio de sesión de Microsoft del inquilino, sin nadie vinculado, crea por sí mismo una cuenta solo de Microsoft (el inicio de sesión abierto)"
+
+[labels.es.model.sso_provider.field.allowed_domains]
+label = "Dominios permitidos"
+description = "Los dominios de las direcciones de inicio de sesión que admite el inicio de sesión abierto, separados por comas; vacío no admite a nadie"
+
+[labels.es.model.sso_provider.field.default_groups]
+label = "Grupos predeterminados"
+description = "Los grupos de cada cuenta que gestiona el inicio de sesión abierto, separados por comas"
+
+[labels.es.model.sso_provider.field.trust_idp_for_admins]
+label = "Confiar en Microsoft para los administradores"
+description = "Si un inicio de sesión de Microsoft basta para un administrador de la lista de concesiones, sin segundo factor de obop"
+
+[labels.es.model.sso_provider.action.set_open]
+label = "Configurar el inicio de sesión abierto"
+description = "Cambiar el inicio de sesión abierto: auto_create (requiere dos administradores que inicien sesión localmente con un segundo factor), allowed_domains, default_groups y trust_idp_for_admins. Lo que no se indica conserva su valor. Rechazado para agentes"
+
+[labels.es.model.sso_grant]
+name = "Lista de concesiones del inicio de sesión de Microsoft"
+description = "Los grupos que recibe cada dirección del inicio de sesión abierto de Microsoft. Decide los grupos que dio, al instante y en cada inicio de sesión; los grupos dados a mano no se tocan nunca. Solo la cambian administradores; un agente solo puede proponer un cambio"
+
+[labels.es.model.sso_grant.field.email]
+label = "Dirección de inicio de sesión"
+description = "La dirección de inicio de sesión de la entrada, comparada sin distinguir mayúsculas"
+
+[labels.es.model.sso_grant.field.groups]
+label = "Grupos"
+description = "Los grupos de la dirección, separados por comas. Entrada de add: la lista completa después"
+
+[labels.es.model.sso_grant.field.accounts]
+label = "Cuentas"
+description = "Las cuentas que el inicio de sesión abierto gestiona con esta dirección, separadas por comas"
+
+[labels.es.model.sso_grant.field.csv]
+label = "Texto CSV"
+description = "Entrada de import: toda la lista como texto CSV con las columnas email y groups; sustituye la lista. Resultado de export: la lista en esa forma"
+
+[labels.es.model.sso_grant.field.dry_run]
+label = "Simulación"
+description = "Entrada de import: solo decir qué cambiaría"
+
+[labels.es.model.sso_grant.field.result]
+label = "Resultado"
+description = "Resultado de remove, import y apply: qué cambió, en palabras"
+
+[labels.es.model.sso_grant.action.add]
+label = "Añadir"
+description = "Dar sus grupos a una dirección de inicio de sesión (la lista completa; una entrada existente se sustituye). Se aplica al instante a la cuenta gestionada de esa dirección. platform.admin solo mientras queden dos administradores locales con segundo factor. Indicar email y groups"
+
+[labels.es.model.sso_grant.action.remove]
+label = "Quitar"
+description = "Quitar la entrada de una dirección de inicio de sesión. Los grupos que dio se quitan de la cuenta al instante; los dados a mano se quedan. Indicar email"
+
+[labels.es.model.sso_grant.action.import]
+label = "Importar"
+description = "Sustituir toda la lista por un texto CSV (columnas email y groups) y aplicarla al instante. Cada fila se comprueba primero; una fila errónea no cambia nada. Indicar csv y, opcionalmente, dry_run"
+
+[labels.es.model.sso_grant.action.export]
+label = "Exportar"
+description = "Toda la lista como texto CSV (columnas email y groups), en la forma que lee import"
+
+[labels.es.model.sso_grant.action.apply]
+label = "Aplicar"
+description = "Aplicar ahora la lista y los grupos predeterminados a cada cuenta gestionada (tras una restauración o cuando vuelva a haber dos administradores locales)"
 
 [labels.es.model.instance_brand]
 name = "Marca de la instancia"
@@ -1130,3 +1206,59 @@ description = "Resultado de set: el propietario de antes"
 [labels.es.model.route_owner.action.set]
 label = "Fijar propietario"
 description = "Decir quién responde a una ruta desde la siguiente petición: indique id (un id de ruta, o ARBOL:fallback para las rutas de un árbol que ninguna ruta posee) y owner (local o upstream). Solo una persona que tenga routes.operator puede ejecutarlo"
+
+[labels.es.model.route_owner.field.contract]
+label = "Contrato"
+description = "Resultado de status: el contrato de la ruta, name@major"
+
+[labels.es.model.route_owner.field.path]
+label = "Camino"
+description = "Resultado de status: el camino de la ruta bajo el prefijo de su árbol"
+
+[labels.es.model.route_owner.field.methods]
+label = "Métodos"
+description = "Resultado de status: los métodos de la ruta, separados por comas"
+
+[labels.es.model.route_owner.field.access]
+label = "Acceso"
+description = "Resultado de status: key si la ruta pide una clave de servicio, open si no pide ninguna"
+
+[labels.es.model.route_owner.field.group]
+label = "Grupo"
+description = "Resultado de status: el grupo que una cuenta necesita para la ruta; vacío en una ruta abierta"
+
+[labels.es.model.route_owner.field.calls]
+label = "Llamadas"
+description = "Resultado de status: las llamadas de los últimos 28 días (hoy y los 27 anteriores), de ambos propietarios juntos"
+
+[labels.es.model.route_owner.field.calls_local]
+label = "Llamadas respondidas aquí"
+description = "Resultado de status: las llamadas de los últimos 28 días que respondió la instancia"
+
+[labels.es.model.route_owner.field.calls_upstream]
+label = "Llamadas respondidas por el servicio externo"
+description = "Resultado de status: las llamadas de los últimos 28 días que respondió el servicio externo"
+
+[labels.es.model.route_owner.field.idle]
+label = "Inactiva"
+description = "Resultado de status: verdadero si la ruta no tuvo ninguna llamada en los últimos 28 días"
+
+[labels.es.model.route_owner.field.limit_per_day]
+label = "Límite por día"
+description = "Resultado de status: las llamadas que una dirección puede hacer a una ruta abierta en un día UTC; vacío si no hay o la ruta no es abierta"
+
+[labels.es.model.route_owner.field.no_limit]
+label = "Sin límite"
+description = "Resultado de status: verdadero en una ruta abierta sin límite por dirección"
+
+[labels.es.model.route_owner.field.caller]
+label = "Llamante"
+description = "Entrada de status: un llamante que contar (el id de una cuenta de servicio, o unknown:XXXXXXXX para una clave desconocida como la muestra el registro). Resultado: lo mismo"
+
+[labels.es.model.route_owner.field.caller_calls]
+label = "Llamadas del llamante"
+description = "Resultado de status si se da caller: las llamadas de ese llamante en los últimos 28 días"
+
+[labels.es.model.route_owner.action.status]
+label = "Estado"
+description = "Solo lectura: cada ruta de los árboles de rutas de los módulos con su propietario, sus llamadas de los últimos 28 días por propietario (la instancia o el servicio externo) y si una ruta abierta no tiene límite por dirección. Con id para una ruta, con caller para las llamadas de un llamante. Una ruta sin llamadas en 28 días es idle"

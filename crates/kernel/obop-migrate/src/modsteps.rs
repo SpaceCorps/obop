@@ -42,6 +42,7 @@ use crate::ddl::{self, Policy};
 use crate::ledger::{self, Class, Entry, Status as EntryStatus};
 use crate::sqllint::{self, SqlKind, Statement};
 use crate::{Drift, Migrator, RunOptions, RunReport, Verify};
+use obop_storage::ModuleRole;
 use obop_storage::modsql::SqlSession;
 use obop_storage::{DdlLimits, Fields, Op, SchemaFacts};
 use serde_json::Value as J;
@@ -124,11 +125,44 @@ pub struct SqlStep {
     pub compat_n_minus_1: bool,
     pub downtime: bool,
     pub tables: Vec<String>,
+    /// The imports of other modules the step's text names (`schema.view`), for the hint of a
+    /// step that fails because the view is not there yet. Not part of the checksum.
+    pub reads: Vec<String>,
     pub statements: Vec<Statement>,
     digest: String,
 }
 
+/// The command that gives a typed model its table, and with it the read view `_own_<model>` that
+/// a step may read (D99 Decision 18). A step that fails because the view is not there says it
+/// ([`SqlStep::missing_read_view_hint`]), in a run of the migrator and in the replay of a restore,
+/// and `obop-ops` recognises the failure of a restore by this text.
+pub const LAYOUT_APPLY_COMMAND: &str = "obop storage layout apply MODEL";
+
 impl SqlStep {
+    /// What to add to the error `e` of this step when it failed because the read view of one of the
+    /// module's own typed models is not there (the model has no table in this database): the
+    /// views the step reads, and the command that makes the table. `None` for any other failure.
+    pub fn missing_read_view_hint(&self, e: &str) -> Option<String> {
+        if !(e.contains("does not exist") || e.contains("42P01")) {
+            return None;
+        }
+        let prefix = format!("{}._own_", crate::sqllint::SELF_SCHEMA);
+        let own: Vec<&str> = self
+            .reads
+            .iter()
+            .filter(|r| r.starts_with(&prefix))
+            .map(String::as_str)
+            .collect();
+        if own.is_empty() {
+            return None;
+        }
+        // D99 Decision 18: the view of a model that is not on the typed layout is not made.
+        Some(format!(
+            "; the step reads {}, the view of a typed model of this module: it exists only when the model has its own table (`{LAYOUT_APPLY_COMMAND}` makes it) and `obop migrate run` has made the view, which it does before the module's steps",
+            own.join(", ")
+        ))
+    }
+
     /// SHA-256 of the step's definition, hex: what the ledger records and compares.
     pub fn checksum(&self) -> String {
         let text = format!(
@@ -179,6 +213,18 @@ impl ModuleSteps {
     /// Lint and number a module's steps. The error says which module and step and lists every
     /// problem the lint found, one per line.
     pub fn new(module: &str, migrations: &[ModuleMigration]) -> Result<ModuleSteps, String> {
+        Self::new_linked(module, migrations, &[])
+    }
+
+    /// [`ModuleSteps::new`] for a module that declares imports (D99 Decision 17): `imports` are
+    /// the views of other modules it may read, each as the exporter's schema and the view. The
+    /// steps that name one are noted (`SqlStep::reads`), so that a step that fails because the
+    /// exporting module's step has not run yet can say so.
+    pub fn new_linked(
+        module: &str,
+        migrations: &[ModuleMigration],
+        imports: &[(String, String)],
+    ) -> Result<ModuleSteps, String> {
         let schema = format!("mod_{module}");
         if module.is_empty()
             || module.len() > 40
@@ -212,8 +258,14 @@ impl ModuleSteps {
                     ));
                 }
             }
-            match sqllint::lint(m.sql, m.kind) {
+            match sqllint::lint_linked(module, imports, m.sql, m.kind) {
                 Ok(statements) => {
+                    let lowered = m.sql.to_lowercase();
+                    let reads: Vec<String> = imports
+                        .iter()
+                        .map(|(s, v)| format!("{s}.{v}"))
+                        .filter(|q| lowered.contains(q.as_str()))
+                        .collect();
                     let ddl = statements
                         .iter()
                         .map(|s| s.class)
@@ -230,6 +282,7 @@ impl ModuleSteps {
                         compat_n_minus_1: m.compat_n_minus_1,
                         downtime: m.downtime,
                         tables: m.tables.iter().map(|t| t.to_string()).collect(),
+                        reads,
                         statements,
                         digest: ledger::sha256_hex(sqllint::normalise(m.sql).as_bytes()),
                     });
@@ -342,6 +395,129 @@ impl Migrator {
     /// The modules this migrator knows steps of.
     pub fn module_steps(&self) -> &[ModuleSteps] {
         &self.modules
+    }
+
+    /// What the modules declare they export and import (D99 Decision 17). The declarations are
+    /// checked before a run writes anything, a step of an importer may name its imports, and when
+    /// the steps have run the grants between modules are made and the catalogue is checked.
+    pub fn with_module_links(mut self, links: obop_storage::modlink::Links) -> Migrator {
+        self.links = links;
+        self
+    }
+
+    /// The declared links.
+    pub fn module_links(&self) -> &obop_storage::modlink::Links {
+        &self.links
+    }
+
+    /// The role a step of `module` runs for: its group, the imports it may reach and the exports it
+    /// must keep. `last` is true for the module's last step.
+    fn role_of(&self, module: &str, last: bool) -> Result<Option<ModuleRole>, String> {
+        let Some(group) = self.group_of(module)? else {
+            return Ok(None);
+        };
+        Ok(Some(ModuleRole {
+            group,
+            imports: self
+                .links
+                .imports_of(module)
+                .iter()
+                .map(|v| v.qualified())
+                .collect(),
+            exports: self.links.exports_of(module),
+            reads: self.links.read_allowances_of(module),
+            last_step: last,
+        }))
+    }
+
+    /// The grants between modules, made when the steps have run (D99 Decision 17): `SELECT` on each
+    /// declared import for the importer's group, a revoke of what a group holds of another
+    /// module's schema that is not declared, and the check that every declared export is a plain
+    /// view of its own schema and every group still reaches only its own schema and its imports.
+    /// One transaction; nothing is kept when anything fails. Not run in a dry run, nor without the
+    /// module login role (`module_problems` refused such a run before it began, for a module with
+    /// steps to run), nor for a build whose modules declare no SQL.
+    pub(crate) fn sync_links(
+        &self,
+        opts: &RunOptions,
+        report: &mut RunReport,
+    ) -> Result<(), String> {
+        if opts.dry_run {
+            return Ok(());
+        }
+        report.module_links.extend(self.sync_module_links()?);
+        Ok(())
+    }
+
+    /// The reads of the modules' own typed models (D99 Decision 18), made before any module step
+    /// runs: a step may create a view over `{schema}._own_<model>`, so the view and the grants
+    /// must be there first. The same transaction as [`sync_module_links`], not strict (a model
+    /// that is not typed yet is reported, and a step that needs it fails with the hint). Not run
+    /// in a dry run, nor when no module declares a read.
+    ///
+    /// [`sync_module_links`]: Migrator::sync_module_links
+    pub(crate) fn sync_reads_first(
+        &self,
+        opts: &RunOptions,
+        report: &mut RunReport,
+    ) -> Result<(), String> {
+        if opts.dry_run
+            || self.backend.kind() != "postgres"
+            || self.links.modules().iter().all(|m| m.reads.is_empty())
+        {
+            return Ok(());
+        }
+        let Some(login) = &self.module_login else {
+            return Ok(());
+        };
+        let declared = self.links.problems();
+        if !declared.is_empty() {
+            return Err(declared.join("; "));
+        }
+        let plan = self.links.plan(login)?;
+        let done = self.backend.module_links_sync(&plan, false).map_err(|e| {
+            format!("the reads of the modules' own typed models (D99 Decision 18) could not be made: {e}")
+        })?;
+        report.module_links.extend(
+            done.granted
+                .into_iter()
+                .map(|g| format!("granted {g}"))
+                .chain(done.revoked.into_iter().map(|r| format!("revoked {r}")))
+                .chain(done.waiting.into_iter().map(|w| format!("waiting: {w}"))),
+        );
+        Ok(())
+    }
+
+    /// The grants between modules (D99 Decision 17), made now: the declarations are checked, then
+    /// `SELECT` on each declared import for the importer's group is granted, what a group holds of
+    /// another module's schema beyond its imports is revoked, and every declared export and import
+    /// is checked in the catalogue. One transaction on the owner role's connection; nothing is kept
+    /// when anything is wrong. Idempotent. Nothing happens for a build with no module that owns
+    /// SQL, on a database that is not PostgreSQL, or without the module login role. `obop migrate
+    /// run` calls it at the end of every run, also when no step was pending. One line per change.
+    pub fn sync_module_links(&self) -> Result<Vec<String>, String> {
+        if self.links.modules().is_empty() || self.backend.kind() != "postgres" {
+            return Ok(Vec::new());
+        }
+        let Some(login) = &self.module_login else {
+            return Ok(Vec::new());
+        };
+        let declared = self.links.problems();
+        if !declared.is_empty() {
+            return Err(declared.join("; "));
+        }
+        let plan = self.links.plan(login)?;
+        let done = self.backend.module_links_sync(&plan, true).map_err(|e| {
+            format!(
+                "the grants between modules (D99 Decision 17) could not be made, and the module steps that ran are kept: {e}"
+            )
+        })?;
+        Ok(done
+            .granted
+            .into_iter()
+            .map(|g| format!("granted {g}"))
+            .chain(done.revoked.into_iter().map(|r| format!("revoked {r}")))
+            .collect())
     }
 
     fn group_of(&self, module: &str) -> Result<Option<String>, String> {
@@ -523,11 +699,13 @@ impl Migrator {
         Ok(())
     }
 
-    /// One line per module with steps to run whose declared time zone the server does not list.
+    /// One line per module with steps to run whose declared session the database does not meet:
+    /// a time zone the server does not list, or another locale than the declared one.
     /// A step would run under what PostgreSQL makes of the word ("UTC+2" is two hours behind UTC
-    /// to it), its data would be kept, and the step's checksum does not cover the session, so
-    /// fixing the declaration would not run it again. A rehearsal asks this too.
-    pub(crate) fn module_zone_problems(&self) -> Result<Vec<String>, String> {
+    /// to it), or build its indexes and keep its text in the order of another locale, its data
+    /// would be kept, and the step's checksum does not cover the session, so fixing the
+    /// declaration would not run it again. A rehearsal asks this too.
+    pub(crate) fn module_session_problems(&self) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for m in &self.modules {
             let current = self.module_stored(&m.module)?;
@@ -536,19 +714,23 @@ impl Migrator {
             }
             if let Some(zone) = self.backend.module_unlisted_time_zone(&m.session)? {
                 out.push(format!(
-                    "module {}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names: no step was run",
+                    "module {}: declares the time zone {zone:?}, which this database server does not list in pg_timezone_names",
                     m.module
                 ));
+            }
+            if let Some(line) = self.backend.module_locale_problem(&m.module, &m.session)? {
+                out.push(line);
             }
         }
         Ok(out)
     }
 
     /// What a run needs to be true of the databases before it writes anything: the server lists
-    /// each module's time zone, the module login role is named, and the schemas and the groups
-    /// exist. One line per thing that is not ready.
+    /// each module's time zone and database locale, the module login role is named, and the
+    /// schemas and the groups exist. One line per thing that is not ready.
     pub fn module_problems(&self) -> Result<Vec<String>, String> {
-        let mut out = self.module_zone_problems()?;
+        let mut out = self.links.problems();
+        out.extend(self.module_session_problems()?);
         for m in &self.modules {
             let current = self.module_stored(&m.module)?;
             let tables: Vec<String> = m
@@ -664,8 +846,19 @@ impl Migrator {
                 .backend
                 .apply(&[ledger::failed_attempt(&*self.backend, row)]);
         }
+        let missing = e.contains("does not exist") || e.contains("42P01");
+        let hint = if let Some(h) = s.missing_read_view_hint(e) {
+            h
+        } else if !s.reads.is_empty() && missing {
+            format!(
+                "; the step reads {}: if the module that exports it has not made the view yet (its steps run in the order of the build, each module's steps all together), put that module before this one in the build, or read the import only inside a PL/pgSQL function body, which is not looked at until it runs",
+                s.reads.join(", ")
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "module {} sql step {:04} ({}) failed: {e}; {kept}",
+            "module {} sql step {:04} ({}) failed: {e}{hint}; {kept}",
             s.module, s.version, s.name
         )
     }
@@ -704,9 +897,6 @@ impl Migrator {
             let facts: SchemaFacts =
                 self.backend
                     .module_schema_facts(&m.schema, &tables, group.as_deref())?;
-            if opts.rehearsal {
-                self.prepare_rehearsal(m, current)?;
-            }
             for s in pending {
                 let started = Instant::now();
                 let texts = s.texts();
@@ -726,6 +916,7 @@ impl Migrator {
                 }
                 let limits = self.limits(m.session);
                 let role = facts.current_user.clone();
+                let module_role = self.role_of(&m.module, s.version == m.latest())?;
                 match s.kind {
                     SqlKind::Sql => {
                         let note = format!("{} statement(s)", texts.len());
@@ -742,7 +933,7 @@ impl Migrator {
                                 &texts,
                                 &ops,
                                 &limits,
-                                group.as_deref(),
+                                module_role.as_ref(),
                             )
                         })
                         .map_err(|e| {
@@ -804,7 +995,7 @@ impl Migrator {
                             .put(),
                             self.stamp_module(s),
                         ];
-                        let r = if group.is_none() {
+                        let r = if module_role.is_none() {
                             self.backend.apply(&ops)
                         } else {
                             self.with_lock_retries(|| {
@@ -813,7 +1004,7 @@ impl Migrator {
                                     &[],
                                     &ops,
                                     &limits,
-                                    group.as_deref(),
+                                    module_role.as_ref(),
                                 )
                             })
                         };
@@ -829,24 +1020,56 @@ impl Migrator {
     }
 
     /// A rehearsal runs on a copy of the records that holds no module tables (it restores the
-    /// records of a backup only, not its module rows): make the schema, and run the steps that the
-    /// copy's version says have run, without a ledger row, so that the steps still to run find
-    /// what they change.
-    fn prepare_rehearsal(&self, m: &ModuleSteps, current: u32) -> Result<(), String> {
-        let limits = self.limits(m.session);
-        // A rehearsal starts from nothing of the module's: what an earlier one left in the scratch
-        // database (it was killed, or its clean-up failed) would make the first step fail.
+    /// records of a backup only, not its module rows). Before anything of the modules is made, the
+    /// schemas that an earlier rehearsal left in the scratch database (it was killed, or its
+    /// clean-up failed) are dropped, once, and the schema of EVERY module of the migrator is made,
+    /// also of a module that has no step to run: a pending step may read another module's export
+    /// when it runs. True when this was done; nothing is done, and false is returned, when no
+    /// module has a step to run (the rehearsal then makes nothing of the modules).
+    ///
+    /// The schemas are dropped here and never again during the run, so the steps of one module do
+    /// not take away what an earlier module's replay or steps made (item 1 of the module SQL
+    /// lifecycle: a drop per module left only the last module's schema, so a step that reads
+    /// another module's view at create time failed, and the rehearsal proved only the last
+    /// module).
+    pub(crate) fn clear_rehearsal(&self) -> Result<bool, String> {
+        let mut pending = false;
+        for m in &self.modules {
+            let current = self.module_stored(&m.module)?;
+            if m.steps.iter().any(|s| s.version > current) {
+                pending = true;
+                break;
+            }
+        }
+        if !pending {
+            return Ok(false);
+        }
         self.drop_rehearsal_schemas()?;
-        self.backend.module_ddl_statement(
-            &m.schema,
-            &format!("CREATE SCHEMA IF NOT EXISTS {}", m.schema),
-            &limits,
-        )?;
-        for s in m.steps.iter().filter(|s| s.version <= current) {
-            for t in s.texts() {
-                self.with_lock_retries(|| {
-                    self.backend.module_ddl_statement(&m.schema, &t, &limits)
-                })?;
+        for m in &self.modules {
+            self.backend.module_ddl_statement(
+                &m.schema,
+                &format!("CREATE SCHEMA IF NOT EXISTS {}", m.schema),
+                &self.limits(m.session),
+            )?;
+        }
+        Ok(true)
+    }
+
+    /// The second half of preparing a rehearsal, after the reads of the modules' own typed models
+    /// are made ([`clear_rehearsal`](Self::clear_rehearsal) made the schemas): every module's
+    /// steps that the copy's version says have run are run again, without a ledger row, in the
+    /// order of the build and each module's steps in their order, as they ran on the database the
+    /// copy was taken of. The steps still to run then find what they change and what they read.
+    pub(crate) fn replay_rehearsal(&self) -> Result<(), String> {
+        for m in &self.modules {
+            let current = self.module_stored(&m.module)?;
+            let limits = self.limits(m.session);
+            for s in m.steps.iter().filter(|s| s.version <= current) {
+                for t in s.texts() {
+                    self.with_lock_retries(|| {
+                        self.backend.module_ddl_statement(&m.schema, &t, &limits)
+                    })?;
+                }
             }
         }
         Ok(())

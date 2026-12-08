@@ -56,6 +56,10 @@ function convert(c: Cond, f: FieldMeta | undefined): ServerFilter[] | null {
     }
     case "isnot": {
       // A text is compared exactly, as the browser does (a package's `name != "[erased]"`).
+      // On a date only "not None" is sent: the browser compares another value by its month.
+      if (f.kind === "date" && c.v.every((v) => v === "")) {
+        return [{ field: f.name, op: "is_null", value: false }];
+      }
       if (f.kind !== "select" && f.kind !== "ref" && f.kind !== "text") return null;
       return c.v.map((v): ServerFilter =>
         v === ""

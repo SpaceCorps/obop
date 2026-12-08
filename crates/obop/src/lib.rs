@@ -5,9 +5,11 @@
 //! A customer's binary does the same with its own modules:
 //! `obop::run(obop::Build::stock().module(MyModule))`, where `MyModule` implements
 //! `obop_native::NativeModule`. The public surface is `run`, `Build`, `BuildError`,
-//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`; the native module
-//! API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate `obop-native`, and the
-//! version number counts the breaking changes of both.
+//! `ModuleSqlConfig` (the settings of [`Build::module_sql`]) and `app::App`, and with the `testkit`
+//! feature (off in every release build) `testkit`, the test kit of a customer build (D98 C4). The
+//! native module API itself (the trait, `Ctx` and `NATIVE_API_VERSION`) is in the crate
+//! `obop-native`, and the version number counts the breaking changes of both.
+//! `docs/CUSTOMER-BUILDS.md` is the guide for the author of a customer crate.
 
 #[cfg(test)]
 mod account_tests;
@@ -27,6 +29,8 @@ mod backup_gate_tests;
 mod bank_matching;
 #[cfg(test)]
 mod bank_matching_tests;
+#[cfg(test)]
+mod binary_routes_tests;
 #[cfg(test)]
 mod blobs_tests;
 mod brand_cmd;
@@ -63,6 +67,7 @@ mod drive_admin_tests;
 mod drive_source;
 #[cfg(test)]
 mod drive_tests;
+mod erase_cmd;
 #[cfg(test)]
 mod error_seam_tests;
 mod expense_policy;
@@ -90,8 +95,11 @@ mod invoice_posting_tests;
 mod jobs_host;
 #[cfg(test)]
 mod kinds_tests;
+mod layout_cli;
 #[cfg(test)]
 mod limits_tests;
+#[cfg(test)]
+mod literal_headers_tests;
 #[cfg(test)]
 mod mcp_tests;
 #[cfg(test)]
@@ -136,7 +144,10 @@ mod read_only_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
+mod route_counters_tests;
+#[cfg(test)]
 mod route_shape_tests;
+mod routes_cmd;
 #[cfg(test)]
 mod routes_tests;
 #[cfg(test)]
@@ -175,6 +186,8 @@ mod stock_count;
 #[cfg(test)]
 mod stock_count_tests;
 mod storage_cli;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 mod update_cmd;
 #[cfg(test)]
 mod update_move_tests;
@@ -183,6 +196,8 @@ mod update_tests;
 mod upload_cmd;
 #[cfg(test)]
 mod upload_cmd_tests;
+#[cfg(test)]
+mod venue_bookings_tests;
 
 use app::{App, DevAuth};
 pub use build::{Build, BuildError};
@@ -196,7 +211,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 const USAGE: &str = "usage: obop <command>
-  --version                                     the name, the core version and the commit the build was made from: obop 0.2.2 (abcdef012345)
+  --version                                     the name, the core version and the commit the build was made from: obop 0.2.3 (abcdef012345)
   modules labels TARGET LANG                    a label template (every translatable text, English values) for a module, bundled package or FILE
   modules check [--complete] [--catalog] [FILE...]
                                                 the install gate over linked modules, or over package files (no database):
@@ -219,6 +234,11 @@ const USAGE: &str = "usage: obop <command>
   modules sql provision [--dry-run]             module SQL (D99): with the owner role (--db URL) and the login role named by OBOP_DB_MODULE_ROLE,
                                                 make the group role, schema and grants of every module of the build that declares
                                                 SQL; --dry-run prints each module's declared session and database locale and the statements, and connects to nothing
+  modules sql erase --list | --subject KEY [--dry-run]
+                                                module SQL (D99): erase a person from the tables the modules declared as keyed by a person,
+                                                every module in one transaction (a failure erases nothing); --dry-run counts what it would
+                                                touch and changes nothing; --list prints the declarations and connects to nothing; counts go to
+                                                the security log (module_erase), never the subject. Runs on the module pool (OBOP_MODULE_DATABASE_URL)
   sequences backfill [MODEL [FIELD]]            number the records that were created before their sequence field existed
   admin create USER [--groups a,b | --all-groups]
                                                 create a user; the password is read from stdin
@@ -242,6 +262,17 @@ const USAGE: &str = "usage: obop <command>
   admin sso only USER on|off                    make USER sign in with Microsoft only (needs a binding, one sign-in with the button
                                                 after it, and two other administrators who keep a password
                                                 and a second factor), or turn that off
+  admin sso set auto_create|trust_idp_for_admins on|off
+  admin sso set allowed_domains|default_groups LIST
+                                                the open sign-in (D106): make an account at a person's first Microsoft sign-in
+                                                (only for the allowed domains, never for guests), the groups every such account
+                                                gets, and whether platform.admin from the grant list needs no obop second factor.
+                                                A LIST is separated by commas or spaces; - is none. Off by default
+  admin sso grants [list] | get EMAIL | add EMAIL GROUPS | remove EMAIL | apply
+  admin sso grants import FILE.csv [--dry-run] | export [--out FILE]
+                                                the grant list (D106): which groups the accounts of a sign-in address get. A change
+                                                applies at once and at every sign-in; it only takes groups the list gave. Import
+                                                replaces the list (columns email, groups; one bad row changes nothing)
   admin brand status                            the instance branding (name, slug, logo, a title and a message per language, and the
                                                 title, logo address, accent and tab icon of the public shop): what is in force and
                                                 where each value comes from, the titles and messages that are stored, and any
@@ -264,6 +295,15 @@ const USAGE: &str = "usage: obop <command>
                                                 seeing it (no database; a key under 32 characters or with fewer than 12 different
                                                 ones is refused). Service accounts and keys are the commands service_account.* and
                                                 service_key.* (`obop call service_key issue account=NAME days=90`)
+  routes status [ROUTE] [--caller WHO] [--json]
+                                                D102 R5: every route of the build's module route trees with who answers it (the instance
+                                                or an upstream service), its calls of the last 28 days by owner, a note when an open
+                                                route has no limit per address or a route had no call in 28 days; --caller counts one
+                                                caller (an account id, or unknown:XXXXXXXX as the counts show an unknown key). The
+                                                same as `obop call route_owner status`; needs the group routes.operator
+  routes openapi CONTRACT [--out FILE]          D102 R5: the OpenAPI 3.1 document of one contract (name@major) of the build's route trees,
+                                                every route of it, written without a server and without a database; a server gives a
+                                                caller the part whose group the caller holds, at /api/openapi-CONTRACT.json
   platform serve [--addr A] [--static DIR]      the control plane: sign up and get your own instance
       --provisioner local|sliplane|fake         (default local: child processes on this machine)
       --instance-static DIR                     backoffice build served by local instances
@@ -361,6 +401,18 @@ const USAGE: &str = "usage: obop <command>
                                                 configured). A lent scratch database is emptied again, uploaded files included.
                                                 --record-later keeps the result for a script that has one more check to make;
                                                 --record-from adds that check and records it
+  storage layout plan MODEL [--revert] [--dry-run] | rehearse MODEL --from BACKUP --scratch URL [--revert] [--out FILE]
+  storage layout apply|revert MODEL [--dry-run] [--gates strict|relaxed] [--backup FILE] [--backup-dir DIR]
+                                                [--rehearsal FILE] [--window] [--disk-ok] [--owner-db URL] [--allow-plain]
+                                                convert a model that declares layout = \"typed\" from documents to its own
+                                                PostgreSQL table, and back (D104 Decision 9). CLI only. `plan` lists, without a value,
+                                                every record and field the table cannot hold and stores the plan; `rehearse` runs
+                                                the swap and the way back on a restore of a backup into a scratch database, compares
+                                                the exports and measures the pause of the model's writes; `apply` and `revert` need,
+                                                as `migrate run` does: a verified backup under 24 hours old, the stored plan, room on
+                                                the disk, the receipt, a free migration lock and --window above 1,000,000 records
+                                                (a model with no records needs none). One transaction: a failure leaves the layout
+                                                as it was. The writes of the model wait for it; other models' do not
   storage prune-indexes [--db URL] [--yes]     list the unique indexes (obop_uq_*) that no installed model declares, and
                                                 drop them with --yes (each logged as storage_index_dropped)
   storage indexes [--db URL] [--json]          the declared and automatic indexes: wanted, valid, invalid, building, missing, orphan, unmanaged
@@ -578,6 +630,13 @@ pub fn run(build: Build) -> ExitCode {
     let (up_record, args) = take_opt(&args, "--record");
     let (up_type, args) = take_opt(&args, "--content-type");
     let (up_url, args) = take_opt(&args, "--url");
+    let (route_caller, args) = take_opt(&args, "--caller");
+    let subject_flag = args.contains(&"--subject");
+    let (erase_subject, args) = take_opt(&args, "--subject");
+    // `--subject` takes the next word whatever it is, so a forgotten key would swallow `--dry-run`
+    // and turn a dry run into a real erase: the erase command refuses a value that is missing or
+    // is a flag (a key that begins with two hyphens is not a key).
+    let erase_subject_bad = subject_flag && erase_subject.is_none_or(|v| v.starts_with("--"));
     let (flags, args): (Vec<&str>, Vec<&str>) = args.into_iter().partition(|a| {
         matches!(
             *a,
@@ -598,6 +657,7 @@ pub fn run(build: Build) -> ExitCode {
                 | "--default-account-types"
                 | "--allow-straight-line"
                 | "--all"
+                | "--list"
         )
     });
     let has = |f: &str| flags.contains(&f);
@@ -665,6 +725,12 @@ pub fn run(build: Build) -> ExitCode {
         }),
         ["modules", "list"] => modules_list(&opts),
         ["modules", "sql", "provision"] => modules_sql_provision(&opts, has("--dry-run")),
+        ["modules", "sql", "erase"] if erase_subject_bad => Err(fail(
+            "error: --subject needs a value, the key of the person (not a flag): obop modules sql erase --subject KEY [--dry-run]",
+        )),
+        ["modules", "sql", "erase"] => {
+            erase_cmd::modules_sql_erase(&opts, erase_subject, has("--dry-run"), has("--list"))
+        }
         ["modules", "tree"] => modules_tree(&opts, None),
         ["modules", "tree", id] => modules_tree(&opts, Some(id)),
         ["modules", "plan", target] => modules_plan(&opts, target),
@@ -719,6 +785,10 @@ pub fn run(build: Build) -> ExitCode {
             )
         }
         ["admin", "sso", "clear"] => accounts_cmd::sso_clear(&opts),
+        ["admin", "sso", "set", setting, value] => accounts_cmd::sso_set(&opts, setting, value),
+        ["admin", "sso", "grants", words @ ..] => {
+            accounts_cmd::sso_grants(&opts, words, has("--dry-run"), out_file)
+        }
         ["admin", "sso", verb @ ("bind" | "unbind" | "only"), user] => {
             accounts_cmd::sso_account(&opts, verb, user, None)
         }
@@ -858,6 +928,11 @@ pub fn run(build: Build) -> ExitCode {
             "get",
             &[&format!("model={model}"), &format!("id={id}")],
         ),
+        ["routes", "status"] => routes_cmd::status(&opts, None, route_caller, has("--json")),
+        ["routes", "openapi", contract] => routes_cmd::openapi(&opts, contract, out_file),
+        ["routes", "status", id] => {
+            routes_cmd::status(&opts, Some(id), route_caller, has("--json"))
+        }
         ["mcp"] => mcp(&opts),
         ["commands"] => commands(&opts),
         ["openapi"] => openapi_cmd::run(&opts.build, out_file),
@@ -1134,7 +1209,7 @@ fn modules_check_files_for(build: &Build, files: &[&str], complete: bool, catalo
 /// prints the statements and connects to nothing, for an operator who runs them by hand.
 fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
     use obop_storage::modsql::{
-        check_login_role, check_module_id, provision, provision_sql_repeatable,
+        check_login_role, check_module_id, provision_linked, provision_sql_repeatable,
     };
     let ids = o.build.sql_module_ids();
     if ids.is_empty() {
@@ -1156,7 +1231,9 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         // The only place the binary says what its modules declare, and it connects to nothing:
         // the locale of a database is fixed when it is made. The values must pass the build's
         // own check first, so that none of them can end its comment line.
-        o.build.check().map_err(|e| fail(&format!("error: {e}")))?;
+        o.build
+            .check_sessions()
+            .map_err(|e| fail(&format!("error: {e}")))?;
         for (id, session) in o.build.sql_sessions(&ids) {
             println!("-- Module {id} declares: {session}.");
         }
@@ -1174,6 +1251,40 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
                 println!("{s};");
             }
         }
+        // Reads between modules (D99 Decision 17): the grant of each declared import, guarded by
+        // the view's existence. It does not revoke what is no longer declared: the command
+        // without --dry-run does.
+        o.build
+            .check_links()
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        let links = o.build.links().map_err(|e| fail(&format!("error: {e}")))?;
+        let plan = links
+            .plan(&login)
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        let grants = obop_storage::modlink::sync_sql_repeatable(&plan);
+        if !grants.is_empty() {
+            println!(
+                "-- Reads between modules: SELECT on each declared import, once the exporting module's steps have made the view."
+            );
+        }
+        for s in grants {
+            println!("{s};");
+        }
+        // D99 Decision 18: the reads of a module's own typed models are made by obop, from the
+        // catalogue of typed tables, which a script that connects to nothing cannot read.
+        for m in plan.modules.iter().filter(|m| !m.reads.is_empty()) {
+            for r in &m.reads {
+                println!(
+                    "-- Module {}: reads the typed table of its model {} ({}). `obop modules sql provision` and `obop migrate run` make the view {}.{} and grant SELECT on those columns to {}, once the model is on the typed layout; this script does not.",
+                    m.module,
+                    r.model,
+                    r.columns.join(", "),
+                    m.schema,
+                    r.view,
+                    m.group
+                );
+            }
+        }
         println!("COMMIT;");
         return Ok(());
     }
@@ -1187,7 +1298,12 @@ fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
             "error: module SQL needs PostgreSQL: --db must be a postgres:// address",
         ));
     }
-    let lines = provision(url, &login, &ids).map_err(|e| fail(&format!("error: {e}")))?;
+    o.build
+        .check_links()
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    let links = o.build.links().map_err(|e| fail(&format!("error: {e}")))?;
+    let lines = provision_linked(url, &login, &ids, Some(&links))
+        .map_err(|e| fail(&format!("error: {e}")))?;
     for l in lines {
         println!("{l}");
     }
@@ -1700,6 +1816,25 @@ fn read_all(
     }
 }
 
+/// A command-line value as the JSON type its field's kind takes: a number or money field an
+/// integer, a bool field a boolean, a `json` field any JSON value (`'{"a":1}'`, `'"text"'`), a
+/// `text_list` field a JSON array (`'["a","b"]'`). A value that does not parse stays a string, and
+/// the command's own check refuses it where the kind takes no string (a `text_list`); a `json`
+/// field takes a bare word as the JSON string it is, so a text is quoted only to be unambiguous.
+fn cli_value(kind: &str, v: &str) -> Value {
+    let typed = match kind {
+        "number" | "money" => v.parse().map(Value::Int).ok(),
+        "bool" => v.parse().map(Value::Bool).ok(),
+        "json" => serde_json::from_str(v).ok().map(|j| Value::from_json(&j)),
+        "text_list" => serde_json::from_str::<serde_json::Value>(v)
+            .ok()
+            .filter(serde_json::Value::is_array)
+            .map(|j| Value::from_json(&j)),
+        _ => None,
+    };
+    typed.unwrap_or_else(|| Value::text(v))
+}
+
 /// One call of `obop call` against an app that is already open.
 fn call_in(
     app: &App,
@@ -1733,12 +1868,7 @@ fn call_in(
                         _ => {}
                     }
                 }
-                let typed = match kind_of(k) {
-                    "number" | "money" => v.parse().map(Value::Int).ok(),
-                    "bool" => v.parse().map(Value::Bool).ok(),
-                    _ => None,
-                };
-                (k.to_string(), typed.unwrap_or_else(|| Value::text(v)))
+                (k.to_string(), cli_value(kind_of(k), v))
             })
             .collect(),
     );
@@ -1940,6 +2070,23 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
         Err(e) => return Err(fail(&format!("error: {e}"))),
     }
     state.set_trust_proxy(o.trust_proxy);
+    // The open routes a build declared (D102 R4, Q148): say which are not limited, and which have a
+    // limit that cannot count, because the server does not run behind a proxy it trusts or has no
+    // secret key from the environment.
+    for line in state.open_routes().iter().filter_map(|o| o.start_line()) {
+        eprintln!("{line}");
+    }
+    // The counts of the routes (D102 Decision 17: 28 days after their day, and the count of an
+    // address of an open limit after its day) are removed: at start, then every hour.
+    if state.sweep_route_counters().is_some() {
+        let state = state.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+                state.sweep_route_counters();
+            }
+        });
+    }
     state.set_back_office_path(if o.public_site { &o.admin_prefix } else { "/" });
     state.set_default_language(default_language);
     if let Some(l) = default_language {
@@ -2438,6 +2585,34 @@ mod tests {
     use http_body_util::BodyExt;
     use serde_json::{Value as J, json};
     use tower::ServiceExt;
+
+    /// `obop call` gives a `json` field any JSON value and a `text_list` field an array, so the
+    /// kinds of D104 can be written from the command line as they are over REST.
+    #[test]
+    fn cli_values_of_the_kinds_of_d104_are_json() {
+        assert_eq!(
+            cli_value("json", r#"{"a":[1,true,null]}"#),
+            Value::from_json(&json!({"a": [1, true, null]}))
+        );
+        assert_eq!(cli_value("json", "5"), Value::Int(5));
+        assert_eq!(cli_value("json", r#""x""#), Value::text("x"));
+        assert_eq!(cli_value("json", "{broken"), Value::text("{broken"));
+        assert_eq!(
+            cli_value("text_list", r#"["a","b"]"#),
+            Value::List(vec![Value::text("a"), Value::text("b")])
+        );
+        // Not an array: stays a string, which the command refuses for a `text_list`.
+        assert_eq!(cli_value("text_list", "a,b"), Value::text("a,b"));
+        assert_eq!(
+            cli_value("text_list", r#"{"a":1}"#),
+            Value::text(r#"{"a":1}"#)
+        );
+        // The kinds that were typed before are unchanged, and a numeric stays its text.
+        assert_eq!(cli_value("number", "7"), Value::Int(7));
+        assert_eq!(cli_value("bool", "true"), Value::Bool(true));
+        assert_eq!(cli_value("numeric", "1.50"), Value::text("1.50"));
+        assert_eq!(cli_value("text", "7"), Value::text("7"));
+    }
 
     /// An app on a fresh in-memory database with real authentication (cheap hashing).
     fn real() -> (axum::Router, Arc<Auth>) {
@@ -4072,6 +4247,7 @@ mod bundled_packages {
         ("purchase_order", "received"),
         ("subscriptions_subscription", "cancelled"),
         ("timesheets_entry", "approved"),
+        ("venue_bookings_booking", "played"),
     ];
 
     fn call(
@@ -4166,6 +4342,8 @@ mod bundled_packages {
         fn input(&mut self, model: &str, state: Option<&str>, open: &mut Vec<String>) -> Value {
             let fields: Vec<FieldInfo> = self.meta[model].fields.clone();
             let mut m = BTreeMap::new();
+            let mut number_seq: i64 = 0;
+            let mut datetime_seq: i64 = 0;
             for f in fields {
                 // Computed values, numbers and read-only fields (D95) are the system's to give.
                 if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
@@ -4198,18 +4376,27 @@ mod bundled_packages {
                         Value::Text("sample".chars().take(max).collect())
                     }
                     "longtext" => Value::text("a longer sample text"),
-                    "number" => Value::Int(1),
+                    "number" => {
+                        number_seq += 1;
+                        Value::Int(number_seq)
+                    }
                     "money" => Value::Int(12_345),
                     // The sample periods (2026-01-31) are closed by the walk below, and an entry
                     // dated in a closed period is frozen by its lock date (D77).
                     "date" if model == "accounting_move" => Value::text("2026-02-15"),
                     "date" => Value::text("2026-01-31"),
-                    "datetime" => Value::text("2026-01-31T09:30:00Z"),
+                    "datetime" => {
+                        datetime_seq += 1;
+                        Value::Text(format!("2026-01-31T{:02}:30:00Z", (9 + datetime_seq) % 24))
+                    }
                     "decimal" => Value::Text(match f.scale.unwrap_or(0) {
                         0 => "1".to_string(),
                         n => format!("1.{}", "5".repeat(usize::from(n))),
                     }),
                     "bool" => Value::Bool(true),
+                    "numeric" => Value::text("1.50"),
+                    "json" => Value::map([("sample", Value::Bool(true))]),
+                    "text_list" => Value::List(vec![Value::text("sample")]),
                     "select" => match state {
                         Some(s) if f.name == state_field(model) => Value::text(s),
                         _ => Value::text(f.options[0]),
@@ -4265,7 +4452,7 @@ mod bundled_packages {
             id
         }
 
-        fn create(&self, model: &str, input: Value) -> String {
+        fn create(&self, model: &str, mut input: Value) -> String {
             // A signing link is made by `sign_link.create`, which mints the secret and takes only
             // the request: the sample (every field filled in) is written to the store instead.
             if model == "sign_link" {
@@ -4286,6 +4473,12 @@ mod bundled_packages {
             }
             // The evidence fields of a signature request belong to the signer door; only an
             // administrator writes them by hand.
+            // venue_bookings: end_minute must be greater than start_minute (end > start).
+            if model == "venue_bookings_booking"
+                && let Value::Map(m) = &mut input
+            {
+                m.insert("end_minute".to_string(), Value::Int(2));
+            }
             let p = if self.pkg_models.contains(model) && model != "sign_request" {
                 &self.pkg_user
             } else {
@@ -4309,6 +4502,10 @@ mod bundled_packages {
             if model == "sign_request" {
                 fields.remove("document_id");
                 fields.remove("document_file");
+            }
+            // venue_bookings: end_minute must be greater than start_minute (end > start).
+            if model == "venue_bookings_booking" {
+                fields.insert("end_minute".to_string(), Value::Int(2));
             }
             let id = self.app.store.insert(model, fields).unwrap();
             // An entry is posted only with an amount (accounting 0.3.1): one balanced line.
@@ -5161,7 +5358,7 @@ mod bundled_packages {
                 }
             }
         }
-        assert_eq!(files.len(), 6 * 34);
+        assert_eq!(files.len(), 6 * 35);
         let refs: Vec<&str> = files.iter().map(String::as_str).collect();
         assert!(modules_check_files(&refs, true).is_ok());
     }

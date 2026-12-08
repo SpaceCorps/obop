@@ -21,9 +21,15 @@ pub fn field_schema(f: &FieldInfo) -> J {
         "number" => json!({"type": "integer"}),
         "money" => json!({"type": "integer"}),
         "bool" => json!({"type": "boolean"}),
+        // A typed model's dates hold `infinity` and years that no JSON Schema `format` allows.
+        "date" | "datetime" if f.wide_range => json!({"type": "string"}),
         "date" => json!({"type": "string", "format": "date"}),
         "datetime" => json!({"type": "string", "format": "date-time"}),
         "decimal" => json!({"type": "string", "pattern": f.decimal_pattern()}),
+        "numeric" => json!({"type": "string"}),
+        // Any JSON value, a JSON null included (D104 Decision 2).
+        "json" => json!({}),
+        "text_list" => json!({"type": "array", "items": {"type": ["string", "null"]}}),
         "select" => json!({"type": "string", "enum": f.options}),
         _ => json!({"type": "string"}),
     };
@@ -31,6 +37,12 @@ pub fn field_schema(f: &FieldInfo) -> J {
     let mut desc = f.description.to_string();
     match f.kind {
         "money" => desc.push_str(" (integer, minor currency units such as cents; never a float)"),
+        "date" if f.wide_range => desc.push_str(
+            " (a calendar date from 4714-11-24 BC to 5874897-12-31, or infinity or -infinity, in the form PostgreSQL writes it: 2026-03-29, 0044-03-15 BC, 10000-01-01, a year of four digits at least and ' BC' after a year before 1 AD)",
+        ),
+        "datetime" if f.wide_range => desc.push_str(
+            " (an instant from 4714-11-24 BC to 294276-12-31, or infinity or -infinity: RFC 3339 with an offset or Z, such as 2026-03-29T01:30:00Z, a year of four to six digits, and ' BC' after the instant for a year before 1 AD; microsecond precision; returned in UTC as YYYY-MM-DDTHH:MM:SS.ffffffZ)",
+        ),
         "date" => desc.push_str(" (calendar date, YYYY-MM-DD)"),
         "datetime" => desc.push_str(
             " (an instant: RFC 3339 with an offset or Z, such as 2026-03-29T01:30:00Z; microsecond precision; returned in UTC as YYYY-MM-DDTHH:MM:SS.ffffffZ)",
@@ -41,6 +53,13 @@ pub fn field_schema(f: &FieldInfo) -> J {
             f.precision.unwrap_or(0),
             f.scale.unwrap_or(0)
         )),
+        "numeric" => desc.push_str(
+            " (a number sent and returned as a STRING such as \"1.50\", never a JSON number: PostgreSQL's unconstrained numeric, each value keeps its own scale; NaN, Infinity and -Infinity are values; it compares as a number)",
+        ),
+        "json" => desc.push_str(" (any JSON value; it cannot be filtered or ordered)"),
+        "text_list" => desc.push_str(
+            " (a list of strings, each of which may be null; it cannot be filtered or ordered)",
+        ),
         "ref" => desc.push_str(&format!(
             " (the id of a {} record)",
             f.to.unwrap_or("referenced")
@@ -129,7 +148,7 @@ fn query_properties() -> J {
                 "type": "object",
                 "required": ["field", "op"],
                 "properties": {
-                    "field": {"type": "string"},
+                    "field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field): a reference field of this model, then of the model it names, then a field (or id) of the last. A hop the caller may not see leaves the path empty and the row stays."},
                     "op": {"type": "string", "enum": OPS},
                     "value": {"description": "Omit for is_null; an array for in. Decimals and instants are strings; a decimal compares as a number, an instant as a point in time whatever offset it is written with."},
                     "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "On a date or datetime field: compare the period it falls in; value is then the period label (2026-04, 2026-Q2, 2026-W15, 2026-04-01). This is the explicit date-in-zone conversion."},
@@ -143,7 +162,7 @@ fn query_properties() -> J {
                 "type": "object",
                 "required": ["field"],
                 "properties": {
-                    "field": {"type": "string"},
+                    "field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field): a reference field of this model, then of the model it names, then a field (or id) of the last. A hop the caller may not see leaves the path empty and the row stays."},
                     "dir": {"type": "string", "enum": ["asc", "desc"]}
                 }
             }
@@ -163,9 +182,9 @@ fn aggregate_schema() -> J {
                 "type": "array",
                 "maxItems": 2,
                 "items": {"oneOf": [
-                    {"type": "string", "description": "A field name."},
+                    {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field; a hop the caller may not see leaves the path empty)."},
                     {"type": "object", "required": ["field"], "properties": {
-                        "field": {"type": "string"},
+                        "field": {"type": "string", "description": "A field name, or a path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field)."},
                         "bucket": {"type": "string", "enum": ["day", "week", "iso_week", "month", "quarter", "year"], "description": "Required for date and datetime fields. Weeks start on Monday; iso_week is YYYY-Www; quarter is YYYY-Qn."},
                         "zone": {"type": "string", "description": "For a datetime: an IANA time zone name (default: the platform zone)."}
                     }}
@@ -176,7 +195,7 @@ fn aggregate_schema() -> J {
                 "maxItems": 8,
                 "items": {"type": "object", "required": ["op"], "properties": {
                     "op": {"type": "string", "enum": ["count", "sum", "min", "max", "avg"]},
-                    "field": {"type": "string", "description": "A number, money or decimal field (avg: decimal only under obop's own text rules). Omit for count of every record; count with a field counts the records where it is not empty. min and max also take date, datetime, text and select fields when the query pushdown follows the database's rules (D105). A decimal measure is a string."},
+                    "field": {"type": "string", "description": "A path across up to 3 references, r1.r2.f (needs OBOP_QUERY_PUSHDOWN=on, else it is an unknown field), may stand for the field. A number, money or decimal field (avg: decimal only under obop's own text rules). Omit for count of every record; count with a field counts the records where it is not empty. min and max also take date, datetime, text and select fields when the query pushdown follows the database's rules (D105). A decimal measure is a string."},
                     "scale": {"type": "integer", "minimum": 0, "maximum": 12, "description": "avg only: digits after the point (default: the field's; under the database's rules, PostgreSQL's own scale, or 0 when a round is given)."},
                     "round": {"type": "string", "enum": ["half_even", "half_up", "down"], "description": "avg only (default half_even; half_up under the database's rules, with a scale). Under the database's rules a round with no scale rounds to 0 places."}
                 }}
@@ -552,6 +571,7 @@ mod tests {
             labels: Default::default(),
             descriptions: Default::default(),
             option_labels: Default::default(),
+            wide_range: false,
             governed: false,
             computed: false,
             unique: false,
@@ -589,6 +609,23 @@ mod tests {
             "string",
             "the type does not change"
         );
+    }
+
+    /// A date or an instant of a typed model holds PostgreSQL's whole range and `infinity`
+    /// (D104, OR-47 (e)): no `format` of JSON Schema allows that, and the description says what is
+    /// written. Every other date keeps its `format`.
+    #[test]
+    fn a_wide_date_has_no_format_and_says_its_forms() {
+        for (kind, plain) in [("date", "date"), ("datetime", "date-time")] {
+            let mut f = field(kind);
+            assert_eq!(field_schema(&f)["format"], plain);
+            f.wide_range = true;
+            let s = field_schema(&f);
+            assert_eq!(s["type"], "string");
+            assert!(s.get("format").is_none(), "{s}");
+            let d = s["description"].as_str().unwrap();
+            assert!(d.contains("infinity") && d.contains("BC"), "{d}");
+        }
     }
 
     #[test]
@@ -648,6 +685,7 @@ mod tests {
             labels: Default::default(),
             descriptions: Default::default(),
             option_labels: Default::default(),
+            wide_range: false,
             governed: false,
             computed: false,
             unique: false,

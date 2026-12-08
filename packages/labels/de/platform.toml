@@ -695,6 +695,14 @@ description = "Die Bindung eines Kontos an eine Microsoft-Identität entfernen. 
 label = "Nur Microsoft setzen"
 description = "Ein Konto nur mit Microsoft anmelden lassen (es lehnt dann Passwort und Passkey allein ab) oder das wieder ausschalten. Angeben: id und sso_only (true oder false). Das Konto muss gebunden sein, und mindestens zwei andere Administratoren müssen sich weiter lokal mit einem zweiten Faktor anmelden. Beendet die Sitzungen des Kontos"
 
+[labels.de.model.user_account.field.sso_email]
+label = "Microsoft-Anmeldeadresse"
+description = "Die Anmeldeadresse, die Microsoft bei der letzten offenen Anmeldung gab und mit der die Berechtigungsliste vergleicht; leer, wenn die offene Anmeldung das Konto nicht verwaltet"
+
+[labels.de.model.user_account.field.sso_name]
+label = "Microsoft-Name"
+description = "Der Name, den Microsoft bei der letzten offenen Anmeldung gab; leer, wenn die offene Anmeldung das Konto nicht verwaltet"
+
 [labels.de.model.sso_provider]
 name = "Microsoft-Anmeldung"
 description = "Der Microsoft-Entra-Mandant, mit dem sich Personen anmelden: ein Mandant, festgelegt durch seine ID. Nur Administratoren ändern ihn, nie ein Agent"
@@ -742,6 +750,74 @@ description = "Den Microsoft-Entra-Mandanten festlegen, mit dem sich Personen an
 [labels.de.model.sso_provider.action.clear]
 label = "Entfernen"
 description = "Die Konfiguration der Microsoft-Anmeldung entfernen. Bindungen bleiben. Konten, die sich nur mit Microsoft anmelden, kommen dann nur noch über die Administratoren hinein, die Passwort und zweiten Faktor behalten. Für Agenten abgelehnt"
+
+[labels.de.model.sso_provider.field.auto_create]
+label = "Konten automatisch anlegen"
+description = "Ob eine erste Microsoft-Anmeldung des Mandanten, an die niemand gebunden ist, selbst ein Konto nur mit Microsoft anlegt (die offene Anmeldung)"
+
+[labels.de.model.sso_provider.field.allowed_domains]
+label = "Zugelassene Domänen"
+description = "Die Domänen der Anmeldeadressen, die die offene Anmeldung zulässt, durch Kommas getrennt; leer lässt niemanden zu"
+
+[labels.de.model.sso_provider.field.default_groups]
+label = "Standardgruppen"
+description = "Die Gruppen, die jedes von der offenen Anmeldung verwaltete Konto hat, durch Kommas getrennt"
+
+[labels.de.model.sso_provider.field.trust_idp_for_admins]
+label = "Microsoft für Administratoren vertrauen"
+description = "Ob eine Microsoft-Anmeldung für einen Administrator aus der Berechtigungsliste genügt, ohne zweiten Faktor von obop"
+
+[labels.de.model.sso_provider.action.set_open]
+label = "Offene Anmeldung einstellen"
+description = "Die offene Anmeldung ändern: auto_create (braucht zwei Administratoren, die sich lokal mit einem zweiten Faktor anmelden), allowed_domains, default_groups und trust_idp_for_admins. Nicht Angegebenes behält seinen Wert. Abgelehnt für Agenten"
+
+[labels.de.model.sso_grant]
+name = "Berechtigungsliste der Microsoft-Anmeldung"
+description = "Die Gruppen, die jede Anmeldeadresse der offenen Microsoft-Anmeldung erhält. Sie bestimmt die von ihr vergebenen Gruppen sofort und bei jeder Anmeldung; von Hand vergebene Gruppen bleiben unberührt. Nur Administratoren ändern sie; ein Agent kann eine Änderung nur vorschlagen"
+
+[labels.de.model.sso_grant.field.email]
+label = "Anmeldeadresse"
+description = "Die Anmeldeadresse des Eintrags, ohne Rücksicht auf Groß- und Kleinschreibung verglichen"
+
+[labels.de.model.sso_grant.field.groups]
+label = "Gruppen"
+description = "Die Gruppen der Adresse, durch Kommas getrennt. Eingabe von add: die vollständige Liste danach"
+
+[labels.de.model.sso_grant.field.accounts]
+label = "Konten"
+description = "Die Konten, die die offene Anmeldung unter dieser Adresse verwaltet, durch Kommas getrennt"
+
+[labels.de.model.sso_grant.field.csv]
+label = "CSV-Text"
+description = "Eingabe von import: die ganze Liste als CSV-Text mit den Spalten email und groups; sie ersetzt die Liste. Ergebnis von export: die Liste in dieser Form"
+
+[labels.de.model.sso_grant.field.dry_run]
+label = "Probelauf"
+description = "Eingabe von import: nur sagen, was sich ändern würde"
+
+[labels.de.model.sso_grant.field.result]
+label = "Ergebnis"
+description = "Ergebnis von remove, import und apply: was sich geändert hat, in Worten"
+
+[labels.de.model.sso_grant.action.add]
+label = "Eintragen"
+description = "Einer Anmeldeadresse ihre Gruppen geben (die vollständige Liste; ein Eintrag wird ersetzt). Gilt sofort für das verwaltete Konto dieser Adresse. platform.admin nur, solange zwei lokale Administratoren mit zweitem Faktor bleiben. Angeben: email und groups"
+
+[labels.de.model.sso_grant.action.remove]
+label = "Entfernen"
+description = "Den Eintrag einer Anmeldeadresse entfernen. Die von ihm vergebenen Gruppen werden dem Konto sofort genommen; von Hand vergebene bleiben. Angeben: email"
+
+[labels.de.model.sso_grant.action.import]
+label = "Importieren"
+description = "Die ganze Liste durch einen CSV-Text (Spalten email und groups) ersetzen und sofort anwenden. Jede Zeile wird zuerst geprüft; eine fehlerhafte Zeile ändert nichts. Angeben: csv und optional dry_run"
+
+[labels.de.model.sso_grant.action.export]
+label = "Exportieren"
+description = "Die ganze Liste als CSV-Text (Spalten email und groups), in der Form, die import liest"
+
+[labels.de.model.sso_grant.action.apply]
+label = "Anwenden"
+description = "Die Liste und die Standardgruppen jetzt auf jedes verwaltete Konto anwenden (nach einer Wiederherstellung oder wenn es wieder zwei lokale Administratoren gibt)"
 
 [labels.de.model.instance_brand]
 name = "Marke der Instanz"
@@ -1130,3 +1206,59 @@ description = "Ergebnis von set: der Besitzer davor"
 [labels.de.model.route_owner.action.set]
 label = "Besitzer setzen"
 description = "Festlegen, wer eine Route ab der nächsten Anfrage beantwortet: id angeben (eine Routen-ID, oder BAUM:fallback für die Pfade eines Baums, die keine Route besitzt) und owner (local oder upstream). Nur eine Person mit routes.operator darf es ausführen"
+
+[labels.de.model.route_owner.field.contract]
+label = "Vertrag"
+description = "Ergebnis von status: der Vertrag der Route, name@major"
+
+[labels.de.model.route_owner.field.path]
+label = "Pfad"
+description = "Ergebnis von status: der Pfad der Route unterhalb des Präfixes ihres Baums"
+
+[labels.de.model.route_owner.field.methods]
+label = "Methoden"
+description = "Ergebnis von status: die Methoden der Route, durch Kommas getrennt"
+
+[labels.de.model.route_owner.field.access]
+label = "Zugang"
+description = "Ergebnis von status: key, wenn die Route einen Dienstschlüssel verlangt, open, wenn sie keinen verlangt"
+
+[labels.de.model.route_owner.field.group]
+label = "Gruppe"
+description = "Ergebnis von status: die Gruppe, die ein Konto für die Route braucht; leer bei einer offenen Route"
+
+[labels.de.model.route_owner.field.calls]
+label = "Aufrufe"
+description = "Ergebnis von status: die Aufrufe der letzten 28 Tage (heute und die 27 Tage davor), beide Eigentümer zusammen"
+
+[labels.de.model.route_owner.field.calls_local]
+label = "Hier beantwortete Aufrufe"
+description = "Ergebnis von status: die Aufrufe der letzten 28 Tage, die die Instanz beantwortet hat"
+
+[labels.de.model.route_owner.field.calls_upstream]
+label = "Upstream beantwortete Aufrufe"
+description = "Ergebnis von status: die Aufrufe der letzten 28 Tage, die der Upstream-Dienst beantwortet hat"
+
+[labels.de.model.route_owner.field.idle]
+label = "Ungenutzt"
+description = "Ergebnis von status: wahr, wenn die Route in den letzten 28 Tagen keinen Aufruf hatte"
+
+[labels.de.model.route_owner.field.limit_per_day]
+label = "Grenze pro Tag"
+description = "Ergebnis von status: die Aufrufe, die eine Adresse pro UTC-Tag an eine offene Route richten darf; leer, wenn es keine gibt oder die Route nicht offen ist"
+
+[labels.de.model.route_owner.field.no_limit]
+label = "Ohne Grenze"
+description = "Ergebnis von status: wahr bei einer offenen Route ohne Grenze pro Adresse"
+
+[labels.de.model.route_owner.field.caller]
+label = "Aufrufer"
+description = "Eingabe von status: ein zu zählender Aufrufer (die ID eines Dienstkontos oder unknown:XXXXXXXX für einen unbekannten Schlüssel, wie das Protokoll ihn zeigt). Ergebnis: dasselbe"
+
+[labels.de.model.route_owner.field.caller_calls]
+label = "Aufrufe des Aufrufers"
+description = "Ergebnis von status, wenn caller angegeben ist: die Aufrufe dieses Aufrufers in den letzten 28 Tagen"
+
+[labels.de.model.route_owner.action.status]
+label = "Stand"
+description = "Nur lesen: jede Route der Routenbäume der Module mit ihrem Eigentümer, ihren Aufrufen der letzten 28 Tage je Eigentümer (die Instanz oder der Upstream-Dienst) und ob eine offene Route keine Grenze pro Adresse hat. Mit id für eine Route, mit caller für die Aufrufe eines Aufrufers. Eine Route ohne Aufruf in 28 Tagen ist idle"

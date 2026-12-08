@@ -4,8 +4,10 @@
 
 use crate::sysfields::{ChangeRow, Stage};
 use crate::tracked::Tracking;
+use crate::typed::{Side, TypedSpec};
 use crate::{Fields, Op, Result, WriteCtx};
 use serde_json::Value as J;
+use std::sync::Arc;
 
 /// Why an atomic batch was not applied. Nothing was changed in either case.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +36,25 @@ pub(crate) trait TxView {
     fn tx_insert(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()>;
     fn tx_put(&mut self, model: &str, id: &str, fields: &Fields) -> Result<()>;
     fn tx_delete(&mut self, model: &str, id: &str) -> Result<()>;
+    /// The typed layout of `model` (D104), if it has one: its records follow the write contract
+    /// of [`TypedSpec::write`] on every backend.
+    fn typed(&self, model: &str) -> Option<Arc<TypedSpec>> {
+        let _ = model;
+        None
+    }
+    /// The typed layout of a model that declares it and still holds documents, waiting for the
+    /// swap of D104 Decision 9 (`None` on a backend that has no such model). Its writes have the
+    /// values checked as the column would hold them ([`TypedSpec::check_waiting`], D104 Q171, the
+    /// owner's ruling of 2026-12-02, OR-50); the record stays a document, and its ids are not
+    /// rewritten.
+    fn waiting(&self, model: &str) -> Option<Arc<TypedSpec>> {
+        let _ = model;
+        None
+    }
+    /// Who computes what the database would (defaults such as `now()`, generated columns).
+    fn side(&self) -> Side {
+        Side::Obop
+    }
     /// Hand the database the tickets of the write (D77): the transaction-local setting
     /// `obop.ctx`, which its guard triggers read. Backends without guards ignore it.
     fn tx_context(&mut self, _json: &str) -> Result<()> {
@@ -91,6 +112,14 @@ pub(crate) fn run_ops(
     if let Some(setting) = ctx.setting() {
         tx.tx_context(&setting).map_err(ApplyError::Storage)?;
     }
+    // A typed model's ids are written as its key's type prints them (D104).
+    let canon_ops;
+    let ops = if ops.iter().any(|o| tx.typed(o.model()).is_some()) {
+        canon_ops = canon_batch(tx, ops)?;
+        &canon_ops[..]
+    } else {
+        ops
+    };
     let erases = ops.iter().any(|o| matches!(o, Op::EraseHistory { .. }));
     // The common case, no model tracked and nothing to erase, keeps no state at all.
     let mut stage = (!tracking.is_empty() || erases).then(|| Stage::new(ctx, tracking));
@@ -113,6 +142,53 @@ pub(crate) fn run_ops(
     }
 }
 
+/// The batch with the id of each step on a typed model as its key's type prints it.
+fn canon_batch(tx: &dyn TxView, ops: &[Op]) -> std::result::Result<Vec<Op>, ApplyError> {
+    let mut out = Vec::with_capacity(ops.len());
+    for (index, op) in ops.iter().enumerate() {
+        let mut op = op.clone();
+        if let Some(spec) = tx.typed(op.model()) {
+            let id = match &mut op {
+                Op::Insert { id, .. }
+                | Op::Put { id, .. }
+                | Op::Merge { id, .. }
+                | Op::Delete { id, .. }
+                | Op::Add { id, .. }
+                | Op::Patch { id, .. }
+                | Op::EraseHistory { id, .. } => id,
+            };
+            *id = spec.canon_id(id).map_err(|why| ApplyError::Conflict {
+                index,
+                reason: format!("{}: the id {why}", spec.model),
+            })?;
+        }
+        out.push(op);
+    }
+    Ok(out)
+}
+
+/// The record of a step on a typed model as its columns hold it (D104 Decision 2), or `rec` as it
+/// is for any other model. `existing` is the stored record of an update.
+fn shaped(
+    tx: &dyn TxView,
+    index: usize,
+    model: &str,
+    id: &str,
+    existing: Option<&Fields>,
+    rec: Fields,
+) -> std::result::Result<Fields, ApplyError> {
+    let refused = |reason| ApplyError::Conflict { index, reason };
+    match tx.typed(model) {
+        Some(spec) => spec.write(id, existing, rec, tx.side()).map_err(refused),
+        // A model that waits for the swap has its values checked, and nothing is computed here:
+        // the swap's copy lets the database do that (D104 Q171).
+        None => match tx.waiting(model) {
+            Some(spec) => spec.check_waiting(id, existing, rec).map_err(refused),
+            None => Ok(rec),
+        },
+    }
+}
+
 /// One step on a record of a model that is not tracked.
 fn plain(tx: &mut dyn TxView, index: usize, op: &Op) -> std::result::Result<(), ApplyError> {
     let conflict = |index: usize, reason: &str| ApplyError::Conflict {
@@ -126,7 +202,8 @@ fn plain(tx: &mut dyn TxView, index: usize, op: &Op) -> std::result::Result<(), 
                 if tx.tx_get(model, id).map_err(st)?.is_some() {
                     return Err(conflict(index, "already exists"));
                 }
-                tx.tx_insert(model, id, fields).map_err(st)?;
+                let fields = shaped(tx, index, model, id, None, fields.clone())?;
+                tx.tx_insert(model, id, &fields).map_err(st)?;
             }
             Op::Add {
                 model,
@@ -139,6 +216,7 @@ fn plain(tx: &mut dyn TxView, index: usize, op: &Op) -> std::result::Result<(), 
             } => {
                 let existing = tx.tx_get(model, id).map_err(st)?;
                 let creating = existing.is_none();
+                let before = existing.clone();
                 let mut rec = match (existing, create) {
                     (Some(r), _) => r,
                     (None, Some(c)) => c.clone(),
@@ -160,6 +238,7 @@ fn plain(tx: &mut dyn TxView, index: usize, op: &Op) -> std::result::Result<(), 
                     return Err(conflict(index, "above the maximum"));
                 }
                 rec.insert(field.clone(), J::from(new));
+                let rec = shaped(tx, index, model, id, before.as_ref(), rec)?;
                 if creating {
                     tx.tx_insert(model, id, &rec).map_err(st)?;
                 } else {
@@ -181,21 +260,27 @@ fn plain(tx: &mut dyn TxView, index: usize, op: &Op) -> std::result::Result<(), 
                 {
                     return Err(conflict(index, "the record changed"));
                 }
+                let before = rec.clone();
                 rec.extend(patch.clone());
+                let rec = shaped(tx, index, model, id, Some(&before), rec)?;
                 tx.tx_put(model, id, &rec).map_err(st)?;
             }
             Op::Put { model, id, fields } => {
-                if tx.tx_get(model, id).map_err(st)?.is_some() {
-                    tx.tx_put(model, id, fields).map_err(st)?;
+                if let Some(before) = tx.tx_get(model, id).map_err(st)? {
+                    let rec = shaped(tx, index, model, id, Some(&before), fields.clone())?;
+                    tx.tx_put(model, id, &rec).map_err(st)?;
                 } else {
-                    tx.tx_insert(model, id, fields).map_err(st)?;
+                    let rec = shaped(tx, index, model, id, None, fields.clone())?;
+                    tx.tx_insert(model, id, &rec).map_err(st)?;
                 }
             }
             Op::Merge { model, id, patch } => {
                 let Some(mut rec) = tx.tx_get(model, id).map_err(st)? else {
                     return Err(conflict(index, "no such record"));
                 };
+                let before = rec.clone();
                 rec.extend(patch.clone());
+                let rec = shaped(tx, index, model, id, Some(&before), rec)?;
                 tx.tx_put(model, id, &rec).map_err(st)?;
             }
             Op::Delete { model, id } => {

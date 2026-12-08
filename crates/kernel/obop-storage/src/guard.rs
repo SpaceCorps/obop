@@ -298,6 +298,30 @@ impl Backend for Guarded {
         }
         r
     }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, module: &str) -> Result<()> {
+        self.inner.layout_set(spec, module)
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        self.inner.next_key(model)
+    }
+    fn layout_status(&self) -> Result<Vec<crate::LayoutRow>> {
+        self.inner.layout_status()
+    }
+    fn layout_plan(
+        &self,
+        model: &str,
+        direction: crate::LayoutDirection,
+    ) -> Result<crate::LayoutPlan> {
+        self.inner.layout_plan(model, direction)
+    }
+    fn layout_apply(&self, model: &str, opts: &crate::SwapOptions) -> Result<crate::SwapDone> {
+        fault::before_write()?;
+        self.inner.layout_apply(model, opts)
+    }
+    fn layout_revert(&self, model: &str, opts: &crate::SwapOptions) -> Result<crate::SwapDone> {
+        fault::before_write()?;
+        self.inner.layout_revert(model, opts)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
     }
@@ -307,11 +331,17 @@ impl Backend for Guarded {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&crate::ModuleRole>,
     ) -> Result<()> {
         fault::before_write()?;
         self.inner
-            .module_ddl_step(schema, statements, ops, limits, group)
+            .module_ddl_step(schema, statements, ops, limits, role)
+    }
+    fn module_links_sync(&self, plan: &crate::LinkPlan, strict: bool) -> Result<crate::LinkSynced> {
+        self.inner.module_links_sync(plan, strict)
+    }
+    fn module_links_check(&self, plan: &crate::LinkPlan, strict: bool) -> Result<Vec<String>> {
+        self.inner.module_links_check(plan, strict)
     }
     fn module_ddl_statement(
         &self,
@@ -326,6 +356,13 @@ impl Backend for Guarded {
         session: &crate::modsql::SqlSession,
     ) -> Result<Option<&'static str>> {
         self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_locale_problem(
+        &self,
+        module: &str,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        self.inner.module_locale_problem(module, session)
     }
     fn module_schema_facts(
         &self,
@@ -395,9 +432,9 @@ impl Backend for Guarded {
     fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
         fault::before_write()?;
-        self.inner.module_wipe(schema)
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

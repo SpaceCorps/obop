@@ -62,6 +62,7 @@ fn every_existing_model_has_the_default_extensions() {
         guard: None,
         rules: Vec::new(),
         no_overlap: None,
+        typed: None,
         ..ext.clone()
     };
     let mut seen = 0;
@@ -98,7 +99,7 @@ fn every_existing_model_has_the_default_extensions() {
 #[test]
 fn the_core_version_is_the_workspace_version() {
     assert_eq!(obop_types::CORE_VERSION, env!("CARGO_PKG_VERSION"));
-    assert_eq!(obop_types::CORE_VERSION, "0.2.2");
+    assert_eq!(obop_types::CORE_VERSION, "0.2.3");
     let v = Version::parse(obop_types::CORE_VERSION).unwrap();
     // The compatibility policy: while below 1.0 a minor bump is breaking, so ^0.2 is 0.2.x.
     assert!(Req::parse("^0.2").unwrap().matches(&v));
@@ -108,7 +109,7 @@ fn the_core_version_is_the_workspace_version() {
 #[test]
 fn every_bundled_package_declares_its_metadata() {
     let all = bundled();
-    assert_eq!(all.len(), 24);
+    assert_eq!(all.len(), 25);
     let builtin: BTreeSet<String> = App::new().modules.iter().map(|m| m.id.clone()).collect();
     let ids: BTreeSet<String> = all.iter().map(|m| m.module.id.clone()).collect();
     for m in &all {
@@ -280,7 +281,7 @@ fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_eve
             .value,
     );
     // 7 built-in (6 modules and the admin module) plus 24.
-    assert_eq!(rows.len(), app.modules.len() + 24);
+    assert_eq!(rows.len(), app.modules.len() + 25);
     for r in &rows {
         let Value::Map(m) = r else { panic!() };
         let id = format!("{:?}", m["id"]);
@@ -323,7 +324,7 @@ fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_eve
         by("projects")["dependents"],
         Value::List(vec![Value::text("timesheets")])
     );
-    assert_eq!(by("base")["version"], Value::text("0.2.2"));
+    assert_eq!(by("base")["version"], Value::text("0.2.3"));
     assert_eq!(by("base")["license"], Value::text("Apache-2.0"));
     let Value::List(base_dependents) = &by("base")["dependents"] else {
         panic!()
@@ -360,7 +361,7 @@ fn the_check_command_applies_the_catalogue_rules_and_reports_warnings() {
         .map(|p| p.to_string_lossy().to_string())
         .collect();
     files.sort();
-    assert_eq!(files.len(), 24);
+    assert_eq!(files.len(), 25);
     let refs: Vec<&str> = files.iter().map(String::as_str).collect();
     assert!(
         modules_check_files_with(&refs, false, true).is_ok(),
@@ -491,7 +492,7 @@ fn the_tree_list_and_plan_commands_run() {
         "{t}"
     );
     let t = app.installer.tree(Some("field_service")).unwrap();
-    assert!(t.contains("base ^0.2  [built in, core 0.2.2]"), "{t}");
+    assert!(t.contains("base ^0.2  [built in, core 0.2.3]"), "{t}");
     assert!(
         t.contains("hr >=0.2, <1  [not installed, marketplace offers 0.5.1]"),
         "{t}"
@@ -549,9 +550,9 @@ async fn the_core_version_is_served_and_an_agent_proposes_a_plan_that_one_approv
     let human = login.1["token"].as_str().unwrap().to_string();
     // The one core version, everywhere it is reported.
     let meta = get(&r, &human, "/api/meta").await;
-    assert_eq!(meta["core_version"], "0.2.2");
+    assert_eq!(meta["core_version"], "0.2.3");
     let api = get(&r, &human, "/api/openapi.json").await;
-    assert_eq!(api["info"]["version"], "0.2.2");
+    assert_eq!(api["info"]["version"], "0.2.3");
     // The plan over HTTP, read-only.
     let (s, plan) = post(
         &r,
@@ -563,7 +564,7 @@ async fn the_core_version_is_served_and_an_agent_proposes_a_plan_that_one_approv
     assert_eq!(s, 200, "{plan}");
     let v = &plan["value"];
     assert_eq!(v["ok"], true);
-    assert_eq!(v["core_version"], "0.2.2");
+    assert_eq!(v["core_version"], "0.2.3");
     assert_eq!(v["steps"][0]["id"], "projects");
     assert_eq!(v["steps"][0]["license"], "Apache-2.0");
     assert_eq!(v["steps"][1]["id"], "timesheets");

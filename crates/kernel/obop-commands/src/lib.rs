@@ -488,6 +488,8 @@ pub struct Dispatcher {
     /// The routes and tree fallbacks that can be answered by an upstream service, with the owner
     /// each starts with (D102 R3): what `route_owner.set` checks an id against.
     route_targets: Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>>,
+    /// Every route of every route tree the build declared, for `route_owner.status` (D102 R5).
+    route_facts: Arc<std::sync::RwLock<Vec<route_owner::RouteFacts>>>,
 }
 
 /// What the route trees (D102 R1) need to know about a command before they bind a route to it.
@@ -514,6 +516,9 @@ pub struct CommandFacts {
     /// system fields), sorted. `None` when no model definition is registered for the command's
     /// model: the shape of its answer is then the command's own and cannot be checked.
     pub output_fields: Option<Vec<String>>,
+    /// The fields of the command's model that hold a stored file (an `image` or a `file`, D60),
+    /// sorted: what a binary route (D102 R4) may serve from the answer.
+    pub blob_fields: Vec<String>,
     /// The handler answers as a document (`Dispatcher::register_document` or
     /// `register_document_read`).
     pub document: bool,
@@ -603,6 +608,11 @@ pub struct FieldInfo {
     pub descriptions: Texts,
     /// Select option -> language -> label.
     pub option_labels: BTreeMap<String, Texts>,
+    /// A `date` or `datetime` of a typed model (D104, OR-47 (e)): it holds PostgreSQL's whole
+    /// range, from 4714-11-24 BC (a date to 5874897-12-31 AD, an instant to 294276-12-31 AD) and
+    /// `infinity` and `-infinity`, in the text PostgreSQL writes them in. Always false for another
+    /// kind and for a model that is not typed, whose dates keep the years 0001 to 9999.
+    pub wide_range: bool,
     /// The field is the target of an action: it moves only through the model's actions (D48).
     pub governed: bool,
     /// Computed from the record and its children when read; read-only (D57).
@@ -1094,6 +1104,8 @@ impl Dispatcher {
                                     .map(|t| t.entry.descriptions.clone())
                                     .unwrap_or_default(),
                                 option_labels: ftr.map(|t| t.options.clone()).unwrap_or_default(),
+                                wide_range: m.def.ext.typed.is_some()
+                                    && matches!(f.kind.name(), "date" | "datetime"),
                                 governed: m.def.governed_fields().contains(&f.name),
                                 computed: f.computed.is_some(),
                                 unique: f.unique.is_some() || f.sequence.is_some(),
@@ -1681,6 +1693,36 @@ impl Dispatcher {
             .insert(id.to_string(), module.to_string());
     }
 
+    /// The ids of the commands that a module refuses for every caller (`refuse_always`), and the
+    /// bulk commands that only run the guards of single commands that are all refused: a
+    /// `bulk_delete` of a model whose `delete` is refused, and a `bulk_upsert` of a model whose
+    /// `create` and `update` both are (D103, the same rule as `can_bulk_delete` and
+    /// `can_bulk_upsert` of the metadata). They are on the command line, in REST and in MCP, where
+    /// the refusal is the answer, and the metadata and the OpenAPI document leave them out (D95).
+    /// The test kit of a customer build reads it to tell that omission from a command that is
+    /// missing.
+    pub fn refused_for_everyone(&self) -> std::collections::BTreeSet<String> {
+        // The same order of the two locks as `commands_outside_meta`.
+        let cmds = self.commands.read().unwrap();
+        let never = self.never.read().unwrap();
+        let mut out: std::collections::BTreeSet<String> = never.keys().cloned().collect();
+        let refused =
+            |model: &str, command: &str| never.contains_key(&format!("{model}.{command}"));
+        for id in cmds.keys() {
+            let hidden = match id.rsplit_once('.') {
+                Some((model, "bulk_delete")) => refused(model, "delete"),
+                Some((model, "bulk_upsert")) => {
+                    refused(model, "create") && refused(model, "update")
+                }
+                _ => false,
+            };
+            if hidden {
+                out.insert(id.clone());
+            }
+        }
+        out
+    }
+
     /// Say that the transition `id` of `module`, which declares no `from`, can start only in
     /// `states`, because a guard of its own refuses it elsewhere (a driver discards a trip that is
     /// recording, ended or rejected, never a confirmed one). The guard still decides; this only
@@ -1862,6 +1904,27 @@ impl Dispatcher {
         self.route_targets.clone()
     }
 
+    /// Add the routes of a tree for `route_owner.status` (D102 R5), replacing those of the same id.
+    /// Declared by the build in every process that has it, as the targets are.
+    pub fn add_route_facts(&self, facts: Vec<route_owner::RouteFacts>) {
+        let mut all = self.route_facts.write().unwrap();
+        for f in facts {
+            all.retain(|x| x.id != f.id);
+            all.push(f);
+        }
+    }
+
+    /// The list of [`Dispatcher::route_facts`], shared with a handler bound before a build
+    /// declares its trees.
+    pub fn route_facts_cell(&self) -> Arc<std::sync::RwLock<Vec<route_owner::RouteFacts>>> {
+        self.route_facts.clone()
+    }
+
+    /// Every route of every declared tree, in the order they were declared.
+    pub fn route_facts(&self) -> Vec<route_owner::RouteFacts> {
+        self.route_facts.read().unwrap().clone()
+    }
+
     /// The routes that an upstream service can answer, in the order they were declared.
     pub fn route_targets(&self) -> Vec<route_owner::RouteTarget> {
         self.route_targets.read().unwrap().clone()
@@ -1872,6 +1935,22 @@ impl Dispatcher {
     pub fn command_facts(&self, id: &str) -> Option<CommandFacts> {
         self.sync();
         let c = self.commands.read().unwrap().get(id).cloned()?;
+        let blob_fields = self
+            .models
+            .read()
+            .unwrap()
+            .get(c.model)
+            .map(|m| {
+                let mut v: Vec<String> = m
+                    .fields
+                    .iter()
+                    .filter(|f| f.kind.is_blob())
+                    .map(|f| f.name.to_string())
+                    .collect();
+                v.sort();
+                v
+            })
+            .unwrap_or_default();
         let output_fields = self.models.read().unwrap().get(c.model).map(|m| {
             let mut v: Vec<String> = m
                 .fields
@@ -1895,6 +1974,7 @@ impl Dispatcher {
             envelope: c.envelope && id.ends_with(".search"),
             report: c.envelope && !id.ends_with(".search"),
             output_fields,
+            blob_fields,
             document: c.document,
         })
     }
@@ -3072,8 +3152,8 @@ pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
 pub use setup::{SetupApi, SetupError, SetupRequest, SetupStatus};
 pub use sign::{Client as SignClient, DoorError, SignForm, SignService};
 pub use sso::{
-    AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoIdentity, SsoLeg,
-    SsoProvider,
+    AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoGrantRow, SsoIdentity,
+    SsoLeg, SsoOpenChange, SsoProfile, SsoProvider,
 };
 pub use store::Store;
 
@@ -3129,6 +3209,8 @@ mod kinds_tests;
 #[cfg(test)]
 mod limits_tests;
 #[cfg(test)]
+mod lock_timeout_tests;
+#[cfg(test)]
 mod lookup_tests;
 #[cfg(test)]
 mod mask_restore_tests;
@@ -3149,6 +3231,8 @@ mod pushdown_tests;
 #[cfg(test)]
 mod read_only_tests;
 #[cfg(test)]
+mod required_json_null_tests;
+#[cfg(test)]
 mod shows_option_tests;
 #[cfg(test)]
 mod sso_anon_tests;
@@ -3159,4 +3243,8 @@ mod tests;
 #[cfg(test)]
 mod unique_bench;
 #[cfg(test)]
+mod unique_start_tests;
+#[cfg(test)]
 mod unique_tests;
+#[cfg(test)]
+mod wide_dates_tests;

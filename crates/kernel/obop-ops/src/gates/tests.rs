@@ -84,6 +84,7 @@ fn gate(b: &Arc<dyn Backend>, url: &str, clock: &Arc<FakeClock>, mode: Mode) -> 
         steps: None,
         module_steps: Vec::new(),
         module_login: None,
+        module_links: Default::default(),
         module_backup: None,
     }
 }
@@ -1754,4 +1755,153 @@ fn a_database_id_is_cut_by_characters_and_a_manifest_with_a_foreign_one_is_refus
         let e = backup::verify_with(&bk, &keys()).unwrap_err();
         assert!(e.contains("not a database id"), "{bad}: {e}");
     }
+}
+
+// ---- H-18 (W63): on PostgreSQL the lock_time gate measures the locks others would wait for ----
+
+/// A function in the module's own schema that keeps its transaction busy for `ms` milliseconds
+/// and takes no lock (the lint refuses the server's `pg_sleep` and a bare `SELECT`, so a step
+/// calls it in an `INSERT ... SELECT`).
+const SPIN: &str = "CREATE FUNCTION {schema}.spin(ms integer) RETURNS integer LANGUAGE plpgsql SET search_path = {schema}, pg_temp AS $$ DECLARE t0 timestamptz := clock_timestamp(); n integer := 0; BEGIN WHILE clock_timestamp() < t0 + ms * interval '1 millisecond' LOOP n := n + 1; END LOOP; RETURN n; END $$;";
+
+/// A rehearsal on a PostgreSQL scratch database of a backup of a small PostgreSQL database, with
+/// these core steps (the real ones when `None`) and these module steps. `None` without a server.
+fn pg_rehearsal(
+    tag: &str,
+    steps: Option<Vec<Step>>,
+    module_steps: Vec<obop_migrate::ModuleSteps>,
+) -> Option<Rehearsal> {
+    use obop_storage::testing::TestDb;
+    let prod = TestDb::new()?;
+    let scratch = TestDb::new()?;
+    let dir = Dir::new(tag);
+    let b = obop_storage::open(prod.url()).unwrap();
+    b.insert("auth_user", "ada", &f(json!({"groups": ["base.user"]})))
+        .unwrap();
+    let clock = Arc::new(FakeClock::at(T0));
+    let bk = backup_now(&b, &dir, "r", &clock);
+    Some(
+        rehearse(&RehearseOptions {
+            backup: bk,
+            keys: keys(),
+            ring: ring(),
+            scratch: Scratch::Url {
+                url: scratch.url().to_string(),
+                keep: false,
+            },
+            avoid: Some(prod.url().to_string()),
+            now: clock.now(),
+            steps,
+            module_steps,
+        })
+        .unwrap(),
+    )
+}
+
+/// A step that takes longer than the limit but holds no lock passes `lock_time` on PostgreSQL:
+/// a core step of the long-lock class that only waits. The gate used to read the time of the
+/// step's transaction, and a loaded machine failed such a step.
+#[test]
+fn a_slow_step_that_holds_no_lock_others_wait_for_passes_lock_time_on_postgresql() {
+    let slow = vec![
+        Step::new(1, "quick", Run::Ops(|_| Ok(Vec::new()))).source("quick"),
+        Step::new(
+            2,
+            "waits, locks nothing",
+            Run::Direct(|_| {
+                std::thread::sleep(Duration::from_millis(1500));
+                Ok("waited".into())
+            }),
+        )
+        .class(Class::Expand)
+        .ddl(DdlClass::Blocking)
+        .tables(&["party"])
+        .source("slow"),
+    ];
+    let Some(r) = pg_rehearsal("pgslowcore", Some(slow), Vec::new()) else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    eprintln!("{}", r.render());
+    assert!(r.longest_step_ms >= 1500, "{}", r.render());
+    let lock = check(&r.checks, "lock_time");
+    assert_eq!(lock.level, Level::Pass, "{}", r.render());
+    assert!(r.passed, "{}", r.render());
+}
+
+/// A module step that makes a table and its index and then works for 1.5 s passes `lock_time` on
+/// PostgreSQL: every lock it holds is on a relation made in its own transaction, which no other
+/// session can see, so nobody waits for it (the shape of a step that makes a partitioned table
+/// with its partitions, which a loaded machine pushed past one second).
+#[test]
+fn a_slow_module_step_whose_locks_are_on_its_own_new_tables_passes_lock_time_on_postgresql() {
+    use obop_migrate::{ModuleMigration, ModuleSteps};
+    let made = vec![
+        ModuleSteps::new(
+            "slowmake",
+            &[
+                ModuleMigration::sql("the spin function", SPIN),
+                ModuleMigration::sql(
+                    "made, indexed and worked on in one transaction",
+                    "CREATE TABLE {schema}.made (id bigint PRIMARY KEY, c integer); CREATE INDEX made_c ON {schema}.made (c); INSERT INTO {schema}.made (id, c) SELECT 1, {schema}.spin(1500);",
+                )
+                .tables(&["made"]),
+            ],
+        )
+        .unwrap(),
+    ];
+    let Some(r) = pg_rehearsal("pgslowmod", None, made) else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    eprintln!("{}", r.render());
+    let step = r
+        .steps
+        .iter()
+        .find(|s| s.1.starts_with("slowmake: made"))
+        .unwrap_or_else(|| panic!("the module step is timed: {:?}", r.steps));
+    assert!(step.2 >= 1500, "{:?}", r.steps);
+    let lock = check(&r.checks, "lock_time");
+    assert_eq!(lock.level, Level::Pass, "{}", r.render());
+    assert!(r.passed, "{}", r.render());
+}
+
+/// A step that holds an ACCESS EXCLUSIVE lock on a table that exists, for longer than the
+/// limit, still fails `lock_time`, and the detail names the table and the lock.
+#[test]
+fn a_step_that_holds_an_access_exclusive_lock_on_an_existing_table_too_long_fails_lock_time_on_postgresql()
+ {
+    use obop_migrate::{ModuleMigration, ModuleSteps};
+    let held = vec![
+        ModuleSteps::new(
+            "heldlock",
+            &[
+                ModuleMigration::sql("the spin function", SPIN),
+                ModuleMigration::sql(
+                    "the table",
+                    "CREATE TABLE {schema}.held (id bigint PRIMARY KEY, c integer);",
+                )
+                .tables(&["held"]),
+                ModuleMigration::sql(
+                    "a wider column, then work under its lock",
+                    "ALTER TABLE {schema}.held ALTER COLUMN c TYPE bigint; INSERT INTO {schema}.held (id, c) SELECT 1, {schema}.spin(2500);",
+                )
+                .tables(&["held"]),
+            ],
+        )
+        .unwrap(),
+    ];
+    let Some(r) = pg_rehearsal("pgheld", None, held) else {
+        eprintln!("skipped: set OBOP_TEST_POSTGRES_URL to run against PostgreSQL");
+        return;
+    };
+    eprintln!("{}", r.render());
+    let lock = check(&r.checks, "lock_time");
+    assert_eq!(lock.level, Level::Fail, "{}", r.render());
+    assert!(
+        lock.detail.contains("AccessExclusiveLock") && lock.detail.contains("mod_heldlock.held"),
+        "{}",
+        lock.detail
+    );
+    assert!(!r.passed);
 }

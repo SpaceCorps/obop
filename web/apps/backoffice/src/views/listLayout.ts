@@ -380,13 +380,17 @@ export function effectiveOrder(
   return listOrder(model, fields);
 }
 
+/** The kinds with no order: a picture, a file, and the json value and list of texts of D104. */
+const UNSORTABLE = new Set<FieldMeta["kind"]>(["image", "file", "json", "text_list"]);
+
 /**
- * Whether the list may be sorted by a field: never by a picture or a file (#89), nor by a field this
- * caller does not read in clear (`masked` in the metadata: an agent and personal data or a sensitive
- * class) or a secret; the server refuses those sorts (R13). A person sorts by personal data.
+ * Whether the list may be sorted by a field: never by a picture or a file (#89), a json value or a
+ * list of texts (D104), nor by a field this caller does not read in clear (`masked` in the
+ * metadata: an agent and personal data or a sensitive class) or a secret; the server refuses those
+ * sorts (R13). A person sorts by personal data.
  */
 export const canSortBy = (f: FieldMeta): boolean =>
-  f.kind !== "image" && f.kind !== "file" && !f.masked && f.class !== "secret";
+  !UNSORTABLE.has(f.kind) && !f.masked && f.class !== "secret";
 
 /**
  * The default order of a list, restricted to the fields this person can read and the server can

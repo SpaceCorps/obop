@@ -226,17 +226,30 @@ fn invalid() -> String {
     coded(code::CURSOR_INVALID, INVALID)
 }
 
-fn key_from_json(kind: &FieldKind, field: &str, j: &J) -> Option<Option<Key>> {
+fn key_from_json(kind: &FieldKind, wide: bool, field: &str, j: &J) -> Option<Option<Key>> {
     if j.is_null() {
         return Some(None);
     }
     Some(Some(match (field, kind) {
+        // The id of a typed model with an integer key is a number when it is an order key (D104
+        // Decision 5 (d), Q176); every other id is text. The cursor is sealed, so the number is
+        // one the server wrote.
+        ("id", _) if j.is_i64() => Key::Int(j.as_i64()?),
         ("id", _) | (_, FieldKind::Text | FieldKind::LongText | FieldKind::Ref(_)) => {
             Key::Str(j.as_str()?.to_string())
         }
-        (_, FieldKind::Decimal { .. }) => Key::Dec(obop_values::Decimal::parse(j.as_str()?).ok()?),
+        (_, FieldKind::Decimal { .. } | FieldKind::Numeric) => {
+            Key::Dec(obop_values::Decimal::parse(j.as_str()?).ok()?)
+        }
+        // The key of a date or an instant of a typed model has 128 bits and is written as its
+        // digits (D104, OR-47 (e)); the cursor is sealed, so they are digits the server wrote.
+        (_, FieldKind::Date | FieldKind::Datetime) if wide && j.is_string() => {
+            Key::Wide(j.as_str()?.parse::<i128>().ok()?)
+        }
         // An image or a file has no key at all.
-        (_, FieldKind::Image(_) | FieldKind::File(_)) => return None,
+        (_, FieldKind::Image(_) | FieldKind::File(_) | FieldKind::Json | FieldKind::TextList) => {
+            return None;
+        }
         _ => Key::Int(j.as_i64()?),
     }))
 }
@@ -253,6 +266,16 @@ pub(crate) fn seal(
     last: &(String, Fields),
     next_since: Option<&str>,
 ) -> Result<String, String> {
+    // The page was shown without the values of paths (D105 Decision 6), and a key of the order
+    // may be one: read them again for this one row, as the page's own read did.
+    let mut row = [last.clone()];
+    if q.has_paths() {
+        let reads = crate::engine::unit::Plain(eng.backend());
+        let look = crate::engine::effects::lookup_fn(eng);
+        crate::engine::paths::fill(q, &reads, &look, actor, &mut row)
+            .map_err(|e| format!("could not read the path of the last row: {e}"))?;
+    }
+    let last = &row[0];
     let keys = q.order_keys(&last.0, &last.1);
     let mut ks = Vec::new();
     for k in &keys {
@@ -314,7 +337,7 @@ fn open(
         let keys = ks
             .iter()
             .zip(&q.order)
-            .map(|(j, s)| key_from_json(&s.kind, &s.field, j))
+            .map(|(j, s)| key_from_json(&s.kind, s.wide, &s.field, j))
             .collect::<Option<Vec<_>>>()?;
         let id = body["i"].as_str()?.to_string();
         let ends = body["x"].as_i64()?;

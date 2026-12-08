@@ -47,7 +47,9 @@ use std::time::{Duration, Instant};
 pub const MAX_BACKUP_AGE: Duration = Duration::from_secs(24 * 3600);
 /// How long a rehearsal receipt counts: a week, so it belongs to this release and this data.
 pub const RECEIPT_MAX_AGE: u64 = 7 * 86_400;
-/// The longest a statement that locks a table may take in a rehearsal: one second.
+/// The longest a rehearsal may hold a lock that keeps writers out of a table that exists: one
+/// second. On PostgreSQL the lock itself is timed (`locks`); on another engine, the transaction of
+/// a table-locking step.
 pub const MAX_LOCK_MS: u64 = 1000;
 /// How long the preflight waits for the migration lock before it says another process holds it.
 pub const LOCK_WAIT: Duration = Duration::from_secs(3);
@@ -120,6 +122,9 @@ pub struct Gate {
     pub module_steps: Vec<obop_migrate::ModuleSteps>,
     /// The module login role (`OBOP_DB_MODULE_ROLE`), whose group roles receive the grants.
     pub module_login: Option<String>,
+    /// What the modules export and import (D99 Decision 17): the grants between them are made at
+    /// the end of a run, also when no step is pending.
+    pub module_links: obop_storage::modlink::Links,
     /// The modules that own SQL, with the module pool, so that the backup before the run holds
     /// their rows (D99, S3a).
     pub module_backup: Option<ModuleBackup>,
@@ -352,6 +357,7 @@ impl Gate {
         }
         .with_module_steps(self.module_steps.clone())
         .with_module_login(self.module_login.clone())
+        .with_module_links(self.module_links.clone())
         .by(&self.options.actor);
         match self.options.window_rows {
             Some(n) => m.with_window_rows(n),
@@ -472,7 +478,8 @@ impl Gate {
         if plan.is_empty() {
             return Ok((plan, v));
         }
-        // The module SQL of D99: its schema and its group role must be made.
+        // The module SQL of D99: its schema and its group role must be made, and the database must
+        // meet the session each module declares (time zone and locale).
         if !plan.module_steps.is_empty() {
             let problems = m.module_problems()?;
             let mut ids: Vec<&str> = plan
@@ -491,7 +498,7 @@ impl Gate {
                 },
                 if problems.is_empty() {
                     format!(
-                        "{} SQL step(s) of module(s) {} are pending: the schemas and group roles exist",
+                        "{} SQL step(s) of module(s) {} are pending: the schemas and group roles exist, the time zones are listed and the database has the declared locales",
                         plan.module_steps.len(),
                         ids.join(", ")
                     )
@@ -573,6 +580,16 @@ impl Gate {
                 )
             },
         );
+        self.backup_checks(&mut v);
+        self.disk_checks(&mut v, plan.largest_table());
+        self.rehearsal_checks(&mut v, &plan.id)?;
+        Ok((plan, v))
+    }
+
+    /// The checks of the backup: one that can be had, sealed or plain, and the server that can be
+    /// asked about itself.
+    pub(crate) fn backup_checks(&self, v: &mut Vec<Check>) {
+        let o = &self.options;
         // Backup.
         let (level, detail) = match (&o.backup_file, &o.backup_dir) {
             (Some(f), _) => match self.existing_backup(f) {
@@ -587,9 +604,9 @@ impl Gate {
                 "no backup: give --backup FILE (verified, of this database, under 24 hours old) or set OBOP_BACKUP_DIR so one is taken first".into(),
             ),
         };
-        add(&mut v, "backup", level, detail);
+        add(v, "backup", level, detail);
         add(
-            &mut v,
+            v,
             "backup_encrypted",
             if o.keys.can_seal() {
                 Level::Pass
@@ -606,13 +623,18 @@ impl Gate {
             // Without it there is no restore point and no size of the database: say so, and do
             // not let a failed second connection quietly drop those gates.
             add(
-                &mut v,
+                v,
                 "server",
                 gated(o.mode, true),
                 "the PostgreSQL server could not be asked about itself (the connection failed): the restore point and the size of the database are part of the gate; fix the connection (a connection limit, a pooler that refuses a session) and run again, or --gates relaxed to go ahead without them",
             );
         }
-        self.disk_checks(&mut v, &plan);
+    }
+
+    /// The check of the rehearsal receipt for the plan `plan_id`, on a backup of this database.
+    pub(crate) fn rehearsal_checks(&self, v: &mut Vec<Check>, plan_id: &str) -> Result<(), String> {
+        let o = &self.options;
+        let m = self.migrator();
         // Rehearsal.
         let target_id = m.instance_id()?;
         let rehearsed = match &o.receipt {
@@ -622,8 +644,8 @@ impl Gate {
                 .and_then(|t| serde_json::from_str::<J>(&t).map_err(|e| format!("the receipt is not JSON: {e}")))
                 .and_then(|j| Receipt::verify(&j, &self.ring))
                 .and_then(|r| {
-                    if r.plan_id != plan.id {
-                        Err(format!("the receipt is for plan {}, this database needs plan {}: rehearse again", r.plan_id, plan.id))
+                    if r.plan_id != plan_id {
+                        Err(format!("the receipt is for plan {}, this database needs plan {}: rehearse again", r.plan_id, plan_id))
                     } else if !r.passed {
                         Err("the rehearsal of this plan FAILED".into())
                     } else if self.clock.now().saturating_sub(r.at) > RECEIPT_MAX_AGE {
@@ -639,14 +661,14 @@ impl Gate {
             Ok((r, checked)) => {
                 if !checked {
                     add(
-                        &mut v,
+                        v,
                         "rehearsal_identity",
                         Level::Warn,
                         "neither the rehearsed backup nor this database has an id (both predate ids): the receipt could not be tied to this database; the next run names the database",
                     );
                 }
                 add(
-                    &mut v,
+                    v,
                     "rehearsal",
                     Level::Pass,
                     format!(
@@ -656,7 +678,7 @@ impl Gate {
                 );
                 if r.engine != self.backend.kind() {
                     add(
-                        &mut v,
+                        v,
                         "rehearsal_engine",
                         Level::Warn,
                         format!(
@@ -667,14 +689,13 @@ impl Gate {
                     );
                 }
             }
-            Err(e) => add(&mut v, "rehearsal", gated(o.mode, true), e),
+            Err(e) => add(v, "rehearsal", gated(o.mode, true), e),
         }
-        Ok((plan, v))
+        Ok(())
     }
 
-    fn disk_checks(&self, v: &mut Vec<Check>, plan: &Plan) {
+    pub(crate) fn disk_checks(&self, v: &mut Vec<Check>, largest: u64) {
         let o = &self.options;
-        let largest = plan.largest_table();
         // The volume the backup goes to, when a backup will be taken.
         if o.backup_file.is_none()
             && let Some(dir) = &o.backup_dir
@@ -802,6 +823,8 @@ pub struct Ran {
     pub applied: Vec<(u32, String, String)>,
     /// `(module, version, name, what it did)` of the SQL steps of native modules (D99, S2).
     pub module_applied: Vec<(String, u32, String, String)>,
+    /// What the run granted and revoked between modules (D99 Decision 17), one line each.
+    pub module_links: Vec<String>,
     /// A dry run: the checks that would refuse a real run (`name: why`), and what each step would
     /// do. A real run that is refused is an `Err` instead.
     pub would_refuse: Vec<String>,
@@ -828,6 +851,7 @@ impl Gate {
             restore_point: None,
             applied: Vec::new(),
             module_applied: Vec::new(),
+            module_links: Vec::new(),
             would_refuse: Vec::new(),
             dry_run,
         };
@@ -873,6 +897,9 @@ impl Gate {
                     "note: could not record the ledger rows or the database id: {e}"
                 )),
             }
+            // The grants between modules follow the declarations of the build, so they are made
+            // (and what is no longer declared is taken back) on an up-to-date database too.
+            ran.module_links = m.sync_module_links()?;
             return Ok(ran);
         }
         // A verified backup first.
@@ -933,6 +960,7 @@ impl Gate {
                     .iter()
                     .map(|(m, v, n, d)| (m.clone(), *v, (*n).to_string(), d.clone()))
                     .collect();
+                ran.module_links = r.module_links.clone();
                 Ok(ran)
             }
             Err(e) => Err(format!(
@@ -1160,6 +1188,9 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
     let plan = m.plan()?;
     let before = scratch.backend.total()?;
     let mut checks = Vec::new();
+    // On PostgreSQL the locks the run holds are watched from a connection of their own: the
+    // `lock_time` check reads them (W63, H-18). Another engine keeps the step times.
+    let watch = (engine == "postgres").then(|| locks::LockWatch::start(&scratch.url));
     let started = Instant::now();
     let run = m.run_with(&RunOptions {
         window: true,
@@ -1167,6 +1198,7 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
         ..RunOptions::default()
     });
     let total_ms = started.elapsed().as_millis() as u64;
+    let held = watch.map(|w| w.and_then(locks::LockWatch::finish));
     match &run {
         Ok(r) => add(
             &mut checks,
@@ -1212,51 +1244,62 @@ pub fn rehearse(o: &RehearseOptions) -> Result<Rehearsal, String> {
         }
     }
     let longest = steps.iter().map(|s| s.2).max().unwrap_or(0);
-    // A statement that locks a table for longer than a second fails the gate; a data step is
-    // reported but is one transaction on row locks.
-    let mut slow: Vec<String> = plan
-        .steps
-        .iter()
-        .filter(|s| s.ddl.holds_a_long_lock())
-        .filter_map(|s| {
-            steps
+    // A lock that keeps writers out of a table for longer than a second fails the gate. On
+    // PostgreSQL that is the lock itself, as the watcher saw it (see `locks`); on another engine,
+    // where locks cannot be read, it is the time of a table-locking step's transaction. A data
+    // step is reported but is one transaction on row locks.
+    let (lock_ok, lock_detail) = match held {
+        Some(Ok(held)) => locks::verdict(&held, MAX_LOCK_MS, longest),
+        Some(Err(e)) => (
+            false,
+            format!("the locks of the run could not be watched, so their time is not known: {e}"),
+        ),
+        None => {
+            let mut slow: Vec<String> = plan
+                .steps
                 .iter()
-                .find(|t| t.0 == s.version && t.1 == s.name && t.2 > MAX_LOCK_MS)
-                .map(|t| format!("step {} held its lock for {} ms", t.0, t.2))
-        })
-        .collect();
-    slow.extend(
-        plan.module_steps
-            .iter()
-            .filter(|s| s.ddl.holds_a_long_lock() && s.kind == "sql")
-            .filter_map(|s| {
-                let name = format!("{}: {}", s.module, s.name);
-                steps
+                .filter(|s| s.ddl.holds_a_long_lock())
+                .filter_map(|s| {
+                    steps
+                        .iter()
+                        .find(|t| t.0 == s.version && t.1 == s.name && t.2 > MAX_LOCK_MS)
+                        .map(|t| format!("step {} held its lock for {} ms", t.0, t.2))
+                })
+                .collect();
+            slow.extend(
+                plan.module_steps
                     .iter()
-                    .find(|t| t.0 == s.version && t.1 == name && t.2 > MAX_LOCK_MS)
-                    .map(|t| {
-                        format!(
-                            "{} sql step {:04} held its lock for {} ms",
-                            s.module, t.0, t.2
-                        )
-                    })
-            }),
-    );
+                    .filter(|s| s.ddl.holds_a_long_lock() && s.kind == "sql")
+                    .filter_map(|s| {
+                        let name = format!("{}: {}", s.module, s.name);
+                        steps
+                            .iter()
+                            .find(|t| t.0 == s.version && t.1 == name && t.2 > MAX_LOCK_MS)
+                            .map(|t| {
+                                format!(
+                                    "{} sql step {:04} held its lock for {} ms",
+                                    s.module, t.0, t.2
+                                )
+                            })
+                    }),
+            );
+            if slow.is_empty() {
+                (
+                    true,
+                    format!(
+                        "no table-locking step took longer than {MAX_LOCK_MS} ms (longest transaction {longest} ms)"
+                    ),
+                )
+            } else {
+                (false, slow.join("; "))
+            }
+        }
+    };
     add(
         &mut checks,
         "lock_time",
-        if slow.is_empty() {
-            Level::Pass
-        } else {
-            Level::Fail
-        },
-        if slow.is_empty() {
-            format!(
-                "no table-locking step took longer than {MAX_LOCK_MS} ms (longest transaction {longest} ms)"
-            )
-        } else {
-            slow.join("; ")
-        },
+        if lock_ok { Level::Pass } else { Level::Fail },
+        lock_detail,
     );
     let vr = m.verify()?;
     add(
@@ -1447,5 +1490,11 @@ pub fn rollback(
     })
 }
 
+mod layout;
+pub use layout::*;
+mod locks;
+
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod tests;

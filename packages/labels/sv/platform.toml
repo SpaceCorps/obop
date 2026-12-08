@@ -695,6 +695,14 @@ description = "Ta bort kontots koppling till en Microsoft-identitet. Nekas medan
 label = "Sätt bara Microsoft"
 description = "Låt ett konto logga in bara med Microsoft (det nekar då enbart lösenord och enbart nyckel) eller slå av det igen. Ange id och sso_only (true eller false). Kontot måste vara knutet, och minst två andra administratörer måste fortfarande logga in lokalt med en andra faktor. Avslutar kontots sessioner"
 
+[labels.sv.model.user_account.field.sso_email]
+label = "Microsoft-inloggningsadress"
+description = "Inloggningsadressen Microsoft gav vid den senaste öppna inloggningen, som tilldelningslistan jämför med; tom när den öppna inloggningen inte styr kontot"
+
+[labels.sv.model.user_account.field.sso_name]
+label = "Microsoft-namn"
+description = "Namnet Microsoft gav vid den senaste öppna inloggningen; tomt när den öppna inloggningen inte styr kontot"
+
 [labels.sv.model.sso_provider]
 name = "Microsoft-inloggning"
 description = "Den Microsoft Entra-klientorganisation som personer loggar in med: en klientorganisation, låst med sitt ID. Ändras bara av administratörer, aldrig av en agent"
@@ -742,6 +750,74 @@ description = "Ställ in den Microsoft Entra-klientorganisation som personer log
 [labels.sv.model.sso_provider.action.clear]
 label = "Ta bort"
 description = "Ta bort konfigurationen för Microsoft-inloggning. Kopplingarna finns kvar. Konton som bara loggar in med Microsoft kommer då bara in via de administratörer som behåller lösenord och en andra faktor. Nekas för agenter"
+
+[labels.sv.model.sso_provider.field.auto_create]
+label = "Skapa konton automatiskt"
+description = "Om en första Microsoft-inloggning i klientorganisationen som ingen är knuten till själv skapar ett konto som bara loggar in med Microsoft (den öppna inloggningen)"
+
+[labels.sv.model.sso_provider.field.allowed_domains]
+label = "Tillåtna domäner"
+description = "Domänerna för de inloggningsadresser som den öppna inloggningen släpper in, åtskilda med kommatecken; tom släpper inte in någon"
+
+[labels.sv.model.sso_provider.field.default_groups]
+label = "Standardgrupper"
+description = "Grupperna som varje konto som den öppna inloggningen styr har, åtskilda med kommatecken"
+
+[labels.sv.model.sso_provider.field.trust_idp_for_admins]
+label = "Lita på Microsoft för administratörer"
+description = "Om en Microsoft-inloggning räcker för en administratör som tilldelningslistan gav, utan någon andra faktor i obop"
+
+[labels.sv.model.sso_provider.action.set_open]
+label = "Ställ in öppen inloggning"
+description = "Ändra den öppna inloggningen: auto_create (kräver två administratörer som loggar in lokalt med en andra faktor), allowed_domains, default_groups och trust_idp_for_admins. Det som inte anges behåller sitt värde. Nekas för agenter"
+
+[labels.sv.model.sso_grant]
+name = "Tilldelningslista för Microsoft-inloggning"
+description = "Grupperna som varje inloggningsadress i den öppna Microsoft-inloggningen får. Den bestämmer över de grupper den gav, genast och vid varje inloggning; grupper givna för hand rörs aldrig. Ändras bara av administratörer; en agent kan bara föreslå en ändring"
+
+[labels.sv.model.sso_grant.field.email]
+label = "Inloggningsadress"
+description = "Postens inloggningsadress, jämförd utan hänsyn till skiftläge"
+
+[labels.sv.model.sso_grant.field.groups]
+label = "Grupper"
+description = "Adressens grupper, åtskilda med kommatecken. Indata till add: hela listan efteråt"
+
+[labels.sv.model.sso_grant.field.accounts]
+label = "Konton"
+description = "De konton som den öppna inloggningen styr under den här adressen, åtskilda med kommatecken"
+
+[labels.sv.model.sso_grant.field.csv]
+label = "CSV-text"
+description = "Indata till import: hela listan som CSV-text med kolumnerna email och groups; den ersätter listan. Resultat av export: listan i den formen"
+
+[labels.sv.model.sso_grant.field.dry_run]
+label = "Provkörning"
+description = "Indata till import: säg bara vad som skulle ändras"
+
+[labels.sv.model.sso_grant.field.result]
+label = "Resultat"
+description = "Resultat av remove, import och apply: vad som ändrades, i ord"
+
+[labels.sv.model.sso_grant.action.add]
+label = "Lägg till"
+description = "Ge en inloggningsadress dess grupper (hela listan; en befintlig post ersätts). Gäller genast för adressens styrda konto. platform.admin bara så länge två lokala administratörer med en andra faktor finns kvar. Ange email och groups"
+
+[labels.sv.model.sso_grant.action.remove]
+label = "Ta bort"
+description = "Ta bort posten för en inloggningsadress. Grupperna den gav tas genast från kontot; grupper givna för hand blir kvar. Ange email"
+
+[labels.sv.model.sso_grant.action.import]
+label = "Importera"
+description = "Ersätt hela listan med en CSV-text (kolumnerna email och groups) och tillämpa den genast. Varje rad kontrolleras först; en felaktig rad ändrar ingenting. Ange csv och valfritt dry_run"
+
+[labels.sv.model.sso_grant.action.export]
+label = "Exportera"
+description = "Hela listan som CSV-text (kolumnerna email och groups), i den form som import läser"
+
+[labels.sv.model.sso_grant.action.apply]
+label = "Tillämpa"
+description = "Tillämpa listan och standardgrupperna nu på varje styrt konto (efter en återställning, eller när det åter finns två lokala administratörer)"
 
 [labels.sv.model.instance_brand]
 name = "Instansens varumärke"
@@ -1130,3 +1206,59 @@ description = "Resultat av set: ägaren före"
 [labels.sv.model.route_owner.action.set]
 label = "Sätt ägare"
 description = "Ange vem som svarar på en rutt från nästa anrop: ange id (ett rutt-id, eller TRÄD:fallback för de sökvägar i ett träd som ingen rutt äger) och owner (local eller upstream). Bara en person som har routes.operator får köra det"
+
+[labels.sv.model.route_owner.field.contract]
+label = "Kontrakt"
+description = "Resultat av status: ruttens kontrakt, name@major"
+
+[labels.sv.model.route_owner.field.path]
+label = "Sökväg"
+description = "Resultat av status: ruttens sökväg under prefixet för dess träd"
+
+[labels.sv.model.route_owner.field.methods]
+label = "Metoder"
+description = "Resultat av status: ruttens metoder, åtskilda med kommatecken"
+
+[labels.sv.model.route_owner.field.access]
+label = "Åtkomst"
+description = "Resultat av status: key när rutten kräver en tjänstnyckel, open när den inte kräver någon"
+
+[labels.sv.model.route_owner.field.group]
+label = "Grupp"
+description = "Resultat av status: gruppen ett konto behöver för rutten; tom för en öppen rutt"
+
+[labels.sv.model.route_owner.field.calls]
+label = "Anrop"
+description = "Resultat av status: anropen de senaste 28 dagarna (i dag och de 27 dagarna före), båda ägarna tillsammans"
+
+[labels.sv.model.route_owner.field.calls_local]
+label = "Anrop besvarade här"
+description = "Resultat av status: anropen de senaste 28 dagarna som instansen besvarade"
+
+[labels.sv.model.route_owner.field.calls_upstream]
+label = "Anrop besvarade av uppströmstjänsten"
+description = "Resultat av status: anropen de senaste 28 dagarna som uppströmstjänsten besvarade"
+
+[labels.sv.model.route_owner.field.idle]
+label = "Oanvänd"
+description = "Resultat av status: sant när rutten inte hade något anrop de senaste 28 dagarna"
+
+[labels.sv.model.route_owner.field.limit_per_day]
+label = "Gräns per dag"
+description = "Resultat av status: anropen en adress får göra till en öppen rutt per UTC-dag; tom när det inte finns någon gräns eller rutten inte är öppen"
+
+[labels.sv.model.route_owner.field.no_limit]
+label = "Ingen gräns"
+description = "Resultat av status: sant för en öppen rutt utan gräns per adress"
+
+[labels.sv.model.route_owner.field.caller]
+label = "Anropare"
+description = "Indata till status: en anropare att räkna (id för ett tjänstkonto, eller unknown:XXXXXXXX för en okänd nyckel så som loggen visar den). Resultat: samma"
+
+[labels.sv.model.route_owner.field.caller_calls]
+label = "Anroparens anrop"
+description = "Resultat av status när caller anges: den anroparens anrop de senaste 28 dagarna"
+
+[labels.sv.model.route_owner.action.status]
+label = "Läge"
+description = "Bara läsning: varje rutt i modulernas rutträd med sin ägare, sina anrop de senaste 28 dagarna per ägare (instansen eller uppströmstjänsten) och om en öppen rutt saknar gräns per adress. Med id för en rutt, med caller för en anropares anrop. En rutt utan anrop på 28 dagar är idle"

@@ -23,6 +23,7 @@ pub mod connectors;
 pub mod cors;
 mod document;
 pub mod drive;
+pub mod literal;
 pub mod mcp;
 pub mod mfa;
 pub mod oauth;
@@ -57,6 +58,8 @@ mod error_tests;
 mod passthrough_tests;
 #[cfg(test)]
 mod platform_health_tests;
+#[cfg(test)]
+mod route_keys_tests;
 #[cfg(test)]
 mod serve_tests;
 #[cfg(test)]
@@ -471,6 +474,19 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
         .route("/api/commands", get(commands))
         .route("/api/meta", get(meta))
         .route("/api/openapi.json", get(instance_openapi))
+        // The contract documents of the route trees, `openapi-<contract>.json` (D102 R5): any other
+        // single segment is the 404 it always was.
+        .route(
+            "/api/{doc}",
+            any(
+                move |State(s): Shared,
+                      axum::extract::Path(file): axum::extract::Path<String>,
+                      method: axum::http::Method,
+                      h: HeaderMap| {
+                    routes::contract_document(s, file, method, h, not_found)
+                },
+            ),
+        )
         .route("/api/approve/{plan_id}", post(approve))
         .route(
             "/hooks/in/{id}",
@@ -1026,8 +1042,10 @@ mod log_capture {
     }
 
     /// Runs `f` and returns, with its result, the lines any thread gave to `log_line` meanwhile
-    /// (those of tests running at the same time too). Not for two tests at once.
+    /// (those of tests running at the same time too). A second test that asks waits for the first.
     pub(crate) fn captured_everywhere<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         *EVERYWHERE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
         let out = f();
         let lines = EVERYWHERE
@@ -1053,7 +1071,11 @@ fn respond(r: Result<obop_commands::Response, CallError>) -> Response {
         Err(e) => {
             // `classify` reads what this request did to the store (the scope `blocking` opened).
             let c = errors::classify(&e);
-            if c.applied.is_some() {
+            if c.code == errors::code::LOCK_TIMEOUT {
+                // J6: the operator sees writes that queue for the write lock past its wait. The
+                // code only: the text is the dispatcher's own, but a log line needs no more.
+                log_line(&format!("write lock wait ran out on a call: {}", c.code));
+            } else if c.applied.is_some() {
                 // The explanation of a refusal reaches no caller, but the operator needs it. Only
                 // the text the store itself made is printed: the text of a call that failed of its
                 // own after a fault was noted can carry what the caller sent (a name, an address,
@@ -1529,6 +1551,31 @@ mod fault_answers {
         // An error of the command itself is still the caller's.
         let r = respond(Err(CallError::Handler("name is required".into())));
         assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+    }
+
+    /// J6: a write that waited out the write lock (`dispatcher.txn`) is a 503 the client may
+    /// repeat after `Retry-After`, with `X-Obop-Applied`, never the 400 of a call that is wrong.
+    #[test]
+    fn a_write_that_waited_out_the_write_lock_is_a_503_with_a_time_to_wait() {
+        obop_storage::fault::clear();
+        let (r, lines) = super::log_capture::captured(|| {
+            respond(Err(CallError::Handler(
+                "lock_timeout: gave up waiting for the write lock dispatcher.txn (the limit is 60 s for each wait), which another write held".into(),
+            )))
+        });
+        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(retry_after(&r).as_deref(), Some("5"));
+        assert_eq!(
+            r.headers()
+                .get("x-obop-applied")
+                .and_then(|v| v.to_str().ok()),
+            Some("none")
+        );
+        // The operator sees it as what it is, not as a fault of the store.
+        assert_eq!(
+            lines,
+            vec!["write lock wait ran out on a call: lock_timeout"]
+        );
     }
 
     #[test]

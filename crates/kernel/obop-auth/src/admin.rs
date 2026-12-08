@@ -128,7 +128,7 @@ pub(crate) struct Tally {
 impl Auth {
     /// Every group in `groups` must be registered (`known`), except those the person already
     /// holds: a group of a module that was removed can stay, it can only not be added.
-    fn check_known(
+    pub(crate) fn check_known(
         groups: &[String],
         known: &[String],
         already: &[String],
@@ -148,11 +148,20 @@ impl Auth {
     /// enrolment (or to the owed password change) or not. Returns how many changed. Called after
     /// the groups change, so an account that just became an administrator on an instance that
     /// demands two-factor for administrators cannot keep using a session that never proved one.
-    fn resync_limits(&self, name: &str, groups: &[String], ch: &Change) -> Result<usize, MfaError> {
+    /// An administrator the grant list made who signs in with Microsoft only, under a provider
+    /// that trusts its sign-in for administrators (D106), owes no enrolment.
+    pub(crate) fn resync_limits(
+        &self,
+        name: &str,
+        groups: &[String],
+        ch: &Change,
+    ) -> Result<usize, MfaError> {
         let limited = self
             .settled(|| {
                 Ok(self.must_change_password(name)?
-                    || (self.enrolment_required_for(groups)? && !self.has_second_factor(name)?))
+                    || (self.enrolment_required_for(groups)?
+                        && !self.has_second_factor(name)?
+                        && !self.idp_trusted_admin(name)?))
             })
             .and_then(|r: Result<bool, String>| r.map_err(MfaError::Unavailable))
             .map_err(|e| match e {
@@ -332,6 +341,15 @@ impl Auth {
         }
         let mut patch = Fields::new();
         patch.insert("groups".into(), json!(after));
+        // What the grant list of the open sign-in gave (D106) and is taken away by hand stops
+        // being the list's: a group added back by hand later is a hand grant.
+        if let Some(m) = u.as_object().and_then(crate::oidc::open::managed_of) {
+            let kept: Vec<String> = str_list(m)
+                .into_iter()
+                .filter(|g| after.contains(g))
+                .collect();
+            patch.insert(crate::oidc::open::MANAGED_FIELD.into(), json!(kept));
+        }
         crate::bump_epoch(&mut patch, self.now());
         self.put(&target, &patch)?;
         let ch = Change::new(&target, "user_groups", actor, &detail);

@@ -32,6 +32,9 @@ pub struct App {
     pub load_failures: Vec<(String, String)>,
     /// The native modules of the build that are on, for their demo data.
     native: Vec<Arc<dyn NativeModule>>,
+    /// The job handlers and schedules of the native modules that are on (D100 Decision 12), which
+    /// `jobs_host` gives the runner and declares.
+    pub(crate) native_jobs: Vec<crate::build::NativeJobs>,
     /// The SQL handles of the modules that declare SQL (D99, S1); empty in an inspected app.
     sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
     /// The module route trees a build declared (D102 R1), served by `obop serve` once checked.
@@ -50,7 +53,16 @@ fn declare_tree(d: &Dispatcher, tree: &obop_http::routes::RouteTree) -> Result<(
     // The routes an upstream service can answer (D102 R3): known in every process of the build,
     // so `route_owner.set` can flip one from the command line as well as from the server.
     d.add_route_targets(obop_http::routes::targets_of(tree));
+    // Every route, so `route_owner.status` (`obop routes status`) lists them from any process.
+    d.add_route_facts(obop_http::routes::facts_of(tree));
     Ok(())
+}
+
+/// Where a module's jobs handle finds the job store: the one the host attaches to the jobs module
+/// (D100 Decision 12), asked at each call.
+fn job_source(jobs: &Arc<obop_jobs_module::Jobs>) -> obop_jobs::StoreSource {
+    let jobs = jobs.clone();
+    Arc::new(move || jobs.current())
 }
 
 /// The bundled catalog, plus a remote one when `OBOP_MARKETPLACE_URL` is set.
@@ -89,7 +101,16 @@ impl App {
     pub fn with_build(store: Store, build: &Build) -> Result<Self, BuildError> {
         build.check()?;
         let sql = build.open_module_sql(&store)?;
-        Self::assemble(store, build, sql)
+        Self::assemble(store, build, sql, None)
+    }
+
+    /// The stock build over `store` with `ring` in place of the key ring that the environment and
+    /// the database name. For tests of what depends on where the server's secret key comes from: a
+    /// test cannot set `OBOP_SECRET_KEY` for itself.
+    #[cfg(test)]
+    pub(crate) fn with_key_ring(store: Store, ring: obop_keys::KeyRing) -> Self {
+        Self::assemble(store, &Build::stock(), Default::default(), Some(ring))
+            .expect("the stock build over a test store")
     }
 
     /// An app over an in-memory store that is only looked at: `modules check`, `modules labels`,
@@ -97,19 +118,23 @@ impl App {
     /// handle in its context; the registry it describes is the same.
     pub(crate) fn inspect(build: &Build) -> Result<Self, BuildError> {
         build.check()?;
-        Self::assemble(Store::new(), build, std::collections::BTreeMap::new())
+        Self::assemble(Store::new(), build, std::collections::BTreeMap::new(), None)
     }
 
     fn assemble(
         store: Store,
         build: &Build,
         sql: std::collections::BTreeMap<String, obop_native::ModuleSql>,
+        ring: Option<obop_keys::KeyRing>,
     ) -> Result<Self, BuildError> {
         let d = Arc::new(Dispatcher::new());
         // Several server processes may share one database (B1): the write lock, proposed plans,
         // sessions and rate limits go through the storage backend.
-        let ring = obop_keys::KeyRing::for_backend(&store.backend())
-            .map_err(|e| BuildError::new(e.to_string()))?;
+        let ring = match ring {
+            Some(r) => r,
+            None => obop_keys::KeyRing::for_backend(&store.backend())
+                .map_err(|e| BuildError::new(e.to_string()))?,
+        };
         d.set_shared(store.backend(), ring);
         base::register(&d, &store);
         product::register(&d, &store);
@@ -182,7 +207,7 @@ impl App {
         // The native modules of a customer build: after the built-in ones and before the
         // installer, so that its clash and dependency checks cover them (D98 Decision 4).
         let ctx = Ctx::new(d.clone(), store.clone(), connectors.clone());
-        let registered = build.register_native(&ctx, &mut modules, &sql)?;
+        let registered = build.register_native(&ctx, &mut modules, &sql, &job_source(&jobs))?;
         // A module that is off keeps its data, its unique indexes and its names: the prune command
         // does not offer the indexes, and no package may take the id or a model name.
         for m in &registered.off {
@@ -245,6 +270,7 @@ impl App {
             jobs,
             load_failures,
             native: registered.on,
+            native_jobs: registered.jobs,
             sql,
             route_trees: std::sync::Mutex::new(route_trees),
         })
@@ -299,7 +325,11 @@ impl App {
                     ctx.store.clone(),
                     ctx.connectors.clone(),
                 )
-                .with_sql(self.sql.get(&m.module().id).cloned());
+                .with_sql(self.sql.get(&m.module().id).cloned())
+                .with_jobs(Some(obop_jobs::ModuleJobs::new(
+                    &m.module().id,
+                    job_source(&self.jobs),
+                )));
                 m.seed_demo(&own);
             }
         }
@@ -560,12 +590,12 @@ mod dev_auth_tests {
         let auth = DevAuth::new(&app);
         let admin = auth.resolve("dev-admin").expect("dev-admin resolves");
         assert!(
-            admin.groups.contains(&"fleet.user".to_string()),
+            admin.groups.iter().any(|g| g == "fleet.user"),
             "dev-admin should hold fleet.user after installing fleet; groups: {:?}",
             admin.groups
         );
         assert!(
-            admin.groups.contains(&"fleet.manager".to_string()),
+            admin.groups.iter().any(|g| g == "fleet.manager"),
             "dev-admin should hold fleet.manager"
         );
 
@@ -592,7 +622,7 @@ mod dev_auth_tests {
         let auth = DevAuth::new(&app);
         let sales = auth.resolve("dev-sales").expect("dev-sales resolves");
         assert!(
-            !sales.groups.contains(&"fleet.user".to_string()),
+            !sales.groups.iter().any(|g| g == "fleet.user"),
             "dev-sales should not hold fleet.user"
         );
     }

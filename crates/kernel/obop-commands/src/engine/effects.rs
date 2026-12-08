@@ -32,14 +32,20 @@ use serde_json::Value as J;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The first required field of `def` missing in `rec`.
+/// The first required field of `def` missing in `rec`. A JSON null counts as missing, except in
+/// a `json` field, where it is a value of its own (OR-47, 2026-12-04); an absent key is missing
+/// in every kind.
 pub(crate) fn required_missing(def: &ModelDef, rec: &Fields) -> Option<&'static str> {
     def.fields
         .iter()
         .find(|f| {
             f.required
                 && f.computed.is_none()
-                && rec.get(f.name).is_none_or(serde_json::Value::is_null)
+                && match rec.get(f.name) {
+                    None => true,
+                    Some(serde_json::Value::Null) => !f.kind.keeps_json_null(),
+                    Some(_) => false,
+                }
         })
         .map(|f| f.name)
 }
@@ -253,7 +259,7 @@ impl Runner<'_> {
         // Assertions look at the record as it is now, children included. Every one is asked, and
         // the refusal names all that fail (Q17), so the caller can fix them in one go.
         if !cmd.asserts.is_empty() {
-            let c = Computer::new(&*unit, &look, false);
+            let c = Computer::new(&*unit, &look, false).totals(self.eng.pushdown.child_totals());
             let mut failed: Vec<String> = Vec::new();
             for a in &cmd.asserts {
                 match c.evaluate(def, id, &rec, &a.expr) {
@@ -338,7 +344,9 @@ impl Runner<'_> {
         let look = |n: &str| self.look(n);
         let mut rec = Reads::get(unit, def.name, id)?
             .ok_or_else(|| crate::errors::no_record(def.name, id))?;
-        Computer::new(unit, &look, false).fill(def, id, &mut rec);
+        Computer::new(unit, &look, false)
+            .totals(self.eng.pushdown.child_totals())
+            .fill(def, id, &mut rec);
         Ok(rec)
     }
 
@@ -354,7 +362,9 @@ impl Runner<'_> {
         let me = self.me(unit, def, id)?;
         let look = |n: &str| self.look(n);
         if let Some(w) = &e.when {
-            let v = Computer::new(&*unit, &look, false).evaluate(def, id, &me, w)?;
+            let v = Computer::new(&*unit, &look, false)
+                .totals(self.eng.pushdown.child_totals())
+                .evaluate(def, id, &me, w)?;
             if v != expr::V::Bool(true) {
                 return Ok(());
             }
@@ -376,7 +386,7 @@ impl Runner<'_> {
                     ));
                 }
                 // Lines are copied as they are read: computed fields included.
-                let c = Computer::new(&*unit, &look, true);
+                let c = Computer::new(&*unit, &look, true).totals(self.eng.pushdown.child_totals());
                 c.fill_all(&cm, &mut rows);
                 rows.into_iter().map(Some).collect()
             }
@@ -666,7 +676,7 @@ impl Runner<'_> {
         if let Some(why) = creator_blocked(&Gate::new(&*unit, &look, self.actor), def, &f) {
             return Err(why);
         }
-        let id = uuid::Uuid::now_v7().to_string();
+        let id = unit.new_id(def)?;
         unit.insert(def.name, &id, f)?;
         Ok(id)
     }

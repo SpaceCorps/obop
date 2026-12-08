@@ -1476,6 +1476,45 @@ fn a_time_zone_the_server_does_not_list_refuses_the_pool_and_names_the_module() 
 }
 
 #[test]
+fn a_setting_the_server_refuses_is_named_with_the_module_and_leaves_the_connection_usable() {
+    let Some(w) = World::new(&["notes"]) else {
+        return;
+    };
+    // The statements of a session are written from names that were checked, and the server
+    // listed the zone: a refusal at this point is not expected, so the branch is asked with a
+    // setting no server accepts, as the login role of the pool and on a connection of its own.
+    let mut c = crate::tls::connect(&w.login_url).unwrap();
+    let group = group_role_of(&w.login, "notes").unwrap();
+    let lines = session_problems(
+        &mut c,
+        "notes",
+        &group,
+        &SqlSession::new(),
+        "SET LOCAL TimeZone = 'Nowhere/Land'",
+    )
+    .unwrap();
+    assert!(
+        lines.len() == 1
+            && lines[0]
+                .starts_with("module notes: the database server refuses its session settings: ")
+            && lines[0].contains("TimeZone"),
+        "{lines:?}"
+    );
+    // The transaction the refusal broke was ended: the connection runs the next statement, and
+    // the settings the pool writes itself are not refused.
+    let ok = session_problems(
+        &mut c,
+        "notes",
+        &group,
+        &SqlSession::new(),
+        &SqlSession::new().statements(true).unwrap(),
+    )
+    .unwrap();
+    assert!(ok.is_empty(), "{ok:?}");
+    assert_eq!(c.query_one("SELECT 1", &[]).unwrap().get::<_, i32>(0), 1);
+}
+
+#[test]
 fn a_session_that_is_not_well_formed_is_refused_before_anything_is_connected() {
     let cfg = ModuleSqlConfig::new("postgres://nobody:hunter2@127.0.0.1:1/none");
     let e = ModuleSqlPool::open_with(

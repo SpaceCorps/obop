@@ -183,6 +183,9 @@ impl Tracking {
 pub struct Tracked {
     inner: Arc<dyn Backend>,
     tracking: Tracking,
+    /// The typed models (D104): their writes go through `apply_ctx` like a tracked model's, where
+    /// the contract of a typed model is kept.
+    typed: RwLock<BTreeSet<String>>,
 }
 
 impl Tracked {
@@ -190,6 +193,7 @@ impl Tracked {
         Arc::new(Tracked {
             inner,
             tracking: Tracking::new(),
+            typed: RwLock::new(BTreeSet::new()),
         })
     }
 
@@ -203,7 +207,14 @@ impl Tracked {
     }
 
     fn any_tracked<'a>(&self, models: impl IntoIterator<Item = &'a str>) -> bool {
-        !self.tracking.is_empty() && models.into_iter().any(|m| self.tracking.contains(m))
+        let typed = self.typed.read().unwrap_or_else(|e| e.into_inner());
+        let tracking = !self.tracking.is_empty();
+        if !tracking && typed.is_empty() {
+            return false;
+        }
+        models
+            .into_iter()
+            .any(|m| (tracking && self.tracking.contains(m)) || typed.contains(m))
     }
 
     /// The first op that writes a pseudo-model, as the refusal of a batch.
@@ -237,7 +248,10 @@ impl Backend for Tracked {
             return self
                 .apply_ctx(&ctx::current_or_system(), &[op])
                 .map_err(|e| match e {
-                    ApplyError::Conflict { .. } => format!("duplicate {model} {id}"),
+                    ApplyError::Conflict { reason, .. } if reason == "already exists" => {
+                        format!("duplicate {model} {id}")
+                    }
+                    ApplyError::Conflict { reason, .. } => reason,
                     ApplyError::Storage(m) => m,
                 });
         }
@@ -268,8 +282,10 @@ impl Backend for Tracked {
             };
             return match self.apply_ctx(&ctx::current_or_system(), &[op]) {
                 Ok(()) => Ok(true),
-                // The only step of the batch was refused: there is no such record.
-                Err(ApplyError::Conflict { .. }) => Ok(false),
+                // The only step of the batch was refused: there is no such record, or (a typed
+                // model, D104) its contract refuses the value.
+                Err(ApplyError::Conflict { reason, .. }) if reason == "no such record" => Ok(false),
+                Err(ApplyError::Conflict { reason, .. }) => Err(reason),
                 Err(ApplyError::Storage(m)) => Err(m),
             };
         }
@@ -311,10 +327,11 @@ impl Backend for Tracked {
             return self
                 .apply_ctx(&ctx::current_or_system(), &ops)
                 .map_err(|e| match e {
-                    ApplyError::Conflict { index, .. } => {
+                    ApplyError::Conflict { index, reason } if reason == "already exists" => {
                         let (m, i, _) = &rows[index.min(rows.len() - 1)];
                         format!("duplicate {m} {i}")
                     }
+                    ApplyError::Conflict { reason, .. } => reason,
                     ApplyError::Storage(m) => m,
                 });
         }
@@ -461,6 +478,33 @@ impl Backend for Tracked {
     fn drop_unique_index(&self, name: &str) -> Result<()> {
         self.inner.drop_unique_index(name)
     }
+    fn layout_set(&self, spec: &crate::typed::TypedSpec, module: &str) -> Result<()> {
+        self.inner.layout_set(spec, module)?;
+        self.typed
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(spec.model.clone());
+        Ok(())
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        self.inner.next_key(model)
+    }
+    fn layout_status(&self) -> Result<Vec<crate::LayoutRow>> {
+        self.inner.layout_status()
+    }
+    fn layout_plan(
+        &self,
+        model: &str,
+        direction: crate::LayoutDirection,
+    ) -> Result<crate::LayoutPlan> {
+        self.inner.layout_plan(model, direction)
+    }
+    fn layout_apply(&self, model: &str, opts: &crate::SwapOptions) -> Result<crate::SwapDone> {
+        self.inner.layout_apply(model, opts)
+    }
+    fn layout_revert(&self, model: &str, opts: &crate::SwapOptions) -> Result<crate::SwapDone> {
+        self.inner.layout_revert(model, opts)
+    }
     fn index_inventory(&self) -> Result<Vec<IndexFound>> {
         self.inner.index_inventory()
     }
@@ -482,13 +526,19 @@ impl Backend for Tracked {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&crate::ModuleRole>,
     ) -> Result<()> {
         if let Some(e) = Self::pseudo_op(ops) {
             return Err(e.to_string());
         }
         self.inner
-            .module_ddl_step(schema, statements, ops, limits, group)
+            .module_ddl_step(schema, statements, ops, limits, role)
+    }
+    fn module_links_sync(&self, plan: &crate::LinkPlan, strict: bool) -> Result<crate::LinkSynced> {
+        self.inner.module_links_sync(plan, strict)
+    }
+    fn module_links_check(&self, plan: &crate::LinkPlan, strict: bool) -> Result<Vec<String>> {
+        self.inner.module_links_check(plan, strict)
     }
     fn module_ddl_statement(
         &self,
@@ -503,6 +553,13 @@ impl Backend for Tracked {
         session: &crate::modsql::SqlSession,
     ) -> Result<Option<&'static str>> {
         self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_locale_problem(
+        &self,
+        module: &str,
+        session: &crate::modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        self.inner.module_locale_problem(module, session)
     }
     fn module_schema_facts(
         &self,
@@ -569,8 +626,8 @@ impl Backend for Tracked {
     fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
-        self.inner.module_wipe(schema)
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

@@ -1,7 +1,7 @@
 //! A customer's binary in miniature (D98, C2): the stock obop plus one native module. The test
 //! `tests/native_build.rs` starts this program and checks what the command line, MCP and the
 //! other surfaces say about the module. It is not part of the release build (`cargo build` does
-//! not build examples) and not an example for a customer to copy; C4 adds the fixture for that.
+//! not build examples) and not an example for a customer to copy; the fixture in `examples/native-build` is that (D98 C4).
 //!
 //! Environment variables let the test make the module different on purpose: `PROBE_LICENCE`
 //! changes its licence, `PROBE_API` the native API it says it was written for, `PROBE_GROUP`
@@ -12,6 +12,7 @@
 //! (so that listing it without `probe` is refused). `PROBE_STEPS=ok` gives the probe two SQL
 //! migration steps and the declaration (D99, S2); `PROBE_STEPS=grant` makes the second one a
 //! grant, which the lint refuses; `PROBE_STEPS=undeclared` lists steps without declaring SQL.
+//! `PROBE_ERASE` says how a person is erased from the probe's `note` table (D99 Decision 16).
 //! `PROBE_INDEX=1` declares an index on the title of the probe's model (D78).
 //! `PROBE_REACH` adds what the build serves and reaches (`reach.rs`): `on` declares the probe's
 //! route tree and adds its provider, `broken` declares a tree that `obop serve` refuses.
@@ -59,12 +60,26 @@ fn main() -> std::process::ExitCode {
         Ok("undeclared") => module.migrations = probe::probe_steps(),
         _ => {}
     }
+    // `PROBE_ERASE` makes the module say how a person is erased from its `note` table (D99
+    // Decision 16): `delete`, `hook`, `hook-fails` (the code deletes, then fails), `no-tables`
+    // (holds personal data, declares no table) or `forgot` (a hook rule and no hook).
+    let forgot = std::env::var("PROBE_ERASE").is_ok_and(|v| v == "forgot");
+    match std::env::var("PROBE_ERASE").as_deref() {
+        Ok("delete") => module.erase = probe::EraseMode::Delete,
+        Ok("hook") => module.erase = probe::EraseMode::Hook,
+        Ok("hook-fails") => module.erase = probe::EraseMode::HookFails,
+        Ok("no-tables") => module.erase = probe::EraseMode::NoTables,
+        _ => {}
+    }
     let build = obop::Build::stock().identity("Example Customer", "build-1");
-    let build = if std::env::var("PROBE_OPTIONAL").is_ok_and(|v| v == "1") {
+    let build = if forgot {
+        build.module(probe::Forgetful(module))
+    } else if std::env::var("PROBE_OPTIONAL").is_ok_and(|v| v == "1") {
         build.optional(module)
     } else {
         build.module(module)
     };
+
     let mut build = if std::env::var("PROBE_SECOND").is_ok_and(|v| v == "1") {
         build.optional(probe::Probe {
             id: "second",

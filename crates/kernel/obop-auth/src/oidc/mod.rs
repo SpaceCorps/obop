@@ -13,14 +13,21 @@
 //!   object id and the tenant, who bound it and when. Never by e-mail, name or user principal name.
 //! - `sso_only` on `auth_user`: the account has no password or passkey sign-in of its own.
 //! - Short-lived: the one-time code, in the shared key-value store as `auth.sso:<SHA-256>`.
+//! - The open sign-in (D106, `open`): the provider's settings `auto_create`, `allowed_domains`,
+//!   `default_groups` and `trust_idp_for_admins`, the grant list `auth_sso_grant`, and on a
+//!   governed binding the address and the name the token gave (`email`, `name`, `open`).
 //!
-//! Nothing of the provider is kept but the binding: the id token is read and dropped.
+//! Nothing of the provider is kept but the binding: the id token is read and dropped (with the
+//! open sign-in on, the binding also keeps the admitted address and the name).
 
+pub mod open;
 pub mod verify;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod soft;
 
+#[cfg(test)]
+mod open_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -358,6 +365,8 @@ impl Auth {
         str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
             && u["disabled"].as_bool() != Some(true)
             && u["sso_only"].as_bool() != Some(true)
+            // An administrator the grant list made depends on Microsoft (D106).
+            && !open::managed_admin(u)
             && self.working_second_factor(name, u)
     }
 
@@ -381,7 +390,9 @@ impl Auth {
     /// How many enabled administrators other than `except` sign in without Microsoft only. The
     /// "last administrator" rule of disabling, offboarding and removing the group counts these,
     /// not the Microsoft-only ones: an administrator who has no sign-in of their own does not
-    /// keep the instance reachable when Microsoft is not.
+    /// keep the instance reachable when Microsoft is not. An administrator whose group the grant
+    /// list of the open sign-in gave (D106) is not counted either: the list, and so Microsoft,
+    /// decides whether it stays one.
     pub(crate) fn other_local_admins(&self, except: &str) -> Result<usize, MfaError> {
         Ok(self
             .backend
@@ -393,6 +404,9 @@ impl Auth {
                     && str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
                     && u.get("disabled").and_then(J::as_bool) != Some(true)
                     && u.get("sso_only").and_then(J::as_bool) != Some(true)
+                    && !str_list(open::managed_of(u).unwrap_or(&J::Null))
+                        .iter()
+                        .any(|g| g == ADMIN_GROUP)
             })
             .count())
     }
@@ -464,6 +478,7 @@ impl Auth {
                 && str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
                 && u["disabled"].as_bool() != Some(true)
                 && u["sso_only"].as_bool() != Some(true)
+                && !open::managed_admin(&u)
                 && self.working_second_factor(&name, &u)
             {
                 out.push(name);
@@ -974,16 +989,28 @@ impl Auth {
                 // A binding of another tenant than the provider's can never match a sign-in.
                 "binding_current": link.map(|(_, l)| l.get("tid").and_then(J::as_str) == current),
                 "last_login_at": link.and_then(|(_, l)| l.get("last_login_at")).cloned().unwrap_or(J::Null),
+                // The open sign-in (D106): whether the grant list governs the account, and the
+                // address and the name the token gave.
+                "governed": link.is_some_and(|(_, l)| l.get("open").and_then(J::as_bool) == Some(true)),
+                "email": link.and_then(|(_, l)| l.get("email")).cloned().unwrap_or(J::Null),
+                "display_name": link.and_then(|(_, l)| l.get("name")).cloned().unwrap_or(J::Null),
+                "managed_groups": str_list(open::managed_of(&u).unwrap_or(&J::Null)),
             }));
         }
         rows.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-        let provider = self.provider_record()?.map(|r| Self::view(&r));
+        let record = self.provider_record()?;
+        let provider = record.as_ref().map(Self::view);
+        let open = record.as_ref().map(open::Open::of).unwrap_or_default();
         let bg = self.break_glass(None)?;
         Ok(json!({
             "provider": provider.map(|p| json!({
                 "kind": p.kind, "tenant": p.tenant, "client_id": p.client_id,
                 "enabled": p.enabled, "secret_set": p.secret_set,
                 "updated_at": p.updated_at, "updated_by": p.updated_by,
+                "auto_create": open.auto_create,
+                "allowed_domains": open.domains,
+                "default_groups": open.default_groups,
+                "trust_idp_for_admins": open.trust_admins,
             })),
             "accounts": rows,
             "break_glass": bg,
@@ -1039,9 +1066,14 @@ impl Auth {
                 "the provider was changed or switched off during the sign-in",
             ));
         }
+        // The open sign-in (D106). Off, nothing below differs from D91.
+        let open = open::Open::of(&p);
         let id = link_key(&identity.issuer, &identity.tenant, &identity.oid);
         let link = self.backend.get(LINK_TABLE, &id).map_err(unavailable)?;
         let Some(link) = link.map(J::Object) else {
+            if open.auto_create {
+                return self.create_at_sign_in(&open, identity);
+            }
             return Err(refuse(
                 "-",
                 &format!(
@@ -1061,7 +1093,17 @@ impl Auth {
         if u["disabled"].as_bool() == Some(true) {
             return Err(refuse(&user, "the account is disabled"));
         }
-        let epoch = epoch_of(&u);
+        let epoch = if open.auto_create {
+            // The list is applied before the epoch is read: the epoch the sign-in compares is the
+            // one its own change of groups wrote, so that change does not end the sign-in.
+            self.sync_at_sign_in(&open, identity, &id)?;
+            epoch_of(&self.user_record(&user).map_err(|e| match e {
+                MfaError::NotFound => refuse(&user, "the account of the binding does not exist"),
+                other => unavailable(format!("{other:?}")),
+            })?)
+        } else {
+            epoch_of(&u)
+        };
         Ok(Found {
             user,
             link: id,
@@ -1122,8 +1164,19 @@ impl Auth {
             let _ = self.backend.update(LINK_TABLE, &id, &p);
         }
         let sso_only = u["sso_only"].as_bool() == Some(true);
+        // An administrator the grant list made (D106) who signs in with Microsoft only: the
+        // provider's `trust_idp_for_admins` alone decides whether this sign-in is enough.
+        let list_admin = sso_only && open::managed_admin(&u);
+        let trusted = list_admin
+            && self
+                .open_settings()
+                .map_err(|e| MfaError::Unavailable(describe_sso(e)))?
+                .trust_admins;
         self.purge_tokens();
-        let out = if sso_only && mfa {
+        let out = if trusted {
+            self.session_outcome(name, false, pending)
+                .map_err(SessionError::mfa)?
+        } else if sso_only && mfa && !list_admin {
             // Microsoft says a second factor was used, and for an account that has no other way in
             // that is its second factor: whole session, no obop code asked.
             self.session_outcome(name, false, pending)
@@ -1144,12 +1197,19 @@ impl Auth {
             "oidc_login",
             name,
             &format!(
-                "signed in with Microsoft{}; the provider {} a second factor{}",
+                "signed in with Microsoft{}; the provider {} a second factor{}{}",
                 match via {
                     Via::BackOffice => "",
                     Via::OAuthPages => " on the OAuth sign-in pages of an app",
                 },
                 if mfa { "reports" } else { "does not report" },
+                if trusted {
+                    "; an administrator from the grant list, and the provider trusts its sign-in for administrators (trust_idp_for_admins)"
+                } else if list_admin {
+                    "; an administrator from the grant list, and the provider does not trust its sign-in for administrators"
+                } else {
+                    ""
+                },
                 match &out {
                     LoginOutcome::Session {
                         mfa_enrolment_required: true,
@@ -1487,5 +1547,52 @@ impl SsoApi for Auth {
     fn bindings(&self, admin: &Principal) -> Result<J, SsoError> {
         self.sso_admin(admin)?;
         self.bindings_impl()
+    }
+
+    fn set_open(
+        &self,
+        admin: &Principal,
+        change: &obop_commands::SsoOpenChange,
+        known: &[String],
+    ) -> Result<J, SsoError> {
+        let (actor, _) = self.sso_admin(admin)?;
+        self.set_open_as(actor, change, known)
+    }
+
+    fn grants(&self, admin: &Principal) -> Result<J, SsoError> {
+        self.sso_admin(admin)?;
+        self.grants_impl()
+    }
+
+    fn grant_set(
+        &self,
+        admin: &Principal,
+        email: &str,
+        groups: &[String],
+        known: &[String],
+    ) -> Result<J, SsoError> {
+        let (actor, _) = self.sso_admin(admin)?;
+        self.grant_set_as(actor, email, groups, known)
+    }
+
+    fn grant_remove(&self, admin: &Principal, email: &str) -> Result<J, SsoError> {
+        let (actor, _) = self.sso_admin(admin)?;
+        self.grant_remove_as(actor, email)
+    }
+
+    fn grants_import(
+        &self,
+        admin: &Principal,
+        rows: &[obop_commands::SsoGrantRow],
+        known: &[String],
+        dry_run: bool,
+    ) -> Result<J, SsoError> {
+        let (actor, _) = self.sso_admin(admin)?;
+        self.grants_import_as(actor, rows, known, dry_run)
+    }
+
+    fn grants_apply(&self, admin: &Principal) -> Result<J, SsoError> {
+        let (actor, _) = self.sso_admin(admin)?;
+        self.grants_apply_as(actor)
     }
 }

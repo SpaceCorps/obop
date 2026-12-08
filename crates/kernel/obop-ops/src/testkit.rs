@@ -271,6 +271,36 @@ impl Backend for Flaky {
         self.refused(model)?;
         self.inner.find_unique_many(model, fields, keys)
     }
+    fn layout_set(&self, spec: &obop_storage::typed::TypedSpec, module: &str) -> Result<()> {
+        self.inner.layout_set(spec, module)
+    }
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        self.inner.next_key(model)
+    }
+    fn layout_status(&self) -> Result<Vec<obop_storage::LayoutRow>> {
+        self.inner.layout_status()
+    }
+    fn layout_plan(
+        &self,
+        model: &str,
+        direction: obop_storage::LayoutDirection,
+    ) -> Result<obop_storage::LayoutPlan> {
+        self.inner.layout_plan(model, direction)
+    }
+    fn layout_apply(
+        &self,
+        model: &str,
+        opts: &obop_storage::SwapOptions,
+    ) -> Result<obop_storage::SwapDone> {
+        self.inner.layout_apply(model, opts)
+    }
+    fn layout_revert(
+        &self,
+        model: &str,
+        opts: &obop_storage::SwapOptions,
+    ) -> Result<obop_storage::SwapDone> {
+        self.inner.layout_revert(model, opts)
+    }
     fn kind(&self) -> &'static str {
         self.inner.kind()
     }
@@ -280,13 +310,27 @@ impl Backend for Flaky {
         statements: &[String],
         ops: &[Op],
         limits: &DdlLimits,
-        group: Option<&str>,
+        role: Option<&obop_storage::ModuleRole>,
     ) -> Result<()> {
         if Self::on(&self.fail_apply) {
             return Err("disk full (simulated catalogue write failure)".into());
         }
         self.inner
-            .module_ddl_step(schema, statements, ops, limits, group)
+            .module_ddl_step(schema, statements, ops, limits, role)
+    }
+    fn module_links_sync(
+        &self,
+        plan: &obop_storage::LinkPlan,
+        strict: bool,
+    ) -> Result<obop_storage::LinkSynced> {
+        self.inner.module_links_sync(plan, strict)
+    }
+    fn module_links_check(
+        &self,
+        plan: &obop_storage::LinkPlan,
+        strict: bool,
+    ) -> Result<Vec<String>> {
+        self.inner.module_links_check(plan, strict)
     }
     fn module_ddl_statement(
         &self,
@@ -301,6 +345,13 @@ impl Backend for Flaky {
         session: &obop_storage::modsql::SqlSession,
     ) -> Result<Option<&'static str>> {
         self.inner.module_unlisted_time_zone(session)
+    }
+    fn module_locale_problem(
+        &self,
+        module: &str,
+        session: &obop_storage::modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        self.inner.module_locale_problem(module, session)
     }
     fn module_schema_facts(
         &self,
@@ -381,8 +432,8 @@ impl Backend for Flaky {
     fn module_tables(&self, schema: &str) -> Result<Vec<obop_storage::ModuleTable>> {
         self.inner.module_tables(schema)
     }
-    fn module_wipe(&self, schema: &str) -> Result<()> {
-        self.inner.module_wipe(schema)
+    fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
+        self.inner.module_wipe(schema, readers)
     }
     fn module_load(
         &self,

@@ -9,7 +9,10 @@
 use obop::app::App;
 use obop::{Build, BuildError, ModuleSqlConfig};
 use obop_commands::Store;
-use obop_native::{Ctx, DatabaseLocale, ModuleSql, NATIVE_API_VERSION, NativeModule, SqlSession};
+use obop_native::{
+    Ctx, DatabaseLocale, ModuleSql, NATIVE_API_VERSION, NativeModule, SqlExport, SqlImport,
+    SqlSession,
+};
 use obop_registry::{FieldDef, ModelDef, Module, ModuleMeta};
 use obop_storage::modsql::{group_role_of, provision};
 use obop_storage::testing::{TempPath, TestDb};
@@ -24,6 +27,8 @@ struct SqlModule {
     noun: &'static str,
     sql: bool,
     session: SqlSession,
+    exports: Vec<SqlExport>,
+    imports: Vec<SqlImport>,
     seen: Seen,
 }
 
@@ -34,8 +39,20 @@ impl SqlModule {
             noun,
             sql,
             session: SqlSession::new(),
+            exports: Vec::new(),
+            imports: Vec::new(),
             seen: seen.clone(),
         }
+    }
+
+    fn exports(mut self, e: &[SqlExport]) -> Self {
+        self.exports = e.to_vec();
+        self
+    }
+
+    fn imports(mut self, i: &[SqlImport]) -> Self {
+        self.imports = i.to_vec();
+        self
     }
 
     fn session(mut self, session: SqlSession) -> Self {
@@ -53,6 +70,12 @@ impl NativeModule for SqlModule {
     }
     fn sql_session(&self) -> SqlSession {
         self.session
+    }
+    fn sql_exports(&self) -> Vec<SqlExport> {
+        self.exports.clone()
+    }
+    fn sql_imports(&self) -> Vec<SqlImport> {
+        self.imports.clone()
     }
     fn module(&self) -> Module {
         let group: &'static str = Box::leak(format!("{}.user", self.id).into_boxed_str());
@@ -408,4 +431,468 @@ fn a_module_gets_its_declared_session_and_a_database_of_another_locale_refuses_i
         .collect();
     assert_eq!(zones, ["Europe/Stockholm", "UTC"]);
     drop(app);
+}
+
+// ---- reads between modules (D99 Decision 17) --------------------------------------------------
+
+#[test]
+fn declarations_between_modules_that_do_not_hold_are_refused_by_name_without_a_database() {
+    let seen = Seen::default();
+    let exporter = |imports: &[SqlImport]| {
+        Build::stock()
+            .module(
+                SqlModule::new("alpha", "alpha_row", true, &seen)
+                    .exports(&[SqlExport::new("rows", 1)]),
+            )
+            .module(SqlModule::new("beta", "beta_row", true, &seen).imports(imports))
+    };
+    // The exporter does not export that version.
+    let e = refused(App::with_build(
+        Store::new(),
+        &exporter(&[SqlImport::new("alpha", "rows", 2)]),
+    ));
+    assert!(
+        e.contains(
+            "module beta: imports mod_alpha._v2_rows, but module alpha does not export _v2_rows"
+        ),
+        "{e}"
+    );
+    // A module that is not in the build, and a module that owns no SQL.
+    let e = refused(App::with_build(
+        Store::new(),
+        &exporter(&[SqlImport::new("nobody", "rows", 1)]),
+    ));
+    assert!(e.contains("no module nobody of this build owns SQL"), "{e}");
+    let plain = Build::stock()
+        .module(SqlModule::new("plainmod", "plainmod_row", false, &seen))
+        .module(
+            SqlModule::new("beta", "beta_row", true, &seen)
+                .imports(&[SqlImport::new("plainmod", "rows", 1)]),
+        );
+    let e = refused(App::with_build(Store::new(), &plain));
+    assert!(
+        e.contains("no module plainmod of this build owns SQL"),
+        "{e}"
+    );
+    // A module that exports or imports and does not own SQL says so itself.
+    let e = refused(App::with_build(
+        Store::new(),
+        &Build::stock().module(
+            SqlModule::new("plainmod", "plainmod_row", false, &seen)
+                .exports(&[SqlExport::new("rows", 1)]),
+        ),
+    ));
+    assert!(
+        e.starts_with("module plainmod: declares SQL exports, imports or reads")
+            && e.contains("declares_sql() is false"),
+        "{e}"
+    );
+    // Nothing was registered by any of these.
+    assert!(seen.lock().unwrap().is_empty());
+    // A cycle is not refused by the declarations: the next test starts an app on one.
+    let both = Build::stock()
+        .module(
+            SqlModule::new("alpha", "alpha_row", true, &seen)
+                .exports(&[SqlExport::new("rows", 1)])
+                .imports(&[SqlImport::new("beta", "notes", 1)]),
+        )
+        .module(
+            SqlModule::new("beta", "beta_row", true, &seen)
+                .exports(&[SqlExport::new("notes", 1)])
+                .imports(&[SqlImport::new("alpha", "rows", 1)]),
+        );
+    let e = refused(App::with_build(Store::new(), &both));
+    assert!(
+        e.contains("needs PostgreSQL"),
+        "the declarations passed and the database kind is what stopped it: {e}"
+    );
+}
+
+#[test]
+fn an_app_starts_on_two_modules_that_read_each_other_only_with_the_grants_and_the_views() {
+    let Some(mut pg) = Pg::new() else {
+        return;
+    };
+    pg.provision(&["alpha", "beta"]);
+    let seen = Seen::default();
+    let build = Build::stock()
+        .module(
+            SqlModule::new("alpha", "alpha_row", true, &seen)
+                .exports(&[SqlExport::new("rows", 1)])
+                .imports(&[SqlImport::new("beta", "notes", 1)]),
+        )
+        .module(
+            SqlModule::new("beta", "beta_row", true, &seen)
+                .exports(&[SqlExport::new("notes", 1)])
+                .imports(&[SqlImport::new("alpha", "rows", 1)]),
+        )
+        .module_sql(pg.cfg());
+    // The exporters have not made their views: the start says which.
+    let e = refused(App::with_build(Store::open(pg.db.url()).unwrap(), &build));
+    assert!(
+        e.contains("the export mod_alpha._v1_rows does not exist")
+            && e.contains("the export mod_beta._v1_notes does not exist"),
+        "{e}"
+    );
+    assert!(seen.lock().unwrap().is_empty(), "nothing was registered");
+    pg.db
+        .connect()
+        .batch_execute(
+            "CREATE TABLE mod_alpha.secret (id int, name text, pay int);
+             INSERT INTO mod_alpha.secret VALUES (1, 'x', 100);
+             CREATE VIEW mod_alpha._v1_rows AS SELECT id, name FROM mod_alpha.secret;
+             CREATE TABLE mod_beta.mine (id int, note text);
+             INSERT INTO mod_beta.mine VALUES (1, 'n');
+             CREATE VIEW mod_beta._v1_notes AS SELECT id, note FROM mod_beta.mine;",
+        )
+        .unwrap();
+    // The views are there and the grants are not: refused, with what to run.
+    let e = refused(App::with_build(Store::open(pg.db.url()).unwrap(), &build));
+    assert!(
+        e.contains("is not granted to") && e.contains("obop modules sql provision"),
+        "{e}"
+    );
+    // The provision of the build's own links makes them.
+    let ids: Vec<String> = vec!["alpha".into(), "beta".into()];
+    let links = obop_storage::modlink::Links::new(
+        vec![
+            obop_storage::modlink::LinkDecl {
+                module: "alpha".into(),
+                exports: vec![SqlExport::new("rows", 1)],
+                imports: vec![SqlImport::new("beta", "notes", 1)],
+                reads: Vec::new(),
+            },
+            obop_storage::modlink::LinkDecl {
+                module: "beta".into(),
+                exports: vec![SqlExport::new("notes", 1)],
+                imports: vec![SqlImport::new("alpha", "rows", 1)],
+                reads: Vec::new(),
+            },
+        ],
+        vec![],
+    );
+    obop_storage::modsql::provision_linked(pg.db.url(), &pg.login, &ids, Some(&links)).unwrap();
+    let app = App::with_build(Store::open(pg.db.url()).unwrap(), &build).unwrap();
+    let handles: Vec<ModuleSql> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(w, _)| *w == "register")
+        .map(|(_, h)| h.clone().unwrap())
+        .collect();
+    let (alpha, beta) = (&handles[0], &handles[1]);
+    assert_eq!(
+        beta.query("SELECT name FROM mod_alpha._v1_rows", &[])
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        alpha
+            .query("SELECT note FROM mod_beta._v1_notes", &[])
+            .unwrap()
+            .len(),
+        1
+    );
+    for (who, sql) in [
+        (beta, "SELECT * FROM mod_alpha.secret"),
+        (alpha, "SELECT * FROM mod_beta.mine"),
+    ] {
+        let e = who.query(sql, &[]).unwrap_err();
+        assert!(e.contains("SQLSTATE 42501"), "{sql}: {e}");
+    }
+    drop(app);
+    // The same database, a build that no longer declares the import: the grant that is left is
+    // refused at start and a provision takes it back.
+    let narrower = Build::stock()
+        .module(
+            SqlModule::new("alpha", "alpha_row", true, &Seen::default())
+                .exports(&[SqlExport::new("rows", 1)]),
+        )
+        .module(SqlModule::new("beta", "beta_row", true, &Seen::default()))
+        .module_sql(pg.cfg());
+    let e = refused(App::with_build(
+        Store::open(pg.db.url()).unwrap(),
+        &narrower,
+    ));
+    assert!(e.contains("outside its own schema"), "{e}");
+}
+
+// ---- D99 Decision 18 (S5): a module's SQL reads the typed tables of its own models -------------
+
+/// A module with one model, in its own typed table or not, with a plain field, a personal one and a
+/// secret one, and the reads it declares.
+struct ReadModule {
+    id: &'static str,
+    noun: &'static str,
+    sql: bool,
+    typed: bool,
+    reads: Vec<obop_native::SqlRead>,
+    seen: Seen,
+}
+
+impl ReadModule {
+    fn new(id: &'static str, noun: &'static str, seen: &Seen) -> Self {
+        Self {
+            id,
+            noun,
+            sql: true,
+            typed: true,
+            reads: Vec::new(),
+            seen: seen.clone(),
+        }
+    }
+
+    fn reads(mut self, r: &[obop_native::SqlRead]) -> Self {
+        self.reads = r.to_vec();
+        self
+    }
+
+    fn document(mut self) -> Self {
+        self.typed = false;
+        self
+    }
+
+    fn no_sql(mut self) -> Self {
+        self.sql = false;
+        self
+    }
+}
+
+impl NativeModule for ReadModule {
+    fn native_api(&self) -> u32 {
+        NATIVE_API_VERSION
+    }
+    fn declares_sql(&self) -> bool {
+        self.sql
+    }
+    fn sql_reads(&self) -> Vec<obop_native::SqlRead> {
+        self.reads.clone()
+    }
+    fn module(&self) -> Module {
+        // The layout is declared with the names of the native API only, as a customer's crate does.
+        use obop_native::{IdDefault, IdType, PgType, TypedField, TypedSpec};
+        let group: &'static str = Box::leak(format!("{}.user", self.id).into_boxed_str());
+        let mut model = ModelDef {
+            name: self.noun,
+            description: "A row of the test module",
+            read_group: group,
+            write_group: group,
+            access: None,
+            fields: vec![
+                FieldDef::new("title", "The title", DataClass::None, false, group),
+                FieldDef::new("email", "An address", DataClass::Internal, true, group),
+                FieldDef::new("token", "A secret", DataClass::Secret, false, group),
+            ],
+            commands: vec![],
+            ext: Default::default(),
+        };
+        if self.typed {
+            let spec = TypedSpec::new(
+                self.noun,
+                IdType::Text,
+                IdDefault::None,
+                ["title", "email", "token"]
+                    .iter()
+                    .map(|n| TypedField::new(n, PgType::Text))
+                    .collect(),
+                vec![],
+            )
+            .unwrap();
+            model = model.with_typed(spec);
+        }
+        Module {
+            id: self.id.into(),
+            name: self.id.into(),
+            description: "A module of a test build".into(),
+            models: vec![model],
+            meta: ModuleMeta::customer(
+                "Example Customer AB",
+                "LicenseRef-Example-Customer",
+                "A module of a test build",
+            )
+            .with_version("0.1.0"),
+            ..Module::default()
+        }
+    }
+    fn register(&self, ctx: &Ctx) {
+        ctx.dispatcher.register_crud(&self.module(), &ctx.store);
+        self.seen
+            .lock()
+            .unwrap()
+            .push(("register", ctx.sql.clone()));
+    }
+}
+
+#[test]
+fn reads_that_do_not_hold_are_refused_by_module_and_model_without_a_database() {
+    use obop_native::SqlRead;
+    let seen = Seen::default();
+    let one = |m: ReadModule| refused(App::with_build(Store::new(), &Build::stock().module(m)));
+    // A model on the document layout has no table with columns.
+    let e = one(ReadModule::new("alpha", "alpha_row", &seen)
+        .document()
+        .reads(&[SqlRead::new("alpha_row", &["id", "title"])]));
+    assert!(
+        e.contains(
+            "module alpha: the read of the model \"alpha_row\": the model is on the document layout"
+        ),
+        "{e}"
+    );
+    // A secret column is never readable, whatever the lists say.
+    let e = one(ReadModule::new("alpha", "alpha_row", &seen)
+        .reads(&[SqlRead::new("alpha_row", &["id", "token"])]));
+    assert!(
+        e.contains("module alpha: the read of the model \"alpha_row\": \"token\" is of the data class secret"),
+        "{e}"
+    );
+    let e = one(
+        ReadModule::new("alpha", "alpha_row", &seen)
+            .reads(&[SqlRead::new("alpha_row", &["id"]).with_personal(&["token"])]),
+    );
+    assert!(e.contains("\"token\" is of the data class secret"), "{e}");
+    // A personal column must be named as personal, and only a personal one.
+    let e = one(ReadModule::new("alpha", "alpha_row", &seen)
+        .reads(&[SqlRead::new("alpha_row", &["id", "email"])]));
+    assert!(
+        e.contains("\"email\" is personal or sensitive data") && e.contains("with_personal"),
+        "{e}"
+    );
+    let e = one(
+        ReadModule::new("alpha", "alpha_row", &seen)
+            .reads(&[SqlRead::new("alpha_row", &["id"]).with_personal(&["title"])]),
+    );
+    assert!(
+        e.contains("\"title\" is not personal, sensitive or in a field group of its own"),
+        "{e}"
+    );
+    // A model that is not the module's own, and a column that is not one.
+    let e =
+        one(ReadModule::new("alpha", "alpha_row", &seen)
+            .reads(&[SqlRead::new("beta_row", &["id"])]));
+    assert!(
+        e.contains("\"beta_row\" is not a model of this module"),
+        "{e}"
+    );
+    let e = one(ReadModule::new("alpha", "alpha_row", &seen)
+        .reads(&[SqlRead::new("alpha_row", &["id", "nope"])]));
+    assert!(
+        e.contains("\"nope\" is not a column of the model's table"),
+        "{e}"
+    );
+    // A module that reads and does not own SQL says so.
+    let e = one(ReadModule::new("alpha", "alpha_row", &seen)
+        .no_sql()
+        .reads(&[SqlRead::new("alpha_row", &["id"])]));
+    assert!(
+        e.starts_with("module alpha: declares SQL exports, imports or reads")
+            && e.contains("declares_sql() is false"),
+        "{e}"
+    );
+    assert!(seen.lock().unwrap().is_empty(), "nothing was registered");
+    // A declaration that holds passes, and the database kind is what stops it.
+    let e = one(
+        ReadModule::new("alpha", "alpha_row", &seen).reads(&[SqlRead::new(
+            "alpha_row",
+            &["id", "title"],
+        )
+        .with_personal(&["email"])]),
+    );
+    assert!(e.contains("needs PostgreSQL"), "{e}");
+}
+
+#[test]
+fn an_app_reads_its_own_typed_model_once_the_view_and_the_grants_are_made() {
+    use obop_native::SqlRead;
+    let Some(mut pg) = Pg::new() else {
+        return;
+    };
+    pg.provision(&["alpha"]);
+    let seen = Seen::default();
+    let build = Build::stock()
+        .module(
+            ReadModule::new("alpha", "alpha_row", &seen).reads(&[SqlRead::new(
+                "alpha_row",
+                &["id", "title"],
+            )
+            .with_personal(&["email"])]),
+        )
+        .module_sql(pg.cfg());
+    // No table yet: the app starts, and makes the table.
+    let app = App::with_build(Store::open(pg.db.url()).unwrap(), &build).unwrap();
+    drop(app);
+    // The table is there and the view is not: the next start says what to run.
+    let e = refused(App::with_build(Store::open(pg.db.url()).unwrap(), &build));
+    assert!(
+        e.contains("the typed table is there and the view mod_alpha._own_alpha_row is not")
+            && e.contains("obop migrate run"),
+        "{e}"
+    );
+    // The provision of the build's own declarations makes the grants and the view.
+    let ids: Vec<String> = vec!["alpha".into()];
+    let links = obop_storage::modlink::Links::new(
+        vec![obop_storage::modlink::LinkDecl {
+            module: "alpha".into(),
+            exports: Vec::new(),
+            imports: Vec::new(),
+            reads: vec![SqlRead::new("alpha_row", &["id", "title"]).with_personal(&["email"])],
+        }],
+        vec![],
+    );
+    let lines =
+        obop_storage::modsql::provision_linked(pg.db.url(), &pg.login, &ids, Some(&links)).unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("select (id, title, email) on public.alpha_row to")),
+        "{lines:?}"
+    );
+    let store = Store::open(pg.db.url()).unwrap();
+    let app = App::with_build(store.clone(), &build).unwrap();
+    let handle = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .rfind(|(w, _)| *w == "register")
+        .and_then(|(_, h)| h.clone())
+        .unwrap();
+    let mut rec = serde_json::Map::new();
+    rec.insert("title".into(), "t1".into());
+    rec.insert("email".into(), "a@example.test".into());
+    rec.insert("token".into(), "TOKEN-1".into());
+    store.backend().insert("alpha_row", "r1", &rec).unwrap();
+    let rows = handle
+        .query("SELECT id, title, email FROM _own_alpha_row", &[])
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get::<_, String>(1), "t1");
+    // The secret column is in the table and not in the module's reach, by name or by `*`.
+    for sql in [
+        "SELECT token FROM public.alpha_row",
+        "SELECT * FROM public.alpha_row",
+    ] {
+        let e = handle.query(sql, &[]).unwrap_err();
+        assert!(e.contains("SQLSTATE 42501"), "{sql}: {e}");
+    }
+    let e = handle
+        .query("SELECT token FROM _own_alpha_row", &[])
+        .unwrap_err();
+    assert!(e.contains("SQLSTATE 42703"), "{e}");
+    drop(app);
+    // A build that declares one column fewer than the group holds is refused at start, naming the
+    // table: a grant that is left over is a hole, and `obop migrate run` takes it back.
+    let narrower = Build::stock()
+        .module(
+            ReadModule::new("alpha", "alpha_row", &Seen::default())
+                .reads(&[SqlRead::new("alpha_row", &["id", "title"])]),
+        )
+        .module_sql(pg.cfg());
+    let e = refused(App::with_build(
+        Store::open(pg.db.url()).unwrap(),
+        &narrower,
+    ));
+    assert!(
+        e.contains("public.alpha_row, outside its own schema"),
+        "{e}"
+    );
 }

@@ -18,9 +18,15 @@
 use obop_commands::{Dispatcher, Store};
 use obop_connectors::Provider;
 use obop_http::routes::RouteTree;
-use obop_native::{Ctx, ModuleSql, NATIVE_API_VERSION, NativeModule};
+use obop_jobs::{
+    MAX_MODULE_HANDLERS, MAX_MODULE_SCHEDULES, ModuleJobs, StoreSource, check_module_handler,
+    check_module_schedule,
+};
+use obop_native::{Ctx, JobHandler, ModuleSql, NATIVE_API_VERSION, NativeModule, NewSchedule};
 use obop_pkg::semver::{Req, Version};
 use obop_registry::{Module, Origin};
+use obop_storage::moderase::PersonTable;
+use obop_storage::modlink::{LinkDecl, Links};
 use obop_storage::modsql::{ModuleSqlConfig, ModuleSqlPool, SqlSession};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -59,12 +65,125 @@ pub struct Build {
     module_sql: Option<ModuleSqlConfig>,
 }
 
+/// A module of the build that keeps a person's rows in tables of its own, with the tables it
+/// declared (D99 Decision 16): what `obop modules sql erase` works on.
+pub(crate) struct EraseModule {
+    pub(crate) id: String,
+    pub(crate) tables: Vec<PersonTable>,
+    pub(crate) module: Arc<dyn NativeModule>,
+}
+
 /// What registering the native modules of a build left: the ones that are on, which the app keeps
 /// for their demo data, and the metadata of the optional ones that are off, which the app keeps
 /// out of the surfaces and reserves against the package installer.
 pub(crate) struct Registered {
     pub(crate) on: Vec<Arc<dyn NativeModule>>,
     pub(crate) off: Vec<Module>,
+    /// The job handlers and schedules of the modules that are on (D100 Decision 12), each with
+    /// the context its module was registered with.
+    pub(crate) jobs: Vec<NativeJobs>,
+}
+
+/// What one native module that is on contributes to the job runner (D100 Decision 12): its
+/// handlers, which run with `ctx`, and its schedules. Checked against the namespace rule when the
+/// app is made.
+#[derive(Clone)]
+pub(crate) struct NativeJobs {
+    pub(crate) module: String,
+    pub(crate) ctx: Arc<Ctx>,
+    pub(crate) handlers: Vec<JobHandler>,
+    pub(crate) schedules: Vec<NewSchedule>,
+}
+
+/// The handlers and schedules a module declares, checked: names and namespace, no pair or id
+/// twice, the limits. `now` is when the first slot of a schedule is looked for.
+fn check_jobs(
+    id: &str,
+    handlers: &[JobHandler],
+    schedules: &[NewSchedule],
+    now: u64,
+) -> Result<(), String> {
+    if handlers.len() > MAX_MODULE_HANDLERS {
+        return Err(format!(
+            "declares {} job handlers; a module may declare at most {MAX_MODULE_HANDLERS}",
+            handlers.len()
+        ));
+    }
+    if schedules.len() > MAX_MODULE_SCHEDULES {
+        return Err(format!(
+            "declares {} schedules; a module may declare at most {MAX_MODULE_SCHEDULES}",
+            schedules.len()
+        ));
+    }
+    let mut pairs = BTreeSet::new();
+    for h in handlers {
+        check_module_handler(id, h.queue(), h.kind())
+            .map_err(|e| format!("job handler {}/{}: {e}", h.queue(), h.kind()))?;
+        if !pairs.insert((h.queue(), h.kind())) {
+            return Err(format!(
+                "names the job handler {}/{} twice",
+                h.queue(),
+                h.kind()
+            ));
+        }
+        if let Some(account) = h.account() {
+            check_job_account(account).map_err(|e| {
+                format!(
+                    "job handler {}/{}: the account {account:?}: {e}",
+                    h.queue(),
+                    h.kind()
+                )
+            })?;
+        }
+    }
+    let mut ids = BTreeSet::new();
+    for s in schedules {
+        check_module_schedule(id, s, now).map_err(|e| format!("schedule {}: {e}", s.id))?;
+        if !ids.insert(s.id.as_str()) {
+            return Err(format!("names the schedule {} twice", s.id));
+        }
+    }
+    Ok(())
+}
+
+/// The name of an account a job handler acts as (D100 Decision 13): a user name as an account
+/// signs in with it, which is stored in lowercase, so that the name in the code is the stored one.
+fn check_job_account(name: &str) -> Result<(), String> {
+    let ok = !name.is_empty()
+        && name.chars().count() <= 64
+        && name.chars().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-' | '@')
+        });
+    if ok {
+        Ok(())
+    } else {
+        Err("is not the name of a local account (lowercase letters, digits and . _ - @, at most 64 characters)".into())
+    }
+}
+
+/// The accounts the handlers of the modules act as (D100 Decision 13): one module per account, so
+/// that a module cannot act as the account another module of the build acts as.
+fn check_job_accounts(modules: &[NativeJobs]) -> Result<(), BuildError> {
+    let mut owner: BTreeMap<&str, &str> = BTreeMap::new();
+    for m in modules {
+        for account in m.handlers.iter().filter_map(JobHandler::account) {
+            if let Some(other) = owner.insert(account, &m.module)
+                && other != m.module
+            {
+                return Err(BuildError::new(format!(
+                    "module {}: a job handler acts as the account {account}, which a job handler of the module {other} acts as; an account is acted as by one module",
+                    m.module
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Why an app could not be made: the instance's key ring or secret box could not be opened, or a
@@ -313,6 +432,68 @@ impl Build {
             .collect()
     }
 
+    /// What the modules of this build that own SQL and are on export and import (D99 Decision 17),
+    /// with the ids of those that are off. Needs no database. A module that returns exports or
+    /// imports without declaring SQL is refused, by name; whether the declarations hold together
+    /// (an exporter that is in the build, on, and exports that name and version) is
+    /// [`Links::problems`], which [`Build::check`] asks.
+    pub(crate) fn links(&self) -> Result<Links, BuildError> {
+        let on = self.switched_on(&[]).unwrap_or_default();
+        let (mut mods, mut off) = (Vec::new(), Vec::new());
+        for e in &self.modules {
+            let m = &e.module;
+            let id = m.module().id;
+            let (exports, imports, reads) = (m.sql_exports(), m.sql_imports(), m.sql_reads());
+            if !m.declares_sql() {
+                if !exports.is_empty() || !imports.is_empty() || !reads.is_empty() {
+                    return Err(BuildError::new(format!(
+                        "module {id}: declares SQL exports, imports or reads, but declares_sql() is false: a module that owns SQL says so"
+                    )));
+                }
+                continue;
+            }
+            if e.optional && !on.contains(&id) {
+                off.push(id);
+            } else {
+                mods.push(LinkDecl {
+                    module: id,
+                    exports,
+                    imports,
+                    reads,
+                });
+            }
+        }
+        Ok(Links::new(mods, off))
+    }
+
+    /// The declarations of exports and imports hold together (see [`Build::links`]).
+    pub(crate) fn check_links(&self) -> Result<(), BuildError> {
+        let mut problems = self.links()?.problems();
+        // D99 Decision 18: what a module reads of its own typed models is checked against the
+        // models it declares, which `Links` does not know.
+        for e in &self.modules {
+            let reads = e.module.sql_reads();
+            if !reads.is_empty() {
+                problems.extend(obop_registry::ext::read_problems(
+                    &e.module.module(),
+                    &reads,
+                ));
+            }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(BuildError::new(format!(
+                "SQL exports, imports and reads refused (D99 Decisions 17 and 18):
+{}",
+                problems.join(
+                    "
+"
+                )
+            )))
+        }
+    }
+
     fn is_optional(&self, id: &str) -> bool {
         self.modules
             .iter()
@@ -365,7 +546,7 @@ impl Build {
                     ))
                 })?,
         };
-        let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions(&ids))
+        let pool = ModuleSqlPool::open_linked(&cfg, &self.sql_sessions(&ids), &self.links()?)
             .map_err(|e| BuildError::new(format!("module {names}: {e}")))?;
         Ok(ids
             .iter()
@@ -398,7 +579,20 @@ impl Build {
                     "module {id}: two modules of the build have this id"
                 )));
             }
-            let steps = obop_migrate::ModuleSteps::new(&id, &migrations)
+            // The views of other modules this module declared it imports may be named in its steps
+            // (D99 Decision 17), and nothing else of another module's schema.
+            let mut imports: Vec<(String, String)> = m
+                .sql_imports()
+                .iter()
+                .map(|i| (format!("mod_{}", i.module()), i.view()))
+                .collect();
+            // And the views of its own typed models that it declared it reads (D99 Decision 18).
+            imports.extend(
+                m.sql_reads()
+                    .iter()
+                    .map(|r| (obop_migrate::SELF_SCHEMA.to_string(), r.view())),
+            );
+            let steps = obop_migrate::ModuleSteps::new_linked(&id, &migrations, &imports)
                 .map_err(|err| {
                     BuildError::new(format!(
                         "module {id}: SQL migration steps refused:
@@ -514,7 +708,8 @@ impl Build {
             return Ok(None);
         }
         let ids: Vec<String> = defs.iter().map(|d| d.steps.module.clone()).collect();
-        let mut mb = obop_ops::modbackup::ModuleBackup::new(defs, module_login_from_env());
+        let mut mb = obop_ops::modbackup::ModuleBackup::new(defs, module_login_from_env())
+            .with_links(self.links().map_err(|e| e.to_string())?);
         if export_from.is_some() {
             let cfg = match &self.module_sql {
                 Some(c) => c.clone(),
@@ -525,13 +720,138 @@ impl Build {
                     )
                 })?,
             };
+            // A module whose steps have not all run on this database (a backup before `obop
+            // migrate run`, by the operator or by the run itself) may still wait for the step
+            // that makes its export; a module at its latest step keeps the strict check (item 3 of
+            // the module SQL lifecycle).
+            let mut pending = Vec::new();
+            if let Some(backend) = export_from {
+                for d in mb.modules() {
+                    let stored = backend
+                        .get(obop_migrate::META_MODEL, &format!("sql-{}", d.steps.module))
+                        .map_err(|e| {
+                            format!(
+                                "module {}: its version could not be read: {e}",
+                                d.steps.module
+                            )
+                        })?
+                        .and_then(|f| f.get("version").and_then(serde_json::Value::as_u64))
+                        .unwrap_or(0);
+                    if stored < u64::from(d.steps.latest()) {
+                        pending.push(d.steps.module.clone());
+                    }
+                }
+            }
             // The sessions the modules declare, as the serving pool opens it: a database of a
             // locale a module did not declare is refused here too.
-            let pool = ModuleSqlPool::open_with(&cfg, &self.sql_sessions(&ids))
-                .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
+            let pool = ModuleSqlPool::open_linked(
+                &cfg,
+                &self.sql_sessions(&ids),
+                &self
+                    .links()
+                    .map_err(|e| e.to_string())?
+                    .with_pending(pending),
+            )
+            .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
             mb = mb.with_pool(pool);
         }
         Ok(Some(mb))
+    }
+
+    /// The modules that keep a person's rows in SQL tables of their own (D99 Decision 16), in the
+    /// order of the build, on or off: a module that is off keeps its rows (D98 C3), so an erase
+    /// reaches them too. Needs no database.
+    pub(crate) fn erase_modules(&self) -> Vec<EraseModule> {
+        self.modules
+            .iter()
+            .filter(|e| e.module.holds_personal_data())
+            .map(|e| EraseModule {
+                id: e.module.module().id,
+                tables: e.module.person_tables(),
+                module: e.module.clone(),
+            })
+            .collect()
+    }
+
+    /// What a module declares about erasing a person holds together (D99 Decision 16): tables
+    /// only with `holds_personal_data()`, only with `declares_sql()`, and each declaration is a
+    /// well-formed one. Whether the database has the tables is asked by the erase itself, in a dry
+    /// run too, before it changes a row. Needs no database.
+    pub(crate) fn check_erase(&self) -> Result<(), BuildError> {
+        for e in &self.modules {
+            let m = &e.module;
+            let id = m.module().id;
+            let tables = m.person_tables();
+            if !m.holds_personal_data() {
+                if !tables.is_empty() {
+                    return Err(BuildError::new(format!(
+                        "module {id}: declares person tables (person_tables), but holds_personal_data() is false: a module that keeps a person's rows says so"
+                    )));
+                }
+                continue;
+            }
+            if !m.declares_sql() {
+                return Err(BuildError::new(format!(
+                    "module {id}: holds_personal_data() is true, but declares_sql() is false: person tables are tables of the module's own SQL schema"
+                )));
+            }
+            let problems = obop_storage::moderase::declaration_problems(&tables);
+            if !problems.is_empty() {
+                return Err(BuildError::new(format!(
+                    "module {id}: the declaration of its person tables is refused (D99 Decision 16): {}",
+                    problems.join("; ")
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// The module pool an erase runs on, opened for every module that is on or has tables in its
+    /// schema (as a backup does, so the login's group memberships are all known to the check) and
+    /// the ids of the modules it was opened for. `None` when no module owns SQL. The database
+    /// must be PostgreSQL and the module login configured, as for a backup.
+    pub(crate) fn erase_pool(
+        &self,
+        backend: &dyn obop_storage::Backend,
+    ) -> Result<Option<(ModuleSqlPool, Vec<String>)>, String> {
+        if backend.kind() != "postgres" {
+            return Err(format!(
+                "module SQL needs PostgreSQL (D99); this instance's database is {}",
+                backend.kind()
+            ));
+        }
+        let on = self.sql_module_ids_on();
+        let mut ids = Vec::new();
+        for id in self.sql_module_ids() {
+            let keep = on.contains(&id)
+                || backend
+                    .module_tables(&obop_storage::modsql::schema_of(&id))
+                    .map_err(|e| format!("module {id}: its schema could not be read: {e}"))?
+                    .iter()
+                    .any(|t| matches!(t.kind, 'r' | 'p'));
+            if keep {
+                ids.push(id);
+            }
+        }
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        let cfg = match &self.module_sql {
+            Some(c) => c.clone(),
+            None => ModuleSqlConfig::from_env()?.ok_or_else(|| {
+                format!(
+                    "module {}: owns SQL of its own, and OBOP_MODULE_DATABASE_URL is not set: an erase runs on the module pool, with the module login role (docs/DEPLOY.md, \"Module SQL\")",
+                    ids.join(", ")
+                )
+            })?,
+        };
+        let pool = ModuleSqlPool::open_linked(
+            &cfg,
+            &self.sql_sessions(&ids),
+            &self.links().map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("module {}: {e}", ids.join(", ")))?;
+        Ok(Some((pool, ids)))
     }
 
     /// A migrator for `backend` that also runs the SQL steps of this build's modules, with the
@@ -544,7 +864,31 @@ impl Build {
     ) -> Result<obop_migrate::Migrator, BuildError> {
         Ok(obop_migrate::Migrator::new(backend, ring)
             .with_module_steps(self.module_steps()?)
+            .with_module_links(self.links()?)
             .with_module_login(module_login_from_env()))
+    }
+
+    /// The session each module declares for its SQL is one that can be written into a statement,
+    /// and only a module that owns SQL declares one. Needs no database. `obop modules sql
+    /// provision --dry-run` asks only this before it prints the declarations, so that a defect of
+    /// something else in the build (a step the lint refuses) does not hide the script.
+    pub(crate) fn check_sessions(&self) -> Result<(), BuildError> {
+        for e in &self.modules {
+            let m = &e.module;
+            let session = m.sql_session();
+            let refuse =
+                |why: String| Err(BuildError::new(format!("module {}: {why}", m.module().id)));
+            if session != SqlSession::new() && !m.declares_sql() {
+                return refuse(
+                    "declares session settings for SQL (sql_session), but declares_sql() is false: a module that owns SQL says so"
+                        .into(),
+                );
+            }
+            if let Err(e) = session.check() {
+                return refuse(format!("sql_session: {e}"));
+            }
+        }
+        Ok(())
     }
 
     /// The checks that need no app: the identity, the native API each module states, and the SQL
@@ -568,21 +912,9 @@ impl Build {
             }
         }
         self.linted_steps()?;
-        for e in &self.modules {
-            let m = &e.module;
-            let session = m.sql_session();
-            let refuse =
-                |why: String| Err(BuildError::new(format!("module {}: {why}", m.module().id)));
-            if session != SqlSession::new() && !m.declares_sql() {
-                return refuse(
-                    "declares session settings for SQL (sql_session), but declares_sql() is false: a module that owns SQL says so"
-                        .into(),
-                );
-            }
-            if let Err(e) = session.check() {
-                return refuse(format!("sql_session: {e}"));
-            }
-        }
+        self.check_sessions()?;
+        self.check_links()?;
+        self.check_erase()?;
         for e in &self.modules {
             let m = &e.module;
             let wrote = m.native_api();
@@ -663,6 +995,7 @@ impl Build {
         ctx: &Ctx,
         modules: &mut Vec<Module>,
         sql: &BTreeMap<String, ModuleSql>,
+        jobs: &StoreSource,
     ) -> Result<Registered, BuildError> {
         self.check()?;
         let built_in: Vec<String> = modules.iter().map(|m| m.id.clone()).collect();
@@ -670,6 +1003,7 @@ impl Build {
         let d: &Arc<Dispatcher> = &ctx.dispatcher;
         let mut on: Vec<Arc<dyn NativeModule>> = Vec::new();
         let mut off: Vec<Module> = Vec::new();
+        let mut native_jobs: Vec<NativeJobs> = Vec::new();
         for entry in &self.modules {
             let native = &entry.module;
             let mut m = native.module();
@@ -803,13 +1137,16 @@ impl Build {
                 })
                 .collect();
             // The module is handed its own context: the same dispatcher, store and connectors,
-            // and the handle of its own SQL, which no other module is given.
-            let own = Ctx::new(
-                ctx.dispatcher.clone(),
-                ctx.store.clone(),
-                ctx.connectors.clone(),
-            )
-            .with_sql(sql.get(&id).cloned());
+            // and the handle of its own SQL and of its own jobs, which no other module is given.
+            let own = Arc::new(
+                Ctx::new(
+                    ctx.dispatcher.clone(),
+                    ctx.store.clone(),
+                    ctx.connectors.clone(),
+                )
+                .with_sql(sql.get(&id).cloned())
+                .with_jobs(Some(ModuleJobs::new(&id, jobs.clone()))),
+            );
             native.register(&own);
             // What `register` did, read back: it bound every model it declared, it did not take
             // over a model of another module, and it added no model that `module()` does not name.
@@ -837,9 +1174,29 @@ impl Build {
                     "register() added the model {extra}, which module() does not declare"
                 ));
             }
+            // Its jobs (D100 Decision 12): asked once, after `register`, and only of a module that
+            // is on, so a module that is off has neither handlers nor schedules.
+            let handlers = native.job_handlers();
+            let schedules = native.schedules();
+            if let Err(why) = check_jobs(&id, &handlers, &schedules, now_ms()) {
+                return refuse(why);
+            }
+            if !handlers.is_empty() || !schedules.is_empty() {
+                native_jobs.push(NativeJobs {
+                    module: id.clone(),
+                    ctx: own,
+                    handlers,
+                    schedules,
+                });
+            }
             modules.push(m);
             on.push(native.clone());
         }
-        Ok(Registered { on, off })
+        check_job_accounts(&native_jobs)?;
+        Ok(Registered {
+            on,
+            off,
+            jobs: native_jobs,
+        })
     }
 }

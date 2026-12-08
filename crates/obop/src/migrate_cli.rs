@@ -180,8 +180,18 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             // that cannot be opened stops that run (a backup without them would be answered as
             // good). A preview, a run with a backup made elsewhere and a database with nothing
             // pending do not need them and no longer fail for them.
-            let takes_backup =
-                !dry && backup_file.is_none() && backup_dir.is_some() && !st.pending.is_empty();
+            // Steps of a module that owns SQL count too: the gate takes the backup for them as
+            // for obop's own, and that backup needs the module pool (item 3 of the module SQL
+            // lifecycle).
+            let module_pending = m
+                .module_status()
+                .map_err(|e| fail(&e))?
+                .iter()
+                .any(|ms| !ms.pending.is_empty());
+            let takes_backup = !dry
+                && backup_file.is_none()
+                && backup_dir.is_some()
+                && (!st.pending.is_empty() || module_pending);
             let blobs = if takes_backup {
                 Some(Arc::new(crate::ops::blob_catalog(&backend, &url)?)
                     as Arc<dyn obop_storage::blob::Blobs>)
@@ -210,6 +220,7 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
                 steps: None,
                 module_steps: m.module_steps().to_vec(),
                 module_login: crate::build::module_login_from_env(),
+                module_links: m.module_links().clone(),
                 module_backup: if takes_backup {
                     build
                         .module_backup(backend.kind(), Some(&*backend))
@@ -227,6 +238,10 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             })?;
             if ran.plan.is_empty() {
                 println!("{}", st.describe());
+                for l in &ran.module_links {
+                    println!("module link: {l}");
+                }
+                record_links(&backend, &ran.module_links);
                 return Ok(());
             }
             for c in &ran.checks {
@@ -278,6 +293,10 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             for (module, v, name, what) in &ran.module_applied {
                 println!("ran module {module} sql step {v:04}: {name} ({what})");
             }
+            for l in &ran.module_links {
+                println!("module link: {l}");
+            }
+            record_links(&backend, &ran.module_links);
             if let Some(b) = &ran.backup {
                 println!(
                     "backup before the run: {} (recorded in the ledger)",
@@ -300,6 +319,31 @@ fn optional_list(build: &crate::Build) -> Exit {
         eprintln!("error: {e}");
         std::process::ExitCode::from(2)
     })
+}
+
+/// The grants and revokes between modules that a run made (D99 Decision 17), for the security log:
+/// one `migration_run` line that names each change (a view and a group role, never a statement's
+/// text or a row). Nothing is written when nothing changed.
+fn record_links(backend: &Arc<dyn obop_storage::Backend>, lines: &[String]) {
+    if lines.is_empty() {
+        return;
+    }
+    let shown: Vec<&str> = lines.iter().take(20).map(String::as_str).collect();
+    let more = lines.len().saturating_sub(shown.len());
+    crate::ops::record_event(
+        backend,
+        "migration_run",
+        &format!(
+            "module links: {} change(s) of what a module role may read of another module: {}{}",
+            lines.len(),
+            shown.join("; "),
+            if more > 0 {
+                format!("; and {more} more")
+            } else {
+                String::new()
+            }
+        ),
+    );
 }
 
 /// The module steps a run ran, for the security log: `; module steps: notes 0001-0003, other 0001`.
@@ -331,10 +375,31 @@ fn module_summary(applied: &[(String, u32, String, String)]) -> String {
     format!("; module steps: {}", parts.join(", "))
 }
 
-/// `obop migrate rehearse --from BACKUP [--scratch URL] [--db URL] [--out FILE] [--allow-plain]`.
+/// `obop migrate rehearse --from BACKUP [--scratch URL | --scratch-file FILE] [--db URL]
+/// [--out FILE] [--allow-plain]`.
+///
+/// Without `--scratch` the scratch database is the one `OBOP_SCRATCH_DATABASE_URL` names (else a
+/// temporary SQLite file), so an address with a password need not be on the command line, where
+/// the machine's process list shows it; `--scratch-file` reads it from a file instead. The flag
+/// wins; no message prints the address with its password.
 fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Build) -> Exit {
     let from = take(args, "--from").ok_or_else(usage)?;
-    let scratch = take(args, "--scratch");
+    let scratch = crate::storage_cli::address(
+        args,
+        "--scratch",
+        "--scratch-file",
+        crate::storage_cli::SCRATCH_VAR,
+    )?;
+    // An address from the variable or a file is the operator's own, as one on the command line
+    // is (docs/DEPLOY.md "Which address a command uses"): a direct connection.
+    if let Some(a) = scratch.as_deref() {
+        crate::ops::apply_address_rule(&[a]);
+    }
+    let secrets: Vec<String> = [scratch.clone(), Some(url.to_string())]
+        .into_iter()
+        .flatten()
+        .collect();
+    let scrubbed = |t: &str| crate::storage_cli::scrub_all(t, &secrets);
     let out = take(args, "--out");
     let keys = backup_keys_for(args).map_err(|e| fail(&e))?;
     if !args.is_empty() {
@@ -363,8 +428,8 @@ fn rehearse(url: &str, db_given: bool, args: &mut Vec<String>, build: &crate::Bu
             .module_steps()
             .map_err(|e| fail(&format!("error: {e}")))?,
     })
-    .map_err(|e| crate::backup_cli::failure_of("error", &e))?;
-    print!("{}", r.render());
+    .map_err(|e| crate::backup_cli::failure_of("error", &scrubbed(&e)))?;
+    print!("{}", scrubbed(&r.render()));
     if let Some(out) = out {
         let j = r
             .receipt(now)
@@ -455,4 +520,58 @@ fn rollback(url: &str, args: &mut Vec<String>, build: &crate::Build) -> Exit {
         "start the obop version that matches the backup's schema, then check `obop migrate status`"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod links_log_tests {
+    use super::record_links;
+    use std::sync::Arc;
+
+    fn details(b: &Arc<dyn obop_storage::Backend>) -> Vec<String> {
+        b.list("security_event")
+            .unwrap()
+            .into_iter()
+            .filter(|(_, f)| f.get("kind").and_then(|v| v.as_str()) == Some("migration_run"))
+            .map(|(_, f)| {
+                f.get("detail")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .into()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_change_of_what_a_module_role_may_read_is_in_the_security_log_and_no_change_is_not() {
+        let b: Arc<dyn obop_storage::Backend> = obop_storage::open("sqlite://:memory:").unwrap();
+        record_links(&b, &[]);
+        assert!(details(&b).is_empty(), "nothing changed, nothing logged");
+        record_links(
+            &b,
+            &[
+                "granted select on mod_a._v1_rows to r__b".to_string(),
+                "revoked usage of mod_c from r__b".to_string(),
+            ],
+        );
+        let d = details(&b);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert!(
+            d[0].starts_with("module links: 2 change(s)")
+                && d[0].contains("granted select on mod_a._v1_rows to r__b")
+                && d[0].contains("revoked usage of mod_c from r__b"),
+            "{d:?}"
+        );
+        // A long list is cut, and the count says how many.
+        let many: Vec<String> = (0..25)
+            .map(|i| format!("revoked mod_x.v{i} from r__b"))
+            .collect();
+        record_links(&b, &many);
+        assert!(
+            details(&b)
+                .iter()
+                .any(|x| x.contains("25 change(s)") && x.ends_with("and 5 more")),
+            "{:?}",
+            details(&b)
+        );
+    }
 }

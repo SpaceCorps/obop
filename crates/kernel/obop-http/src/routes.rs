@@ -12,9 +12,14 @@
 //!
 //! Trees are data of the build, validated once at start by [`HttpState::set_route_trees`]
 //! ([`RouteError`] stops the start). A route, or the fallback of a tree, may also be answered by an
-//! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. Not here: binary
-//! routes and the limit for open routes (R4), the contract documents, `obop routes status` and the
-//! sealed-pepper counters (R5).
+//! upstream service (R3, `passthrough.rs`), with an owner switch an operator flips. A route may have
+//! a key reader of its own, and a reader may give several candidate keys that are tried in a stated
+//! order (Decision 14). A route may also serve a stored file, for a key or to anybody, and an open
+//! route has a limit per address (R4, `routes/binary.rs`). A tree, a route and the fallback may write
+//! their response headers as literal pairs instead of taking the generated ones, a tree may leave out
+//! `X-Obop-Contract` and `X-Obop-Served-By`, and a route with literal headers relays an upstream
+//! service's headers as they came (Decision 20, `literal.rs`). Not here: the contract documents,
+//! `obop routes status` and the sealed-pepper counters of unknown keys (R5).
 
 use super::{
     AuthRejection, HttpState, api_error, api_not_found_response, blocking, request_language,
@@ -22,7 +27,13 @@ use super::{
 };
 use crate::document;
 pub use crate::document::ErrorMap;
-use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Rt, SERVED_BY, Upstream};
+pub use crate::literal::{Literal, Preflight};
+use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Relayed, Rt, SERVED_BY, Upstream};
+mod binary;
+mod contract_doc;
+pub use binary::{OpenRoute, UNKNOWN_CALLERS_PER_DAY};
+pub use contract_doc::document_of_build as contract_document_of;
+
 use axum::{
     Router,
     body::Body,
@@ -31,7 +42,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::MethodRouter,
 };
-use obop_commands::route_owner::{self, RouteTarget};
+use obop_commands::route_owner::{self, RouteFacts, RouteTarget};
 use obop_commands::{
     CallError, Dispatcher, Principal, PrincipalKind, ServiceError, ServiceUse, Surface, Value,
 };
@@ -66,7 +77,7 @@ pub const BODY_LIMIT_MAX: usize = 16 * 1024 * 1024;
 /// What a route reads of a request body when it does not say.
 pub const BODY_LIMIT_DEFAULT: usize = 64 * 1024;
 /// How long a day's count of calls is kept after the day ends (Decision 17).
-pub const COUNTER_DAYS: u64 = 28;
+pub const COUNTER_DAYS: u64 = obop_commands::route_owner::COUNTER_DAYS;
 
 /// Why a set of trees is not accepted. Any of these stops the start.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,12 +134,52 @@ pub enum CorsMode {
     Open,
 }
 
-/// What a key reader found in a request.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a key reader found in a request. Its `Debug` form never holds a key.
+#[derive(Clone, PartialEq, Eq)]
 pub enum Credential {
     Key(String),
-    /// No credential, or more than one place that has one (never a guess between them).
+    /// Several candidate keys, in the order in which they are tried (D102 Decision 14). The order
+    /// is part of the contract.
+    Keys(Vec<String>),
+    /// No credential, or a place that holds more than one (never a guess between them).
     Absent,
+}
+
+impl std::fmt::Debug for Credential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Credential::Key(_) => f.write_str("Key(..)"),
+            Credential::Keys(k) => write!(f, "Keys({} not shown)", k.len()),
+            Credential::Absent => f.write_str("Absent"),
+        }
+    }
+}
+
+/// The most candidate keys one request may carry. Each one is looked up in the store, so a request
+/// with more is taken to carry none.
+pub const CANDIDATES_MAX: usize = 8;
+
+impl Credential {
+    /// The candidates to try, in order: an empty or over-long value is no key, one that is given
+    /// twice is tried once, and more than [`CANDIDATES_MAX`] are no key at all.
+    fn candidates(self) -> Vec<String> {
+        let found = match self {
+            Credential::Key(k) => vec![k],
+            Credential::Keys(k) => k,
+            Credential::Absent => Vec::new(),
+        };
+        let mut out: Vec<String> = Vec::new();
+        for k in found {
+            if k.is_empty() || k.len() > KEY_MAX || out.contains(&k) {
+                continue;
+            }
+            if out.len() == CANDIDATES_MAX {
+                return Vec::new();
+            }
+            out.push(k);
+        }
+        out
+    }
 }
 
 type ReadFn = dyn Fn(&HeaderMap, &Uri) -> Credential + Send + Sync;
@@ -143,10 +194,14 @@ pub struct KeyReader {
     headers: Vec<String>,
     /// It reads the URI, so the key reaches whatever logs the URL (the tree must say so).
     in_url: bool,
-    /// The query parameter that holds the key, for `query`: a tree's error shape is never told
-    /// its value. A reader of its own that reads the URI has none, and then the shape is told no
-    /// value of the path or the query at all (Q218).
-    url_param: Option<String>,
+    /// The query parameters that may hold a key, for `query`: a tree's error shape is never told
+    /// their values.
+    url_params: Vec<String>,
+    /// A reader of its own reads the URI, so obop cannot know where in it a key is: the shape is
+    /// told no value of the path or the query at all (Q218).
+    url_unknown: bool,
+    /// How many readers an [`KeyReader::in_order`] reader was made of; 1 for every other reader.
+    places: usize,
     read: Arc<ReadFn>,
 }
 
@@ -185,7 +240,9 @@ impl KeyReader {
             label: format!("header {n}"),
             headers: vec![n],
             in_url: false,
-            url_param: None,
+            url_params: Vec::new(),
+            url_unknown: false,
+            places: 1,
             read: Arc::new(move |h, _| one_value(h, &read_name).map_or(Credential::Absent, key_of)),
         }
     }
@@ -199,7 +256,9 @@ impl KeyReader {
             label: format!("header {n} ({scheme})"),
             headers: vec![n],
             in_url: false,
-            url_param: None,
+            url_params: Vec::new(),
+            url_unknown: false,
+            places: 1,
             read: Arc::new(move |h, _| {
                 let Some(v) = one_value(h, &read_name) else {
                     return Credential::Absent;
@@ -220,7 +279,9 @@ impl KeyReader {
             label: format!("query parameter {p}"),
             headers: Vec::new(),
             in_url: true,
-            url_param: Some(p.clone()),
+            url_params: vec![p.clone()],
+            url_unknown: false,
+            places: 1,
             read: Arc::new(move |_, uri| {
                 let Ok(q) = axum::extract::Query::<Vec<(String, String)>>::try_from_uri(uri) else {
                     return Credential::Absent;
@@ -246,8 +307,58 @@ impl KeyReader {
             label: label.to_string(),
             headers: headers.iter().map(|h| h.to_ascii_lowercase()).collect(),
             in_url,
-            url_param: None,
+            url_params: Vec::new(),
+            url_unknown: in_url,
+            places: 1,
             read: Arc::new(read),
+        }
+    }
+
+    /// Several places, tried in this order (D102 Decision 14). What each reader of `readers` finds
+    /// is a candidate, in the order given; a place that holds nothing usable (or holds two values)
+    /// adds none and does not stop the places after it. The request headers a browser may send and
+    /// the answer varies on are those of every place, and the reader reads the URL when one of them
+    /// does (the tree then says `key_in_url`). No place at all, or more than [`CANDIDATES_MAX`],
+    /// stops the start.
+    pub fn in_order(readers: impl IntoIterator<Item = KeyReader>) -> Self {
+        let readers: Vec<KeyReader> = readers.into_iter().collect();
+        let mut headers: Vec<String> = Vec::new();
+        let mut url_params: Vec<String> = Vec::new();
+        for r in &readers {
+            for h in &r.headers {
+                if !headers.contains(h) {
+                    headers.push(h.clone());
+                }
+            }
+            for p in &r.url_params {
+                if !url_params.contains(p) {
+                    url_params.push(p.clone());
+                }
+            }
+        }
+        let labels: Vec<&str> = readers.iter().map(|r| r.label.as_str()).collect();
+        Self {
+            label: format!("in order: {}", labels.join(", ")),
+            headers,
+            in_url: readers.iter().any(|r| r.in_url),
+            url_params,
+            url_unknown: readers.iter().any(|r| r.url_unknown),
+            places: readers.iter().map(|r| r.places).sum(),
+            read: Arc::new(move |h, uri| {
+                let mut found = Vec::new();
+                for r in &readers {
+                    match r.read(h, uri) {
+                        Credential::Key(k) => found.push(k),
+                        Credential::Keys(k) => found.extend(k),
+                        Credential::Absent => {}
+                    }
+                }
+                if found.is_empty() {
+                    Credential::Absent
+                } else {
+                    Credential::Keys(found)
+                }
+            }),
         }
     }
 
@@ -283,14 +394,15 @@ impl std::fmt::Debug for KeyReader {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RefusalKind {
-    /// No key, or a key in more than one place (obop: 401, no body).
+    /// No key the reader can use: none, a place that holds two, or more candidates than
+    /// [`CANDIDATES_MAX`] (obop: 401, no body).
     NoKey,
     /// A key that nobody holds, or one that ended or was revoked (obop: 401, no body).
     UnknownKey,
     /// A key of another contract, or a core key (obop: 403 `service_account`).
     WrongContract,
-    /// The account's calls a minute, the route's own rate, or a rate the command keeps (obop: 429
-    /// with `Retry-After`).
+    /// The account's calls a minute, the route's own rate, a rate the command keeps, or the limit
+    /// of an open route per address and day (obop: 429 with `Retry-After`).
     RateLimited,
     /// The account may not call the route or its command (obop: 404 `not_found`, the answer of the
     /// command route for a command the caller may not see), or the route does not forward a write
@@ -305,7 +417,9 @@ pub enum RefusalKind {
     /// The body of a forwarded call did not arrive in time (obop: 408 `request_timeout`).
     Timeout,
     /// The record the command was asked for does not exist, or the account may not see it (obop:
-    /// 400 `record_not_found`, as on every surface).
+    /// 400 `record_not_found`, as on every surface); or the file a binary route serves does not
+    /// exist or may not be read by the account, or is not public on an open route (obop: 404
+    /// `blob_not_found`).
     NotFound,
     /// Any other refusal of the command (a value it does not take, a version that changed, a
     /// state it cannot leave): obop's status and code are those of the command route.
@@ -593,12 +707,23 @@ pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape, asked: &Asked) -> 
 /// 503): in the tree's shape, if it has one, and then never stored by a cache, whatever status the
 /// shape gives. Without a shape it is obop's answer as before.
 fn bare(tree: &RouteTree, resp: Response) -> Response {
+    bare_with(tree, tree.literal.as_ref(), resp)
+}
+
+/// [`bare`] with the literal list that the answer carries: the tree's for its own 404, and for the
+/// 405 of a path the list of the routes at that path (see `list_at`).
+fn bare_with(tree: &RouteTree, literal: Option<&Literal>, mut resp: Response) -> Response {
+    // The literal headers (Decision 20) are on these answers too, and then the default `no-store`
+    // below is not added: the list says everything.
+    if let Some(l) = literal {
+        l.apply(resp.headers_mut());
+    }
     match &tree.errors {
         Some(s) => {
             let asked = Asked::default();
             let mut r = apply_shape(resp, s, &asked);
             r.extensions_mut().insert(ShapeOf(s.clone(), asked));
-            if !r.headers().contains_key(header::CACHE_CONTROL) {
+            if literal.is_none() && !r.headers().contains_key(header::CACHE_CONTROL) {
                 r.headers_mut()
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             }
@@ -776,6 +901,27 @@ pub enum Render {
     Document,
 }
 
+/// Who a route answers to (D102 Decision 16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// A service key of the route's contract, read by the tree's key reader. The default.
+    Service,
+    /// Nobody in particular (`auth = none`): no key is read and no principal exists. Only a binary
+    /// route addressed by a hash may be open, and it serves only a blob that is public.
+    Open,
+}
+
+/// Where a binary route finds the file it serves (D102 Decision 16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BlobFrom {
+    /// The path part of this name is the blob's own id (64 lower case hexadecimal digits, the
+    /// SHA-256 of the stored bytes): the content is addressed by a hash in the path.
+    Hash(String),
+    /// This field of the answer of the route's command holds the blob's id: the file of a record.
+    /// The same address can come to hold another file, so it is not addressed by a hash.
+    Field(String),
+}
+
 /// One route of a tree.
 #[derive(Debug, Clone)]
 pub struct Route {
@@ -797,9 +943,17 @@ pub struct Route {
     pub group: String,
     /// `None` takes the tree's mode.
     pub cors: Option<CorsMode>,
+    /// The headers of this route as the build wrote them (Decision 20), in place of the generated
+    /// ones and in place of the tree's literal headers. `None` takes the tree's. Not with `cors`,
+    /// and not with `cache` (put `cache-control` in the list).
+    pub literal: Option<Literal>,
     /// Request headers a browser may send besides the ones the key reader reads and
     /// `content-type`, `accept` and `accept-language`, and the ones a `Header` bind reads.
     pub request_headers: Vec<String>,
+    /// This route's own key reader, in place of the tree's (D102 Decision 14); `None` takes the
+    /// tree's. What follows from a reader follows from this one on this route: where the key is
+    /// read, the headers a browser may send and a forwarded call carries, and `Vary`.
+    pub reader: Option<KeyReader>,
     /// The `Cache-Control` of the answer; `no-store` when absent.
     pub cache: Option<String>,
     pub body_limit: usize,
@@ -810,6 +964,13 @@ pub struct Route {
     /// Set when an upstream service can answer the route (D102 R3). The tree then needs an
     /// upstream service.
     pub pass: Option<Pass>,
+    /// Who the route answers to (D102 R4). `Open` routes read no key and have no group.
+    pub access: Access,
+    /// Set when the route serves a stored file and not the answer of a command (D102 R4).
+    pub blob: Option<BlobFrom>,
+    /// The calls one address may make to an open route in a UTC day. It counts only when the server
+    /// runs with `--trust-proxy`; `None` is no limit, which `obop routes status` names.
+    pub open_limit_per_day: Option<u32>,
     /// What a refusal of the command is answered, by the code that starts its text (D102
     /// Decision 19). Only with `Render::Document`.
     pub errors: Vec<ErrorMap>,
@@ -834,14 +995,62 @@ impl Route {
             render: Render::Raw,
             group: group.to_string(),
             cors: None,
+            literal: None,
             request_headers: Vec::new(),
+            reader: None,
             cache: None,
             body_limit: BODY_LIMIT_DEFAULT,
             rate_per_minute: None,
             ok_status: None,
             pass: None,
+            access: Access::Service,
+            blob: None,
+            open_limit_per_day: None,
             errors: Vec::new(),
         }
+    }
+
+    /// A route that serves the stored file whose id (the hash of its bytes) is the path part
+    /// `param`, to an account that holds `group`. The file is read as the account reads any file:
+    /// the model's group, the field's group and the row rules of a record that holds it decide, and
+    /// a file the account may not read is a 404. GET and HEAD only.
+    pub fn blob_by_hash(id: &str, contract: &str, path: &str, param: &str, group: &str) -> Self {
+        let mut r = Self::new(id, contract, Verb::Get, path, "none.none", group);
+        r.blob = Some(BlobFrom::Hash(param.to_string()));
+        r
+    }
+
+    /// A route that serves the file one field of a record holds: `command` (a `get`, bound with
+    /// `bind`) answers the record and `field` of it holds the file's id. The file is read as the
+    /// account reads any file, and the command's own checks apply too. Not addressed by a hash, so
+    /// the answer is never given a shared cache's header.
+    pub fn blob_of_field(
+        id: &str,
+        contract: &str,
+        path: &str,
+        command: &str,
+        group: &str,
+        field: &str,
+    ) -> Self {
+        let mut r = Self::new(id, contract, Verb::Get, path, command, group);
+        r.blob = Some(BlobFrom::Field(field.to_string()));
+        r
+    }
+
+    /// Answer anybody, with no key (`auth = none`). Only a route made with `blob_by_hash` may be
+    /// open, and it then serves only a blob that a published record holds through a public field,
+    /// as the public site's pictures. The route's group is not used.
+    pub fn open(mut self) -> Self {
+        self.access = Access::Open;
+        self
+    }
+
+    /// Calls one address may make to an open route in a UTC day; over it the route answers 429 with
+    /// `Retry-After`. It counts only when the server runs with `--trust-proxy` (so that the address
+    /// can be believed) and keeps the address hashed, never as it is.
+    pub fn open_limit_per_day(mut self, n: u32) -> Self {
+        self.open_limit_per_day = Some(n);
+        self
     }
 
     /// Let the tree's upstream service answer this route when its owner is `upstream` (D102 R3).
@@ -887,8 +1096,24 @@ impl Route {
         self
     }
 
+    /// Send exactly these headers, and none of the generated ones, on every answer of this route,
+    /// and answer a preflight as the list says (D102 Decision 20). An empty `Literal::new()` is the
+    /// way to switch the cross-origin and cache headers off for one route of a tree that has a
+    /// literal policy of its own.
+    pub fn literal(mut self, l: Literal) -> Self {
+        self.literal = Some(l);
+        self
+    }
+
     pub fn allow_header(mut self, name: &str) -> Self {
         self.request_headers.push(name.to_ascii_lowercase());
+        self
+    }
+
+    /// Read the key of this route with `r` and not with the tree's reader. A reader that reads the
+    /// URL needs `key_in_url` on the tree.
+    pub fn reader(mut self, r: KeyReader) -> Self {
+        self.reader = Some(r);
         self
     }
 
@@ -940,6 +1165,12 @@ pub struct RouteTree {
     pub key_in_url: bool,
     /// The mode of a route that does not say its own.
     pub cors: CorsMode,
+    /// The headers of every route of the tree that has none of its own, as the build wrote them
+    /// (Decision 20). When set, it is used in place of `cors` for those routes.
+    pub literal: Option<Literal>,
+    /// Whether the answers of the tree's routes carry `X-Obop-Contract` and `X-Obop-Served-By`.
+    /// True unless the build turns it off (Decision 20).
+    pub obop_headers: bool,
     pub routes: Vec<Route>,
     /// The one upstream service that routes (and the fallback) of this tree can be handed to.
     pub upstream: Option<Upstream>,
@@ -955,6 +1186,8 @@ impl RouteTree {
             reader: KeyReader::bearer(),
             key_in_url: false,
             cors: CorsMode::None,
+            literal: None,
+            obop_headers: true,
             routes: Vec::new(),
             upstream: None,
             errors: None,
@@ -999,13 +1232,48 @@ impl RouteTree {
         self
     }
 
+    /// Send exactly these headers on every answer of the tree's routes (those that have no
+    /// `cors` or `literal` of their own), and none of the generated ones (D102 Decision 20).
+    pub fn literal(mut self, l: Literal) -> Self {
+        self.literal = Some(l);
+        self
+    }
+
+    /// Say whether the answers of this tree carry `X-Obop-Contract` and `X-Obop-Served-By`; they do
+    /// unless it is turned off (an outside contract may fix its headers to the byte, Decision 20).
+    /// The 503 of a storage fault keeps the headers D74 names for it, `X-Obop-Applied` among them.
+    pub fn obop_headers(mut self, on: bool) -> Self {
+        self.obop_headers = on;
+        self
+    }
+
     pub fn route(mut self, r: Route) -> Self {
         self.routes.push(r);
         self
     }
 
+    /// The generated cross-origin mode of `r`. A route with a literal policy has none: it is
+    /// `None` here, and its preflight is the literal one or a refusal.
     fn mode_of(&self, r: &Route) -> CorsMode {
+        if self.literal_of(r).is_some() {
+            return CorsMode::None;
+        }
         r.cors.unwrap_or(self.cors)
+    }
+
+    /// The literal headers that apply to `r`: its own, else the tree's unless the route chose a
+    /// generated mode of its own.
+    pub(crate) fn literal_of<'a>(&'a self, r: &'a Route) -> Option<&'a Literal> {
+        match (&r.literal, r.cors) {
+            (Some(l), _) => Some(l),
+            (None, Some(_)) => None,
+            (None, None) => self.literal.as_ref(),
+        }
+    }
+
+    /// The reader of `r`: its own, or the tree's.
+    fn reader_of<'a>(&'a self, r: &'a Route) -> &'a KeyReader {
+        r.reader.as_ref().unwrap_or(&self.reader)
     }
 
     /// The request headers a browser may send to `r`, lower case.
@@ -1013,7 +1281,7 @@ impl RouteTree {
         let mut v: Vec<String> = ["content-type", "accept", "accept-language"]
             .into_iter()
             .map(String::from)
-            .chain(self.reader.headers.iter().cloned())
+            .chain(self.reader_of(r).headers.iter().cloned())
             .chain(r.request_headers.iter().cloned())
             .chain(r.bind.iter().filter_map(|b| match &b.from {
                 Source::Header(h) => Some(h.clone()),
@@ -1175,6 +1443,14 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 t.reader.label
             )));
         }
+        if let Some(l) = &t.literal {
+            l.check()
+                .map_err(|e| RouteError(at(&format!("the literal headers: {e}"))))?;
+        }
+        reader_usable(&t.reader).map_err(|e| RouteError(at(&e)))?;
+        // The tree's reader serves the fallback and the preflight of every route, also when each
+        // route has a reader of its own, so its header names are checked here, once.
+        reader_headers_ok(&t.reader).map_err(|e| RouteError(at(&e)))?;
         if t.routes.is_empty() {
             return bad(at("it has no route"));
         }
@@ -1275,28 +1551,35 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 params.iter().map(|p| p.to_string()).collect(),
             ));
             entry.0.extend(vs.iter().copied());
-            let facts = d.command_facts(&r.command).ok_or_else(|| {
-                RouteError(at(&format!("the command {:?} does not exist", r.command)))
-            })?;
-            if !facts.rest {
-                return bad(at(&format!(
-                    "the command {:?} is not on the REST surface",
-                    r.command
-                )));
+            // A file addressed by its hash calls no command (D102 R4).
+            let facts = match r.blob {
+                Some(BlobFrom::Hash(_)) => None,
+                _ => Some(d.command_facts(&r.command).ok_or_else(|| {
+                    RouteError(at(&format!("the command {:?} does not exist", r.command)))
+                })?),
+            };
+            if let Some(facts) = &facts {
+                if !facts.rest {
+                    return bad(at(&format!(
+                        "the command {:?} is not on the REST surface",
+                        r.command
+                    )));
+                }
+                if facts.needs_approval {
+                    return bad(at(&format!(
+                        "the command {:?} needs approval, and nobody could approve for a service (D102 Decision 9)",
+                        r.command
+                    )));
+                }
+                if facts.writes && r.verbs.contains(&Verb::Get) {
+                    return bad(at(&format!(
+                        "the command {:?} changes records, and GET (which also answers HEAD) must not: a link, a prefetch or a key in a URL would write. Use POST, PUT, PATCH or DELETE",
+                        r.command
+                    )));
+                }
             }
-            if facts.needs_approval {
-                return bad(at(&format!(
-                    "the command {:?} needs approval, and nobody could approve for a service (D102 Decision 9)",
-                    r.command
-                )));
-            }
-            if facts.writes && r.verbs.contains(&Verb::Get) {
-                return bad(at(&format!(
-                    "the command {:?} changes records, and GET (which also answers HEAD) must not: a link, a prefetch or a key in a URL would write. Use POST, PUT, PATCH or DELETE",
-                    r.command
-                )));
-            }
-            if !groups.contains(&r.group) {
+            check_access(r, facts.as_ref(), &params).map_err(|e| RouteError(at(&e)))?;
+            if r.access == Access::Service && !groups.contains(&r.group) {
                 return bad(at(&format!(
                     "the group {:?} is declared by no module (a route names a group of the instance, not * and not a made-up one)",
                     r.group
@@ -1319,13 +1602,15 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                 return bad(at("a 204 has no body: use Render::Empty"));
             }
             document::check_route(r).map_err(|e| RouteError(at(&e)))?;
-            if r.render == Render::Document && !facts.document {
+            // A file addressed by its hash calls no command, so nothing answers as a document.
+            let document = facts.as_ref().is_some_and(|f| f.document);
+            if r.render == Render::Document && !document {
                 return bad(at(&format!(
                     "Render::Document needs a command registered with `register_document` or `register_document_read`, and {:?} is not one",
                     r.command
                 )));
             }
-            if r.render != Render::Document && facts.document {
+            if r.render != Render::Document && document {
                 return bad(at(&format!(
                     "the command {:?} answers as a document, so its route is Render::Document (any other render would answer the key set of a document as a record)",
                     r.command
@@ -1336,15 +1621,32 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
             {
                 return bad(at("the cache header is not a valid header value"));
             }
+            if let Some(l) = &r.literal {
+                if r.cors.is_some() {
+                    return bad(at(
+                        "it has literal headers and a cross-origin mode: the literal headers say it all, so leave `cors` out",
+                    ));
+                }
+                l.check()
+                    .map_err(|e| RouteError(at(&format!("the literal headers: {e}"))))?;
+            }
+            if r.cache.is_some() && t.literal_of(r).is_some() {
+                return bad(at(
+                    "it has a literal policy, which sends no header of its own making: put `cache-control` in the literal headers and leave `cache` out",
+                ));
+            }
             for h in &r.request_headers {
                 header_ok(h).map_err(|e| RouteError(at(&e)))?;
             }
-            for h in &t.reader.headers {
-                if HeaderName::from_bytes(h.as_bytes()).is_err() {
+            if let Some(own) = &r.reader {
+                if own.in_url && !t.key_in_url {
                     return bad(at(&format!(
-                        "the key reader names {h:?}, which is not a header"
+                        "the key reader of the route ({}) reads the URL, so the tree must say key_in_url: a key in a URL reaches proxy logs",
+                        own.label
                     )));
                 }
+                reader_usable(own).map_err(|e| RouteError(at(&e)))?;
+                reader_headers_ok(own).map_err(|e| RouteError(at(&e)))?;
             }
             let has_body = r.verbs.iter().any(|v| v.has_body());
             let mut inputs: BTreeSet<&str> = BTreeSet::new();
@@ -1413,13 +1715,112 @@ pub fn validate(trees: &[RouteTree], d: &Dispatcher) -> Result<(), RouteError> {
                     }
                 }
             }
+            if let Some(BlobFrom::Hash(p)) = &r.blob {
+                // The hash in the path is read by the route itself, as the id of the file.
+                bound_params.insert(p.as_str());
+            }
             if let Some(p) = params.iter().find(|p| !bound_params.contains(*p)) {
                 return bad(at(&format!(
                     "the path parameter {{{p}}} fills no input, so a caller could change it and nothing would notice"
                 )));
             }
-            check_render(r, &facts).map_err(|e| RouteError(at(&e)))?;
+            if let Some(facts) = &facts {
+                check_render(r, facts).map_err(|e| RouteError(at(&e)))?;
+            }
         }
+    }
+    Ok(())
+}
+
+/// What only a binary route or an open route has to satisfy (D102 R4), and what no other route may
+/// have: a limit for an open route, a file, a hash.
+fn check_access(
+    r: &Route,
+    facts: Option<&obop_commands::CommandFacts>,
+    params: &[&str],
+) -> Result<(), String> {
+    if r.open_limit_per_day.is_some() && r.access != Access::Open {
+        return Err("a limit per address is for an open route; a route with a key has its own rate and the account's".into());
+    }
+    if r.open_limit_per_day == Some(0) {
+        return Err("a limit of 0 calls a day would close the route; leave the limit out or remove the route".into());
+    }
+    let Some(from) = &r.blob else {
+        if r.access == Access::Open {
+            return Err("an open route serves a stored file and nothing else: there is no account to call a command as (Q219)".into());
+        }
+        return Ok(());
+    };
+    if r.verbs != [Verb::Get] {
+        return Err("a binary route answers GET (and HEAD) only".into());
+    }
+    if r.pass.is_some() {
+        return Err("a binary route cannot be handed to an upstream service".into());
+    }
+    if r.cache.is_some() {
+        return Err("the cache header of a binary route is obop's: it is decided by whether the content is addressed by a hash in the path and the route is open (Decision 16)".into());
+    }
+    if r.render != Render::Raw || r.ok_status.is_some() {
+        return Err("a binary route sends the file: it has no render and no success status".into());
+    }
+    match from {
+        BlobFrom::Hash(p) => {
+            if !params.contains(&p.as_str()) {
+                return Err(format!(
+                    "the file's id is read from {{{p}}}, which the path does not have"
+                ));
+            }
+            if !r.bind.is_empty() {
+                return Err(
+                    "a route that serves the file of a hash calls no command, so it binds nothing"
+                        .into(),
+                );
+            }
+        }
+        BlobFrom::Field(f) => {
+            if r.access == Access::Open {
+                return Err("an open route serves a file by its hash: a file read from a record's field needs an account (Q219)".into());
+            }
+            let Some(facts) = facts else {
+                return Err("the command is unknown".into());
+            };
+            if facts.lists || facts.report {
+                return Err(format!(
+                    "{:?} answers a list or a report, and a binary route needs one record: use a get",
+                    r.command
+                ));
+            }
+            if !facts.blob_fields.contains(f) {
+                return Err(format!(
+                    "the model {:?} has no image or file field {f:?}, so the answer of {:?} cannot hold a file",
+                    facts.model, r.command
+                ));
+            }
+        }
+    }
+    if r.access == Access::Open && r.rate_per_minute.is_some() {
+        return Err("an open route has no account to count a rate for: its limit is per address and day (open_limit_per_day)".into());
+    }
+    Ok(())
+}
+
+/// Every header a key reader names is a header.
+fn reader_headers_ok(r: &KeyReader) -> Result<(), String> {
+    for h in &r.headers {
+        if HeaderName::from_bytes(h.as_bytes()).is_err() {
+            return Err(format!("the key reader names {h:?}, which is not a header"));
+        }
+    }
+    Ok(())
+}
+
+/// A reader made in order has at least one place and no more than can be tried.
+fn reader_usable(r: &KeyReader) -> Result<(), String> {
+    if r.places == 0 || r.places > CANDIDATES_MAX {
+        return Err(format!(
+            "a key reader in order has 1 to {CANDIDATES_MAX} places, not {}",
+            r.places
+        ));
     }
     Ok(())
 }
@@ -1524,6 +1925,20 @@ fn check_render(r: &Route, facts: &obop_commands::CommandFacts) -> Result<(), St
     Ok(())
 }
 
+/// `GET /api/openapi-<contract>.json` (D102 R5, Decision 17): the OpenAPI document of one contract,
+/// for a principal that holds the group of its routes. The route is `/api/{doc}`; a name that is
+/// not a contract document, and a contract the caller may not see, are the 404 of the layout the
+/// server runs in (`not_found`), as every unknown path under `/api/` was before the route existed.
+pub(crate) async fn contract_document(
+    s: Arc<HttpState>,
+    file: String,
+    method: axum::http::Method,
+    h: HeaderMap,
+    not_found: fn() -> Response,
+) -> Response {
+    blocking(move || contract_doc::serve(&s, &file, &method, &h, not_found)).await
+}
+
 /// The routes of a tree that an upstream service can answer, and its fallback, as the owner switch
 /// knows them (D102 R3). A build declares them in every process with `Build::route_tree` (which
 /// reaches `App::declare_route_tree` when an app is made), so the command line can flip an owner
@@ -1555,6 +1970,29 @@ pub fn targets_of(tree: &RouteTree) -> Vec<RouteTarget> {
         });
     }
     out
+}
+
+/// Every route of a tree as `obop routes status` knows it (D102 R5). A build declares the trees in
+/// every process, so the command line shows the same routes the server serves.
+pub fn facts_of(tree: &RouteTree) -> Vec<RouteFacts> {
+    tree.routes
+        .iter()
+        .map(|r| RouteFacts {
+            id: r.id.clone(),
+            tree: tree.prefix.clone(),
+            contract: r.contract.clone(),
+            methods: r.verbs.iter().map(|v| v.as_str().to_string()).collect(),
+            path: r.path.clone(),
+            group: if r.access == Access::Open {
+                String::new()
+            } else {
+                r.group.clone()
+            },
+            open: r.access == Access::Open,
+            limit_per_day: r.open_limit_per_day,
+            start: r.pass.map(|p| p.start.as_str().to_string()),
+        })
+        .collect()
 }
 
 // ---- the mounted set ------------------------------------------------------------------------
@@ -1635,6 +2073,7 @@ impl HttpState {
         if let Some(m) = self.routes.get() {
             for t in &m.trees {
                 self.dispatcher.add_route_targets(targets_of(t));
+                self.dispatcher.add_route_facts(facts_of(t));
             }
         }
         Ok(())
@@ -1654,10 +2093,7 @@ impl HttpState {
     /// R3's) and, with `who`, by caller: the id of the service account, `unknown` for a key nobody
     /// holds, `refused` for a key at a door it is not for, `anonymous` for no key.
     pub fn route_calls(&self, route: &str, day: &str, owner: &str, who: Option<&str>) -> u64 {
-        let key = match who {
-            Some(w) => format!("routes.calls:{day}:{route}:{owner}:{w}"),
-            None => format!("routes.calls:{day}:{route}:{owner}"),
-        };
+        let key = route_owner::calls_key(day, route, owner, who);
         self.shared.backend.counter_get(&key).unwrap_or(0)
     }
 }
@@ -1679,7 +2115,7 @@ pub(crate) fn mount(state: &Arc<HttpState>, app: Router) -> Router {
 
 /// `YYYYMMDD` of a Unix time.
 pub(crate) fn day_of(secs: u64) -> String {
-    obop_commands::audit::rfc3339(secs)[..10].replace('-', "")
+    route_owner::day_of(secs)
 }
 
 pub(crate) fn now_secs() -> u64 {
@@ -1688,21 +2124,26 @@ pub(crate) fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// How long a count made at `now` lives: until 28 days after the end of its UTC day.
+pub(crate) fn counter_ttl_ms(now: u64) -> u64 {
+    (COUNTER_DAYS * 86_400 + (86_400 - now % 86_400)) * 1000
+}
+
 /// Count one call of `route` today for `who` (Decision 17), and in the total of the route. A day's
 /// count lives until 28 days after the day ends. A store that refuses the count is let go: a count
 /// must not close a route.
 pub(crate) fn count(state: &HttpState, route: &str, owner: &str, who: &str) {
     let now = now_secs();
-    let ttl_ms = (COUNTER_DAYS * 86_400 + (86_400 - now % 86_400)) * 1000;
+    let ttl_ms = counter_ttl_ms(now);
     let day = day_of(now);
     let b = &state.shared.backend;
     let _ = b.counter_add(
-        &format!("routes.calls:{day}:{route}:{owner}"),
+        &route_owner::calls_key(&day, route, owner, None),
         ttl_ms,
         false,
     );
     let _ = b.counter_add(
-        &format!("routes.calls:{day}:{route}:{owner}:{who}"),
+        &route_owner::calls_key(&day, route, owner, Some(who)),
         ttl_ms,
         false,
     );
@@ -1712,6 +2153,9 @@ pub(crate) fn count(state: &HttpState, route: &str, owner: &str, who: &str) {
 
 const OWNER_LOCAL: &str = "local";
 const EXPOSE: &str = "Retry-After, X-Obop-Contract, ETag, WWW-Authenticate";
+/// The same for a tree that sends no `X-Obop-Contract` (Decision 20): it names no header that is
+/// not sent.
+const EXPOSE_BARE: &str = "Retry-After, ETag, WWW-Authenticate";
 
 /// The routes at one path: which routes of the tree, by index.
 fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
@@ -1757,17 +2201,49 @@ fn tree_router(state: &Arc<HttpState>, tree: &Arc<RouteTree>) -> Router {
         });
         let allow_text = allow_header(&allow);
         let t = tree.clone();
+        let here = at.clone();
         mr = mr.fallback(move || {
-            let (allow_text, t) = (allow_text.clone(), t.clone());
-            async move { tag(bare(&t, method_not_allowed(&allow_text))) }
+            let (allow_text, t, here) = (allow_text.clone(), t.clone(), here.clone());
+            async move {
+                let l = list_at(&t, &here);
+                tag(bare_with(&t, l, method_not_allowed(&allow_text)))
+            }
         });
         router = router.route(path, mr);
     }
     let (s, t) = (state.clone(), tree.clone());
-    router.fallback(move |req: Request| {
+    let router = router.fallback(move |req: Request| {
         let (s, t) = (s.clone(), t.clone());
         async move { serve_fallback(s, t, req).await }
-    })
+    });
+    // A tree that says no to the headers of obop's own (Decision 20) sends no `X-Obop-Served-By`,
+    // whichever path of the router made the answer.
+    if tree.obop_headers {
+        router
+    } else {
+        router.layer(axum::middleware::from_fn(without_served_by))
+    }
+}
+
+/// The literal list of the 405 at a path (Decision 20): the list that the routes at the path have,
+/// when they all have the same one (or all have none, which is `None` and the generated answer),
+/// so a route with its own list or with an empty one (the switch-off) is answered by it. When the
+/// routes at one path differ, no one of them is the route the caller meant, and the 405 carries
+/// the tree's list, as the tree's own 404 does.
+fn list_at<'a>(tree: &'a RouteTree, at: &[usize]) -> Option<&'a Literal> {
+    let mut lists = at.iter().map(|&i| tree.literal_of(&tree.routes[i]));
+    let first = lists.next().flatten();
+    if lists.all(|l| l == first) {
+        first
+    } else {
+        tree.literal.as_ref()
+    }
+}
+
+async fn without_served_by(req: Request, next: axum::middleware::Next) -> Response {
+    let mut r = next.run(req).await;
+    r.headers_mut().remove(SERVED_BY);
+    r
 }
 
 /// The route that stands for the fallback of a tree: it has no command, only the contract, the
@@ -1785,6 +2261,7 @@ fn fallback_route(tree: &RouteTree, f: &Fallback) -> Route {
         r.verbs = vec![Verb::Get, Verb::Post, Verb::Put, Verb::Patch, Verb::Delete];
     }
     r.cors = f.cors;
+    r.literal = f.literal.clone();
     r.request_headers = f.request_headers.clone();
     r.body_limit = f.body_limit;
     r
@@ -1923,6 +2400,28 @@ fn refused_preflight(vary: bool) -> Response {
 fn preflight(state: &HttpState, tree: &RouteTree, at: &[&Route], req: Request) -> Response {
     let h = req.headers();
     let verbs: Vec<Verb> = at.iter().flat_map(|r| r.verbs.clone()).collect();
+    // A route with a literal preflight answers every `OPTIONS` at its path with that answer and
+    // nothing else, whatever the request says (Decision 20): the build wrote the answer, and no
+    // part of the request chooses or changes it. The route is the one the request asks about, or
+    // the first at the path.
+    let asked = h
+        .get(header::ACCESS_CONTROL_REQUEST_METHOD)
+        .and_then(|v| v.to_str().ok());
+    let chosen = asked
+        .and_then(|want| {
+            at.iter().copied().find(|r| {
+                r.verbs
+                    .iter()
+                    .any(|v| v.as_str() == want || (*v == Verb::Get && want == "HEAD"))
+            })
+        })
+        .or_else(|| at.first().copied());
+    if let Some(answer) = chosen
+        .and_then(|r| tree.literal_of(r))
+        .and_then(Literal::preflight_answer)
+    {
+        return answer;
+    }
     let Some(want) = h
         .get(header::ACCESS_CONTROL_REQUEST_METHOD)
         .and_then(|v| v.to_str().ok())
@@ -2019,15 +2518,36 @@ fn finish(
     };
     // A refusal is never stored, also when a shape answers it with a 2xx.
     let success = resp.status().is_success() && resp.extensions().get::<Refused>().is_none();
+    let relayed = resp.extensions().get::<Relayed>().is_some();
     let hs = resp.headers_mut();
-    if let Ok(v) = HeaderValue::from_str(&route.contract) {
+    if tree.obop_headers
+        && let Ok(v) = HeaderValue::from_str(&route.contract)
+    {
         hs.insert("x-obop-contract", v);
+    }
+    // A literal policy sends the build's pairs and none of the generated headers below. An answer
+    // of the upstream service that was relayed with its own headers has said its headers already.
+    if let Some(l) = tree.literal_of(route) {
+        if !relayed {
+            // A document is never left to be sniffed (Decision 19), whatever the list says.
+            let nosniff = (route.render == Render::Document)
+                .then(|| hs.get(header::X_CONTENT_TYPE_OPTIONS).cloned())
+                .flatten();
+            l.apply(hs);
+            if let Some(v) = nosniff {
+                hs.insert(header::X_CONTENT_TYPE_OPTIONS, v);
+            }
+        }
+        return resp;
     }
     // The answer depends on the key, so a cache must tell callers apart by the headers the reader
     // looks at. (A key in the URL is part of the cache key already.)
-    for h in &tree.reader.headers {
-        if let Ok(v) = HeaderValue::from_str(h) {
-            hs.append(header::VARY, v);
+    // (An open route reads no key: its answer is the same for everybody, so a cache may share it.)
+    if route.access == Access::Service {
+        for h in &tree.reader_of(route).headers {
+            if let Ok(v) = HeaderValue::from_str(h) {
+                hs.append(header::VARY, v);
+            }
         }
     }
     // The route's cache rule is for its own answers. A refusal or an error is never stored, so one
@@ -2042,6 +2562,11 @@ fn finish(
             hs.insert(header::CACHE_CONTROL, v);
         }
     }
+    let expose = if tree.obop_headers {
+        EXPOSE
+    } else {
+        EXPOSE_BARE
+    };
     match tree.mode_of(route) {
         CorsMode::None => {}
         CorsMode::Open => {
@@ -2051,7 +2576,7 @@ fn finish(
             );
             hs.insert(
                 header::ACCESS_CONTROL_EXPOSE_HEADERS,
-                HeaderValue::from_static(EXPOSE),
+                HeaderValue::from_static(expose),
             );
         }
         CorsMode::Instance => {
@@ -2063,7 +2588,7 @@ fn finish(
                 hs.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, v);
                 hs.insert(
                     header::ACCESS_CONTROL_EXPOSE_HEADERS,
-                    HeaderValue::from_static(EXPOSE),
+                    HeaderValue::from_static(expose),
                 );
             }
         }
@@ -2143,30 +2668,58 @@ fn command_refusal(e: CallError) -> Response {
 }
 
 /// The key of the request, and the principal it names, or the refusal and what to count it as.
+///
+/// The route's reader gives the candidates and they are tried in its order (Decision 14). The
+/// caller is the first whose key is a service key for this route's contract and whose account holds
+/// the route's group; the ones after it are not looked at. When none holds the group, the first that
+/// resolved is the caller, and `admit` refuses it as it refuses any account outside the group. An
+/// unknown key and a key for another door are passed over. A candidate over its account's limit, and
+/// a store that does not answer, end the tries: which caller a request is must not depend on load
+/// or on a guess. No text of this function holds a candidate.
 fn authenticate(
     state: &HttpState,
     tree: &RouteTree,
     route: &Route,
     h: &HeaderMap,
     uri: &Uri,
-) -> Result<(Principal, String), (AuthRejection, &'static str)> {
-    let Credential::Key(key) = tree.reader.read(h, uri) else {
-        return Err((AuthRejection::Unauthorized, "anonymous"));
-    };
+) -> Result<(Principal, String), (AuthRejection, String)> {
+    let candidates = tree.reader_of(route).read(h, uri).candidates();
+    if candidates.is_empty() {
+        return Err((AuthRejection::Unauthorized, "anonymous".into()));
+    }
+    // The caller of a key nobody holds is counted by a tag of the first candidate (Decision 17).
+    let first = candidates[0].clone();
     let door = ServiceUse {
         contract: Some(&route.contract),
         via: &route.id,
     };
-    match state.auth.resolve_service(&key, door) {
-        Ok(p) if p.kind == PrincipalKind::Service => Ok((p, key)),
-        Ok(_) | Err(ServiceError::Unknown) => Err((AuthRejection::Unauthorized, "unknown")),
-        Err(ServiceError::WrongSurface) => Err((AuthRejection::ServiceNotHere, "refused")),
-        Err(ServiceError::RateLimited { retry_after }) => {
-            Err((AuthRejection::RateLimited(retry_after), "refused"))
+    let mut without_group = None;
+    let mut wrong_door = false;
+    for key in candidates {
+        match state.auth.resolve_service(&key, door) {
+            Ok(p) if p.kind == PrincipalKind::Service => {
+                if p.allows(&route.group) {
+                    return Ok((p, key));
+                }
+                without_group.get_or_insert((p, key));
+            }
+            Ok(_) | Err(ServiceError::Unknown) => {}
+            Err(ServiceError::WrongSurface) => wrong_door = true,
+            Err(ServiceError::RateLimited { retry_after }) => {
+                return Err((AuthRejection::RateLimited(retry_after), "refused".into()));
+            }
+            Err(ServiceError::Unavailable(why)) => {
+                return Err((AuthRejection::Unavailable(why), "unavailable".into()));
+            }
         }
-        Err(ServiceError::Unavailable(why)) => {
-            Err((AuthRejection::Unavailable(why), "unavailable"))
-        }
+    }
+    match without_group {
+        Some(caller) => Ok(caller),
+        None if wrong_door => Err((AuthRejection::ServiceNotHere, "refused".into())),
+        None => Err((
+            AuthRejection::Unauthorized,
+            binary::unknown_caller(state, &route.id, &first),
+        )),
     }
 }
 
@@ -2186,7 +2739,7 @@ async fn serve_route(
         .collect();
     // What the tree's error shape is told of the request, read only when the tree has one.
     let asked = match &tree.errors {
-        Some(_) => shape_inputs(&tree.reader, route, &parts.uri, &params),
+        Some(_) => shape_inputs(tree.reader_of(route), route, &parts.uri, &params),
         None => Asked::default(),
     };
     let done =
@@ -2217,6 +2770,15 @@ async fn serve_route(
         }
     };
 
+    // An open route has no key and no account (D102 Decision 16): it is counted, limited and
+    // answered from what is public, and nothing is read from the request but its headers.
+    if route.access == Access::Open {
+        drop(body);
+        let (s, t, h) = (state.clone(), tree.clone(), parts.headers.clone());
+        let resp = blocking(move || binary::serve_open(&s, &t.routes[idx], &params, &h)).await;
+        return done(resp);
+    }
+
     // The key first, so that nobody who has none makes the server read a body.
     let (s, t, h, u) = (
         state.clone(),
@@ -2230,7 +2792,7 @@ async fn serve_route(
             Ok(x) => Ok(x),
             Err((rej, who)) => {
                 if who != "unavailable" {
-                    count(&s, &r.id, OWNER_LOCAL, who);
+                    count(&s, &r.id, OWNER_LOCAL, &who);
                 }
                 Err((rej, who))
             }
@@ -2239,7 +2801,7 @@ async fn serve_route(
     .await;
     let (principal, key) = match auth {
         Ok(x) => x,
-        Err((rej, who)) => return done(key_refusal(rej, who)),
+        Err((rej, who)) => return done(key_refusal(rej, &who)),
     };
 
     // The call is counted and the account's group and the route's own rate are checked before the
@@ -2329,25 +2891,41 @@ fn run(
     body: &[u8],
 ) -> Response {
     let route = &tree.routes[idx];
+    if route.blob.is_some() {
+        return binary::serve_blob(state, tree, idx, p, key, lang, h, uri, params);
+    }
     let input = match build_input(route, h, uri, params, body) {
         Ok(v) => v,
         Err(why) => return bad_request(&why),
     };
+    match call_command(state, route, &p, key, lang, &input) {
+        Ok(Ok(r)) if route.render == Render::Document => document::answer(route, &r.value),
+        Ok(Ok(r)) => render(route, r.value.to_json()),
+        Ok(Err(e)) => document::refusal(route, &e, &input).unwrap_or_else(|| command_refusal(e)),
+        Err(unavailable) => unavailable,
+    }
+}
+
+/// The route's command, called as the account with `input`: what the dispatcher answered, or, as
+/// the error, the response of a server whose store did not answer.
+#[allow(clippy::result_large_err)]
+fn call_command(
+    state: &Arc<HttpState>,
+    route: &Route,
+    p: &Principal,
+    key: &str,
+    lang: Option<&'static str>,
+    input: &Value,
+) -> Result<Result<obop_commands::Response, CallError>, Response> {
     let _lang = obop_commands::locale::scope(lang);
     let session = state.shared.vault(key, false);
-    let out = match session.with(|vault| {
-        state
-            .dispatcher
-            .call(Surface::Rest, &p, vault, &route.command, &input)
-    }) {
-        Ok(r) => r,
-        Err(e) => return store_unavailable(&e),
-    };
-    match out {
-        Ok(r) if route.render == Render::Document => document::answer(route, &r.value),
-        Ok(r) => render(route, r.value.to_json()),
-        Err(e) => document::refusal(route, &e, &input).unwrap_or_else(|| command_refusal(e)),
-    }
+    session
+        .with(|vault| {
+            state
+                .dispatcher
+                .call(Surface::Rest, p, vault, &route.command, input)
+        })
+        .map_err(|e| store_unavailable(&e))
 }
 
 fn convert(kind: Kind, text: &str, what: &str) -> Result<J, String> {
@@ -2452,10 +3030,10 @@ fn build_input(
 }
 
 /// The values of the route's path and query inputs as the request gave them, by the name the route
-/// declares, for the tree's error shape (Q218). Never a header or the body. The query parameter
-/// that holds the key is left out; a reader of its own that reads the URI leaves out every value,
-/// since obop cannot know where in the URI it found the key. A query parameter given twice, or a
-/// query string that cannot be read, gives no value.
+/// declares, for the tree's error shape (Q218). Never a header or the body. `reader` is the route's
+/// reader. Every query parameter it may find a key in is left out. A reader of its own that reads
+/// the URI leaves out every value, since obop cannot know where in the URI it found the key. A
+/// query parameter given twice, or a query string that cannot be read, gives no value.
 fn shape_inputs(
     reader: &KeyReader,
     route: &Route,
@@ -2463,7 +3041,7 @@ fn shape_inputs(
     params: &[(String, String)],
 ) -> Asked {
     let mut asked = Asked::default();
-    if reader.in_url && reader.url_param.is_none() {
+    if reader.url_unknown {
         return asked;
     }
     let query: Vec<(String, String)> = if route
@@ -2486,7 +3064,7 @@ fn shape_inputs(
                     asked.path.push((name.clone(), v.clone()));
                 }
             }
-            Source::Query(name) if reader.url_param.as_deref() != Some(name.as_str()) => {
+            Source::Query(name) if !reader.url_params.contains(name) => {
                 let mut hits = query.iter().filter(|(k, _)| k == name);
                 if let (Some((_, v)), None) = (hits.next(), hits.next())
                     && !asked.query.iter().any(|(k, _)| k == name)

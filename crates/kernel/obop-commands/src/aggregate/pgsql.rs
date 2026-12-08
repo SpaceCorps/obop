@@ -9,10 +9,11 @@
 use super::{Agg, Aggregate, GroupBy, Measure};
 use crate::Value;
 use crate::pgnum::PgNum;
+use crate::pushdown::lower::{Ctx, Loc};
 use obop_registry::FieldKind;
 use obop_storage::spec::{
     AggGroup, AggKey, AggMeasure, AggPage, AggSpec, AvgForm, BucketUnit, Cell, Col, CollName,
-    Ident, QuerySpec, Slot,
+    Ident, QuerySpec, Slot, WIDE_INF,
 };
 use obop_values::{Bucket, Round};
 use std::collections::BTreeMap;
@@ -52,30 +53,49 @@ fn column(field: &str, kind: &FieldKind, coll: &CollName) -> Option<Col> {
         FieldKind::Bool => slot(Slot::Bool),
         FieldKind::Date => slot(Slot::Date),
         FieldKind::Datetime => slot(Slot::Instant),
-        FieldKind::Decimal { .. } => slot(Slot::Dec),
-        FieldKind::Image(_) | FieldKind::File(_) => None,
+        FieldKind::Decimal { .. } | FieldKind::Numeric => slot(Slot::Dec),
+        // A kind with no sort key (D104) is neither a key nor a measure: refused when the
+        // aggregate is read, so it never gets here.
+        FieldKind::Json | FieldKind::TextList | FieldKind::Image(_) | FieldKind::File(_) => None,
     }
 }
 
-fn key_of(g: &GroupBy, coll: &CollName) -> Option<AggKey> {
-    let field = Ident::new(&g.field).ok()?;
-    Some(match (&g.kind, g.bucket) {
+/// The key of a group, read where `loc` says: on the searched record, on a joined one
+/// (D105 Decision 6) or as a child aggregate (Decision 8). `coll` is the collation of the field's
+/// text rules.
+fn key_of(g: &GroupBy, loc: &Loc, coll: &CollName) -> Option<AggKey> {
+    let field = Ident::new(&loc.leaf).ok();
+    let key = match (&g.kind, g.bucket) {
         (FieldKind::Date, Some(b)) => AggKey::DateBucket {
-            field,
+            field: field?,
             unit: unit(b),
         },
         (FieldKind::Datetime, Some(b)) => AggKey::InstantBucket {
-            field,
+            field: field?,
             unit: unit(b),
             zone: g.zone.as_ref()?.name().to_string(),
         },
-        (kind, None) => AggKey::Col(column(&g.field, kind, coll)?),
+        (kind, None) => AggKey::Col(match &loc.col {
+            Some(c) => c.clone(),
+            None => column(&loc.leaf, kind, coll)?,
+        }),
         _ => return None,
+    };
+    Some(match loc.join {
+        Some(j) => AggKey::At(j, Box::new(key)),
+        None => key,
     })
 }
 
-fn measure_of(m: &Measure, coll: &CollName) -> Option<AggMeasure> {
-    let col = column(&m.field, m.kind.as_ref()?, coll)?;
+fn measure_of(m: &Measure, loc: &Loc, coll: &CollName) -> Option<AggMeasure> {
+    let col = match &loc.col {
+        Some(c) => c.clone(),
+        None => column(&loc.leaf, m.kind.as_ref()?, coll)?,
+    };
+    let col = match loc.join {
+        Some(j) => Col::At(j, Box::new(col)),
+        None => col,
+    };
     Some(match m.f {
         Agg::CountOf => AggMeasure::CountOf(col),
         Agg::Sum => AggMeasure::Sum(col),
@@ -96,28 +116,25 @@ fn measure_of(m: &Measure, coll: &CollName) -> Option<AggMeasure> {
 
 impl Aggregate {
     /// The statement of this aggregate over the records that `query` selects, or `None` when a
-    /// part of it cannot be written exactly in the database (a computed field among the keys or
-    /// measures, a name that is not an identifier). `coll` is the collation of the database's
-    /// text rules.
+    /// part of it cannot be written exactly in the database (a computed field that is not one
+    /// child aggregate among the keys or measures, a name that is not an identifier). A path adds
+    /// its joins to `query`. `coll` is the collation of the database's text rules for a field:
+    /// the instance's, or the one a typed column declares (by the name the call gave the field).
     pub(crate) fn lower(
         &self,
-        query: QuerySpec,
-        coll: &CollName,
-        computed: &dyn Fn(&str) -> bool,
+        mut query: QuerySpec,
+        coll: &dyn Fn(&str) -> CollName,
+        ctx: &Ctx<'_>,
     ) -> Option<AggSpec> {
         let mut keys = Vec::new();
         for g in &self.group_by {
-            if computed(&g.field) {
-                return None;
-            }
-            keys.push(key_of(g, coll)?);
+            let loc = ctx.locate(&mut query.joins, &g.field)?;
+            keys.push(key_of(g, &loc, &coll(&g.field))?);
         }
         let mut measures = Vec::new();
         for m in self.measures.iter().filter(|m| m.f != Agg::Count) {
-            if computed(&m.field) {
-                return None;
-            }
-            measures.push(measure_of(m, coll)?);
+            let loc = ctx.locate(&mut query.joins, &m.field)?;
+            measures.push(measure_of(m, &loc, &coll(&m.field))?);
         }
         let mut spec = AggSpec::new(query, keys, measures);
         spec.max_groups = super::MAX_GROUPS as u64;
@@ -174,6 +191,17 @@ fn key_value(g: &GroupBy, cell: &Cell) -> Option<Value> {
         (Cell::Int(p), FieldKind::Select(o)) => o
             .get(usize::try_from(p.checked_sub(1)?).ok()?)
             .map(|s| Value::text(s))?,
+        // The bucket of a date or an instant of a typed table is the index of its period on the
+        // calendar, `infinity` and `-infinity` as `WIDE_INF`: the label is written here, as the
+        // in-memory evaluator writes it (`aggregate::render`).
+        (Cell::Int(i), FieldKind::Date | FieldKind::Datetime) if g.wide => {
+            let key = match *i {
+                WIDE_INF => obop_values::wide::POS_INF,
+                i if i == -WIDE_INF => obop_values::wide::NEG_INF,
+                i => i128::from(i),
+            };
+            Value::Text(obop_values::wide::bucket_label(key, g.bucket?))
+        }
         (Cell::Int(i), _) => Value::Int(*i),
         (Cell::Bool(b), _) => Value::Bool(*b),
         (Cell::Text(t), _) => Value::text(t),

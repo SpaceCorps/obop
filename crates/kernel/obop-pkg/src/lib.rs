@@ -17,6 +17,7 @@ pub mod semver;
 pub mod service_accounts;
 pub mod spdx;
 mod sso;
+pub use sso::{grant_rows, grants_csv};
 mod sync;
 pub mod views;
 

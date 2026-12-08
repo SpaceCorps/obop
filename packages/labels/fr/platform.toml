@@ -695,6 +695,14 @@ description = "Supprimer le lien d’un compte avec une identité Microsoft. Ref
 label = "Définir Microsoft uniquement"
 description = "Faire se connecter un compte uniquement avec Microsoft (il refuse alors son mot de passe et sa clé d’accès seuls), ou l’annuler. Donner id et sso_only (true ou false). Le compte doit être lié, et au moins deux autres administrateurs doivent continuer à se connecter localement avec un second facteur. Met fin aux sessions du compte"
 
+[labels.fr.model.user_account.field.sso_email]
+label = "Adresse de connexion Microsoft"
+description = "L'adresse de connexion donnée par Microsoft à la dernière connexion ouverte, que compare la liste d'attribution ; vide si la connexion ouverte ne gère pas le compte"
+
+[labels.fr.model.user_account.field.sso_name]
+label = "Nom Microsoft"
+description = "Le nom donné par Microsoft à la dernière connexion ouverte ; vide si la connexion ouverte ne gère pas le compte"
+
 [labels.fr.model.sso_provider]
 name = "Connexion Microsoft"
 description = "Le locataire Microsoft Entra avec lequel les personnes se connectent : un seul locataire, fixé par son ID. Modifié uniquement par les administrateurs, jamais par un agent"
@@ -742,6 +750,74 @@ description = "Définir le locataire Microsoft Entra avec lequel les personnes s
 [labels.fr.model.sso_provider.action.clear]
 label = "Supprimer"
 description = "Supprimer la configuration de la connexion Microsoft. Les liens restent. Les comptes qui se connectent uniquement avec Microsoft ne peuvent alors entrer que par les administrateurs qui gardent un mot de passe et un second facteur. Refusé pour les agents"
+
+[labels.fr.model.sso_provider.field.auto_create]
+label = "Création automatique des comptes"
+description = "Si une première connexion Microsoft du locataire, liée à personne, crée elle-même un compte Microsoft uniquement (la connexion ouverte)"
+
+[labels.fr.model.sso_provider.field.allowed_domains]
+label = "Domaines autorisés"
+description = "Les domaines des adresses de connexion que la connexion ouverte admet, séparés par des virgules ; vide n'admet personne"
+
+[labels.fr.model.sso_provider.field.default_groups]
+label = "Groupes par défaut"
+description = "Les groupes de chaque compte que gère la connexion ouverte, séparés par des virgules"
+
+[labels.fr.model.sso_provider.field.trust_idp_for_admins]
+label = "Faire confiance à Microsoft pour les administrateurs"
+description = "Si une connexion Microsoft suffit pour un administrateur issu de la liste d'attribution, sans second facteur obop"
+
+[labels.fr.model.sso_provider.action.set_open]
+label = "Régler la connexion ouverte"
+description = "Modifier la connexion ouverte : auto_create (il faut deux administrateurs qui se connectent localement avec un second facteur), allowed_domains, default_groups et trust_idp_for_admins. Ce qui n'est pas donné garde sa valeur. Refusé aux agents"
+
+[labels.fr.model.sso_grant]
+name = "Liste d'attribution de la connexion Microsoft"
+description = "Les groupes donnés à chaque adresse de connexion de la connexion Microsoft ouverte. Elle décide des groupes qu'elle a donnés, aussitôt et à chaque connexion ; les groupes donnés à la main ne sont jamais touchés. Modifiée seulement par des administrateurs ; un agent ne peut que proposer"
+
+[labels.fr.model.sso_grant.field.email]
+label = "Adresse de connexion"
+description = "L'adresse de connexion de l'entrée, comparée sans tenir compte de la casse"
+
+[labels.fr.model.sso_grant.field.groups]
+label = "Groupes"
+description = "Les groupes de l'adresse, séparés par des virgules. Entrée de add : la liste complète après"
+
+[labels.fr.model.sso_grant.field.accounts]
+label = "Comptes"
+description = "Les comptes que la connexion ouverte gère sous cette adresse, séparés par des virgules"
+
+[labels.fr.model.sso_grant.field.csv]
+label = "Texte CSV"
+description = "Entrée de import : toute la liste en texte CSV avec les colonnes email et groups ; elle remplace la liste. Résultat de export : la liste sous cette forme"
+
+[labels.fr.model.sso_grant.field.dry_run]
+label = "Essai à blanc"
+description = "Entrée de import : dire seulement ce qui changerait"
+
+[labels.fr.model.sso_grant.field.result]
+label = "Résultat"
+description = "Résultat de remove, import et apply : ce qui a changé, en mots"
+
+[labels.fr.model.sso_grant.action.add]
+label = "Ajouter"
+description = "Donner ses groupes à une adresse de connexion (la liste complète ; une entrée existante est remplacée). S'applique aussitôt au compte géré de cette adresse. platform.admin seulement tant que restent deux administrateurs locaux avec un second facteur. Donner email et groups"
+
+[labels.fr.model.sso_grant.action.remove]
+label = "Retirer"
+description = "Retirer l'entrée d'une adresse de connexion. Les groupes qu'elle a donnés sont retirés du compte aussitôt ; ceux donnés à la main restent. Donner email"
+
+[labels.fr.model.sso_grant.action.import]
+label = "Importer"
+description = "Remplacer toute la liste par un texte CSV (colonnes email et groups) et l'appliquer aussitôt. Chaque ligne est vérifiée d'abord ; une ligne fautive ne change rien. Donner csv et, au choix, dry_run"
+
+[labels.fr.model.sso_grant.action.export]
+label = "Exporter"
+description = "Toute la liste en texte CSV (colonnes email et groups), sous la forme que lit import"
+
+[labels.fr.model.sso_grant.action.apply]
+label = "Appliquer"
+description = "Appliquer maintenant la liste et les groupes par défaut à chaque compte géré (après une restauration, ou quand il y a de nouveau deux administrateurs locaux)"
 
 [labels.fr.model.instance_brand]
 name = "Marque de l'instance"
@@ -1130,3 +1206,59 @@ description = "Résultat de set : le propriétaire d'avant"
 [labels.fr.model.route_owner.action.set]
 label = "Fixer le propriétaire"
 description = "Dire qui répond à une route à partir de la requête suivante : donner id (un identifiant de route, ou ARBRE:fallback pour les chemins d'un arbre qu'aucune route ne possède) et owner (local ou upstream). Seule une personne qui détient routes.operator peut l'exécuter"
+
+[labels.fr.model.route_owner.field.contract]
+label = "Contrat"
+description = "Résultat de status : le contrat de la route, name@major"
+
+[labels.fr.model.route_owner.field.path]
+label = "Chemin"
+description = "Résultat de status : le chemin de la route sous le préfixe de son arbre"
+
+[labels.fr.model.route_owner.field.methods]
+label = "Méthodes"
+description = "Résultat de status : les méthodes de la route, séparées par des virgules"
+
+[labels.fr.model.route_owner.field.access]
+label = "Accès"
+description = "Résultat de status : key si la route demande une clé de service, open si elle n'en demande aucune"
+
+[labels.fr.model.route_owner.field.group]
+label = "Groupe"
+description = "Résultat de status : le groupe dont un compte a besoin pour la route ; vide pour une route ouverte"
+
+[labels.fr.model.route_owner.field.calls]
+label = "Appels"
+description = "Résultat de status : les appels des 28 derniers jours (aujourd'hui et les 27 jours avant), les deux propriétaires ensemble"
+
+[labels.fr.model.route_owner.field.calls_local]
+label = "Appels traités ici"
+description = "Résultat de status : les appels des 28 derniers jours que l'instance a traités"
+
+[labels.fr.model.route_owner.field.calls_upstream]
+label = "Appels traités par le service amont"
+description = "Résultat de status : les appels des 28 derniers jours que le service amont a traités"
+
+[labels.fr.model.route_owner.field.idle]
+label = "Inactive"
+description = "Résultat de status : vrai si la route n'a reçu aucun appel pendant les 28 derniers jours"
+
+[labels.fr.model.route_owner.field.limit_per_day]
+label = "Limite par jour"
+description = "Résultat de status : les appels qu'une adresse peut faire à une route ouverte par jour UTC ; vide s'il n'y en a pas ou si la route n'est pas ouverte"
+
+[labels.fr.model.route_owner.field.no_limit]
+label = "Sans limite"
+description = "Résultat de status : vrai pour une route ouverte sans limite par adresse"
+
+[labels.fr.model.route_owner.field.caller]
+label = "Appelant"
+description = "Entrée de status : un appelant à compter (l'id d'un compte de service, ou unknown:XXXXXXXX pour une clé inconnue comme le journal la montre). Résultat : la même chose"
+
+[labels.fr.model.route_owner.field.caller_calls]
+label = "Appels de l'appelant"
+description = "Résultat de status si caller est donné : les appels de cet appelant pendant les 28 derniers jours"
+
+[labels.fr.model.route_owner.action.status]
+label = "État"
+description = "Lecture seule : chaque route des arbres de routes des modules avec son propriétaire, ses appels des 28 derniers jours par propriétaire (l'instance ou le service amont) et si une route ouverte n'a pas de limite par adresse. Avec id pour une route, avec caller pour les appels d'un appelant. Une route sans appel en 28 jours est idle"

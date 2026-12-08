@@ -72,6 +72,8 @@ const MAX_MEASURES: usize = 8;
 struct GroupBy {
     field: String,
     kind: FieldKind,
+    /// A date or an instant of a typed model (`query::is_wide`): its bucket is `Key::Wide`.
+    wide: bool,
     bucket: Option<Bucket>,
     /// The wall clock a datetime is cut on.
     zone: Option<Zone>,
@@ -96,6 +98,8 @@ struct Measure {
     name: String,
     /// The kind of the measured field; none for the plain `count`.
     kind: Option<FieldKind>,
+    /// The measured field is a date or an instant of a typed model (`query::is_wide`).
+    wide: bool,
     /// The scale of a decimal field; none for whole numbers.
     dec_scale: Option<u8>,
     /// Scale and rounding of an `avg` under obop's rules: the scale defaults to the field's, the
@@ -146,6 +150,7 @@ impl Aggregate {
         def: &ModelDef,
         v: &Value,
         field: &dyn Fn(&str) -> Result<FieldKind, String>,
+        wide_of: &dyn Fn(&str, &FieldKind) -> bool,
         zones: &Zones,
     ) -> Result<Self, String> {
         let Value::Map(m) = v else {
@@ -206,7 +211,7 @@ impl Aggregate {
                         }
                     };
                     let kind = field(&name)?;
-                    if name == "id" {
+                    if name == "id" || name.ends_with(".id") {
                         return Err(format!("cannot group {} by id", def.name));
                     }
                     match (&kind, bucket) {
@@ -231,6 +236,13 @@ impl Aggregate {
                                 def.name
                             ));
                         }
+                        (FieldKind::Json | FieldKind::TextList, None) => {
+                            return Err(format!(
+                                "group_by on {}.{name}: a {} field has no sort key and cannot be grouped",
+                                def.name,
+                                kind.name()
+                            ));
+                        }
                         _ => {}
                     }
                     if group_by.iter().any(|g: &GroupBy| g.field == name) {
@@ -251,6 +263,7 @@ impl Aggregate {
                         (_, None) => None,
                     };
                     group_by.push(GroupBy {
+                        wide: wide_of(&name, &kind),
                         field: name,
                         kind,
                         bucket,
@@ -304,6 +317,7 @@ impl Aggregate {
                             field: String::new(),
                             name: "count".into(),
                             kind: None,
+                            wide: false,
                             dec_scale: None,
                             out_scale: 0,
                             round: Round::HalfEven,
@@ -326,7 +340,13 @@ impl Aggregate {
                     // own rules never allowed on whole numbers; `min` and `max` also on dates,
                     // instants, text and selects, which they never allowed either.
                     let allowed = match f {
-                        Agg::CountOf => !matches!(kind, FieldKind::Image(_) | FieldKind::File(_)),
+                        Agg::CountOf => !matches!(
+                            kind,
+                            FieldKind::Image(_)
+                                | FieldKind::File(_)
+                                | FieldKind::Json
+                                | FieldKind::TextList
+                        ),
                         Agg::Sum | Agg::Avg => numeric,
                         _ => {
                             numeric
@@ -358,8 +378,14 @@ impl Aggregate {
                         // A `count` of a field is the one measure with no refusal from before.
                         return Err(refusal.unwrap_or_else(|| {
                             format!(
-                                "count on {}.{name}: an image or a file has no value to count",
-                                def.name
+                                "count on {}.{name}: {} has no value to count",
+                                def.name,
+                                match kind {
+                                    FieldKind::Json | FieldKind::TextList => {
+                                        "a json or text_list field (no sort key, D104)"
+                                    }
+                                    _ => "an image or a file",
+                                }
                             )
                         }));
                     }
@@ -397,6 +423,7 @@ impl Aggregate {
                         f,
                         field: name.clone(),
                         name: key,
+                        wide: wide_of(name, &kind),
                         kind: Some(kind),
                         dec_scale: field_scale,
                         out_scale: scale_given.or(field_scale).unwrap_or(0),
@@ -510,6 +537,7 @@ impl Aggregate {
             if !visible(f) || !q.matches_with(id, f, text, &skip) {
                 return Ok(true);
             }
+            self.wide_range(f)?;
             total += 1;
             let key: GKey = self
                 .group_by
@@ -531,7 +559,7 @@ impl Aggregate {
                 if m.f == Agg::CountOf {
                     if m.kind
                         .as_ref()
-                        .is_some_and(|k| pg_value(k, f.get(&m.field)).is_some())
+                        .is_some_and(|k| pg_value(k, m.wide, f.get(&m.field)).is_some())
                     {
                         acc.seen[i] += 1;
                     }
@@ -556,7 +584,8 @@ impl Aggregate {
         let mut entries: Vec<(GKey, Acc)> = groups.into_iter().collect();
         let order = TextOrder::new(q.lang());
         let ruled = |k: &FieldKind| matches!(k, FieldKind::Text);
-        entries.sort_by(|(a, _), (b, _)| self.cmp_keys(&|x, y| order.compare(x, y), &ruled, a, b));
+        entries
+            .sort_by(|(a, _), (b, _)| self.cmp_keys(&|_, x, y| order.compare(x, y), &ruled, a, b));
         let mut out = Vec::with_capacity(entries.len());
         for (key, acc) in entries {
             let mut k = BTreeMap::new();
@@ -597,7 +626,7 @@ impl Aggregate {
 
     fn cmp_keys(
         &self,
-        text: &dyn Fn(&str, &str) -> Ordering,
+        text: &dyn Fn(&str, &str, &str) -> Ordering,
         ruled: &dyn Fn(&FieldKind) -> bool,
         a: &GKey,
         b: &GKey,
@@ -607,7 +636,7 @@ impl Aggregate {
                 (None, None) => Ordering::Equal,
                 (None, Some(_)) => Ordering::Greater,
                 (Some(_), None) => Ordering::Less,
-                (Some(Key::Str(x)), Some(Key::Str(y))) if ruled(&g.kind) => text(x, y),
+                (Some(Key::Str(x)), Some(Key::Str(y))) if ruled(&g.kind) => text(&g.field, x, y),
                 (Some(x), Some(y)) => x.cmp(y),
             };
             if o != Ordering::Equal {
@@ -645,6 +674,20 @@ fn measured_units(m: &Measure, v: Option<&J>) -> Result<Option<i128>, String> {
 fn group_key(g: &GroupBy, f: &Fields, pg: bool) -> Option<Key> {
     let v = f.get(&g.field)?;
     match (&g.kind, v) {
+        // A typed model (D104, OR-47 (e)): the index of the period on the calendar, which orders
+        // as time does, keeps `infinity` and `-infinity`, and is written as a label by `render`.
+        (FieldKind::Date, J::String(s)) if g.wide => {
+            let day = obop_values::wide::date_key(s)?;
+            Some(Key::Wide(obop_values::wide::bucket_of_days(day, g.bucket?)))
+        }
+        (FieldKind::Datetime, J::String(s)) if g.wide => {
+            let at = obop_values::wide::instant_key(s)?;
+            g.zone
+                .as_ref()?
+                .bucket_wide(at, g.bucket?)
+                .ok()
+                .map(Key::Wide)
+        }
         (FieldKind::Date, J::String(s)) => bucket_of(s, g.bucket?).map(Key::Str),
         (FieldKind::Datetime, J::String(s)) => {
             // A stored instant in any form but the canonical one is empty, as in a filter.
@@ -657,7 +700,9 @@ fn group_key(g: &GroupBy, f: &Fields, pg: bool) -> Option<Key> {
             };
             Some(Key::Str(label))
         }
-        (FieldKind::Decimal { .. }, J::String(s)) => Decimal::parse(s).ok().map(Key::Dec),
+        (FieldKind::Decimal { .. } | FieldKind::Numeric, J::String(s)) => {
+            Decimal::parse(s).ok().map(Key::Dec)
+        }
         (FieldKind::Number | FieldKind::Money, J::Number(n)) => n.as_i64().map(Key::Int),
         (FieldKind::Bool, J::Bool(b)) => Some(Key::Int(i64::from(*b))),
         (FieldKind::Select(o), J::String(s)) => {
@@ -682,6 +727,27 @@ fn render(g: &GroupBy, k: &Option<Key>) -> Value {
         ),
         (Some(Key::Dec(d)), _) => Value::Text(d.to_string()),
         (Some(Key::Str(s)), _) => Value::text(s),
+        (Some(Key::Wide(k)), _) => match g.bucket {
+            Some(b) => Value::Text(obop_values::wide::bucket_label(*k, b)),
+            None => Value::Null,
+        },
+    }
+}
+
+impl Aggregate {
+    /// The error PostgreSQL gives for an instant it cannot cut in a zone, where the call must
+    /// fail as its statement would: the time of a typed model's instant in the zone of a bucket
+    /// lies outside the years PostgreSQL holds (within a day of either end of its range).
+    fn wide_range(&self, f: &Fields) -> Result<(), String> {
+        for g in &self.group_by {
+            if let (true, FieldKind::Datetime, Some(zone), Some(b), Some(J::String(s))) =
+                (g.wide, &g.kind, &g.zone, g.bucket, f.get(&g.field))
+                && let Some(at) = obop_values::wide::instant_key(s)
+            {
+                zone.bucket_wide(at, b)?;
+            }
+        }
+        Ok(())
     }
 }
 

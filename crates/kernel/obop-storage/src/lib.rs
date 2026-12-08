@@ -492,6 +492,48 @@ pub trait Backend: Send + Sync {
     fn drop_unique_index(&self, _name: &str) -> Result<()> {
         Ok(())
     }
+    // ---- the typed layout (D104) ---------------------------------------------------------------
+
+    /// Declare that `model` is stored in the typed layout described by `spec` (a model with
+    /// `layout = "typed"`): every backend keeps the write contract of D104 Decision 2 for it, and
+    /// PostgreSQL makes (or checks) the model's own table, under the process's `Ddl`. `module` is
+    /// the package that owns the model. Idempotent for the same spec; a model that is already
+    /// stored as documents is refused (the conversion is another package). The default does
+    /// nothing: a backend that does not know typed models keeps documents.
+    fn layout_set(&self, spec: &typed::TypedSpec, module: &str) -> Result<()> {
+        let _ = (spec, module);
+        Ok(())
+    }
+    /// The next id of a typed model whose key draws its own (a uuid default, a sequence or an
+    /// identity), or `None` for any other model. PostgreSQL draws it from the database.
+    fn next_key(&self, model: &str) -> Result<Option<String>> {
+        let _ = model;
+        Ok(None)
+    }
+    /// Every model that declares the typed layout, where its records are now, and the package
+    /// that owns it (D104 package Q6b). Empty on a backend that holds documents only.
+    fn layout_status(&self) -> Result<Vec<LayoutRow>> {
+        Ok(Vec::new())
+    }
+    /// What the conversion of `model` in the direction given would do, and everything that stops
+    /// it: a read that writes nothing and needs no gate (D104 Decision 9). PostgreSQL only.
+    fn layout_plan(&self, model: &str, direction: LayoutDirection) -> Result<LayoutPlan> {
+        let _ = (model, direction);
+        Err(layout_needs_postgres())
+    }
+    /// Convert `model` from documents to its own typed table, in one transaction under the
+    /// model's exclusive lock (D104 Decision 9). The gates of D73 are the caller's: this refuses
+    /// only what makes the copy wrong. PostgreSQL only.
+    fn layout_apply(&self, model: &str, opts: &SwapOptions) -> Result<SwapDone> {
+        let _ = (model, opts);
+        Err(layout_needs_postgres())
+    }
+    /// The way back of [`Backend::layout_apply`]: the typed table to documents, with each record's
+    /// `seq`. PostgreSQL only.
+    fn layout_revert(&self, model: &str, opts: &SwapOptions) -> Result<SwapDone> {
+        let _ = (model, opts);
+        Err(layout_needs_postgres())
+    }
 
     // ---- indexes of the record table (D78) ---------------------------------------------------
 
@@ -544,9 +586,11 @@ pub trait Backend: Send + Sync {
     /// (its ledger row and its version record) in ONE transaction, on this connection (the
     /// owner role, for `obop migrate run`). `{schema}` is already replaced in the statements. The
     /// transaction sets `limits` and a `search_path` of the module's schema and `pg_temp`, and
-    /// nothing outlives it. With a `group` role, the transaction then grants it its DML on the
+    /// nothing outlives it. With a `role`, the transaction then grants its group its DML on the
     /// schema's tables and sequences, and asks the database whether that role could now reach more
-    /// than its own schema (D99, the check of Decision 4): if it could, nothing is kept.
+    /// than its own schema and the views it declared as imports (D99, the check of Decision 4 and
+    /// Decision 17): if it could, nothing is kept; nor is the step kept if it removed an export
+    /// that was there, or, in the module's last step, left one out (`ModuleRole`).
     /// PostgreSQL only.
     fn module_ddl_step(
         &self,
@@ -554,8 +598,23 @@ pub trait Backend: Send + Sync {
         _statements: &[String],
         _ops: &[Op],
         _limits: &DdlLimits,
-        _group: Option<&str>,
+        _role: Option<&ModuleRole>,
     ) -> Result<()> {
+        modddl::unsupported()
+    }
+    /// Make the grants that D99 Decision 17 declares between modules, in ONE transaction on this
+    /// connection (the owner role): for each declared import whose view exists, `USAGE` on the
+    /// exporter's schema and `SELECT` on the exact view for the importer's group; revoke what a
+    /// group holds of another module's schema that is not a declared import; then check the
+    /// isolation of every group (with its imports allowed) and the catalogue
+    /// ([`modlink::check`]). `strict` makes a declared import or export that does not exist a
+    /// problem. Nothing is kept when anything is. PostgreSQL only.
+    fn module_links_sync(&self, _plan: &LinkPlan, _strict: bool) -> Result<LinkSynced> {
+        modddl::unsupported()
+    }
+    /// The catalogue's answer to the declared exports and imports (`modlink::check`), without
+    /// changing anything: one line per problem. PostgreSQL only.
+    fn module_links_check(&self, _plan: &LinkPlan, _strict: bool) -> Result<Vec<String>> {
         modddl::unsupported()
     }
     /// Run one statement of a `SqlConcurrent` step alone: on a connection of its own, in no
@@ -581,6 +640,21 @@ pub trait Backend: Send + Sync {
             Ok(None)
         } else {
             modddl::unsupported()
+        }
+    }
+    /// The line to say when the database was created with another locale than the module's
+    /// session declares, and nothing when it matches or the session declares none. Asked before
+    /// a module's steps run: a step builds indexes and keeps text, which the locale of the
+    /// database orders and folds. A database that is not PostgreSQL has no locale to declare.
+    fn module_locale_problem(
+        &self,
+        _module: &str,
+        session: &modsql::SqlSession,
+    ) -> Result<Option<String>> {
+        if session.has_locale() {
+            modddl::unsupported()
+        } else {
+            Ok(None)
         }
     }
     /// What the runner must know about a module's schema before a step (see [`SchemaFacts`]):
@@ -619,8 +693,10 @@ pub trait Backend: Send + Sync {
         modbackup::unsupported()
     }
     /// Drop everything a module's schema holds, keeping the schema and its grants (the `--force`
-    /// of a restore). On this connection (the owner role). PostgreSQL only.
-    fn module_wipe(&self, _schema: &str) -> Result<()> {
+    /// of a restore). On this connection (the owner role). PostgreSQL only. A view of another
+    /// module that reads the schema (D99 Decision 17) would go with it: that is refused, except
+    /// for a view in a schema of `readers`, which the caller is wiping and replaying too.
+    fn module_wipe(&self, _schema: &str, _readers: &[String]) -> Result<()> {
         modbackup::unsupported()
     }
     /// Put the rows of one module's schema back, in ONE transaction, on this connection (the owner
@@ -692,6 +768,138 @@ pub trait Backend: Send + Sync {
         wipe: bool,
         next: &mut dyn FnMut() -> Result<Option<Vec<Row>>>,
     ) -> Result<usize>;
+}
+
+pub(crate) fn layout_needs_postgres() -> String {
+    "the conversion between the document layout and the typed layout needs PostgreSQL: SQLite and memory keep documents under the same contract (D104 Decision 14)"
+        .to_string()
+}
+
+/// The way a model is converted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutDirection {
+    /// Documents to the typed table.
+    Apply,
+    /// The typed table back to documents.
+    Revert,
+}
+
+impl LayoutDirection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LayoutDirection::Apply => "apply",
+            LayoutDirection::Revert => "revert",
+        }
+    }
+}
+
+/// The most entries each list of a [`LayoutPlan`] holds.
+pub const LAYOUT_LIST_MAX: usize = 1000;
+
+/// One model that declares the typed layout.
+#[derive(Debug, Clone)]
+pub struct LayoutRow {
+    pub model: String,
+    /// The package that owns the model.
+    pub module: String,
+    /// `true`: the records are in the model's own table. `false`: they are documents and the
+    /// conversion is pending.
+    pub typed: bool,
+    pub spec: std::sync::Arc<typed::TypedSpec>,
+}
+
+/// A record and field that the conversion cannot take, with the reason. Never a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayoutFinding {
+    pub id: String,
+    pub field: String,
+    pub reason: String,
+}
+
+/// What a conversion would do and what stops it (D104 Decision 9). Every list holds record ids,
+/// fields and reasons, never a value.
+#[derive(Debug, Clone, Default)]
+pub struct LayoutPlan {
+    pub model: String,
+    pub revert: bool,
+    /// Records to be copied.
+    pub records: u64,
+    /// Bytes of the documents of those records, as the database holds them: a measure of the room
+    /// the new table needs.
+    pub bytes: u64,
+    /// Values that the kind or the declared type cannot hold, undeclared keys, ids the key cannot
+    /// be, and required fields without a value.
+    pub refused: Vec<LayoutFinding>,
+    /// Values that the column would hold in another form (a decimal with more fractional digits
+    /// than its scale, a uuid not in PostgreSQL's form): never rewritten by the conversion.
+    pub other_form: Vec<LayoutFinding>,
+    /// Records whose stored value of a generated field differs from what its expression gives.
+    pub generated_differs: Vec<LayoutFinding>,
+    /// Declared collations the database does not have or that are not deterministic, a table or an
+    /// enum type that is in the way.
+    pub environment: Vec<String>,
+    /// The provider, locale and library version of each declared collation the database has.
+    pub collations: Vec<String>,
+    /// Keys that hold JSON null in a field that is not `json`: they are gone after the
+    /// conversion (the column has one empty value). A JSON null of a `json` field is kept.
+    pub null_keys: u64,
+    /// A list stops at [`LAYOUT_LIST_MAX`] entries: more are there than the lists show.
+    pub listed_more: bool,
+    /// The digest of the column specification, and the id of this plan (a digest of the model, the
+    /// direction, that digest and the record count): what a stored plan and a rehearsal receipt
+    /// are keyed by.
+    pub column_digest: String,
+    pub plan_id: String,
+}
+
+impl LayoutPlan {
+    /// Nothing is listed: a real run would not be stopped by the data.
+    pub fn clean(&self) -> bool {
+        self.refused.is_empty()
+            && self.other_form.is_empty()
+            && self.generated_differs.is_empty()
+            && self.environment.is_empty()
+    }
+
+    /// How many things are listed.
+    pub fn listed(&self) -> usize {
+        self.refused.len()
+            + self.other_form.len()
+            + self.generated_differs.len()
+            + self.environment.len()
+    }
+}
+
+/// What the caller adds to a conversion.
+#[derive(Debug, Clone)]
+pub struct SwapOptions {
+    /// A row for the ledger of D73, written in the transaction of the swap: its model, id and
+    /// fields (the model `obop_migration`).
+    pub ledger: Option<(String, String, Fields)>,
+    /// How long to wait for the model's lock before giving up.
+    pub lock_wait: std::time::Duration,
+}
+
+impl Default for SwapOptions {
+    fn default() -> Self {
+        SwapOptions {
+            ledger: None,
+            lock_wait: std::time::Duration::from_secs(60),
+        }
+    }
+}
+
+/// What a conversion did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwapDone {
+    pub model: String,
+    pub revert: bool,
+    pub records: u64,
+    /// Milliseconds from taking the model's lock to just before the commit: how long the writes
+    /// of the model were paused.
+    pub held_ms: u64,
+    /// Milliseconds of the whole transaction, the wait for the lock included.
+    pub total_ms: u64,
 }
 
 /// What [`Backend::find_in`] answers, read from [`Backend::list`]: the default, and what
@@ -1081,6 +1289,13 @@ pub mod modbackup;
 #[cfg(test)]
 mod modbackup_tests;
 pub mod modddl;
+pub mod moderase;
+#[cfg(test)]
+mod moderase_tests;
+pub mod modlink;
+pub mod modread;
+#[cfg(test)]
+mod modread_tests;
 mod modsession;
 pub mod modsql;
 #[cfg(test)]
@@ -1089,6 +1304,9 @@ mod pg;
 mod pg_hist;
 #[cfg(test)]
 mod pg_hist_tests;
+mod pg_import;
+#[cfg(test)]
+mod pg_import_tests;
 mod pg_index;
 #[cfg(test)]
 mod pg_index_tests;
@@ -1100,6 +1318,8 @@ mod pg_query;
 #[cfg(test)]
 mod pg_query_tests;
 pub mod pg_sql;
+mod pg_swap;
+mod pg_typed;
 mod pgpool;
 pub mod pool;
 #[cfg(test)]
@@ -1123,6 +1343,13 @@ pub mod tls;
 #[cfg(test)]
 mod tls_tests;
 pub mod tracked;
+pub mod typed;
+pub mod typed_num;
+#[cfg(test)]
+mod typed_pg_tests;
+#[cfg(test)]
+mod typed_swap_tests;
+pub mod typed_time;
 #[cfg(test)]
 mod unique_tests;
 
@@ -1140,6 +1367,7 @@ pub use modbackup::{
     TableFacts,
 };
 pub use modddl::{DdlLimits, SchemaFacts};
+pub use modlink::{LinkPlan, LinkSynced, ModuleRole};
 pub use pg_query::{
     data_exceptions as pg_query_data_exceptions, failed_queries as pg_query_failed,
 };

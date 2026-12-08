@@ -769,6 +769,21 @@ pub struct Scope<'a> {
 impl Scope<'_> {
     fn field_ty(&self, name: &str) -> Result<Ty, String> {
         match self.model.fields.iter().find(|f| f.name == name) {
+            // The language has no exact type for the kinds of D104: a `numeric` would compare as
+            // text (`10` before `2`), and a `json` value or a list would count as empty. So no
+            // expression reads one yet: it is refused, never answered wrongly.
+            Some(f)
+                if matches!(
+                    f.kind,
+                    FieldKind::Numeric | FieldKind::Json | FieldKind::TextList
+                ) =>
+            {
+                Err(format!(
+                    "{}.{name} is a {} field, which an expression does not read",
+                    self.model.name,
+                    f.kind.name()
+                ))
+            }
             Some(f) => Ok(Ty::of_kind(&f.kind)),
             None => Err(format!("{} has no field `{name}`", self.model.name)),
         }
@@ -777,10 +792,18 @@ impl Scope<'_> {
 
 /// Whether two types may be compared: equal types, a number with a decimal, or an instant with a
 /// text literal that is a valid instant (the only text an instant compares with).
-fn comparable(ta: Ty, tb: Ty, a: &Expr, b: &Expr) -> bool {
-    let instant_text = |t: Ty, other: &Expr| {
-        t == Ty::Instant && matches!(other, Expr::Text(s) if Instant::parse(s).is_ok())
+fn comparable(ta: Ty, tb: Ty, a: &Expr, b: &Expr, wide: bool) -> bool {
+    // A typed model (D104, OR-47 (e)) holds instants over PostgreSQL's whole range and
+    // `infinity`, so its literal may be one; every other model reads the years 0001 to 9999.
+    let valid = |s: &str| {
+        if wide {
+            obop_values::wide::instant_input(s).is_ok()
+        } else {
+            Instant::parse(s).is_ok()
+        }
     };
+    let instant_text =
+        |t: Ty, other: &Expr| t == Ty::Instant && matches!(other, Expr::Text(s) if valid(s));
     ta == tb
         || (ta.numeric() && tb.numeric())
         || (instant_text(ta, b) && tb == Ty::Text)
@@ -841,13 +864,14 @@ pub fn check(e: &Expr, scope: &Scope<'_>) -> Result<Ty, String> {
                     Ok(Ty::Bool)
                 }
                 BinOp::Eq | BinOp::Ne => {
-                    if !comparable(ta, tb, a, b) {
+                    if !comparable(ta, tb, a, b, scope.model.ext.typed.is_some()) {
                         return Err(format!("cannot compare {} with {}", ta.name(), tb.name()));
                     }
                     Ok(Ty::Bool)
                 }
                 BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
-                    if !comparable(ta, tb, a, b) || ta == Ty::Bool {
+                    if !comparable(ta, tb, a, b, scope.model.ext.typed.is_some()) || ta == Ty::Bool
+                    {
                         return Err(format!("cannot order {} against {}", ta.name(), tb.name()));
                     }
                     Ok(Ty::Bool)
@@ -981,8 +1005,13 @@ pub enum V {
     Int(i64),
     /// An exact decimal (D72).
     Dec(Decimal),
-    /// An instant, microseconds since the epoch (D72).
-    Instant(i64),
+    /// An instant, microseconds since the epoch (D72). A 128-bit count, so that an instant of a
+    /// typed model over PostgreSQL's whole range fits (`obop_values::wide`); `infinity` and
+    /// `-infinity` are `wide::POS_INF` and `wide::NEG_INF`.
+    Instant(i128),
+    /// A date of a typed model, its order key (`obop_values::wide`). The text of a date compares
+    /// as text only in the years 0001 to 9999, so a typed model's date field is read as this.
+    Date(i128),
     Text(String),
     Bool(bool),
 }
@@ -1007,9 +1036,8 @@ impl V {
             V::Null => String::new(),
             V::Int(n) => n.to_string(),
             V::Dec(d) => d.to_string(),
-            V::Instant(us) => Instant::from_micros(*us)
-                .map(Instant::canonical)
-                .unwrap_or_default(),
+            V::Instant(us) => obop_values::wide::instant_text(*us),
+            V::Date(k) => obop_values::wide::date_text(*k),
             V::Text(s) => s.clone(),
             V::Bool(b) => b.to_string(),
         }
@@ -1027,17 +1055,36 @@ impl V {
             V::Bool(b) => Ok(Decimal::from_i64(i64::from(*b))),
             V::Text(s) => Decimal::parse(s).map_err(|e| format!("{s:?} is not a decimal: {e}")),
             V::Instant(_) => Err("an instant is not a number".into()),
+            V::Date(_) => Err("a date is not a number".into()),
         }
     }
-    /// As microseconds; empty is before everything.
-    fn instant(&self) -> Result<i64, String> {
+    /// As microseconds, with whether there are any: empty is before everything, `-infinity`
+    /// included.
+    ///
+    /// `wide`: the record is a typed model's (`Env::wide`), whose instants hold PostgreSQL's
+    /// whole range and `infinity`, so a text is read as one of those; every other model reads the
+    /// years 0001 to 9999 only.
+    fn instant(&self, wide: bool) -> Result<(bool, i128), String> {
         match self {
-            V::Instant(us) => Ok(*us),
-            V::Null => Ok(i64::MIN),
+            V::Instant(us) => Ok((true, *us)),
+            V::Null => Ok((false, 0)),
+            V::Text(s) if wide => obop_values::wide::instant_input(s)
+                .map(|us| (true, us))
+                .map_err(|e| format!("{s:?} is not an instant: {e}")),
             V::Text(s) => Instant::parse(s)
-                .map(Instant::micros)
+                .map(|i| (true, i128::from(i.micros())))
                 .map_err(|e| format!("{s:?} is not an instant: {e}")),
             _ => Err("that is not an instant".into()),
+        }
+    }
+    /// The order key of a date, when this is one: a date of a typed model, or a text in the form
+    /// of one. Anything else (empty, text of another form) has none, and then the comparison is
+    /// the comparison of the texts, as it is for every other text.
+    fn date_key(&self) -> Option<i128> {
+        match self {
+            V::Date(k) => Some(*k),
+            V::Text(s) => obop_values::wide::date_key(s),
+            _ => None,
         }
     }
 }
@@ -1059,6 +1106,12 @@ pub trait Env {
     /// that reads it (only `Expr::parse_viewer` lets it through), so the default refuses.
     fn user(&self) -> Result<V, String> {
         Err("`$user` is only known to the browser".into())
+    }
+    /// The record is one of a typed model (D104, OR-47 (e)): its dates and instants hold
+    /// PostgreSQL's whole range, `infinity` included, so a text that an instant is compared with
+    /// is read as one. No other model's does.
+    fn wide(&self) -> bool {
+        false
     }
 }
 
@@ -1131,7 +1184,12 @@ pub fn eval_in(e: &Expr, env: &dyn Env, ctx: DecCtx) -> Result<V, String> {
                     let ord = if x.is_dec() || y.is_dec() {
                         x.dec()?.cmp(&y.dec()?)
                     } else if matches!(x, V::Instant(_)) || matches!(y, V::Instant(_)) {
-                        x.instant()?.cmp(&y.instant()?)
+                        x.instant(env.wide())?.cmp(&y.instant(env.wide())?)
+                    } else if matches!(x, V::Date(_)) || matches!(y, V::Date(_)) {
+                        match (x.date_key(), y.date_key()) {
+                            (Some(a), Some(b)) => a.cmp(&b),
+                            _ => x.text().cmp(&y.text()),
+                        }
                     } else {
                         match (&x, &y) {
                             (V::Text(_), _) | (_, V::Text(_)) => x.text().cmp(&y.text()),

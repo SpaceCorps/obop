@@ -36,6 +36,20 @@ const ORG = {
   url: `${SITE_URL}/`,
   logo: `${SITE_URL}/apple-touch-icon.png`,
   sameAs: [GITHUB],
+  // The project is published by SpaceCorps Technology AB (OR-10); this is its registered address.
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "Mandelgatan 6",
+    postalCode: "194 37",
+    addressLocality: "Upplands Väsby",
+    addressCountry: "SE",
+  },
+  parentOrganization: {
+    "@type": "Organization",
+    "@id": "https://spacecorps.tech/#org",
+    name: "SpaceCorps Technology AB",
+    url: "https://spacecorps.tech/",
+  },
   // No mailbox exists yet: people reach the project through GitHub.
   contactPoint: [
     {

@@ -297,7 +297,11 @@ fn copied(
         _ => return Ok(None),
     };
     if src.computed.is_some() {
-        Computer::new(cx.reads, cx.look, false).fill(&target, id, &mut rec);
+        // The total a caller copies counts the children the caller may read, as its own read of
+        // the record does.
+        Computer::new(cx.reads, cx.look, false)
+            .for_reader(cx.eng, cx.actor)
+            .fill(&target, id, &mut rec);
     }
     Ok(rec.get(field).filter(|v| !v.is_null()).cloned())
 }
@@ -335,7 +339,17 @@ fn num(v: &J) -> Option<f64> {
     }
 }
 
-fn ordering(a: &J, b: &J) -> Option<std::cmp::Ordering> {
+/// Numbers by value, texts as text. `wide`: the target is a typed model, whose dates and instants
+/// reach years beyond 0001 to 9999, BC and `infinity`, so two of them compare by their order keys
+/// (the text of a year with five digits sorts before the text of 2026).
+fn ordering(a: &J, b: &J, wide: bool) -> Option<std::cmp::Ordering> {
+    if wide && let (J::String(x), J::String(y)) = (a, b) {
+        let key =
+            |s: &str| obop_values::wide::instant_key(s).or_else(|| obop_values::wide::date_key(s));
+        if let (Some(p), Some(q)) = (key(x), key(y)) {
+            return Some(p.cmp(&q));
+        }
+    }
     if let (Some(x), Some(y)) = (num(a), num(b)) {
         return x.partial_cmp(&y);
     }
@@ -345,11 +359,13 @@ fn ordering(a: &J, b: &J) -> Option<std::cmp::Ordering> {
     }
 }
 
-fn equal(a: Option<&J>, b: &J) -> bool {
+fn equal(a: Option<&J>, b: &J, wide: bool) -> bool {
     match (a, b) {
         (None | Some(J::Null), J::Null | J::Bool(false)) => true,
         (Some(x), y) => {
-            x == y || (num(x).is_some() && ordering(x, y) == Some(std::cmp::Ordering::Equal))
+            x == y
+                || ((num(x).is_some() || wide)
+                    && ordering(x, y, wide) == Some(std::cmp::Ordering::Equal))
         }
         _ => false,
     }
@@ -394,8 +410,13 @@ pub(crate) fn check_ref_filters(
                 .iter()
                 .any(|f| f.name == c.field && f.computed.is_some())
         }) {
-            Computer::new(cx.reads, cx.look, false).fill(&target, id, &mut rec);
+            // Q198 (the owner's ruling of 2026-12-02): while Decision 8 is on, a reference filter
+            // counts only the children the caller may see; off, it counts every child.
+            Computer::new(cx.reads, cx.look, false)
+                .for_reader(cx.eng, cx.actor)
+                .fill(&target, id, &mut rec);
         }
+        let wide = target.ext.typed.is_some();
         let holds = rf.clauses.iter().all(|c| {
             let want = match &c.value {
                 FilterValue::Null => J::Null,
@@ -408,10 +429,10 @@ pub(crate) fn check_ref_filters(
             };
             let have = rec.get(c.field.as_str());
             match c.op {
-                CmpOp::Eq => equal(have, &want),
-                CmpOp::Ne => !equal(have, &want),
+                CmpOp::Eq => equal(have, &want, wide),
+                CmpOp::Ne => !equal(have, &want, wide),
                 op => {
-                    let Some(o) = have.and_then(|h| ordering(h, &want)) else {
+                    let Some(o) = have.and_then(|h| ordering(h, &want, wide)) else {
                         return false;
                     };
                     match op {
@@ -502,15 +523,36 @@ mod tests {
     #[test]
     fn numbers_and_decimals_compare_as_numbers() {
         assert_eq!(
-            ordering(&J::from("10.50"), &J::from("9.00")),
+            ordering(&J::from("10.50"), &J::from("9.00"), false),
             Some(std::cmp::Ordering::Greater)
         );
         assert_eq!(
-            ordering(&J::from("2026-01-02"), &J::from("2026-01-10")),
+            ordering(&J::from("2026-01-02"), &J::from("2026-01-10"), false),
             Some(std::cmp::Ordering::Less)
         );
-        assert!(equal(Some(&J::from(true)), &J::from(true)));
-        assert!(equal(None, &J::from(false)));
-        assert!(!equal(Some(&J::from("a")), &J::from("b")));
+        assert!(equal(Some(&J::from(true)), &J::from(true), false));
+        assert!(equal(None, &J::from(false), false));
+        assert!(!equal(Some(&J::from("a")), &J::from("b"), false));
+    }
+
+    #[test]
+    fn wide_dates_compare_by_their_keys_on_a_typed_target() {
+        use std::cmp::Ordering::{Greater, Less};
+        let (today, far, bc) = (
+            J::from("2026-12-05"),
+            J::from("10000-01-01"),
+            J::from("4714-11-24 BC"),
+        );
+        assert_eq!(ordering(&far, &today, true), Some(Greater));
+        assert_eq!(ordering(&bc, &today, true), Some(Less));
+        assert_eq!(ordering(&J::from("infinity"), &far, true), Some(Greater));
+        assert_eq!(ordering(&J::from("-infinity"), &bc, true), Some(Less));
+        assert_eq!(
+            ordering(&J::from("infinity"), &J::from("infinity"), true),
+            Some(std::cmp::Ordering::Equal)
+        );
+        // The text order of the same values is wrong, which is why the plain kinds keep it.
+        assert_eq!(ordering(&far, &today, false), Some(Less));
+        assert!(equal(Some(&far), &far, true));
     }
 }

@@ -185,6 +185,32 @@ const PERSON =
 
 const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
 
+/** The set of operators the custom filter offers for a field; "none": nothing to filter on. */
+export type CustomOps = "text" | "select" | "ref" | "bool" | "range" | "set" | "none";
+
+/**
+ * The operators of a custom filter by kind. A picture and a file have nothing to filter on, and the
+ * server refuses a filter on a json value or a list of texts (D104). An unconstrained numeric is
+ * only asked whether it is set, as in the dashboard widgets.
+ */
+export const CUSTOM_OPS: Record<FieldMeta["kind"], CustomOps> = {
+  text: "text",
+  longtext: "text",
+  number: "range",
+  money: "range",
+  date: "range",
+  datetime: "range",
+  decimal: "range",
+  bool: "bool",
+  select: "select",
+  ref: "ref",
+  numeric: "set",
+  image: "none",
+  file: "none",
+  json: "none",
+  text_list: "none",
+};
+
 /**
  * The open states of the model's governed status field: those that still have a move forward (an
  * action from the state, or from any state, to a later option that is not a bad end such as
@@ -467,6 +493,11 @@ function compare(f: FieldMeta, op: string, v: string | number | boolean): Cond |
  * `today`, `today+N`, `today-N`.
  */
 export function parseWhere(where: string, model: ModelMeta, ctx: QuickCtx): Cond[] | null {
+  /** `is_set(field)` and `field != null`: "not None", on the kinds that can say it. */
+  const isSet = (f: FieldMeta): Cond | null =>
+    f.kind === "select" || f.kind === "ref" || f.kind === "text" || f.kind === "date"
+      ? { op: "isnot", f: f.name, v: [""] }
+      : null;
   const toks = lex(where);
   if (!toks?.length) return null;
   const field = (name: string | undefined) =>
@@ -490,9 +521,7 @@ export function parseWhere(where: string, model: ModelMeta, ctx: QuickCtx): Cond
       const f = field(toks[i++]?.v);
       if (toks[i++]?.v !== ")" || !f) return null;
       if (neg) return { op: "empty", f: f.name };
-      return f.kind === "select" || f.kind === "ref" || f.kind === "text"
-        ? { op: "isnot", f: f.name, v: [""] }
-        : null;
+      return isSet(f);
     }
     const f = field(head.v);
     if (!f) return null;
@@ -504,8 +533,7 @@ export function parseWhere(where: string, model: ModelMeta, ctx: QuickCtx): Cond
       // `field = null` is empty, `field != null` is set.
       if (tok?.t === "id" && tok.v === "null") {
         if (next.v === "==") return { op: "empty", f: f.name };
-        if (next.v === "!=" && (f.kind === "select" || f.kind === "ref" || f.kind === "text"))
-          return { op: "isnot", f: f.name, v: [""] };
+        if (next.v === "!=") return isSet(f);
         return null;
       }
       // A bare word on a select is one of its options ("state = in_review").

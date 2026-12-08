@@ -53,6 +53,14 @@ describe("search state to server query", () => {
     expect(plan.filter).toEqual([{ field: "title", op: "ne", value: "[erased]" }]);
   });
 
+  it("a date that must be set is `is_null: false` on the server; another value stays here", () => {
+    const set = toServer(state([{ op: "isnot", f: "due", v: [""] }]), fields);
+    expect(set.rest).toEqual([]);
+    expect(set.filter).toEqual([{ field: "due", op: "is_null", value: false }]);
+    const month: Cond = { op: "isnot", f: "due", v: ["2026-11"] };
+    expect(toServer(state([month]), fields).rest).toEqual([month]);
+  });
+
   it("several values become `in`", () => {
     const plan = toServer(state([{ op: "is", f: "stage", v: ["new", "won"] }]), fields);
     expect(plan.filter).toEqual([{ field: "stage", op: "in", value: ["new", "won"] }]);
