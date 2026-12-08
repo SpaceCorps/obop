@@ -16,6 +16,7 @@ import { LOCALES, messages } from "../i18n/index.ts";
 import type { PageRecord } from "./assemble.ts";
 import { loadChangelog } from "./lib/changelog.ts";
 import { appleTouchIcon, cardSvg, renderPng } from "./lib/og.ts";
+import { OPENAPI_PATH, publishOpenApi } from "./lib/openapi.ts";
 import { DIST, GEN, GITHUB, REPO_ROOT, SITE_ROOT, SITE_URL, SRC } from "./lib/paths.ts";
 
 function write(rel: string, content: string | Buffer) {
@@ -225,6 +226,9 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     ].join("\n"),
   );
 
+  // 6b. The OpenAPI document of an instance, a checked copy of the committed one (lib/openapi.ts).
+  publishOpenApi(DIST);
+
   // 7. llms.txt and llms-full.txt (llmstxt.org).
   const en = real.filter((r) => r.locale === "en");
   const by = (p: string) => en.find((r) => r.path === p);
@@ -258,6 +262,7 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     "How an agent should call obop:",
     "",
     "- Use the instance REST API (`POST /api/<model>/<command>`, with `list`, `search`, `get`, `create`, `update`, `delete` and per-model actions), described by the OpenAPI document at `/api/openapi.json` on the instance, or connect over MCP with `obop mcp --token <agent token>` (stdio) or to the `/mcp` endpoint of the instance (HTTP).",
+    `- Read the API before you have an instance: [OpenAPI document of an obop instance](${loc(OPENAPI_PATH)}) (OpenAPI 3.1, JSON), the document an instance serves at \`/api/openapi.json\` to an account that holds every permission group, for the modules built into obop. It does not cover marketplace packages; an instance's own document adds the packages it installed and lists only the commands your token may use.`,
     "- Ask `GET /api/meta` first: it lists exactly the models, fields and actions your token may use.",
     "- Treat a 202 `approval_required` response as a proposal: stop and ask the human to approve the plan.",
     "- A control plane (`obop platform serve`) describes its API (sign up, create and delete instances) at `/openapi.json` on its own address.",
@@ -424,6 +429,7 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     "sitemap.xml",
     "robots.txt",
     "llms.txt",
+    OPENAPI_PATH.slice(1),
     "de/index.html",
   ]) {
     if (!existsSync(join(DIST, f))) throw new Error(`build output lacks ${f}`);
