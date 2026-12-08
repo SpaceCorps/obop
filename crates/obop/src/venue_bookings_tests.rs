@@ -625,6 +625,198 @@ fn zero_length_booking_is_refused() {
     assert!(err.contains("ends before it starts"), "unexpected: {err}");
 }
 
+// ── S9: a confirmed booking can be rescheduled ─────────────────────
+
+#[test]
+fn a_confirmed_booking_can_be_rescheduled() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s);
+
+    // requested → confirmed.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b}),
+    );
+    assert_eq!(get(&app, &b)["state"], "confirmed");
+
+    // Update the confirmed booking: change day and time.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.update",
+        json!({"id": b, "day": "2027-03-15", "start_minute": 600, "end_minute": 720}),
+    );
+    let updated = get(&app, &b);
+    assert_eq!(updated["day"], "2027-03-15");
+    assert_eq!(updated["start_minute"], 600);
+    assert_eq!(updated["end_minute"], 720);
+    assert_eq!(
+        updated["state"], "confirmed",
+        "state stays confirmed after reschedule"
+    );
+}
+
+#[test]
+fn a_confirmed_booking_reschedule_still_checks_overlaps() {
+    let app = app();
+    let s = stage(&app);
+
+    // Two bookings on the same stage and day, different times.
+    let b1 = ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ A",
+            "day": "2027-03-12", "start_minute": 600, "end_minute": 720,
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let b2 = ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ B",
+            "day": "2027-03-12", "start_minute": 900, "end_minute": 1020,
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Confirm both.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b1}),
+    );
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b2}),
+    );
+
+    // Reschedule b2 into b1's slot → overlap refused with the exact no-overlap message.
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.update",
+        json!({"id": b2, "start_minute": 650, "end_minute": 710}),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("The stage is already booked at that time"),
+        "expected the no-overlap refusal, got: {err}"
+    );
+}
+
+#[test]
+fn a_confirmed_booking_moved_inside_its_own_slot_is_accepted() {
+    let app = app();
+    let s = stage(&app);
+    let b = booking(&app, &s); // 540–660 by default
+
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b}),
+    );
+
+    // Shift a few minutes inside the same slot: the old slot must not count as an overlap.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.update",
+        json!({"id": b, "start_minute": 560, "end_minute": 680}),
+    );
+    let updated = get(&app, &b);
+    assert_eq!(updated["start_minute"], 560);
+    assert_eq!(updated["end_minute"], 680);
+}
+
+#[test]
+fn a_confirmed_booking_reschedule_to_a_free_slot_succeeds_with_another_booking_on_the_same_day() {
+    let app = app();
+    let s = stage(&app);
+
+    // Two bookings on the same stage and day, different times.
+    let b1 = ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ A",
+            "day": "2027-03-12", "start_minute": 600, "end_minute": 720,
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let b2 = ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.create",
+        json!({
+            "stage_id": s, "performer_name": "DJ B",
+            "day": "2027-03-12", "start_minute": 900, "end_minute": 1020,
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Confirm both.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b1}),
+    );
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.confirm",
+        json!({"id": b2}),
+    );
+
+    // Reschedule b2 to a free slot (after b1 ends) → accepted.
+    ok(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.update",
+        json!({"id": b2, "start_minute": 720, "end_minute": 840}),
+    );
+    let updated = get(&app, &b2);
+    assert_eq!(updated["start_minute"], 720);
+    assert_eq!(updated["end_minute"], 840);
+    assert_eq!(updated["state"], "confirmed");
+}
+
 // ── S7 criterion 4: played or cancelled booking cannot be changed ───
 
 #[test]
