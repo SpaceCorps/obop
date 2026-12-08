@@ -31,7 +31,11 @@ const ACCESS_TOKEN: &str = "AT-the-provider-sends-this-and-it-must-not-be-kept";
 const HOST: &str = "obop.test";
 const CALLBACK: &str = "http://obop.test/api/auth/oidc/callback";
 const CALLBACK_HTTPS: &str = "https://obop.test/api/auth/oidc/callback";
+/// The two addresses of the tests of D107 (`addresses`): the main one and the one declared beside it.
+const CALLBACK_MAIN: &str = "https://app.test/api/auth/oidc/callback";
+const CALLBACK_EXTRA: &str = "https://admin.test/api/auth/oidc/callback";
 
+mod addresses;
 mod open;
 mod phone;
 mod sites;
@@ -425,7 +429,8 @@ impl Idp {
         );
         assert_eq!(p["code_challenge_method"], "S256");
         assert!(
-            p["redirect_uri"] == CALLBACK || p["redirect_uri"] == CALLBACK_HTTPS,
+            [CALLBACK, CALLBACK_HTTPS, CALLBACK_MAIN, CALLBACK_EXTRA]
+                .contains(&p["redirect_uri"].as_str()),
             "{}",
             p["redirect_uri"]
         );
@@ -526,6 +531,18 @@ async fn world_with(configure: bool, config: AuthConfig, prefix: Option<&str>) -
 
 /// As `world_with`, on an app the test made (over a store it can make fail).
 async fn world_on(app: App, configure: bool, config: AuthConfig, prefix: Option<&str>) -> World {
+    world_full(app, configure, config, prefix, None).await
+}
+
+/// As `world_on`, with the settings of `/mcp` and of the public address the test names (`None`: the
+/// ones `HttpState::new` reads from the environment of whoever runs the tests).
+async fn world_full(
+    app: App,
+    configure: bool,
+    config: AuthConfig,
+    prefix: Option<&str>,
+    mcp: Option<obop_http::mcp::McpConfig>,
+) -> World {
     let idp = Idp::start();
     app.seed_demo();
     let auth = Arc::new(Auth::with_test_config(app.store.backend(), config));
@@ -551,7 +568,10 @@ async fn world_on(app: App, configure: bool, config: AuthConfig, prefix: Option<
             public_url: None,
         },
     );
-    let state = obop_http::HttpState::new(app.dispatcher.clone(), auth.clone());
+    let state = match mcp {
+        Some(m) => obop_http::HttpState::with_mcp(app.dispatcher.clone(), auth.clone(), m),
+        None => obop_http::HttpState::new(app.dispatcher.clone(), auth.clone()),
+    };
     // The tests name the address of a request with X-Forwarded-For (where none is named the
     // request comes from nobody in particular, as before).
     state.set_trust_proxy(true);
@@ -604,10 +624,23 @@ impl World {
         body: Option<&str>,
         extra: &[(&str, &str)],
     ) -> Raw {
+        self.send_to(HOST, method, uri, jar, body, extra).await
+    }
+
+    /// As `send_h`, to the `Host` named.
+    async fn send_to(
+        &self,
+        host: &str,
+        method: &str,
+        uri: &str,
+        jar: &Jar,
+        body: Option<&str>,
+        extra: &[(&str, &str)],
+    ) -> Raw {
         let mut req = Request::builder()
             .method(method)
             .uri(uri)
-            .header("host", HOST)
+            .header("host", host)
             .header("content-type", "application/json");
         if let Some(c) = jar.header() {
             req = req.header("cookie", c);

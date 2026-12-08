@@ -33,6 +33,7 @@ pub(crate) mod passkeys;
 pub mod passthrough;
 pub mod payments;
 pub mod public;
+pub mod public_urls;
 pub mod routes;
 mod setup;
 pub(crate) mod shared;
