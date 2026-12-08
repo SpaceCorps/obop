@@ -23,7 +23,8 @@ pub fn from_env() -> Result<Vec<String>, String> {
 /// host: no path, query, fragment or user name, only the characters a `Host` may carry. They are
 /// written in lower case without a closing slash. A list needs the main address (`main`, the
 /// value of `OBOP_PUBLIC_URL`), because that is what a request of any other host gets; an entry
-/// equal to the main address is dropped; at most 16 entries. One bad entry refuses the whole list,
+/// equal to the main address is dropped; an entry that spells the default port (`:443` on https, `:80`
+/// on http) is refused, because a browser leaves it out of `Host`; at most 16 entries. One bad entry refuses the whole list,
 /// so a typo is seen at start and not as a sign-in that goes to the wrong place.
 pub fn parse(list: &str, main: Option<&str>) -> Result<Vec<String>, String> {
     let main = main
@@ -40,6 +41,16 @@ pub fn parse(list: &str, main: Option<&str>) -> Result<Vec<String>, String> {
         if !ok {
             return Err(format!(
                 "OBOP_EXTRA_PUBLIC_URLS has an invalid entry {raw:?}: each entry is http:// or https:// and a host (and a port), with no path, query, user name or wildcard"
+            ));
+        }
+        // A browser leaves the default port out of `Host`, so an entry that spells it never matches: refused at start,
+        // not left to be a sign-in that silently goes to the main address.
+        if let Some((scheme, a)) = split_origin(&e)
+            && ((scheme == "https" && a.ends_with(":443"))
+                || (scheme == "http" && a.ends_with(":80")))
+        {
+            return Err(format!(
+                "OBOP_EXTRA_PUBLIC_URLS entry {raw:?} spells the default port of its scheme: write it without the port, because a browser leaves it out of Host and the entry would never match"
             ));
         }
         if main.as_deref() != Some(e.as_str()) && !out.contains(&e) {

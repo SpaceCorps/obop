@@ -1241,6 +1241,26 @@ mod tests {
         }
         let e = crate::public_urls::parse("https://admin.example.com", None).unwrap_err();
         assert!(e.contains("needs OBOP_PUBLIC_URL"), "{e}");
+        // the default port of the scheme is refused (a browser never sends it in Host, so the entry could not match)
+        for spelled in [
+            "https://admin.example.com:443",
+            "http://admin.example.com:80",
+        ] {
+            let e = crate::public_urls::parse(spelled, main).unwrap_err();
+            assert!(e.contains("default port"), "{spelled}: {e}");
+        }
+        // a port that is not the default is a different host:port and stays valid
+        assert_eq!(
+            crate::public_urls::parse(
+                "https://admin.example.com:8443,http://admin.example.com:443",
+                main
+            )
+            .unwrap(),
+            vec![
+                "https://admin.example.com:8443".to_string(),
+                "http://admin.example.com:443".to_string()
+            ]
+        );
         let many = (0..17)
             .map(|i| format!("https://h{i}.example.com"))
             .collect::<Vec<_>>()
