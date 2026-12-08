@@ -380,10 +380,10 @@ pub(crate) fn dev_principal(token: &str, app: &App) -> Option<Principal> {
 /// `--dev-auth`: the development principals, selected by bearer token. Test values only: the
 /// server binds to localhost and real authentication (D33) replaces this before any non-local
 /// use. Loopback only.
-///
 /// `dev-admin` and `dev-agent` hold [`dev_groups`], read from the registry at every `resolve`,
-/// so a package installed while the server runs is picked up without a restart. `dev-sales`
-/// keeps a fixed list (tests rely on its limited groups).
+/// so a package installed through the REST or MCP surface while the server runs is picked up
+/// immediately. A CLI install in another process still needs a restart. `dev-sales` keeps a
+/// fixed list (tests rely on its limited groups).
 pub(crate) struct DevAuth {
     /// The registry and the installer the package groups are read from; `None` holds the fixed
     /// groups only.
