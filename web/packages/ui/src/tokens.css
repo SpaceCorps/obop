@@ -136,6 +136,13 @@
   --space-20: 5rem;
   --space-24: 6rem;
 
+  /* Layout: the shell stops at one width. On a wider window (an ultrawide screen) the top bar, the
+     sidebar, the page and its side panel stay in one column of this width, centred; their
+     backgrounds and lines still span the window. 120rem (1,920 px) fits the widest page obop draws
+     (the journal items list shows every cell whole), so up to a 1080p monitor nothing moves. A host
+     may set another length. */
+  --shell-max: 120rem;
+
   /* Radius: one base value (sharp 4, soft 12, round 20) and a scale derived from it. */
   --radius: 12px;
   --radius-xs: 3px;

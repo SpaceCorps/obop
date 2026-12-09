@@ -66,6 +66,14 @@ All colours are OKLCH ramps with the same lightness ladder in every hue, 50 to 9
   Controls use `md`, panels `lg`, dialogs `xl`, badges and switches `pill`.
 - **Elevation:** four cool-tinted shadows: 1 cards, panels and buttons; 2 hover lift; 3 menus, popovers,
   toasts; 4 dialogs and sheets. Dark mode deepens the shadows and adds an edge highlight.
+- **Shell width:** the shell stops at one width, `--shell-max` (120rem, 1,920 px). On a wider window
+  (an ultrawide screen) the top bar, the sidebar, the page and its record panel stay in one centred
+  column of that width: the logo and the avatar, a page's title and its button, stay near each other.
+  Backgrounds and lines still span the window; only what is in them is padded in. The sign-in pages
+  keep their two halves and the line in the middle, and their claim and form stay in the same
+  column. Up to the cap nothing moves, so no phone, tablet, laptop or 1080p monitor changes. The cap
+  fits the widest page obop draws (the journal items list shows every cell whole). A host may set
+  another length.
 
 ## 5. Motion
 
