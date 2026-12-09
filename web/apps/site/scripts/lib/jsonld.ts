@@ -49,6 +49,8 @@ const ORG = {
     "@id": "https://spacecorps.tech/#org",
     name: "SpaceCorps Technology AB",
     url: "https://spacecorps.tech/",
+    // The company's own profiles: they name SpaceCorps, not obop, so they sit here and not in obop's sameAs.
+    sameAs: ["https://github.com/SpaceCorps", "https://www.linkedin.com/company/spacecorps/"],
   },
   // No mailbox exists yet: people reach the project through GitHub.
   contactPoint: [
