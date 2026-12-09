@@ -1978,6 +1978,16 @@ fn serve(o: &Opts, addr: Option<&str>, static_dir: Option<&str>, roles: Option<&
             allowed.join(", ")
         );
     }
+    // So is a bad OBOP_EXTRA_PUBLIC_URLS (D107): a typo there would send a sign-in to the main
+    // address instead of the one that was meant, so it is refused here and not at the first sign-in.
+    let extra_addresses =
+        obop_http::public_urls::from_env().map_err(|e| fail(&format!("error: {e}")))?;
+    if !extra_addresses.is_empty() {
+        eprintln!(
+            "further public addresses of this instance: {}",
+            extra_addresses.join(", ")
+        );
+    }
     // The settings of the backup timer are read and checked here too, before the database is
     // opened (and migrated): a typo in them stops the start with nothing written.
     let scheduler = backup_cli::scheduler_plan().map_err(|e| fail(&format!("error: {e}")))?;
