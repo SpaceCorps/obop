@@ -1392,7 +1392,9 @@ a.kpi.ov-kpi:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.5rem 1rem;
+  /* The banner spans the window; its text and Try again stay in the shell's centred column. */
+  padding-block: 0.5rem;
+  padding-inline: max(1rem, calc((100% - var(--shell-max)) / 2 + 1rem));
   border-block-start: 1px solid color-mix(in oklab, var(--warning) 45%, var(--border));
   background: color-mix(in oklab, var(--warning) 14%, var(--surface));
   color: var(--text);

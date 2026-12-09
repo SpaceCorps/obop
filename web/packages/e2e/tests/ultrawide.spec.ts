@@ -7,7 +7,7 @@ import { expect, test } from "../support/fixtures.ts";
 // column of that width: the launcher and the avatar, a page's title and its New button, stand near
 // each other instead of at the window's edges. Backgrounds still span the window. Up to the cap
 // nothing moves. The sign-in pages keep their two halves with the line in the middle, and their
-// claim and form stay in the same column.
+// claim and form stay in the same column. The offline banner's text and toasts stay in it too.
 
 const CAP = 1920;
 const WIDE = { width: 3440, height: 1440 };
@@ -59,6 +59,54 @@ test.describe("on an ultrawide window the shell is one centred column", () => {
     expect(bar.width).toBe(WIDE.width);
   });
 
+  test("the offline banner keeps its text and Try again in the column", async ({
+    page,
+    signIn,
+    context,
+    allowConsoleErrors,
+  }) => {
+    allowConsoleErrors(/net::ERR/);
+    await signIn("root", "/crm/lead");
+    await context.setOffline(true);
+    const banner = page.getByRole("alert").filter({ hasText: "You are offline" });
+    await inColumn(
+      WIDE.width,
+      banner.locator("svg").first(),
+      banner.locator("span").first(),
+      banner.getByRole("button", { name: "Try again" }),
+    );
+    // Its background still spans the window.
+    const band = await box(banner);
+    expect(band.x).toBe(0);
+    expect(band.width).toBe(WIDE.width);
+    await context.setOffline(false);
+  });
+
+  test("a toast sits at the column's corner, near the Save that caused it", async ({
+    page,
+    signIn,
+    api,
+    uid,
+  }) => {
+    const title = uid("Wide toast");
+    await api.create("root", "lead", { title, stage: "new" });
+    await signIn("root", "/crm/lead?view=list");
+    await page
+      .getByRole("grid", { name: "Lead list" })
+      .getByRole("row", { name: new RegExp(title) })
+      .getByRole("gridcell")
+      .nth(1)
+      .click();
+    const panel = page.getByRole("complementary", { name: "Lead record" });
+    await panel.getByLabel("Title").fill(`${title} saved`);
+    await page.keyboard.press("ControlOrMeta+s");
+    const toast = page.locator(".toast").filter({ hasText: "Saved" });
+    await inColumn(WIDE.width, toast);
+    // 20 px (--space-5) in from the column's end, as it is from the window's edge below the cap.
+    const b = await box(toast);
+    expect(Math.round((WIDE.width + CAP) / 2 - b.x - b.width)).toBe(20);
+  });
+
   test("the back office sign-in keeps its halves and puts its claim and form in the column", async ({
     page,
   }) => {
@@ -99,5 +147,22 @@ test.describe("up to the cap nothing moves", () => {
     const last = await box(avatar(page));
     expect(first.x).toBe(12);
     expect(Math.round(1440 - last.x - last.width)).toBe(12);
+  });
+
+  test("the offline banner starts its text 16 px from the window's edges", async ({
+    page,
+    signIn,
+    context,
+    allowConsoleErrors,
+  }) => {
+    allowConsoleErrors(/net::ERR/);
+    await signIn("root", "/crm/lead");
+    await context.setOffline(true);
+    const banner = page.getByRole("alert").filter({ hasText: "You are offline" });
+    const icon = await box(banner.locator("svg").first());
+    const retry = await box(banner.getByRole("button", { name: "Try again" }));
+    expect(icon.x).toBe(16);
+    expect(Math.round(1440 - retry.x - retry.width)).toBe(16);
+    await context.setOffline(false);
   });
 });

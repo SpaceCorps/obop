@@ -1188,11 +1188,12 @@ button.avatar {
 
 /* Toasts sit at the bottom right on a wide screen, above whatever bar the open sheet has at its
    foot (`--toast-offset`, its height), and at the top centre on a phone or a narrow tablet, where
-   the bottom belongs to the keyboard and the form's buttons. */
+   the bottom belongs to the keyboard and the form's buttons. On a window wider than the shell
+   (`--shell-max`) they sit at the corner of its centred column, near the button that caused them. */
 .toasts {
   position: fixed;
   inset-block-end: calc(var(--space-5) + var(--toast-offset, 0px));
-  inset-inline: auto var(--space-5);
+  inset-inline: auto max(var(--space-5), calc((100% - var(--shell-max)) / 2 + var(--space-5)));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
