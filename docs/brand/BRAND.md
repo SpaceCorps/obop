@@ -74,7 +74,8 @@ All colours are OKLCH ramps with the same lightness ladder in every hue, 50 to 9
   what is in them is padded in. The sign-in pages keep their two halves and the line in the middle,
   and their claim and form stay in the same column. Up to the cap nothing moves, so no phone,
   tablet, laptop or 1080p monitor changes. The cap fits the widest page obop draws (the journal
-  items list shows every cell whole). A host may set another length.
+  items list shows every cell whole). A host that ships its own CSS may set another length on
+  `:root`; the brand record has no field for it.
 
 ## 5. Motion
 

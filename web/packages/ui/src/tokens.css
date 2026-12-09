@@ -140,7 +140,7 @@
      sidebar, the page and its side panel stay in one column of this width, centred; their
      backgrounds and lines still span the window. 120rem (1,920 px) fits the widest page obop draws
      (the journal items list shows every cell whole), so up to a 1080p monitor nothing moves. A host
-     may set another length. */
+     that ships its own CSS may set another length on :root; the brand record has no field for it. */
   --shell-max: 120rem;
 
   /* Radius: one base value (sharp 4, soft 12, round 20) and a scale derived from it. */
