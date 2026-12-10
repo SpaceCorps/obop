@@ -205,3 +205,28 @@ label = "Unterschrieben"
 
 [labels.de.model.sign_request.filter.expiring_soon]
 label = "Läuft bald ab"
+
+[labels.de.model.sign_copy_link]
+name = "Link zur unterschriebenen Kopie"
+plural = "Links zur unterschriebenen Kopie"
+description = "Ein Link zur unterschriebenen Kopie eines Dokuments: das PDF, das unterschrieben wurde, mit einer Zertifikatsseite, die die Unterschriften auflistet; obop bewahrt den Link selbst nicht auf, deshalb wird er beim Erstellen einmal angezeigt"
+
+[labels.de.model.sign_copy_link.field.document_id]
+label = "Dokument"
+description = "Das Dokument, dessen unterschriebene Kopie der Link öffnet; jede Anfrage dazu muss unterschrieben sein"
+
+[labels.de.model.sign_copy_link.field.document_hash]
+label = "Datei-Hash (SHA-256)"
+description = "Der SHA-256 der unterschriebenen Datei, die die Kopie zeigt; vom Server gesetzt, wenn der Link erstellt wird"
+
+[labels.de.model.sign_copy_link.field.expires_at]
+label = "Gültig bis"
+description = "Wann der Link nicht mehr funktioniert (UTC); höchstens 30 Tage nach dem Erstellen"
+
+[labels.de.model.sign_copy_link.field.revoked_at]
+label = "Widerrufen am"
+description = "Wann der Link widerrufen wurde (UTC); setzen Sie den Wert, um den Link zu widerrufen"
+
+[labels.de.model.sign_copy_link.field.link]
+label = "Link-Adresse"
+description = "Der Link selbst: nur in der Antwort von create, einmal angezeigt, nie gespeichert und nie von get, list oder search zurückgegeben"

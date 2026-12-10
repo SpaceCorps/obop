@@ -468,6 +468,33 @@ pub(crate) async fn document(
     .await
 }
 
+/// `GET /signed/{document}/{token}`: the signed copy of a Document, the file the signers signed
+/// with its certificate page (docs/SIGN.md "The signed copy"), while the copy link works. The
+/// refusals are the signer door's pages.
+pub(crate) async fn signed_copy(
+    State(s): Shared,
+    Path((doc, tok)): Path<(String, String)>,
+    parts: Parts,
+) -> Response {
+    blocking(move || {
+        let brand = read_brand(&s);
+        let lang = lang_for(&s, &parts, None);
+        s.dispatcher.sync_installed_modules();
+        let Some(svc) = s.dispatcher.sign_service() else {
+            return refusal(&DoorError::NotFound, lang, &brand);
+        };
+        match svc.signed_copy(&doc, &tok, &client(&s, &parts)) {
+            Ok(served) => noindex(super::blobs::inline_pdf_response(
+                served,
+                &parts.headers,
+                "private, no-store",
+            )),
+            Err(e) => refusal(&e, lang, &brand),
+        }
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

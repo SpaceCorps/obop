@@ -21,3 +21,7 @@ plural = "Signing links"
 
 [labels.en.model.sign_request.action.sign]
 label = "Mark signed"
+
+[labels.en.model.sign_copy_link]
+name = "Link to the signed copy"
+plural = "Links to the signed copy"

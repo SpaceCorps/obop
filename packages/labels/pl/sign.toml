@@ -205,3 +205,28 @@ label = "Podpisane"
 
 [labels.pl.model.sign_request.filter.expiring_soon]
 label = "Wkrótce wygasają"
+
+[labels.pl.model.sign_copy_link]
+name = "Link do podpisanej kopii"
+plural = "Linki do podpisanej kopii"
+description = "Link do podpisanej kopii dokumentu: podpisany plik PDF ze stroną certyfikatu, która wymienia podpisy; obop nie przechowuje samego linku, dlatego jest on pokazywany raz, przy tworzeniu"
+
+[labels.pl.model.sign_copy_link.field.document_id]
+label = "Dokument"
+description = "Dokument, którego podpisaną kopię otwiera link; każda prośba o podpis tego dokumentu musi być podpisana"
+
+[labels.pl.model.sign_copy_link.field.document_hash]
+label = "Skrót pliku (SHA-256)"
+description = "SHA-256 podpisanego pliku, który pokazuje kopia; ustawia go serwer przy tworzeniu linku"
+
+[labels.pl.model.sign_copy_link.field.expires_at]
+label = "Ważny do"
+description = "Kiedy link przestaje działać (UTC); najpóźniej 30 dni po utworzeniu"
+
+[labels.pl.model.sign_copy_link.field.revoked_at]
+label = "Unieważniony"
+description = "Kiedy link unieważniono (UTC); ustaw, aby unieważnić link"
+
+[labels.pl.model.sign_copy_link.field.link]
+label = "Adres linku"
+description = "Sam link: tylko w odpowiedzi create, pokazany raz, nigdy nie przechowywany i nigdy nie zwracany przez get, list ani search"

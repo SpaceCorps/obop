@@ -401,7 +401,11 @@ export type Reply =
  * `outbound_mail` is queued only by `outbound_mail.send` (docs/spec/mail.md); the server refuses
  * its generated create and import.
  */
-export const ACTION_ONLY_MODELS: ReadonlySet<string> = new Set(["sign_link", "outbound_mail"]);
+export const ACTION_ONLY_MODELS: ReadonlySet<string> = new Set([
+  "sign_link",
+  "sign_copy_link",
+  "outbound_mail",
+]);
 
 /** Turn off the generic New and Import of the models in `ACTION_ONLY_MODELS`, and remember the right. */
 export function markActionOnly(modules: ModuleMeta[]): void {

@@ -16,6 +16,7 @@ use tower::ServiceExt;
 
 mod brand;
 mod brand_words;
+mod copy;
 mod door;
 mod fixes;
 mod hardening;

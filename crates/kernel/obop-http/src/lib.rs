@@ -561,6 +561,7 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
                 .layer(axum::extract::DefaultBodyLimit::max(sign::MAX_BODY)),
         )
         .route("/sign/{rid}/{token}/document.pdf", get(sign::document))
+        .route("/signed/{doc}/{token}", get(sign::signed_copy))
         .route("/oauth/authorize", get(oauth::authorize))
         .route("/oauth/authorize/microsoft", get(oauth::microsoft))
         .route("/oauth/authorize/return", get(oauth::microsoft_return))

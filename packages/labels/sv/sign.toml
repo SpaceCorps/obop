@@ -205,3 +205,28 @@ label = "Underskrivna"
 
 [labels.sv.model.sign_request.filter.expiring_soon]
 label = "Går snart ut"
+
+[labels.sv.model.sign_copy_link]
+name = "Länk till den signerade kopian"
+plural = "Länkar till den signerade kopian"
+description = "En länk till den signerade kopian av ett dokument: den PDF som signerades, med en intygssida som listar signaturerna; obop sparar inte själva länken, så den visas en gång när den skapas"
+
+[labels.sv.model.sign_copy_link.field.document_id]
+label = "Dokument"
+description = "Dokumentet vars signerade kopia länken öppnar; varje begäran om dokumentet måste vara signerad"
+
+[labels.sv.model.sign_copy_link.field.document_hash]
+label = "Filens hash (SHA-256)"
+description = "SHA-256 för den signerade fil som kopian visar; sätts av servern när länken skapas"
+
+[labels.sv.model.sign_copy_link.field.expires_at]
+label = "Giltig till"
+description = "När länken slutar fungera (UTC); högst 30 dagar efter att den skapades"
+
+[labels.sv.model.sign_copy_link.field.revoked_at]
+label = "Återkallad"
+description = "När länken återkallades (UTC); ange ett värde för att återkalla länken"
+
+[labels.sv.model.sign_copy_link.field.link]
+label = "Länkadress"
+description = "Själva länken: bara i svaret på create, visas en gång, sparas aldrig och returneras aldrig av get, list eller search"

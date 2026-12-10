@@ -75,3 +75,5 @@ tokio = { version = "1.53", features = ["net", "time"] }
 postgres = "0.19"
 axum = "0.8.9"
 url = "2"
+# The tests of the signed copy make a real PDF and read the copy back (sign_tests/copy.rs).
+lopdf = { version = "0.47.0", default-features = false }

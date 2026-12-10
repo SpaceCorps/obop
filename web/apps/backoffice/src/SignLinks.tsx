@@ -167,15 +167,21 @@ export function SignLinkAction({
   );
 }
 
+/** Which link a dialog shows: a signing link, or a link to the signed copy of a Document. */
+export type LinkKind = "sign" | "copy";
+
 /** The dialog: what the person has done with the link, around the body. */
 export function SignLinkDialog({
   made,
   signer,
   onClose,
+  kind = "sign",
 }: {
   made: MadeLink;
   signer: string;
   onClose: () => void;
+  /** A signing link, or a link to the signed copy of a Document (`SignedCopy.tsx`). */
+  kind?: LinkKind;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const field = () =>
@@ -191,9 +197,14 @@ export function SignLinkDialog({
     kept
       ? null
       : {
-          message: t(
-            "The signing link has not been copied. If you leave now, it is lost and you will have to make another one. Leave anyway?",
-          ),
+          message:
+            kind === "copy"
+              ? t(
+                  "The link to the signed copy has not been copied. If you leave now, it is lost and you will have to make another one. Leave anyway?",
+                )
+              : t(
+                  "The signing link has not been copied. If you leave now, it is lost and you will have to make another one. Leave anyway?",
+                ),
           leave: t("Leave without the link"),
           stay: t("Stay and copy it"),
           whenUnsaved: t(
@@ -210,9 +221,15 @@ export function SignLinkDialog({
     if (leaving) body.current?.querySelector<HTMLElement>("[data-copy]")?.focus();
   }, [leaving]);
   return (
-    <Dialog title={t("Signing link")} size="md" onClose={ask} describedBy={noteId}>
+    <Dialog
+      title={kind === "copy" ? t("Link to the signed copy") : t("Signing link")}
+      size="md"
+      onClose={ask}
+      describedBy={noteId}
+    >
       <div ref={body}>
         <SignLinkBody
+          kind={kind}
           made={made}
           signer={signer}
           copied={copied}
@@ -240,6 +257,7 @@ export function SignLinkDialog({
 
 /** The link, shown once. Everything the person needs to do and to know is here. */
 export function SignLinkBody({
+  kind = "sign",
   made,
   signer,
   copied,
@@ -250,6 +268,7 @@ export function SignLinkBody({
   onDone,
   onCloseAnyway,
 }: {
+  kind?: LinkKind;
   made: MadeLink;
   signer: string;
   copied: "yes" | "no" | null;
@@ -267,14 +286,18 @@ export function SignLinkBody({
     <div className="stack sign-link">
       <div id={noteId}>
         <Notice tone="warning" title={t("Shown once")}>
-          {t(
-            "Anyone who has this link can sign for {name}. It cannot be shown again. If you lose it, create another link for this request. No email is sent, so give the link to the signer yourself.",
-            { name: signer },
-          )}
+          {kind === "copy"
+            ? t(
+                "Anyone who has this link can open the signed document and its signature certificate until the link ends. It cannot be shown again. If you lose it, create another one. No email is sent, so give the link to the signers yourself.",
+              )
+            : t(
+                "Anyone who has this link can sign for {name}. It cannot be shown again. If you lose it, create another link for this request. No email is sent, so give the link to the signer yourself.",
+                { name: signer },
+              )}
         </Notice>
       </div>
       <Input
-        label={t("Signing link")}
+        label={kind === "copy" ? t("Link to the signed copy") : t("Signing link")}
         className="sign-link-field"
         value={made.href}
         readOnly
@@ -285,9 +308,13 @@ export function SignLinkBody({
         onCopy={(e) => onFieldCopied?.(e.currentTarget)}
         hint={
           made.expiresAt
-            ? t("The link works once and stops working on {date}.", {
-                date: instantText(made.expiresAt),
-              })
+            ? kind === "copy"
+              ? t("The link can be opened again until {date}.", {
+                  date: instantText(made.expiresAt),
+                })
+              : t("The link works once and stops working on {date}.", {
+                  date: instantText(made.expiresAt),
+                })
             : undefined
         }
       />
