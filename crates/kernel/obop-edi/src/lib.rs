@@ -11,9 +11,10 @@
 //! so that a file with a wrong total can still be shown to the person who has to reject it.
 //!
 //! Safety: DTDs are refused (no entity expansion, nothing is fetched), at most [`NODES_LIMIT`]
-//! XML nodes are parsed, and an element may have at most [`ATTRIBUTES_LIMIT`] attributes (counted
-//! in one pass before parsing, because the parser's time grows with the square of an element's
-//! attributes).
+//! XML nodes are parsed, an element may have at most [`ATTRIBUTES_LIMIT`] attributes, and
+//! elements may be nested at most [`DEPTH_LIMIT`] deep (both counted in one pass before parsing,
+//! because the parser's time grows with the square of an element's attributes and faster still
+//! with nested namespace declarations).
 //!
 //! Only UTF-8 is accepted (a byte order mark is allowed): an invoice in ISO-8859-1 or UTF-16 is
 //! refused with [`ReadError::NotXml`], whatever its XML declaration says.
@@ -38,7 +39,7 @@ mod xml;
 
 pub use error::ReadError;
 pub use model::{Date, EInvoice, Format, Line, Party, Totals, VatGroup};
-pub use prescan::ATTRIBUTES_LIMIT;
+pub use prescan::{ATTRIBUTES_LIMIT, DEPTH_LIMIT};
 
 /// The most XML nodes (elements, text, comments, ...) a file may have. An XRechnung with a
 /// few thousand lines stays far below it; it bounds memory on hostile input.
@@ -47,8 +48,8 @@ pub const NODES_LIMIT: u32 = 1_000_000;
 /// Read an e-invoice from the bytes of its XML file.
 ///
 /// The syntax is chosen by the namespace URI and local name of the root element, never by its
-/// prefix. Errors: [`ReadError::NotXml`] (not UTF-8, a DTD, too many nodes or attributes, or
-/// not well-formed),
+/// prefix. Errors: [`ReadError::NotXml`] (not UTF-8, a DTD, too many nodes or attributes,
+/// nested too deep, or not well-formed),
 /// [`ReadError::UnknownFormat`] (another kind of XML), [`ReadError::Missing`] and
 /// [`ReadError::Invalid`] (a business term is absent or cannot be read).
 pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {

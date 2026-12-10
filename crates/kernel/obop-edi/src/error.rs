@@ -10,7 +10,8 @@ const SHOWN_VALUE_CHARS: usize = 64;
 /// are part of the contract that `testdata/e-invoices/own/expected.json` checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadError {
-    /// Not UTF-8, a DTD, too many nodes or attributes, or not well-formed; the text says which.
+    /// Not UTF-8, a DTD, too many nodes or attributes, nested too deep, or not well-formed; the
+    /// text says which.
     NotXml(String),
     /// Well-formed XML whose root is neither a CII nor a UBL invoice, by namespace and name.
     UnknownFormat,
