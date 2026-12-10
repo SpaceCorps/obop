@@ -50,6 +50,18 @@
         {
           "path": "09-broken-xml.xml",
           "sha256": "2ecfb0aec391bc34e56a1c09a4242e4017339c014a1abd329f7b17cab240c69c"
+        },
+        {
+          "path": "10-valid-ubl-se-invoice.xml",
+          "sha256": "d2e1678dea3d3907597b8ab7f926a9bdc23d03ac49d43a2c85d352b65be39680"
+        },
+        {
+          "path": "11-valid-ubl-se-credit-note.xml",
+          "sha256": "5257e2773c398e9481f97167807917542f1a43e1175321a1a0055c3ad750ce79"
+        },
+        {
+          "path": "12-valid-ubl-se-reverse-charge.xml",
+          "sha256": "3647ffa8b017d3fcac97a56da5fffd9f5edcdff2004020a0f455f2f1d0b88af2"
         }
       ]
     }

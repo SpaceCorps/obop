@@ -1,9 +1,13 @@
 /* Sign-up and instances. Tokens and primitives come from @obop/ui. */
 
 /* ---------- Sign up and sign in ---------- */
+/* Two halves with the line between them in the middle of the window. On a window wider than
+   --shell-max the claim and the form stay in one centred column of that width: the brand half pads
+   its words in from the left edge, and the form's column stops at half the cap (the third, empty
+   column takes the rest). Up to the cap the third column is 0 wide and nothing moves. */
 .auth-wrap {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 50% min(50%, calc(var(--shell-max) / 2)) minmax(0, 1fr);
   min-block-size: 100dvh;
 }
 .auth-brand {
@@ -12,6 +16,7 @@
   justify-content: center;
   gap: var(--space-6);
   padding: var(--space-16);
+  padding-inline-start: max(var(--space-16), calc(100% - var(--shell-max) / 2 + var(--space-16)));
   border-inline-end: 1px solid var(--border);
   background:
     radial-gradient(

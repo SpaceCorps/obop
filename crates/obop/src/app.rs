@@ -410,10 +410,10 @@ pub(crate) fn dev_principal(token: &str, app: &App) -> Option<Principal> {
 /// `--dev-auth`: the development principals, selected by bearer token. Test values only: the
 /// server binds to localhost and real authentication (D33) replaces this before any non-local
 /// use. Loopback only.
-///
 /// `dev-admin` and `dev-agent` hold [`dev_groups`], read from the registry at every `resolve`,
-/// so a package installed while the server runs is picked up without a restart. `dev-sales`
-/// keeps a fixed list (tests rely on its limited groups).
+/// so a package installed through the REST or MCP surface while the server runs is picked up
+/// immediately. A CLI install in another process still needs a restart. `dev-sales` keeps a
+/// fixed list (tests rely on its limited groups).
 pub(crate) struct DevAuth {
     /// The registry and the installer the package groups are read from; `None` holds the fixed
     /// groups only.
@@ -569,5 +569,61 @@ mod drop_tests {
             "the connectors runtime is left"
         );
         std::fs::remove_file(path.path()).expect("the database file is closed and can be removed");
+    }
+}
+
+#[cfg(test)]
+mod dev_auth_tests {
+    use super::*;
+    use obop_commands::{Surface, Value, Vault};
+
+    /// #257: installing a package at runtime makes its commands reachable by dev-admin and
+    /// dev-agent, whose groups are read dynamically from the registry.
+    #[test]
+    fn dev_admin_reaches_a_package_installed_at_runtime() {
+        let app = App::new();
+        let fleet = include_str!("../../../packages/fleet.toml");
+        app.installer
+            .install_outcome(fleet, "upload", "test")
+            .expect("fleet installs");
+
+        let auth = DevAuth::new(&app);
+        let admin = auth.resolve("dev-admin").expect("dev-admin resolves");
+        assert!(
+            admin.groups.iter().any(|g| g == "fleet.user"),
+            "dev-admin should hold fleet.user after installing fleet; groups: {:?}",
+            admin.groups
+        );
+        assert!(
+            admin.groups.iter().any(|g| g == "fleet.manager"),
+            "dev-admin should hold fleet.manager"
+        );
+
+        // The command actually succeeds.
+        let result = app.dispatcher.call(
+            Surface::Rest,
+            &admin,
+            &mut Vault::new(),
+            "fleet_vehicle.list",
+            &Value::map([]),
+        );
+        assert!(result.is_ok(), "fleet_vehicle/list failed: {result:?}");
+    }
+
+    /// dev-sales keeps its fixed groups and does not pick up installed package groups.
+    #[test]
+    fn dev_sales_does_not_gain_package_groups() {
+        let app = App::new();
+        let fleet = include_str!("../../../packages/fleet.toml");
+        app.installer
+            .install_outcome(fleet, "upload", "test")
+            .expect("fleet installs");
+
+        let auth = DevAuth::new(&app);
+        let sales = auth.resolve("dev-sales").expect("dev-sales resolves");
+        assert!(
+            !sales.groups.iter().any(|g| g == "fleet.user"),
+            "dev-sales should not hold fleet.user"
+        );
     }
 }

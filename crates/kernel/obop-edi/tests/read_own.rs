@@ -25,7 +25,7 @@ fn expected() -> Vec<Value> {
     }
 }
 
-/// Minor units (cents) as a decimal with two places: every own sample is in EUR.
+/// Minor units as a decimal with two places: every own sample is in EUR (cents) or SEK (öre).
 fn minor(v: &Value, what: &str) -> Decimal {
     let n = v
         .as_i64()

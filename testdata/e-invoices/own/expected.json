@@ -256,5 +256,122 @@
     "expect": "error: not well-formed XML",
     "note": "A cut-off file: the reader must fail cleanly, not panic.",
     "fields": null
+  },
+  {
+    "file": "10-valid-ubl-se-invoice.xml",
+    "expect": "ok",
+    "note": "Peppol BIS Billing 3.0 invoice in SEK between two Swedish companies: F-skatt stated, three VAT rates (25%, 12%, 6%).",
+    "fields": {
+      "format": "peppol-bis-3",
+      "type_code": "380",
+      "number": "F-2026-1001",
+      "issue_date": "2026-11-20",
+      "due_date": "2026-12-20",
+      "seller": {
+        "name": "Exempelkonsult Norden AB (TEST)",
+        "vat_id": "SE550000001201"
+      },
+      "buyer": {
+        "name": "Testkund Sverige AB (TEST)",
+        "vat_id": "SE550000002001"
+      },
+      "lines": [
+        {
+          "name": "Konsulttjänst redovisning, timmar",
+          "quantity": "10",
+          "unit_price_minor": 95000,
+          "net_minor": 950000,
+          "vat_rate": "25"
+        },
+        {
+          "name": "Konferenslunch serverad på plats (catering)",
+          "quantity": "20",
+          "unit_price_minor": 12500,
+          "net_minor": 250000,
+          "vat_rate": "12"
+        },
+        {
+          "name": "Fackbok bokföring",
+          "quantity": "4",
+          "unit_price_minor": 45000,
+          "net_minor": 180000,
+          "vat_rate": "6"
+        }
+      ],
+      "net_minor": 1380000,
+      "vat_minor": 278300,
+      "gross_minor": 1658300,
+      "due_payable_minor": 1658300,
+      "currency": "SEK"
+    }
+  },
+  {
+    "file": "11-valid-ubl-se-credit-note.xml",
+    "expect": "ok",
+    "note": "A Peppol BIS Billing 3.0 credit note (UBL CreditNote, type 381) that refers to F-2026-1001; no due date, payment terms only.",
+    "fields": {
+      "format": "peppol-bis-3",
+      "type_code": "381",
+      "number": "KF-2026-0001",
+      "issue_date": "2026-11-25",
+      "due_date": null,
+      "seller": {
+        "name": "Exempelkonsult Norden AB (TEST)",
+        "vat_id": "SE550000001201"
+      },
+      "buyer": {
+        "name": "Testkund Sverige AB (TEST)",
+        "vat_id": "SE550000002001"
+      },
+      "lines": [
+        {
+          "name": "Kreditering: Fackbok bokföring, returnerade",
+          "quantity": "2",
+          "unit_price_minor": 45000,
+          "net_minor": 90000,
+          "vat_rate": "6"
+        }
+      ],
+      "net_minor": 90000,
+      "vat_minor": 5400,
+      "gross_minor": 95400,
+      "due_payable_minor": 95400,
+      "currency": "SEK",
+      "preceding_invoice": "F-2026-1001"
+    }
+  },
+  {
+    "file": "12-valid-ubl-se-reverse-charge.xml",
+    "expect": "ok",
+    "note": "Swedish seller, German buyer: reverse charge (VAT category AE, 0%) with exemption reason code VATEX-EU-AE and text.",
+    "fields": {
+      "format": "peppol-bis-3",
+      "type_code": "380",
+      "number": "F-2026-1002",
+      "issue_date": "2026-11-26",
+      "due_date": "2026-12-26",
+      "seller": {
+        "name": "Exempelkonsult Norden AB (TEST)",
+        "vat_id": "SE550000001201"
+      },
+      "buyer": {
+        "name": "obop Demo Kunde GmbH (TEST)",
+        "vat_id": "DE000000099"
+      },
+      "lines": [
+        {
+          "name": "Konsulttjänst redovisning, timmar",
+          "quantity": "12",
+          "unit_price_minor": 110000,
+          "net_minor": 1320000,
+          "vat_rate": "0"
+        }
+      ],
+      "net_minor": 1320000,
+      "vat_minor": 0,
+      "gross_minor": 1320000,
+      "due_payable_minor": 1320000,
+      "currency": "SEK"
+    }
   }
 ]

@@ -3,6 +3,7 @@ import { defineConfig, type HeadConfig } from "vitepress";
 import { LOCALES, messages, type Locale } from "../i18n/index.ts";
 import { GITHUB, SITE_URL } from "../scripts/lib/paths.ts";
 import { jsonLd } from "../scripts/lib/jsonld.ts";
+import { OPENAPI_PATH, OPENAPI_TYPE } from "../scripts/lib/openapi.ts";
 import { THEME_SCRIPT } from "../scripts/lib/theme-script.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -142,6 +143,7 @@ export default defineConfig({
     ["link", { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }],
     ["link", { rel: "sitemap", type: "application/xml", href: "/sitemap.xml" }],
     ["link", { rel: "alternate", type: "text/plain", href: "/llms.txt", title: "llms.txt" }],
+    ["link", { rel: "describedby", type: OPENAPI_TYPE, href: OPENAPI_PATH, title: "OpenAPI" }],
     ["link", { rel: "author", href: "/humans.txt" }],
   ],
 });

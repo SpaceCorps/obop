@@ -18,7 +18,10 @@
   gap: 0.25rem;
   block-size: 3.5rem;
   flex: none;
-  padding-inline: 0.75rem;
+  /* The shell is one centred column, --shell-max wide: on an ultrawide screen the launcher and the
+     logo no longer stand at the left edge and the avatar at the right. The bar's background still
+     spans the window; only what is in it is padded in. Up to the cap the padding is 0.75rem. */
+  padding-inline: max(0.75rem, calc((100% - var(--shell-max)) / 2 + 0.75rem));
   background: color-mix(in oklab, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
 }
@@ -124,7 +127,9 @@
   flex: 1;
   gap: 0.75rem;
   min-block-size: 0;
-  padding: 0 0.75rem 0.75rem;
+  /* The same column as the top bar: the sidebar, the page and the record panel stay together under
+     it, so a page's title and its button no longer stand a screen apart. */
+  padding: 0 max(0.75rem, calc((100% - var(--shell-max)) / 2 + 0.75rem)) 0.75rem;
 }
 .sidebar {
   display: flex;
@@ -937,9 +942,13 @@ a.kpi.ov-kpi:hover {
 }
 
 /* ---------- Sign-in ---------- */
+/* Two halves with the line between them in the middle of the window. On a window wider than
+   --shell-max the claim and the form stay in the shell's centred column: the brand half pads its
+   words in from the left edge, and the form's column stops at half the cap (the third, empty
+   column takes the rest). Up to the cap the third column is 0 wide and nothing moves. */
 .signin-wrap {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 50% min(50%, calc(var(--shell-max) / 2)) minmax(0, 1fr);
   min-block-size: 100dvh;
   background: var(--bg);
 }
@@ -949,6 +958,7 @@ a.kpi.ov-kpi:hover {
   justify-content: center;
   gap: var(--space-6);
   padding: var(--space-16);
+  padding-inline-start: max(var(--space-16), calc(100% - var(--shell-max) / 2 + var(--space-16)));
   background:
     radial-gradient(
       50rem 36rem at 0% 0%,
@@ -1382,7 +1392,9 @@ a.kpi.ov-kpi:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.5rem 1rem;
+  /* The banner spans the window; its text and Try again stay in the shell's centred column. */
+  padding-block: 0.5rem;
+  padding-inline: max(1rem, calc((100% - var(--shell-max)) / 2 + 1rem));
   border-block-start: 1px solid color-mix(in oklab, var(--warning) 45%, var(--border));
   background: color-mix(in oklab, var(--warning) 14%, var(--surface));
   color: var(--text);

@@ -592,3 +592,76 @@ fn vat_total_in_another_currency_is_bt_111() {
     assert_eq!(inv.totals.vat_total, Some(dec("190.00")));
     assert_eq!(inv.totals.vat_total_accounting, Some(dec("2090.00")));
 }
+
+// ---- Depth limit (prescan) ----------------------------------------------------------------------
+
+const TOO_DEEP: &str = "not well-formed XML: elements are nested more than 100 deep";
+
+/// `n` nested elements, each opened with `open` and closed with `</x>`.
+fn nested(n: usize, open: &str) -> String {
+    format!("{}{}", open.repeat(n), "</x>".repeat(n))
+}
+
+/// Sample 01 with `inner` as the first child of `rsm:ExchangedDocument`, which is at depth 2: an
+/// element at the top of `inner` is at depth 3.
+fn with_document_child(inner: &str) -> String {
+    edit(
+        S01,
+        "<rsm:ExchangedDocument>",
+        &format!("<rsm:ExchangedDocument>{inner}"),
+    )
+}
+
+#[test]
+fn the_depth_limit_is_100() {
+    assert_eq!(DEPTH_LIMIT, 100);
+    let inv = read_str(&with_document_child(&nested(98, "<x>"))).unwrap();
+    assert_eq!(inv.number, "RE-2026-4711");
+    assert_eq!(err(&with_document_child(&nested(99, "<x>"))), TOO_DEEP);
+}
+
+#[test]
+fn a_self_closing_element_counts_at_its_own_depth_and_closes_itself() {
+    // At depth 100 it is allowed, at depth 101 it is not.
+    let at = |d: usize| with_document_child(&nested(d - 3, "<x>").replacen("</x>", "<y/></x>", 1));
+    assert!(read_str(&at(100)).is_ok());
+    assert_eq!(err(&at(101)), TOO_DEEP);
+    // Many self-closing siblings, or `/>` inside a quoted value, do not add up.
+    assert!(read_str(&with_document_child(&"<y/>".repeat(1_000))).is_ok());
+    assert_eq!(
+        err(&with_document_child(&nested(99, "<x a=\"/>\" b='/>'>"))),
+        TOO_DEEP
+    );
+}
+
+#[test]
+fn end_tags_bring_the_depth_back_down() {
+    let siblings = nested(98, "<x>").repeat(20);
+    assert!(read_str(&with_document_child(&siblings)).is_ok());
+}
+
+#[test]
+fn tags_inside_a_comment_cdata_or_processing_instruction_are_not_nested() {
+    let fake = "<x>".repeat(200);
+    for markup in [
+        format!("<!-- {fake} -->"),
+        format!("<![CDATA[ {fake} ]]>"),
+        format!("<?obop {fake} ?>"),
+    ] {
+        assert!(
+            read_str(&with_document_child(&markup)).is_ok(),
+            "{markup:.20}"
+        );
+    }
+}
+
+#[test]
+fn deeply_nested_namespace_declarations_are_refused() {
+    // The input of the review of #247: one prefix declared per level, 4,000 levels deep, took
+    // 47 s in a release build before the depth limit.
+    let open: String = (0..4_000)
+        .map(|i| format!("<p{i}:e xmlns:p{i}=\"u\">"))
+        .collect();
+    let close: String = (0..4_000).rev().map(|i| format!("</p{i}:e>")).collect();
+    assert_eq!(err(&format!("{open}{close}")), TOO_DEEP);
+}
