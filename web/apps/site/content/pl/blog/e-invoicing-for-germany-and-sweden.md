@@ -1,6 +1,6 @@
 ---
 title: "E-faktury dla Niemiec i Szwecji: co budujemy"
-description: "Niemcy wprowadzają od 2028 roku obowiązek ustrukturyzowanych e-faktur dla każdej firmy, a szwedzcy zamawiający publiczni już je przyjmują. Tak obop zamierza je czytać, sprawdzać i tworzyć, a to istnieje już dziś."
+description: "Niemcy wprowadzają od 2028 roku obowiązek ustrukturyzowanych e-faktur między firmami w Niemczech, a szwedzcy zamawiający publiczni już je przyjmują. Tak obop zamierza je czytać, sprawdzać i tworzyć, a to istnieje już dziś."
 date: "2026-12-06"
 author: "Abhinav Singh"
 ---
@@ -9,7 +9,7 @@ Od 2028-01-01 każda firma z siedzibą w Niemczech musi wysyłać faktury do inn
 
 ## Dlaczego to jest potrzebne
 
-Aplikacja do fakturowania, która nie potrafi utworzyć e-faktury, przestaje nadawać się w Niemczech do faktur dla innych firm. Od 2027-01-01 dotyczy to firm z obrotem powyżej 800 000 EUR w poprzednim roku, a od 2028-01-01 każdej firmy. Każda firma już od 2025-01-01 musi być w stanie odbierać e-faktury. Bez e-faktur niemiecka firma nie mogłaby po 2027 lub 2028 roku, zależnie od swojej wielkości, fakturować innych firm w obop.
+Aplikacja do fakturowania, która nie potrafi utworzyć e-faktury, przestaje nadawać się w Niemczech do faktur dla innych firm. Od 2027-01-01 dotyczy to firm z obrotem powyżej 800 000 EUR w poprzednim roku, a od 2028-01-01 każdej firmy w Niemczech. Każda firma w Niemczech już od 2025-01-01 musi być w stanie odbierać e-faktury. Bez e-faktur niemiecka firma nie mogłaby po 2027 lub 2028 roku, zależnie od swojej wielkości, fakturować innych firm w obop.
 
 W Szwecji ta sama norma europejska obowiązuje dla faktur do zamawiających publicznych. Szwedzka firma, która sprzedaje gminie, regionowi albo urzędowi państwowemu, potrzebuje jej już dziś.
 
@@ -19,9 +19,9 @@ Wiele firm nie jest jeszcze gotowych. W ankiecie dostawcy Quadient (kwiecień 20
 
 Prawo niemieckie (§ 14 UStG) definiuje e-fakturę jako fakturę wystawioną, przesłaną i odebraną w ustrukturyzowanym formacie elektronicznym. Ten format musi być zgodny z europejską normą fakturowania elektronicznego EN 16931 albo być innym formatem uzgodnionym przez obie strony, który nadal pozwala na elektroniczne przetwarzanie. Faktury trzeba przechowywać przez osiem lat, z zapewnioną autentycznością pochodzenia, integralnością treści i czytelnością (§ 14b UStG). obop będzie przechowywać plik XML odebranej e-faktury bez zmian. Obowiązek wchodzi etapami:
 
-- **Od 2025-01-01:** każda firma musi być w stanie odbierać e-faktury.
+- **Od 2025-01-01:** każda firma w Niemczech musi być w stanie odbierać e-faktury.
 - **Od 2027-01-01:** firmy z obrotem powyżej 800 000 EUR w poprzednim roku muszą je wystawiać.
-- **Od 2028-01-01:** każda firma musi je wystawiać.
+- **Od 2028-01-01:** każda firma w Niemczech musi je wystawiać.
 
 Wyjątki obejmują m.in. faktury do 250 EUR (§ 33 UStDV) oraz, do końca 2027 roku, procedury EDI uzgodnione z odbiorcą (§ 27 Abs. 38 UStG).
 
@@ -101,7 +101,7 @@ Pakiet niemiecki ma docelową datę wersji stabilnej 2027-09-30, trzy miesiące 
 
 ## Co dalej
 
-obop ma teraz bibliotekę `obop-edi`, która odczytuje e-faktury w obu składniach, CII i UBL: XRechnung, Peppol BIS Billing 3.0 i czysty EN 16931. Odczytuje numer, daty, sprzedawcę i nabywcę, pozycje, zestawienie VAT i sumy do jednego rekordu, odrzuca niebezpieczny XML i jest testowana na 9 własnych przykładowych plikach. Nie jest jeszcze połączona z aplikacją do fakturowania, więc dziś nie można jeszcze przesłać e-faktury. Pozostaje: sprawdzanie (czy sumy się zgadzają, reguły EN 16931 i XRechnung oraz wyszukiwanie duplikatów), odczyt XML z pliku PDF ZUGFeRD i połączenie modułu odczytu z fakturowaniem.
+obop ma teraz bibliotekę `obop-edi`, która odczytuje e-faktury w obu składniach, CII i UBL: XRechnung, Peppol BIS Billing 3.0 i czysty EN 16931. Odczytuje numer, daty, sprzedawcę i nabywcę, pozycje, zestawienie VAT i sumy do jednego rekordu, odrzuca niebezpieczny XML i jest testowana na własnych przykładowych plikach. Nie jest jeszcze połączona z aplikacją do fakturowania, więc dziś nie można jeszcze przesłać e-faktury. Pozostaje: sprawdzanie (czy sumy się zgadzają, reguły EN 16931 i XRechnung oraz wyszukiwanie duplikatów), odczyt XML z pliku PDF ZUGFeRD i połączenie modułu odczytu z fakturowaniem.
 
 Możesz śledzić pracę w [repozytorium](https://github.com/SpaceCorps/obop), gdzie [plan pakietu niemieckiego](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) i stojące za nim [decyzje](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) są publiczne.
 

@@ -1,6 +1,6 @@
 ---
 title: "E-faktura för Tyskland och Sverige: det här bygger vi"
-description: "Tyskland gör strukturerade e-fakturor obligatoriska för alla företag från 2028, och svenska upphandlande myndigheter tar redan emot dem. Så här planerar obop att läsa, kontrollera och skriva dem, och det här finns i dag."
+description: "Tyskland gör strukturerade e-fakturor obligatoriska mellan företag i Tyskland från 2028, och svenska upphandlande myndigheter tar redan emot dem. Så här planerar obop att läsa, kontrollera och skriva dem, och det här finns i dag."
 date: "2026-12-06"
 author: "Abhinav Singh"
 ---
@@ -9,7 +9,7 @@ Från 2028-01-01 måste varje företag som är etablerat i Tyskland skicka sina 
 
 ## Varför det behövs
 
-En faktureringsapp som inte kan skriva en e-faktura går inte längre att använda i Tyskland för fakturor till andra företag. Från 2027-01-01 gäller det företag med en omsättning på mer än 800 000 EUR föregående år, och från 2028-01-01 alla företag. Alla företag måste redan kunna ta emot e-fakturor, sedan 2025-01-01. Utan e-faktura skulle ett tyskt företag inte kunna använda obop för att fakturera andra företag efter 2027 eller 2028, beroende på dess storlek.
+En faktureringsapp som inte kan skriva en e-faktura går inte längre att använda i Tyskland för fakturor till andra företag. Från 2027-01-01 gäller det företag med en omsättning på mer än 800 000 EUR föregående år, och från 2028-01-01 alla företag i Tyskland. Alla företag i Tyskland måste redan kunna ta emot e-fakturor, sedan 2025-01-01. Utan e-faktura skulle ett tyskt företag inte kunna använda obop för att fakturera andra företag efter 2027 eller 2028, beroende på dess storlek.
 
 I Sverige gäller samma europeiska standard för fakturor till upphandlande myndigheter. Ett svenskt företag som säljer till en kommun, en region eller en statlig myndighet behöver den redan i dag.
 
@@ -19,9 +19,9 @@ Många företag är inte redo än. I en enkät av leverantören Quadient (april 
 
 Tysk lag (§ 14 UStG) definierar en e-faktura som en faktura som utfärdas, skickas och tas emot i ett strukturerat elektroniskt format. Formatet ska följa den europeiska standarden för e-fakturering, EN 16931, eller vara ett annat format som båda parter kommer överens om och som fortfarande kan behandlas elektroniskt. Fakturor ska sparas i åtta år, och deras ursprung, innehåll och läsbarhet ska vara säkrade (§ 14b UStG). obop kommer att spara XML-filen i en mottagen e-faktura oförändrad. Kravet kommer i steg:
 
-- **Sedan 2025-01-01:** alla företag måste kunna ta emot e-fakturor.
+- **Sedan 2025-01-01:** alla företag i Tyskland måste kunna ta emot e-fakturor.
 - **Från 2027-01-01:** företag med en omsättning på mer än 800 000 EUR föregående år måste utfärda dem.
-- **Från 2028-01-01:** alla företag måste utfärda dem.
+- **Från 2028-01-01:** alla företag i Tyskland måste utfärda dem.
 
 Undantag finns bland annat för fakturor på högst 250 EUR (§ 33 UStDV) och, till och med slutet av 2027, för EDI-förfaranden som avtalats med mottagaren (§ 27 Abs. 38 UStG).
 
@@ -101,7 +101,7 @@ Det tyska paketet har 2027-09-30 som måldatum för sin stabila version, tre må
 
 ## Vad som kommer härnäst
 
-obop har nu ett bibliotek, `obop-edi`, som läser e-fakturor i båda syntaxerna, CII och UBL: XRechnung, Peppol BIS Billing 3.0 och ren EN 16931. Det läser nummer, datum, säljare och köpare, raderna, momsuppdelningen och summorna till en post, avvisar osäker XML och testas mot 9 egna exempelfiler. Det är ännu inte kopplat till fakturaappen, så det går inte att ladda upp en e-faktura i dag. Kvar att göra: kontrollerna (att summorna stämmer, reglerna i EN 16931 och XRechnung och sökningen efter dubbletter), att läsa XML-filen i en ZUGFeRD-PDF och att koppla läsmodulen till fakturaappen.
+obop har nu ett bibliotek, `obop-edi`, som läser e-fakturor i båda syntaxerna, CII och UBL: XRechnung, Peppol BIS Billing 3.0 och ren EN 16931. Det läser nummer, datum, säljare och köpare, raderna, momsuppdelningen och summorna till en post, avvisar osäker XML och testas mot egna exempelfiler. Det är ännu inte kopplat till fakturaappen, så det går inte att ladda upp en e-faktura i dag. Kvar att göra: kontrollerna (att summorna stämmer, reglerna i EN 16931 och XRechnung och sökningen efter dubbletter), att läsa XML-filen i en ZUGFeRD-PDF och att koppla läsmodulen till fakturaappen.
 
 Du kan följa arbetet i [repot](https://github.com/SpaceCorps/obop), där [planen för det tyska paketet](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) och [besluten](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) bakom den är offentliga.
 

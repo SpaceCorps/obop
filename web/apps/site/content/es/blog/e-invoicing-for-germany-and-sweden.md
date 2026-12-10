@@ -1,6 +1,6 @@
 ---
 title: "Factura electrónica para Alemania y Suecia: qué estamos construyendo"
-description: "Alemania hace obligatoria la factura electrónica estructurada para todas las empresas a partir de 2028, y los compradores públicos suecos ya las reciben. Así es como obop planea leerlas, comprobarlas y escribirlas, y esto es lo que ya existe."
+description: "Alemania hace obligatoria la factura electrónica estructurada entre empresas en Alemania a partir de 2028, y los compradores públicos suecos ya las reciben. Así es como obop planea leerlas, comprobarlas y escribirlas, y esto es lo que ya existe."
 date: "2026-12-06"
 author: "Abhinav Singh"
 ---
@@ -9,7 +9,7 @@ A partir del 2028-01-01, toda empresa establecida en Alemania debe enviar sus fa
 
 ## Por qué hace falta
 
-Una aplicación de facturación que no puede escribir una factura electrónica deja de servir en Alemania para las facturas a otras empresas. A partir del 2027-01-01 eso se aplica a las empresas con un volumen de negocio superior a 800.000 EUR en el año anterior, y a partir del 2028-01-01 a todas las empresas. Toda empresa ya debe poder recibir facturas electrónicas, desde el 2025-01-01. Sin factura electrónica, una empresa alemana no podría usar obop para facturar a otras empresas después de 2027 o 2028, según su tamaño.
+Una aplicación de facturación que no puede escribir una factura electrónica deja de servir en Alemania para las facturas a otras empresas. A partir del 2027-01-01 eso se aplica a las empresas con un volumen de negocio superior a 800.000 EUR en el año anterior, y a partir del 2028-01-01 a todas las empresas en Alemania. Toda empresa en Alemania ya debe poder recibir facturas electrónicas, desde el 2025-01-01. Sin factura electrónica, una empresa alemana no podría usar obop para facturar a otras empresas después de 2027 o 2028, según su tamaño.
 
 En Suecia la misma norma europea se aplica a las facturas a compradores públicos. Una empresa sueca que vende a un municipio, a una región o a un organismo del Estado la necesita hoy.
 
@@ -19,9 +19,9 @@ Muchas empresas aún no están preparadas. En una encuesta del proveedor Quadien
 
 La ley alemana (§ 14 UStG) define la factura electrónica como una factura emitida, enviada y recibida en un formato electrónico estructurado. Ese formato debe seguir la norma europea de facturación electrónica, EN 16931, o ser otro formato que ambas partes acuerden y que siga permitiendo su tratamiento electrónico. Las facturas deben conservarse ocho años, con su origen, su contenido y su legibilidad garantizados (§ 14b UStG). obop conservará sin cambios el archivo XML de una factura electrónica recibida. La obligación llega por etapas:
 
-- **Desde el 2025-01-01:** toda empresa debe poder recibir facturas electrónicas.
+- **Desde el 2025-01-01:** toda empresa en Alemania debe poder recibir facturas electrónicas.
 - **A partir del 2027-01-01:** las empresas con un volumen de negocio superior a 800.000 EUR en el año anterior deben emitirlas.
-- **A partir del 2028-01-01:** todas las empresas deben emitirlas.
+- **A partir del 2028-01-01:** todas las empresas en Alemania deben emitirlas.
 
 Entre las excepciones están las facturas de hasta 250 EUR (§ 33 UStDV) y, hasta el final de 2027, los procedimientos EDI acordados con el destinatario (§ 27 Abs. 38 UStG).
 
@@ -101,7 +101,7 @@ El paquete alemán tiene como fecha objetivo de su versión estable el 2027-09-3
 
 ## Lo que viene
 
-obop tiene ahora una biblioteca, `obop-edi`, que lee facturas electrónicas en las dos sintaxis, CII y UBL: XRechnung, Peppol BIS Billing 3.0 y EN 16931 simple. Lee el número, las fechas, el vendedor y el comprador, las líneas, el desglose del IVA y los totales en un único registro, rechaza el XML inseguro y se prueba con 9 archivos de ejemplo propios. Todavía no está conectada a la aplicación de facturación, así que hoy aún no se puede subir una factura electrónica. Queda por hacer: las comprobaciones (que los totales cuadren, las reglas de EN 16931 y XRechnung y la búsqueda de duplicados), la lectura del XML dentro de un PDF ZUGFeRD y la conexión del módulo de lectura con la facturación.
+obop tiene ahora una biblioteca, `obop-edi`, que lee facturas electrónicas en las dos sintaxis, CII y UBL: XRechnung, Peppol BIS Billing 3.0 y EN 16931 simple. Lee el número, las fechas, el vendedor y el comprador, las líneas, el desglose del IVA y los totales en un único registro, rechaza el XML inseguro y se prueba con archivos de ejemplo propios. Todavía no está conectada a la aplicación de facturación, así que hoy aún no se puede subir una factura electrónica. Queda por hacer: las comprobaciones (que los totales cuadren, las reglas de EN 16931 y XRechnung y la búsqueda de duplicados), la lectura del XML dentro de un PDF ZUGFeRD y la conexión del módulo de lectura con la facturación.
 
 Puedes seguir el trabajo en el [repositorio](https://github.com/SpaceCorps/obop), donde el [plan del paquete alemán](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) y las [decisiones](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) que hay detrás son públicos.
 

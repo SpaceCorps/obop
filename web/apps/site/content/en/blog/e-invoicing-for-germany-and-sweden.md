@@ -1,6 +1,6 @@
 ---
 title: "E-invoicing for Germany and Sweden: what we are building"
-description: "Germany makes structured e-invoices compulsory for every business from 2028, and Swedish public buyers already receive them. This is how obop plans to read, check and write them, and what exists today."
+description: "Germany makes structured e-invoices compulsory between businesses in Germany from 2028, and Swedish public buyers already receive them. This is how obop plans to read, check and write them, and what exists today."
 date: "2026-12-06"
 author: "Abhinav Singh"
 ---
@@ -9,7 +9,7 @@ From 2028-01-01 every business established in Germany must send its invoices to 
 
 ## Why this is needed
 
-An invoicing app that cannot write an e-invoice stops being usable in Germany for invoices to other businesses. From 2027-01-01 that applies to businesses with more than EUR 800,000 turnover in the previous year, and from 2028-01-01 to every business. Every business must already be able to receive e-invoices, since 2025-01-01. Without e-invoicing, a German business could not use obop to invoice other businesses after 2027 or 2028, depending on its size.
+An invoicing app that cannot write an e-invoice stops being usable in Germany for invoices to other businesses. From 2027-01-01 that applies to businesses with more than EUR 800,000 turnover in the previous year, and from 2028-01-01 to every business in Germany. Every business in Germany must already be able to receive e-invoices, since 2025-01-01. Without e-invoicing, a German business could not use obop to invoice other businesses after 2027 or 2028, depending on its size.
 
 In Sweden the same European standard applies to invoices to public buyers. A Swedish business that sells to a municipality, a region or a state agency needs it today.
 
@@ -19,9 +19,9 @@ Many businesses are not ready yet. In a survey by the vendor Quadient (April 202
 
 German law (§ 14 UStG) defines an e-invoice as an invoice issued, sent and received in a structured electronic format. That format must follow the European standard for e-invoicing, EN 16931, or be another format both sides agree on that can still be processed electronically. Invoices must be kept for eight years, with their origin, content and readability assured (§ 14b UStG). obop will keep a received e-invoice's XML file unchanged. The duty comes in steps:
 
-- **Since 2025-01-01:** every business must be able to receive e-invoices.
+- **Since 2025-01-01:** every business in Germany must be able to receive e-invoices.
 - **From 2027-01-01:** businesses with more than EUR 800,000 turnover in the previous year must issue them.
-- **From 2028-01-01:** every business must issue them.
+- **From 2028-01-01:** every business in Germany must issue them.
 
 Exceptions include invoices up to EUR 250 (§ 33 UStDV) and, until the end of 2027, EDI procedures agreed with the recipient (§ 27 Abs. 38 UStG).
 
@@ -101,7 +101,7 @@ The German pack has a target date of 2027-09-30 for its stable release, three mo
 
 ## What comes next
 
-obop now has a library, `obop-edi`, that reads e-invoices in both syntaxes, CII and UBL: XRechnung, Peppol BIS Billing 3.0 and plain EN 16931. It reads the number, the dates, the seller and the buyer, the lines, the VAT breakdown and the totals into one record, refuses unsafe XML, and is tested against 9 sample files of our own. It is not connected to the Invoicing app yet, so you cannot upload an e-invoice today. Still to come: the checks (that the totals add up, the rules of EN 16931 and XRechnung, and the search for duplicates), reading the XML inside a ZUGFeRD PDF, and connecting the reader to Invoicing.
+obop now has a library, `obop-edi`, that reads e-invoices in both syntaxes, CII and UBL: XRechnung, Peppol BIS Billing 3.0 and plain EN 16931. It reads the number, the dates, the seller and the buyer, the lines, the VAT breakdown and the totals into one record, refuses unsafe XML, and is tested against sample files of our own. It is not connected to the Invoicing app yet, so you cannot upload an e-invoice today. Still to come: the checks (that the totals add up, the rules of EN 16931 and XRechnung, and the search for duplicates), reading the XML inside a ZUGFeRD PDF, and connecting the reader to Invoicing.
 
 You can follow the work in the [repository](https://github.com/SpaceCorps/obop), where the [plan for the German pack](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) and the [decisions](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) behind it are public.
 

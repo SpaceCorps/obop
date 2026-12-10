@@ -1,6 +1,6 @@
 ---
 title: "E-Rechnung für Deutschland und Schweden: woran wir bauen"
-description: "Deutschland macht die strukturierte elektronische Rechnung ab 2028 für jedes Unternehmen zur Pflicht, und öffentliche Auftraggeber in Schweden empfangen sie schon heute. So will obop sie lesen, prüfen und schreiben, und das gibt es bereits."
+description: "Deutschland macht die strukturierte elektronische Rechnung ab 2028 zwischen Unternehmen in Deutschland zur Pflicht, und öffentliche Auftraggeber in Schweden empfangen sie schon heute. So will obop sie lesen, prüfen und schreiben, und das gibt es bereits."
 date: "2026-12-06"
 author: "Abhinav Singh"
 ---
@@ -9,7 +9,7 @@ Ab 2028-01-01 muss jedes in Deutschland ansässige Unternehmen seine Rechnungen 
 
 ## Warum das nötig ist
 
-Eine Rechnungs-App, die keine elektronische Rechnung schreiben kann, ist in Deutschland für Rechnungen an andere Unternehmen nicht mehr nutzbar. Ab 2027-01-01 gilt das für Unternehmen mit mehr als 800.000 EUR Umsatz im vorangegangenen Jahr, ab 2028-01-01 für jedes Unternehmen. Empfangen können muss jedes Unternehmen elektronische Rechnungen schon seit 2025-01-01. Ohne elektronische Rechnung könnte ein deutsches Unternehmen obop nach 2027 oder 2028, je nach seiner Größe, nicht mehr für Rechnungen an andere Unternehmen nutzen.
+Eine Rechnungs-App, die keine elektronische Rechnung schreiben kann, ist in Deutschland für Rechnungen an andere Unternehmen nicht mehr nutzbar. Ab 2027-01-01 gilt das für Unternehmen mit mehr als 800.000 EUR Umsatz im vorangegangenen Jahr, ab 2028-01-01 für jedes Unternehmen in Deutschland. Empfangen können muss jedes Unternehmen in Deutschland elektronische Rechnungen schon seit 2025-01-01. Ohne elektronische Rechnung könnte ein deutsches Unternehmen obop nach 2027 oder 2028, je nach seiner Größe, nicht mehr für Rechnungen an andere Unternehmen nutzen.
 
 In Schweden gilt dieselbe europäische Norm für Rechnungen an öffentliche Auftraggeber. Ein schwedisches Unternehmen, das an eine Gemeinde, eine Region oder eine staatliche Behörde verkauft, braucht sie heute.
 
@@ -19,9 +19,9 @@ Viele Unternehmen sind noch nicht bereit. In einer Umfrage des Anbieters Quadien
 
 Das deutsche Recht (§ 14 UStG) definiert eine elektronische Rechnung als eine Rechnung, die in einem strukturierten elektronischen Format ausgestellt, übermittelt und empfangen wird. Dieses Format muss der europäischen Norm für die elektronische Rechnungsstellung, EN 16931, entsprechen oder ein anderes Format sein, das beide Seiten vereinbaren und das eine elektronische Verarbeitung weiterhin ermöglicht. Rechnungen sind acht Jahre aufzubewahren, wobei die Echtheit der Herkunft, die Unversehrtheit des Inhalts und die Lesbarkeit gewährleistet sein müssen (§ 14b UStG). obop wird die XML-Datei einer empfangenen elektronischen Rechnung unverändert aufbewahren. Die Pflicht kommt in Stufen:
 
-- **Seit 2025-01-01:** Jedes Unternehmen muss elektronische Rechnungen empfangen können.
+- **Seit 2025-01-01:** Jedes Unternehmen in Deutschland muss elektronische Rechnungen empfangen können.
 - **Ab 2027-01-01:** Unternehmen mit mehr als 800.000 EUR Umsatz im vorangegangenen Jahr müssen sie ausstellen.
-- **Ab 2028-01-01:** Jedes Unternehmen muss sie ausstellen.
+- **Ab 2028-01-01:** Jedes Unternehmen in Deutschland muss sie ausstellen.
 
 Ausnahmen gibt es unter anderem für Rechnungen bis 250 EUR (§ 33 UStDV) und, bis Ende 2027, für mit dem Empfänger vereinbarte EDI-Verfahren (§ 27 Abs. 38 UStG).
 
@@ -101,7 +101,7 @@ Das deutsche Paket hat für seine stabile Version das Zieldatum 2027-09-30, drei
 
 ## Wie es weitergeht
 
-obop hat jetzt eine Bibliothek, `obop-edi`, die E-Rechnungen in beiden Syntaxen liest, CII und UBL: XRechnung, Peppol BIS Billing 3.0 und reines EN 16931. Sie liest Nummer, Daten, Verkäufer und Käufer, die Positionen, die Aufschlüsselung der Umsatzsteuer und die Summen in einen Datensatz, weist unsicheres XML zurück und wird gegen 9 eigene Beispieldateien getestet. Mit der Rechnungs-App ist sie noch nicht verbunden; eine E-Rechnung hochladen können Sie heute also noch nicht. Noch ausstehend: die Prüfungen (ob die Summen stimmen, die Regeln von EN 16931 und XRechnung und die Suche nach Duplikaten), das Lesen des XML in einer ZUGFeRD-PDF und die Anbindung des Lesemoduls an die Rechnungs-App.
+obop hat jetzt eine Bibliothek, `obop-edi`, die E-Rechnungen in beiden Syntaxen liest, CII und UBL: XRechnung, Peppol BIS Billing 3.0 und reines EN 16931. Sie liest Nummer, Daten, Verkäufer und Käufer, die Positionen, die Aufschlüsselung der Umsatzsteuer und die Summen in einen Datensatz, weist unsicheres XML zurück und wird gegen eigene Beispieldateien getestet. Mit der Rechnungs-App ist sie noch nicht verbunden; eine E-Rechnung hochladen können Sie heute also noch nicht. Noch ausstehend: die Prüfungen (ob die Summen stimmen, die Regeln von EN 16931 und XRechnung und die Suche nach Duplikaten), das Lesen des XML in einer ZUGFeRD-PDF und die Anbindung des Lesemoduls an die Rechnungs-App.
 
 Sie können die Arbeit im [Repository](https://github.com/SpaceCorps/obop) verfolgen; dort sind der [Plan für das deutsche Paket](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) und die [Entscheidungen](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) dahinter öffentlich.
 

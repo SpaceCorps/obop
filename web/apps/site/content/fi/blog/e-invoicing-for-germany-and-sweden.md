@@ -1,6 +1,6 @@
 ---
 title: "Verkkolaskutus Saksaan ja Ruotsiin: mitä rakennamme"
-description: "Saksa tekee rakenteisesta verkkolaskusta pakollisen kaikille yrityksille vuodesta 2028, ja Ruotsin julkiset hankkijat ottavat niitä jo vastaan. Näin obop aikoo lukea, tarkistaa ja kirjoittaa niitä, ja tämä on olemassa jo nyt."
+description: "Saksa tekee rakenteisesta verkkolaskusta pakollisen Saksassa toimivien yritysten välillä vuodesta 2028, ja Ruotsin julkiset hankkijat ottavat niitä jo vastaan. Näin obop aikoo lukea, tarkistaa ja kirjoittaa niitä, ja tämä on olemassa jo nyt."
 date: "2026-12-06"
 author: "Abhinav Singh"
 ---
@@ -9,7 +9,7 @@ Alkaen 2028-01-01 jokaisen Saksaan sijoittautuneen yrityksen on lähetettävä m
 
 ## Miksi tätä tarvitaan
 
-Laskutussovellus, joka ei osaa kirjoittaa verkkolaskua, ei enää kelpaa Saksassa muille yrityksille lähetettäviin laskuihin. Alkaen 2027-01-01 tämä koskee yrityksiä, joiden liikevaihto edellisenä vuonna oli yli 800 000 EUR, ja alkaen 2028-01-01 jokaista yritystä. Jokaisen yrityksen on jo nyt pystyttävä vastaanottamaan verkkolaskuja, 2025-01-01 alkaen. Ilman verkkolaskutusta saksalainen yritys ei voisi käyttää obopia muiden yritysten laskuttamiseen vuodesta 2027 tai 2028 alkaen kokonsa mukaan.
+Laskutussovellus, joka ei osaa kirjoittaa verkkolaskua, ei enää kelpaa Saksassa muille yrityksille lähetettäviin laskuihin. Alkaen 2027-01-01 tämä koskee yrityksiä, joiden liikevaihto edellisenä vuonna oli yli 800 000 EUR, ja alkaen 2028-01-01 jokaista Saksassa toimivaa yritystä. Jokaisen Saksassa toimivan yrityksen on jo nyt pystyttävä vastaanottamaan verkkolaskuja, 2025-01-01 alkaen. Ilman verkkolaskutusta saksalainen yritys ei voisi käyttää obopia muiden yritysten laskuttamiseen vuodesta 2027 tai 2028 alkaen kokonsa mukaan.
 
 Ruotsissa sama eurooppalainen standardi koskee julkisille hankkijoille lähetettäviä laskuja. Ruotsalainen yritys, joka myy kunnalle, alueelle tai valtion virastolle, tarvitsee sitä jo tänään.
 
@@ -19,9 +19,9 @@ Monet yritykset eivät ole vielä valmiita. Ohjelmistotoimittaja Quadientin kyse
 
 Saksan laki (§ 14 UStG) määrittelee verkkolaskun laskuksi, joka laaditaan, lähetetään ja vastaanotetaan rakenteisessa sähköisessä muodossa. Muodon on noudatettava eurooppalaista verkkolaskustandardia EN 16931 tai oltava jokin muu osapuolten sopima muoto, jota voi edelleen käsitellä sähköisesti. Laskut on säilytettävä kahdeksan vuotta niin, että niiden alkuperä, sisältö ja luettavuus on turvattu (§ 14b UStG). obop tulee säilyttämään vastaanotetun verkkolaskun XML-tiedoston muuttamattomana. Velvoite tulee voimaan vaiheittain:
 
-- **Alkaen 2025-01-01:** jokaisen yrityksen on pystyttävä vastaanottamaan verkkolaskuja.
+- **Alkaen 2025-01-01:** jokaisen Saksassa toimivan yrityksen on pystyttävä vastaanottamaan verkkolaskuja.
 - **Alkaen 2027-01-01:** yritysten, joiden liikevaihto edellisenä vuonna oli yli 800 000 EUR, on laadittava niitä.
-- **Alkaen 2028-01-01:** jokaisen yrityksen on laadittava niitä.
+- **Alkaen 2028-01-01:** jokaisen Saksassa toimivan yrityksen on laadittava niitä.
 
 Poikkeuksia ovat muun muassa enintään 250 EUR:n laskut (§ 33 UStDV) sekä vuoden 2027 loppuun asti vastaanottajan kanssa sovitut EDI-menettelyt (§ 27 Abs. 38 UStG).
 
@@ -101,7 +101,7 @@ Saksan paketin vakaan version tavoitepäivä on 2027-09-30, kolme kuukautta enne
 
 ## Mitä seuraavaksi
 
-obopissa on nyt kirjasto, `obop-edi`, joka lukee verkkolaskuja molemmilla syntakseilla, CII:llä ja UBL:llä: XRechnung, Peppol BIS Billing 3.0 ja pelkkä EN 16931. Se lukee numeron, päivämäärät, myyjän ja ostajan, rivit, arvonlisäveron erittelyn ja summat yhdeksi tietueeksi, hylkää vaarallisen XML:n ja on testattu yhdeksällä omalla esimerkkitiedostolla. Sitä ei ole vielä yhdistetty laskutussovellukseen, joten verkkolaskua ei voi vielä tänään ladata. Vielä tulossa: tarkistukset (täsmäävätkö summat, EN 16931:n ja XRechnungin säännöt sekä kaksoiskappaleiden haku), ZUGFeRD-PDF:n sisältämän XML:n lukeminen ja lukumoduulin yhdistäminen laskutukseen.
+obopissa on nyt kirjasto, `obop-edi`, joka lukee verkkolaskuja molemmilla syntakseilla, CII:llä ja UBL:llä: XRechnung, Peppol BIS Billing 3.0 ja pelkkä EN 16931. Se lukee numeron, päivämäärät, myyjän ja ostajan, rivit, arvonlisäveron erittelyn ja summat yhdeksi tietueeksi, hylkää vaarallisen XML:n ja on testattu omilla esimerkkitiedostoilla. Sitä ei ole vielä yhdistetty laskutussovellukseen, joten verkkolaskua ei voi vielä tänään ladata. Vielä tulossa: tarkistukset (täsmäävätkö summat, EN 16931:n ja XRechnungin säännöt sekä kaksoiskappaleiden haku), ZUGFeRD-PDF:n sisältämän XML:n lukeminen ja lukumoduulin yhdistäminen laskutukseen.
 
 Voit seurata työtä [repositoriossa](https://github.com/SpaceCorps/obop), jossa [Saksan paketin suunnitelma](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) ja sen taustalla olevat [päätökset](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) ovat julkisia.
 
