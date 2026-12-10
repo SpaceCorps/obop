@@ -167,7 +167,7 @@ fn layout(c: &Certificate, lossy: &mut bool) -> Vec<Line> {
         Face::Regular,
         9.0,
         4.0,
-        "obop added this page to the signed file. It is not part of what was signed.",
+        "The signing service added this page to the signed file. It is not part of what was signed.",
         lossy,
     );
     push(Face::Bold, 11.0, 16.0, "Document", lossy);
@@ -214,14 +214,14 @@ fn layout(c: &Certificate, lossy: &mut bool) -> Vec<Line> {
         Face::Regular,
         9.0,
         18.0,
-        "These are simple electronic signatures. Each signer opened a personal link, read the file, typed a name and agreed. The link was the only authentication: this page records what was done with each link, not who the person was. The time is the server's clock. The address and the browser of each signature are kept in the records of obop, not on this page.",
+        "These are simple electronic signatures. Each signer opened a personal link, read the file, typed a name and agreed. The link was the only authentication: this page records what was done with each link, not who the person was. The time is the server's clock. The address and the browser of each signature are kept in the records of the signing service, not on this page.",
         lossy,
     );
     let made = if c.origin.is_empty() {
-        format!("The signatures recorded by obop up to {} (UTC).", c.made_at)
+        format!("The signatures recorded up to {} (UTC).", c.made_at)
     } else {
         format!(
-            "The signatures recorded by obop at {} up to {} (UTC).",
+            "The signatures recorded at {} up to {} (UTC).",
             c.origin, c.made_at
         )
     };
@@ -231,7 +231,7 @@ fn layout(c: &Certificate, lossy: &mut bool) -> Vec<Line> {
             Face::Regular,
             9.0,
             4.0,
-            "Characters this page cannot show are printed as ?; the records in obop hold the exact text.",
+            "Characters this page cannot show are printed as ?; the records of the signing service hold the exact text.",
             &mut false,
         );
     }

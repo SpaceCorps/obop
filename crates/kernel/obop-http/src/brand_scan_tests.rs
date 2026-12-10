@@ -2694,10 +2694,11 @@ fn the_scan_of_the_calls_of_the_brand_helper_sees_a_second_call_a_missing_one_an
 
 /// The functions outside the route file of the flow where a request that makes a page begins: the
 /// file and the function, sorted.
-const OTHER_PAGE_STARTS: [(&str, &str); 4] = [
+const OTHER_PAGE_STARTS: [(&str, &str); 5] = [
     ("kernel/obop-http/src/connectors.rs", "oauth_callback"),
     ("kernel/obop-http/src/sign.rs", "document"),
     ("kernel/obop-http/src/sign.rs", "page"),
+    ("kernel/obop-http/src/sign.rs", "signed_copy"),
     ("kernel/obop-http/src/sign.rs", "submit"),
 ];
 
