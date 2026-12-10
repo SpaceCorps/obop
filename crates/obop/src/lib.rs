@@ -70,6 +70,8 @@ mod drive_tests;
 mod erase_cmd;
 #[cfg(test)]
 mod error_seam_tests;
+#[cfg(test)]
+mod events_tests;
 mod expense_policy;
 #[cfg(test)]
 mod expense_policy_tests;
@@ -4230,6 +4232,8 @@ mod bundled_packages {
         ("accounting_period", "closed"),
         ("ecommerce_order", "refunded"),
         ("ecommerce_payment", "failed"),
+        ("events_event", "done"),
+        ("events_attendee", "checked_in"),
         ("email_marketing_campaign", "sent"),
         ("field_service_job", "done"),
         ("knowledge_article", "archived"),
@@ -5368,7 +5372,7 @@ mod bundled_packages {
                 }
             }
         }
-        assert_eq!(files.len(), 6 * 35);
+        assert_eq!(files.len(), 6 * 36);
         let refs: Vec<&str> = files.iter().map(String::as_str).collect();
         assert!(modules_check_files(&refs, true).is_ok());
     }

@@ -1,0 +1,432 @@
+[module]
+id = "events"
+version = "0.2.0"
+name = "Events"
+description = "Events of any kind with a programme and an attendee list: create an event, build its programme of items with presenters and spaces, keep the attendee list, and check people in at the door. Categories and spaces are data the manager adds."
+author = "SpaceCorps"
+summary = "Events with a programme and an attendee list, from draft to done."
+license = "Apache-2.0"
+homepage = "https://github.com/SpaceCorps/obop"
+repository = "https://github.com/SpaceCorps/obop"
+keywords = ["events", "scheduling", "attendees"]
+categories = ["services"]
+maturity = "experimental"
+requires_core = "^0.2.2"
+changelog = "0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
+home = "events_event"
+
+# ── events_category ──────────────────────────────────────────────────────────
+
+[[model]]
+name = "events_category"
+description = "A kind of event, for example Concert, Lecture or Conference."
+read_group = "events.door"
+write_group = "events.manager"
+
+[model.ui]
+title = "{name}"
+list = ["name", "active"]
+order = "name asc"
+default_view = "list"
+menu = "configuration"
+
+[[model.field]]
+name = "name"
+description = "Name of the category"
+class = "none"
+required = true
+min_length = 1
+
+[[model.field]]
+name = "description"
+description = "What this category is for"
+class = "none"
+kind = "longtext"
+
+[[model.field]]
+name = "active"
+description = "Whether new events can use this category"
+class = "none"
+kind = "bool"
+default = true
+
+# ── events_space ─────────────────────────────────────────────────────────────
+
+[[model]]
+name = "events_space"
+description = "A space where programme items happen, for example Hall A or Main stage."
+read_group = "events.door"
+write_group = "events.manager"
+
+[model.ui]
+title = "{name}"
+list = ["name", "active"]
+order = "name asc"
+default_view = "list"
+menu = "configuration"
+
+[[model.field]]
+name = "name"
+description = "Name of the space"
+class = "none"
+required = true
+min_length = 1
+
+[[model.field]]
+name = "active"
+description = "Whether new programme items can use this space"
+class = "none"
+kind = "bool"
+default = true
+
+# ── events_event ─────────────────────────────────────────────────────────────
+
+[[model]]
+name = "events_event"
+description = "An event: a concert, a lecture, a conference or any other gathering with a name, a time, a programme and an attendee list."
+read_group = "events.door"
+write_group = "events.manager"
+
+  [model.ui]
+  title = "{name}"
+  list = ["name", "category_id", "starts_at", "ends_at", "state", "expected_people", "arrived_people"]
+  card = ["category_id", "starts_at", "ends_at"]
+  quick_create = ["name", "category_id", "starts_at", "ends_at"]
+  order = "starts_at desc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 1
+  calendar = { start = "starts_at", end = "ends_at", color = "category_id" }
+  report = { rows = "category_id", cols = "state" }
+
+  [[model.ui.section]]
+  label = "Event"
+  fields = ["name", "category_id", "starts_at", "ends_at", "notes"]
+
+  [[model.ui.section]]
+  label = "Arrivals"
+  fields = ["expected_people", "arrived_people"]
+
+  [[model.ui.filter]]
+  label = "Draft"
+  where = "state = draft"
+
+  [[model.ui.filter]]
+  label = "Announced"
+  where = "state = announced"
+
+
+  [model.guard]
+  immutable_when = ["done", "cancelled"]
+  message = "A done or cancelled event cannot be changed."
+
+  [[model.rule]]
+  key = "ends_after_start"
+  expr = "ends_at > starts_at"
+  message = "The event ends before it starts"
+
+  [[model.field]]
+  name = "name"
+  description = "Name of the event"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "category_id"
+  description = "Kind of event"
+  class = "none"
+  kind = "ref"
+  to = "events_category"
+  required = true
+  ref_filter = "active = true"
+
+  [[model.field]]
+  name = "starts_at"
+  description = "When the event starts"
+  class = "none"
+  kind = "datetime"
+  required = true
+
+  [[model.field]]
+  name = "ends_at"
+  description = "When the event ends"
+  class = "none"
+  kind = "datetime"
+  required = true
+
+  [[model.field]]
+  name = "notes"
+  description = "Notes about the event"
+  class = "none"
+  kind = "longtext"
+
+  [[model.field]]
+  name = "state"
+  description = "Status of the event"
+  class = "none"
+  kind = "select"
+  options = ["draft", "announced", "done", "cancelled"]
+    [model.field.ui]
+    tones = { draft = "neutral", announced = "info", done = "ok", cancelled = "neutral" }
+
+  [[model.field]]
+  name = "expected_people"
+  description = "Total people expected (sum of party sizes of non-cancelled attendees)"
+  class = "none"
+  kind = "number"
+  computed = 'sum(events_attendee.party_size where state != "cancelled")'
+
+  [[model.field]]
+  name = "arrived_people"
+  description = "Total people who have arrived (sum of party sizes of checked-in attendees)"
+  class = "none"
+  kind = "number"
+  computed = 'sum(events_attendee.party_size where state == "checked_in")'
+
+  [[model.action]]
+  name = "announce"
+  description = "Announce a draft event"
+  field = "state"
+  from = "draft"
+  to = "announced"
+    [model.action.ui]
+    primary = true
+    done = "Announced"
+
+  [[model.action]]
+  name = "mark_done"
+  description = "Mark an announced event as done"
+  field = "state"
+  from = "announced"
+  to = "done"
+    [model.action.ui]
+    primary = true
+    confirm = "Mark this event as done?"
+    done = "Done"
+
+  [[model.action]]
+  name = "cancel_draft"
+  description = "Cancel an event that is still a draft"
+  field = "state"
+  from = "draft"
+  to = "cancelled"
+    [model.action.ui]
+    danger = true
+    confirm = "Cancel this event? It can no longer be changed afterwards."
+    done = "Cancelled"
+
+  [[model.action]]
+  name = "cancel_announced"
+  description = "Cancel an event that was already announced"
+  field = "state"
+  from = "announced"
+  to = "cancelled"
+    [model.action.ui]
+    danger = true
+    confirm = "Cancel this event? It can no longer be changed afterwards."
+    done = "Cancelled"
+
+# ── events_programme_item ────────────────────────────────────────────────────
+
+[[model]]
+name = "events_programme_item"
+description = "An item on the programme: a talk, a performance or a session with a presenter, a space, a start and an end."
+read_group = "events.door"
+write_group = "events.manager"
+
+  [model.ui]
+  title = "{title}"
+  list = ["event_id", "title", "presenter_name", "space_id", "starts_at", "ends_at"]
+  card = ["presenter_name", "space_id", "starts_at", "ends_at"]
+  quick_create = ["event_id", "title", "presenter_name", "space_id", "starts_at", "ends_at"]
+  order = "starts_at asc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 2
+
+  [model.guard]
+  children_of = "event_id"
+
+  [[model.rule]]
+  key = "ends_after_start"
+  expr = "ends_at > starts_at"
+  message = "The programme item ends before it starts"
+
+  [model.no_overlap]
+  rule = "no_double_booking"
+  key = ["space_id"]
+  start = "starts_at"
+  end = "ends_at"
+  ignore_states = []
+  message = "The space is already in use at that time"
+
+  [[model.field]]
+  name = "event_id"
+  description = "The event this item belongs to"
+  class = "none"
+  kind = "ref"
+  to = "events_event"
+  required = true
+
+  [[model.field]]
+  name = "title"
+  description = "Title of the programme item"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "presenter_name"
+  description = "Name of the presenter, speaker or performer"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "space_id"
+  description = "The space where this item takes place"
+  class = "none"
+  kind = "ref"
+  to = "events_space"
+  required = true
+  ref_filter = "active = true"
+
+  [[model.field]]
+  name = "starts_at"
+  description = "When this item starts"
+  class = "none"
+  kind = "datetime"
+  required = true
+
+  [[model.field]]
+  name = "ends_at"
+  description = "When this item ends"
+  class = "none"
+  kind = "datetime"
+  required = true
+
+  [[model.field]]
+  name = "notes"
+  description = "Notes about this programme item"
+  class = "none"
+  kind = "longtext"
+
+# ── events_attendee ──────────────────────────────────────────────────────────
+
+[[model]]
+name = "events_attendee"
+description = "A person on the attendee list of an event, with how many people the entry covers."
+read_group = "events.door"
+write_group = "events.manager"
+
+  [model.ui]
+  title = "{name}"
+  list = ["event_id", "name", "party_size", "state"]
+  card = ["name", "party_size"]
+  quick_create = ["event_id", "name", "party_size"]
+  order = "name asc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 3
+
+  [[model.ui.section]]
+  label = "Attendee"
+  fields = ["name", "email", "phone", "note"]
+
+  [[model.ui.section]]
+  label = "Event and size"
+  fields = ["event_id", "party_size"]
+
+  [[model.ui.filter]]
+  label = "Expected"
+  where = "state = expected"
+
+  [model.guard]
+  children_of = "event_id"
+
+  [[model.rule]]
+  key = "party_size_positive"
+  expr = "party_size > 0"
+  message = "The party size must be at least 1"
+
+  [[model.field]]
+  name = "event_id"
+  description = "The event this attendee belongs to"
+  class = "none"
+  kind = "ref"
+  to = "events_event"
+  required = true
+
+  [[model.field]]
+  name = "name"
+  description = "Name of the attendee"
+  class = "internal"
+  personal_data = true
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "email"
+  description = "Email of the attendee"
+  class = "internal"
+  personal_data = true
+  kind = "text"
+    [model.field.ui]
+    display = "email"
+
+  [[model.field]]
+  name = "phone"
+  description = "Phone number of the attendee"
+  class = "internal"
+  personal_data = true
+  kind = "text"
+    [model.field.ui]
+    display = "tel"
+
+  [[model.field]]
+  name = "party_size"
+  description = "How many people this entry covers"
+  class = "none"
+  kind = "number"
+  required = true
+  default = 1
+  min = 1
+
+  [[model.field]]
+  name = "note"
+  description = "Note about this attendee"
+  class = "none"
+  kind = "longtext"
+
+  [[model.field]]
+  name = "state"
+  description = "Status of the attendee"
+  class = "none"
+  kind = "select"
+  options = ["expected", "checked_in", "cancelled"]
+    [model.field.ui]
+    tones = { expected = "info", checked_in = "ok", cancelled = "neutral" }
+
+  [[model.action]]
+  name = "check_in"
+  description = "Check in an expected attendee at the door"
+  field = "state"
+  from = "expected"
+  to = "checked_in"
+  group = "events.door"
+    [model.action.ui]
+    primary = true
+    done = "Checked in"
+
+  [[model.action]]
+  name = "cancel"
+  description = "Cancel an expected attendee entry"
+  field = "state"
+  from = "expected"
+  to = "cancelled"
+  group = "events.manager"
+    [model.action.ui]
+    danger = true
+    confirm = "Cancel this attendee entry?"
+    done = "Cancelled"
