@@ -209,7 +209,7 @@ label = "Går snart ut"
 [labels.sv.model.sign_copy_link]
 name = "Länk till den signerade kopian"
 plural = "Länkar till den signerade kopian"
-description = "En länk till den signerade kopian av ett dokument: den PDF som signerades, med en intygssida som listar signaturerna; bara en hash av hemligheten sparas, så länken visas en gång när den skapas"
+description = "En länk till den signerade kopian av ett dokument: den PDF som signerades, med en intygssida som listar signaturerna; obop sparar inte själva länken, så den visas en gång när den skapas"
 
 [labels.sv.model.sign_copy_link.field.document_id]
 label = "Dokument"

@@ -209,7 +209,7 @@ label = "Wkrótce wygasają"
 [labels.pl.model.sign_copy_link]
 name = "Link do podpisanej kopii"
 plural = "Linki do podpisanej kopii"
-description = "Link do podpisanej kopii dokumentu: podpisany plik PDF ze stroną certyfikatu, która wymienia podpisy; przechowywany jest tylko skrót sekretu, dlatego link jest pokazywany raz, przy tworzeniu"
+description = "Link do podpisanej kopii dokumentu: podpisany plik PDF ze stroną certyfikatu, która wymienia podpisy; obop nie przechowuje samego linku, dlatego jest on pokazywany raz, przy tworzeniu"
 
 [labels.pl.model.sign_copy_link.field.document_id]
 label = "Dokument"

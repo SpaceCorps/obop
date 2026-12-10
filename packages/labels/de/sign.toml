@@ -209,7 +209,7 @@ label = "Läuft bald ab"
 [labels.de.model.sign_copy_link]
 name = "Link zur unterschriebenen Kopie"
 plural = "Links zur unterschriebenen Kopie"
-description = "Ein Link zur unterschriebenen Kopie eines Dokuments: das PDF, das unterschrieben wurde, mit einer Zertifikatsseite, die die Unterschriften auflistet; nur ein Hash des Geheimnisses wird gespeichert, deshalb wird der Link beim Erstellen einmal angezeigt"
+description = "Ein Link zur unterschriebenen Kopie eines Dokuments: das PDF, das unterschrieben wurde, mit einer Zertifikatsseite, die die Unterschriften auflistet; obop bewahrt den Link selbst nicht auf, deshalb wird er beim Erstellen einmal angezeigt"
 
 [labels.de.model.sign_copy_link.field.document_id]
 label = "Dokument"

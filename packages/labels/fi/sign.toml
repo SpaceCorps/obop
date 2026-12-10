@@ -209,7 +209,7 @@ label = "Vanhenee pian"
 [labels.fi.model.sign_copy_link]
 name = "Linkki allekirjoitettuun kopioon"
 plural = "Linkit allekirjoitettuun kopioon"
-description = "Linkki asiakirjan allekirjoitettuun kopioon: allekirjoitettu PDF ja sen perään varmennesivu, jolla allekirjoitukset luetellaan; salaisuudesta tallennetaan vain tiiviste, joten linkki näytetään kerran, kun se luodaan"
+description = "Linkki asiakirjan allekirjoitettuun kopioon: allekirjoitettu PDF ja sen perään varmennesivu, jolla allekirjoitukset luetellaan; obop ei säilytä itse linkkiä, joten se näytetään kerran, kun se luodaan"
 
 [labels.fi.model.sign_copy_link.field.document_id]
 label = "Asiakirja"

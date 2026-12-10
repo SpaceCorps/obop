@@ -209,7 +209,7 @@ label = "Expire bientôt"
 [labels.fr.model.sign_copy_link]
 name = "Lien vers la copie signée"
 plural = "Liens vers la copie signée"
-description = "Un lien vers la copie signée d'un document : le PDF qui a été signé, avec une page de certificat qui liste les signatures ; seul un hachage du secret est conservé, le lien n'est donc affiché qu'une fois, à sa création"
+description = "Un lien vers la copie signée d'un document : le PDF qui a été signé, avec une page de certificat qui liste les signatures ; obop ne garde pas le lien lui-même, il n'est donc affiché qu'une fois, à sa création"
 
 [labels.fr.model.sign_copy_link.field.document_id]
 label = "Document"

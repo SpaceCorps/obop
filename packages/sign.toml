@@ -407,7 +407,7 @@ write_group = "sign.manager"
 
 [[model]]
 name = "sign_copy_link"
-description = "A link to the signed copy of a Document: the PDF the signers signed with a certificate page that lists the signatures; only a hash of the secret is kept, so the link is shown once when it is created"
+description = "A link to the signed copy of a Document: the PDF the signers signed with a certificate page that lists the signatures; obop does not keep the link itself, so it is shown once when it is created"
 read_group = "sign.user"
 write_group = "sign.manager"
 

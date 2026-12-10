@@ -209,7 +209,7 @@ label = "Caducan pronto"
 [labels.es.model.sign_copy_link]
 name = "Enlace a la copia firmada"
 plural = "Enlaces a la copia firmada"
-description = "Un enlace a la copia firmada de un documento: el PDF que se firmó, con una página de certificado que enumera las firmas; solo se guarda un hash del secreto, por lo que el enlace se muestra una vez, al crearlo"
+description = "Un enlace a la copia firmada de un documento: el PDF que se firmó, con una página de certificado que enumera las firmas; obop no guarda el enlace en sí, por lo que se muestra una vez, al crearlo"
 
 [labels.es.model.sign_copy_link.field.document_id]
 label = "Documento"
