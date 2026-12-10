@@ -34,7 +34,7 @@ const app = (id: string, models: string[]): App => ({
 
 describe("registrations", () => {
   it("are loaded from src/registrations", () => {
-    expect(recordExtensionOf("sign_request").actions).toHaveLength(1);
+    expect(recordExtensionOf("sign_request").actions).toHaveLength(2);
     expect(recordExtensionOf("sign_request").panels).toHaveLength(2);
     expect(modelPageOf("documents_document")).toBeTypeOf("function");
     // Every app's registration file adds to this; the test names some, not all of them.

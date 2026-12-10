@@ -26,6 +26,7 @@
 //! chain reports, and an administrator (or anyone with the database) can still change a record.
 //! The security log entry written at signing carries a digest of the evidence as it stood.
 
+mod copy;
 mod door;
 mod evidence;
 mod guards;
@@ -33,6 +34,7 @@ mod history;
 mod link;
 mod send;
 mod token;
+pub mod certificate;
 
 pub use door::{
     Client, Done, DoorError, Gone, Invalid, SignForm, View, ViewData, digest_of_request,
@@ -99,7 +101,7 @@ pub const DOOR_OWNED: [&str; 10] = [
 /// effect writes through the engine and skips them, so only an action of `sign` itself may write
 /// them (docs/ISSUES.md O35). The install gate refuses an effect of another package on them, and
 /// the engine refuses it again when it runs.
-pub const OWN_EFFECTS_ONLY: [&str; 2] = ["sign_request", "sign_link"];
+pub const OWN_EFFECTS_ONLY: [&str; 3] = ["sign_request", "sign_link", "sign_copy_link"];
 
 /// Whether an action effect of `module` may write `model` as far as this module is concerned.
 pub fn effect_may_write_from(model: &str, module: &str) -> bool {
@@ -140,6 +142,7 @@ impl SignService {
         send::install(d, &svc);
         link::install(d, &svc);
         evidence::install(d, &svc);
+        copy::install(d, &svc);
         svc
     }
 

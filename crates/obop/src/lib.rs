@@ -4467,9 +4467,9 @@ mod bundled_packages {
         }
 
         fn create(&self, model: &str, mut input: Value) -> String {
-            // A signing link is made by `sign_link.create`, which mints the secret and takes only
+            // A signing link (and a link to the signed copy) is made by its own `create`, which mints the secret and takes only
             // the request: the sample (every field filled in) is written to the store instead.
-            if model == "sign_link" {
+            if model == "sign_link" || model == "sign_copy_link" {
                 let Value::Map(mut fields) = input else {
                     unreachable!()
                 };

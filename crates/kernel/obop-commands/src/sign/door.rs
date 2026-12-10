@@ -56,7 +56,7 @@ impl Client {
     /// A stand-in for the address in a counter key. An address that is not an IP address (a proxy
     /// that appends `ip:port`, junk in the header) is counted under the peer's address instead,
     /// so that all such clients do not share one bucket.
-    fn source(&self) -> String {
+    pub(super) fn source(&self) -> String {
         let ip = match self.ip().as_str() {
             "unknown" => IpAddr::from_str(self.peer.trim())
                 .map(|a| a.to_string())
@@ -258,12 +258,12 @@ fn clean_name(raw: &str) -> Option<String> {
 }
 
 impl SignService {
-    fn limit(&self, key: &str, max: u64, window_ms: u64) -> Result<(), DoorError> {
+    pub(super) fn limit(&self, key: &str, max: u64, window_ms: u64) -> Result<(), DoorError> {
         obop_storage::limit::hit(&*self.store.backend, key, max, window_ms).map_err(DoorError::Busy)
     }
 
     /// A failed lookup: counted per source, and past the limit the answer is 429.
-    fn fail(&self, client: &Client) -> DoorError {
+    pub(super) fn fail(&self, client: &Client) -> DoorError {
         match self.limit(
             &format!("rl:sign:fail:{}", client.source()),
             20,

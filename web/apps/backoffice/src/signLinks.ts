@@ -177,3 +177,39 @@ export async function copyText(
     }
   }
 }
+
+/* ---- The signed copy of a Document (docs/SIGN.md "The signed copy") ---- */
+
+export const COPY_MODEL = "sign_copy_link";
+export const COPY_CREATE = "sign_copy_link.create";
+export const COPY_UPDATE = "sign_copy_link.update";
+
+/**
+ * The link to the signed copy as the person should copy it, from the answer of
+ * `sign_copy_link.create`: `<OBOP_PUBLIC_URL>/signed/...` or the path `/signed/...`, which gets this
+ * page's origin. Anything else is refused, as for a signing link.
+ */
+export function madeCopyLink(value: unknown, origin: string): MadeLink | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.link !== "string" || !v.link) return null;
+  let url: URL;
+  try {
+    url = new URL(v.link, origin);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (!url.pathname.startsWith("/signed/") || url.search || url.hash || url.username) return null;
+  return { href: url.href, expiresAt: typeof v.expires_at === "string" ? v.expires_at : "" };
+}
+
+/** What a link to the signed copy is: revoked, past its end (the browser's clock), or active. */
+export type CopyStatus = "active" | "revoked" | "expired";
+
+export function copyStatus(row: Row, nowMs: number): CopyStatus {
+  if (set(row.revoked_at)) return "revoked";
+  const end = set(row.expires_at) ? Date.parse(String(row.expires_at)) : Number.NaN;
+  if (!Number.isFinite(end) || nowMs > end) return "expired";
+  return "active";
+}

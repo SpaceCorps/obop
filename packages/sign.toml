@@ -1,8 +1,8 @@
 [module]
 id = "sign"
-version = "0.3.1"
+version = "0.3.2"
 name = "Sign"
-description = "Document templates and signature requests with a draft, sent, signed, declined, expired flow. A request names the signer (personal data) and keeps the signature evidence. A request can point at a PDF in Documents: sending it takes the SHA-256 of the file and keeps an exact copy, and a person with the manager role creates a one-time signing link that the signer opens without an account to read that copy, type their full name and agree. This is a simple electronic signature only: a typed name does not prove who typed it, the time is the server clock, and the address is the one the proxy chain reports. At signing the evidence is stored on the request and an entry is written to the security log (the log has only read commands, so no caller can write or change an entry through a command; the server writes the entries, and the database does not stop someone who can write it). A manager can switch on a history for files that several named people sign together: the signer then sees the typed names and the times of the others who signed the same file. A signed request can be changed or deleted only by an administrator, who can still change any record. Sending and recording a signature need a human approval for agents, and agents cannot create signing links."
+description = "Document templates and signature requests with a draft, sent, signed, declined, expired flow. A request names the signer (personal data) and keeps the signature evidence. A request can point at a PDF in Documents: sending it takes the SHA-256 of the file and keeps an exact copy, and a person with the manager role creates a one-time signing link that the signer opens without an account to read that copy, type their full name and agree. This is a simple electronic signature only: a typed name does not prove who typed it, the time is the server clock, and the address is the one the proxy chain reports. At signing the evidence is stored on the request and an entry is written to the security log (the log has only read commands, so no caller can write or change an entry through a command; the server writes the entries, and the database does not stop someone who can write it). A manager can switch on a history for files that several named people sign together: the signer then sees the typed names and the times of the others who signed the same file. A signed request can be changed or deleted only by an administrator, who can still change any record. Sending and recording a signature need a human approval for agents, and agents cannot create signing links. Once every request about a Document is signed, the manager role can make a link to the signed copy: the PDF with a certificate page that lists the signatures."
 author = "SpaceCorps"
 summary = "Document templates and signature requests; a PDF from Documents can be signed through a one-time link. Simple electronic signature."
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "sign_request"
-changelog = "The translated section titles, questions, done notes and list quick filters of the back office (filters machine-drafted in German, French, Polish, Finnish, Swedish and Spanish) reach an instance that already had Sign. The signing page now carries the version of the texts it showed, and a form without it, or from a page whose texts changed since, is shown again before anything is signed. Revoking a link and its line in the security log are stored together."
+changelog = "A link to the signed copy (sign_copy_link): once every request about a Document is signed, a person with the manager role makes a link, shown once, that opens the PDF the signers signed with a certificate page added at the end (the typed names, the times, the hash of the file). The signed file is unchanged at the start of the copy. The link works until it ends (30 days at most) or is revoked."
 
 [module.dependencies]
 documents = ">=0.3, <1"
@@ -387,6 +387,56 @@ write_group = "sign.manager"
   [[model.field]]
   name = "used_at"
   description = "When the link was used to sign (UTC); a link works once"
+  class = "none"
+  kind = "datetime"
+
+  [[model.field]]
+  name = "revoked_at"
+  description = "When the link was revoked (UTC); set it to revoke the link"
+  class = "none"
+  kind = "datetime"
+
+  [[model.field]]
+  name = "link"
+  description = "The link itself: in the answer to create only, shown once, never stored and never returned by get, list or search"
+  class = "internal"
+  group = "sign.manager"
+
+    [model.field.ui]
+    hidden = true
+
+[[model]]
+name = "sign_copy_link"
+description = "A link to the signed copy of a Document: the PDF the signers signed with a certificate page that lists the signatures; only a hash of the secret is kept, so the link is shown once when it is created"
+read_group = "sign.user"
+write_group = "sign.manager"
+
+  [model.access]
+  via = "document_id"
+
+  [model.ui]
+  title = "{document_id}"
+  list = ["document_id", "expires_at", "revoked_at"]
+  order = "expires_at desc"
+  default_view = "list"
+  menu = "hidden"
+
+  [[model.field]]
+  name = "document_id"
+  description = "The Document whose signed copy the link opens; every request about it must be signed"
+  class = "none"
+  kind = "ref"
+  to = "documents_document"
+  required = true
+
+  [[model.field]]
+  name = "document_hash"
+  description = "The SHA-256 of the signed file the copy shows; set by the server when the link is made"
+  class = "none"
+
+  [[model.field]]
+  name = "expires_at"
+  description = "When the link stops working (UTC); at most 30 days after it was created"
   class = "none"
   kind = "datetime"
 

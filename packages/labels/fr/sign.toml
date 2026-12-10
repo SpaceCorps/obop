@@ -205,3 +205,28 @@ label = "Signées"
 
 [labels.fr.model.sign_request.filter.expiring_soon]
 label = "Expire bientôt"
+
+[labels.fr.model.sign_copy_link]
+name = "Lien vers la copie signée"
+plural = "Liens vers la copie signée"
+description = "Un lien vers la copie signée d'un document : le PDF qui a été signé, avec une page de certificat qui liste les signatures ; seul un hachage du secret est conservé, le lien n'est donc affiché qu'une fois, à sa création"
+
+[labels.fr.model.sign_copy_link.field.document_id]
+label = "Document"
+description = "Le document dont le lien ouvre la copie signée ; chaque demande qui le concerne doit être signée"
+
+[labels.fr.model.sign_copy_link.field.document_hash]
+label = "Hachage du fichier (SHA-256)"
+description = "Le SHA-256 du fichier signé que montre la copie ; fixé par le serveur à la création du lien"
+
+[labels.fr.model.sign_copy_link.field.expires_at]
+label = "Expire le"
+description = "Quand le lien cesse de fonctionner (UTC) ; au plus 30 jours après sa création"
+
+[labels.fr.model.sign_copy_link.field.revoked_at]
+label = "Révoqué le"
+description = "Quand le lien a été révoqué (UTC) ; renseignez-le pour révoquer le lien"
+
+[labels.fr.model.sign_copy_link.field.link]
+label = "Adresse du lien"
+description = "Le lien lui-même : uniquement dans la réponse de create, affiché une fois, jamais conservé et jamais renvoyé par get, list ou search"

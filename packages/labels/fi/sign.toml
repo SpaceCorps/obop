@@ -205,3 +205,28 @@ label = "Allekirjoitetut"
 
 [labels.fi.model.sign_request.filter.expiring_soon]
 label = "Vanhenee pian"
+
+[labels.fi.model.sign_copy_link]
+name = "Linkki allekirjoitettuun kopioon"
+plural = "Linkit allekirjoitettuun kopioon"
+description = "Linkki asiakirjan allekirjoitettuun kopioon: allekirjoitettu PDF ja sen perään varmennesivu, jolla allekirjoitukset luetellaan; salaisuudesta tallennetaan vain tiiviste, joten linkki näytetään kerran, kun se luodaan"
+
+[labels.fi.model.sign_copy_link.field.document_id]
+label = "Asiakirja"
+description = "Asiakirja, jonka allekirjoitetun kopion linkki avaa; jokaisen sitä koskevan pyynnön on oltava allekirjoitettu"
+
+[labels.fi.model.sign_copy_link.field.document_hash]
+label = "Tiedoston tiiviste (SHA-256)"
+description = "Kopion näyttämän allekirjoitetun tiedoston SHA-256; palvelin asettaa sen, kun linkki luodaan"
+
+[labels.fi.model.sign_copy_link.field.expires_at]
+label = "Voimassa asti"
+description = "Milloin linkki lakkaa toimimasta (UTC); enintään 30 päivää luomisesta"
+
+[labels.fi.model.sign_copy_link.field.revoked_at]
+label = "Peruttu"
+description = "Milloin linkki peruttiin (UTC); aseta se peruaksesi linkin"
+
+[labels.fi.model.sign_copy_link.field.link]
+label = "Linkin osoite"
+description = "Itse linkki: vain create-kutsun vastauksessa, näytetään kerran, ei koskaan tallenneta eikä palauteta get-, list- tai search-kutsulla"

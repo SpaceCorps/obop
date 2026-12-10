@@ -205,3 +205,28 @@ label = "Firmadas"
 
 [labels.es.model.sign_request.filter.expiring_soon]
 label = "Caducan pronto"
+
+[labels.es.model.sign_copy_link]
+name = "Enlace a la copia firmada"
+plural = "Enlaces a la copia firmada"
+description = "Un enlace a la copia firmada de un documento: el PDF que se firmó, con una página de certificado que enumera las firmas; solo se guarda un hash del secreto, por lo que el enlace se muestra una vez, al crearlo"
+
+[labels.es.model.sign_copy_link.field.document_id]
+label = "Documento"
+description = "El documento cuya copia firmada abre el enlace; cada solicitud sobre él debe estar firmada"
+
+[labels.es.model.sign_copy_link.field.document_hash]
+label = "Hash del archivo (SHA-256)"
+description = "El SHA-256 del archivo firmado que muestra la copia; lo fija el servidor al crear el enlace"
+
+[labels.es.model.sign_copy_link.field.expires_at]
+label = "Válido hasta"
+description = "Cuándo deja de funcionar el enlace (UTC); como máximo 30 días después de crearlo"
+
+[labels.es.model.sign_copy_link.field.revoked_at]
+label = "Revocado el"
+description = "Cuándo se revocó el enlace (UTC); indíquelo para revocar el enlace"
+
+[labels.es.model.sign_copy_link.field.link]
+label = "Dirección del enlace"
+description = "El enlace en sí: solo en la respuesta de create, se muestra una vez, nunca se guarda y nunca lo devuelven get, list ni search"
