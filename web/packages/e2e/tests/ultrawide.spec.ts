@@ -103,7 +103,9 @@ test.describe("on an ultrawide window the shell is one centred column", () => {
     const toast = page.locator(".toast").filter({ hasText: "Saved" });
     await inColumn(WIDE.width, toast);
     // 20 px (--space-5) in from the column's end, as it is from the window's edge below the cap.
-    const b = await box(toast);
+    // Measured on the region, not the toast: the toast rises in with a slight scale, so its box
+    // is a pixel off until the animation ends.
+    const b = await box(page.locator(".toasts"));
     expect(Math.round((WIDE.width + CAP) / 2 - b.x - b.width)).toBe(20);
   });
 
