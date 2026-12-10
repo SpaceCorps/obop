@@ -272,7 +272,9 @@ impl SignService {
                     continue;
                 }
                 if empty {
-                    return Err("sign_copy_link: a revoked link cannot be made to work again".into());
+                    return Err(
+                        "sign_copy_link: a revoked link cannot be made to work again".into(),
+                    );
                 }
                 if !stored.is_empty() {
                     if *v == Value::Text(stored.to_string()) {
@@ -315,9 +317,7 @@ impl SignService {
             &p.id,
             &format!("copy link {id12}"),
         );
-        crate::engine::crud::update_with(COPY_MODEL, &id, vec![line], || {
-            inner(&Value::Map(out))
-        })
+        crate::engine::crud::update_with(COPY_MODEL, &id, vec![line], || inner(&Value::Map(out)))
     }
 
     /// The signed copy behind `/signed/{doc}/{tok}`: the held file with its certificate. 404 for
@@ -337,11 +337,7 @@ impl SignService {
         if !token::ct_eq(text(&link, "document_id"), doc) {
             return Err(self.fail(client));
         }
-        self.limit(
-            &format!("rl:sign:view:{}", client.source()),
-            120,
-            600_000,
-        )?;
+        self.limit(&format!("rl:sign:view:{}", client.source()), 120, 600_000)?;
         if !text(&link, "revoked_at").is_empty() {
             return Err(DoorError::Gone(Gone::Revoked));
         }
@@ -410,7 +406,10 @@ impl SignService {
         let etag = format!("\"{}\"", token::sha256_hex(&out));
         let mut filename: String = title
             .chars()
-            .filter(|c| !c.is_control() && !matches!(c, '"' | '/' | '\\' | ':' | '*' | '?' | '<' | '>' | '|'))
+            .filter(|c| {
+                !c.is_control()
+                    && !matches!(c, '"' | '/' | '\\' | ':' | '*' | '?' | '<' | '>' | '|')
+            })
             .take(100)
             .collect();
         if filename.trim().is_empty() {

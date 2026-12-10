@@ -102,15 +102,29 @@ async fn sign_at(f: &Fx, path: &str, file: &str, name: &str, n: u8) {
         .post(
             path,
             &ip(n),
-            &[("name", name), ("agree", "1"), ("doc", file), ("lang", "en")],
+            &[
+                ("name", name),
+                ("agree", "1"),
+                ("doc", file),
+                ("lang", "en"),
+            ],
         )
         .await;
-    assert!(matches!(done.status, 200 | 303), "{} {}", done.status, done.text());
+    assert!(
+        matches!(done.status, 200 | 303),
+        "{} {}",
+        done.status,
+        done.text()
+    );
 }
 
 async fn copy_link(f: &Fx, who: &str, doc: &str) -> (u16, J) {
-    f.api(who, "/api/sign_copy_link/create", json!({"document_id": doc}))
-        .await
+    f.api(
+        who,
+        "/api/sign_copy_link/create",
+        json!({"document_id": doc}),
+    )
+    .await
 }
 
 #[tokio::test]
@@ -118,12 +132,21 @@ async fn a_copy_is_refused_while_a_request_waits_and_made_when_all_are_signed() 
     let (f, doc, file, original, reqs) = two_sent().await;
     let (s, v) = copy_link(&f, "mia", &doc).await;
     assert_ne!(s, 200, "{v}");
-    assert!(v.to_string().contains("no request about this document is signed") || v.to_string().contains("not signed yet"), "{v}");
+    assert!(
+        v.to_string()
+            .contains("no request about this document is signed")
+            || v.to_string().contains("not signed yet"),
+        "{v}"
+    );
 
     sign_at(&f, &reqs[0].1, &file, "Ann Company", 10).await;
     let (s, v) = copy_link(&f, "mia", &doc).await;
     assert_ne!(s, 200, "{v}");
-    assert!(v.to_string().contains("1 request(s) about this document are not signed yet"), "{v}");
+    assert!(
+        v.to_string()
+            .contains("1 request(s) about this document are not signed yet"),
+        "{v}"
+    );
 
     sign_at(&f, &reqs[1].1, &file, "Dev Eloper", 11).await;
     let (s, v) = copy_link(&f, "mia", &doc).await;
@@ -135,7 +158,10 @@ async fn a_copy_is_refused_while_a_request_waits_and_made_when_all_are_signed() 
     // Only the hash of the secret is kept: the record holds no link and no token.
     let stored = f.record("sign_copy_link", &id);
     let token = link.rsplit('/').next().unwrap();
-    assert!(!f.everything_stored().contains(token), "the token is not stored");
+    assert!(
+        !f.everything_stored().contains(token),
+        "the token is not stored"
+    );
     assert!(stored.get("link").is_none(), "{stored:?}");
     assert_eq!(f.events_of("sign_copy_link_issued").len(), 1);
 
@@ -145,13 +171,30 @@ async fn a_copy_is_refused_while_a_request_waits_and_made_when_all_are_signed() 
     assert_eq!(r.h("content-type"), "application/pdf");
     assert_eq!(r.h("cache-control"), "private, no-store");
     assert!(r.h("x-robots-tag").contains("noindex"));
-    assert!(r.h("content-disposition").contains("Made-up agreement (signed).pdf"), "{}", r.h("content-disposition"));
-    assert!(r.body.starts_with(&original), "the signed file is the start of the copy");
-    assert_eq!(obop_commands::sign::sha256_hex(&r.body[..original.len()]), file);
+    assert!(
+        r.h("content-disposition")
+            .contains("Made-up agreement (signed).pdf"),
+        "{}",
+        r.h("content-disposition")
+    );
+    assert!(
+        r.body.starts_with(&original),
+        "the signed file is the start of the copy"
+    );
+    assert_eq!(
+        obop_commands::sign::sha256_hex(&r.body[..original.len()]),
+        file
+    );
     let pdf = lopdf::Document::load_mem(&r.body).unwrap();
     assert_eq!(pdf.get_pages().len(), 2);
     let cert = pdf.extract_text(&[2]).unwrap();
-    for want in ["Signature certificate", "Ann Company", "Dev Eloper", &file[..16], "Signature 2 of 2"] {
+    for want in [
+        "Signature certificate",
+        "Ann Company",
+        "Dev Eloper",
+        &file[..16],
+        "Signature 2 of 2",
+    ] {
         assert!(cert.contains(want), "{want} in {cert}");
     }
     // Neither address is on the page: the copy goes to whoever holds the link.
@@ -175,9 +218,18 @@ async fn only_a_person_with_the_manager_role_makes_a_copy_link() {
     // A manager who cannot see the restricted Document is told nothing about it.
     let (s, v) = copy_link(&f, "noc", &doc).await;
     assert_ne!(s, 200, "{v}");
-    assert!(v.to_string().contains("was not found, or you may not see it"), "{v}");
+    assert!(
+        v.to_string()
+            .contains("was not found, or you may not see it"),
+        "{v}"
+    );
     // A token of an agent with every group it needs.
-    let groups = ["sign.user", "sign.manager", "documents.user", "documents.manager"];
+    let groups = [
+        "sign.user",
+        "sign.manager",
+        "documents.user",
+        "documents.manager",
+    ];
     let mut scoped = Principal::user("mia", &groups);
     scoped.scopes = Some(groups.iter().map(|g| g.to_string()).collect());
     let e = f

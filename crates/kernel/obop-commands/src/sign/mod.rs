@@ -26,6 +26,7 @@
 //! chain reports, and an administrator (or anyone with the database) can still change a record.
 //! The security log entry written at signing carries a digest of the evidence as it stood.
 
+pub mod certificate;
 mod copy;
 mod door;
 mod evidence;
@@ -34,7 +35,6 @@ mod history;
 mod link;
 mod send;
 mod token;
-pub mod certificate;
 
 pub use door::{
     Client, Done, DoorError, Gone, Invalid, SignForm, View, ViewData, digest_of_request,

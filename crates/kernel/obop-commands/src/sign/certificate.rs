@@ -63,7 +63,9 @@ pub fn append(original: &[u8], cert: &Certificate) -> Result<Vec<u8>, String> {
         .try_into()
         .map_err(|e| format!("the signed file could not be read as a PDF: {e}"))?;
     if inc.get_prev_documents().is_encrypted() {
-        return Err("the signed file is encrypted; a copy with a certificate cannot be made".into());
+        return Err(
+            "the signed file is encrypted; a copy with a certificate cannot be made".into(),
+        );
     }
     let pages_id = inc
         .get_prev_documents()
@@ -171,7 +173,13 @@ fn layout(c: &Certificate, lossy: &mut bool) -> Vec<Line> {
     push(Face::Bold, 11.0, 16.0, "Document", lossy);
     push(Face::Regular, 10.0, 2.0, &c.document_title, lossy);
     push(Face::Bold, 11.0, 12.0, "Signed file", lossy);
-    push(Face::Regular, 10.0, 2.0, &format!("SHA-256 {}", c.file_hash), lossy);
+    push(
+        Face::Regular,
+        10.0,
+        2.0,
+        &format!("SHA-256 {}", c.file_hash),
+        lossy,
+    );
     push(
         Face::Regular,
         9.0,
@@ -191,7 +199,10 @@ fn layout(c: &Certificate, lossy: &mut bool) -> Vec<Line> {
         let rows = [
             ("Requested signer", s.requested_name.as_str()),
             ("Typed name", s.typed_name.as_str()),
-            ("Signed at", &format!("{} (UTC, the server's clock)", s.signed_at)),
+            (
+                "Signed at",
+                &format!("{} (UTC, the server's clock)", s.signed_at),
+            ),
             ("Consent wording", s.consent_version.as_str()),
         ];
         for (k, v) in rows {
@@ -255,7 +266,10 @@ fn page_operations(page: &[(&Line, f32)]) -> Vec<Operation> {
         ops.push(Operation::new("BT", vec![]));
         ops.push(Operation::new(
             "Tf",
-            vec![Object::Name(font.as_bytes().to_vec()), Object::Real(line.size)],
+            vec![
+                Object::Name(font.as_bytes().to_vec()),
+                Object::Real(line.size),
+            ],
         ));
         ops.push(Operation::new(
             "Td",
@@ -447,7 +461,11 @@ mod tests {
         let doc = lopdf::Document::load_mem(&out).unwrap();
         assert!(doc.get_pages().len() >= 3, "{}", doc.get_pages().len());
         let last = u32::try_from(doc.get_pages().len()).unwrap();
-        assert!(doc.extract_text(&[last]).unwrap().contains("simple electronic"));
+        assert!(
+            doc.extract_text(&[last])
+                .unwrap()
+                .contains("simple electronic")
+        );
     }
 
     #[test]
@@ -481,4 +499,3 @@ mod tests {
         assert_eq!(wrap("", 10.0), vec![String::new()]);
     }
 }
-
