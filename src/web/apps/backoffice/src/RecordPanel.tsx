@@ -359,7 +359,11 @@ export function RecordPanel({
       : undefined;
     // The server's English is matched first, then shown in the person's language (when drawn).
     if (f) setRefused((e) => ({ ...e, [f.name]: message }));
-    else setError({ raw: message });
+    else {
+      setError({ raw: message });
+      // The error banner is at the top of the panel; scroll there so the person sees it.
+      panel.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   /** Save or create; the id of the saved record, or null when nothing was saved. */
@@ -593,6 +597,11 @@ export function RecordPanel({
           onFull={onFull}
           lock={lock}
         />
+        {error && (
+          <p role="alert" className="error banner">
+            {serverMessage(error.raw)}
+          </p>
+        )}
         {made.length > 0 && (
           <p className="rec-made" role="status">
             {made.map(({ field: f, id }) => {
