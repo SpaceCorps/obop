@@ -7,7 +7,7 @@ landing page. The rules live in [BRAND.md](BRAND.md); this page is how the code 
 
 | Path | What |
 |---|---|
-| `src/tokens.css` | Design tokens as CSS custom properties: OKLCH ramps, semantic colours, type, spacing, radius, elevation, motion, density. Fonts (Geist, Geist Mono) are imported from fontsource and self-hosted. |
+| `src/tokens.css` | Design tokens as CSS custom properties: OKLCH ramps, semantic colours, type, spacing, the shell's width (`--shell-max`), radius, elevation, motion, density. Fonts (Geist, Geist Mono) are imported from fontsource and self-hosted. |
 | `src/base.css` | Reset, document defaults, headings, focus ring, utilities (`.sr-only`, `.hint`, `.tabular`). Logical properties only. |
 | `src/components.css` | Styles of every primitive. No hard-coded colours, sizes or radii. |
 | `src/styles.css` | Imports the three above; apps import `@obop/ui/styles.css`. |
