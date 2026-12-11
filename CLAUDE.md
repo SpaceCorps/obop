@@ -35,6 +35,7 @@ The owner's rulings of 2026-10-01 (OR-1 to OR-21), 2026-10-27 (OR-22 to OR-34), 
 - `README.md` — entry point and document map. `LICENSE`, `NOTICE` — Apache-2.0 text and attribution (OR-1).
 - `docs/PRODUCT.md` — master product description. `docs/DECISIONS.md` — binding decision register (wins over the research where they differ); its sections "Owner rulings (2026-10-01)" and "Owner rulings (2026-10-27)" hold OR-1 to OR-38, OR-40 to OR-52 and win over every Proposed position.
 - `docs/CONVENTIONS.md` — naming and contract authority (identifiers, events, permission groups, data classes, ports); it ranks below `docs/DECISIONS.md` and above every other document.
+- `docs/UI-GUIDELINES.md` — the design rules of the website and the sign-up app (tokens only, one focus system, wide screens, languages) and the tests that hold them; `web/packages/ui/src/design-guard.test.ts` is the source guard. Read it before a UI change there.
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/BUSINESS.md`, `docs/LOCALIZATION.md`, `docs/ENGINEERING.md`, `docs/GLOSSARY.md`.
 - `docs/spec/` — per-domain product specifications. `docs/spec/cli.md` is the agentic-first command surface: the `obop` CLI, its REST and MCP counterparts and the free plugin registry client (OR-3, OR-4); parts of it are built (the `obop` binary), the rest is PROPOSED.
 - `docs/research/` — the fact-checked research corpus (index: `docs/research/README.md`). Its licensing, pricing, funding, team, support and open/paid recommendations are superseded by the owner rulings.
