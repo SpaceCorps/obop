@@ -1,5 +1,5 @@
 # E-invoice sample files obop fetches but does not commit (testdata/e-invoices/README.md).
-# Read by deploy/fetch-einvoice-samples.sh and checked by crates/obop/tests/e_invoice_samples.rs.
+# Read by deploy/fetch-einvoice-samples.sh and checked by crates/kernel/obop-edi/tests/samples.rs.
 # One file per line: set, GitHub repository, pinned commit, SHA-256 of the file, path in the
 # repository (the last field; it may contain spaces). The set ids and commits must equal the
 # fetched sets of provenance.json. Retrieved 2026-11-24.
