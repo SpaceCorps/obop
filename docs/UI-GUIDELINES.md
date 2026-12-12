@@ -18,21 +18,22 @@ for each rule that can be tested, so a rule is not something a reviewer has to r
    say which in the guard's list.
 4. **Disabled controls keep their pointer events**, so the `not-allowed` cursor shows. `pointer-events: none` is for
    decoration only. `cursor: default` is not put on anything that can be clicked.
-5. **Logical properties** (`inline-size`, `margin-inline`, `padding-block`), never `left`/`right`/`width` for layout.
+5. **Motion is small and tokenised.** Durations and curves are `--dur-1..4` and `--ease-*`, never a number; only colour, border, shadow, opacity and transform move (never size, position, margin or `transition: all`); every button has a pressed state; hover and press give back within `--dur-2`. `prefers-reduced-motion` is handled once in `packages/ui/src/base.css` and ends every transition and animation, so a component needs no override. Folds and menus open at their final size on purpose: the e2e suite measures the moment they open. Looping motion is for loading only (`ui-spin`, `ui-shimmer`).
+6. **Logical properties** (`inline-size`, `margin-inline`, `padding-block`), never `left`/`right`/`width` for layout.
    (The apps style sheets already have a browser test for this in `site.spec.ts`.)
-6. **A page is as wide as its kind.** Text is a reading measure (about 58rem on the site); tiles and tables may use
+7. **A page is as wide as its kind.** Text is a reading measure (about 58rem on the site); tiles and tables may use
    the shell width (`--shell-max`, 120rem). The shell stops at that width on an ultrawide screen
    (`web/packages/e2e/tests/ultrawide.spec.ts`).
-7. **Every new text is translated or marked English.** The site has seven languages; `vp run i18n:check` holds the
+8. **Every new text is translated or marked English.** The site has seven languages; `vp run i18n:check` holds the
    structure. A string that is not translated yet is marked `lang="en"`, never passed off as the other language.
-8. **Claims are true.** A sentence about what obop does is checked against the code (`scripts/lib/claims.ts` on the
+9. **Claims are true.** A sentence about what obop does is checked against the code (`scripts/lib/claims.ts` on the
    site). Do not write that something is certified, compliant or live unless the repository shows it.
 
 ## What checks them
 
 | Rule | Check | Runs in |
 | --- | --- | --- |
-| 1 colour, 2 type, 3 focus, 4 pointer | `web/packages/ui/src/design-guard.test.ts` (reads every style sheet, Vue `<style>` block and React file of the three packages) | `vp test`, CI `web` job |
+| 1 colour, 2 type, 3 focus, 4 pointer, 5 motion | `web/packages/ui/src/design-guard.test.ts` (reads every style sheet, Vue `<style>` block and React file of the three packages) | `vp test`, CI `web` job |
 | Contrast of what is drawn, in light and dark, hovered and not | `site.spec.ts` (`contrast`), `colors.test.ts` and `tokens.test.ts` for the tokens themselves | CI `e2e` and `web` jobs |
 | Keyboard: tab walk, focus ring on every stop, never under the sticky header | `site.spec.ts` | CI `e2e` |
 | No sideways scroll, no word cut in the middle, large text, 320 px phone | `site.spec.ts` (the website; the sign-up app has no such test yet) | CI `e2e` |
