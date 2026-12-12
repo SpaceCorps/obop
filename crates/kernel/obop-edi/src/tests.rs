@@ -658,10 +658,91 @@ fn tags_inside_a_comment_cdata_or_processing_instruction_are_not_nested() {
 #[test]
 fn deeply_nested_namespace_declarations_are_refused() {
     // The input of the review of #247: one prefix declared per level, 4,000 levels deep, took
-    // 47 s in a release build before the depth limit.
+    // 47 s in a release build before the depth limit. The namespace limit now refuses it first,
+    // at level 65; the depth limit keeps its own tests above.
     let open: String = (0..4_000)
         .map(|i| format!("<p{i}:e xmlns:p{i}=\"u\">"))
         .collect();
     let close: String = (0..4_000).rev().map(|i| format!("</p{i}:e>")).collect();
-    assert_eq!(err(&format!("{open}{close}")), TOO_DEEP);
+    assert_eq!(err(&format!("{open}{close}")), TOO_MANY_NAMESPACES);
+}
+
+// ---- Namespace limit (prescan) -----------------------------------------------------------------
+
+const TOO_MANY_NAMESPACES: &str =
+    "not well-formed XML: more than 64 namespace declarations are in scope";
+
+/// ` xmlns:p0="urn:p0" xmlns:p1="urn:p1" ...`, `n` declarations, prefixes from `from` on.
+fn declarations(from: usize, n: usize) -> String {
+    (from..from + n)
+        .map(|i| format!(" xmlns:p{i}=\"urn:p{i}\""))
+        .collect()
+}
+
+#[test]
+fn the_namespace_limit_is_64_in_scope() {
+    assert_eq!(NAMESPACES_LIMIT, 64);
+    // The root of sample 01 declares 4, so 60 more on a child make 64 in scope.
+    let inv = read_str(&with_document_attributes(&declarations(0, 60))).unwrap();
+    assert_eq!(inv.number, "RE-2026-4711");
+    assert_eq!(
+        err(&with_document_attributes(&declarations(0, 61))),
+        TOO_MANY_NAMESPACES
+    );
+    // Declarations of the ancestors count, even when each element declares only a few.
+    let chain: String = (0..30)
+        .map(|i| format!("<x{}>", declarations(2 * i, 2)))
+        .collect::<String>()
+        + &"</x>".repeat(30);
+    assert!(read_str(&with_document_child(&chain)).is_ok());
+    let chain = chain.replacen("<x", &format!("<x{}", declarations(100, 1)), 1);
+    assert_eq!(err(&with_document_child(&chain)), TOO_MANY_NAMESPACES);
+}
+
+#[test]
+fn a_namespace_leaves_scope_at_its_end_tag() {
+    // 40 + 40 would be too many together; as siblings, each is 44 in scope.
+    let open = format!(
+        "<x{}></x><x{}></x>",
+        declarations(0, 40),
+        declarations(40, 40)
+    );
+    assert!(read_str(&with_document_child(&open)).is_ok());
+    let closed = format!("<y{}/><y{}/>", declarations(0, 40), declarations(40, 40));
+    assert!(read_str(&with_document_child(&closed)).is_ok());
+}
+
+#[test]
+fn the_default_namespace_counts_and_other_attributes_do_not() {
+    // 60 on the child plus the 4 of the root is the limit; one more `xmlns` (even with white
+    // space around `=`) is over it, an attribute that only starts with `xmlns` is not.
+    let base = declarations(0, 60);
+    assert_eq!(
+        err(&with_document_attributes(&format!(
+            "{base} xmlns = \"urn:d\""
+        ))),
+        TOO_MANY_NAMESPACES
+    );
+    assert!(read_str(&with_document_attributes(&format!("{base} xmlnsx=\"1\""))).is_ok());
+    assert!(
+        read_str(&with_document_attributes(&format!(
+            "{base} a=\"xmlns:q=1\""
+        )))
+        .is_ok()
+    );
+}
+
+/// The review's case: shallow nesting with many declarations, then many small elements that
+/// each declare one more. It used to cost about 800 times the input in memory.
+#[test]
+fn a_namespace_fan_out_is_refused_before_parsing() {
+    let deep: String = (0..98)
+        .map(|i| format!("<x{}>", declarations(64 * i, 64)))
+        .collect();
+    let xml = format!(
+        "{deep}{}{}",
+        "<y xmlns:z=\"u\"/>".repeat(20_000),
+        "</x>".repeat(98)
+    );
+    assert_eq!(err(&xml), TOO_MANY_NAMESPACES);
 }
