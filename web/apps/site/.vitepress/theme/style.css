@@ -717,8 +717,8 @@ fieldset.seg input:focus-visible + label {
   box-shadow: var(--shadow-1);
   line-height: 1.35;
   transition:
-    box-shadow var(--dur-fast, 160ms) var(--ease-out, ease-out),
-    border-color var(--dur-fast, 160ms);
+    box-shadow var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 .app:hover,
 .app:focus-within {
@@ -2300,4 +2300,47 @@ div[class*="language-"] button.copy.copied {
   canvas.ascii {
     display: none;
   }
+}
+
+/* ---------- Motion ----------
+ * Small, quiet, and never layout: colour, border, shadow and a half-pixel press. Durations and
+ * curves are the tokens (--dur-*, --ease-*); packages/ui/src/design-guard.test.ts holds that.
+ * prefers-reduced-motion is handled once, in @obop/ui base.css (transitions and animations end at
+ * once), so nothing here needs its own override. Folds and menus are not animated: they open at their
+ * final size so that the page is measurable the moment it opens. */
+nav.main-nav a,
+.head-cta,
+.search-results a,
+details.lang summary,
+details.menu summary,
+details.lang a,
+.menu-panel .menu-links a,
+.docs-side a,
+.docs-menu a,
+.docs-toc a,
+.prev-next a,
+.site-footer a,
+.crumbs a,
+.link-arrow,
+.btn.light {
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+/* Pressed: the control gives a little under the finger, then comes back (the shared .btn does the same). */
+.btn.light:active,
+.prev-next a:active,
+.head-cta:active,
+.app:active {
+  transform: translateY(0.5px);
+}
+.app {
+  transition:
+    box-shadow var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+details > summary:active {
+  opacity: 0.85;
 }

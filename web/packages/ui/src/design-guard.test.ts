@@ -289,3 +289,95 @@ test("cursor: default only on what cannot be clicked, each listed", () => {
   );
   expect(show(bad)).toEqual([]);
 });
+
+// ---- 5. motion ----------------------------------------------------------------------------
+
+/** Loops that run for as long as something is loading: a spinner and a shimmer. They have their own reduced-motion rule. */
+const LOOPS = new Set(["ui-spin", "ui-shimmer"]);
+const RAW_TIME = /(?:^|[\s,])\d*\.?\d+m?s\b/;
+
+test("transition and animation times are --dur-* tokens, never a number", () => {
+  const bad = decls.filter((d) => {
+    if (
+      d.prop !== "transition" &&
+      d.prop !== "animation" &&
+      !/^(?:transition|animation)-duration$/.test(d.prop)
+    )
+      return false;
+    const v = d.value.replace(/var\([^()]*\)/g, "");
+    if (d.prop === "animation" && [...LOOPS].some((l) => d.value.includes(l))) return false;
+    // The reduced-motion rule itself ends everything at once, with a time no one sees.
+    if (d.value.endsWith("!important") && d.selector.startsWith("*")) return false;
+    return RAW_TIME.test(v);
+  });
+  expect(show(bad)).toEqual([]);
+});
+
+test("a token the style sheets name is a token that exists", () => {
+  const defined = new Set(
+    [...readFileSync(join(web, TOKEN_FILE), "utf8").matchAll(/(--[a-z0-9-]+)\s*:/g)].map(
+      (m) => m[1],
+    ),
+  );
+  const used = decls.flatMap((d) =>
+    [...d.value.matchAll(/var\((--(?:dur|ease)-[a-z0-9-]+)\s*(,)?/g)]
+      .filter((m) => !m[2])
+      .map((m) => ({ d, name: m[1]! })),
+  );
+  expect(used.filter((u) => !defined.has(u.name)).map((u) => `${u.d.path}: ${u.name}`)).toEqual([]);
+  // A fallback that hides a missing token is the same mistake (var(--dur-fast, 160ms) once did).
+  const hidden = decls.filter((d) => /var\(--(?:dur|ease)-[a-z0-9-]+\s*,/.test(d.value));
+  expect(
+    hidden
+      .filter(
+        (d) =>
+          ![...d.value.matchAll(/var\((--(?:dur|ease)-[a-z0-9-]+)\s*,/g)].every((m) =>
+            defined.has(m[1]!),
+          ),
+      )
+      .map((d) => `${d.path}: ${d.line}`),
+  ).toEqual([]);
+});
+
+test("no transition: all, and no animation of layout (size, position, margin, padding)", () => {
+  const LAYOUT =
+    /(?:^|[\s,])(?:all|width|height|inline-size|block-size|top|left|right|bottom|inset[a-z-]*|margin[a-z-]*|padding[a-z-]*|font-size)(?=[\s,]|$)/;
+  const allowed: Allowed[] = [];
+  const bad = decls.filter(
+    (d) =>
+      (d.prop === "transition" || d.prop === "transition-property") &&
+      LAYOUT.test(d.value.replace(/var\([^()]*\)/g, "")) &&
+      !permitted(d, allowed),
+  );
+  expect(show(bad)).toEqual([]);
+});
+
+test("reduced motion is handled once, in base.css, for every transition and animation", () => {
+  const base = readFileSync(join(web, "packages/ui/src/base.css"), "utf8");
+  const block =
+    /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(base)?.[1] ?? "";
+  expect(block).toMatch(/\*,\s*\*::before,\s*\*::after/);
+  expect(block).toMatch(/animation-duration:\s*0\.01ms\s*!important/);
+  expect(block).toMatch(/animation-iteration-count:\s*1\s*!important/);
+  expect(block).toMatch(/transition-duration:\s*0\.01ms\s*!important/);
+  expect(block).toMatch(/scroll-behavior:\s*auto\s*!important/);
+});
+
+test("smooth scrolling is switched off for reduced motion on the site", () => {
+  const site = readFileSync(join(web, "apps/site/.vitepress/theme/style.css"), "utf8");
+  const smooth = /scroll-behavior:\s*smooth/.test(site);
+  if (smooth) {
+    expect(site).toMatch(
+      /prefers-reduced-motion:\s*reduce\)\s*\{\s*html\s*\{\s*scroll-behavior:\s*auto/,
+    );
+  }
+});
+
+test("the primary controls have a pressed state", () => {
+  const css = readFileSync(join(web, "packages/ui/src/components.css"), "utf8");
+  for (const sel of [".btn:active", ".btn.primary:active", ".icon-btn:active"]) {
+    expect(css, sel).toContain(sel);
+  }
+  const site = readFileSync(join(web, "apps/site/.vitepress/theme/style.css"), "utf8");
+  expect(site).toContain(".btn.light:active");
+});
