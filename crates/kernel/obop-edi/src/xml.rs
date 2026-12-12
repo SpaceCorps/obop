@@ -102,9 +102,27 @@ pub(crate) fn req_text(node: Option<Node<'_, '_>>, term: &str) -> Result<String,
     opt_text(node, term)?.ok_or_else(|| ReadError::missing(term))
 }
 
-/// An exact decimal, `-?digits(.digits)?` with no thousands separator and no decimal comma.
+/// An exact decimal in the lexical form of XML Schema `xs:decimal`, which both CII and UBL
+/// amounts and quantities are: an optional sign, then digits with an optional point, where
+/// either side of the point may be empty but not both (`5`, `5.`, `.5`, `+5.00`, `-0.5`). No
+/// thousands separator, decimal comma or exponent. The CEN example `huf_example_cii.xml` writes
+/// the quantity `64.`, so the stricter form of [`Decimal::parse`] would refuse a valid invoice.
 pub(crate) fn decimal(s: &str, term: &str) -> Result<Decimal, ReadError> {
-    Decimal::parse(s).map_err(|e| ReadError::invalid(term, s, e.to_string()))
+    let invalid = |reason: String| ReadError::invalid(term, s, reason);
+    let (sign, body) = match s.as_bytes().first() {
+        Some(b'+') => ("", &s[1..]),
+        Some(b'-') => ("-", &s[1..]),
+        _ => ("", s),
+    };
+    if !body.bytes().any(|c| c.is_ascii_digit())
+        || !body.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+    {
+        // Leave the message to the strict parser, which names the first wrong character.
+        return Decimal::parse(s).map_err(|e| invalid(e.to_string()));
+    }
+    let body = body.strip_suffix('.').unwrap_or(body);
+    let lead = if body.starts_with('.') { "0" } else { "" };
+    Decimal::parse(&format!("{sign}{lead}{body}")).map_err(|e| invalid(e.to_string()))
 }
 
 /// The decimal of an optional element.

@@ -489,13 +489,34 @@ fn amounts_must_be_plain_decimals() {
         e.starts_with("BT-146 item net price (line 1) \"25,00\" is not valid: "),
         "{e}"
     );
-    for bad in ["1.190,00", "1e3", "+1190.00", "1 190.00", "NaN", "1190."] {
+    for bad in [
+        "1.190,00", "1e3", "1 190.00", "NaN", ".", "+", "-", "+-1190", "1190..", "--1", "",
+    ] {
         let e = err(&edit(
             S01,
             "<ram:GrandTotalAmount>1190.00</ram:GrandTotalAmount>",
             &format!("<ram:GrandTotalAmount>{bad}</ram:GrandTotalAmount>"),
         ));
         assert!(e.starts_with("BT-112 total with VAT "), "{bad}: {e}");
+    }
+    // The other lexical forms of xs:decimal are read (the CEN example huf_example_cii.xml
+    // writes the quantity "64.").
+    for (good, value) in [
+        ("+1190.00", "1190.00"),
+        ("1190.", "1190"),
+        ("+1190.", "1190"),
+        (".5", "0.5"),
+        ("-.5", "-0.5"),
+        ("+.50", "0.50"),
+    ] {
+        let inv = read_str(&edit(
+            S01,
+            "<ram:GrandTotalAmount>1190.00</ram:GrandTotalAmount>",
+            &format!("<ram:GrandTotalAmount>{good}</ram:GrandTotalAmount>"),
+        ))
+        .unwrap_or_else(|e| panic!("{good}: {e}"));
+        assert_eq!(inv.totals.with_vat, dec(value), "{good}");
+        assert_eq!(inv.totals.with_vat.to_string(), value, "{good}");
     }
     // Surrounding white space is not part of the value.
     let inv = read_str(&edit(

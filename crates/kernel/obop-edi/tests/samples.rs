@@ -2,6 +2,8 @@
 //! 1.6): every XML file is listed with its SHA-256, own files are marked as fake, and the
 //! amounts in `own/expected.json` add up. These check the test data, not the reader.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -10,7 +12,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 fn samples_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../testdata/e-invoices")
+    common::samples_dir()
 }
 
 fn json(path: &Path) -> Value {
@@ -39,12 +41,16 @@ fn xml_files(dir: &Path, prefix: &str, out: &mut BTreeSet<String>) {
     }
 }
 
-/// The sets of `provenance.json`: set id to (dir, {file: sha256}).
+/// The committed sets of `provenance.json` (`own` and `vendored`): set id to
+/// (dir, {file: sha256}). The fetched sets have no files here; see [`fetch_list`].
 fn manifest() -> BTreeMap<String, (String, BTreeMap<String, String>)> {
     let p = json(&samples_dir().join("provenance.json"));
     let mut sets = BTreeMap::new();
     for set in p["sets"].as_array().expect("sets") {
         let id = set["id"].as_str().expect("id").to_owned();
+        if set["mode"] == "fetched" {
+            continue;
+        }
         let dir = set["dir"].as_str().expect("dir").to_owned();
         let mut files = BTreeMap::new();
         for f in set["files"].as_array().expect("files") {
@@ -202,4 +208,119 @@ fn expected_amounts_add_up() {
         checked += 1;
     }
     assert!(checked > 0);
+}
+
+fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key} missing or not a string in {v}"))
+}
+
+/// Every set says who published it, under which licence and when it was taken; a committed
+/// set is Apache-2.0 (OR-1), a third-party set is pinned to a tag and a commit, and the
+/// vendored KoSIT set carries its licence text and is named in NOTICE.
+#[test]
+fn every_set_names_its_authority_licence_and_retrieval() {
+    let p = json(&samples_dir().join("provenance.json"));
+    let sets = p["sets"].as_array().expect("sets");
+    let ids: Vec<&str> = sets.iter().map(|s| text(s, "id")).collect();
+    assert_eq!(ids, ["own", "kosit", "cen", "peppol"]);
+    for s in sets {
+        for key in ["name", "authority", "url", "licence", "retrieved", "mode"] {
+            assert!(!text(s, key).is_empty(), "{key} of {s}");
+        }
+        let mode = text(s, "mode");
+        match mode {
+            "vendored" | "own" => assert_eq!(text(s, "licence"), "Apache-2.0", "{s}"),
+            "fetched" => {
+                assert_eq!(text(s, "files_list"), "fetch.txt", "{s}");
+                assert!(
+                    s.get("dir").is_none(),
+                    "a fetched set has no committed dir: {s}"
+                );
+            }
+            _ => panic!("unknown mode {mode}"),
+        }
+        if mode != "own" {
+            assert!(!text(s, "tag").is_empty(), "{s}");
+            let commit = text(s, "commit");
+            assert!(
+                commit.len() == 40 && commit.chars().all(|c| c.is_ascii_hexdigit()),
+                "{s}"
+            );
+        }
+        if mode == "vendored" {
+            assert!(
+                samples_dir().join(text(s, "licence_file")).is_file(),
+                "{s}: licence file"
+            );
+            let notice = std::fs::read_to_string(common::repo_dir().join("NOTICE")).unwrap();
+            let dir = format!("testdata/e-invoices/{}", text(s, "dir"));
+            assert!(notice.contains(&dir), "NOTICE does not name {dir}");
+        }
+    }
+}
+
+/// Every line of `fetch.txt` belongs to a fetched set of `provenance.json`, at its commit and
+/// repository, and every fetched set has files there.
+#[test]
+fn the_fetch_list_pins_the_fetched_sets() {
+    let p = json(&samples_dir().join("provenance.json"));
+    let fetched: BTreeMap<&str, &Value> = p["sets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["mode"] == "fetched")
+        .map(|s| (text(s, "id"), s))
+        .collect();
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    for f in common::fetch_list() {
+        let s = fetched.get(f.set.as_str()).unwrap_or_else(|| {
+            panic!(
+                "fetch.txt names set {} that provenance.json does not fetch",
+                f.set
+            )
+        });
+        assert_eq!(f.commit, text(s, "commit"), "{}", f.path);
+        assert!(
+            text(s, "url").ends_with(&format!("github.com/{}", f.repo)),
+            "{}",
+            f.path
+        );
+        assert!(
+            f.sha256.len() == 64 && f.sha256.chars().all(|c| c.is_ascii_hexdigit()),
+            "{}",
+            f.path
+        );
+        assert!(
+            seen.insert((f.set.clone(), f.path.clone())),
+            "{} listed twice",
+            f.path
+        );
+        *counts.entry(f.set).or_default() += 1;
+    }
+    assert_eq!(
+        counts,
+        BTreeMap::from([("cen".to_owned(), 32), ("peppol".to_owned(), 26)])
+    );
+}
+
+/// The fetched files are the pinned bytes. Missing files skip locally and fail in CI.
+#[test]
+fn fetched_samples_match_their_pinned_hashes() {
+    let mut missing = Vec::new();
+    for f in common::fetch_list() {
+        let path = f.local();
+        match std::fs::read(&path) {
+            Ok(bytes) => assert_eq!(
+                sha256_hex(&bytes),
+                f.sha256,
+                "{} differs from the pinned file",
+                path.display()
+            ),
+            Err(_) => missing.push(format!("{}/{}", f.set, f.path)),
+        }
+    }
+    common::report_missing(&missing);
 }
