@@ -120,7 +120,12 @@ pub(crate) fn decimal(s: &str, term: &str) -> Result<Decimal, ReadError> {
         // Leave the message to the strict parser, which names the first wrong character.
         return Decimal::parse(s).map_err(|e| invalid(e.to_string()));
     }
-    let body = body.strip_suffix('.').unwrap_or(body);
+    // A trailing point is dropped only when it is the only point: `4.0.` is not an xs:decimal
+    // and is left for the strict parser to refuse.
+    let body = match body.strip_suffix('.') {
+        Some(int) if !int.contains('.') => int,
+        _ => body,
+    };
     let lead = if body.starts_with('.') { "0" } else { "" };
     Decimal::parse(&format!("{sign}{lead}{body}")).map_err(|e| invalid(e.to_string()))
 }
