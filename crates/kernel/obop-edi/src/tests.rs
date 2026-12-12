@@ -593,6 +593,95 @@ fn vat_total_in_another_currency_is_bt_111() {
     assert_eq!(inv.totals.vat_total_accounting, Some(dec("2090.00")));
 }
 
+/// Sample 01 with BT-6 `vat_currency` and the VAT totals `totals` in place of its one total.
+fn with_vat_currency(vat_currency: &str, totals: &str) -> String {
+    let s = edit(
+        S01,
+        "<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>",
+        &format!(
+            "<ram:TaxCurrencyCode>{vat_currency}</ram:TaxCurrencyCode><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>"
+        ),
+    );
+    edit(
+        &s,
+        "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>",
+        totals,
+    )
+}
+
+#[test]
+fn bt_6_is_read_and_absent_by_default() {
+    assert_eq!(read_str(S01).unwrap().vat_accounting_currency, None);
+    let inv = read_str(&with_vat_currency(
+        "SEK",
+        "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount><ram:TaxTotalAmount currencyID=\"SEK\">2090.00</ram:TaxTotalAmount>",
+    ))
+    .unwrap();
+    assert_eq!(inv.vat_accounting_currency.as_deref(), Some("SEK"));
+    assert_eq!(inv.totals.vat_total, Some(dec("190.00")));
+    assert_eq!(inv.totals.vat_total_accounting, Some(dec("2090.00")));
+}
+
+#[test]
+fn with_bt_6_the_currency_decides_not_the_order() {
+    let inv = read_str(&with_vat_currency(
+        "SEK",
+        "<ram:TaxTotalAmount currencyID=\"SEK\">2090.00</ram:TaxTotalAmount><ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>",
+    ))
+    .unwrap();
+    assert_eq!(inv.totals.vat_total, Some(dec("190.00")));
+    assert_eq!(inv.totals.vat_total_accounting, Some(dec("2090.00")));
+}
+
+/// Bug B of the review: EN 16931 lets BT-6 equal BT-5, and then the file has two totals in one
+/// currency. They were refused as a duplicate; now the first is BT-110 and the second BT-111.
+#[test]
+fn when_bt_6_equals_bt_5_the_order_decides() {
+    let inv = read_str(&with_vat_currency(
+        "EUR",
+        "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount><ram:TaxTotalAmount currencyID=\"EUR\">190.01</ram:TaxTotalAmount>",
+    ))
+    .unwrap();
+    assert_eq!(inv.vat_accounting_currency.as_deref(), Some("EUR"));
+    assert_eq!(inv.totals.vat_total, Some(dec("190.00")));
+    assert_eq!(inv.totals.vat_total_accounting, Some(dec("190.01")));
+
+    // One total only (as in CEN's sample-discount-price.xml): it is BT-110; that BT-111 is
+    // missing is for validation (BR-53) to say.
+    let inv = read_str(&with_vat_currency(
+        "EUR",
+        "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>",
+    ))
+    .unwrap();
+    assert_eq!(inv.totals.vat_total, Some(dec("190.00")));
+    assert_eq!(inv.totals.vat_total_accounting, None);
+
+    let e = err(&with_vat_currency(
+        "EUR",
+        "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount><ram:TaxTotalAmount currencyID=\"EUR\">190.01</ram:TaxTotalAmount><ram:TaxTotalAmount currencyID=\"EUR\">190.02</ram:TaxTotalAmount>",
+    ));
+    assert_eq!(
+        e,
+        "BT-111 total VAT amount in accounting currency \"190.02\" is not valid: appears more than once"
+    );
+}
+
+#[test]
+fn with_bt_6_a_total_in_a_third_currency_is_refused() {
+    let want = "BT-111 total VAT amount in accounting currency \"200.00\" is not valid: its currency USD is neither the invoice currency EUR nor the VAT accounting currency SEK";
+    let e = err(&with_vat_currency(
+        "SEK",
+        "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount><ram:TaxTotalAmount currencyID=\"USD\">200.00</ram:TaxTotalAmount>",
+    ));
+    assert_eq!(e, want);
+
+    let e = err(&with_vat_currency(
+        "EUR",
+        "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount><ram:TaxTotalAmount currencyID=\"USD\">200.00</ram:TaxTotalAmount>",
+    ));
+    assert_eq!(e, want.replace("currency SEK", "currency EUR"));
+}
+
 // ---- Depth limit (prescan) ----------------------------------------------------------------------
 
 const TOO_DEEP: &str = "not well-formed XML: elements are nested more than 100 deep";

@@ -43,6 +43,11 @@ fn cii_01_with_every_term() -> String {
     );
     let s = edit(
         &s,
+        "<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>",
+        "<ram:TaxCurrencyCode>SEK</ram:TaxCurrencyCode>\n      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>",
+    );
+    let s = edit(
+        &s,
         "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>",
         "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>\n        <ram:TaxTotalAmount currencyID=\"SEK\">2090.00</ram:TaxTotalAmount>\n        <ram:RoundingAmount>0.04</ram:RoundingAmount>",
     );

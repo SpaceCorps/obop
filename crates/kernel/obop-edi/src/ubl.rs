@@ -6,6 +6,7 @@ use roxmltree::Node;
 
 use crate::error::ReadError;
 use crate::model::{Date, EInvoice, Format, Line, Party, Syntax, Totals, VatGroup};
+use crate::vat_totals::{BT110, vat_totals};
 use crate::xml::{
     Ns, child, child_in, children, opt_decimal, opt_text, path, req_decimal, req_text,
 };
@@ -23,6 +24,7 @@ const BT1: &str = "BT-1 invoice number";
 const BT2: &str = "BT-2 issue date";
 const BT3: &str = "BT-3 invoice type code";
 const BT5: &str = "BT-5 invoice currency code";
+const BT6: &str = "BT-6 VAT accounting currency code";
 const BT9: &str = "BT-9 payment due date";
 const BT10: &str = "BT-10 buyer reference";
 const BT20: &str = "BT-20 payment terms";
@@ -85,6 +87,7 @@ pub(crate) fn read(root: Node<'_, '_>, kind: Kind) -> Result<EInvoice, ReadError
     let type_code = req_text(get(kind.type_code(), BT3)?, BT3)?;
     let issue_date = date(get("IssueDate", BT2)?, BT2)?.ok_or_else(|| ReadError::missing(BT2))?;
     let currency = req_text(get("DocumentCurrencyCode", BT5)?, BT5)?;
+    let vat_accounting_currency = opt_text(get("TaxCurrencyCode", BT6)?, BT6)?;
     let buyer_reference = opt_text(get("BuyerReference", BT10)?, BT10)?;
     let due_date = match kind {
         Kind::Invoice => date(get("DueDate", BT9)?, BT9)?,
@@ -134,7 +137,7 @@ pub(crate) fn read(root: Node<'_, '_>, kind: Kind) -> Result<EInvoice, ReadError
         return Err(ReadError::missing("BG-23 VAT breakdown"));
     }
 
-    let totals = totals(root, &currency)?;
+    let totals = totals(root, &currency, vat_accounting_currency.as_deref())?;
 
     let lines = children(root, CAC, kind.line())
         .enumerate()
@@ -152,6 +155,7 @@ pub(crate) fn read(root: Node<'_, '_>, kind: Kind) -> Result<EInvoice, ReadError
         issue_date,
         due_date,
         currency,
+        vat_accounting_currency,
         buyer_reference,
         payment_terms,
         preceding_invoice,
@@ -241,38 +245,26 @@ fn vat_group(node: Node<'_, '_>, n: usize) -> Result<VatGroup, ReadError> {
 }
 
 /// BG-22 from `cac:LegalMonetaryTotal`, and BT-110 and BT-111 from `cac:TaxTotal/cbc:TaxAmount`.
-fn totals(root: Node<'_, '_>, currency: &str) -> Result<Totals, ReadError> {
+fn totals(
+    root: Node<'_, '_>,
+    currency: &str,
+    vat_currency: Option<&str>,
+) -> Result<Totals, ReadError> {
     const BT106: &str = "BT-106 sum of line net amounts";
     const BT107: &str = "BT-107 sum of allowances";
     const BT108: &str = "BT-108 sum of charges";
     const BT109: &str = "BT-109 total without VAT";
-    const BT110: &str = "BT-110 total VAT amount";
-    const BT111: &str = "BT-111 total VAT amount in accounting currency";
     const BT112: &str = "BT-112 total with VAT";
     const BT113: &str = "BT-113 paid amount";
     const BT114: &str = "BT-114 rounding amount";
     const BT115: &str = "BT-115 amount due for payment";
 
-    // cac:TaxTotal repeats: the one in the invoice currency (or without currencyID) carries
-    // BT-110, one in another currency carries BT-111.
-    let (mut vat_total, mut vat_total_accounting) = (None, None);
+    // cac:TaxTotal repeats, once for BT-110 and once for BT-111; see `vat_totals`.
+    let mut amounts = Vec::new();
     for total in children(root, CAC, "TaxTotal") {
-        let Some(amount) = child(total, CBC, "TaxAmount", BT110)? else {
-            continue;
-        };
-        let in_invoice_currency = amount.attribute("currencyID").is_none_or(|c| c == currency);
-        let (slot, term) = if in_invoice_currency {
-            (&mut vat_total, BT110)
-        } else {
-            (&mut vat_total_accounting, BT111)
-        };
-        let value = opt_decimal(Some(amount), term)?;
-        if slot.is_some() {
-            let shown = value.map(|v| v.to_string()).unwrap_or_default();
-            return Err(ReadError::invalid(term, shown, "appears more than once"));
-        }
-        *slot = value;
+        amounts.extend(child(total, CBC, "TaxAmount", BT110)?);
     }
+    let (vat_total, vat_total_accounting) = vat_totals(amounts, currency, vat_currency)?;
 
     let Some(node) = child(root, CAC, "LegalMonetaryTotal", BT106)? else {
         return Err(ReadError::missing(BT106));
