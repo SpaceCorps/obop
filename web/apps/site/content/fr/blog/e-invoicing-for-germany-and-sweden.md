@@ -1,7 +1,7 @@
 ---
 title: "La facture électronique pour l'Allemagne et la Suède : ce que nous construisons"
 description: "L'Allemagne rend la facture électronique structurée obligatoire entre entreprises en Allemagne à partir de 2028, et les acheteurs publics suédois en reçoivent déjà. Voici comment obop prévoit de les lire, de les vérifier et de les écrire, et ce qui existe aujourd'hui."
-date: "2026-12-06"
+date: "2026-12-11"
 author: "Abhinav Singh"
 ---
 

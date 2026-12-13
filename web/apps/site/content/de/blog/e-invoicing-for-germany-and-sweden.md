@@ -1,7 +1,7 @@
 ---
 title: "E-Rechnung für Deutschland und Schweden: woran wir bauen"
 description: "Deutschland macht die strukturierte elektronische Rechnung ab 2028 zwischen Unternehmen in Deutschland zur Pflicht, und öffentliche Auftraggeber in Schweden empfangen sie schon heute. So will obop sie lesen, prüfen und schreiben, und das gibt es bereits."
-date: "2026-12-06"
+date: "2026-12-11"
 author: "Abhinav Singh"
 ---
 

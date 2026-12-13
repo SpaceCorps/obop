@@ -1,7 +1,7 @@
 ---
 title: "Verkkolaskutus Saksaan ja Ruotsiin: mitä rakennamme"
 description: "Saksa tekee rakenteisesta verkkolaskusta pakollisen Saksassa toimivien yritysten välillä vuodesta 2028, ja Ruotsin julkiset hankkijat ottavat niitä jo vastaan. Näin obop aikoo lukea, tarkistaa ja kirjoittaa niitä, ja tämä on olemassa jo nyt."
-date: "2026-12-06"
+date: "2026-12-11"
 author: "Abhinav Singh"
 ---
 

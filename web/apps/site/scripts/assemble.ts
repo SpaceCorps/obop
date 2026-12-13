@@ -40,6 +40,9 @@ export interface PageRecord {
   alternates: { lang: string; url: string }[];
   headings: string[];
   text: string;
+  /** A blog post's date (YYYY-MM-DD) and author, for the feed and llms.txt; other pages have none. */
+  date?: string;
+  author?: string;
 }
 
 interface Raw {
@@ -254,6 +257,8 @@ export function assemble(): PageRecord[] {
       alternates: [],
       headings: headingsOf(mirrorBody),
       text: p.searchText ?? plain(mirrorBody).slice(0, 4000),
+      ...(typeof p.extra?.["date"] === "string" ? { date: p.extra["date"] } : {}),
+      ...(typeof p.extra?.["author"] === "string" ? { author: p.extra["author"] } : {}),
     };
     records.push(rec);
     out.push({
@@ -385,6 +390,7 @@ export function assemble(): PageRecord[] {
           // A post's date (and author) stands above its title in every language.
           eyebrow: raw.fm["eyebrow"] ?? (post ? postEyebrow(post) : undefined),
           date: post?.date,
+          author: post?.author,
         },
       });
     }

@@ -2469,6 +2469,23 @@ test.describe("crawlers and agents", () => {
       expect.arrayContaining(["BreadcrumbList", "TechArticle"]),
     );
     expect(await types("/pricing/")).toEqual(expect.arrayContaining(["FAQPage"]));
+    expect(await types("/blog/")).toEqual(expect.arrayContaining(["BreadcrumbList", "Blog"]));
+    expect(await types("/blog/e-invoicing-for-germany-and-sweden/")).toEqual(
+      expect.arrayContaining(["BreadcrumbList", "BlogPosting"]),
+    );
+  });
+
+  test("the blog has an RSS feed that every page links to", async ({ page, request }) => {
+    const r = await request.get(`${base()}/blog/feed.xml`);
+    expect(r.status()).toBe(200);
+    const feed = await r.text();
+    expect(feed).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>\n<rss version="2.0"/);
+    expect(feed).toContain("/blog/e-invoicing-for-germany-and-sweden/</link>");
+    await page.goto(`${base()}/docs/`);
+    await expect(page.locator('link[rel="alternate"][type="application/rss+xml"]')).toHaveAttribute(
+      "href",
+      "/blog/feed.xml",
+    );
   });
 
   test("social cards exist as PNG files", async ({ request }) => {

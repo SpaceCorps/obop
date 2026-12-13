@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { messages, type Locale } from "../../i18n/index.ts";
+import { blogPostingLd, isPost } from "./blog.ts";
 import { GEN, GITHUB, SITE_URL } from "./paths.ts";
 
 interface Rec {
@@ -67,7 +68,7 @@ const ORG = {
   ],
 };
 
-/** Structured data for one page: Organization and WebSite on the home page, breadcrumbs, and the type that fits. */
+/** Structured data for one page: Organization and WebSite on the home page, breadcrumbs, and the type that fits (Blog and BlogPosting on the blog). */
 export function jsonLd(c: Ctx): object[] {
   const m = messages[c.locale];
   const lang = m.htmlLang;
@@ -159,6 +160,31 @@ export function jsonLd(c: Ctx): object[] {
         priceCurrency: "EUR",
       },
     });
+  }
+  if (c.path === "/blog/") {
+    out.push({
+      "@context": ctx,
+      "@type": "Blog",
+      "@id": `${SITE_URL}/blog/#blog`,
+      name: c.title.replace(/ \| obop$/, ""),
+      description: c.description,
+      url: c.canonical,
+      inLanguage: c.fm["fallback"] === true ? "en" : lang,
+      publisher: { "@type": "Organization", name: "obop", url: `${SITE_URL}/` },
+    });
+  }
+  if (isPost(c.path) && typeof c.fm["date"] === "string") {
+    out.push(
+      blogPostingLd({
+        url: c.canonical,
+        title: c.title.replace(/ \| obop$/, ""),
+        description: c.description,
+        date: c.fm["date"],
+        author: typeof c.fm["author"] === "string" ? c.fm["author"] : undefined,
+        lang: c.fm["fallback"] === true ? "en" : lang,
+        siteUrl: SITE_URL,
+      }),
+    );
   }
   if (section === "docs") {
     out.push({
