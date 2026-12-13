@@ -375,11 +375,6 @@ export function FormBody(p: FormBodyProps) {
           <Icon name="shield" size={13} /> {t("Some private fields are hidden from you")}
         </p>
       )}
-      {p.error && (
-        <p role="alert" className="error banner">
-          {serverMessage(p.error.raw)}
-        </p>
-      )}
       {p.editable ? (
         <footer className={`formbar${!p.dirty && !creating ? " clean" : ""}`}>
           <Button type="submit" variant="primary" loading={busy} disabled={!p.dirty && !creating}>

@@ -262,6 +262,9 @@ a.smartbtn:hover {
   border-radius: var(--radius-md);
   background: var(--danger-soft);
 }
+.record > .error.banner {
+  margin: 0 1.25rem;
+}
 /* How many characters of a text field are used (D90); shown near the limit, red above it. */
 .hint.counter {
   display: block;
