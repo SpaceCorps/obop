@@ -6,6 +6,7 @@ use roxmltree::Node;
 
 use crate::error::ReadError;
 use crate::model::{Date, EInvoice, Format, Line, Party, Syntax, Totals, VatGroup};
+use crate::vat_totals::vat_totals;
 use crate::xml::{
     Ns, child, child_in, children, opt_decimal, opt_text, path, req_decimal, req_text, text,
 };
@@ -25,6 +26,7 @@ const BT1: &str = "BT-1 invoice number";
 const BT2: &str = "BT-2 issue date";
 const BT3: &str = "BT-3 invoice type code";
 const BT5: &str = "BT-5 invoice currency code";
+const BT6: &str = "BT-6 VAT accounting currency code";
 const BT9: &str = "BT-9 payment due date";
 const BT10: &str = "BT-10 buyer reference";
 const BT20: &str = "BT-20 payment terms";
@@ -81,6 +83,8 @@ pub(crate) fn read(root: Node<'_, '_>) -> Result<EInvoice, ReadError> {
 
     let settlement = child_in(tx, RAM, "ApplicableHeaderTradeSettlement", BT5)?;
     let currency = req_text(child_in(settlement, RAM, "InvoiceCurrencyCode", BT5)?, BT5)?;
+    let vat_accounting_currency =
+        opt_text(child_in(settlement, RAM, "TaxCurrencyCode", BT6)?, BT6)?;
 
     let terms = child_in(settlement, RAM, "SpecifiedTradePaymentTerms", BT20)?;
     let payment_terms = opt_text(child_in(terms, RAM, "Description", BT20)?, BT20)?;
@@ -110,7 +114,7 @@ pub(crate) fn read(root: Node<'_, '_>) -> Result<EInvoice, ReadError> {
         "SpecifiedTradeSettlementHeaderMonetarySummation",
         "BG-22 document totals",
     )?;
-    let totals = totals(summation, &currency)?;
+    let totals = totals(summation, &currency, vat_accounting_currency.as_deref())?;
 
     let lines = tx
         .into_iter()
@@ -130,6 +134,7 @@ pub(crate) fn read(root: Node<'_, '_>) -> Result<EInvoice, ReadError> {
         issue_date,
         due_date,
         currency,
+        vat_accounting_currency,
         buyer_reference,
         payment_terms,
         preceding_invoice,
@@ -203,13 +208,15 @@ fn vat_group(node: Node<'_, '_>, n: usize) -> Result<VatGroup, ReadError> {
 }
 
 /// BG-22 from `ram:SpecifiedTradeSettlementHeaderMonetarySummation`.
-fn totals(node: Option<Node<'_, '_>>, currency: &str) -> Result<Totals, ReadError> {
+fn totals(
+    node: Option<Node<'_, '_>>,
+    currency: &str,
+    vat_currency: Option<&str>,
+) -> Result<Totals, ReadError> {
     const BT106: &str = "BT-106 sum of line net amounts";
     const BT107: &str = "BT-107 sum of allowances";
     const BT108: &str = "BT-108 sum of charges";
     const BT109: &str = "BT-109 total without VAT";
-    const BT110: &str = "BT-110 total VAT amount";
-    const BT111: &str = "BT-111 total VAT amount in accounting currency";
     const BT112: &str = "BT-112 total with VAT";
     const BT113: &str = "BT-113 paid amount";
     const BT114: &str = "BT-114 rounding amount";
@@ -218,23 +225,9 @@ fn totals(node: Option<Node<'_, '_>>, currency: &str) -> Result<Totals, ReadErro
         return Err(ReadError::missing(BT106));
     };
 
-    // ram:TaxTotalAmount repeats: the one in the invoice currency (or without currencyID) is
-    // BT-110, one in another currency is BT-111.
-    let (mut vat_total, mut vat_total_accounting) = (None, None);
-    for t in children(node, RAM, "TaxTotalAmount") {
-        let in_invoice_currency = t.attribute("currencyID").is_none_or(|c| c == currency);
-        let (slot, term) = if in_invoice_currency {
-            (&mut vat_total, BT110)
-        } else {
-            (&mut vat_total_accounting, BT111)
-        };
-        let value = opt_decimal(Some(t), term)?;
-        if slot.is_some() {
-            let shown = value.map(|v| v.to_string()).unwrap_or_default();
-            return Err(ReadError::invalid(term, shown, "appears more than once"));
-        }
-        *slot = value;
-    }
+    // ram:TaxTotalAmount repeats, once for BT-110 and once for BT-111; see `vat_totals`.
+    let amounts = children(node, RAM, "TaxTotalAmount");
+    let (vat_total, vat_total_accounting) = vat_totals(amounts, currency, vat_currency)?;
 
     let get = |name, term| child(node, RAM, name, term);
     Ok(Totals {

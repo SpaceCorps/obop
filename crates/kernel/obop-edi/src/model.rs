@@ -26,6 +26,10 @@ pub struct EInvoice {
     pub due_date: Option<Date>,
     /// BT-5 invoice currency code (ISO 4217), for example `EUR`.
     pub currency: String,
+    /// BT-6 VAT accounting currency code (ISO 4217), when VAT is accounted in another currency
+    /// than BT-5. EN 16931 lets it equal BT-5; Peppol does not (PEPPOL-EN16931-R005), which is
+    /// validation's to say.
+    pub vat_accounting_currency: Option<String>,
     /// BT-10 buyer reference (in Germany: the Leitweg-ID or an order reference).
     pub buyer_reference: Option<String>,
     /// BT-20 payment terms, as written.
@@ -171,7 +175,7 @@ pub struct Totals {
     pub without_vat: Decimal,
     /// BT-110 total VAT, in the invoice currency.
     pub vat_total: Option<Decimal>,
-    /// BT-111 total VAT in the VAT accounting currency, when that differs from BT-5.
+    /// BT-111 total VAT in the VAT accounting currency (BT-6), also when BT-6 equals BT-5.
     pub vat_total_accounting: Option<Decimal>,
     /// BT-112 total with VAT.
     pub with_vat: Decimal,

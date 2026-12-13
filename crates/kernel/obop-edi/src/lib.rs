@@ -38,6 +38,7 @@ mod error;
 mod model;
 mod prescan;
 mod ubl;
+mod vat_totals;
 mod xml;
 
 pub use error::ReadError;

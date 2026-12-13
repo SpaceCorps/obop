@@ -366,3 +366,58 @@ fn a_tax_total_in_another_currency_is_bt_111() {
     // The breakdown is unchanged: the second total has no subtotals.
     assert_eq!(inv.vat_breakdown.len(), 1);
 }
+
+/// Sample 02 with BT-6 `vat_currency` and a second `cac:TaxTotal` holding `amount`.
+fn with_vat_currency(vat_currency: &str, amount: &str) -> String {
+    let s = edit(
+        S02,
+        "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>",
+        &format!(
+            "<cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>\n  <cbc:TaxCurrencyCode>{vat_currency}</cbc:TaxCurrencyCode>"
+        ),
+    );
+    edit(
+        &s,
+        "  <cac:LegalMonetaryTotal>",
+        &format!("  <cac:TaxTotal>{amount}</cac:TaxTotal>\n  <cac:LegalMonetaryTotal>"),
+    )
+}
+
+#[test]
+fn bt_6_is_read_and_absent_by_default() {
+    assert_eq!(read_str(S02).unwrap().vat_accounting_currency, None);
+    let inv = read_str(&with_vat_currency(
+        "SEK",
+        "<cbc:TaxAmount currencyID=\"SEK\">2006.40</cbc:TaxAmount>",
+    ))
+    .unwrap();
+    assert_eq!(inv.vat_accounting_currency.as_deref(), Some("SEK"));
+    assert_eq!(inv.totals.vat_total, Some(dec("182.40")));
+    assert_eq!(inv.totals.vat_total_accounting, Some(dec("2006.40")));
+}
+
+/// Bug B of the review, in UBL: see the CII test of the same name.
+#[test]
+fn when_bt_6_equals_bt_5_the_order_decides() {
+    let inv = read_str(&with_vat_currency(
+        "EUR",
+        "<cbc:TaxAmount currencyID=\"EUR\">182.41</cbc:TaxAmount>",
+    ))
+    .unwrap();
+    assert_eq!(inv.vat_accounting_currency.as_deref(), Some("EUR"));
+    assert_eq!(inv.totals.vat_total, Some(dec("182.40")));
+    assert_eq!(inv.totals.vat_total_accounting, Some(dec("182.41")));
+    assert_eq!(inv.vat_breakdown.len(), 1);
+}
+
+#[test]
+fn with_bt_6_a_total_in_a_third_currency_is_refused() {
+    let e = err(&with_vat_currency(
+        "SEK",
+        "<cbc:TaxAmount currencyID=\"USD\">200.00</cbc:TaxAmount>",
+    ));
+    assert_eq!(
+        e,
+        "BT-111 total VAT amount in accounting currency \"200.00\" is not valid: its currency USD is neither the invoice currency EUR nor the VAT accounting currency SEK"
+    );
+}
