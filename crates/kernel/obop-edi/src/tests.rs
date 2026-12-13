@@ -746,3 +746,22 @@ fn a_namespace_fan_out_is_refused_before_parsing() {
     );
     assert_eq!(err(&xml), TOO_MANY_NAMESPACES);
 }
+
+// ---- Large files --------------------------------------------------------------------------------
+
+#[test]
+fn a_file_larger_than_50_mb_is_read_with_a_warning() {
+    assert_eq!(LARGE_FILE_BYTES, 50_000_000);
+    assert_eq!(size_warning(S01.len()), None);
+    assert_eq!(size_warning(LARGE_FILE_BYTES), None);
+    let mut big = S01.as_bytes().to_vec();
+    big.resize(LARGE_FILE_BYTES + 1, b' ');
+    assert_eq!(
+        size_warning(big.len()).as_deref(),
+        Some(
+            "the file is larger than 50 MB (50.0 MB); it was read, but an e-invoice is rarely this large"
+        )
+    );
+    // A large file is not refused: trailing white space after the root is allowed.
+    assert_eq!(read(&big).unwrap().number, "RE-2026-4711");
+}
