@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { defineConfig, type HeadConfig } from "vitepress";
 import { LOCALES, messages, type Locale } from "../i18n/index.ts";
 import { GITHUB, SITE_URL } from "../scripts/lib/paths.ts";
+import { FEED_PATH, isPost } from "../scripts/lib/blog.ts";
 import { jsonLd } from "../scripts/lib/jsonld.ts";
 import { OPENAPI_PATH, OPENAPI_TYPE } from "../scripts/lib/openapi.ts";
 import { THEME_SCRIPT } from "../scripts/lib/theme-script.ts";
@@ -91,7 +92,13 @@ export default defineConfig({
     const description = pageData.description;
     head.push(
       ["meta", { property: "og:site_name", content: "obop" }],
-      ["meta", { property: "og:type", content: fm["section"] === "docs" ? "article" : "website" }],
+      [
+        "meta",
+        {
+          property: "og:type",
+          content: fm["section"] === "docs" || isPost(text(fm["pagePath"])) ? "article" : "website",
+        },
+      ],
       ["meta", { property: "og:title", content: title }],
       ["meta", { property: "og:description", content: description }],
       ["meta", { property: "og:url", content: canonical }],
@@ -105,6 +112,8 @@ export default defineConfig({
       ["meta", { name: "twitter:description", content: description }],
       ["meta", { name: "twitter:image", content: ogImage }],
     );
+    if (isPost(path) && text(fm["date"]))
+      head.push(["meta", { property: "article:published_time", content: text(fm["date"]) }]);
     for (const l of LOCALES) {
       if (l !== locale && alts.some((a) => a.lang === messages[l].htmlLang))
         head.push(["meta", { property: "og:locale:alternate", content: messages[l].ogLocale }]);
@@ -145,6 +154,10 @@ export default defineConfig({
     ["link", { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }],
     ["link", { rel: "sitemap", type: "application/xml", href: "/sitemap.xml" }],
     ["link", { rel: "alternate", type: "text/plain", href: "/llms.txt", title: "llms.txt" }],
+    [
+      "link",
+      { rel: "alternate", type: "application/rss+xml", href: FEED_PATH, title: "obop blog" },
+    ],
     ["link", { rel: "describedby", type: OPENAPI_TYPE, href: OPENAPI_PATH, title: "OpenAPI" }],
     ["link", { rel: "author", href: "/humans.txt" }],
   ],

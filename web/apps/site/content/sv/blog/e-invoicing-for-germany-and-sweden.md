@@ -1,7 +1,7 @@
 ---
 title: "E-faktura för Tyskland och Sverige: det här bygger vi"
 description: "Tyskland gör strukturerade e-fakturor obligatoriska mellan företag i Tyskland från 2028, och svenska upphandlande myndigheter tar redan emot dem. Så här planerar obop att läsa, kontrollera och skriva dem, och det här finns i dag."
-date: "2026-12-06"
+date: "2026-12-11"
 author: "Abhinav Singh"
 ---
 

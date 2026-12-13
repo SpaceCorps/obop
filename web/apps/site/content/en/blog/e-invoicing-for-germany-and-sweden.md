@@ -1,7 +1,7 @@
 ---
 title: "E-invoicing for Germany and Sweden: what we are building"
 description: "Germany makes structured e-invoices compulsory between businesses in Germany from 2028, and Swedish public buyers already receive them. This is how obop plans to read, check and write them, and what exists today."
-date: "2026-12-06"
+date: "2026-12-11"
 author: "Abhinav Singh"
 ---
 

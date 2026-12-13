@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { DOCS_NAV } from "../data/docs-nav.ts";
 import { LOCALES, messages } from "../i18n/index.ts";
 import type { PageRecord } from "./assemble.ts";
+import { FEED_PATH, isPost, rssFeed, type Post } from "./lib/blog.ts";
 import { loadChangelog } from "./lib/changelog.ts";
 import { appleTouchIcon, cardSvg, renderPng } from "./lib/og.ts";
 import { OPENAPI_PATH, publishOpenApi } from "./lib/openapi.ts";
@@ -248,6 +249,17 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     agents: "Agents: set up AI agents to work with obop",
     reference: "Reference",
   };
+  // The English posts, newest first: the Blog section of llms.txt and the RSS feed (7b).
+  const posts: Post[] = en
+    .filter((r) => isPost(r.path) && r.date)
+    .map((r) => ({
+      path: r.path,
+      title: r.title,
+      description: r.description,
+      date: r.date!,
+      author: r.author,
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
   const llms = [
     "# obop",
     "",
@@ -279,6 +291,11 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
       "/changelog/",
       "/blog/",
     ]),
+    "## Blog",
+    "",
+    ...posts.map((p) => `- [${p.title}](${loc(by(p.path)!.mdUrl)}): ${p.date}. ${p.description}`),
+    `- [RSS feed](${loc(FEED_PATH)}): every post, newest first`,
+    "",
     "## Apps",
     "",
     ...en.filter((r) => /^\/apps\/[^/]+\/$/.test(r.path)).map(link),
@@ -305,6 +322,16 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     "",
   ];
   write("llms.txt", llms.join("\n"));
+
+  // 7b. The blog's RSS feed (English posts).
+  write(
+    FEED_PATH.slice(1),
+    rssFeed(posts, {
+      url: SITE_URL,
+      title: "obop blog",
+      description: by("/blog/")?.description ?? messages.en.description,
+    }),
+  );
   const full = en
     .filter((r) => r.section !== "search")
     .map((r) => {
