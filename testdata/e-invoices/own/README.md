@@ -29,7 +29,7 @@ Nothing here is a real business or a real invoice.
 
 ## The Swedish samples and the rules they follow
 
-Each rule below was read in the Peppol BIS Billing 3.0.22 rule files: [`PEPPOL-EN16931-UBL.sch`](https://github.com/OpenPEPPOL/peppol-bis-invoice-3/blob/38d693d71d28d813781323a6ca97324edcc4d239/rules/sch/PEPPOL-EN16931-UBL.sch) and [`CEN-EN16931-UBL.sch`](https://github.com/OpenPEPPOL/peppol-bis-invoice-3/blob/38d693d71d28d813781323a6ca97324edcc4d239/rules/sch/CEN-EN16931-UBL.sch), tag `3.0.22`, commit `38d693d7`, retrieved 2026-12-09. The rule list is published at [docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/).
+Each rule below was read in the Peppol BIS Billing 3.1.0 rule files: [`PEPPOL-EN16931-UBL.sch`](https://github.com/OpenPEPPOL/peppol-bis-invoice-3/blob/35f81dfd97a01043af84e4c546686fd6ff824877/rules/sch/PEPPOL-EN16931-UBL.sch) and [`CEN-EN16931-UBL.sch`](https://github.com/OpenPEPPOL/peppol-bis-invoice-3/blob/35f81dfd97a01043af84e4c546686fd6ff824877/rules/sch/CEN-EN16931-UBL.sch), tag `3.1.0`, commit `35f81dfd`, retrieved 2026-12-12. The rule list is published at [docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/).
 
 | Rule | What the samples do |
 |---|---|
@@ -41,7 +41,7 @@ Each rule below was read in the Peppol BIS Billing 3.0.22 rule files: [`PEPPOL-E
 | SE-R-001, SE-R-002 | the Swedish seller's VAT id has 14 characters, the last 12 numeric |
 | SE-R-003, SE-R-004, SE-R-013 | the seller's organisation number (`PartyLegalEntity/CompanyID`) is numeric, has 10 digits and a valid Luhn check digit |
 | SE-R-005 | the seller's other `PartyTaxScheme` (not `VAT`) says `Godkänd för F-skatt` |
-| SE-R-006 | category `S` uses only 25, 12 or 6 % |
+| SE-R-006 | category `S` uses only 25, 12 or 6 %; since 3.1.0 the rule applies only when the buyer is Swedish too (10 and 11; 12 has a German buyer) |
 | BR-AE-02 | 12 has the seller's and the buyer's VAT ids |
 | BR-AE-05, BR-AE-08, BR-AE-09 | 12: the AE line has rate 0, the AE taxable amount is the line total, the AE tax amount is 0 |
 | BR-AE-10, BR-CL-22, PEPPOL-EN16931-P0107 | 12: the AE breakdown has the code `VATEX-EU-AE` (from the VATEX list, only with category AE) and the text "Omvänd betalningsskyldighet" (Swedish for reverse charge) |
@@ -57,6 +57,6 @@ The VAT rate of each line in 10 follows Skatteverket's page ["Momssatser och und
 
 **What was checked.** Files 01 to 07 validate against the XML schemas: UBL 2.1 from OASIS for 02, and the CII D16B schema of the CEN artefacts 1.3.17 for the others. The amounts agree with `expected.json`, except in 05, which is wrong on purpose. **None of them has been run through the KoSIT validator.** That is singhabhiav-21/obop#7.
 
-Files 10 to 12 validate against the OASIS UBL 2.1 schemas (`UBL-Invoice-2.1.xsd`, `UBL-CreditNote-2.1.xsd`) and pass both Peppol BIS Billing 3.0.22 rule files above with no failed assertion, fatal or warning. They were run on 2026-12-09 with Saxon-HE 12.7 and SchXslt 1.10.1. The tools ran locally and are not part of the repository or of CI. A copy of 10 with a wrong Luhn digit, a 13 % rate and no F-skatt text failed SE-R-005, SE-R-006, SE-R-013, PEPPOL-COMMON-R049, BR-S-09 and BR-CO-17, which shows the run can fail. They have not been through a Peppol access point.
+Files 10 to 12 validate against the OASIS UBL 2.1 schemas (`UBL-Invoice-2.1.xsd`, `UBL-CreditNote-2.1.xsd`) and pass both Peppol BIS Billing 3.1.0 rule files above with no failed assertion, fatal or warning. They were run on 2026-12-12: the schemas with xmllint (libxml2 2.13.1), the rule files with Saxon-HE 12.7 and SchXslt 1.10.1. The tools ran locally and are not part of the repository or of CI. A copy of 10 with a wrong Luhn digit, a 13 % rate and no F-skatt text failed SE-R-005, SE-R-006, SE-R-013, PEPPOL-COMMON-R049, BR-S-09 and BR-CO-17, which shows the run can fail. They have not been through a Peppol access point.
 
 Written for obop by its contributors; Apache-2.0 like the rest of the repository.
