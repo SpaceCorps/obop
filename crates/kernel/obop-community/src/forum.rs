@@ -618,7 +618,7 @@ impl Community {
         } else {
             let _ = write!(
                 b,
-                "<p class=\"notice\">{} <a href=\"{}\">{}</a> · <a href=\"{}\">{}</a></p>",
+                "<p class=\"notice\">{} <a href=\"{}\" rel=\"nofollow\">{}</a> · <a href=\"{}\">{}</a></p>",
                 esc(ctx.t("forum.login_to_post")),
                 esc(&ctx.lpath(&format!(
                     "/community/login?next={}",
@@ -812,7 +812,7 @@ impl Community {
             } else {
                 let _ = write!(
                     b,
-                    "<p class=\"notice\">{} <a href=\"{}\">{}</a> · <a href=\"{}\">{}</a></p>",
+                    "<p class=\"notice\">{} <a href=\"{}\" rel=\"nofollow\">{}</a> · <a href=\"{}\">{}</a></p>",
                     esc(ctx.t("forum.login_to_reply")),
                     esc(&ctx.lpath(&format!("/community/login?next={}", urlenc(&canonical)))),
                     esc(ctx.t("nav.login")),
