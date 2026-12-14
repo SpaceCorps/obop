@@ -9,6 +9,7 @@ interface Rec {
   path: string;
   url: string;
   title: string;
+  fallback?: boolean;
 }
 
 let cache: Rec[] | undefined;
@@ -87,14 +88,6 @@ export function jsonLd(c: Ctx): object[] {
       description: m.description,
       inLanguage: lang,
       publisher: { "@id": `${SITE_URL}/#organization` },
-      potentialAction: {
-        "@type": "SearchAction",
-        target: {
-          "@type": "EntryPoint",
-          urlTemplate: `${SITE_URL}/search/?q={search_term_string}`,
-        },
-        "query-input": "required name=search_term_string",
-      },
     });
     out.push({
       "@context": ctx,
@@ -131,7 +124,8 @@ export function jsonLd(c: Ctx): object[] {
         "@type": "ListItem",
         position: i + 2,
         name: rec?.title ?? p,
-        item: `${SITE_URL}${c.locale === "en" ? "" : `/${c.locale}`}${acc}/`,
+        // An untranslated page is named at its English address, the canonical one.
+        item: `${SITE_URL}${rec?.fallback ? `${acc}/` : `${c.locale === "en" ? "" : `/${c.locale}`}${acc}/`}`,
       });
     });
     out.push({ "@context": ctx, "@type": "BreadcrumbList", itemListElement: items });
@@ -183,6 +177,7 @@ export function jsonLd(c: Ctx): object[] {
         author: typeof c.fm["author"] === "string" ? c.fm["author"] : undefined,
         lang: c.fm["fallback"] === true ? "en" : lang,
         siteUrl: SITE_URL,
+        image: `${SITE_URL}/og/${c.fm["fallback"] === true ? "en" : c.locale}${c.path.slice(0, -1)}.png`,
       }),
     );
   }
