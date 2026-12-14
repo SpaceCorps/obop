@@ -1,0 +1,327 @@
+{
+ "_about": "Rotation for daily/README.md: one topic = one post. 'sources' are repository paths the post is written from (read them, never write from memory). 'angle' is the question the post answers. Mark a topic used in daily/state.json only in the PR that publishes its post.",
+ "topics": [
+  {
+   "id": "agents-propose-humans-approve",
+   "kind": "ai-agents",
+   "angle": "How obop lets AI agents propose and people approve: the plan id, the approval loop and its honest limits",
+   "sources": [
+    "web/apps/site/content/en/docs/agents/approvals.md",
+    "web/apps/site/content/en/docs/agents/index.md",
+    "web/apps/site/content/en/docs/concepts/workflows-and-approvals.md",
+    "docs/spec/ai.md",
+    "crates/kernel/obop-commands"
+   ]
+  },
+  {
+   "id": "one-command-three-doors-cli-rest-mcp",
+   "kind": "architecture",
+   "angle": "One command catalogue behind the CLI, the REST API and MCP: what that means in practice",
+   "sources": [
+    "web/apps/site/content/en/docs/agents/cli.md",
+    "web/apps/site/content/en/docs/agents/rest.md",
+    "web/apps/site/content/en/docs/agents/mcp.md",
+    "docs/spec/cli.md",
+    "crates/kernel/obop-registry",
+    "crates/kernel/obop-mcp",
+    "crates/kernel/obop-http"
+   ]
+  },
+  {
+   "id": "self-hosting-obop-docker-postgresql",
+   "kind": "self-hosting",
+   "angle": "Self-hosting obop with Docker and PostgreSQL: what runs today, what to set and what you do yourself",
+   "sources": [
+    "web/apps/site/content/en/docs/getting-started.md",
+    "web/apps/site/content/en/docs/reference/self-hosting.md",
+    "web/apps/site/content/en/docs/reference/environment.md",
+    "docs/DEPLOY.md",
+    "Dockerfile",
+    "docker-compose.yml"
+   ]
+  },
+  {
+   "id": "masking-personal-data-from-agents",
+   "kind": "ai-agents",
+   "angle": "How obop hides personal data from AI agents: mask tokens, withheld fields and what is not covered",
+   "sources": [
+    "web/apps/site/content/en/docs/agents/masking.md",
+    "web/apps/site/content/en/docs/concepts/data-classes-and-masking.md",
+    "crates/kernel/obop-masking",
+    "docs/spec/security-privacy.md"
+   ]
+  },
+  {
+   "id": "agent-tokens-scopes-and-revocation",
+   "kind": "ai-agents",
+   "angle": "Agent tokens in obop: scopes that only narrow, shown once, and how to revoke",
+   "sources": [
+    "web/apps/site/content/en/docs/agents/tokens.md",
+    "web/apps/site/content/en/docs/agents/safety.md",
+    "web/apps/site/content/en/docs/concepts/permission-groups.md",
+    "crates/kernel/obop-auth"
+   ]
+  },
+  {
+   "id": "data-model-one-shared-model",
+   "kind": "architecture",
+   "angle": "The data model: one shared model for every app, how fields, data classes and refs are declared",
+   "sources": [
+    "web/apps/site/content/en/docs/concepts/apps-and-modules.md",
+    "docs/MODULES.md",
+    "docs/ARCHITECTURE.md",
+    "docs/CONVENTIONS.md",
+    "crates/kernel/obop-types"
+   ]
+  },
+  {
+   "id": "writing-an-obop-module-manifest",
+   "kind": "modules",
+   "angle": "Writing an obop module: models, fields, groups and actions in one obop.toml",
+   "sources": [
+    "docs/MODULES.md",
+    "web/apps/site/content/en/docs/reference/module-manifest.md",
+    "packages/helpdesk.toml",
+    "packages/projects.toml",
+    "crates/kernel/obop-pkg"
+   ]
+  },
+  {
+   "id": "modules-and-marketplace",
+   "kind": "modules",
+   "angle": "Modules and the free marketplace: install, version pinning, OSI-licence rule and what exists today",
+   "sources": [
+    "docs/MODULES.md",
+    "web/apps/site/content/en/docs/concepts/apps-and-modules.md",
+    "web/apps/site/content/en/marketplace.md",
+    "crates/kernel/obop-registry",
+    "crates/kernel/obop-pkg"
+   ]
+  },
+  {
+   "id": "invoicing-app-gapless-numbers",
+   "kind": "feature",
+   "angle": "The Invoicing app: draft, post, a gapless yearly number series and what an agent may do",
+   "sources": [
+    "web/apps/site/data/apps.ts",
+    "docs/spec/finance.md",
+    "crates/modules/invoicing"
+   ]
+  },
+  {
+   "id": "e-invoicing-reader-obop-edi",
+   "kind": "e-invoicing",
+   "angle": "obop-edi: reading XRechnung, Peppol BIS and EN 16931 files in CII and UBL, and what it does not do yet",
+   "sources": [
+    "crates/kernel/obop-edi",
+    "docs/spec/finance.md",
+    "docs/LOCALIZATION.md",
+    "web/apps/site/content/en/blog/e-invoicing-for-germany-and-sweden.md"
+   ]
+  },
+  {
+   "id": "crm-pipeline-leads",
+   "kind": "feature",
+   "angle": "The CRM app: leads, stages and actions an agent can run without approval",
+   "sources": [
+    "crates/modules/crm",
+    "docs/spec/sales-crm.md",
+    "web/apps/site/data/apps.ts"
+   ]
+  },
+  {
+   "id": "sales-quotations-to-orders",
+   "kind": "feature",
+   "angle": "The Sales app: quotations and orders on the same records as CRM and Invoicing",
+   "sources": [
+    "crates/modules/sales",
+    "docs/spec/sales-crm.md",
+    "web/apps/site/data/apps.ts"
+   ]
+  },
+  {
+   "id": "contacts-and-products-base",
+   "kind": "feature",
+   "angle": "Contacts and Products: the base every other app builds on",
+   "sources": [
+    "crates/modules/base",
+    "crates/modules/product",
+    "docs/PRODUCT.md",
+    "web/apps/site/data/apps.ts"
+   ]
+  },
+  {
+   "id": "rest-api-and-openapi",
+   "kind": "api",
+   "angle": "The REST API and its OpenAPI description: POST /api/{model}/{command}, status codes and tools you can generate",
+   "sources": [
+    "web/apps/site/content/en/docs/reference/rest-api.md",
+    "docs/spec/integrations.md",
+    "crates/kernel/obop-http",
+    "web/apps/site/scripts/lib/openapi.ts"
+   ]
+  },
+  {
+   "id": "design-system-and-ui-guidelines",
+   "kind": "design-system",
+   "angle": "The design system: one set of tokens, a registry-driven back office and accessibility rules",
+   "sources": [
+    "docs/spec/ux.md",
+    "docs/UI-GUIDELINES.md",
+    "docs/brand/DESIGN-SYSTEM.md",
+    "web/packages/ui",
+    "web/apps/backoffice"
+   ]
+  },
+  {
+   "id": "backups-restore-and-migrations",
+   "kind": "self-hosting",
+   "angle": "Backups, restore drills and migration gates: how obop protects the data you host yourself",
+   "sources": [
+    "web/apps/site/content/en/docs/reference/self-hosting.md",
+    "docs/DEPLOY.md",
+    "docs/RUNBOOK-RECOVERY.md",
+    "crates/kernel/obop-migrate"
+   ]
+  },
+  {
+   "id": "books-protected-by-the-database",
+   "kind": "architecture",
+   "angle": "Why the books should be protected by the database: balance, immutability and gapless numbers, and what is built so far",
+   "sources": [
+    "docs/spec/finance.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DEPLOY.md",
+    "crates/kernel/obop-storage"
+   ]
+  },
+  {
+   "id": "what-obop-is-and-is-not-yet",
+   "kind": "status",
+   "angle": "What obop is, what exists today and what is still a plan: a status report",
+   "sources": [
+    "README.md",
+    "web/apps/site/content/en/roadmap.md",
+    "docs/ROADMAP.md",
+    "web/apps/site/content/en/about"
+   ]
+  },
+  {
+   "id": "obop-vs-odoo-clean-room",
+   "kind": "comparison",
+   "angle": "Odoo as the functional reference: what clean-room means, what obop keeps and where it differs",
+   "sources": [
+    "docs/ODOO-STRENGTHS.md",
+    "docs/research/01-odoo-app-catalog.md",
+    "docs/BUSINESS.md",
+    "docs/DECISIONS.md"
+   ]
+  },
+  {
+   "id": "licence-apache-and-no-paid-tier",
+   "kind": "licensing",
+   "angle": "Apache-2.0, no paid tier: what the licence decisions say and the one planned hosting service",
+   "sources": [
+    "LICENSE",
+    "docs/BUSINESS.md",
+    "docs/DECISIONS.md",
+    "web/apps/site/data/hosting.ts"
+   ]
+  },
+  {
+   "id": "german-localization-pack",
+   "kind": "e-invoicing",
+   "angle": "The German pack: XRechnung, ZUGFeRD, DATEV and GoBD as a signed, tested country pack",
+   "sources": [
+    "docs/LOCALIZATION.md",
+    "docs/spec/finance.md",
+    "web/apps/site/content/en/roadmap.md"
+   ]
+  },
+  {
+   "id": "swedish-accounting-sie",
+   "kind": "feature",
+   "angle": "Swedish accounting in obop: the accounting_se package and SIE files",
+   "sources": [
+    "docs/spec/accounting-se.md",
+    "packages/accounting_se.toml",
+    "crates/kernel/obop-sie"
+   ]
+  },
+  {
+   "id": "connectors-webhooks-and-integrations",
+   "kind": "integrations",
+   "angle": "Connectors: webhooks, transfer logs and how integrations stay under approval",
+   "sources": [
+    "web/apps/site/content/en/docs/concepts/connectors.md",
+    "docs/CONNECTORS.md",
+    "docs/spec/integrations.md",
+    "crates/kernel/obop-connectors"
+   ]
+  },
+  {
+   "id": "two-factor-and-passkeys",
+   "kind": "security",
+   "angle": "Two-factor sign-in and passkeys in obop: what is required and what is tried",
+   "sources": [
+    "web/apps/site/content/en/docs/concepts/two-factor-authentication.md",
+    "web/apps/site/content/en/docs/reference/security.md",
+    "docs/spec/security-privacy.md",
+    "crates/kernel/obop-auth"
+   ]
+  },
+  {
+   "id": "web-shop-and-ecommerce",
+   "kind": "feature",
+   "angle": "The web shop and the eCommerce package: what the docs say works and what does not",
+   "sources": [
+    "web/apps/site/content/en/docs/web-shop.md",
+    "docs/STOREFRONT.md",
+    "packages/ecommerce.toml",
+    "docs/spec/retail-commerce-marketing.md"
+   ]
+  },
+  {
+   "id": "helpdesk-package-with-agents",
+   "kind": "feature",
+   "angle": "The Helpdesk package: tickets, the helpdesk.agent group and an AI agent triaging them",
+   "sources": [
+    "packages/helpdesk.toml",
+    "docs/spec/services.md",
+    "web/apps/site/content/en/docs/agents/workflows.md"
+   ]
+  },
+  {
+   "id": "sign-and-documents",
+   "kind": "feature",
+   "angle": "Sign and Documents: signing PDFs, hashes and the DocuSeal bridge",
+   "sources": [
+    "docs/SIGN.md",
+    "docs/SIGN-DOCUSEAL.md",
+    "packages/sign.toml",
+    "packages/documents.toml"
+   ]
+  },
+  {
+   "id": "mobile-and-mileage-app",
+   "kind": "mobile",
+   "angle": "The mileage app and the mobile host: what is built for phones",
+   "sources": [
+    "docs/spec/mobile.md",
+    "docs/spec/mobile-host.md",
+    "crates/modules/mileage",
+    "web/apps/mileage-app"
+   ]
+  },
+  {
+   "id": "pricing-and-hosting-plan",
+   "kind": "licensing",
+   "angle": "Pricing and hosting: what is free, what is planned and what is not offered yet",
+   "sources": [
+    "docs/BUSINESS.md",
+    "docs/DEPLOY.md",
+    "web/apps/site/data/hosting.ts"
+   ]
+  }
+ ]
+}

@@ -132,8 +132,8 @@
     "date": "2026-12-04"
   },
   "/blog/": {
-    "hash": "abd3f271bf5dc71f",
-    "date": "2026-12-11"
+    "hash": "c9e7f885c6dfbdf3",
+    "date": "2026-12-14"
   },
   "/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "a13965079e95d2b7",
@@ -276,8 +276,8 @@
     "date": "2026-12-04"
   },
   "/de/blog/": {
-    "hash": "0f950d960e014716",
-    "date": "2026-12-11"
+    "hash": "34398e192fa53e2c",
+    "date": "2026-12-14"
   },
   "/de/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "d77f4627c473cdd1",
@@ -548,8 +548,8 @@
     "date": "2026-12-04"
   },
   "/es/blog/": {
-    "hash": "3bae78eba014a0ad",
-    "date": "2026-12-11"
+    "hash": "b8031440c7fdea3b",
+    "date": "2026-12-14"
   },
   "/es/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "1fb768d8cfbf45e0",
@@ -708,8 +708,8 @@
     "date": "2026-12-04"
   },
   "/fi/blog/": {
-    "hash": "6cf5d7a146b07aec",
-    "date": "2026-12-11"
+    "hash": "5f83bc19e3231fff",
+    "date": "2026-12-14"
   },
   "/fi/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "351ee8595ad9b2bc",
@@ -868,8 +868,8 @@
     "date": "2026-12-04"
   },
   "/fr/blog/": {
-    "hash": "9c49ed6504051df4",
-    "date": "2026-12-11"
+    "hash": "0c3e87d7ecc2cf29",
+    "date": "2026-12-14"
   },
   "/fr/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "e1df0631b36a67fb",
@@ -1032,8 +1032,8 @@
     "date": "2026-12-04"
   },
   "/pl/blog/": {
-    "hash": "a6abeeba20bd0b35",
-    "date": "2026-12-11"
+    "hash": "e736b4f8b8775120",
+    "date": "2026-12-14"
   },
   "/pl/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "095d463cacf81033",
@@ -1216,8 +1216,8 @@
     "date": "2026-12-04"
   },
   "/sv/blog/": {
-    "hash": "42fc7640b1b281b3",
-    "date": "2026-12-11"
+    "hash": "473bcb760d16e233",
+    "date": "2026-12-14"
   },
   "/sv/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "888bc177a6423923",
@@ -1254,5 +1254,17 @@
   "/terms/": {
     "hash": "ff18192dc365f863",
     "date": "2026-12-04"
+  },
+  "/blog/how-obop-agents-propose-and-people-approve/": {
+    "hash": "4c8b867b135ed491",
+    "date": "2026-12-14"
+  },
+  "/blog/one-command-three-doors-cli-rest-mcp/": {
+    "hash": "d68efb1ee075b406",
+    "date": "2026-12-14"
+  },
+  "/blog/self-hosting-obop-docker-postgresql/": {
+    "hash": "7fa8134e2ffe81b3",
+    "date": "2026-12-14"
   }
 }
