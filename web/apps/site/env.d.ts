@@ -10,5 +10,12 @@ declare module "*.generated/*.json" {
   export default data;
 }
 
+// The same for the one generated file a .ts module imports (composables.ts): a pattern may hold one
+// "*" only, so the declaration above does not cover it in a type check before the first build.
+declare module "*/translated.json" {
+  const data: Record<string, string[]>;
+  export default data;
+}
+
 // Style sheets imported for their effect (the theme's index.ts).
 declare module "*.css";
