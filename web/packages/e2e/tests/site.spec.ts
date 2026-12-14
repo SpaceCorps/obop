@@ -1782,6 +1782,27 @@ test.describe("website behaviour with JavaScript", () => {
     await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Connect over MCP");
   });
 
+  test("an untranslated page is linked at its English address only", async ({ page, request }) => {
+    for (const path of ["/de/", "/de/docs/agents/", "/sv/apps/crm/", "/de/docs/reference/faq/"]) {
+      await page.goto(`${base()}${path}`);
+      const hrefs = await page
+        .locator("a[href^='/']")
+        .evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
+      expect(hrefs, path).not.toContain("/de/docs/reference/faq/");
+      expect(
+        hrefs.filter((h) => /^\/(de|sv)\/(brand|marketplace|docs\/reference)\b/.test(h)),
+        path,
+      ).toEqual([]);
+    }
+    // A translated page keeps the language.
+    await page.goto(`${base()}/de/docs/agents/`);
+    await expect(page.locator('a[href="/de/docs/agents/mcp/"]').first()).toBeAttached();
+    const search = await (await request.get(`${base()}/search/`)).text();
+    expect(search).toContain('<meta name="robots" content="noindex">');
+    const sitemap = await (await request.get(`${base()}/sitemap-en.xml`)).text();
+    expect(sitemap).not.toContain("/search/");
+  });
+
   test("the theme toggle switches and is remembered", async ({ page }) => {
     await page.goto(`${base()}/`);
     const toggle = page.getByRole("button", { name: "Switch between light and dark" });
@@ -2447,7 +2468,8 @@ test.describe("crawlers and agents", () => {
         r.includes("WebSite"),
       )!,
     );
-    expect(site.potentialAction["@type"]).toBe("SearchAction");
+    // No SearchAction: crawlers fetched its template address literally.
+    expect(site.potentialAction).toBeUndefined();
     expect(await types("/apps/crm/")).toEqual(
       expect.arrayContaining(["BreadcrumbList", "SoftwareApplication"]),
     );
