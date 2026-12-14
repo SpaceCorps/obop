@@ -14,10 +14,10 @@ The [README](https://github.com/SpaceCorps/obop/blob/main/README.md) states the 
 A command id has two halves, a model and a command. `invoice.post` posts an invoice. The same id is written differently on each door, but it is the same command:
 
 | Door | How `lead.search` is written |
-| --- | --- |
-| REST | `POST /api/lead/search` |
-| MCP | the tool `lead__search` |
-| CLI | `obop call lead search` |
+| ---- | ---------------------------- |
+| REST | `POST /api/lead/search`      |
+| MCP  | the tool `lead__search`      |
+| CLI  | `obop call lead search`      |
 
 The registry lives in [crates/kernel/obop-registry](https://github.com/SpaceCorps/obop/tree/main/crates/kernel/obop-registry), the HTTP binding in [crates/kernel/obop-http](https://github.com/SpaceCorps/obop/tree/main/crates/kernel/obop-http) and the MCP binding in [crates/kernel/obop-mcp](https://github.com/SpaceCorps/obop/tree/main/crates/kernel/obop-mcp).
 

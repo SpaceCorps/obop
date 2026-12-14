@@ -56,7 +56,7 @@ node daily/check.mjs built                   after a build: every post is in dis
 cd web/apps/site && vp build            # also rewrites data/lastmod.json: commit that change
 cd ../../.. && node daily/check.mjs post <slug> --online
 node daily/check.mjs built
-(cd web/apps/site && vp test && vp run i18n:check)
+(cd web/apps/site && vp check --fix && vp check && vp test && vp run i18n:check)   # CI's web job fails on markdown formatting
 ```
 
 ## Publish
