@@ -44,6 +44,7 @@ export const fr: Messages = {
     dismiss: "Fermer",
     betaNote: "Plateforme de gestion open source. Avant la version 1.0.",
     allRightsNote: "Les tarifs prévus ne sont pas encore facturés.",
+    madeBy: "obop est développé par",
     sourceCode: "Code source sur GitHub",
     docsHome: "Documentation",
   },

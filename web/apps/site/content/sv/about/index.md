@@ -21,7 +21,9 @@ obop är en omskrivning från grunden av idéer som affärsprogramvara har visat
 
 ## Vilka som bygger det
 
-obop byggs av [SpaceCorps](https://github.com/SpaceCorps). Koden, besluten och färdplanen finns i [arkivet](https://github.com/SpaceCorps/obop).
+obop byggs av [SpaceCorps Technology AB](https://spacecorps.tech/), som publicerar det [på GitHub](https://github.com/SpaceCorps). Koden, besluten och färdplanen finns i [arkivet](https://github.com/SpaceCorps/obop).
+
+SpaceCorps gör också [Space3d, en plattformsoberoende 3D-spelmotor i Rust](https://space3d.dev/), och [SpaceCorps 2027, ett rymd-MMO för macOS, Windows och Linux](https://play.spacecorps.tech/).
 
 ## Teknik
 

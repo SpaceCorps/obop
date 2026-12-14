@@ -21,7 +21,9 @@ obop jest reimplementacją w czystym pokoju (clean-room) pomysłów, które opro
 
 ## Kto to tworzy
 
-obop tworzy [SpaceCorps](https://github.com/SpaceCorps). Kod, decyzje i plan rozwoju są w [repozytorium](https://github.com/SpaceCorps/obop).
+obop tworzy [SpaceCorps Technology AB](https://spacecorps.tech/), która publikuje go [na GitHubie](https://github.com/SpaceCorps). Kod, decyzje i plan rozwoju są w [repozytorium](https://github.com/SpaceCorps/obop).
+
+SpaceCorps tworzy też [Space3d, wieloplatformowy silnik gier 3D w Rust](https://space3d.dev/), oraz [SpaceCorps 2027, kosmiczne MMO na macOS, Windows i Linux](https://play.spacecorps.tech/).
 
 ## Technologia
 

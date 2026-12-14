@@ -21,7 +21,9 @@ obop on puhtaalta pöydältä tehty uusi toteutus ideoista, jotka yrityssovelluk
 
 ## Kuka sitä tekee
 
-obopin tekee [SpaceCorps](https://github.com/SpaceCorps). Koodi, päätökset ja tiekartta ovat [repositoriossa](https://github.com/SpaceCorps/obop).
+obopin tekee [SpaceCorps Technology AB](https://spacecorps.tech/), joka julkaisee sen [GitHubissa](https://github.com/SpaceCorps). Koodi, päätökset ja tiekartta ovat [repositoriossa](https://github.com/SpaceCorps/obop).
+
+SpaceCorps tekee myös [Space3d-pelimoottoria, monialustaista 3D-moottoria Rustilla](https://space3d.dev/), ja [SpaceCorps 2027 -avaruusmassiivimoninpeliä macOS:lle, Windowsille ja Linuxille](https://play.spacecorps.tech/).
 
 ## Teknologia
 

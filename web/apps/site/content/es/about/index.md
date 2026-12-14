@@ -21,7 +21,9 @@ obop es una reimplementación desde cero de ideas que el software empresarial ha
 
 ## Quién lo construye
 
-obop lo construye [SpaceCorps](https://github.com/SpaceCorps). El código, las decisiones y la hoja de ruta están en el [repositorio](https://github.com/SpaceCorps/obop).
+obop lo construye [SpaceCorps Technology AB](https://spacecorps.tech/), que lo publica [en GitHub](https://github.com/SpaceCorps). El código, las decisiones y la hoja de ruta están en el [repositorio](https://github.com/SpaceCorps/obop).
+
+SpaceCorps también hace [Space3d, un motor de juegos 3D multiplataforma en Rust](https://space3d.dev/), y [SpaceCorps 2027, un MMO espacial para macOS, Windows y Linux](https://play.spacecorps.tech/).
 
 ## Tecnología
 

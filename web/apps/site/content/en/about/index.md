@@ -21,7 +21,9 @@ obop is a clean-room re-implementation of ideas that business software has prove
 
 ## Who builds it
 
-obop is built by [SpaceCorps](https://github.com/SpaceCorps). The code, the decisions and the roadmap are in the [repository](https://github.com/SpaceCorps/obop).
+obop is built by [SpaceCorps Technology AB](https://spacecorps.tech/), which publishes it [on GitHub](https://github.com/SpaceCorps). The code, the decisions and the roadmap are in the [repository](https://github.com/SpaceCorps/obop).
+
+SpaceCorps also makes [Space3d, a cross-platform 3D game engine in Rust](https://space3d.dev/), and [SpaceCorps 2027, a space MMO for macOS, Windows and Linux](https://play.spacecorps.tech/).
 
 ## Technology
 

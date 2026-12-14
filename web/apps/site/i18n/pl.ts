@@ -44,6 +44,7 @@ export const pl: Messages = {
     dismiss: "Zamknij",
     betaNote: "Otwartoźródłowa platforma biznesowa. Przed wersją 1.0.",
     allRightsNote: "Planowane ceny nie są jeszcze pobierane.",
+    madeBy: "obop tworzy",
     sourceCode: "Kod źródłowy na GitHubie",
     docsHome: "Dokumentacja",
   },

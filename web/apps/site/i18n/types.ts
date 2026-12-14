@@ -59,6 +59,7 @@ export interface Messages {
     betaNote: string;
     skipToContent: string;
     allRightsNote: string;
+    madeBy: string;
     sourceCode: string;
     docsHome: string;
   };
