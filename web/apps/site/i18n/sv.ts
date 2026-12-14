@@ -44,6 +44,7 @@ export const sv: Messages = {
     dismiss: "Stäng",
     betaNote: "Affärsplattform med öppen källkod. Före version 1.0.",
     allRightsNote: "Planerade priser debiteras inte ännu.",
+    madeBy: "obop utvecklas av",
     sourceCode: "Källkod på GitHub",
     docsHome: "Dokumentation",
   },

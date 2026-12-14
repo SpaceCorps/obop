@@ -152,13 +152,19 @@ function expandTokens(body: string, apps: App[], posts: Post[]): string {
 
 const NON_PAGE = /^\/(app|community|status|openapi)(\/|$)|\.[a-z0-9]+$|^\/\.well-known/;
 
-/** Prefix site-absolute links with the locale when the target is a page of this site. */
-function localize(md: string, prefix: string, pagePaths: Set<string>): string {
+/**
+ * Site-absolute links of a translated language: prefixed with the locale when the target page is
+ * translated, the English address when it is not. A fallback page is a copy of the English text whose
+ * canonical URL is the English page, so nothing links it (search engines would count each as a
+ * duplicate). Works on links written with the prefix already too (the generated app pages).
+ */
+function localize(md: string, prefix: string, translated: Set<string>): string {
   if (!prefix) return md;
-  const fix = (p: string) => {
+  const fix = (link: string) => {
+    const p = link.startsWith(`${prefix}/`) ? link.slice(prefix.length) : link;
     const bare = p.split(/[#?]/)[0]!;
-    if (NON_PAGE.test(bare) || !pagePaths.has(bare.endsWith("/") ? bare : `${bare}/`)) return p;
-    return `${prefix}${p}`;
+    if (NON_PAGE.test(bare)) return link;
+    return translated.has(bare.endsWith("/") ? bare : `${bare}/`) ? `${prefix}${p}` : p;
   };
   return md
     .replace(/\]\((\/[^)\s]*)\)/g, (_m, p: string) => `](${fix(p)})`)
@@ -212,7 +218,10 @@ export function assemble(): PageRecord[] {
     "/search/",
     ...apps.map((a) => `/apps/${a.slug}/`),
   ];
-  const pagePaths = new Set<string>([...en.keys(), ...generatedPaths]);
+  // The pages each language really has: the generated ones and the authored translations.
+  const translated = new Map<Locale, Set<string>>(
+    LOCALES.map((l) => [l, new Set([...generatedPaths, ...authored.get(l)!.keys()])]),
+  );
   for (const g of DOCS_NAV)
     for (const p of g.pages) if (!en.has(p)) throw new Error(`docs nav page missing: ${p}`);
   for (const l of LOCALES) {
@@ -243,7 +252,9 @@ export function assemble(): PageRecord[] {
   ) => {
     const prefix = prefixOf(locale);
     const url = `${prefix}${path}`;
-    const mirrorBody = p.mirror ?? p.body;
+    const links = (md: string) => localize(md, prefix, translated.get(locale)!);
+    const body = links(p.body);
+    const mirrorBody = links(p.mirror ?? p.body);
     const rec: PageRecord = {
       locale,
       path,
@@ -275,7 +286,7 @@ export function assemble(): PageRecord[] {
         editPath: p.editPath,
         ...p.extra,
       },
-      body: p.body,
+      body,
       mirror: mirrorBody,
     });
   };
@@ -283,7 +294,6 @@ export function assemble(): PageRecord[] {
   for (const locale of LOCALES) {
     const m: Messages = messages[locale];
     const prefix = prefixOf(locale);
-    const loc = (md: string) => localize(md, prefix, pagePaths);
 
     // 2. Generated pages (always translated: strings come from i18n/<locale>.ts).
     add(locale, "/", {
@@ -319,6 +329,8 @@ export function assemble(): PageRecord[] {
       description: m.search.description,
       layout: "search",
       section: "search",
+      // A results page: a search engine has nothing to index on it.
+      extra: { noindex: true },
       body: "",
       mirror: m.search.description,
       editPath: `web/apps/site/i18n/${locale}.ts`,
@@ -370,7 +382,7 @@ export function assemble(): PageRecord[] {
       const own = authored.get(locale)!.get(path);
       const raw = own ?? en0;
       const fallback = !own;
-      const body = loc(expandTokens(raw.body, apps, listed));
+      const body = expandTokens(raw.body, apps, listed);
       const post = posts.find((p) => p.path === path);
       const isDoc = path.startsWith("/docs/");
       const guide = path === "/docs/reference/module-manifest/";
@@ -414,7 +426,7 @@ export function assemble(): PageRecord[] {
       title: messages[l].docs.groups[g.group],
       pages: g.pages.map((p) => {
         const r = records.find((x) => x.locale === l && x.path === p)!;
-        return { path: p, url: r.url, title: r.title, fallback: r.fallback };
+        return { path: p, url: r.fallback ? p : r.url, title: r.title, fallback: r.fallback };
       }),
     }));
   }
@@ -477,6 +489,10 @@ export function assemble(): PageRecord[] {
   );
   write(join(GEN, "core.json"), JSON.stringify({ version: CORE_VERSION }));
   write(join(GEN, "docs-nav.json"), JSON.stringify(docsNav));
+  write(
+    join(GEN, "translated.json"),
+    JSON.stringify(Object.fromEntries([...translated].map(([l, s]) => [l, [...s]]))),
+  );
   write(join(GEN, "pages.json"), JSON.stringify(records));
   const titles: Record<string, Record<string, string>> = {};
   for (const r of records) (titles[r.locale] ??= {})[r.path] = r.title;

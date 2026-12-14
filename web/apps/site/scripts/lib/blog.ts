@@ -127,6 +127,8 @@ export function blogPostingLd(p: {
   author?: string;
   lang: string;
   siteUrl: string;
+  /** The post's social card, for search engines that show an image beside an article. */
+  image?: string;
 }): object {
   return {
     "@context": "https://schema.org",
@@ -134,6 +136,7 @@ export function blogPostingLd(p: {
     headline: p.title,
     description: p.description,
     datePublished: p.date,
+    ...(p.image ? { image: p.image } : {}),
     inLanguage: p.lang,
     url: p.url,
     mainEntityOfPage: p.url,

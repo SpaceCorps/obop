@@ -22,6 +22,9 @@ const md = computed(() => {
           <a class="logo-link" :href="href('/')" :aria-label="m.ui.home"><Logo :size="22" /></a>
           <p>{{ m.ui.betaNote }}</p>
           <p class="fine">{{ m.ui.allRightsNote }}</p>
+          <p class="fine">
+            {{ m.ui.madeBy }} <a href="https://spacecorps.tech/">SpaceCorps Technology AB</a>
+          </p>
         </div>
         <nav class="foot-groups" :aria-label="m.ui.footerNav">
           <div v-for="g in m.footer.groups" :key="g.title">

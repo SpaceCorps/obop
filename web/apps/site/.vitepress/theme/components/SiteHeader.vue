@@ -14,7 +14,11 @@ interface Alt {
 function switchUrl(l: (typeof LOCALES)[number]): string {
   const alts = (fm.value["alternates"] as Alt[] | undefined) ?? [];
   const hit = alts.find((a) => a.lang === messages[l].htmlLang);
-  return hit ? hit.url : l === "en" ? "/" : `/${l}/`;
+  if (hit) return hit.url;
+  // An untranslated page: its English text lives at the unprefixed address, and another language has
+  // no page of its own for it, so that language's home page.
+  if (l === "en") return fm.value["fallback"] === true ? String(fm.value["pagePath"]) : "/";
+  return `/${l}/`;
 }
 </script>
 

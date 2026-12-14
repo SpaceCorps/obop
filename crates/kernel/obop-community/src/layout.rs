@@ -340,7 +340,7 @@ fn header(ctx: &Ctx, section: Section) -> String {
         None => {
             let next = urlenc(&ctx.req.path);
             h.push_str(&format!(
-                "<a href=\"{}\">{}</a><a href=\"{}\">{}</a>",
+                "<a href=\"{}\" rel=\"nofollow\">{}</a><a href=\"{}\">{}</a>",
                 esc(&ctx.lpath(&format!("/community/login?next={next}"))),
                 esc(ctx.t("nav.login")),
                 esc(&ctx.lpath("/community/signup")),

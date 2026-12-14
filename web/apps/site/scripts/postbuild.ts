@@ -129,13 +129,25 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
   // 2. Markdown mirrors (made by assemble.ts) next to every page.
   cpSync(join(GEN, "mirror"), DIST, { recursive: true });
 
+  // 2b. The canonical page of every Markdown mirror, for the server's Link header
+  // (deploy/site.nginx.conf): a mirror is a copy of its page and must not be indexed beside it. It is
+  // not a public file, so it is written beside dist, not into it.
+  writeFileSync(
+    join(GEN, "md-canonical.map"),
+    records
+      .map(
+        (r) => `"${r.mdUrl}" "<${SITE_URL}${r.fallback ? r.path : r.url}>; rel=\\"canonical\\"";`,
+      )
+      .join("\n") + "\n",
+  );
+
   // 3. Search indexes, one per language: [url, title, text, headings].
   for (const l of LOCALES) {
     const idx = records
       .filter((r) => r.locale === l && r.section !== "search")
       // An app page keeps two stretches (see assemble.ts), so it may be twice as long.
       .map((r) => [
-        r.url,
+        r.fallback ? r.path : r.url,
         r.title,
         r.text.slice(0, r.path.startsWith("/apps/") ? 5100 : 2500),
         r.headings.join(" "),
@@ -177,7 +189,7 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
   const loc = (u: string) => `${SITE_URL}${u}`;
   for (const l of LOCALES) {
     const urls = real
-      .filter((r) => r.locale === l)
+      .filter((r) => r.locale === l && r.section !== "search")
       .map((r) => {
         const alts = r.alternates.map(
           (a) => `    <xhtml:link rel="alternate" hreflang="${a.lang}" href="${xml(loc(a.url))}"/>`,

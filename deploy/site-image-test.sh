@@ -63,10 +63,42 @@ has "404 body" "$B" "<h1"
 is "404 cache" "$(header cache-control)" no-store
 
 # Nothing of a control plane is here
-for p in /app/ /community/ /status/ /api/platform/signup /openapi.json; do
+for p in /app/ /api/platform/signup /openapi.json; do
   req GET "$p"
   is "$p is not served" "$(status)" 404
 done
+# The forum's and the status page's addresses lead to the pages that describe them, or are gone.
+for p in /community "/community/?lang=de"; do
+  req GET "$p"
+  is "$p status" "$(status)" 301
+  is "$p location" "$(header location)" "/about/community/"
+done
+req GET "/status?lang=en"
+is "status page status" "$(status)" 301
+is "status page location" "$(header location)" "/about/status/"
+for p in "/community/c/general?lang=de" "/community/login?next=%2Fcommunity" /community/sitemap.xml; do
+  req GET "$p"
+  is "$p is gone" "$(status)" 410
+done
+
+# The www address is not a second copy of the site
+req GET "/privacy/?x=1" -H "Host: www.obop.dev"
+is "www status" "$(status)" 301
+is "www location" "$(header location)" "https://obop.dev/privacy/?x=1"
+
+# A Markdown mirror names its page as canonical
+req GET /privacy.md
+has "mirror canonical" "$H" '^link: <https://obop.dev/privacy/>; rel="canonical"'
+req GET /index.md
+has "home mirror canonical" "$H" '^link: <https://obop.dev/>; rel="canonical"'
+req GET /de/docs/agents.md
+has "translated mirror canonical" "$H" '^link: <https://obop.dev/de/docs/agents/>; rel="canonical"'
+req GET /de/brand.md
+has "fallback mirror canonical" "$H" '^link: <https://obop.dev/brand/>; rel="canonical"'
+req GET /privacy/ -H "Accept: text/markdown"
+has "negotiated canonical" "$H" '^link: <https://obop.dev/privacy/>; rel="canonical"'
+req GET /privacy/
+lacks "a page has no canonical header" "$H" 'rel="canonical"'
 req POST /api/platform/signup -d '{}'
 is "POST refused" "$(status)" 405
 has "POST allow" "$(header allow)" "GET, HEAD"

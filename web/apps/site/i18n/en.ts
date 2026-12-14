@@ -46,6 +46,7 @@ export const en: Messages = {
     dismiss: "Dismiss",
     betaNote: "Open-source business platform. Below version 1.0.",
     allRightsNote: "Planned prices are not yet charged.",
+    madeBy: "obop is made by",
     sourceCode: "Source code on GitHub",
     docsHome: "Documentation",
   },

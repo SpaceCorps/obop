@@ -44,6 +44,7 @@ export const fi: Messages = {
     dismiss: "Sulje",
     betaNote: "Avoimen lähdekoodin yritysalusta. Ennen versiota 1.0.",
     allRightsNote: "Suunniteltuja hintoja ei veloiteta vielä.",
+    madeBy: "obopin tekee",
     sourceCode: "Lähdekoodi GitHubissa",
     docsHome: "Dokumentaatio",
   },

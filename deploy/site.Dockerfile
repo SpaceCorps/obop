@@ -33,6 +33,7 @@ RUN corepack prepare pnpm@12.6.0 --activate \
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
 COPY deploy/site.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=web /src/web/apps/site/dist /usr/share/nginx/html
+COPY --from=web /src/web/apps/site/.generated/md-canonical.map /etc/nginx/md-canonical.map
 # Apache-2.0 sections 4(a) and 4(d): the licence and the attribution notice travel with the image.
 COPY --chmod=0644 LICENSE NOTICE /usr/share/doc/obop/
 EXPOSE 8080
