@@ -1782,6 +1782,11 @@ section.cta p {
   color: var(--text);
   text-decoration: underline;
 }
+/* A link inside a sentence is told apart by its underline, not by colour. */
+.site-footer .foot-brand p a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 .foot-bottom {
   display: flex;
   flex-wrap: wrap;
