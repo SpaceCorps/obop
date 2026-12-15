@@ -31,6 +31,7 @@
 
 use crate::modread::{ReadAllow, ReadPlan, SqlRead};
 use crate::modsql::{db_text, isolation_problems_reads};
+use crate::trip::{text, texts};
 use postgres::GenericClient;
 
 /// The highest major version of an export.
@@ -472,10 +473,10 @@ fn quote(name: &str) -> String {
 
 fn exists(c: &mut impl GenericClient, schema: &str, view: &str) -> Result<Option<char>, String> {
     let r = c
-        .query_opt(
+        .query_typed_opt(
             "SELECT c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
              WHERE n.nspname = $1::text AND c.relname = $2::text",
-            &[&schema, &view],
+            &[text(&schema), text(&view)],
         )
         .map_err(|e| db_text(&e))?;
     Ok(r.and_then(|r| r.get::<_, String>(0).chars().next()))
@@ -491,9 +492,57 @@ pub fn export_problems(
     schema: &str,
     view: &str,
 ) -> Result<Vec<String>, String> {
+    let facts = export_facts(c, schema, &[view.to_string()])?
+        .pop()
+        .flatten();
+    export_problems_of(c, module, schema, view, facts)
+}
+
+/// What the catalogue says of each of `views` in `schema`, in the order asked, in one statement:
+/// the kind of the relation and whether it is a `security_invoker` view; `None` when there is no
+/// relation of that name.
+fn export_facts(
+    c: &mut impl GenericClient,
+    schema: &str,
+    views: &[String],
+) -> Result<Vec<Option<(char, bool)>>, String> {
+    let mut out = vec![None; views.len()];
+    if views.is_empty() {
+        return Ok(out);
+    }
+    let rows = c
+        .query_typed(
+            "SELECT u.ord::bigint, c.relkind::text, \
+                    EXISTS (SELECT 1 FROM unnest(coalesce(c.reloptions, '{}'::text[])) o \
+                             WHERE o ~* '^security_invoker=(true|on|1|yes|t|y)$') \
+               FROM unnest($2::text[]) WITH ORDINALITY AS u(v, ord) \
+               JOIN pg_namespace n ON n.nspname = $1::text \
+               JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = u.v",
+            &[text(&schema), texts(&views)],
+        )
+        .map_err(|e| db_text(&e))?;
+    for r in rows {
+        let at = usize::try_from(r.get::<_, i64>(0) - 1).unwrap_or(usize::MAX);
+        let kind = r.get::<_, String>(1).chars().next().unwrap_or('?');
+        if let Some(slot) = out.get_mut(at) {
+            *slot = Some((kind, r.get::<_, bool>(2)));
+        }
+    }
+    Ok(out)
+}
+
+/// [`export_problems`] for a view whose kind and `security_invoker` flag were read already (by
+/// [`export_facts`]).
+fn export_problems_of(
+    c: &mut impl GenericClient,
+    module: &str,
+    schema: &str,
+    view: &str,
+    facts: Option<(char, bool)>,
+) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let what = format!("module {module}: the export {schema}.{view}");
-    let Some(kind) = exists(c, schema, view)? else {
+    let Some((kind, invoker)) = facts else {
         return Ok(vec![format!("{what} does not exist")]);
     };
     if kind != 'v' {
@@ -502,16 +551,6 @@ pub fn export_problems(
         ));
         return Ok(out);
     }
-    let invoker: bool = c
-        .query_one(
-            "SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, \
-                        unnest(coalesce(c.reloptions, '{}'::text[])) o \
-                      WHERE n.nspname = $1::text AND c.relname = $2::text \
-                        AND o ~* '^security_invoker=(true|on|1|yes|t|y)$')",
-            &[&schema, &view],
-        )
-        .map_err(|e| db_text(&e))?
-        .get(0);
     if invoker {
         out.push(format!(
             "{what} is a security_invoker view: it would run with the importer's rights, which hold nothing of this module's tables"
@@ -521,7 +560,7 @@ pub fn export_problems(
     // helper view over an import is a read of the import). The walk stops at a relation of another
     // schema: that one is the finding.
     let outside: Vec<String> = c
-        .query(
+        .query_typed(
             "WITH RECURSIVE closure(oid) AS ( \
                  SELECT v.oid FROM pg_class v JOIN pg_namespace vn ON vn.oid = v.relnamespace \
                   WHERE vn.nspname = $1::text AND v.relname = $2::text \
@@ -553,7 +592,7 @@ pub fn export_problems(
                JOIN pg_namespace dn ON dn.oid = p.pronamespace \
               WHERE dn.nspname::text NOT IN ($1::text, 'pg_catalog') \
              ORDER BY 1",
-            &[&schema, &view],
+            &[text(&schema), text(&view)],
         )
         .map_err(|e| db_text(&e))?
         .iter()
@@ -634,9 +673,9 @@ fn import_problems(
     let mut out = Vec::new();
     // The server refuses a privilege question about a role that is not there.
     let role_there: bool = c
-        .query_one(
+        .query_typed_one(
             "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1::text)",
-            &[&m.group],
+            &[text(&m.group)],
         )
         .map_err(|e| db_text(&e))?
         .get(0);
@@ -646,26 +685,42 @@ fn import_problems(
             m.module, m.group
         )]);
     }
-    for i in &m.imports {
+    // One statement for all the imports of the module: the kind of each view and, for a view, what
+    // the group may do with it. By oid, from the catalogue: a name cast to `regclass` needs the
+    // right to look in the schema, which the pool's login role does not have.
+    let schemas: Vec<String> = m.imports.iter().map(|i| i.schema.clone()).collect();
+    let views: Vec<String> = m.imports.iter().map(|i| i.view.clone()).collect();
+    let mut found: Vec<Option<(char, bool, bool)>> = vec![None; m.imports.len()];
+    if !m.imports.is_empty() {
+        let rows = c
+            .query_typed(
+                "SELECT u.ord::bigint, c.relkind::text, \
+                        CASE WHEN c.relkind = 'v' THEN has_schema_privilege($1::text, n.oid, 'USAGE') END, \
+                        CASE WHEN c.relkind = 'v' THEN has_table_privilege($1::text, c.oid, 'SELECT') END \
+                   FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS u(s, v, ord) \
+                   JOIN pg_namespace n ON n.nspname = u.s \
+                   JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = u.v",
+                &[text(&m.group), texts(&schemas), texts(&views)],
+            )
+            .map_err(|e| db_text(&e))?;
+        for r in rows {
+            let at = usize::try_from(r.get::<_, i64>(0) - 1).unwrap_or(usize::MAX);
+            let kind = r.get::<_, String>(1).chars().next().unwrap_or('?');
+            let usage: Option<bool> = r.get(2);
+            let select: Option<bool> = r.get(3);
+            if let Some(slot) = found.get_mut(at) {
+                *slot = Some((kind, usage.unwrap_or(false), select.unwrap_or(false)));
+            }
+        }
+    }
+    for (i, f) in m.imports.iter().zip(found) {
         let what = format!("module {}: the import {}.{}", m.module, i.schema, i.view);
-        match exists(c, &i.schema, &i.view)? {
+        match f {
             None if strict(i) => out.push(format!(
                 "{what} does not exist: the exporting module has not made it (run `obop migrate run`)"
             )),
             None => {}
-            Some('v') => {
-                let r = c
-                    .query_one(
-                        // By oid, from the catalogue: a name cast to `regclass` needs the right to
-                        // look in the schema, which the pool's login role does not have.
-                        "SELECT has_schema_privilege($1::text, n.oid, 'USAGE'), \
-                                has_table_privilege($1::text, c.oid, 'SELECT') \
-                         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-                         WHERE n.nspname = $2::text AND c.relname = $3::text",
-                        &[&m.group, &i.schema, &i.view],
-                    )
-                    .map_err(|e| db_text(&e))?;
-                let (usage, select): (bool, bool) = (r.get(0), r.get(1));
+            Some(('v', usage, select)) => {
                 if !(usage && select) {
                     out.push(format!(
                         "{what} is not granted to {}: run `obop modules sql provision` as the owner role (or `obop migrate run`)",
@@ -673,7 +728,7 @@ fn import_problems(
                     ));
                 }
             }
-            Some(k) => out.push(format!(
+            Some((k, _, _)) => out.push(format!(
                 "{what} is not a view (relkind {k:?}): an import is a view the exporter declared"
             )),
         }
@@ -724,17 +779,18 @@ fn check_by(
     let mut out = Vec::new();
     for m in &plan.modules {
         let strict = !waits(&m.module);
-        for v in &m.exports {
-            if strict || exists(c, &m.schema, v)?.is_some() {
-                out.extend(export_problems(c, &m.module, &m.schema, v)?);
+        let facts = export_facts(c, &m.schema, &m.exports)?;
+        for (v, f) in m.exports.iter().zip(facts) {
+            if strict || f.is_some() {
+                out.extend(export_problems_of(c, &m.module, &m.schema, v, f)?);
             }
         }
         out.extend(import_problems(c, m, &|i| !exporter_waits(i))?);
         if !m.reads.is_empty() {
             let role_there: bool = c
-                .query_one(
+                .query_typed_one(
                     "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1::text)",
-                    &[&m.group],
+                    &[text(&m.group)],
                 )
                 .map_err(|e| db_text(&e))?
                 .get(0);

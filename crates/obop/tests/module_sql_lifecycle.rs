@@ -327,6 +327,41 @@ fn the_group_of_an_optional_module_that_is_off_stops_no_process_and_serves_it_on
     assert_mentions(&r, &[gone.as_str()]);
 }
 
+/// D108. The pool a backup reads the module tables with is opened beside the serving pool, so that
+/// the two waits overlap; what it refuses still ends the start. A module that is off and has tables
+/// in its schema is part of the backup, and only the backup's pool looks at its group: when the
+/// group has lost the use of the schema, the serving pool (which does not name the module) opens,
+/// and the start is still refused, by the module's name, as it was when the backup pool was opened
+/// after the serving pool.
+#[test]
+fn what_the_backup_pool_refuses_still_ends_the_start() {
+    let Some(i) = Instance::new("backup-pool") else {
+        return;
+    };
+    i.provision(1, "extra");
+    i.migrate_relaxed(1, "extra");
+    // Off again, with its tables: the start is fine.
+    let r = i.open_app(1, "");
+    assert_eq!(r.code, 0, "the app with extra off:\n{}", r.text());
+    let group = obop_storage::modsql::group_role_of(&i.login, "extra").unwrap();
+    i.sql(&format!(
+        "REVOKE USAGE ON SCHEMA mod_extra FROM \"{group}\""
+    ));
+    // The module is on: the serving pool refuses, as before.
+    let r = i.open_app(1, "extra");
+    assert_ne!(r.code, 0, "{}", r.text());
+    assert_mentions(&r, &["extra"]);
+    // The module is off: only the backup's pool names it, and refuses.
+    let r = i.open_app(1, "");
+    assert_ne!(
+        r.code,
+        0,
+        "the app with extra off and its schema unusable:\n{}",
+        r.text()
+    );
+    assert_mentions(&r, &["extra"]);
+}
+
 /// D99 module SQL lifecycle, item 3. An image adds a step that makes a declared export, onto a
 /// database that holds data. The backup taken before `obop migrate run` (by the operator, or by
 /// the run itself) must not refuse because the export's view is not there yet: the step that makes

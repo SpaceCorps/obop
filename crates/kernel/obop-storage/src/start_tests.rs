@@ -13,18 +13,37 @@ use crate::pgpool::PgPoolConfig;
 use crate::testing::TestDb;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 /// A proxy in front of a PostgreSQL server that remembers which statements the client prepares
 /// or binds, split by whether a transaction was open at that moment (the state the server last
 /// reported with ReadyForQuery).
-struct Watch {
+pub(crate) struct Watch {
     /// `host:port` of the proxy.
-    addr: String,
+    pub(crate) addr: String,
     outside: Arc<Mutex<Vec<String>>>,
     inside: Arc<Mutex<Vec<String>>>,
+    /// How many times the client waited for the server: every Sync and every simple Query it sent.
+    /// A statement the driver prepares first and runs after costs two of these, one it sends in
+    /// one go (`query_typed`) costs one (D108).
+    trips: Arc<AtomicUsize>,
+    /// The statements the client prepared under a name (the driver's `query` does), each of which
+    /// is a round trip of its own before the statement runs.
+    named: Arc<Mutex<Vec<String>>>,
+}
+
+impl Watch {
+    /// The round trips the client made through the proxy so far.
+    pub(crate) fn trips(&self) -> usize {
+        self.trips.load(Ordering::SeqCst)
+    }
+
+    /// The statements prepared under a name so far.
+    pub(crate) fn named(&self) -> Vec<String> {
+        self.named.lock().unwrap().clone()
+    }
 }
 
 /// The text of a zero-terminated string at the start of `b`, and the rest.
@@ -36,12 +55,15 @@ fn cstr(b: &[u8]) -> (String, &[u8]) {
     )
 }
 
-fn watch(upstream: String) -> Watch {
+pub(crate) fn watch(upstream: String) -> Watch {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let outside = Arc::new(Mutex::new(Vec::<String>::new()));
     let inside = Arc::new(Mutex::new(Vec::<String>::new()));
     let (seen_out, seen_in) = (outside.clone(), inside.clone());
+    let trips = Arc::new(AtomicUsize::new(0));
+    let named = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (seen_trips, seen_named) = (trips.clone(), named.clone());
     thread::spawn(move || {
         for client in listener.incoming() {
             let Ok(client) = client else { break };
@@ -76,6 +98,7 @@ fn watch(upstream: String) -> Watch {
             }
             // Client to server: the start-up message has no type byte, everything after it has.
             let (seen_out, seen_in) = (seen_out.clone(), seen_in.clone());
+            let (seen_trips, seen_named) = (seen_trips.clone(), seen_named.clone());
             thread::spawn(move || {
                 let (mut from, mut to) = (client, server);
                 let mut len = [0u8; 4];
@@ -104,10 +127,17 @@ fn watch(upstream: String) -> Watch {
                     if from.read_exact(&mut body).is_err() {
                         break;
                     }
+                    // Sync and simple Query: the client now waits for the server.
+                    if matches!(head[0], b'S' | b'Q') {
+                        seen_trips.fetch_add(1, Ordering::SeqCst);
+                    }
                     // Parse (a statement is prepared) and Bind (a prepared one is run).
                     let what = match head[0] {
                         b'P' => {
                             let (name, rest) = cstr(&body);
+                            if !name.is_empty() {
+                                seen_named.lock().unwrap().push(cstr(rest).0);
+                            }
                             Some(format!("parse {name:?}: {}", cstr(rest).0))
                         }
                         b'B' => {
@@ -132,11 +162,13 @@ fn watch(upstream: String) -> Watch {
         addr,
         outside,
         inside,
+        trips,
+        named,
     }
 }
 
 /// `url` with its host and port replaced by `hostport`, and the `host:port` it had.
-fn through(url: &str, hostport: &str) -> (String, String) {
+pub(crate) fn through(url: &str, hostport: &str) -> (String, String) {
     let at = url
         .find('@')
         .map_or(url.find("://").unwrap() + 3, |i| i + 1);

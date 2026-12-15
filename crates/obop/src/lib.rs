@@ -1029,18 +1029,27 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     ops::guard_database_with(&store.backend(), &url, &o.build)?;
     eprintln!("database: {}", store.backend_kind());
     let seed = seed_allowed && (o.demo || store.backend_kind() == "sqlite");
-    let app = App::with_build(store, &o.build).map_err(|e| {
-        eprintln!("error: {e}");
-        ExitCode::from(2)
-    })?;
-    app.set_zones_from_env()
-        .map_err(|e| fail(&format!("error: {e}")))?;
     // The modules that own SQL, with the module pool, so that the backups taken from here hold
-    // their rows (D99, S3a).
-    let modules = o
-        .build
-        .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
-        .map_err(|e| fail(&format!("error: {e}")))?;
+    // their rows (D99, S3a). Opening a pool checks the roles and the links of every module, one
+    // statement at a time, and takes as long as the serving pool does; it runs beside the build
+    // of the app, which opens the serving pool, so that the two waits overlap instead of adding
+    // up (D108). Its refusal is still reported after the build's and the zones', as before.
+    let kind = store.backend_kind();
+    let backend = store.backend();
+    let (app, modules) = std::thread::scope(|scope| {
+        let backups = scope.spawn(|| o.build.module_backup(kind, Some(&*backend)));
+        let app = App::with_build(store, &o.build).map_err(|e| {
+            eprintln!("error: {e}");
+            ExitCode::from(2)
+        })?;
+        app.set_zones_from_env()
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        let modules = backups
+            .join()
+            .unwrap_or_else(|p| std::panic::resume_unwind(p))
+            .map_err(|e| fail(&format!("error: {e}")))?;
+        Ok::<_, ExitCode>((app, modules))
+    })?;
     app.updater
         .set_backup(backup_cli::backup_fn(url.clone(), modules.clone()));
     // A module update that rewrites records is preceded by a verified backup (D73).

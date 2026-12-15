@@ -302,22 +302,30 @@ pub(crate) fn ensure_indexes<'a>(
     module: &str,
     defs: impl IntoIterator<Item = &'a ModelDef>,
 ) {
+    // The names the module needs first: a module with no unique rule asks the database nothing
+    // (a start asked once per module, and every ask is a round trip: D108).
+    let mut wanted: Vec<(String, &'static str, &'static str, Vec<&'static str>)> = Vec::new();
+    for def in defs {
+        for (field, with) in unique_specs(def) {
+            let mut cols = vec![field];
+            cols.extend(with.iter().copied());
+            wanted.push((index_name(def.name, &cols), def.name, field, cols));
+        }
+    }
+    if wanted.is_empty() {
+        return;
+    }
     let have: std::collections::HashSet<String> = backend
         .unique_indexes()
         .map(|names| names.into_iter().collect())
         .unwrap_or_default();
     let mut refused: Vec<(String, String)> = Vec::new();
-    for def in defs {
-        for (field, with) in unique_specs(def) {
-            let mut cols = vec![field];
-            cols.extend(with.iter().copied());
-            let name = index_name(def.name, &cols);
-            if have.contains(&name) {
-                continue;
-            }
-            if let Err(e) = backend.ensure_unique(&name, def.name, &cols) {
-                refused.push((format!("{}.{field}", def.name), e));
-            }
+    for (name, model, field, cols) in &wanted {
+        if have.contains(name) {
+            continue;
+        }
+        if let Err(e) = backend.ensure_unique(name, model, cols) {
+            refused.push((format!("{model}.{field}"), e));
         }
     }
     if let Some(line) = missing_indexes_line(module, &refused) {
