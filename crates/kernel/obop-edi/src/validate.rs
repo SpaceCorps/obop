@@ -7,14 +7,15 @@
 //! XML itself (schema, code lists) and the duplicate check are separate steps
 //! (singhabhiav-21/obop#7).
 //!
-//! Rules checked so far: BR-CO-15.
+//! Rules checked so far: BR-CO-15, BR-CO-25.
 
 use crate::model::EInvoice;
 use obop_values::Decimal;
 use std::fmt;
 
-/// How serious a finding is. Every EN 16931 business rule is fatal: an invoice that breaks one
-/// is refused. Warnings (some Peppol rules, a very large file) are shown but do not refuse it.
+/// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
+/// refused. Warnings (BR-CO-25, some Peppol rules, a very large file) are shown but do not
+/// refuse it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Fatal,
@@ -43,6 +44,9 @@ pub struct Finding {
     pub message: String,
     /// The amounts compared, for a rule that compares two amounts.
     pub amounts: Option<Amounts>,
+    /// The business terms the rule is about, the one at fault first, so a screen can highlight
+    /// them: `BT-112`, `BT-109`, `BT-110` for BR-CO-15.
+    pub terms: Vec<&'static str>,
 }
 
 impl Finding {
@@ -62,6 +66,7 @@ impl fmt::Display for Finding {
 pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
     let mut out = Vec::new();
     br_co_15(invoice, &mut out);
+    br_co_25(invoice, &mut out);
     out
 }
 
@@ -93,6 +98,27 @@ fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
             given: t.with_vat,
             computed,
         }),
+        terms: vec!["BT-112", "BT-109", "BT-110"],
+    });
+}
+
+/// BR-CO-25: when the amount due (BT-115) is positive, a payment due date (BT-9) or payment
+/// terms (BT-20) is present. The reader keeps blank terms as absent, so blank terms do not count.
+///
+/// A warning, not fatal: the rule is in the EN 16931 text, but CEN removed it from its own
+/// validation artefacts in April 2026 (ConnectingEurope/eInvoicing-EN16931 #232, #477; not in
+/// 1.3.17), and one CEN example credit note breaks it. obop shows it and does not refuse.
+fn br_co_25(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let positive = inv.totals.due_payable.compare(Decimal::zero(0)).is_gt();
+    if !positive || inv.due_date.is_some() || inv.payment_terms.is_some() {
+        return;
+    }
+    out.push(Finding {
+        rule: "BR-CO-25",
+        severity: Severity::Warning,
+        message: "an amount is due but there is neither a due date nor payment terms".to_owned(),
+        amounts: None,
+        terms: vec!["BT-115", "BT-9", "BT-20"],
     });
 }
 

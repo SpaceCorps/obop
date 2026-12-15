@@ -1,6 +1,6 @@
 //! Every own sample that reads, validated: the ones `expected.json` calls ok have no fatal
-//! finding, and 05 is refused with the message its `expect` gives (BR-CO-15). 06 (BR-CO-25) and
-//! 07 (a duplicate) wait for their own checks: singhabhiav-21/obop#7.
+//! finding, 05 is refused with the message its `expect` gives (BR-CO-15), and 06 reads with one
+//! warning (BR-CO-25). 07 (a duplicate) waits for the duplicate check: singhabhiav-21/obop#7.
 
 use obop_edi::{read, validate};
 use serde_json::Value;
@@ -34,8 +34,19 @@ fn own_samples_validate_as_expected_json_says() {
                 let want = expect.strip_prefix("error: ").unwrap();
                 assert_eq!(fatal, [format!("BR-CO-15: {want}")], "{file}");
             }
-            // Rules not checked yet: BR-CO-25 (06) and the duplicate check (07).
-            "06-error-no-due-date-no-terms.xml" | "07-duplicate-of-01.xml" => {
+            // BR-CO-25 is a warning (CEN dropped it from its validator): read, not refused.
+            "06-error-no-due-date-no-terms.xml" => {
+                let want = expect.strip_prefix("ok, with a warning: ").unwrap();
+                assert!(fatal.is_empty(), "{file}: {fatal:?}");
+                let warnings: Vec<String> = findings
+                    .iter()
+                    .filter(|f| !f.is_fatal())
+                    .map(|f| f.to_string())
+                    .collect();
+                assert_eq!(warnings, [want], "{file}");
+            }
+            // Not checked yet: the duplicate check (07).
+            "07-duplicate-of-01.xml" => {
                 assert!(fatal.is_empty(), "{file}: {fatal:?}");
             }
             _ => {
