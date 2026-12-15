@@ -135,3 +135,26 @@ fn br_co_25_applies_only_to_a_positive_amount_due() {
         assert_eq!(br_co_25(&inv).len(), findings, "amount due {due}");
     }
 }
+
+/// BR-CO-25 relies on the reader keeping blank text as absent: a payment-terms element with only
+/// spaces must still get the warning. If the reader ever kept blank text, this test fails
+/// instead of the rule passing quietly.
+#[test]
+fn br_co_25_blank_payment_terms_count_as_absent() {
+    let with_terms = |text: &str| {
+        S06.replacen(
+            "      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
+            &format!(
+                "      <ram:SpecifiedTradePaymentTerms><ram:Description>{text}</ram:Description></ram:SpecifiedTradePaymentTerms>\n      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>"
+            ),
+            1,
+        )
+    };
+    let blank = read(with_terms("   ").as_bytes()).unwrap();
+    assert_eq!(blank.payment_terms, None);
+    assert_eq!(br_co_25(&blank).len(), 1);
+    // The same element with words in it is read, and satisfies the rule.
+    let real = read(with_terms("30 days net").as_bytes()).unwrap();
+    assert_eq!(real.payment_terms.as_deref(), Some("30 days net"));
+    assert_eq!(br_co_25(&real), vec![]);
+}
