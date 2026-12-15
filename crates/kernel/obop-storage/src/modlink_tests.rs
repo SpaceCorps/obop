@@ -875,9 +875,11 @@ fn opening_the_pool_is_one_round_trip_for_each_statement_and_none_for_each_impor
     // for, not the Close and Sync of a dropped statement; the three waits of making the
     // connection are counted apart). Before the change it took 192 (284 Sync and Query messages,
     // 92 of which were the Close and Sync of a statement prepared under a name, which nobody
-    // waits for). The bound is three above 67, so that each of these goes over it: one more
-    // statement for each of the eight exports (75), one for each of the twelve imports (79), or
-    // each statement prepared before it runs (the check above, and 192 in all).
+    // waits for). The bound is over statements (the connection's own three waits are counted
+    // apart: 195 in all before the change, 70 after). It is three above 67, so that each of
+    // these goes over it: one more statement for each of the eight exports (75), one for each of
+    // the twelve imports (79), or each statement prepared before it runs (the check above, and
+    // 192 over statements before the change).
     assert!(
         waits <= 70,
         "opening a pool of four modules waited {waits} times for the server"

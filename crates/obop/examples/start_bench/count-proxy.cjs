@@ -22,6 +22,16 @@
 // appended to OUT when a connection closes; add up the lines of one run: `waits` over statements, `handshake` of
 // making the connections, `msgs`, `closes`. Run it in a container or on Linux for DELAY_MS above 0: Windows timers
 // round a delay up to 15 ms. With DELAY_MS=0 chunks are passed on at once, with no timer.
+//
+// In a container LISTEN_HOST must be 0.0.0.0 (the default 127.0.0.1 is the container's own loopback, which a published
+// port does not reach) and TARGET_HOST must be the database's address as seen from the container (host.docker.internal
+// for a database on the host, or the name of the database's service). One complete command, from the repository root,
+// for a database on the host's port 5432, a delay of 3 ms, the counts in ./counts.jsonl and the proxy on port 5611:
+//   docker run --rm --add-host=host.docker.internal:host-gateway -p 127.0.0.1:5611:5611 \
+//     -v "$PWD/crates/obop/examples/start_bench":/app:ro -v "$PWD":/out \
+//     -e LISTEN_HOST=0.0.0.0 -e LISTEN_PORT=5611 -e TARGET_HOST=host.docker.internal -e TARGET_PORT=5432 \
+//     -e DELAY_MS=3 -e OUT=/out/counts.jsonl node:24-bookworm-slim node /app/count-proxy.cjs
+// (in Git Bash on Windows set MSYS_NO_PATHCONV=1 and write $(pwd -W) for $PWD). Then point the process at port 5611.
 const net = require('net');
 const fs = require('fs');
 const DELAY = Number(process.env.DELAY_MS || 0);
