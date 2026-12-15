@@ -14,7 +14,7 @@
 //! run); a run of this test alone builds it first with `cargo build -p obop --example
 //! module_lifecycle`.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -126,11 +126,38 @@ impl Instance {
         }
         let mut child = cmd.spawn().unwrap();
         child.stdin.take().unwrap().write_all(b"").unwrap();
-        let o = child.wait_with_output().unwrap();
+        let drain = |mut pipe: Box<dyn Read + Send>| {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                let _ = pipe.read_to_end(&mut bytes);
+                String::from_utf8_lossy(&bytes).into_owned()
+            })
+        };
+        let out = drain(Box::new(child.stdout.take().unwrap()));
+        let err = drain(Box::new(child.stderr.take().unwrap()));
+        // A process that does not end must fail the test with what it said, not hang it.
+        let deadline = Instant::now() + Duration::from_secs(120);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break Some(status);
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let (out, err) = (out.join().unwrap(), err.join().unwrap());
+        let Some(status) = status else {
+            panic!(
+                "{args:?} (image {stage}, on {on:?}) did not end within 120 s and was killed:\nstdout:\n{out}\nstderr:\n{err}"
+            );
+        };
         Ran {
-            out: String::from_utf8_lossy(&o.stdout).into_owned(),
-            err: String::from_utf8_lossy(&o.stderr).into_owned(),
-            code: o.status.code().unwrap_or(-1),
+            out,
+            err,
+            code: status.code().unwrap_or(-1),
         }
     }
 
@@ -569,8 +596,8 @@ fn a_main_pool_that_never_queues_a_caller_opens_the_pools_in_turn_with_the_same_
 /// D108, T3. When both pools refuse, the start prints the build's refusal only and ends the way
 /// it did: the backup pool's refusal, found beside it, is not printed (the old order never
 /// opened that pool), and the answer is the same with a record store pool of one connection
-/// (the old order), of two and of eight (beside). The gate shows that, at two, the second pool was
-/// opened beside the first one, so there was a second refusal to leave out.
+/// (the old order), of two and of eight (beside). A gate for each size shows that the second pool
+/// was opened beside the first one, so there was a second refusal to leave out.
 #[test]
 fn when_both_pools_refuse_only_the_builds_line_is_printed_in_either_order() {
     let Some(i) = Instance::new("both-refuse") else {
@@ -587,8 +614,8 @@ fn when_both_pools_refuse_only_the_builds_line_is_printed_in_either_order() {
     assert_mentions(&one, &["extra"]);
     let lines = |r: &Ran| r.err.lines().filter(|l| l.starts_with("error:")).count();
     assert_eq!(lines(&one), 1, "one refusal line:\n{}", one.text());
-    let (g, url) = through_a_gate(&i, Duration::from_secs(20));
     for size in ["2", "8"] {
+        let (g, url) = through_a_gate(&i, Duration::from_secs(20));
         let beside = list(
             &i,
             "extra",
@@ -601,11 +628,12 @@ fn when_both_pools_refuse_only_the_builds_line_is_printed_in_either_order() {
             beside.err, one.err,
             "the same words in either order, at {size}"
         );
+        assert!(
+            g.met.load(Ordering::SeqCst),
+            "at a pool of {size} the backup pool was not opened beside the serving pool, so it had no refusal to leave out:\n{}",
+            beside.text()
+        );
     }
-    assert!(
-        g.met.load(Ordering::SeqCst),
-        "the backup pool was opened beside the serving pool, so that it too refused"
-    );
 }
 
 /// D99 module SQL lifecycle, item 3. An image adds a step that makes a declared export, onto a

@@ -2,6 +2,10 @@
 // server, and that can hold every chunk for DELAY_MS in each direction (so a wait costs 2 x DELAY_MS more).
 // It is the counter behind the numbers of D108 (docs/DECISIONS.md) and "What a start costs" (docs/DEPLOY.md).
 //
+// It counts a PLAIN connection: PostgreSQL's protocol without TLS. Connect with `sslmode=disable` (in the database
+// address of the process). When the server answers an SSLRequest with 'S' (a TLS handshake follows, which this file
+// cannot read) the proxy prints an error and exits with status 2 instead of counting nothing.
+//
 // A WAIT is a client message that the client cannot go on without the server's answer to:
 //   - a simple Query ('Q'), and a Sync ('S') -- except a Sync that ends a flight of Close messages ('C') only: the driver
 //     sends Close and Sync for a statement it has dropped, and nobody waits for the answer;
@@ -9,13 +13,15 @@
 //     (`handshake`), because how many there are depends on the server's way of logging in.
 // Also counted: `msgs` (every Sync and every simple Query, waited for or not), `closes` (the Close+Sync flights nobody
 // waits for), `named_parse` (statements prepared under a name), `switches` (a chunk from the server that follows a
-// chunk from the client: the count of the first measurements) and `flights` (a chunk from the client that follows one
-// from the server, plus the first).
+// chunk from the client) and `flights` (a chunk from the client that follows one from the server, plus the first).
 //
-// Run:  LISTEN_PORT=5611 TARGET_PORT=5432 [TARGET_HOST=127.0.0.1] [DELAY_MS=0] [LISTEN_HOST=127.0.0.1] OUT=counts.jsonl node count-proxy.js
-// then give the build a database address that goes through LISTEN_PORT. One JSON line is appended to OUT when a connection
-// closes; sum the lines of one run. Run it in a container or on Linux for DELAY_MS above 0: Windows timers round a delay up
-// to 15 ms. With DELAY_MS=0 chunks are passed on at once, with no timer.
+// Run (node 18 or later; the file is .cjs because the repository's package.json says "type": "module"):
+//   LISTEN_PORT=5611 TARGET_PORT=5432 [TARGET_HOST=127.0.0.1] [DELAY_MS=0] [LISTEN_HOST=127.0.0.1] OUT=counts.jsonl \
+//     node crates/obop/examples/start_bench/count-proxy.cjs
+// then give the build a database address that goes through LISTEN_PORT (and says sslmode=disable). One JSON line is
+// appended to OUT when a connection closes; add up the lines of one run: `waits` over statements, `handshake` of
+// making the connections, `msgs`, `closes`. Run it in a container or on Linux for DELAY_MS above 0: Windows timers
+// round a delay up to 15 ms. With DELAY_MS=0 chunks are passed on at once, with no timer.
 const net = require('net');
 const fs = require('fs');
 const DELAY = Number(process.env.DELAY_MS || 0);
@@ -38,6 +44,7 @@ net.createServer((c) => {
   let last = '';
   let buf = Buffer.alloc(0);
   let started = false;      // the start-up message has been seen
+  let askedTls = false;     // an SSLRequest was sent and the server's one-byte answer has not come yet
   let onlyClose = true;     // the messages since the last Sync are Close messages only
   let closed = false;
   const done = () => {
@@ -54,7 +61,8 @@ net.createServer((c) => {
         if (buf.length < len) return;
         buf = buf.subarray(len);
         k.handshake++;                          // the SSLRequest, then the start-up message
-        if (code !== 80877103) started = true;  // not an SSLRequest: this is the start-up message
+        if (code === 80877103) askedTls = true; // an SSLRequest: the server answers 'S' or 'N'
+        else started = true;                    // not an SSLRequest: this is the start-up message
         continue;
       }
       if (buf.length < 5) return;
@@ -84,6 +92,13 @@ net.createServer((c) => {
         last = 'c2s';
         buf = Buffer.concat([buf, d]); parse();
       } else {
+        if (askedTls) {
+          askedTls = false;
+          if (d[0] === 0x53) { // 'S': the server will speak TLS from here on
+            console.error('TLS connection: connect with sslmode=disable; this counter reads plain PostgreSQL protocol only');
+            process.exit(2);
+          }
+        }
         k.s2c_bytes += d.length;
         if (last === 'c2s') k.switches++;
         last = 's2c';

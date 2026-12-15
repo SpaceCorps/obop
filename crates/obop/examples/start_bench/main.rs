@@ -1,23 +1,21 @@
-//! The bench build: a customer build shaped like a real one, for measuring what a process costs to
+//! The bench build: a build with many modules that own SQL, for measuring what a process costs to
 //! start against a PostgreSQL database that is a few milliseconds away (`docs/DEPLOY.md`, "What a
 //! start costs"). It is a measuring tool and not part of the release build.
 //!
 //! `BENCH_MODULES` modules (default 8) own SQL. Module `i` exports `BENCH_EXPORTS` views (default
 //! 4) and imports the views of the modules before it, at most `BENCH_IMPORTS` of them (default
-//! 15), which is the shape of a customer build this was measured on (8 modules that own SQL, 32
-//! exported views) with more imports than that build has (84 against the 54 that its modules
-//! take from each other).
-//! Each module has `BENCH_TABLES` tables (default 6). With `BENCH_OFF` set to a number, that many
-//! further modules that own SQL are optional and stay off (their groups are checked at every
-//! start).
+//! 15): with the defaults 32 exported views and 84 imports. Each module has `BENCH_TABLES` tables
+//! (default 6). With `BENCH_OFF` set to a number, that many further modules that own SQL are
+//! optional and stay off (their groups are checked at every start).
 //!
 //! Set up: make the login role, then `obop modules sql provision --db OWNER_URL` and `obop migrate
 //! run --gates relaxed --disk-ok` with the same variables, then time `obop modules list`.
 //!
 //! To count how often the process waits for the server, and to put a distance between the two,
-//! run `count-proxy.js` beside this file in front of the database (its header gives the rule that
-//! counts a wait and the command to run it), give the build the address of the proxy in
-//! `OBOP_DATABASE_URL` and `OBOP_MODULE_DATABASE_URL`, and add up the lines it writes for one run.
+//! run `count-proxy.cjs` beside this file in front of the database (its header gives the rule that
+//! counts a wait and the command to run it; it reads a plain connection, so say `sslmode=disable`),
+//! give the build the address of the proxy in `OBOP_DATABASE_URL` and `OBOP_MODULE_DATABASE_URL`,
+//! and add up the lines it writes for one run.
 
 use obop_native::{Ctx, ModuleMigration, NATIVE_API_VERSION, NativeModule, SqlExport, SqlImport};
 use obop_registry::{Module, ModuleMeta};
