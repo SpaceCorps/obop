@@ -866,11 +866,12 @@ fn opening_the_pool_is_one_round_trip_for_each_statement_and_none_for_each_impor
     // The waits of the open: the connect, the principals (the login role and the four groups: a
     // handful of statements each), the modules (their usage, their session, their exports) and
     // nothing for an import of its own: twelve imports and eight exports are checked in the same
-    // number of statements as one of each per module. The bound is what a change that asks one
-    // statement per import, or prepares each statement before it runs it, goes over: the open
-    // took 289 waits that way on this world (72 now).
+    // number of statements as one of each per module. The open takes 67 waits on this world
+    // (PostgreSQL 18). The bound is three above that, so that each of these goes over it: one
+    // more statement for each of the eight exports (75), one for each of the twelve imports (79),
+    // or each statement prepared before it runs (289, measured before the change).
     assert!(
-        trips <= 80,
+        trips <= 70,
         "opening a pool of four modules waited {trips} times for the server"
     );
     // And the pool that was opened through the proxy works.

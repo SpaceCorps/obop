@@ -4,8 +4,9 @@
 //!
 //! `BENCH_MODULES` modules (default 8) own SQL. Module `i` exports `BENCH_EXPORTS` views (default
 //! 4) and imports the views of the modules before it, at most `BENCH_IMPORTS` of them (default
-//! 15), which is the shape of the MOHV build (8 modules that own SQL, 32 exported views) with
-//! more imports than that build has (84 against the 54 that MOHV's modules take from each other).
+//! 15), which is the shape of a customer build this was measured on (8 modules that own SQL, 32
+//! exported views) with more imports than that build has (84 against the 54 that its modules
+//! take from each other).
 //! Each module has `BENCH_TABLES` tables (default 6). With `BENCH_OFF` set to a number, that many
 //! further modules that own SQL are optional and stay off (their groups are checked at every
 //! start).

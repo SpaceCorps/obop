@@ -1034,22 +1034,32 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     // statement at a time, and takes as long as the serving pool does; it runs beside the build
     // of the app, which opens the serving pool, so that the two waits overlap instead of adding
     // up (D108). Its refusal is still reported after the build's and the zones', as before.
+    // The backup pool's thread reads the module records on the record store's own pool while the
+    // build registers the modules on it (indexes, layouts): with one connection in that pool the
+    // thread would wait for the build for as long as the build holds it, and the acquire timeout
+    // could end the wait in a refusal that the old order never gave. So the overlap is only for a
+    // pool of two connections or more; with one, the order is the old one (D108, T4).
     let kind = store.backend_kind();
     let backend = store.backend();
-    let (app, modules) = std::thread::scope(|scope| {
-        let backups = scope.spawn(|| o.build.module_backup(kind, Some(&*backend)));
-        let app = App::with_build(store, &o.build).map_err(|e| {
-            eprintln!("error: {e}");
-            ExitCode::from(2)
-        })?;
-        app.set_zones_from_env()
+    let beside = kind == "postgres" && main_pool_has_a_spare_connection();
+    let (app, modules) = if beside {
+        std::thread::scope(|scope| {
+            let backups = scope.spawn(|| o.build.module_backup(kind, Some(&*backend)));
+            let app = build_app(store, o)?;
+            let modules = backups
+                .join()
+                .unwrap_or_else(|p| std::panic::resume_unwind(p))
+                .map_err(|e| fail(&format!("error: {e}")))?;
+            Ok::<_, ExitCode>((app, modules))
+        })?
+    } else {
+        let app = build_app(store, o)?;
+        let modules = o
+            .build
+            .module_backup(app.store.backend_kind(), Some(&*app.store.backend()))
             .map_err(|e| fail(&format!("error: {e}")))?;
-        let modules = backups
-            .join()
-            .unwrap_or_else(|p| std::panic::resume_unwind(p))
-            .map_err(|e| fail(&format!("error: {e}")))?;
-        Ok::<_, ExitCode>((app, modules))
-    })?;
+        (app, modules)
+    };
     app.updater
         .set_backup(backup_cli::backup_fn(url.clone(), modules.clone()));
     // A module update that rewrites records is preceded by a verified backup (D73).
@@ -1065,6 +1075,25 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
         app.seed_demo();
     }
     Ok(app)
+}
+
+/// Build the app on the store, and apply the zones of the environment: the two steps of a start
+/// whose refusals come before the backup pool's (D108).
+fn build_app(store: obop_commands::Store, o: &Opts) -> Result<App, ExitCode> {
+    let app = App::with_build(store, &o.build).map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(2)
+    })?;
+    app.set_zones_from_env()
+        .map_err(|e| fail(&format!("error: {e}")))?;
+    Ok(app)
+}
+
+/// Does the record store's pool (`OBOP_DB_POOL_SIZE`, 1 to 64, default 8) have a second
+/// connection? The store was opened with the same settings a moment ago, so a value that does not
+/// read is not met here; it counts as one connection, which is the old order (D108, T4).
+fn main_pool_has_a_spare_connection() -> bool {
+    obop_storage::PgPoolConfig::from_env().is_ok_and(|c| c.size > 1)
 }
 
 /// [`open_app`] for a command that runs a caller's own commands (`obop call`, `obop mcp`): with

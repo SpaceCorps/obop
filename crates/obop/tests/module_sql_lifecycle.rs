@@ -15,8 +15,12 @@
 //! module_lifecycle`.
 
 use std::io::Write;
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 const SECRET: &str = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 
@@ -360,6 +364,180 @@ fn what_the_backup_pool_refuses_still_ends_the_start() {
         r.text()
     );
     assert_mentions(&r, &["extra"]);
+}
+
+/// The `host:port` of `url`, and `url` with `hostport` in its place.
+fn through(url: &str, hostport: &str) -> (String, String) {
+    let at = url
+        .find('@')
+        .map_or(url.find("://").unwrap() + 3, |i| i + 1);
+    let end = at + url[at..].find('/').unwrap();
+    (
+        format!("{}{hostport}{}", &url[..at], &url[end..]),
+        url[at..end].to_string(),
+    )
+}
+
+/// A gate in front of the database, for the connections of the module login role. The first
+/// connection that comes to it waits until a second one has come (or `wait` is over), then every
+/// connection is passed on, byte for byte (the server's protocol is not touched). What it saw is
+/// `met`: whether a second connection came while the first was still held. A process that opens
+/// its two module pools one after the other has no second connection to offer while the first is
+/// held, so it is only slowed down by `wait` and `met` stays false; one that opens them at the
+/// same time meets at once. No clock decides the outcome of the second case.
+struct Gate {
+    addr: String,
+    met: Arc<AtomicBool>,
+}
+
+fn gate(upstream: String, wait: Duration) -> Gate {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let arrived = Arc::new(AtomicUsize::new(0));
+    let met = Arc::new(AtomicBool::new(false));
+    let (seen_arrived, seen_met) = (arrived, met.clone());
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let Ok(client) = client else { break };
+            let (arrived, met, upstream) =
+                (seen_arrived.clone(), seen_met.clone(), upstream.clone());
+            std::thread::spawn(move || {
+                if arrived.fetch_add(1, Ordering::SeqCst) == 0 {
+                    let until = Instant::now() + wait;
+                    let second = loop {
+                        if arrived.load(Ordering::SeqCst) >= 2 {
+                            break true;
+                        }
+                        if Instant::now() >= until {
+                            break false;
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    };
+                    met.store(second, Ordering::SeqCst);
+                }
+                let Ok(server) = TcpStream::connect(&upstream) else {
+                    return;
+                };
+                let (mut from_client, mut to_server) =
+                    (client.try_clone().unwrap(), server.try_clone().unwrap());
+                let up = std::thread::spawn(move || {
+                    let _ = std::io::copy(&mut from_client, &mut to_server);
+                    let _ = to_server.shutdown(Shutdown::Write);
+                });
+                let (mut from_server, mut to_client) = (server, client);
+                let _ = std::io::copy(&mut from_server, &mut to_client);
+                let _ = to_client.shutdown(Shutdown::Write);
+                let _ = up.join();
+            });
+        }
+    });
+    Gate { addr, met }
+}
+
+/// The address of the module login role through a new gate.
+fn through_a_gate(i: &Instance, wait: Duration) -> (Gate, String) {
+    let (_, upstream) = through(&i.login_url, "x");
+    let g = gate(upstream, wait);
+    let (url, _) = through(&i.login_url, &g.addr);
+    (g, url)
+}
+
+/// D108. The two module pools are opened at the same time, not one after the other: this is the
+/// only test that sees it. The gate holds the first connection of the module login role until a
+/// second one comes; a start that opens the backup pool only after the serving pool has opened
+/// has no second connection to offer while the first is held, so the gate would give up after its
+/// `wait` and the test fails (after that wait, 20 seconds).
+#[test]
+fn the_backup_pool_is_opened_while_the_serving_pool_is_still_opening() {
+    let Some(i) = Instance::new("pools-beside") else {
+        return;
+    };
+    i.provision(1, "");
+    i.migrate_relaxed(1, "");
+    let (g, url) = through_a_gate(&i, Duration::from_secs(20));
+    let owner = i.owner();
+    let r = i.run_with_env(
+        1,
+        "",
+        &["modules", "list", "--db", owner.as_str()],
+        &[
+            ("OBOP_MODULE_DATABASE_URL", url.as_str()),
+            ("OBOP_DB_POOL_SIZE", "8"),
+        ],
+    );
+    assert_eq!(r.code, 0, "the app through the gate:\n{}", r.text());
+    assert!(
+        g.met.load(Ordering::SeqCst),
+        "the second module pool was not opened while the first one was still being opened:\n{}",
+        r.text()
+    );
+}
+
+/// D108, T4. With one connection in the record store's pool the backup pool is not opened beside
+/// the build (its reads of the module records would wait for the one connection the build uses to
+/// register the modules): the old order, same answer. The gate sees that no second connection
+/// comes while the first is held.
+#[test]
+fn a_main_pool_of_one_connection_opens_the_pools_one_after_the_other_with_the_same_answer() {
+    let Some(i) = Instance::new("pool-of-one") else {
+        return;
+    };
+    i.provision(1, "");
+    i.migrate_relaxed(1, "");
+    let owner = i.owner();
+    let args = ["modules", "list", "--db", owner.as_str()];
+    let beside = i.run_with_env(1, "", &args, &[("OBOP_DB_POOL_SIZE", "8")]);
+    assert_eq!(
+        beside.code,
+        0,
+        "the app with a pool of 8:\n{}",
+        beside.text()
+    );
+    let (g, url) = through_a_gate(&i, Duration::from_secs(3));
+    let one = i.run_with_env(
+        1,
+        "",
+        &args,
+        &[
+            ("OBOP_MODULE_DATABASE_URL", url.as_str()),
+            ("OBOP_DB_POOL_SIZE", "1"),
+        ],
+    );
+    assert_eq!(one.code, 0, "the app with a pool of 1:\n{}", one.text());
+    assert!(
+        !g.met.load(Ordering::SeqCst),
+        "a pool of one connection must open the module pools in turn:\n{}",
+        one.text()
+    );
+    assert_eq!(one.out, beside.out, "the same answer in either order");
+}
+
+/// D108, T3. When both pools refuse, the start prints the build's refusal only and ends the way
+/// it did: the backup pool's refusal, found beside it, is not printed (the old order never
+/// opened that pool), and the answer is the same with a record store pool of one connection
+/// (the old order) and of eight (beside).
+#[test]
+fn when_both_pools_refuse_only_the_builds_line_is_printed_in_either_order() {
+    let Some(i) = Instance::new("both-refuse") else {
+        return;
+    };
+    i.provision(1, "extra");
+    i.migrate_relaxed(1, "extra");
+    let group = obop_storage::modsql::group_role_of(&i.login, "extra").unwrap();
+    i.sql(&format!(
+        "REVOKE USAGE ON SCHEMA mod_extra FROM \"{group}\""
+    ));
+    let owner = i.owner();
+    let args = ["modules", "list", "--db", owner.as_str()];
+    let one = i.run_with_env(1, "extra", &args, &[("OBOP_DB_POOL_SIZE", "1")]);
+    assert_ne!(one.code, 0, "the app with a pool of 1:\n{}", one.text());
+    assert_mentions(&one, &["extra"]);
+    let beside = i.run_with_env(1, "extra", &args, &[("OBOP_DB_POOL_SIZE", "8")]);
+    assert_eq!(beside.code, one.code, "{}\n{}", beside.text(), one.text());
+    let lines = |r: &Ran| r.err.lines().filter(|l| l.starts_with("error:")).count();
+    assert_eq!(lines(&one), 1, "one refusal line:\n{}", one.text());
+    assert_eq!(lines(&beside), 1, "one refusal line:\n{}", beside.text());
+    assert_eq!(beside.err, one.err, "the same words in either order");
 }
 
 /// D99 module SQL lifecycle, item 3. An image adds a step that makes a declared export, onto a
