@@ -11,6 +11,18 @@
   "self-hosting-obop-docker-postgresql": {
    "date": "2026-12-14",
    "slug": "self-hosting-obop-docker-postgresql"
+  },
+  "agent-tokens-scopes-and-revocation": {
+   "date": "2026-12-15",
+   "slug": "obop-agent-tokens-scopes-and-revocation"
+  },
+  "data-model-one-shared-model": {
+   "date": "2026-12-15",
+   "slug": "obop-data-model-one-shared-model"
+  },
+  "masking-personal-data-from-agents": {
+   "date": "2026-12-15",
+   "slug": "masking-personal-data-from-ai-agents"
   }
  }
 }
