@@ -2,7 +2,9 @@
 //!
 //! The driver's `query(sql, params)` first prepares the text (a Parse, Describe and Sync, and a
 //! wait for the answer) and only then binds and runs it: two round trips for every statement that
-//! is asked once. On a database in the same room that is a fraction of a millisecond; on a managed
+//! is asked once. (A round trip here is a message the client cannot go on without the answer to.
+//! The Close and Sync that the driver sends when it drops the prepared statement are not one:
+//! nobody waits for their answer.) On a database in the same room that is a fraction of a millisecond; on a managed
 //! database a few milliseconds away it is what a start waits for, because a start asks for its
 //! facts one statement at a time (D108). `query_typed` sends Parse, Bind, Describe, Execute and
 //! Sync in one write on the unnamed statement and reads one answer, so the statement costs one

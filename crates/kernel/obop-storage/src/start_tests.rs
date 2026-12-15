@@ -25,19 +25,41 @@ pub(crate) struct Watch {
     pub(crate) addr: String,
     outside: Arc<Mutex<Vec<String>>>,
     inside: Arc<Mutex<Vec<String>>>,
-    /// How many times the client waited for the server: every Sync and every simple Query it sent.
-    /// A statement the driver prepares first and runs after costs two of these, one it sends in
-    /// one go (`query_typed`) costs one (D108).
-    trips: Arc<AtomicUsize>,
+    /// How many times the client waited for the server over statements, counted by one rule
+    /// (D108): a message the client cannot go on without the server's answer to is a wait, and
+    /// that is a simple Query and a Sync, except a Sync that ends a flight of Close messages
+    /// only: the driver sends Close and Sync for a statement it has dropped and does not wait for
+    /// the answer. A statement the driver prepares under a name first and runs after (`query`)
+    /// costs two waits, one it sends in one go (`query_typed`) one.
+    waits: Arc<AtomicUsize>,
+    /// The waits of making the connections: the start-up message of each and the password
+    /// messages (`p`), which are answered before the client goes on. How many there are depends
+    /// on the server's way of logging in (trust, md5, scram), so they are kept apart.
+    handshake: Arc<AtomicUsize>,
+    /// Every Sync and every simple Query the client sent, waited for or not: the messages of the
+    /// rule above, before the Close and Sync of a dropped statement is taken out.
+    messages: Arc<AtomicUsize>,
     /// The statements the client prepared under a name (the driver's `query` does), each of which
     /// is a round trip of its own before the statement runs.
     named: Arc<Mutex<Vec<String>>>,
 }
 
 impl Watch {
-    /// The round trips the client made through the proxy so far.
-    pub(crate) fn trips(&self) -> usize {
-        self.trips.load(Ordering::SeqCst)
+    /// The times the client waited for the server over statements through the proxy so far (see
+    /// `waits`).
+    pub(crate) fn waits(&self) -> usize {
+        self.waits.load(Ordering::SeqCst)
+    }
+
+    /// The waits of making the connections so far (see `handshake`).
+    pub(crate) fn handshake(&self) -> usize {
+        self.handshake.load(Ordering::SeqCst)
+    }
+
+    /// The Sync and simple Query messages the client sent through the proxy so far, waited for
+    /// or not (see `messages`).
+    pub(crate) fn messages(&self) -> usize {
+        self.messages.load(Ordering::SeqCst)
     }
 
     /// The statements prepared under a name so far.
@@ -61,9 +83,16 @@ pub(crate) fn watch(upstream: String) -> Watch {
     let outside = Arc::new(Mutex::new(Vec::<String>::new()));
     let inside = Arc::new(Mutex::new(Vec::<String>::new()));
     let (seen_out, seen_in) = (outside.clone(), inside.clone());
-    let trips = Arc::new(AtomicUsize::new(0));
+    let waits = Arc::new(AtomicUsize::new(0));
+    let handshake = Arc::new(AtomicUsize::new(0));
+    let messages = Arc::new(AtomicUsize::new(0));
     let named = Arc::new(Mutex::new(Vec::<String>::new()));
-    let (seen_trips, seen_named) = (trips.clone(), named.clone());
+    let (seen_waits, seen_handshake, seen_messages, seen_named) = (
+        waits.clone(),
+        handshake.clone(),
+        messages.clone(),
+        named.clone(),
+    );
     thread::spawn(move || {
         for client in listener.incoming() {
             let Ok(client) = client else { break };
@@ -98,7 +127,12 @@ pub(crate) fn watch(upstream: String) -> Watch {
             }
             // Client to server: the start-up message has no type byte, everything after it has.
             let (seen_out, seen_in) = (seen_out.clone(), seen_in.clone());
-            let (seen_trips, seen_named) = (seen_trips.clone(), seen_named.clone());
+            let (seen_waits, seen_handshake, seen_messages, seen_named) = (
+                seen_waits.clone(),
+                seen_handshake.clone(),
+                seen_messages.clone(),
+                seen_named.clone(),
+            );
             thread::spawn(move || {
                 let (mut from, mut to) = (client, server);
                 let mut len = [0u8; 4];
@@ -114,9 +148,13 @@ pub(crate) fn watch(upstream: String) -> Watch {
                     80_877_103u32.to_be_bytes(),
                     "the test connects without TLS"
                 );
+                // The start-up message is answered before the client goes on.
+                seen_handshake.fetch_add(1, Ordering::SeqCst);
                 if to.write_all(&len).is_err() || to.write_all(&startup).is_err() {
                     return;
                 }
+                // Whether the messages since the last Sync are Close messages only.
+                let mut only_close = true;
                 loop {
                     let mut head = [0u8; 5];
                     if from.read_exact(&mut head).is_err() {
@@ -127,9 +165,27 @@ pub(crate) fn watch(upstream: String) -> Watch {
                     if from.read_exact(&mut body).is_err() {
                         break;
                     }
-                    // Sync and simple Query: the client now waits for the server.
-                    if matches!(head[0], b'S' | b'Q') {
-                        seen_trips.fetch_add(1, Ordering::SeqCst);
+                    // What the client waits for: a simple Query, and a Sync unless it ends a flight
+                    // of Close messages only (a dropped statement); a password message is a wait
+                    // of the connection.
+                    match head[0] {
+                        b'p' => {
+                            seen_handshake.fetch_add(1, Ordering::SeqCst);
+                        }
+                        b'Q' => {
+                            seen_messages.fetch_add(1, Ordering::SeqCst);
+                            seen_waits.fetch_add(1, Ordering::SeqCst);
+                            only_close = true;
+                        }
+                        b'S' => {
+                            seen_messages.fetch_add(1, Ordering::SeqCst);
+                            if !only_close {
+                                seen_waits.fetch_add(1, Ordering::SeqCst);
+                            }
+                            only_close = true;
+                        }
+                        b'C' | b'X' => {}
+                        _ => only_close = false,
                     }
                     // Parse (a statement is prepared) and Bind (a prepared one is run).
                     let what = match head[0] {
@@ -162,7 +218,9 @@ pub(crate) fn watch(upstream: String) -> Watch {
         addr,
         outside,
         inside,
-        trips,
+        waits,
+        handshake,
+        messages,
         named,
     }
 }
