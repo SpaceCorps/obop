@@ -1,0 +1,64 @@
+[module]
+id = "equipment"
+version = "0.1.0"
+name = "Equipment"
+description = "Categories for the equipment a company owns and the software subscriptions it pays for."
+author = "SpaceCorps"
+summary = "Categories for company equipment and software subscriptions."
+license = "Apache-2.0"
+homepage = "https://github.com/SpaceCorps/obop"
+repository = "https://github.com/SpaceCorps/obop"
+keywords = ["equipment", "assets", "subscriptions"]
+categories = ["productivity"]
+maturity = "experimental"
+requires_core = "^0.2.2"
+home = "equipment_category"
+changelog = "0.1.0: categories."
+
+[[model]]
+name = "equipment_category"
+description = "A kind of device or subscription, for example Laptop or Design tools"
+read_group = "equipment.user"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{name}"
+  list = ["name", "kind", "useful_life_months", "active"]
+  quick_create = ["name", "kind"]
+  order = "name asc"
+  default_view = "list"
+  menu = "configuration"
+
+  [[model.ui.filter]]
+  label = "In use"
+  where = "active = true"
+
+  [[model.field]]
+  name = "name"
+  description = "Category name, for example Laptop; no two categories share a name"
+  class = "none"
+  required = true
+  unique = true
+  min_length = 1
+
+  [[model.field]]
+  name = "kind"
+  description = "Whether the category holds devices or subscriptions"
+  class = "none"
+  kind = "select"
+  options = ["device", "subscription"]
+  required = true
+
+  [[model.field]]
+  name = "useful_life_months"
+  description = "How many months something in this category is expected to last"
+  class = "none"
+  kind = "number"
+  min = 1
+
+  [[model.field]]
+  name = "active"
+  description = "Whether the category is still in use; a retired one keeps its history"
+  class = "none"
+  kind = "bool"
+  default = true

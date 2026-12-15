@@ -67,6 +67,8 @@ mod drive_admin_tests;
 mod drive_source;
 #[cfg(test)]
 mod drive_tests;
+#[cfg(test)]
+mod equipment_tests;
 mod erase_cmd;
 #[cfg(test)]
 mod error_seam_tests;
