@@ -179,7 +179,7 @@
   },
   {
     "file": "06-error-no-due-date-no-terms.xml",
-    "expect": "error: an amount is due but there is neither a due date nor payment terms",
+    "expect": "ok, with a warning: BR-CO-25: an amount is due but there is neither a due date nor payment terms",
     "note": "A positive amount due with no due date and no payment terms (rule BR-CO-25).",
     "fields": {
       "format": "xrechnung-cii",

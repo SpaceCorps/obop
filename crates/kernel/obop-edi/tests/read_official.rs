@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use obop_edi::{EInvoice, Format, read};
+use obop_edi::{EInvoice, Format, read, validate};
 use obop_values::Decimal;
 
 /// Official files the reader refuses, with the start of the error and why that is right.
@@ -112,6 +112,14 @@ fn check(set: &str, path: &str, file: &Path) -> Option<Format> {
                 inv.format
             );
             totals_hold(&name, &inv);
+            // The same rules through validate(): no official sample is refused. One CEN credit
+            // note has a BR-CO-25 warning (CEN dropped that rule from its validator).
+            let found: Vec<String> = validate(&inv)
+                .iter()
+                .filter(|f| f.is_fatal())
+                .map(|f| f.to_string())
+                .collect();
+            assert!(found.is_empty(), "{name}: {found:?}");
             Some(inv.format)
         }
         (Err(e), Some((_, start, _))) => {
