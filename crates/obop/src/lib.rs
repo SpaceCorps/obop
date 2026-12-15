@@ -118,6 +118,8 @@ mod modules_tests;
 mod oauth_tests;
 #[cfg(test)]
 mod one_way_tests;
+#[cfg(test)]
+mod open_order_tests;
 mod openapi_cmd;
 #[cfg(test)]
 mod openapi_tests;
@@ -1038,16 +1040,22 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     // build registers the modules on it (indexes, layouts): with one connection in that pool the
     // thread would wait for the build for as long as the build holds it, and the acquire timeout
     // could end the wait in a refusal that the old order never gave. So the overlap is only for a
-    // pool of two connections or more; with one, the order is the old one (D108, T4).
+    // pool of two connections or more that may queue a caller (`OBOP_DB_MAX_WAITERS` above 0:
+    // with 0 a call that finds no free connection is refused at once); otherwise the order is
+    // the old one (D108, T4).
     let kind = store.backend_kind();
     let backend = store.backend();
     let beside = kind == "postgres" && main_pool_has_a_spare_connection();
     let (app, modules) = if beside {
         std::thread::scope(|scope| {
             let backups = scope.spawn(|| o.build.module_backup(kind, Some(&*backend)));
-            let app = build_app(store, o)?;
-            let modules = backups
-                .join()
+            // The build's result first, and the thread joined on every path: a refusal of the
+            // build wins over a panic of the thread, as it won before (exit 2, not 101); a panic
+            // of the thread with a build that went well is raised again here.
+            let built = build_app(store, o);
+            let joined = backups.join();
+            let app = built?;
+            let modules = joined
                 .unwrap_or_else(|p| std::panic::resume_unwind(p))
                 .map_err(|e| fail(&format!("error: {e}")))?;
             Ok::<_, ExitCode>((app, modules))
@@ -1089,11 +1097,19 @@ fn build_app(store: obop_commands::Store, o: &Opts) -> Result<App, ExitCode> {
     Ok(app)
 }
 
-/// Does the record store's pool (`OBOP_DB_POOL_SIZE`, 1 to 64, default 8) have a second
-/// connection? The store was opened with the same settings a moment ago, so a value that does not
-/// read is not met here; it counts as one connection, which is the old order (D108, T4).
+/// Does the record store's pool have a second connection, and may it queue a caller for it? Size
+/// (`OBOP_DB_POOL_SIZE`, 1 to 64, default 8) above 1 and `OBOP_DB_MAX_WAITERS` (default 256)
+/// above 0: with 0 a call that finds no free connection is refused at once, so the build and the
+/// backup pool's thread could refuse each other (D108, T4).
+fn pools_may_open_beside(cfg: &obop_storage::PgPoolConfig) -> bool {
+    cfg.size > 1 && cfg.max_waiters > 0
+}
+
+/// [`pools_may_open_beside`] for the settings of the environment. The store was opened with the
+/// same settings a moment ago, so a value that does not read is not met here; it counts as no,
+/// which is the old order (D108, T4).
 fn main_pool_has_a_spare_connection() -> bool {
-    obop_storage::PgPoolConfig::from_env().is_ok_and(|c| c.size > 1)
+    obop_storage::PgPoolConfig::from_env().is_ok_and(|c| pools_may_open_beside(&c))
 }
 
 /// [`open_app`] for a command that runs a caller's own commands (`obop call`, `obop mcp`): with

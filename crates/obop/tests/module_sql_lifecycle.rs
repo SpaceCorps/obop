@@ -355,15 +355,28 @@ fn what_the_backup_pool_refuses_still_ends_the_start() {
     let r = i.open_app(1, "extra");
     assert_ne!(r.code, 0, "{}", r.text());
     assert_mentions(&r, &["extra"]);
-    // The module is off: only the backup's pool names it, and refuses.
-    let r = i.open_app(1, "");
-    assert_ne!(
-        r.code,
-        0,
-        "the app with extra off and its schema unusable:\n{}",
-        r.text()
-    );
-    assert_mentions(&r, &["extra"]);
+    // The module is off: only the backup's pool names it, and refuses: the same way with one
+    // connection in the record store's pool (the old order), two (the threshold of the overlap)
+    // and eight.
+    let mut answers = Vec::new();
+    for size in ["1", "2", "8"] {
+        let r = list(&i, "", &[("OBOP_DB_POOL_SIZE", size)], &[]);
+        assert_ne!(
+            r.code,
+            0,
+            "the app with extra off and its schema unusable, pool of {size}:\n{}",
+            r.text()
+        );
+        assert_mentions(&r, &["extra"]);
+        answers.push((size, r.code, r.err));
+    }
+    for (size, code, err) in &answers[1..] {
+        assert_eq!(*code, answers[0].1, "exit status at a pool of {size}");
+        assert_eq!(
+            *err, answers[0].2,
+            "the same words as at a pool of one, at {size}"
+        );
+    }
 }
 
 /// The `host:port` of `url`, and `url` with `hostport` in its place.
@@ -379,15 +392,24 @@ fn through(url: &str, hostport: &str) -> (String, String) {
 }
 
 /// A gate in front of the database, for the connections of the module login role. The first
-/// connection that comes to it waits until a second one has come (or `wait` is over), then every
-/// connection is passed on, byte for byte (the server's protocol is not touched). What it saw is
-/// `met`: whether a second connection came while the first was still held. A process that opens
-/// its two module pools one after the other has no second connection to offer while the first is
-/// held, so it is only slowed down by `wait` and `met` stays false; one that opens them at the
-/// same time meets at once. No clock decides the outcome of the second case.
+/// connection that comes to it waits until a second one has come (or `wait` is over); the second
+/// and every later one are passed on at once, and the first after them, byte for byte (the
+/// server's protocol is not touched). What it saw: `met`, whether a second connection came while
+/// the first was still held, and `arrived`, how many connections came at all. A process that
+/// opens its two module pools one after the other has no second connection to offer while the
+/// first is held, so it is only slowed down by `wait` and `met` stays false (and `arrived` is 2
+/// or more once both pools are open); one that opens them at the same time meets at once. No
+/// clock decides the outcome of the second case.
 struct Gate {
     addr: String,
     met: Arc<AtomicBool>,
+    arrived: Arc<AtomicUsize>,
+}
+
+impl Gate {
+    fn arrived(&self) -> usize {
+        self.arrived.load(Ordering::SeqCst)
+    }
 }
 
 fn gate(upstream: String, wait: Duration) -> Gate {
@@ -395,7 +417,7 @@ fn gate(upstream: String, wait: Duration) -> Gate {
     let addr = listener.local_addr().unwrap().to_string();
     let arrived = Arc::new(AtomicUsize::new(0));
     let met = Arc::new(AtomicBool::new(false));
-    let (seen_arrived, seen_met) = (arrived, met.clone());
+    let (seen_arrived, seen_met) = (arrived.clone(), met.clone());
     std::thread::spawn(move || {
         for client in listener.incoming() {
             let Ok(client) = client else { break };
@@ -431,7 +453,7 @@ fn gate(upstream: String, wait: Duration) -> Gate {
             });
         }
     });
-    Gate { addr, met }
+    Gate { addr, met, arrived }
 }
 
 /// The address of the module login role through a new gate.
@@ -442,9 +464,18 @@ fn through_a_gate(i: &Instance, wait: Duration) -> (Gate, String) {
     (g, url)
 }
 
-/// D108. The two module pools are opened at the same time, not one after the other: this is the
-/// only test that sees it. The gate holds the first connection of the module login role until a
-/// second one comes; a start that opens the backup pool only after the serving pool has opened
+/// `obop modules list` of image 1 with the optional modules `on`, with the settings of the record
+/// store's pool in `pool` (and more variables in `env`).
+fn list(i: &Instance, on: &str, pool: &[(&str, &str)], env: &[(&str, &str)]) -> Ran {
+    let owner = i.owner();
+    let all: Vec<(&str, &str)> = pool.iter().chain(env).copied().collect();
+    i.run_with_env(1, on, &["modules", "list", "--db", owner.as_str()], &all)
+}
+
+/// D108. The two module pools are opened at the same time, not one after the other, when the
+/// record store's pool has two connections or more (the threshold, 2, and the default, 8): this
+/// is the test that sees it. The gate holds the first connection of the module login role until
+/// a second one comes; a start that opens the backup pool only after the serving pool has opened
 /// has no second connection to offer while the first is held, so the gate would give up after its
 /// `wait` and the test fails (after that wait, 20 seconds).
 #[test]
@@ -454,39 +485,40 @@ fn the_backup_pool_is_opened_while_the_serving_pool_is_still_opening() {
     };
     i.provision(1, "");
     i.migrate_relaxed(1, "");
-    let (g, url) = through_a_gate(&i, Duration::from_secs(20));
-    let owner = i.owner();
-    let r = i.run_with_env(
-        1,
-        "",
-        &["modules", "list", "--db", owner.as_str()],
-        &[
-            ("OBOP_MODULE_DATABASE_URL", url.as_str()),
-            ("OBOP_DB_POOL_SIZE", "8"),
-        ],
-    );
-    assert_eq!(r.code, 0, "the app through the gate:\n{}", r.text());
-    assert!(
-        g.met.load(Ordering::SeqCst),
-        "the second module pool was not opened while the first one was still being opened:\n{}",
-        r.text()
-    );
+    for size in ["2", "8"] {
+        let (g, url) = through_a_gate(&i, Duration::from_secs(20));
+        let r = list(
+            &i,
+            "",
+            &[("OBOP_DB_POOL_SIZE", size)],
+            &[("OBOP_MODULE_DATABASE_URL", url.as_str())],
+        );
+        assert_eq!(
+            r.code,
+            0,
+            "the app through the gate at {size}:\n{}",
+            r.text()
+        );
+        assert!(
+            g.met.load(Ordering::SeqCst),
+            "at a pool of {size} the second module pool was not opened while the first one was still being opened:\n{}",
+            r.text()
+        );
+        assert!(g.arrived() >= 2, "{} connections", g.arrived());
+    }
 }
 
-/// D108, T4. With one connection in the record store's pool the backup pool is not opened beside
-/// the build (its reads of the module records would wait for the one connection the build uses to
-/// register the modules): the old order, same answer. The gate sees that no second connection
-/// comes while the first is held.
-#[test]
-fn a_main_pool_of_one_connection_opens_the_pools_one_after_the_other_with_the_same_answer() {
-    let Some(i) = Instance::new("pool-of-one") else {
+/// The start of image 1, with the pool settings `pool` of the record store, opens the two module
+/// pools one after the other (no second connection while the first is held, and both pools
+/// opened: two connections at least) and gives the same output and the same words on stderr as
+/// the start with a pool of eight.
+fn in_turn_with_the_same_answer(tag: &str, pool: &[(&str, &str)]) {
+    let Some(i) = Instance::new(tag) else {
         return;
     };
     i.provision(1, "");
     i.migrate_relaxed(1, "");
-    let owner = i.owner();
-    let args = ["modules", "list", "--db", owner.as_str()];
-    let beside = i.run_with_env(1, "", &args, &[("OBOP_DB_POOL_SIZE", "8")]);
+    let beside = list(&i, "", &[("OBOP_DB_POOL_SIZE", "8")], &[]);
     assert_eq!(
         beside.code,
         0,
@@ -494,28 +526,51 @@ fn a_main_pool_of_one_connection_opens_the_pools_one_after_the_other_with_the_sa
         beside.text()
     );
     let (g, url) = through_a_gate(&i, Duration::from_secs(3));
-    let one = i.run_with_env(
-        1,
-        "",
-        &args,
-        &[
-            ("OBOP_MODULE_DATABASE_URL", url.as_str()),
-            ("OBOP_DB_POOL_SIZE", "1"),
-        ],
+    let in_turn = list(&i, "", pool, &[("OBOP_MODULE_DATABASE_URL", url.as_str())]);
+    assert_eq!(
+        in_turn.code,
+        0,
+        "the app with {pool:?}:\n{}",
+        in_turn.text()
     );
-    assert_eq!(one.code, 0, "the app with a pool of 1:\n{}", one.text());
     assert!(
         !g.met.load(Ordering::SeqCst),
-        "a pool of one connection must open the module pools in turn:\n{}",
-        one.text()
+        "{pool:?} must open the module pools in turn:\n{}",
+        in_turn.text()
     );
-    assert_eq!(one.out, beside.out, "the same answer in either order");
+    assert!(
+        g.arrived() >= 2,
+        "both pools must have been opened: {} connection(s) came",
+        g.arrived()
+    );
+    assert_eq!(in_turn.out, beside.out, "the same answer in either order");
+    assert_eq!(in_turn.err, beside.err, "the same words in either order");
+}
+
+/// D108, T4. With one connection in the record store's pool the backup pool is not opened beside
+/// the build (its reads of the module records would wait for the one connection the build uses to
+/// register the modules): the old order, same answer.
+#[test]
+fn a_main_pool_of_one_connection_opens_the_pools_one_after_the_other_with_the_same_answer() {
+    in_turn_with_the_same_answer("pool-of-one", &[("OBOP_DB_POOL_SIZE", "1")]);
+}
+
+/// D108, T4. With `OBOP_DB_MAX_WAITERS=0` a call that finds no free connection is refused at
+/// once, so the build and the backup pool's thread could refuse each other at any pool size: the
+/// old order, same answer.
+#[test]
+fn a_main_pool_that_never_queues_a_caller_opens_the_pools_in_turn_with_the_same_answer() {
+    in_turn_with_the_same_answer(
+        "no-waiters",
+        &[("OBOP_DB_POOL_SIZE", "8"), ("OBOP_DB_MAX_WAITERS", "0")],
+    );
 }
 
 /// D108, T3. When both pools refuse, the start prints the build's refusal only and ends the way
 /// it did: the backup pool's refusal, found beside it, is not printed (the old order never
 /// opened that pool), and the answer is the same with a record store pool of one connection
-/// (the old order) and of eight (beside).
+/// (the old order), of two and of eight (beside). The gate shows that, at two, the second pool was
+/// opened beside the first one, so there was a second refusal to leave out.
 #[test]
 fn when_both_pools_refuse_only_the_builds_line_is_printed_in_either_order() {
     let Some(i) = Instance::new("both-refuse") else {
@@ -527,17 +582,30 @@ fn when_both_pools_refuse_only_the_builds_line_is_printed_in_either_order() {
     i.sql(&format!(
         "REVOKE USAGE ON SCHEMA mod_extra FROM \"{group}\""
     ));
-    let owner = i.owner();
-    let args = ["modules", "list", "--db", owner.as_str()];
-    let one = i.run_with_env(1, "extra", &args, &[("OBOP_DB_POOL_SIZE", "1")]);
+    let one = list(&i, "extra", &[("OBOP_DB_POOL_SIZE", "1")], &[]);
     assert_ne!(one.code, 0, "the app with a pool of 1:\n{}", one.text());
     assert_mentions(&one, &["extra"]);
-    let beside = i.run_with_env(1, "extra", &args, &[("OBOP_DB_POOL_SIZE", "8")]);
-    assert_eq!(beside.code, one.code, "{}\n{}", beside.text(), one.text());
     let lines = |r: &Ran| r.err.lines().filter(|l| l.starts_with("error:")).count();
     assert_eq!(lines(&one), 1, "one refusal line:\n{}", one.text());
-    assert_eq!(lines(&beside), 1, "one refusal line:\n{}", beside.text());
-    assert_eq!(beside.err, one.err, "the same words in either order");
+    let (g, url) = through_a_gate(&i, Duration::from_secs(20));
+    for size in ["2", "8"] {
+        let beside = list(
+            &i,
+            "extra",
+            &[("OBOP_DB_POOL_SIZE", size)],
+            &[("OBOP_MODULE_DATABASE_URL", url.as_str())],
+        );
+        assert_eq!(beside.code, one.code, "{}\n{}", beside.text(), one.text());
+        assert_eq!(lines(&beside), 1, "one refusal line:\n{}", beside.text());
+        assert_eq!(
+            beside.err, one.err,
+            "the same words in either order, at {size}"
+        );
+    }
+    assert!(
+        g.met.load(Ordering::SeqCst),
+        "the backup pool was opened beside the serving pool, so that it too refused"
+    );
 }
 
 /// D99 module SQL lifecycle, item 3. An image adds a step that makes a declared export, onto a
