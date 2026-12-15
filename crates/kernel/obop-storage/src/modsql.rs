@@ -27,6 +27,7 @@ use crate::modsession::FoundLocale;
 pub use crate::modsession::{DatabaseLocale, SqlSession};
 use crate::pgpool::{Class, PErr, PgPool, PgPoolConfig, Pooler, number, tune};
 use crate::tls::PgConnector;
+use crate::trip::{bigs, text, texts};
 pub use postgres::Row;
 pub use postgres::types::ToSql;
 use postgres::{Client, GenericClient};
@@ -483,10 +484,10 @@ pub fn isolation_problems_reads(
     let mut out = Vec::new();
     let sql_err = |e: postgres::Error| db_text(&e);
     let Some(r) = c
-        .query_opt(
+        .query_typed_opt(
             "SELECT rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, rolbypassrls, rolreplication \
              FROM pg_roles WHERE rolname = $1::text",
-            &[&role],
+            &[text(&role)],
         )
         .map_err(sql_err)?
     else {
@@ -530,9 +531,9 @@ pub fn isolation_problems_reads(
     };
 
     let db_create: bool = c
-        .query_one(
+        .query_typed_one(
             "SELECT has_database_privilege($1::text, current_database()::text, 'CREATE')",
-            &[&role],
+            &[text(&role)],
         )
         .map_err(sql_err)?
         .get(0);
@@ -542,11 +543,11 @@ pub fn isolation_problems_reads(
         ));
     }
     let schemas: Vec<String> = c
-        .query(
+        .query_typed(
             "SELECT nspname::text FROM pg_namespace \
              WHERE has_schema_privilege($1::text, oid, 'CREATE') \
                AND nspname !~ '^pg_(toast|temp)' ORDER BY 1",
-            &[&role],
+            &[text(&role)],
         )
         .map_err(sql_err)?
         .iter()
@@ -575,7 +576,15 @@ pub fn isolation_problems_reads(
              ORDER BY 1",
     )?;
     let tables: Vec<String> = c
-        .query(&tables_sql, &[&role, &own, &imports, &read_tables])
+        .query_typed(
+            &tables_sql,
+            &[
+                text(&role),
+                texts(&own),
+                texts(&imports),
+                bigs(&read_tables),
+            ],
+        )
         .map_err(sql_err)?
         .iter()
         .map(|r| r.get(0))
@@ -584,7 +593,7 @@ pub fn isolation_problems_reads(
         // A right that reaches the role through PUBLIC, default privileges or a role it is a
         // member of is not one that a `REVOKE` from the role takes away: say where to look.
         let through_public: Vec<String> = c
-            .query(
+            .query_typed(
                 "SELECT n.nspname::text || '.' || c.relname::text \
                    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
                   WHERE n.nspname::text || '.' || c.relname::text = ANY ($1::text[]) \
@@ -593,7 +602,7 @@ pub fn isolation_problems_reads(
                          OR EXISTS (SELECT 1 FROM pg_attribute att, aclexplode(att.attacl) a \
                                      WHERE att.attrelid = c.oid AND att.attacl IS NOT NULL AND a.grantee = 0)) \
                   ORDER BY 1",
-                &[&tables],
+                &[texts(&tables)],
             )
             .map_err(sql_err)?
             .iter()
@@ -613,13 +622,13 @@ pub fn isolation_problems_reads(
         ));
     }
     let definers: Vec<String> = c
-        .query(
+        .query_typed(
             "SELECT n.nspname::text || '.' || p.proname::text \
              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
              WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') \
                AND n.nspname::text <> ALL ($2::text[]) AND has_function_privilege($1::text, p.oid, 'EXECUTE') \
              ORDER BY 1",
-            &[&role, &own],
+            &[text(&role), texts(&own)],
         )
         .map_err(sql_err)?
         .iter()
@@ -637,11 +646,11 @@ pub fn isolation_problems_reads(
         BTreeSet::new()
     };
     let member_of: Vec<String> = c
-        .query(
+        .query_typed(
             "SELECT r.rolname::text FROM pg_auth_members m \
              JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member \
              WHERE u.rolname = $1::text ORDER BY 1",
-            &[&role],
+            &[text(&role)],
         )
         .map_err(sql_err)?
         .iter()
@@ -758,7 +767,7 @@ impl ModuleSqlPool {
             .connect()
             .map_err(|e| format!("OBOP_MODULE_DATABASE_URL: {}", scrub(&e, &cfg.url)))?;
         let login: String = c
-            .query_one("SELECT current_user::text", &[])
+            .query_typed_one("SELECT current_user::text", &[])
             .map_err(|e| db_text(&e))?
             .get(0);
         let mut pairs: Vec<(String, String)> = Vec::new();
@@ -780,7 +789,10 @@ impl ModuleSqlPool {
             }
             let group = group_role_of(&login, m)?;
             let there = c
-                .query_opt("SELECT 1 FROM pg_roles WHERE rolname = $1::text", &[&group])
+                .query_typed_opt(
+                    "SELECT 1 FROM pg_roles WHERE rolname = $1::text",
+                    &[text(&group)],
+                )
                 .map_err(|e| db_text(&e))?
                 .is_some();
             if there {
@@ -805,11 +817,11 @@ impl ModuleSqlPool {
         let mut unmet = Vec::new();
         for (((m, session), (g, s)), settings) in modules.iter().zip(&pairs).zip(&sessions) {
             let usage: Option<bool> = c
-                .query_one(
+                .query_typed_one(
                     "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $2::text) \
                                   AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1::text) \
                             THEN has_schema_privilege($1::text, $2::text, 'USAGE') END",
-                    &[g, s],
+                    &[text(g), text(s)],
                 )
                 .map_err(|e| db_text(&e))?
                 .get(0);
@@ -914,9 +926,9 @@ pub(crate) fn time_zone_listed(c: &mut Client, zone: &str) -> Result<bool, postg
     if zone == "UTC" {
         return Ok(true);
     }
-    Ok(c.query_one(
+    Ok(c.query_typed_one(
         "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE lower(name) = lower($1::text))",
-        &[&zone],
+        &[text(&zone)],
     )?
     .get(0))
 }
@@ -933,11 +945,10 @@ pub(crate) fn locale_problem(
     let Some(wanted) = session.locale() else {
         return Ok(None);
     };
-    let r = c
-        .query_one(
-            "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text,                     daticurules::text, pg_encoding_to_char(encoding)::text              FROM pg_database WHERE datname = current_database()",
-            &[],
-        )?;
+    let r = c.query_typed_one(
+        "SELECT datlocprovider::text, datlocale::text, datcollate::text, datctype::text,                     daticurules::text, pg_encoding_to_char(encoding)::text              FROM pg_database WHERE datname = current_database()",
+        &[],
+    )?;
     let found = FoundLocale {
         provider: r.get(0),
         locale: r.get(1),

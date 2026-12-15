@@ -39,6 +39,7 @@
 //! command layer, not by SQL: the module sees every row of the columns it was given.
 
 use crate::modsql::db_text;
+use crate::trip::{big, text};
 use postgres::GenericClient;
 
 /// The prefix of the views obop makes in a module's schema for its reads.
@@ -257,10 +258,10 @@ fn typed_table(c: &mut impl GenericClient, model: &str) -> Result<Option<TypedTa
 
 /// The columns of a relation, in order.
 fn columns_of(c: &mut impl GenericClient, oid: i64) -> Result<Vec<String>, String> {
-    Ok(c.query(
+    Ok(c.query_typed(
         "SELECT attname::text FROM pg_attribute \
           WHERE attrelid = $1::bigint::oid AND attnum > 0 AND NOT attisdropped ORDER BY attnum",
-        &[&oid],
+        &[big(&oid)],
     )
     .map_err(|e| db_text(&e))?
     .iter()
@@ -285,15 +286,16 @@ fn view_facts(
     view: &str,
     model: &str,
 ) -> Result<Option<ViewFacts>, String> {
+    let marker = format!("{MARKER}{model}");
     let r = c
-        .query_opt(
+        .query_typed_opt(
             "SELECT c.oid::bigint, c.relkind::text, \
                     coalesce(obj_description(c.oid, 'pg_class') = $3::text, false), \
                     EXISTS (SELECT 1 FROM unnest(coalesce(c.reloptions, '{}'::text[])) o \
                              WHERE o ~* '^security_invoker=(true|on|1|yes|t|y)$') \
                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
               WHERE n.nspname = $1::text AND c.relname = $2::text",
-            &[&schema, &view, &format!("{MARKER}{model}")],
+            &[text(&schema), text(&view), text(&marker)],
         )
         .map_err(|e| db_text(&e))?;
     let Some(r) = r else { return Ok(None) };
@@ -314,7 +316,7 @@ fn view_bases(
     c: &mut impl GenericClient,
     view_oid: i64,
 ) -> Result<Vec<(i64, String, char)>, String> {
-    Ok(c.query(
+    Ok(c.query_typed(
         "SELECT DISTINCT t.oid::bigint, t.relname::text, t.relkind::text \
            FROM pg_rewrite r \
            JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid \
@@ -322,7 +324,7 @@ fn view_bases(
            JOIN pg_class t ON t.oid = d.refobjid \
           WHERE r.ev_class = $1::bigint::oid AND t.oid <> r.ev_class \
           ORDER BY 1",
-        &[&view_oid],
+        &[big(&view_oid)],
     )
     .map_err(|e| db_text(&e))?
     .iter()
@@ -341,7 +343,7 @@ fn view_bases(
 /// the rights that the group may not hold on a typed table or on a view of it.
 pub(crate) fn has_maintain(c: &mut impl GenericClient) -> Result<bool, String> {
     let n: i32 = c
-        .query_one("SELECT current_setting('server_version_num')::int", &[])
+        .query_typed_one("SELECT current_setting('server_version_num')::int", &[])
         .map_err(|e| db_text(&e))?
         .get(0);
     Ok(n >= 170_000)
@@ -376,7 +378,7 @@ fn held(c: &mut impl GenericClient, group: &str, oid: i64) -> Result<Held, Strin
                         AND has_column_privilege($1::text, $2::bigint::oid, a.attnum, 'SELECT'))",
     )?;
     let r = c
-        .query_one(&sql, &[&group, &oid])
+        .query_typed_one(&sql, &[text(&group), big(&oid)])
         .map_err(|e| db_text(&e))?;
     Ok(Held {
         table_level: r.get(0),
@@ -638,7 +640,7 @@ fn view_rights(c: &mut impl GenericClient, group: &str, oid: i64) -> Result<(boo
                     OR has_any_column_privilege($1::text, $2::bigint::oid, 'INSERT, UPDATE, REFERENCES')",
     )?;
     let r = c
-        .query_one(&sql, &[&group, &oid])
+        .query_typed_one(&sql, &[text(&group), big(&oid)])
         .map_err(|e| db_text(&e))?;
     Ok((r.get(0), r.get(1)))
 }
@@ -667,7 +669,9 @@ fn owner_writes(c: &mut impl GenericClient, oid: i64) -> Result<(String, bool, b
                                       ('INSERT', 'UPDATE', 'REFERENCES')) \
                FROM pg_class c WHERE c.oid = $1::bigint::oid",
     )?;
-    let r = c.query_one(&sql, &[&oid]).map_err(|e| db_text(&e))?;
+    let r = c
+        .query_typed_one(&sql, &[big(&oid)])
+        .map_err(|e| db_text(&e))?;
     Ok((r.get(0), r.get(1), r.get(2)))
 }
 
@@ -683,12 +687,12 @@ struct RuleState {
 
 fn rule_state(c: &mut impl GenericClient, oid: i64) -> Result<RuleState, String> {
     let rows = c
-        .query(
+        .query_typed(
             "SELECT rulename::text, ev_type::text, is_instead, ev_enabled::text, \
                     ev_qual::text, ev_action::text, pg_get_ruledef(oid)::text \
                FROM pg_rewrite WHERE ev_class = $1::bigint::oid AND rulename <> '_RETURN' \
               ORDER BY 1",
-            &[&oid],
+            &[big(&oid)],
         )
         .map_err(|e| db_text(&e))?;
     let mut wrong: Vec<&'static str> = Vec::new();
@@ -893,12 +897,12 @@ fn make_view(
 /// Whether a table named `model` that is not a module's and not the server's is visible in the
 /// catalogue: the typed table of a model (the role that asks may not read `obop_layout`).
 fn typed_table_visible(c: &mut impl GenericClient, model: &str) -> Result<bool, String> {
-    Ok(c.query_one(
+    Ok(c.query_typed_one(
         "SELECT EXISTS (SELECT 1 FROM pg_class t JOIN pg_namespace n ON n.oid = t.relnamespace \
                          WHERE t.relname = $1::text AND t.relkind = 'r' \
                            AND n.nspname <> 'information_schema' \
                            AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname NOT LIKE 'mod\\_%')",
-        &[&model],
+        &[text(&model)],
     )
     .map_err(|e| db_text(&e))?
     .get(0))
@@ -1027,7 +1031,7 @@ pub(crate) fn allowed_tables(
     let mut out = Vec::new();
     for a in reads {
         let rows = c
-            .query(
+            .query_typed(
                 "SELECT DISTINCT t.oid::bigint \
                    FROM pg_rewrite r \
                    JOIN pg_class v ON v.oid = r.ev_class \
@@ -1037,7 +1041,7 @@ pub(crate) fn allowed_tables(
                    JOIN pg_class t ON t.oid = d.refobjid \
                   WHERE vn.nspname = $1::text AND v.relname = $2::text \
                     AND t.relname = $3::text AND t.relkind = 'r'",
-                &[&a.view_schema, &a.view, &a.model],
+                &[text(&a.view_schema), text(&a.view), text(&a.model)],
             )
             .map_err(|e| db_text(&e))?;
         for r in rows {

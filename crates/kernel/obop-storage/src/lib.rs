@@ -1343,6 +1343,7 @@ pub mod tls;
 #[cfg(test)]
 mod tls_tests;
 pub mod tracked;
+mod trip;
 pub mod typed;
 pub mod typed_num;
 #[cfg(test)]

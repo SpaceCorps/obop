@@ -806,3 +806,91 @@ fn the_group_of_a_module_that_is_off_is_checked_and_does_not_stop_the_pool() {
     assert!(e.contains(&format!("is a member of {gone}")), "{e}");
     assert!(!e.contains(&format!("is a member of {c}")), "{e}");
 }
+
+// ---- what opening the pool costs (D108) --------------------------------------------------------
+
+/// Four modules, each with a table and two exported views, and the imports between them: `b`
+/// reads two views of `a`, `c` four, `d` six. Provisioned and made, so that the pool opens.
+fn four_that_read_each_other(w: &World) -> (Vec<String>, Links) {
+    let ids = w.ids(&["a", "b", "c", "d"]);
+    let mut admin = w.admin();
+    for m in ["a", "b", "c", "d"] {
+        admin
+            .batch_execute(&format!(
+                "CREATE TABLE mod_{m}.t (id int PRIMARY KEY, v text);
+                 CREATE VIEW mod_{m}._v1_x AS SELECT id FROM mod_{m}.t;
+                 CREATE VIEW mod_{m}._v1_y AS SELECT id, v FROM mod_{m}.t;"
+            ))
+            .unwrap();
+    }
+    let both = [SqlExport::new("x", 1), SqlExport::new("y", 1)];
+    let from = |m: &'static str| [SqlImport::new(m, "x", 1), SqlImport::new(m, "y", 1)];
+    let links = Links::new(
+        vec![
+            decl("a", &both, &[]),
+            decl("b", &both, &from("a")),
+            decl("c", &both, &[from("a"), from("b")].concat()),
+            decl("d", &both, &[from("a"), from("b"), from("c")].concat()),
+        ],
+        vec![],
+    );
+    provision_linked(w.db().url(), &w.login, &ids, Some(&links)).unwrap();
+    (ids, links)
+}
+
+#[test]
+fn opening_the_pool_is_one_round_trip_for_each_statement_and_none_for_each_import() {
+    let Some(w) = World::new(&["a", "b", "c", "d"]) else {
+        return;
+    };
+    let (_, links) = four_that_read_each_other(&w);
+    // Through a proxy that counts how often the client waits for the server over statements (a
+    // Sync or a simple Query it waits for: the Close and Sync of a dropped statement is not
+    // waited for and is not counted), and which statements it prepares under a name (each of
+    // those is a wait of its own before the statement runs).
+    let (_, upstream) = crate::start_tests::through(&w.login_url, "x");
+    let watch = crate::start_tests::watch(upstream);
+    let (url, _) = crate::start_tests::through(&w.login_url, &watch.addr);
+    let modules: Vec<(String, SqlSession)> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|m| (m.to_string(), SqlSession::new()))
+        .collect();
+    let pool = ModuleSqlPool::open_linked(&ModuleSqlConfig::new(&url), &modules, &links).unwrap();
+    let (waits, named) = (watch.waits(), watch.named());
+    eprintln!(
+        "opening a pool of four modules: {waits} waits for the server over statements ({} Sync and Query messages, {} waits of making the connection), {} statements prepared under a name",
+        watch.messages(),
+        watch.handshake(),
+        named.len()
+    );
+    assert!(
+        named.is_empty(),
+        "the checks of the pool prepare no statement under a name: {named:#?}"
+    );
+    // The waits of the open: the principals (the login role and the four groups: a handful of
+    // statements each), the modules (their usage, their session, their exports) and nothing for
+    // an import of its own: twelve imports and eight exports are checked in the same number of
+    // statements as one of each per module. The open takes 67 waits on this world (PostgreSQL
+    // 18, measured with the counter of `start_tests`: a Sync or a simple Query the client waits
+    // for, not the Close and Sync of a dropped statement; the three waits of making the
+    // connection are counted apart). Before the change it took 192 (284 Sync and Query messages,
+    // 92 of which were the Close and Sync of a statement prepared under a name, which nobody
+    // waits for). The bound is over statements (the connection's own three waits are counted
+    // apart: 195 in all before the change, 70 after). It is three above 67, so that each of
+    // these goes over it: one more statement for each of the eight exports (75), one for each of
+    // the twelve imports (79), or each statement prepared before it runs (the check above, and
+    // 192 over statements before the change).
+    assert!(
+        waits <= 70,
+        "opening a pool of four modules waited {waits} times for the server"
+    );
+    // And the pool that was opened through the proxy works.
+    assert_eq!(
+        pool.handle("d")
+            .unwrap()
+            .query("SELECT count(*)::int FROM mod_a._v1_x", &[])
+            .unwrap()
+            .len(),
+        1
+    );
+}

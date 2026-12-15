@@ -719,9 +719,10 @@ impl Backend for Pg {
                     .read(Class::Point, |c| crate::pg_typed::get(c, &spec, id, false));
             }
             self.main.read(Class::Point, |c| {
-                let row = c.query_opt(
+                // One round trip, not two (`crate::trip`, D108).
+                let row = c.query_typed_opt(
                     "SELECT data FROM obop_record WHERE model = $1 AND id = $2",
-                    &[&model, &id],
+                    &[crate::trip::text(&model), crate::trip::text(&id)],
                 )?;
                 Ok(row.map(|r| pg_fields(r.get::<_, J>(0))).transpose()?)
             })
@@ -736,9 +737,9 @@ impl Backend for Pg {
                     .read(Class::List, |c| crate::pg_typed::list(c, &spec));
             }
             self.main.read(Class::List, |c| {
-                let rows = c.query(
+                let rows = c.query_typed(
                     "SELECT id, data FROM obop_record WHERE model = $1 ORDER BY seq",
-                    &[&model],
+                    &[crate::trip::text(&model)],
                 )?;
                 rows_with_id(rows)
             })
@@ -1303,7 +1304,7 @@ impl Backend for Pg {
     }
     fn unique_indexes(&self) -> Result<Vec<String>> {
         self.main.read(Class::List, |c| {
-            Ok(c.query(
+            Ok(c.query_typed(
                 "SELECT indexname::text FROM pg_indexes WHERE schemaname = current_schema() \
                  AND tablename = 'obop_record' AND indexname LIKE 'obop\\_uq\\_%' \
                  ORDER BY indexname",
