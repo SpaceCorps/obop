@@ -311,11 +311,11 @@ fn a_bad_upload_limit_stops_the_start_before_the_database_is_opened() {
     // The upload limit of ordinary accounts (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`): a typo is seen at
     // start, with the variable named, and never read as the default.
     for bad in [
-        "0", "10001", "abc", "-3", "1.5", "5 0", "5,000", "+5", "1e3",
+        "0", "1001", "10000", "10001", "abc", "-3", "1.5", "5 0", "5,000", "+5", "1e3",
     ] {
         let e = refused(&[("OBOP_BLOB_UPLOADS_PER_10_MINUTES", bad)]);
         assert!(
-            e.contains("OBOP_BLOB_UPLOADS_PER_10_MINUTES must be a whole number from 1 to 10000"),
+            e.contains("OBOP_BLOB_UPLOADS_PER_10_MINUTES must be a whole number from 1 to 1000"),
             "{bad}: {e}"
         );
         assert_eq!(
@@ -354,11 +354,58 @@ fn a_bad_upload_limit_stops_the_start_before_the_database_is_opened() {
     assert!(path.path().exists(), "the control run made no database");
 }
 
+/// A value that is not text: one byte that is not UTF-8 on Unix, a lone surrogate on Windows.
+#[cfg(unix)]
+fn not_text() -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStringExt;
+    std::ffi::OsString::from_vec(vec![0xff, 0xfe])
+}
+
+#[cfg(windows)]
+fn not_text() -> std::ffi::OsString {
+    use std::os::windows::ffi::OsStringExt;
+    std::ffi::OsString::from_wide(&[0xD800])
+}
+
+#[test]
+fn an_upload_limit_that_is_not_text_stops_the_start_and_is_not_read_as_the_default() {
+    let value = not_text();
+    assert!(value.to_str().is_none(), "the value must not be UTF-8");
+    for args in [
+        &["serve", "--addr", "127.0.0.1:0", "--db", "memory:"][..],
+        &["commands", "--dev-auth", "--db", "memory:"][..],
+    ] {
+        let out = obop()
+            .args(args)
+            .env("OBOP_BLOB_UPLOADS_PER_10_MINUTES", &value)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .expect("run obop");
+        let e = String::from_utf8_lossy(&out.stderr).to_string();
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {e}");
+        assert_eq!(
+            e.trim(),
+            "error: OBOP_BLOB_UPLOADS_PER_10_MINUTES must be a whole number from 1 to 1000",
+            "{args:?}"
+        );
+    }
+}
+
 #[test]
 fn the_upload_limit_setting_is_the_limit_of_a_running_server() {
     // At 3 the third upload of the window is accepted and the fourth is refused with 429.
     let three = start_dev(&[("OBOP_BLOB_UPLOADS_PER_10_MINUTES", " 3 ")]);
     assert_eq!(upload_statuses(&three, 5), [201, 201, 201, 429, 429]);
+    // Above the default it is a raised limit, not a clamp to 40: at 45 the 41st to 45th upload are
+    // accepted and the 46th is refused.
+    let raised = start_dev(&[("OBOP_BLOB_UPLOADS_PER_10_MINUTES", "45")]);
+    let statuses = upload_statuses(&raised, 47);
+    assert!(statuses[..45].iter().all(|c| *c == 201), "{statuses:?}");
+    assert_eq!(&statuses[45..], [429, 429], "{statuses:?}");
+    // The ceiling itself is a good value at start.
+    let ceiling = start_dev(&[("OBOP_BLOB_UPLOADS_PER_10_MINUTES", "1000")]);
+    assert_eq!(upload_statuses(&ceiling, 1), [201]);
     // Empty is the same as unset: 40 uploads are accepted and the 41st is refused.
     for env in [&[][..], &[("OBOP_BLOB_UPLOADS_PER_10_MINUTES", "  ")][..]] {
         let default = start_dev(env);

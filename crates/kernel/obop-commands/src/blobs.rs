@@ -75,9 +75,12 @@ pub struct Served {
 /// Uploads one principal may make in ten minutes, unless the operator changes it
 /// (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`, see [`upload_limit_from`]).
 pub const DEFAULT_UPLOADS_PER_WINDOW: usize = 40;
-/// The most uploads in ten minutes that the operator's setting or a service account's own limit
-/// may allow. One number for both, so that the two ceilings cannot drift apart.
-pub const MAX_UPLOADS_PER_WINDOW: u32 = 10_000;
+/// The most the operator's setting `OBOP_BLOB_UPLOADS_PER_10_MINUTES` may allow one principal in
+/// ten minutes: enough for a bulk load of a few hundred files, and low enough that the count, which
+/// is the only guard on the upload route, still bounds what one account can store and decode in a
+/// window. It is not the ceiling of a service account's own limit (10,000, `obop-auth`), which no
+/// route lets upload over HTTP; the two are chosen apart.
+pub const MAX_UPLOADS_SETTING: u32 = 1_000;
 /// The environment setting of the limit of every ordinary account (people and agent tokens).
 pub const UPLOADS_SETTING: &str = "OBOP_BLOB_UPLOADS_PER_10_MINUTES";
 const WINDOW: Duration = Duration::from_secs(600);
@@ -85,7 +88,7 @@ const WINDOW: Duration = Duration::from_secs(600);
 /// The value of `OBOP_BLOB_UPLOADS_PER_10_MINUTES`: how many uploads one principal may make in
 /// ten minutes. Unset, empty or only spaces is `None` (the limit stays
 /// [`DEFAULT_UPLOADS_PER_WINDOW`]); otherwise the text, with the spaces around it left out, must be
-/// a whole number of 1 to [`MAX_UPLOADS_PER_WINDOW`] written with digits only, and anything else is
+/// a whole number of 1 to [`MAX_UPLOADS_SETTING`] written with digits only, and anything else is
 /// an error that names the variable, so that a typo stops the start and is never read as the
 /// default. The limit stays per principal and per ten-minute window; a service account keeps the
 /// limit of its own account.
@@ -98,14 +101,14 @@ pub fn upload_limit_from(raw: Option<&str>) -> Result<Option<usize>, String> {
         .all(|b| b.is_ascii_digit())
         .then(|| text.parse::<u64>().ok())
         .flatten()
-        .filter(|n| (1..=u64::from(MAX_UPLOADS_PER_WINDOW)).contains(n));
+        .filter(|n| (1..=u64::from(MAX_UPLOADS_SETTING)).contains(n));
     number
         .map(|n| Some(n as usize))
         .ok_or_else(invalid_upload_limit)
 }
 
 fn invalid_upload_limit() -> String {
-    format!("{UPLOADS_SETTING} must be a whole number from 1 to {MAX_UPLOADS_PER_WINDOW}")
+    format!("{UPLOADS_SETTING} must be a whole number from 1 to {MAX_UPLOADS_SETTING}")
 }
 
 /// [`upload_limit_from`] over the environment of this process.

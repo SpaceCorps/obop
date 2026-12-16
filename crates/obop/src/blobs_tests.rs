@@ -524,9 +524,30 @@ async fn the_operators_setting_is_the_upload_limit_of_ordinary_accounts() {
     )
     .await;
     assert_eq!(s, 201);
-    // A raised setting is only as high as the ceiling of a service account's own limit.
-    assert!(upload_limit_from(Some("10000")).unwrap().is_some());
-    assert!(upload_limit_from(Some("10001")).is_err());
+    // The setting has a ceiling of its own, 1,000: a person is never given the 10,000 of a
+    // service account's limit.
+    assert_eq!(upload_limit_from(Some("1000")), Ok(Some(1_000)));
+    assert!(upload_limit_from(Some("1001")).is_err());
+    assert!(upload_limit_from(Some("10000")).is_err());
+}
+
+#[tokio::test]
+async fn a_limit_above_the_default_lets_more_than_forty_uploads_through() {
+    use obop_commands::blobs::upload_limit_from;
+    // The point of the setting is to raise the limit: at 60 the 41st to 60th upload of a window
+    // are accepted (a clamp to the default of 40 would stop them) and the 61st is refused.
+    let f = fixture().await;
+    f.app
+        .set_upload_limit_from_setting(upload_limit_from(Some("60")).unwrap())
+        .unwrap();
+    let answers = upload_pictures(&f, 61).await;
+    assert_eq!(answers.iter().filter(|a| a.0 == 201).count(), 60);
+    assert!(answers[..60].iter().all(|a| a.0 == 201));
+    assert_eq!(answers[60].0, 429);
+    assert_eq!(
+        answers[60].2.as_deref(),
+        Some("too many uploads, try again later")
+    );
 }
 
 #[tokio::test]

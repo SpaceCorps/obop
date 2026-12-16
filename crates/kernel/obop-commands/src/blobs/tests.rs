@@ -488,7 +488,7 @@ fn upload_many(e: &Env, who: &Principal, n: usize) -> (usize, usize) {
 }
 
 #[test]
-fn the_setting_of_the_upload_limit_reads_a_whole_number_of_one_to_ten_thousand() {
+fn the_setting_of_the_upload_limit_reads_a_whole_number_of_one_to_a_thousand() {
     // Unset, empty and only spaces: the default stays (no limit is applied by the caller).
     for none in [None, Some(""), Some("   "), Some("\t\n")] {
         assert_eq!(upload_limit_from(none), Ok(None), "{none:?}");
@@ -498,15 +498,22 @@ fn the_setting_of_the_upload_limit_reads_a_whole_number_of_one_to_ten_thousand()
     assert_eq!(upload_limit_from(Some(" 500 ")), Ok(Some(500)));
     assert_eq!(upload_limit_from(Some("\t7\n")), Ok(Some(7)));
     assert_eq!(upload_limit_from(Some("1")), Ok(Some(1)));
-    assert_eq!(upload_limit_from(Some("10000")), Ok(Some(10_000)));
+    assert_eq!(upload_limit_from(Some("1000")), Ok(Some(1_000)));
     assert_eq!(upload_limit_from(Some("0040")), Ok(Some(40)));
-    // The ceiling is the one of a service account's own limit.
-    assert_eq!(MAX_UPLOADS_PER_WINDOW, 10_000);
+    // The ceiling of the setting is 1,000, and it is its own: the 10,000 of a service account's
+    // limit (a kind of account no route lets upload over HTTP) does not reach a person.
+    assert_eq!(MAX_UPLOADS_SETTING, 1_000);
+    for above in ["1001", "1500", "10000", "10001"] {
+        let e = upload_limit_from(Some(above)).expect_err(above);
+        assert_eq!(
+            e, "OBOP_BLOB_UPLOADS_PER_10_MINUTES must be a whole number from 1 to 1000",
+            "{above}"
+        );
+    }
     // Everything else is an error that names the variable, in one line, and is never the default.
     for bad in [
         "0",
         "-1",
-        "10001",
         "100000000",
         "99999999999999999999999999",
         "abc",
@@ -519,16 +526,24 @@ fn the_setting_of_the_upload_limit_reads_a_whole_number_of_one_to_ten_thousand()
         "0x10",
         "\u{663}",
         "forty",
-        "\u{fffd}",
     ] {
         let e = upload_limit_from(Some(bad)).expect_err(bad);
         assert!(
             e.starts_with("OBOP_BLOB_UPLOADS_PER_10_MINUTES must be"),
             "{bad}: {e}"
         );
-        assert!(e.contains("1 to 10000"), "{bad}: {e}");
+        assert!(e.contains("1 to 1000"), "{bad}: {e}");
         assert!(!e.contains('\n'), "{bad}: {e}");
     }
+}
+
+#[test]
+fn a_limit_above_the_default_is_the_limit_of_the_window() {
+    // Not clamped to 40: with the setting at 60, sixty uploads are accepted and the 61st is not.
+    let e = env();
+    e.svc
+        .set_upload_limit(upload_limit_from(Some("60")).unwrap().unwrap());
+    assert_eq!(upload_many(&e, &user("ann"), 61), (60, 1));
 }
 
 #[test]
