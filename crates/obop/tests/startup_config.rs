@@ -375,15 +375,31 @@ fn an_upload_limit_that_is_not_text_stops_the_start_and_is_not_read_as_the_defau
         &["serve", "--addr", "127.0.0.1:0", "--db", "memory:"][..],
         &["commands", "--dev-auth", "--db", "memory:"][..],
     ] {
-        let out = obop()
+        // A start that does not refuse would serve for ever: wait for the refusal at most a minute,
+        // then stop the process and fail.
+        let mut child = obop()
             .args(args)
             .env("OBOP_BLOB_UPLOADS_PER_10_MINUTES", &value)
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
-            .output()
+            .spawn()
             .expect("run obop");
-        let e = String::from_utf8_lossy(&out.stderr).to_string();
-        assert_eq!(out.status.code(), Some(1), "{args:?}: {e}");
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("wait for obop") {
+                break Some(status);
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let mut e = String::new();
+        let _ = child.stderr.take().unwrap().read_to_string(&mut e);
+        let _ = child.wait();
+        let status = status.unwrap_or_else(|| panic!("{args:?} did not refuse the start: {e}"));
+        assert_eq!(status.code(), Some(1), "{args:?}: {e}");
         assert_eq!(
             e.trim(),
             "error: OBOP_BLOB_UPLOADS_PER_10_MINUTES must be a whole number from 1 to 1000",
