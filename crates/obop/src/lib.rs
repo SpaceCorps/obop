@@ -336,7 +336,7 @@ const USAGE: &str = "usage: obop <command>
                                                 (en, de, fr, pl, fi, sv or es; the setting under Customize wins after sign-in)
       OBOP_BLOB_UPLOADS_PER_10_MINUTES=500      how many pictures and files one principal may upload in ten minutes (1 to 1000, default 40;
                                                 for a bulk load, then put back; read once at start, a bad value stops the start;
-                                                docs/DEPLOY.md, "The upload limit")
+                                                docs/DEPLOY.md, The upload limit)
   migrate jobs [--db URL]                       install the job schema (ledger step jobs/0001) that the roles scheduler, workers and jobs of `serve` need
   migrate status | verify | plan [--dry-run] | run [--dry-run] [--db URL]
                                                 schema version of a database, the migration ledger (what ran, when, by whom, with
