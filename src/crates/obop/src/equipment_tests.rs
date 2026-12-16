@@ -6,6 +6,8 @@
 //! - A category needs a name and one of the two kinds.
 //! - Two categories cannot share a name.
 //! - A category starts active; a retired one stays readable and can come back.
+//! - The asset threshold starts at 800.00 EUR. A manager can change the amount and the currency.
+//! - A user does not see the threshold or its currency.
 //!
 //! The package is not in the bundled catalogue yet, so the tests read its file.
 
@@ -157,5 +159,99 @@ fn a_category_starts_active_and_a_retired_one_stays_readable() {
         );
         assert_eq!(read(&user())["active"], active);
         assert_eq!(read(&user())["name"], "Fax machine");
+    }
+}
+
+#[test]
+fn the_asset_threshold_starts_at_800_eur_and_a_manager_can_change_it() {
+    let app = app();
+    let made = ok(
+        &app,
+        &manager(),
+        "equipment_category.create",
+        json!({"name": "Laptop", "kind": "device"}),
+    );
+    let read = || {
+        ok(
+            &app,
+            &manager(),
+            "equipment_category.get",
+            json!({"id": made["id"]}),
+        )
+    };
+    assert_eq!(read()["asset_threshold"], 80_000, "minor units");
+    assert_eq!(read()["currency"], "EUR");
+
+    ok(
+        &app,
+        &manager(),
+        "equipment_category.update",
+        json!({"id": made["id"], "asset_threshold": 1_000_000, "currency": "SEK"}),
+    );
+    assert_eq!(read()["asset_threshold"], 1_000_000);
+    assert_eq!(read()["currency"], "SEK");
+}
+
+#[test]
+fn the_asset_threshold_is_never_negative_and_its_currency_is_a_real_one() {
+    let app = app();
+    for (field, value) in [("asset_threshold", json!(-1)), ("currency", json!("EURO"))] {
+        let refused = run(
+            &app,
+            &manager(),
+            "equipment_category.create",
+            json!({"name": "Laptop", "kind": "device", field: value}),
+        )
+        .expect_err(field);
+        assert!(refused.contains(field), "{refused}");
+        assert!(!refused.contains("unknown field"), "{refused}");
+    }
+}
+
+#[test]
+fn a_user_does_not_see_the_asset_threshold() {
+    let app = app();
+    let made = ok(
+        &app,
+        &manager(),
+        "equipment_category.create",
+        json!({"name": "Laptop", "kind": "device"}),
+    );
+    // The manager sees both, so a field that is missing for everyone does not pass this test.
+    let id = json!({"id": made["id"]});
+    let seen = ok(&app, &manager(), "equipment_category.get", id.clone());
+    assert_eq!(seen["asset_threshold"], 80_000);
+
+    let one = ok(&app, &user(), "equipment_category.get", id);
+    let all = ok(&app, &user(), "equipment_category.list", json!({}));
+    for text in [one.to_string(), all.to_string()] {
+        assert!(text.contains("Laptop"), "{text}");
+        assert!(!text.contains("80000"), "{text}");
+        assert!(!text.contains("EUR"), "{text}");
+    }
+}
+
+#[test]
+fn the_asset_threshold_and_its_currency_cannot_be_emptied() {
+    let app = app();
+    let made = ok(
+        &app,
+        &manager(),
+        "equipment_category.create",
+        json!({"name": "Laptop", "kind": "device"}),
+    );
+    for (field, value) in [
+        ("asset_threshold", J::Null),
+        ("currency", J::Null),
+        ("currency", json!("")),
+    ] {
+        let refused = run(
+            &app,
+            &manager(),
+            "equipment_category.update",
+            json!({"id": made["id"], field: value}),
+        )
+        .expect_err(field);
+        assert!(refused.contains(field), "{refused}");
     }
 }
