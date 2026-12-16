@@ -78,7 +78,7 @@ pub const DEFAULT_UPLOADS_PER_WINDOW: usize = 40;
 /// The most uploads in ten minutes that the operator's setting or a service account's own limit
 /// may allow. One number for both, so that the two ceilings cannot drift apart.
 pub const MAX_UPLOADS_PER_WINDOW: u32 = 10_000;
-/// The environment setting of the limit of every ordinary account (people and their agents).
+/// The environment setting of the limit of every ordinary account (people and agent tokens).
 pub const UPLOADS_SETTING: &str = "OBOP_BLOB_UPLOADS_PER_10_MINUTES";
 const WINDOW: Duration = Duration::from_secs(600);
 
@@ -99,12 +99,13 @@ pub fn upload_limit_from(raw: Option<&str>) -> Result<Option<usize>, String> {
         .then(|| text.parse::<u64>().ok())
         .flatten()
         .filter(|n| (1..=u64::from(MAX_UPLOADS_PER_WINDOW)).contains(n));
-    match number {
-        Some(n) => Ok(Some(n as usize)),
-        None => Err(format!(
-            "{UPLOADS_SETTING} must be a whole number from 1 to {MAX_UPLOADS_PER_WINDOW}"
-        )),
-    }
+    number
+        .map(|n| Some(n as usize))
+        .ok_or_else(invalid_upload_limit)
+}
+
+fn invalid_upload_limit() -> String {
+    format!("{UPLOADS_SETTING} must be a whole number from 1 to {MAX_UPLOADS_PER_WINDOW}")
 }
 
 /// [`upload_limit_from`] over the environment of this process.
@@ -113,7 +114,7 @@ pub fn upload_limit_from_env() -> Result<Option<usize>, String> {
         Ok(v) => upload_limit_from(Some(&v)),
         Err(std::env::VarError::NotPresent) => Ok(None),
         // Not text: it is not a number either, and must not be read as "unset".
-        Err(std::env::VarError::NotUnicode(_)) => upload_limit_from(Some("\u{fffd}")),
+        Err(std::env::VarError::NotUnicode(_)) => Err(invalid_upload_limit()),
     }
 }
 
