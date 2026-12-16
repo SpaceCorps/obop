@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_category"
-changelog = "0.1.0: categories."
+changelog = "0.1.0: categories with an asset threshold."
 
 [[model]]
 name = "equipment_category"
@@ -28,6 +28,14 @@ write_group = "equipment.manager"
   order = "name asc"
   default_view = "list"
   menu = "configuration"
+
+  [[model.ui.section]]
+  label = "Category"
+  fields = ["name", "kind", "useful_life_months", "active"]
+
+  [[model.ui.section]]
+  label = "Accounting"
+  fields = ["asset_threshold", "currency"]
 
   [[model.ui.filter]]
   label = "In use"
@@ -62,3 +70,26 @@ write_group = "equipment.manager"
   class = "none"
   kind = "bool"
   default = true
+
+  [[model.field]]
+  name = "asset_threshold"
+  description = "Net price up to which an item is booked as a cost at once; above it, the item is a fixed asset"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  required = true
+  default = 80000
+  min = 0
+
+    [model.field.ui]
+    currency_from = "currency"
+    aggregate = "none"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the asset threshold, for example EUR or SEK"
+  class = "none"
+  group = "equipment.manager"
+  required = true
+  min_length = 1
+  default = "EUR"
