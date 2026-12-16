@@ -23,6 +23,18 @@
   "masking-personal-data-from-agents": {
    "date": "2026-12-15",
    "slug": "masking-personal-data-from-ai-agents"
+  },
+  "writing-an-obop-module-manifest": {
+   "date": "2026-12-16",
+   "slug": "writing-an-obop-module-manifest"
+  },
+  "modules-and-marketplace": {
+   "date": "2026-12-16",
+   "slug": "modules-and-marketplace"
+  },
+  "invoicing-app-gapless-numbers": {
+   "date": "2026-12-16",
+   "slug": "invoicing-app-gapless-numbers"
   }
  }
 }
