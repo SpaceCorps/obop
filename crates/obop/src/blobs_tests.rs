@@ -461,6 +461,117 @@ async fn uploads_are_rate_limited_per_principal() {
     assert_eq!(codes.iter().filter(|c| **c == 429).count(), 5);
 }
 
+/// Upload `n` different pictures as the administrator and give each answer: the status, the
+/// `Retry-After` header and the error text of a refusal.
+async fn upload_pictures(f: &Fx, n: u8) -> Vec<(u16, Option<String>, Option<String>)> {
+    let mut out = Vec::new();
+    for i in 0..n {
+        let (s, v, h) = upload(
+            f,
+            Some(&f.admin),
+            "product.image",
+            "image/png",
+            fx::png(8, 8, i),
+        )
+        .await;
+        out.push((
+            s,
+            h.get("retry-after")
+                .map(|w| w.to_str().unwrap().to_string()),
+            v["error"].as_str().map(str::to_string),
+        ));
+    }
+    out
+}
+
+#[tokio::test]
+async fn the_operators_setting_is_the_upload_limit_of_ordinary_accounts() {
+    use obop_commands::blobs::upload_limit_from;
+    // Unset (nothing to apply): the limit is 40, as it was.
+    let unset = fixture().await;
+    unset
+        .app
+        .set_upload_limit_from_setting(upload_limit_from(None).unwrap())
+        .unwrap();
+    let by_default = upload_pictures(&unset, 41).await;
+    assert_eq!(by_default.iter().filter(|a| a.0 == 201).count(), 40);
+    assert_eq!(by_default[40].0, 429);
+    // The setting at 3: the third upload of the window is accepted and the fourth is refused.
+    let f = fixture().await;
+    f.app
+        .set_upload_limit_from_setting(upload_limit_from(Some(" 3 ")).unwrap())
+        .unwrap();
+    let answers = upload_pictures(&f, 5).await;
+    let statuses: Vec<u16> = answers.iter().map(|a| a.0).collect();
+    assert_eq!(statuses, [201, 201, 201, 429, 429]);
+    // The refusal is the one the default gives: the status, the text and a wait of at most ten
+    // minutes in `Retry-After`.
+    let (refused, by_setting) = (&by_default[40], &answers[3]);
+    assert_eq!(refused.2, by_setting.2);
+    assert_eq!(
+        by_setting.2.as_deref(),
+        Some("too many uploads, try again later")
+    );
+    let wait: u64 = by_setting.1.as_deref().unwrap().parse().unwrap();
+    assert!((1..=600).contains(&wait), "{wait}");
+    // The limit is still per principal: the other accounts have windows of their own, also of 3.
+    let (s, _, _) = upload(
+        &f,
+        Some(&f.agent),
+        "product.image",
+        "image/png",
+        fx::png(8, 8, 200),
+    )
+    .await;
+    assert_eq!(s, 201);
+    // A raised setting is only as high as the ceiling of a service account's own limit.
+    assert!(upload_limit_from(Some("10000")).unwrap().is_some());
+    assert!(upload_limit_from(Some("10001")).is_err());
+}
+
+#[tokio::test]
+async fn the_operators_setting_leaves_a_service_accounts_own_limit_alone() {
+    use obop_commands::blobs::upload_limit_from;
+    use obop_commands::{Principal, ServiceLimits};
+    let f = fixture().await;
+    f.app
+        .set_upload_limit_from_setting(upload_limit_from(Some("5")).unwrap())
+        .unwrap();
+    let svc = f.app.dispatcher.blob_service().expect("blob service");
+    let groups = ["product.manager", "product.user"];
+    let upload = |p: &Principal, i: u8| {
+        svc.upload(p, "product.image", "image/png", "a.png", &fx::png(8, 8, i))
+    };
+    let own = |n| ServiceLimits {
+        uploads_per_10_minutes: n,
+        ..ServiceLimits::default()
+    };
+    // An account with a number of its own above the setting gets that number, not 5.
+    let loader = Principal::service("service:loader", &groups, own(8));
+    for i in 0..8 {
+        upload(&loader, i).unwrap();
+    }
+    assert!(matches!(
+        upload(&loader, 99),
+        Err(obop_commands::blobs::BlobError::Rate(_))
+    ));
+    // An account that has 0 may upload nothing, whatever the setting is.
+    let none = Principal::service("service:none", &groups, own(0));
+    assert!(matches!(
+        upload(&none, 1),
+        Err(obop_commands::blobs::BlobError::Rate(_))
+    ));
+    // A person has the setting's number: 5.
+    let person = Principal::user("pat", &groups);
+    for i in 0..5 {
+        upload(&person, i).unwrap();
+    }
+    assert!(matches!(
+        upload(&person, 99),
+        Err(obop_commands::blobs::BlobError::Rate(_))
+    ));
+}
+
 #[tokio::test]
 async fn a_service_account_has_its_own_upload_limit() {
     use obop_commands::{Principal, ServiceLimits};

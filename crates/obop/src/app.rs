@@ -513,6 +513,26 @@ impl App {
         Ok(())
     }
 
+    /// The upload limit of ordinary accounts, from the operator's setting
+    /// (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`, read and checked by
+    /// `obop_commands::blobs::upload_limit_from_env` before anything is opened): how many uploads
+    /// one person or agent may make in ten minutes. `None` leaves the default (40) and changes
+    /// nothing. A service account keeps the limit of its own account. Called once at start, by the
+    /// commands that open the database; the limit does not change while the process runs.
+    pub fn set_upload_limit_from_setting(&self, limit: Option<usize>) -> Result<(), String> {
+        let Some(n) = limit else {
+            return Ok(());
+        };
+        let svc = self.dispatcher.blob_service().ok_or_else(|| {
+            format!(
+                "{} is set, but this build has no file store",
+                obop_commands::blobs::UPLOADS_SETTING
+            )
+        })?;
+        svc.set_upload_limit(n);
+        Ok(())
+    }
+
     /// Bind the commands that need the identity provider that serves this instance: the
     /// `user_account` commands (D69), and the `device` commands of mobile apps (the D64
     /// amendment), which end a device through the authorization server of the same provider. Not

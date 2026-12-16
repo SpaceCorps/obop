@@ -334,6 +334,8 @@ const USAGE: &str = "usage: obop <command>
       --trust-proxy                             take the client address from X-Forwarded-For (OBOP_TRUST_PROXY=1)
       OBOP_DEFAULT_LANGUAGE=sv                  the language of the sign-in screens before anyone is signed in
                                                 (en, de, fr, pl, fi, sv or es; the setting under Customize wins after sign-in)
+      OBOP_BLOB_UPLOADS_PER_10_MINUTES=500      how many pictures and files one principal may upload in ten minutes (1 to 10000, default 40;
+                                                read once at start, a bad value stops the start; docs/DEPLOY.md, File storage)
   migrate jobs [--db URL]                       install the job schema (ledger step jobs/0001) that the roles scheduler, workers and jobs of `serve` need
   migrate status | verify | plan [--dry-run] | run [--dry-run] [--db URL]
                                                 schema version of a database, the migration ledger (what ran, when, by whom, with
@@ -1023,6 +1025,10 @@ fn open_app(o: &Opts) -> Result<App, ExitCode> {
 /// `seed_allowed` false keeps the demo data out of a SQLite database that is about to receive
 /// real records (the importers).
 fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
+    // The upload limit of the operator's setting is read and checked first, so that a typo stops
+    // the start before the database is opened (or migrated), as for the other settings.
+    let upload_limit =
+        obop_commands::blobs::upload_limit_from_env().map_err(|e| fail(&format!("error: {e}")))?;
     let url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());
     let store = obop_commands::Store::open(&url)
         .map_err(|e| fail(&format!("cannot open database: {e}")))?;
@@ -1068,6 +1074,9 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
             .map_err(|e| fail(&format!("error: {e}")))?;
         (app, modules)
     };
+    // The operator's upload limit (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`), once; unset changes nothing.
+    app.set_upload_limit_from_setting(upload_limit)
+        .map_err(|e| fail(&format!("error: {e}")))?;
     app.updater
         .set_backup(backup_cli::backup_fn(url.clone(), modules.clone()));
     // A module update that rewrites records is preceded by a verified backup (D73).

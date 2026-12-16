@@ -39,7 +39,7 @@ const REFUSED_EVERY_MS: u64 = 3_600_000;
 const LAST_USED_EVERY_SECS: u64 = 300;
 const MAX_CALLS_PER_MINUTE: u32 = 100_000;
 const MAX_BULK_PER_MINUTE: u32 = 1_000;
-const MAX_UPLOADS_PER_10: u32 = 10_000;
+const MAX_UPLOADS_PER_10: u32 = obop_commands::blobs::MAX_UPLOADS_PER_WINDOW;
 
 /// The principal id of the account `name`.
 pub fn principal_id(name: &str) -> String {

@@ -72,9 +72,50 @@ pub struct Served {
     pub height: Option<u32>,
 }
 
-/// Uploads one principal may make in ten minutes, unless the operator changes it.
+/// Uploads one principal may make in ten minutes, unless the operator changes it
+/// (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`, see [`upload_limit_from`]).
 pub const DEFAULT_UPLOADS_PER_WINDOW: usize = 40;
+/// The most uploads in ten minutes that the operator's setting or a service account's own limit
+/// may allow. One number for both, so that the two ceilings cannot drift apart.
+pub const MAX_UPLOADS_PER_WINDOW: u32 = 10_000;
+/// The environment setting of the limit of every ordinary account (people and their agents).
+pub const UPLOADS_SETTING: &str = "OBOP_BLOB_UPLOADS_PER_10_MINUTES";
 const WINDOW: Duration = Duration::from_secs(600);
+
+/// The value of `OBOP_BLOB_UPLOADS_PER_10_MINUTES`: how many uploads one principal may make in
+/// ten minutes. Unset, empty or only spaces is `None` (the limit stays
+/// [`DEFAULT_UPLOADS_PER_WINDOW`]); otherwise the text, with the spaces around it left out, must be
+/// a whole number of 1 to [`MAX_UPLOADS_PER_WINDOW`] written with digits only, and anything else is
+/// an error that names the variable, so that a typo stops the start and is never read as the
+/// default. The limit stays per principal and per ten-minute window; a service account keeps the
+/// limit of its own account.
+pub fn upload_limit_from(raw: Option<&str>) -> Result<Option<usize>, String> {
+    let Some(text) = raw.map(str::trim).filter(|t| !t.is_empty()) else {
+        return Ok(None);
+    };
+    let number = text
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| text.parse::<u64>().ok())
+        .flatten()
+        .filter(|n| (1..=u64::from(MAX_UPLOADS_PER_WINDOW)).contains(n));
+    match number {
+        Some(n) => Ok(Some(n as usize)),
+        None => Err(format!(
+            "{UPLOADS_SETTING} must be a whole number from 1 to {MAX_UPLOADS_PER_WINDOW}"
+        )),
+    }
+}
+
+/// [`upload_limit_from`] over the environment of this process.
+pub fn upload_limit_from_env() -> Result<Option<usize>, String> {
+    match std::env::var(UPLOADS_SETTING) {
+        Ok(v) => upload_limit_from(Some(&v)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        // Not text: it is not a number either, and must not be read as "unset".
+        Err(std::env::VarError::NotUnicode(_)) => upload_limit_from(Some("\u{fffd}")),
+    }
+}
 
 /// A blob larger than this is never loaded whole by the HTTP layer.
 const MAX_SERVE: u64 = 64 * 1024 * 1024;
@@ -136,7 +177,8 @@ impl BlobService {
         })
     }
 
-    /// Change how many uploads one principal may make in ten minutes (tests, bulk imports).
+    /// Change how many uploads one principal may make in ten minutes: the operator's setting
+    /// (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`, applied once at start), tests and bulk imports.
     pub fn set_upload_limit(&self, per_ten_minutes: usize) {
         self.per_window
             .store(per_ten_minutes, std::sync::atomic::Ordering::Relaxed);
