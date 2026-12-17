@@ -467,6 +467,137 @@ fn uploads_are_rate_limited_per_principal() {
     );
 }
 
+/// Upload `n` different small images as `who` and count the answers: (accepted, refused for the
+/// rate).
+fn upload_many(e: &Env, who: &Principal, n: usize) -> (usize, usize) {
+    let (mut ok, mut rate) = (0, 0);
+    for i in 0..n {
+        match e.svc.upload(
+            who,
+            "item.photo",
+            "image/png",
+            "x.png",
+            &fx::png(8, 8, i as u8),
+        ) {
+            Ok(_) => ok += 1,
+            Err(BlobError::Rate(_)) => rate += 1,
+            Err(other) => panic!("upload {i}: {other:?}"),
+        }
+    }
+    (ok, rate)
+}
+
+#[test]
+fn the_setting_of_the_upload_limit_reads_a_whole_number_of_one_to_a_thousand() {
+    // Unset, empty and only spaces: the default stays (no limit is applied by the caller).
+    for none in [None, Some(""), Some("   "), Some("\t\n")] {
+        assert_eq!(upload_limit_from(none), Ok(None), "{none:?}");
+    }
+    // A valid number, with the spaces around it left out, and the two ends of the range.
+    assert_eq!(upload_limit_from(Some("500")), Ok(Some(500)));
+    assert_eq!(upload_limit_from(Some(" 500 ")), Ok(Some(500)));
+    assert_eq!(upload_limit_from(Some("\t7\n")), Ok(Some(7)));
+    assert_eq!(upload_limit_from(Some("1")), Ok(Some(1)));
+    assert_eq!(upload_limit_from(Some("1000")), Ok(Some(1_000)));
+    assert_eq!(upload_limit_from(Some("0040")), Ok(Some(40)));
+    // The ceiling of the setting is 1,000, and it is its own: the 10,000 of a service account's
+    // limit (a kind of account no route lets upload over HTTP) does not reach a person.
+    assert_eq!(MAX_UPLOADS_SETTING, 1_000);
+    for above in ["1001", "1500", "10000", "10001"] {
+        let e = upload_limit_from(Some(above)).expect_err(above);
+        assert_eq!(
+            e, "OBOP_BLOB_UPLOADS_PER_10_MINUTES must be a whole number from 1 to 1000",
+            "{above}"
+        );
+    }
+    // Everything else is an error that names the variable, in one line, and is never the default.
+    for bad in [
+        "0",
+        "-1",
+        "100000000",
+        "99999999999999999999999999",
+        "abc",
+        "5 0",
+        "5,000",
+        "5_000",
+        "1.5",
+        "1e3",
+        "+5",
+        "0x10",
+        "\u{663}",
+        "forty",
+    ] {
+        let e = upload_limit_from(Some(bad)).expect_err(bad);
+        assert!(
+            e.starts_with("OBOP_BLOB_UPLOADS_PER_10_MINUTES must be"),
+            "{bad}: {e}"
+        );
+        assert!(e.contains("1 to 1000"), "{bad}: {e}");
+        assert!(!e.contains('\n'), "{bad}: {e}");
+    }
+}
+
+#[test]
+fn a_limit_above_the_default_is_the_limit_of_the_window() {
+    // Not clamped to 40: with the setting at 60, sixty uploads are accepted and the 61st is not.
+    let e = env();
+    e.svc
+        .set_upload_limit(upload_limit_from(Some("60")).unwrap().unwrap());
+    assert_eq!(upload_many(&e, &user("ann"), 61), (60, 1));
+}
+
+#[test]
+fn the_operators_limit_changes_the_window_of_one_principal_and_no_other_rule() {
+    // With the setting at 7 the seventh upload in the window is accepted and the eighth is refused,
+    // in the same words and with the same wait as with the default.
+    let e = env();
+    e.svc
+        .set_upload_limit(upload_limit_from(Some("7")).unwrap().unwrap());
+    let ann = user("ann");
+    assert_eq!(upload_many(&e, &ann, 7), (7, 0));
+    let refused = e
+        .svc
+        .upload(&ann, "item.photo", "image/png", "x.png", &fx::png(8, 8, 99))
+        .unwrap_err();
+    match refused {
+        BlobError::Rate(wait) => assert!((1..=600).contains(&wait), "{wait}"),
+        other => panic!("{other:?}"),
+    }
+    // The count is still per principal: another person has a window of their own, also of 7.
+    assert_eq!(upload_many(&e, &user("bob"), 9), (7, 2));
+    // A raised limit does not pass what the field allows: the size cap of the badge still holds.
+    let big = fx::png(300, 300, 1);
+    assert!(matches!(
+        e.svc
+            .upload(&user("cy"), "item.badge", "image/png", "b.png", &big),
+        Err(BlobError::TooLarge(2048))
+    ));
+    // A service account keeps the limit of its own account, higher or lower than the setting.
+    let service = |id: &str, n: u32| {
+        Principal::service(
+            id,
+            &["t.user"],
+            crate::ServiceLimits {
+                uploads_per_10_minutes: n,
+                ..crate::ServiceLimits::default()
+            },
+        )
+    };
+    assert_eq!(upload_many(&e, &service("service:low", 2), 5), (2, 3));
+    assert_eq!(upload_many(&e, &service("service:high", 12), 14), (12, 2));
+    assert_eq!(upload_many(&e, &service("service:none", 0), 1), (0, 1));
+}
+
+#[test]
+fn without_the_setting_the_limit_is_forty_in_ten_minutes() {
+    // `None` from the setting is not applied, so the service keeps the number it was made with.
+    let e = env();
+    assert_eq!(upload_limit_from(None), Ok(None));
+    assert_eq!(DEFAULT_UPLOADS_PER_WINDOW, 40);
+    let ann = user("ann");
+    assert_eq!(upload_many(&e, &ann, 41), (40, 1));
+}
+
 #[test]
 fn thumbnails_are_made_once_cached_and_only_at_the_fixed_widths() {
     let e = env();

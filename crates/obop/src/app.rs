@@ -513,6 +513,19 @@ impl App {
         Ok(())
     }
 
+    /// The upload limit of ordinary accounts, from the operator's setting
+    /// (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`, read and checked by
+    /// `obop_commands::blobs::upload_limit_from_env` before anything is opened): how many uploads
+    /// one person, or the agent tokens of one person together (`{owner}/agent`), may make in ten
+    /// minutes. `None` leaves the default (40) and changes nothing. A service account keeps the
+    /// limit of its own account. Called once at start, by `open_app_with`, so by the commands that
+    /// open the app; the commands that open the database without it (`migrate`, `backup`,
+    /// `restore`, `platform serve`, ...) never read the setting. The limit does not change while
+    /// the process runs.
+    pub fn set_upload_limit_from_setting(&self, limit: Option<usize>) -> Result<(), String> {
+        apply_upload_limit(&self.dispatcher, limit)
+    }
+
     /// Bind the commands that need the identity provider that serves this instance: the
     /// `user_account` commands (D69), and the `device` commands of mobile apps (the D64
     /// amendment), which end a device through the authorization server of the same provider. Not
@@ -540,6 +553,48 @@ impl App {
         g.sort();
         g.dedup();
         g
+    }
+}
+
+/// The body of [`App::set_upload_limit_from_setting`], over the dispatcher: a setting that is
+/// given and cannot be applied is an error, never a silent default (a dispatcher with no file
+/// store has no blob service).
+fn apply_upload_limit(d: &Dispatcher, limit: Option<usize>) -> Result<(), String> {
+    let Some(n) = limit else {
+        return Ok(());
+    };
+    let svc = d.blob_service().ok_or_else(|| {
+        format!(
+            "{} is set, but this build has no file store",
+            obop_commands::blobs::UPLOADS_SETTING
+        )
+    })?;
+    svc.set_upload_limit(n);
+    Ok(())
+}
+
+#[cfg(test)]
+mod upload_limit_tests {
+    use super::*;
+
+    #[test]
+    fn a_limit_that_cannot_be_applied_stops_the_start_and_names_the_setting() {
+        // A dispatcher that never registered a module has no blob service: the setting must be
+        // refused, in one line that names it, and not dropped.
+        let bare = Dispatcher::new();
+        assert!(bare.blob_service().is_none());
+        let e = apply_upload_limit(&bare, Some(500)).unwrap_err();
+        assert_eq!(
+            e,
+            "OBOP_BLOB_UPLOADS_PER_10_MINUTES is set, but this build has no file store"
+        );
+        // Nothing to apply is not an error, with or without a file store.
+        assert_eq!(apply_upload_limit(&bare, None), Ok(()));
+        // With the bundled modules the same call is applied (and the app's own method says so).
+        let app = App::new();
+        assert_eq!(apply_upload_limit(&app.dispatcher, Some(500)), Ok(()));
+        assert_eq!(app.set_upload_limit_from_setting(Some(500)), Ok(()));
+        assert_eq!(app.set_upload_limit_from_setting(None), Ok(()));
     }
 }
 
