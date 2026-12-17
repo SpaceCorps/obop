@@ -1027,7 +1027,9 @@ fn open_app(o: &Opts) -> Result<App, ExitCode> {
 /// real records (the importers).
 fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     // The upload limit of the operator's setting is read and checked first, so that a typo stops
-    // the start before the database is opened (or migrated), as for the other settings.
+    // the start before the database is opened (or migrated). `open_app_with` is the setting's only
+    // reader: the commands that open the database without it (`migrate`, `backup`, `restore`,
+    // `platform serve`, ...) never read the setting (D109, decision 2).
     let upload_limit =
         obop_commands::blobs::upload_limit_from_env().map_err(|e| fail(&format!("error: {e}")))?;
     let url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());

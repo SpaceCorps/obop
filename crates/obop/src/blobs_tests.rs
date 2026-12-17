@@ -514,7 +514,8 @@ async fn the_operators_setting_is_the_upload_limit_of_ordinary_accounts() {
     );
     let wait: u64 = by_setting.1.as_deref().unwrap().parse().unwrap();
     assert!((1..=600).contains(&wait), "{wait}");
-    // The limit is still per principal: the other accounts have windows of their own, also of 3.
+    // The limit is still per principal: the administrator's agent tokens share one window of their
+    // own (`admin/agent`), also of 3, beside the administrator's full one.
     let (s, _, _) = upload(
         &f,
         Some(&f.agent),

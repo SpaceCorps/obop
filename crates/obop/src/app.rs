@@ -516,9 +516,12 @@ impl App {
     /// The upload limit of ordinary accounts, from the operator's setting
     /// (`OBOP_BLOB_UPLOADS_PER_10_MINUTES`, read and checked by
     /// `obop_commands::blobs::upload_limit_from_env` before anything is opened): how many uploads
-    /// one person or agent may make in ten minutes. `None` leaves the default (40) and changes
-    /// nothing. A service account keeps the limit of its own account. Called once at start, by the
-    /// commands that open the database; the limit does not change while the process runs.
+    /// one person, or the agent tokens of one person together (`{owner}/agent`), may make in ten
+    /// minutes. `None` leaves the default (40) and changes nothing. A service account keeps the
+    /// limit of its own account. Called once at start, by `open_app_with`, so by the commands that
+    /// open the app; the commands that open the database without it (`migrate`, `backup`,
+    /// `restore`, `platform serve`, ...) never read the setting. The limit does not change while
+    /// the process runs.
     pub fn set_upload_limit_from_setting(&self, limit: Option<usize>) -> Result<(), String> {
         apply_upload_limit(&self.dispatcher, limit)
     }

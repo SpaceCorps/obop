@@ -77,9 +77,11 @@ pub struct Served {
 pub const DEFAULT_UPLOADS_PER_WINDOW: usize = 40;
 /// The most the operator's setting `OBOP_BLOB_UPLOADS_PER_10_MINUTES` may allow one principal in
 /// ten minutes: enough for a bulk load of a few hundred files, and low enough that the count, which
-/// is the only guard on the upload route, still bounds what one account can store and decode in a
-/// window. It is not the ceiling of a service account's own limit (10,000, `obop-auth`), which no
-/// route lets upload over HTTP; the two are chosen apart.
+/// is the only guard on the two routes that store an upload (`POST /api/blobs` and
+/// `POST /api/drive/import`), still bounds what one principal can store in a window (an account is
+/// two principals: the person, and the person's agent tokens together). It does not bound the
+/// decodes running at once (D109 O2). It is not the ceiling of a service account's own limit
+/// (10,000, `obop-auth`), which no route lets upload over HTTP; the two are chosen apart.
 pub const MAX_UPLOADS_SETTING: u32 = 1_000;
 /// The environment setting of the limit of every ordinary account (people and agent tokens).
 pub const UPLOADS_SETTING: &str = "OBOP_BLOB_UPLOADS_PER_10_MINUTES";

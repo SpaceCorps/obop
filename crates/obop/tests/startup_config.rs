@@ -324,8 +324,10 @@ fn a_bad_upload_limit_stops_the_start_before_the_database_is_opened() {
             "{bad}: {e}"
         );
     }
-    // Every command that opens the database says the same, and none of them touches it: with a
-    // bad value no database file is made, and without one the same command makes it.
+    // Another command that opens the app (`open_app_with`, here `obop commands`) says the same and
+    // does not touch the database: with a bad value no database file is made, and without one the
+    // same command makes it. (`migrate`, `backup`, `restore` and the other commands that open the
+    // database without `open_app_with` never read the setting; D109, decision 2.)
     let path = obop_storage::testing::TempPath::new("obop-upload-limit");
     let bad = obop()
         .args(["commands", "--dev-auth", "--db", &path.url()])
