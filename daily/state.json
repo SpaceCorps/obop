@@ -35,6 +35,18 @@
   "invoicing-app-gapless-numbers": {
    "date": "2026-12-16",
    "slug": "invoicing-app-gapless-numbers"
+  },
+  "e-invoicing-reader-obop-edi": {
+   "date": "2026-12-17",
+   "slug": "e-invoice-reader-obop-edi"
+  },
+  "crm-pipeline-leads": {
+   "date": "2026-12-17",
+   "slug": "crm-pipeline-leads"
+  },
+  "sales-quotations-to-orders": {
+   "date": "2026-12-17",
+   "slug": "sales-quotations-to-orders"
   }
  }
 }
