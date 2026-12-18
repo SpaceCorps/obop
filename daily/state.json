@@ -47,6 +47,18 @@
   "sales-quotations-to-orders": {
    "date": "2026-12-17",
    "slug": "sales-quotations-to-orders"
+  },
+  "contacts-and-products-base": {
+   "date": "2026-12-18",
+   "slug": "contacts-and-products-base"
+  },
+  "rest-api-and-openapi": {
+   "date": "2026-12-18",
+   "slug": "obop-rest-api-and-openapi"
+  },
+  "design-system-and-ui-guidelines": {
+   "date": "2026-12-18",
+   "slug": "obop-design-system-and-ui-rules"
   }
  }
 }
