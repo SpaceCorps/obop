@@ -4,11 +4,48 @@ export type Instance = {
   id: string;
   name: string;
   slug: string;
-  status: "provisioning" | "running" | "failed" | "deleting";
+  status:
+    | "awaiting_payment"
+    | "provisioning"
+    | "running"
+    | "past_due"
+    | "suspended"
+    | "failed"
+    | "deleting";
   url: string;
   error: string;
   /** What the background job is doing right now. */
   phase: string;
+  /** D110: the plan, how much the agent does on its own (0 to 3), the end of the paid period. */
+  plan: PlanId | "";
+  autonomy: number;
+  paid_until: number;
+  /** The instance has an AI key, so its allowance can be read. */
+  ai: boolean;
+  /** The instance has a subscription, so the billing portal exists. */
+  billing: boolean;
+};
+
+export type PlanId = "solo" | "team" | "business";
+
+export type Plan = {
+  id: PlanId;
+  name: string;
+  price_eur: number;
+  currency: string;
+  instances: number;
+  ai_cap_usd: number;
+  approx_tokens: number;
+  models: string[];
+  rpm: number;
+};
+
+export type AiUsage = {
+  spend_usd: number;
+  cap_usd: number;
+  approx_tokens_used: number;
+  approx_tokens_cap: number;
+  resets_at: string | null;
 };
 
 type Result<T> =
@@ -45,7 +82,17 @@ export const loginMfa = (mfaToken: string, factor: Factor) =>
   request<LoginStep>("", "POST", "/api/platform/login/mfa", { mfa_token: mfaToken, ...factor });
 export const list = (token: string) =>
   request<{ instances: Instance[] }>(token, "GET", "/api/platform/instances");
-export const create = (token: string, name: string) =>
-  request<Instance>(token, "POST", "/api/platform/instances", { name });
+/** The reply carries the instance's fields, and `checkout_url` when payment comes first. */
+export const create = (token: string, name: string, plan: PlanId, autonomy: number) =>
+  request<Instance & { checkout_url: string | null }>(token, "POST", "/api/platform/instances", {
+    name,
+    plan,
+    autonomy,
+  });
+export const plans = () => request<{ plans: Plan[] }>("", "GET", "/api/platform/plans");
+export const billingPortal = (token: string, id: string) =>
+  request<{ url: string }>(token, "POST", `/api/platform/instances/${id}/billing-portal`, {});
+export const aiUsage = (token: string, id: string) =>
+  request<AiUsage>(token, "GET", `/api/platform/instances/${id}/ai-usage`);
 export const remove = (token: string, id: string) =>
   request<Instance>(token, "POST", `/api/platform/instances/${id}/delete`, {});

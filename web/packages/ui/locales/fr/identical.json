@@ -1,8 +1,10 @@
 [
+  "08:00",
   "Acme Trading",
   "Action",
   "Actions",
   "Administration",
+  "Assistant",
   "Condition",
   "Configuration",
   "Date",
@@ -27,7 +29,10 @@
   "Notes",
   "Options",
   "Pages",
+  "Port",
   "Rose",
+  "SMTP {host}:{port}",
+  "STARTTLS",
   "Secret",
   "Service",
   "Services",
@@ -36,6 +41,7 @@
   "Source",
   "Stable",
   "Suggestions",
+  "TLS",
   "Total",
   "Total {field}",
   "Version",
@@ -91,10 +97,5 @@
   "{h} h {m} min",
   "{minutes} min",
   "{m} min",
-  "{quantity} × {price}",
-  "08:00",
-  "Port",
-  "SMTP {host}:{port}",
-  "STARTTLS",
-  "TLS"
+  "{quantity} × {price}"
 ]

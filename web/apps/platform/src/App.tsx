@@ -21,7 +21,21 @@ import {
   type Factor,
   type Wording,
 } from "@obop/ui";
-import { create, list, login, loginMfa, remove, signup, type Instance } from "./api.ts";
+import {
+  aiUsage,
+  billingPortal,
+  create,
+  list,
+  login,
+  loginMfa,
+  remove,
+  signup,
+  type AiUsage,
+  type Instance,
+  type PlanId,
+} from "./api.ts";
+import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
+import { PlanPicker, tokens, usePlans } from "./plans.tsx";
 import { clock, phaseText, serverMessage } from "./serverMessage.ts";
 
 function stored(): string {
@@ -229,10 +243,47 @@ function Progress({ instance }: { instance: Instance }) {
 
 const STATUS = {
   running: ["success", msg("Running")],
+  awaiting_payment: ["warning", msg("Waiting for payment")],
   provisioning: ["info", msg("Setting up")],
+  past_due: ["warning", msg("Payment failed")],
+  suspended: ["danger", msg("Suspended")],
   failed: ["danger", msg("Failed")],
   deleting: ["warning", msg("Deleting")],
 } as const;
+
+/** What an instance has used of its monthly AI allowance, as a bar with its numbers in words. */
+function Allowance({ token, instance }: { token: string; instance: Instance }) {
+  const [use, setUse] = useState<AiUsage | null>(null);
+  useEffect(() => {
+    let live = true;
+    void aiUsage(token, instance.id).then((r) => live && setUse(r.ok ? r.value : null));
+    return () => {
+      live = false;
+    };
+  }, [token, instance.id]);
+  if (!use || use.approx_tokens_cap <= 0) return null;
+  const share = Math.min(1, use.approx_tokens_used / use.approx_tokens_cap);
+  const text = t("{used} of about {cap} AI tokens used this month", {
+    used: tokens(use.approx_tokens_used),
+    cap: tokens(use.approx_tokens_cap),
+  });
+  return (
+    <div className="allowance">
+      <div
+        className={`allowance-bar${share >= 0.9 ? " high" : ""}`}
+        role="meter"
+        aria-label={t("AI allowance")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(share * 100)}
+        aria-valuetext={text}
+      >
+        <span style={{ inlineSize: `${share * 100}%` }} />
+      </div>
+      <span className="hint">{text}</span>
+    </div>
+  );
+}
 
 export function App() {
   const [token, setTokenState] = useState(stored);
@@ -241,6 +292,15 @@ export function App() {
   const [toDelete, setToDelete] = useState<Instance | null>(null);
   const [security, setSecurity] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [plan, setPlan] = useState<PlanId>("solo");
+  const [autonomy, setAutonomy] = useState(DEFAULT_AUTONOMY);
+  const [paying, setPaying] = useState(false);
+  const planList = usePlans();
+  // Stripe sends the person back with ?checkout=success or cancelled.
+  const [back] = useState(() => new URLSearchParams(window.location.search).get("checkout"));
+  useEffect(() => {
+    if (back) window.history.replaceState(null, "", window.location.pathname);
+  }, [back]);
   const setToken = useCallback((next: string) => {
     remember(next);
     setTokenState(next);
@@ -258,7 +318,12 @@ export function App() {
   }, [refresh]);
 
   // Poll while anything is still being set up.
-  const busy = instances.some((i) => i.status === "provisioning" || i.status === "deleting");
+  const busy = instances.some(
+    (i) =>
+      i.status === "provisioning" ||
+      i.status === "deleting" ||
+      (i.status === "awaiting_payment" && back === "success"),
+  );
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(() => void refresh(), 2000);
@@ -302,6 +367,7 @@ export function App() {
           {instances.map((i) => {
             const [tone, text] = STATUS[i.status];
             const working = i.status === "provisioning" || i.status === "deleting";
+            const planName = planList?.find((p) => p.id === i.plan)?.name;
             return (
               <li key={i.id} className="panel">
                 <div className="inst-main">
@@ -310,6 +376,7 @@ export function App() {
                     <div className="inst-title">
                       <strong>{i.name}</strong>
                       <Badge tone={tone}>{t(text)}</Badge>
+                      {planName && <Badge>{planName}</Badge>}
                     </div>
                     <div className="hint">
                       {i.status === "running" && (
@@ -319,24 +386,59 @@ export function App() {
                       )}
                       {i.status === "failed" &&
                         t("Failed: {error}", { error: serverMessage(i.error) })}
+                      {i.status === "awaiting_payment" &&
+                        t("The instance is created when the payment goes through.")}
+                      {i.status === "past_due" &&
+                        t(
+                          "The last payment failed. Update your payment method to keep the instance.",
+                        )}
+                      {i.status === "suspended" &&
+                        t("The subscription ended. The data is kept for 30 days.")}
                     </div>
                   </div>
+                  {i.billing && (
+                    <Button
+                      variant="ghost"
+                      icon="external"
+                      onClick={async () => {
+                        const r = await billingPortal(token, i.id);
+                        if (r.ok) window.location.assign(r.value.url);
+                        else setError(() => serverMessage(r.error));
+                      }}
+                    >
+                      {t("Billing")}
+                    </Button>
+                  )}
                   <Button variant="ghost" disabled={working} onClick={() => setToDelete(i)}>
                     {i.status === "deleting" ? t("Deleting…") : t("Delete")}
                   </Button>
                 </div>
+                {i.ai && i.status === "running" && <Allowance token={token} instance={i} />}
                 {working && <Progress instance={i} />}
               </li>
             );
           })}
         </ul>
+        {back === "success" && (
+          <Notice tone="success" title={t("Payment received. Your instance is being set up.")} />
+        )}
+        {back === "cancelled" && (
+          <Notice tone="info" title={t("Payment was cancelled. Nothing was charged.")} />
+        )}
         <form
           className="create panel"
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget;
             const name = String(new FormData(form).get("name"));
-            const r = await create(token, name);
+            setPaying(true);
+            const r = await create(token, name, plan, autonomy);
+            setPaying(false);
+            if (r.ok && r.value.checkout_url) {
+              // Stripe takes the payment and sends the person back here.
+              window.location.assign(r.value.checkout_url);
+              return;
+            }
             if (r.ok) {
               setError(null);
               form.reset();
@@ -344,8 +446,10 @@ export function App() {
             await refresh();
           }}
         >
+          <h3>{t("New instance")}</h3>
+          <PlanPicker list={planList} value={plan} onChange={setPlan} />
           <Input
-            label={t("New instance")}
+            label={t("Name")}
             name="name"
             placeholder={t("Acme Trading")}
             required
@@ -353,8 +457,9 @@ export function App() {
             maxLength={30}
             hint={t("3 to 30 characters. It becomes part of the address.")}
           />
-          <Button type="submit" variant="primary" icon="plus">
-            {t("Create")}
+          <AutonomySlider value={autonomy} onChange={setAutonomy} />
+          <Button type="submit" variant="primary" icon="plus" loading={paying}>
+            {t("Pay and create")}
           </Button>
         </form>
         {error && <Notice tone="danger" title={error} />}
