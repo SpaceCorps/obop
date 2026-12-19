@@ -1,0 +1,183 @@
+// Stories of the AI assistant of the back office (D110): the autonomy slider, the session list, a
+// proposal card, a conversation and the whole panel. The pieces are the back office's own
+// components (`web/apps/backoffice/src/ai`), drawn from plain props; the panel runs against a stub
+// of `fetch` that answers the AI commands, so nothing here needs a server.
+import "../../../../packages/ui/src/styles.css";
+import "../../../backoffice/src/style.css";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useEffect, useState } from "react";
+import type { AiMessage, AiSession, AiStatus, Autonomy } from "../../../backoffice/src/ai/aiApi.ts";
+import { AiPanel } from "../../../backoffice/src/ai/AiPanel.tsx";
+import { AutonomySlider } from "../../../backoffice/src/ai/AutonomySlider.tsx";
+import {
+  AllowanceMeter,
+  Message,
+  ProposalCard,
+  SessionList,
+} from "../../../backoffice/src/ai/parts.tsx";
+
+const meta = { title: "Back office/AI assistant", parameters: { layout: "padded" } } satisfies Meta;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+const SESSIONS: AiSession[] = [
+  { id: "s1", title: "Raise the price of the Standard plan", updated_at: ago(60e3) },
+  { id: "s2", title: "Which invoices are overdue?", updated_at: ago(3 * 3600e3) },
+  { id: "s3", title: "Draft a quote for Acme", updated_at: ago(26 * 3600e3) },
+  { id: "s4", title: "Import contacts from CSV", updated_at: ago(3 * 86400e3), archived: true },
+  { id: "s5", title: "Set up the VAT accounts", updated_at: ago(40 * 86400e3) },
+];
+const CHAT: AiMessage[] = [
+  { id: "a", role: "user", content: "Raise the price of the Standard plan by 5 percent." },
+  {
+    id: "b",
+    role: "assistant",
+    content:
+      "I found the product “Standard plan” (49.00 EUR) and proposed the new price of 51.45 EUR. It waits in your approvals inbox until you approve it.",
+    tool_calls: [
+      { name: "product__search", input: { query: "Standard plan" }, output: { rows: 1 } },
+      { name: "product__update", input: { id: "p_12", price: "51.45" } },
+    ],
+    plan_ids: ["plan-1"],
+  },
+];
+
+function Slider({ start = 2 as Autonomy }: { start?: Autonomy }) {
+  const [level, setLevel] = useState<Autonomy>(start);
+  return (
+    <div style={{ maxInlineSize: "30rem" }}>
+      <AutonomySlider value={level} onChange={setLevel} />
+    </div>
+  );
+}
+
+/** The four stops; the default is Assistant. Arrow keys, Home and End work. */
+export const Slider_Assistant: Story = { render: () => <Slider /> };
+export const Slider_ReadOnly: Story = { render: () => <Slider start={0} /> };
+export const Slider_Full: Story = { render: () => <Slider start={3} /> };
+export const Slider_Disabled: Story = {
+  render: () => (
+    <div style={{ maxInlineSize: "30rem" }}>
+      <AutonomySlider value={1} onChange={() => {}} disabled />
+    </div>
+  ),
+};
+
+/** A change the assistant proposed; the card only opens the approvals inbox. */
+export const Proposal: Story = { render: () => <ProposalCard planId="plan-1" /> };
+
+export const Conversation: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "1rem", maxInlineSize: "40rem" }}>
+      {CHAT.map((m) => (
+        <Message key={m.id} m={m} />
+      ))}
+    </div>
+  ),
+};
+
+function List() {
+  const [q, setQ] = useState("");
+  const rows = SESSIONS.filter((s) => s.title.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div style={{ inlineSize: "22rem", blockSize: "30rem", display: "flex" }}>
+      <SessionList
+        rows={rows}
+        activeId="s2"
+        query={q}
+        onQuery={setQ}
+        onOpen={() => {}}
+        onRename={() => {}}
+        onArchive={() => {}}
+        onDelete={() => {}}
+      />
+    </div>
+  );
+}
+
+/** The history, grouped by day, with search; each chat has a menu (rename, archive, delete). */
+export const History: Story = { render: () => <List /> };
+
+export const Allowance: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "1rem", maxInlineSize: "30rem" }}>
+      <AllowanceMeter
+        allowance={{ used_tokens: 12000, cap_tokens: 50000, resets_at: "2027-01-01" }}
+      />
+      <AllowanceMeter
+        allowance={{ used_tokens: 43000, cap_tokens: 50000, resets_at: "2027-01-01" }}
+      />
+      <AllowanceMeter
+        allowance={{ used_tokens: 50000, cap_tokens: 50000, resets_at: "2027-01-01" }}
+      />
+    </div>
+  ),
+};
+
+/** `fetch` answers the AI commands from memory while the story is on screen. */
+function useStubbedServer() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      const text = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      const m = /\/api\/(ai|ai_session|ai_message)\/([a-z_]+)/.exec(text);
+      if (!m) return real(url, init);
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+      const value =
+        `${m[1]}.${m[2]}` === "ai_session.list"
+          ? SESSIONS
+          : `${m[1]}.${m[2]}` === "ai_message.list"
+            ? body.session === "s1"
+              ? CHAT
+              : []
+            : `${m[1]}.${m[2]}` === "ai.send"
+              ? { messages: [], plan_ids: [] }
+              : {};
+      return new Response(JSON.stringify({ value }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    setReady(true);
+    return () => void (globalThis.fetch = real);
+  }, []);
+  return ready;
+}
+
+function Panel({ status }: { status: AiStatus }) {
+  const ready = useStubbedServer();
+  const [s, setS] = useState(status);
+  return ready ? (
+    <div style={{ inlineSize: "40rem", blockSize: "40rem", display: "flex" }}>
+      <AiPanel token="story" status={s} layout="sheet" onClose={() => {}} onStatus={setS} />
+    </div>
+  ) : null;
+}
+
+const STATUS: AiStatus = { enabled: true, configured: true, autonomy: 2 };
+
+export const PanelEmpty: Story = { render: () => <Panel status={STATUS} /> };
+export const PanelWithAllowance: Story = {
+  render: () => (
+    <Panel
+      status={{
+        ...STATUS,
+        allowance: { used_tokens: 41000, cap_tokens: 50000, resets_at: "2027-01-01" },
+      }}
+    />
+  ),
+};
+export const PanelAllowanceUsed: Story = {
+  render: () => (
+    <Panel
+      status={{
+        ...STATUS,
+        allowance: { used_tokens: 50000, cap_tokens: 50000, resets_at: "2027-01-01" },
+      }}
+    />
+  ),
+};
+export const PanelNotSetUp: Story = {
+  render: () => <Panel status={{ ...STATUS, configured: false }} />,
+};

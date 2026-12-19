@@ -15,6 +15,8 @@
 /* ---------- The sheet ---------- */
 .dialog.sheet.ai-sheet {
   inline-size: min(40rem, 100%);
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .ai-sheet .dialog-body {
   display: flex;
@@ -57,9 +59,17 @@
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
   min-inline-size: 0;
+  white-space: nowrap;
+}
+.ai-head h2 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ai-head-gap {
   flex: 1;
+}
+.ai-head .btn {
+  flex-shrink: 0;
 }
 .ai-body {
   display: flex;
@@ -476,12 +486,33 @@
   transform: translate(50%, -50%);
 }
 .ai-slider-names {
-  display: flex;
-  justify-content: space-between;
-  list-style: none;
-  margin: 0;
+  position: relative;
+  block-size: 2rem;
+  margin: 0 0.75rem;
   padding: 0;
+  list-style: none;
   font-size: var(--text-sm);
+}
+.ai-slider-names li {
+  position: absolute;
+  inset-block-start: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+/* The outer names sit flush with the ends of the slider, the middle ones under their stops. */
+.ai-slider-names li:first-child {
+  inset-inline-start: -0.75rem;
+  transform: none;
+}
+.ai-slider-names li:last-child {
+  inset-inline-end: -0.75rem;
+  transform: none;
+}
+.ai-slider-names li:nth-child(2) {
+  inset-inline-start: 33.333%;
+}
+.ai-slider-names li:nth-child(3) {
+  inset-inline-start: 66.667%;
 }
 .ai-slider-names button {
   border: 0;

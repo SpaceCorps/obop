@@ -43,6 +43,7 @@ import { SetupCard } from "./SetupCard.tsx";
 import { parseModulesRoute } from "./modules/route.ts";
 import { isApprovals } from "./approvals/route.ts";
 import { AI_PAGE } from "./ai/AiPanel.tsx";
+import { AiPage } from "./ai/AiEntry.tsx";
 import {
   PRODUCT_DOC_TABS,
   holdsMailServers,
@@ -75,7 +76,6 @@ const Customize = lazy(() => import("./Customize.tsx").then((m) => ({ default: m
 const AppOverview = lazy(() =>
   import("./AppOverview.tsx").then((m) => ({ default: m.AppOverview })),
 );
-const AiPage = lazy(() => import("./ai/AiEntry.tsx").then((m) => ({ default: m.AiPage })));
 const ApprovalsPage = lazy(() =>
   import("./approvals/ApprovalsPage.tsx").then((m) => ({ default: m.ApprovalsPage })),
 );

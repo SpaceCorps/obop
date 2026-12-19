@@ -229,7 +229,7 @@ export function AiPanel({
           />
         )}
         <h2>
-          <Icon name="sparkle" size={18} /> {t("AI assistant")}
+          <Icon name="sparkle" size={18} /> <span>{t("AI assistant")}</span>
         </h2>
         <span className="ai-head-gap" />
         <button type="button" className="btn ai-new" onClick={fresh}>
@@ -302,7 +302,7 @@ export function AiPanel({
             />
             <div className="ai-composer-bar">
               <Popover
-                className="ai-chip"
+                className="btn ai-chip"
                 align="start"
                 ariaLabel={t("Autonomy: {level}. Change", { level: here.label })}
                 label={
