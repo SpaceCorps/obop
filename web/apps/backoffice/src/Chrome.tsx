@@ -46,6 +46,7 @@ import { ApprovalsButton } from "./approvals/ApprovalsEntry.tsx";
 import { approvalsHref } from "./approvals/route.ts";
 import { notifySent } from "./approvals/sent.ts";
 import { showsApprovals, usePlanCount } from "./approvals/usePlanCount.ts";
+import { AiEntry } from "./ai/AiEntry.tsx";
 
 export type App = { id: string; name: string; color: string; module: ModuleMeta };
 
@@ -259,6 +260,7 @@ export function TopBar(props: {
         <Kbd>{shortcut("K")}</Kbd>
       </button>
       {entry && <ApprovalsButton count={entry} />}
+      {props.token && <AiEntry token={props.token} />}
       <div className="systray">
         <Menu
           ariaLabel={t("Account")}

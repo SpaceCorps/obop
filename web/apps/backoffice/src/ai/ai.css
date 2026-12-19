@@ -1,0 +1,527 @@
+/* The AI assistant (D110): the top-bar button, the sheet, the page, the history, the conversation, the
+   composer, the allowance meter and the autonomy slider. Tokens only (docs/UI-GUIDELINES.md). */
+
+/* ---------- Top bar ---------- */
+.ai-entry[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+/* On the narrowest phones the account menu has the same way in. */
+@media (max-width: 21rem) {
+  .ai-entry {
+    display: none;
+  }
+}
+
+/* ---------- The sheet ---------- */
+.dialog.sheet.ai-sheet {
+  inline-size: min(40rem, 100%);
+}
+.ai-sheet .dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  flex: 1;
+  padding: 0;
+  overflow: hidden;
+}
+@media (max-width: 40rem) {
+  .dialog.sheet.ai-sheet {
+    block-size: 92dvh;
+  }
+}
+
+/* ---------- The panel ---------- */
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  background: var(--surface);
+}
+.ai-page .ai-panel {
+  block-size: calc(100dvh - 3.5rem);
+}
+.ai-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+.ai-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  min-inline-size: 0;
+}
+.ai-head-gap {
+  flex: 1;
+}
+.ai-body {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+}
+.ai-side,
+.ai-chat {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.ai-chat {
+  flex: 1;
+}
+/* The sheet shows the history or the chat, one at a time. */
+.ai-sheet [data-view="chat"] .ai-side,
+.ai-sheet [data-view="history"] .ai-chat {
+  display: none;
+}
+.ai-sheet .ai-side {
+  flex: 1;
+}
+/* The page has both, the history beside the chat; on a narrow page it falls back to one at a time. */
+.ai-page .ai-side {
+  inline-size: 20rem;
+  border-inline-end: 1px solid var(--border);
+  flex-shrink: 0;
+}
+@media (max-width: 50rem) {
+  .ai-page .ai-side {
+    inline-size: 100%;
+    border-inline-end: 0;
+  }
+  .ai-page [data-view="chat"] .ai-side,
+  .ai-page [data-view="history"] .ai-chat {
+    display: none;
+  }
+  .ai-page .ai-head::before {
+    content: none;
+  }
+}
+
+/* ---------- History ---------- */
+.ai-sessions {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  flex: 1;
+}
+.ai-search {
+  margin: var(--space-3) var(--space-4);
+}
+.ai-session-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-block-end: var(--space-4);
+}
+.ai-day {
+  margin: var(--space-3) 0 var(--space-1);
+  padding-inline: var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-muted);
+}
+.ai-sessions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ai-sessions li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2) var(--space-3);
+}
+.ai-sessions li.on {
+  background: var(--surface-2);
+}
+.ai-session {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0;
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.ai-session:hover {
+  background: var(--surface-2);
+}
+.ai-session:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ai-session-title {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-session small {
+  color: var(--text-muted);
+}
+.ai-empty {
+  padding: var(--space-4);
+}
+
+/* ---------- Conversation ---------- */
+.ai-thread {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.ai-welcome {
+  margin: auto;
+  max-inline-size: 28rem;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  color: var(--text-muted);
+}
+.ai-welcome h3 {
+  margin: 0;
+  color: var(--text);
+}
+.ai-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+}
+.ai-msg.mine {
+  align-items: flex-end;
+}
+.ai-msg.theirs {
+  align-items: flex-start;
+}
+.ai-bubble {
+  max-inline-size: min(100%, 34rem);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-msg.mine .ai-bubble {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.ai-msg.theirs .ai-bubble {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.ai-working {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Steps: the tool calls of a turn, folded. */
+.ai-steps {
+  max-inline-size: min(100%, 34rem);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.ai-steps summary {
+  cursor: pointer;
+}
+.ai-steps summary:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ai-steps ol {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-4);
+}
+.ai-steps li summary {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.ai-steps pre {
+  margin: var(--space-1) 0;
+  padding: var(--space-2);
+  max-block-size: 12rem;
+  overflow: auto;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-step-bad {
+  color: var(--danger-ink);
+}
+
+/* Proposal card: a change that waits in the approvals inbox. */
+.ai-proposal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: min(100%, 34rem);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent-fill);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.ai-proposal:hover {
+  background: var(--surface-2);
+}
+.ai-proposal:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ai-proposal-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-inline-size: 0;
+}
+.ai-proposal-text small {
+  color: var(--text-muted);
+}
+.ai-proposal-go {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent-ink);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+/* ---------- Problems, allowance, composer ---------- */
+.ai-problem {
+  padding-inline: var(--space-4);
+  padding-block-end: var(--space-2);
+}
+.ai-allowance {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline: var(--space-4);
+  padding-block-end: var(--space-2);
+  color: var(--text-muted);
+}
+.ai-meter {
+  block-size: 0.4rem;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.ai-meter span {
+  display: block;
+  block-size: 100%;
+  background: var(--accent-fill);
+}
+.ai-meter.high span {
+  background: var(--warning);
+}
+.ai-meter.full span {
+  background: var(--danger-ink);
+}
+.ai-composer {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+.ai-composer textarea {
+  inline-size: 100%;
+  min-block-size: 3.5rem;
+  max-block-size: 10rem;
+  resize: vertical;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.ai-composer textarea:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ai-composer textarea:disabled {
+  cursor: not-allowed;
+}
+.ai-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ai-composer-hint {
+  flex: 1;
+  min-inline-size: 0;
+}
+@media (max-width: 40rem) {
+  .ai-composer-hint {
+    display: none;
+  }
+  .ai-composer-bar {
+    justify-content: space-between;
+  }
+}
+.btn.ai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: 999px;
+  font-size: var(--text-sm);
+}
+.ai-chip-panel {
+  inline-size: min(26rem, 80vw);
+  padding: var(--space-3);
+}
+.dropdown .dd-panel .ai-chip-panel {
+  inset-block-end: auto;
+}
+.ai-composer-bar .dropdown {
+  position: relative;
+}
+.ai-composer-bar .dd-panel {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + var(--space-1));
+}
+
+/* ---------- Autonomy slider ---------- */
+.ai-slider {
+  display: grid;
+  gap: var(--space-2);
+}
+.ai-slider-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.ai-slider-track {
+  position: relative;
+  block-size: 2rem;
+  margin-inline: 0.75rem;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.ai-slider-track:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+.ai-slider[data-disabled] .ai-slider-track {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.ai-slider-rail,
+.ai-slider-fill {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  block-size: 0.35rem;
+  transform: translateY(-50%);
+  border-radius: 999px;
+}
+.ai-slider-rail {
+  inline-size: 100%;
+  background: var(--surface-3);
+}
+.ai-slider-fill {
+  background: var(--accent-fill);
+}
+.ai-slider-stop {
+  position: absolute;
+  inset-block-start: 50%;
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  margin: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--surface-3);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: inherit;
+}
+.ai-slider-stop.passed {
+  border-color: var(--accent-fill);
+}
+:dir(rtl) .ai-slider-stop {
+  transform: translate(50%, -50%);
+}
+.ai-slider-thumb {
+  position: absolute;
+  inset-block-start: 50%;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--accent-fill);
+  border: 3px solid var(--surface);
+  box-shadow: var(--shadow-1);
+  pointer-events: none;
+}
+:dir(rtl) .ai-slider-thumb {
+  transform: translate(50%, -50%);
+}
+.ai-slider-names {
+  display: flex;
+  justify-content: space-between;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.ai-slider-names button {
+  border: 0;
+  background: none;
+  padding: var(--space-1) 0;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.ai-slider-names .on button {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+.ai-slider-meaning {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  min-block-size: 4.5rem;
+}
+
+/* ---------- First-run step, Customize ---------- */
+.ai-step {
+  display: grid;
+  gap: var(--space-4);
+}
+.ai-step-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.ai-settings {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 40rem;
+}
+.ai-settings h2,
+.ai-settings h3 {
+  margin: 0;
+}
+.signin.setup .ai-step-intro {
+  margin: 0;
+}
