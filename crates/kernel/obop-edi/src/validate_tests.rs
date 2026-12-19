@@ -206,11 +206,12 @@ fn br_co_10_the_lines_must_add_up_to_the_line_total() {
 }
 
 #[test]
-fn br_co_10_comes_before_br_co_15_in_the_list() {
+fn findings_come_in_the_order_of_the_rules() {
+    // 05 breaks BR-CO-15; a wrong BT-106 also breaks BR-CO-10 and BR-CO-13.
     let mut inv = read(S05.as_bytes()).unwrap();
     inv.totals.line_net_total = dec("1.00");
     let rules: Vec<&str> = validate(&inv).iter().map(|f| f.rule).collect();
-    assert_eq!(rules, ["BR-CO-10", "BR-CO-15"]);
+    assert_eq!(rules, ["BR-CO-10", "BR-CO-13", "BR-CO-15"]);
 }
 
 /// CEN's validator compares the amount given with the computed sum rounded to two decimals
@@ -283,4 +284,95 @@ fn br_co_15_rounds_the_sum_to_two_decimals_like_cen() {
         f[0].message,
         "total with VAT is 119.004 but net 100.004 + VAT 19.00 = 119.00"
     );
+}
+
+// ---- BR-CO-13 -----------------------------------------------------------------------------------
+
+/// Sample 01 (line total 1000.00) with document allowances, charges and a total without VAT.
+fn with_totals(allowance: Option<&str>, charge: Option<&str>, without_vat: &str) -> EInvoice {
+    let mut inv = read(S01.as_bytes()).unwrap();
+    assert_eq!(inv.totals.line_net_total, dec("1000.00"));
+    inv.totals.allowance_total = allowance.map(dec);
+    inv.totals.charge_total = charge.map(dec);
+    inv.totals.without_vat = dec(without_vat);
+    inv
+}
+
+#[test]
+fn br_co_13_total_without_vat_is_lines_minus_allowances_plus_charges() {
+    assert_eq!(
+        rule(
+            &with_totals(Some("100.00"), Some("20.00"), "920.00"),
+            "BR-CO-13"
+        ),
+        vec![]
+    );
+    assert_eq!(
+        rule(&with_totals(Some("100.00"), Some("20.00"), "1000.00"), "BR-CO-13"),
+        vec![Finding {
+            rule: "BR-CO-13",
+            severity: Severity::Fatal,
+            message: "total without VAT is 1000.00 but line total 1000.00 - allowances 100.00 + charges 20.00 = 920.00"
+                .to_owned(),
+            amounts: Some(Amounts {
+                term: "BT-109",
+                given: dec("1000.00"),
+                computed: dec("920.00"),
+            }),
+            terms: vec!["BT-109", "BT-106", "BT-107", "BT-108"],
+        }]
+    );
+}
+
+#[test]
+fn br_co_13_missing_allowances_or_charges_count_as_zero() {
+    for (allowance, charge, right, wrong) in [
+        (None, None, "1000.00", "999.00"),
+        (Some("100.00"), None, "900.00", "1000.00"),
+        (None, Some("20.00"), "1020.00", "1000.00"),
+    ] {
+        assert_eq!(
+            rule(&with_totals(allowance, charge, right), "BR-CO-13"),
+            vec![]
+        );
+        assert_eq!(
+            rule(&with_totals(allowance, charge, wrong), "BR-CO-13").len(),
+            1
+        );
+    }
+    let f = rule(&with_totals(None, None, "999.00"), "BR-CO-13");
+    assert!(
+        f[0].message
+            .ends_with("line total 1000.00 - allowances 0.00 + charges 0.00 = 1000.00"),
+        "{}",
+        f[0].message
+    );
+}
+
+#[test]
+fn br_co_13_rounds_the_sum_to_two_decimals_like_cen() {
+    // 1000.00 - 0.004 = 999.996, which rounds to 1000.00.
+    assert_eq!(
+        rule(&with_totals(Some("0.004"), None, "1000.00"), "BR-CO-13"),
+        vec![]
+    );
+    assert_eq!(
+        rule(&with_totals(Some("0.004"), None, "999.996"), "BR-CO-13").len(),
+        1
+    );
+}
+
+/// With neither allowances nor charges, CEN's UBL rule compares BT-109 with BT-106 exactly and
+/// its CII rule rounds BT-106 first. validate() sees the record, not the syntax, so it accepts
+/// what either accepts.
+#[test]
+fn br_co_13_without_allowances_or_charges_accepts_what_either_cen_rule_accepts() {
+    let three = |without_vat: &str| {
+        let mut inv = with_totals(None, None, without_vat);
+        inv.totals.line_net_total = dec("1000.004");
+        inv
+    };
+    assert_eq!(rule(&three("1000.004"), "BR-CO-13"), vec![]); // exactly equal (UBL)
+    assert_eq!(rule(&three("1000.00"), "BR-CO-13"), vec![]); // equal once rounded (CII)
+    assert_eq!(rule(&three("1000.01"), "BR-CO-13").len(), 1);
 }

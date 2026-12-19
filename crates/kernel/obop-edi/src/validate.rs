@@ -7,7 +7,7 @@
 //! XML itself (schema, code lists) and the duplicate check are separate steps
 //! (singhabhiav-21/obop#7).
 //!
-//! Rules checked so far: BR-CO-10, BR-CO-15, BR-CO-25.
+//! Rules checked so far: BR-CO-10, BR-CO-13, BR-CO-15, BR-CO-25.
 //!
 //! A rule that compares an amount of the invoice with a sum rounds the sum to two decimals
 //! first and leaves the amount given as it is, like CEN's validation artefacts
@@ -70,6 +70,7 @@ impl fmt::Display for Finding {
 pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
     let mut out = Vec::new();
     br_co_10(invoice, &mut out);
+    br_co_13(invoice, &mut out);
     br_co_15(invoice, &mut out);
     br_co_25(invoice, &mut out);
     out
@@ -121,6 +122,44 @@ fn br_co_10(inv: &EInvoice, out: &mut Vec<Finding>) {
             computed,
         }),
         terms: vec!["BT-106", "BT-131"],
+    });
+}
+
+/// BR-CO-13: total without VAT (BT-109) = sum of line net amounts (BT-106) - document
+/// allowances (BT-107) + document charges (BT-108), the sum rounded to two decimals. A missing
+/// BT-107 or BT-108 counts as zero.
+///
+/// With neither BT-107 nor BT-108, CEN's UBL rule compares BT-109 with BT-106 as written and its
+/// CII rule rounds BT-106 first; the record does not say which syntax it came from, so BT-109
+/// may equal either.
+fn br_co_13(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let t = &inv.totals;
+    let (allowances, charges) = (or_zero(t.allowance_total), or_zero(t.charge_total));
+    let sum = t
+        .line_net_total
+        .checked_sub(allowances)
+        .and_then(|d| d.checked_add(charges));
+    let Some(computed) = sum.ok().and_then(round2) else {
+        return;
+    };
+    let given = t.without_vat;
+    let bare = t.allowance_total.is_none() && t.charge_total.is_none();
+    if computed.compare(given).is_eq() || (bare && t.line_net_total.compare(given).is_eq()) {
+        return;
+    }
+    out.push(Finding {
+        rule: "BR-CO-13",
+        severity: Severity::Fatal,
+        message: format!(
+            "total without VAT is {given} but line total {} - allowances {allowances} + charges {charges} = {computed}",
+            t.line_net_total
+        ),
+        amounts: Some(Amounts {
+            term: "BT-109",
+            given,
+            computed,
+        }),
+        terms: vec!["BT-109", "BT-106", "BT-107", "BT-108"],
     });
 }
 
