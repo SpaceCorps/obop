@@ -4,6 +4,7 @@
 // server): the button is hidden, not disabled.
 import { useCallback, useEffect, useState } from "react";
 import { Dialog, IconButton, t } from "@obop/ui";
+import { mayCall } from "../approvals/planApi.ts";
 import { aiStatus, type AiStatus } from "./aiApi.ts";
 import { AiPanel, aiHref, AI_PAGE } from "./AiPanel.tsx";
 import "./ai.css";
@@ -22,6 +23,12 @@ export function useAiStatus(token: string): [AiStatus | null, (s: AiStatus) => v
   const [loaded, setLoaded] = useState(false);
   const read = useCallback(async () => {
     if (!token) return;
+    // An agent token has no AI commands: not asked, so no refused call shows in the console.
+    if (!(await mayCall(token, "ai.status"))) {
+      setStatus(null);
+      setLoaded(true);
+      return;
+    }
     const r = await aiStatus(token);
     setStatus(r.ok && r.value && r.value.enabled ? r.value : null);
     setLoaded(true);

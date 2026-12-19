@@ -2911,7 +2911,6 @@
   "The app leaves the launcher and its commands stop working. Its records stay in the database, so installing it again brings them back.": "The app leaves the launcher and its commands stop working. Its records stay in the database, so installing it again brings them back.",
   "The app that owns these records has not published any yet.": "The app that owns these records has not published any yet.",
   "The approvals could not be loaded.": "The approvals could not be loaded.",
-  "The assistant answered.": "The assistant answered.",
   "The assistant could not answer. Try again.": "The assistant could not answer. Try again.",
   "The assistant is working…": "The assistant is working…",
   "The assistant proposed a change. Review it in your approvals inbox.": "The assistant proposed a change. Review it in your approvals inbox.",

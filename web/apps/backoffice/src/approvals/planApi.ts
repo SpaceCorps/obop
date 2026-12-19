@@ -131,8 +131,9 @@ export const reasonLength = (s: string): number => Array.from(cleanReason(s)).le
  * error). The catalogue of `GET /api/commands` is what the token may use; a reading that fails says
  * yes, and the count then asks for itself. Asked once per token.
  */
-const MAY = new Map<string, Promise<boolean>>();
-export function mayCountPlans(token: string): Promise<boolean> {
+/** The ids of the commands a token may use, or null when the catalogue could not be read. */
+const MAY = new Map<string, Promise<Set<string> | null>>();
+function catalogue(token: string): Promise<Set<string> | null> {
   let known = MAY.get(token);
   if (!known) {
     known = (async () => {
@@ -140,17 +141,25 @@ export function mayCountPlans(token: string): Promise<boolean> {
         const res = await request("/api/commands", {
           headers: { authorization: `Bearer ${token}` },
         });
-        if (!res.ok) return true;
+        if (!res.ok) return null;
         const body = (await res.json().catch(() => null)) as {
           commands?: { id?: string }[];
         } | null;
-        if (!Array.isArray(body?.commands)) return true;
-        return body.commands.some((c) => c.id === "plan.count");
+        if (!Array.isArray(body?.commands)) return null;
+        return new Set(body.commands.map((c) => c.id ?? ""));
       } catch {
-        return true;
+        return null;
       }
     })();
     MAY.set(token, known);
   }
   return known;
 }
+
+/** Whether the token may use one command (the same one catalogue, read once, serves every caller). */
+export async function mayCall(token: string, command: string): Promise<boolean> {
+  const ids = await catalogue(token);
+  return !ids || ids.has(command);
+}
+
+export const mayCountPlans = (token: string): Promise<boolean> => mayCall(token, "plan.count");

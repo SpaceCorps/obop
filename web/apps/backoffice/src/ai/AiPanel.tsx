@@ -80,7 +80,6 @@ export function AiPanel({
   const [problem, setProblem] = useState<SendProblem | null>(null);
   const [view, setView] = useState<"chat" | "history">("chat");
   const [level, setLevel] = useState<Autonomy>(status.autonomy);
-  const [note, setNote] = useState("");
   const turn = useRef(0);
   const composer = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -167,7 +166,6 @@ export function AiPanel({
         : (m) => [...m.filter((x) => x.id !== local.id), local, ...(r.value.messages ?? [])],
     );
     setSending(false);
-    setNote(t("The assistant answered."));
     void reload();
     composer.current?.focus();
   }
@@ -278,9 +276,6 @@ export function AiPanel({
             )}
             <div ref={end} />
           </div>
-          <span className="sr-only" role="status" aria-live="polite">
-            {note}
-          </span>
           {shown && (
             <div className="ai-problem">
               <ProblemNotice problem={shown} />
