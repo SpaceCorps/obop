@@ -50,6 +50,18 @@ fn reply_for(body: &J) -> (u16, J) {
     } else {
         None
     };
+    // With many tools the agent offers only search_tools and call_tool: go through call_tool.
+    let names: Vec<&str> = body["tools"]
+        .as_array()
+        .map(|t| t.iter().filter_map(|x| x["name"].as_str()).collect())
+        .unwrap_or_default();
+    let tool = tool.map(|(name, input)| {
+        if !names.contains(&name) && names.contains(&"call_tool") {
+            ("call_tool", json!({"name": name, "arguments": input}))
+        } else {
+            (name, input)
+        }
+    });
     match tool {
         Some((name, input)) => (
             200,
