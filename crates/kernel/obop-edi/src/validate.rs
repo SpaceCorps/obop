@@ -7,10 +7,14 @@
 //! XML itself (schema, code lists) and the duplicate check are separate steps
 //! (singhabhiav-21/obop#7).
 //!
-//! Rules checked so far: BR-CO-15, BR-CO-25.
+//! Rules checked so far: BR-CO-10, BR-CO-15, BR-CO-25.
+//!
+//! A rule that compares an amount of the invoice with a sum rounds the sum to two decimals
+//! first and leaves the amount given as it is, like CEN's validation artefacts
+//! (`round(sum * 100) div 100`), so obop does not refuse what CEN's validator accepts.
 
 use crate::model::EInvoice;
-use obop_values::Decimal;
+use obop_values::{Decimal, Round};
 use std::fmt;
 
 /// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
@@ -65,6 +69,7 @@ impl fmt::Display for Finding {
 /// Every rule `invoice` breaks, in the order of the rules; empty when it breaks none.
 pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
     let mut out = Vec::new();
+    br_co_10(invoice, &mut out);
     br_co_15(invoice, &mut out);
     br_co_25(invoice, &mut out);
     out
@@ -74,13 +79,58 @@ fn or_zero(v: Option<Decimal>) -> Decimal {
     v.unwrap_or(Decimal::zero(2))
 }
 
-/// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110). A
-/// missing BT-110 counts as zero. Values are compared, not their written scale.
+/// `x` rounded to two decimals as XPath `round(x * 100) div 100` does it: a tie goes toward
+/// positive infinity (0.005 is 0.01, -0.005 is 0.00). `None` when the amount is too large to
+/// compute with; the reader keeps amounts far below that.
+fn round2(x: Decimal) -> Option<Decimal> {
+    // floor(x + 0.005) at two decimals. `Round::Down` drops digits toward zero, which is the
+    // floor for a positive number; a negative number that lost digits goes one cent lower.
+    let shifted = x.checked_add(Decimal::new(5, 3)?).ok()?;
+    let cut = shifted.rescale(2, Round::Down).ok()?;
+    if cut.compare(shifted).is_gt() {
+        cut.checked_sub(Decimal::new(1, 2)?).ok()
+    } else {
+        Some(cut)
+    }
+}
+
+/// BR-CO-10: sum of line net amounts (BT-106) = the line net amounts (BT-131) added up, the sum
+/// rounded to two decimals.
+fn br_co_10(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let mut sum = Decimal::zero(2);
+    for line in &inv.lines {
+        let Ok(next) = sum.checked_add(line.net_amount) else {
+            return;
+        };
+        sum = next;
+    }
+    let Some(computed) = round2(sum) else {
+        return;
+    };
+    let given = inv.totals.line_net_total;
+    if computed.compare(given).is_eq() {
+        return;
+    }
+    out.push(Finding {
+        rule: "BR-CO-10",
+        severity: Severity::Fatal,
+        message: format!("sum of line net amounts is {given} but the lines add up to {computed}"),
+        amounts: Some(Amounts {
+            term: "BT-106",
+            given,
+            computed,
+        }),
+        terms: vec!["BT-106", "BT-131"],
+    });
+}
+
+/// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110), the sum
+/// rounded to two decimals. A missing BT-110 counts as zero. Values are compared, not their
+/// written scale.
 fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
     let t = &inv.totals;
     let vat = or_zero(t.vat_total);
-    // An amount too large to add cannot be compared; the reader keeps amounts far below that.
-    let Ok(computed) = t.without_vat.checked_add(vat) else {
+    let Some(computed) = t.without_vat.checked_add(vat).ok().and_then(round2) else {
         return;
     };
     if computed.compare(t.with_vat).is_eq() {

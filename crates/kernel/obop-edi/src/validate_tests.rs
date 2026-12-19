@@ -158,3 +158,129 @@ fn br_co_25_blank_payment_terms_count_as_absent() {
     assert_eq!(real.payment_terms.as_deref(), Some("30 days net"));
     assert_eq!(br_co_25(&real), vec![]);
 }
+
+// ---- BR-CO-10 and rounding like CEN -------------------------------------------------------------
+
+fn rule(inv: &EInvoice, id: &str) -> Vec<Finding> {
+    validate(inv).into_iter().filter(|f| f.rule == id).collect()
+}
+
+/// `inv` with its lines replaced by one line per net amount, and BT-106 set to `total`.
+fn with_lines(inv: &EInvoice, nets: &[&str], total: &str) -> EInvoice {
+    let mut out = inv.clone();
+    out.lines = nets
+        .iter()
+        .map(|n| {
+            let mut l = inv.lines[0].clone();
+            l.net_amount = dec(n);
+            l
+        })
+        .collect();
+    out.totals.line_net_total = dec(total);
+    out
+}
+
+#[test]
+fn br_co_10_the_lines_must_add_up_to_the_line_total() {
+    let base = read(S10.as_bytes()).unwrap();
+    assert_eq!(base.lines.len(), 3);
+    assert_eq!(rule(&base, "BR-CO-10"), vec![]);
+
+    let mut wrong = base.clone();
+    wrong.totals.line_net_total = dec("13000.00");
+    assert_eq!(
+        rule(&wrong, "BR-CO-10"),
+        vec![Finding {
+            rule: "BR-CO-10",
+            severity: Severity::Fatal,
+            message: "sum of line net amounts is 13000.00 but the lines add up to 13800.00"
+                .to_owned(),
+            amounts: Some(Amounts {
+                term: "BT-106",
+                given: dec("13000.00"),
+                computed: dec("13800.00"),
+            }),
+            terms: vec!["BT-106", "BT-131"],
+        }]
+    );
+}
+
+#[test]
+fn br_co_10_comes_before_br_co_15_in_the_list() {
+    let mut inv = read(S05.as_bytes()).unwrap();
+    inv.totals.line_net_total = dec("1.00");
+    let rules: Vec<&str> = validate(&inv).iter().map(|f| f.rule).collect();
+    assert_eq!(rules, ["BR-CO-10", "BR-CO-15"]);
+}
+
+/// CEN's validator compares the amount given with the computed sum rounded to two decimals
+/// (`round(sum * 100) div 100`), so obop does too and never refuses what CEN accepts.
+#[test]
+fn br_co_10_rounds_the_sum_to_two_decimals_like_cen() {
+    let base = read(S01.as_bytes()).unwrap();
+    // 0.333 x 3 = 0.999, which rounds to 1.00.
+    let thirds = ["0.333", "0.333", "0.333"];
+    assert_eq!(
+        rule(&with_lines(&base, &thirds, "1.00"), "BR-CO-10"),
+        vec![]
+    );
+    // The amount given is not rounded: 0.999 is not 1.00, as in CEN.
+    let f = rule(&with_lines(&base, &thirds, "0.999"), "BR-CO-10");
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].amounts.unwrap().computed, dec("1.00"));
+    // Just under half a cent rounds down: 0.994 is 0.99, not 1.00.
+    assert_eq!(
+        rule(&with_lines(&base, &["0.994"], "0.99"), "BR-CO-10"),
+        vec![]
+    );
+    assert_eq!(
+        rule(&with_lines(&base, &["0.994"], "1.00"), "BR-CO-10").len(),
+        1
+    );
+    // Whole numbers and one decimal are the same amounts: 100 + 200.5 = 300.50.
+    assert_eq!(
+        rule(&with_lines(&base, &["100", "200.5"], "300.5"), "BR-CO-10"),
+        vec![]
+    );
+}
+
+/// XPath `round()` sends a tie toward positive infinity: 0.005 is 0.01 and -0.005 is 0.00
+/// (not -0.01, which rounding away from zero would give).
+#[test]
+fn a_tie_rounds_toward_positive_infinity_like_xpath() {
+    let base = read(S01.as_bytes()).unwrap();
+    for (net, rounded, not) in [
+        ("0.005", "0.01", "0.00"),
+        ("-0.005", "0.00", "-0.01"),
+        ("-0.015", "-0.01", "-0.02"),
+        ("-0.016", "-0.02", "-0.01"),
+        ("2.675", "2.68", "2.67"),
+    ] {
+        assert_eq!(
+            rule(&with_lines(&base, &[net], rounded), "BR-CO-10"),
+            vec![],
+            "{net}"
+        );
+        assert_eq!(
+            rule(&with_lines(&base, &[net], not), "BR-CO-10").len(),
+            1,
+            "{net}"
+        );
+    }
+}
+
+#[test]
+fn br_co_15_rounds_the_sum_to_two_decimals_like_cen() {
+    let mut inv = read(S01.as_bytes()).unwrap();
+    inv.totals.without_vat = dec("100.004");
+    inv.totals.vat_total = Some(dec("19.00"));
+    inv.totals.with_vat = dec("119.00");
+    assert_eq!(rule(&inv, "BR-CO-15"), vec![]);
+    inv.totals.with_vat = dec("119.004");
+    let f = rule(&inv, "BR-CO-15");
+    assert_eq!(f.len(), 1);
+    assert_eq!(
+        f[0].message,
+        "total with VAT is 119.004 but net 100.004 + VAT 19.00 = 119.00"
+    );
+}
