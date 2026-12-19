@@ -2014,6 +2014,38 @@ impl Dispatcher {
         id: &str,
         input: &Value,
     ) -> Result<Response, CallError> {
+        self.call_with(surface, p, vault, id, input, false)
+    }
+
+    /// As [`Dispatcher::call`], for an agent principal whose caller wants a proposal whatever the
+    /// command says (D110: the in-app agent at the autonomy levels where every write waits for a
+    /// person): the call goes through the same checks, guards and screens as `call`, and instead of
+    /// running it stores a plan for the approvals inbox (D97) and answers
+    /// [`CallError::ApprovalRequired`]. A principal that is not an agent is refused, so a
+    /// person's call can never be turned into a proposal nobody could decide.
+    pub fn call_proposing(
+        &self,
+        surface: Surface,
+        p: &Principal,
+        vault: &mut Vault,
+        id: &str,
+        input: &Value,
+    ) -> Result<Response, CallError> {
+        if p.kind != PrincipalKind::Agent {
+            return Err(CallError::Forbidden(id.into()));
+        }
+        self.call_with(surface, p, vault, id, input, true)
+    }
+
+    fn call_with(
+        &self,
+        surface: Surface,
+        p: &Principal,
+        vault: &mut Vault,
+        id: &str,
+        input: &Value,
+        force_proposal: bool,
+    ) -> Result<Response, CallError> {
         self.sync();
         let c = self
             .commands
@@ -2087,7 +2119,7 @@ impl Dispatcher {
         if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Service {
             return Err(CallError::Forbidden(id.into()));
         }
-        if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Agent {
+        if (c.needs_approval || guard_approval || force_proposal) && p.kind == PrincipalKind::Agent {
             // A call that mixes what cannot be stored as a whole gets no plan: the plan would
             // be refused when a person approves it, and spent by that. The agent hears it now.
             if let Some(why) = self.mixed(&c, p, &input, &pre) {
