@@ -442,6 +442,50 @@ The `UPDATE` is what the guard allows only to the owner of the table; the `DELET
 
 **A part made by a development build.** A start (and the first write) runs the SQL of the part only when the part is missing, and nothing compares the text of what is there with the text of this version. A database in which a build from before this package merged made the part keeps the older text of its functions and checks (the `pg_catalog.` qualification, the refusal of a missing or negative age, the `CHECK`s on `changed` and `via`): drop the objects with the statements above and let the next write that keeps history make them again. A ledger step that brings a released part up to date comes with the first release that ships it; the digest test of `obop-storage` fails when the text changes without one.
 
+## Hosted plans, Stripe and the llmproxy (D110, PROPOSED)
+
+Status: PROPOSED (`docs/spec/hosted-ai.md`, sections 1 to 3). Nothing here is charged or deployed by the build: the owner turns it on. Use Stripe **test mode** only until the owner says otherwise. The software stays free and self-hostable; this is the control plane (`obop platform serve`) of the planned hosted service (OR-22, D110).
+
+### What it does
+
+Three plans (`crates/kernel/obop-platform/src/plans.rs`; the site's `web/apps/site/data/plans.ts` is held equal by a test): Solo 19, Team 49, Business 129 EUR a month excluding VAT. A plan decides the instance count (1, 1, 3), the AI allowance as a USD budget per 30 days on the instance's llmproxy key (4, 12, 35), the models on the key and the rate limit (30, 60, 120 requests a minute). Every plan has every module.
+
+`POST /api/platform/instances` takes `{name, plan, autonomy?}` (`autonomy` 0 to 3 or `read_only`, `draft`, `assistant` (default) or `full`). With Stripe set up the instance is made `awaiting_payment` and the reply carries `checkout_url` (the fields of the instance stay at the top level of the reply, and `instance` repeats them). A signed Stripe webhook starts provisioning. Without Stripe the instance is made at once and free: the control plane logs `WARNING: Stripe is not configured ...` at start. That is for local use and tests only.
+
+Statuses: `awaiting_payment`, `provisioning`, `running`, `past_due` (`invoice.payment_failed`), `suspended` (`customer.subscription.deleted`; the key is blocked; the data is kept), `failed`, `deleting`, `deleted`. A paid invoice brings `past_due` and `suspended` back to `running` and unblocks the key. A plan change (`POST /api/platform/instances/{id}/plan`, or the Stripe portal) updates the subscription and the key. Deleting an instance deletes its key and ends its subscription. A key change the proxy refuses is remembered on the record (`ai_sync`) and retried every five minutes, so a failed call never leaves a key alive for good. The instance cap is the largest instance count among the plans the account holds, the new one included; every instance has a subscription of its own.
+
+### Settings of the control plane
+
+| Variable | Meaning |
+| --- | --- |
+| `OBOP_STRIPE_SECRET_KEY` | Stripe secret key (`sk_test_...` in test mode). Sent as a bearer header to `api.stripe.com` only; never logged. |
+| `OBOP_STRIPE_WEBHOOK_SECRET` | The endpoint's signing secret (`whsec_...`). Webhooks are checked on the raw body, five minutes either way, and a replayed event id is ignored. |
+| `OBOP_STRIPE_PRICE_SOLO`, `OBOP_STRIPE_PRICE_TEAM`, `OBOP_STRIPE_PRICE_BUSINESS` | The Stripe price ids (`price_...`) of the three plans, recurring monthly. |
+| `OBOP_PUBLIC_URL` | The public address of the control plane; Checkout returns to `<url>/app/?checkout=success` or `cancelled`, the billing portal returns to `<url>/app/`. Also the address instances reach the control plane at (`OBOP_CONTROL_URL` wins for that). |
+| `OBOP_STRIPE_API_BASE` | Optional. Another Stripe-shaped address (a local stand-in); a plain `http://127.0.0.1` address is allowed, nothing else. |
+| `OBOP_LLMPROXY_URL` | The SpaceCorps llmproxy (LiteLLM), for example `https://llmproxy.example`. |
+| `OBOP_LLMPROXY_MASTER_KEY` | The proxy's master key, for the admin calls `key/generate`, `key/update`, `key/block`, `key/unblock`, `key/delete` and `key/info`. Never logged, never put in a record, never handed to an instance (the local provisioner removes it and every `OBOP_STRIPE_*` from the child's environment). |
+
+None of the Stripe variables set: no billing. Some set: the control plane refuses to start and names what is missing. Neither proxy variable set: instances get no AI key (BYOK still works). A refused key at provisioning fails the instance with a reason rather than starting it without the AI it was sold with.
+
+What an instance is started with, as environment variables (the key as a secret one on Sliplane): `OBOP_AI_BASE_URL`, `OBOP_AI_KEY`, `OBOP_AI_MODEL` (the plan's first model), `OBOP_AI_MODELS` (comma list), `OBOP_AI_PLAN` and `OBOP_AI_AUTONOMY` (0 to 3). The proxy's key metadata is `{instance, plan, owner_hash}`: no email, no name. The record keeps only the proxy's key id (`ai_key_id`), never the secret.
+
+### Operator steps
+
+1. **Raise the proxy's limits for Business.** The proxy's `upperbound_key_generate_params` (20 USD and 120 rpm today) caps what `key/generate` and `key/update` may ask for; Business asks for 35 USD and 120 rpm. Change it in the SpaceCorps proxy repository (`litellm-proxy`) and redeploy it before enabling Business. This is not made by obop. Check that the proxy lists `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5` as model names.
+2. **Create the Stripe products and prices** (test mode): three recurring monthly prices in EUR, 19, 49 and 129, tax behaviour as the owner decides (Stripe Tax is the plan, not built). Put their ids in the three `OBOP_STRIPE_PRICE_*` settings.
+3. **Create the webhook endpoint** at `https://<control plane>/api/platform/stripe/webhook` with the events `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`, and copy its signing secret into `OBOP_STRIPE_WEBHOOK_SECRET`.
+4. **Enable the customer portal** in Stripe's settings (payment method, invoices, cancel; plan switching if wanted: a switch arrives as `customer.subscription.updated` and moves the key).
+5. Start `obop platform serve` with the settings above and read the log lines at start.
+
+### Trying it in Stripe test mode
+
+With the Stripe CLI: `stripe listen --forward-to localhost:8090/api/platform/stripe/webhook` prints a `whsec_...` for `OBOP_STRIPE_WEBHOOK_SECRET`. Create an instance in the sign-up app (or `POST /api/platform/instances`), follow `checkout_url`, pay with the test card `4242 4242 4242 4242`, and watch the instance go from `awaiting_payment` to `running`. `stripe trigger invoice.payment_failed` and the dashboard's "cancel subscription" exercise `past_due` and `suspended`. The tests (`cargo test -p obop-platform -p obop`) use a fake Stripe and a fake proxy and touch no network.
+
+### Not covered
+
+Live keys, VAT and tax handling, obop's own invoices for hosted customers, the terms and data processing agreement for hosted users (OR-22 open items), abuse screening, stopping an instance's service when it is suspended (the status and the AI key change; the provisioner is not asked to stop the service), expiring an `awaiting_payment` instance nobody paid, and pushing a plan's changed model list into a running instance's environment (the proxy enforces the models; the instance's own list is read at start).
+
 ## Health and metrics (D67)
 
 Three read-only routes on every instance, served next to the API (so a `--static` backoffice or the public site never hides them):
