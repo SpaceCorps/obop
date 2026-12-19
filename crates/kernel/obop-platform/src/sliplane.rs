@@ -562,6 +562,15 @@ impl Provisioner for Sliplane {
                     format!("OBOP_UPDATE_URL={}", spec.control_url),
                 ]);
             }
+            // D110: the instance's own AI key (secret) and plan, from the llmproxy.
+            if let Some(ai) = &spec.ai {
+                for (k, v, secret) in ai.vars() {
+                    args.extend([
+                        if secret { "--secret-env" } else { "--env" }.to_string(),
+                        format!("{k}={v}"),
+                    ]);
+                }
+            }
             // One process per instance, so it may run its own schema migrations when a new
             // version starts (docs/DEPLOY.md, "Upgrades"): an upgrade is then one redeploy.
             args.extend(["--env".into(), "OBOP_AUTO_MIGRATE=1".into()]);
@@ -839,10 +848,56 @@ mod tests {
             password_hash: "$argon2id$v=19$x".into(),
             update_token: "obu_0123456789abcdef0123456789abcdef0123456789abcdef".into(),
             control_url: "https://control.example.test".into(),
+            ai: None,
         }
     }
 
     const CREATED: &str = r#"{"id":"service_9","name":"obop-acme","network":{"managedDomain":"obop-acme.sliplane.app"}}"#;
+
+    /// D110: the instance's AI key is a secret env, the rest of its AI settings are plain.
+    #[test]
+    fn the_ai_key_is_a_secret_env_and_the_plan_settings_are_plain() {
+        let (runner, cell) = (
+            Arc::new(FakeRunner::default()),
+            Arc::new(FakeCell::default()),
+        );
+        runner
+            .reply
+            .lock()
+            .unwrap()
+            .extend([Ok(CREATED.into()), Ok(LIVE.into())]);
+        let mut sp = spec();
+        sp.ai = Some(crate::provision::AiEnv {
+            base_url: "https://proxy.example.test".into(),
+            key: "sk-instance-key".into(),
+            model: "claude-haiku-5-5".into(),
+            models: vec!["claude-haiku-5-5".into(), "claude-sonnet-5-5".into()],
+            plan: "team".into(),
+            autonomy: 2,
+        });
+        Sliplane::new(
+            cfg(Source::Image("ghcr.io/x/obop:1".into())),
+            runner.clone(),
+            cell,
+        )
+        .create(&sp, NOOP)
+        .unwrap();
+        let args = runner.calls.lock().unwrap()[0].join(" ");
+        assert!(
+            args.contains("--secret-env OBOP_AI_KEY=sk-instance-key"),
+            "{args}"
+        );
+        assert!(!args.contains("--env OBOP_AI_KEY"));
+        for plain in [
+            "--env OBOP_AI_BASE_URL=https://proxy.example.test",
+            "--env OBOP_AI_MODEL=claude-haiku-5-5",
+            "--env OBOP_AI_MODELS=claude-haiku-5-5,claude-sonnet-5-5",
+            "--env OBOP_AI_PLAN=team",
+            "--env OBOP_AI_AUTONOMY=2",
+        ] {
+            assert!(args.contains(plain), "{plain} in {args}");
+        }
+    }
 
     #[test]
     fn a_refused_custom_domain_keeps_the_managed_address() {

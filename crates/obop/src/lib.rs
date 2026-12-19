@@ -181,6 +181,8 @@ mod vat_tests;
 // that crate's tests and uses nothing of it): the scan of the tables the program names needs the
 // real `App`, which only this crate has. What this crate's scan does not use is left alone.
 #[cfg(test)]
+mod platform_hosted_tests;
+#[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../kernel/obop-http/src/src_scan.rs"]
 mod src_scan;
@@ -2498,6 +2500,8 @@ fn platform_serve(
         make_provisioner(provisioner.unwrap_or("local"), instance_static).map_err(|e| fail(&e))?;
     let auth = Arc::new(Auth::new(backend.clone()));
     let platform = obop_platform::Platform::new(auth.clone(), backend.clone(), prov);
+    // Stripe and the llmproxy (D110): both optional, a half-given setting stops the start.
+    platform.configure_from_env().map_err(|e| fail(&e))?;
     // The address instances are told to reach this control plane at (their update token and
     // OBOP_UPDATE_URL, D63).
     if let Some(u) = std::env::var("OBOP_CONTROL_URL")

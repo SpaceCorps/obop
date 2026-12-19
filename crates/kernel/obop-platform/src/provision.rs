@@ -2,6 +2,52 @@
 
 use std::sync::Mutex;
 
+/// The AI settings an instance is started with (D110): the proxy's address, the instance's own
+/// key and what the plan allows. Handed over as environment variables only; the key is a secret
+/// one and appears in no record, log or `Debug` output.
+#[derive(Clone)]
+pub struct AiEnv {
+    pub base_url: String,
+    pub key: String,
+    pub model: String,
+    pub models: Vec<String>,
+    pub plan: String,
+    /// 0 to 3, see `plans::parse_autonomy`.
+    pub autonomy: u8,
+}
+
+impl std::fmt::Debug for AiEnv {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "AiEnv {{ plan: {:?}, key: .. }}", self.plan)
+    }
+}
+
+/// The environment variable names the control plane's own settings use: a tenant must never
+/// inherit them.
+pub const CONTROL_ONLY_ENV: [&str; 7] = [
+    "OBOP_LLMPROXY_MASTER_KEY",
+    "OBOP_LLMPROXY_URL",
+    "OBOP_STRIPE_SECRET_KEY",
+    "OBOP_STRIPE_WEBHOOK_SECRET",
+    "OBOP_STRIPE_PRICE_SOLO",
+    "OBOP_STRIPE_PRICE_TEAM",
+    "OBOP_STRIPE_PRICE_BUSINESS",
+];
+
+impl AiEnv {
+    /// `(name, value, secret)` for each variable.
+    pub fn vars(&self) -> Vec<(&'static str, String, bool)> {
+        vec![
+            ("OBOP_AI_BASE_URL", self.base_url.clone(), false),
+            ("OBOP_AI_KEY", self.key.clone(), true),
+            ("OBOP_AI_MODEL", self.model.clone(), false),
+            ("OBOP_AI_MODELS", self.models.join(","), false),
+            ("OBOP_AI_PLAN", self.plan.clone(), false),
+            ("OBOP_AI_AUTONOMY", self.autonomy.to_string(), false),
+        ]
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct InstanceSpec {
     pub slug: String,
@@ -14,6 +60,8 @@ pub struct InstanceSpec {
     pub update_token: String,
     /// Where the instance reaches the control plane (`OBOP_UPDATE_URL`); empty when unknown.
     pub control_url: String,
+    /// The instance's AI key and plan (D110); `None` when the control plane has no llmproxy.
+    pub ai: Option<AiEnv>,
 }
 
 #[derive(Debug, Clone)]
@@ -173,6 +221,26 @@ impl Provisioner for Local {
             "OBOP_HOST_ID",
         ] {
             cmd.env_remove(own);
+        }
+        // The control plane's own proxy master key and Stripe keys are never a tenant's (D110);
+        // an instance gets its own AI key and nothing of the admin side.
+        for own in CONTROL_ONLY_ENV {
+            cmd.env_remove(own);
+        }
+        for own in [
+            "OBOP_AI_KEY",
+            "OBOP_AI_BASE_URL",
+            "OBOP_AI_MODEL",
+            "OBOP_AI_MODELS",
+            "OBOP_AI_PLAN",
+            "OBOP_AI_AUTONOMY",
+        ] {
+            cmd.env_remove(own);
+        }
+        if let Some(ai) = &spec.ai {
+            for (k, v, _) in ai.vars() {
+                cmd.env(k, v);
+            }
         }
         if let Some(s) = &self.static_dir {
             cmd.args(["--static", s]);

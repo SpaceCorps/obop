@@ -2,8 +2,14 @@
 //! instances are records, and a `Provisioner` makes them real (a local process, a Sliplane
 //! service with its own database, or a fake for tests).
 
+pub mod billing;
+pub mod llmproxy;
+pub mod plans;
 pub mod provision;
+pub mod settings;
 pub mod sliplane;
+#[cfg(test)]
+mod testhttp;
 pub mod update;
 
 use obop_auth::Auth;
@@ -15,7 +21,6 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const TABLE: &str = "platform_instance";
-pub const MAX_INSTANCES_PER_ACCOUNT: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instance {
@@ -23,7 +28,8 @@ pub struct Instance {
     pub owner: String,
     pub name: String,
     pub slug: String,
-    /// `provisioning`, `running`, `failed`, `deleting` or `deleted`.
+    /// `awaiting_payment`, `provisioning`, `running`, `past_due`, `suspended`, `failed`,
+    /// `deleting` or `deleted`.
     pub status: String,
     pub url: String,
     pub error: String,
@@ -31,11 +37,22 @@ pub struct Instance {
     pub phase: String,
     /// The image the instance runs, when its provisioner runs images (empty otherwise).
     pub image: String,
+    /// `solo`, `team` or `business` (D110); empty on an instance made before the plans.
+    pub plan: String,
+    /// How much the agent does on its own, 0 to 3.
+    pub autonomy: u8,
+    /// When the paid period ends (seconds since the epoch); 0 when unknown.
+    pub paid_until: u64,
+    /// The instance has an AI key. The key itself is never in a record.
+    pub ai: bool,
+    /// The instance has a Stripe subscription (so a billing portal exists).
+    pub billing: bool,
 }
 
 impl Instance {
     pub fn to_json(&self) -> J {
-        json!({"id": self.id, "name": self.name, "slug": self.slug, "status": self.status, "url": self.url, "error": self.error, "phase": self.phase})
+        json!({"id": self.id, "name": self.name, "slug": self.slug, "status": self.status, "url": self.url, "error": self.error, "phase": self.phase,
+            "plan": self.plan, "autonomy": self.autonomy, "paid_until": self.paid_until, "ai": self.ai, "billing": self.billing})
     }
 
     fn from_fields(id: &str, f: &Fields) -> Instance {
@@ -50,6 +67,14 @@ impl Instance {
             error: g("error"),
             phase: g("phase"),
             image: g("image"),
+            plan: g("plan"),
+            autonomy: f
+                .get("autonomy")
+                .and_then(J::as_u64)
+                .map_or(plans::DEFAULT_AUTONOMY, |a| a.min(3) as u8),
+            paid_until: f.get("paid_until").and_then(J::as_u64).unwrap_or(0),
+            ai: !g("ai_key_id").is_empty(),
+            billing: !g("stripe_subscription").is_empty(),
         }
     }
 }
@@ -60,6 +85,16 @@ pub struct Platform {
     provisioner: Arc<dyn Provisioner>,
     /// The address new instances are told to reach this control plane at (D63).
     public_url: std::sync::Mutex<String>,
+    /// Stripe, when the operator set it up (D110).
+    billing: std::sync::Mutex<Option<Arc<dyn billing::Billing>>>,
+    /// The llmproxy, when the operator set it up (D110).
+    llm: std::sync::Mutex<Option<Arc<dyn llmproxy::LlmProxy>>>,
+}
+
+/// A hash of the owner for the proxy's key metadata: no email, no name.
+fn owner_hash(owner: &str) -> String {
+    use sha2::{Digest, Sha256};
+    obop_keys::hex(&Sha256::digest(owner.as_bytes())[..8])
 }
 
 /// `Some(slug)` when `name` can be a subdomain: 3 to 30 characters, lowercase letters, digits
@@ -96,7 +131,38 @@ impl Platform {
             backend,
             provisioner,
             public_url: std::sync::Mutex::default(),
+            billing: std::sync::Mutex::default(),
+            llm: std::sync::Mutex::default(),
         })
+    }
+
+    pub fn set_billing(&self, b: Option<Arc<dyn billing::Billing>>) {
+        *self.billing.lock().unwrap() = b;
+    }
+
+    pub fn set_llmproxy(&self, l: Option<Arc<dyn llmproxy::LlmProxy>>) {
+        *self.llm.lock().unwrap() = l;
+    }
+
+    fn billing(&self) -> Option<Arc<dyn billing::Billing>> {
+        self.billing.lock().unwrap().clone()
+    }
+
+    fn llm(&self) -> Option<Arc<dyn llmproxy::LlmProxy>> {
+        self.llm.lock().unwrap().clone()
+    }
+
+    /// What `platform serve` prints at start about money and AI: when billing is not set up,
+    /// every instance is made at once and free, which is only for local use.
+    pub fn announce(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if self.billing().is_none() {
+            v.push("WARNING: Stripe is not configured (OBOP_STRIPE_SECRET_KEY, OBOP_STRIPE_WEBHOOK_SECRET, OBOP_STRIPE_PRICE_*): instances are created at once and are not charged. Use this for local development only.".into());
+        }
+        if self.llm().is_none() {
+            v.push("AI is not configured (OBOP_LLMPROXY_URL, OBOP_LLMPROXY_MASTER_KEY): instances get no AI key.".into());
+        }
+        v
     }
 
     pub fn authenticator(&self) -> Arc<dyn Authenticator> {
@@ -138,70 +204,142 @@ impl Platform {
             .collect())
     }
 
-    /// Start provisioning an instance. Returns at once with status `provisioning`; the work runs
-    /// in the background and the record turns `running` or `failed`.
+    /// Start an instance on `plan_id` with the legacy defaults: the Business plan's instance
+    /// count, no payment step. Kept for the CLI and the tests that predate the plans (D110).
     pub fn create_instance(self: &Arc<Self>, token: &str, name: &str) -> Result<Instance, String> {
+        self.create_instance_with(token, name, "business", plans::DEFAULT_AUTONOMY, false)
+            .map(|(i, _)| i)
+    }
+
+    /// Create an instance on a plan (D110). With `pay` and billing set up, the record is made
+    /// `awaiting_payment`, a Checkout session is made and its URL returned; provisioning starts
+    /// when the paid event arrives. Without billing (or `pay` false) it provisions at once,
+    /// which is for local use and tests.
+    pub fn create_instance_with(
+        self: &Arc<Self>,
+        token: &str,
+        name: &str,
+        plan_id: &str,
+        autonomy: u8,
+        pay: bool,
+    ) -> Result<(Instance, Option<String>), String> {
         let owner = self.owner(token)?;
         let slug = slugify(name).ok_or("name must be 3 to 30 letters, digits or hyphens")?;
+        let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
+        let billing = if pay { self.billing() } else { None };
         // Several control-plane processes may share the database: the name check and the insert
         // are one step, or two of them could both take the same name (B1).
-        let _names = self.backend.lock("platform.instances")?;
-        let all: Vec<Instance> = self
-            .backend
-            .list(TABLE)?
+        let names = self.backend.lock("platform.instances")?;
+        let all: Vec<(String, Fields)> = self.backend.list(TABLE)?;
+        let all: Vec<Instance> = all
             .iter()
             .map(|(id, f)| Instance::from_fields(id, f))
             .collect();
         if all.iter().any(|i| i.slug == slug && i.status != "deleted") {
             return Err(format!("the name {slug} is taken"));
         }
-        if all
+        // The account's cap is the largest instance count among the plans it holds, the new one
+        // included; every instance has a subscription of its own.
+        let mine: Vec<&Instance> = all
             .iter()
             .filter(|i| i.owner == owner && i.status != "deleted")
-            .count()
-            >= MAX_INSTANCES_PER_ACCOUNT
-        {
+            .collect();
+        let cap = mine
+            .iter()
+            .filter_map(|i| plans::plan(&i.plan))
+            .map(|p| p.instances)
+            .chain([plan.instances])
+            .max()
+            .unwrap_or(1);
+        if mine.len() >= cap {
             return Err(format!(
-                "an account can have {MAX_INSTANCES_PER_ACCOUNT} instances"
+                "the {} plan allows {} instance{}; choose a bigger plan to add more",
+                plan.name,
+                cap,
+                if cap == 1 { "" } else { "s" }
             ));
         }
-        let hash = self.auth.password_hash(&owner).ok_or("account not found")?;
+        self.auth.password_hash(&owner).ok_or("account not found")?;
         let id = uuid::Uuid::now_v7().to_string();
+        let status = if billing.is_some() {
+            "awaiting_payment"
+        } else {
+            "provisioning"
+        };
         let mut f = Fields::new();
         for (k, v) in [
             ("owner", owner.as_str()),
             ("name", name.trim()),
             ("slug", &slug),
-            ("status", "provisioning"),
+            ("status", status),
             ("url", ""),
             ("error", ""),
             ("external_id", ""),
+            ("plan", plan.id),
+            ("stripe_customer", ""),
+            ("stripe_subscription", ""),
+            ("ai_key_id", ""),
         ] {
             f.insert(k.into(), J::from(v));
         }
+        f.insert("autonomy".into(), J::from(autonomy));
+        f.insert("paid_until".into(), J::from(0u64));
         f.insert(
             "image".into(),
             J::from(self.provisioner.image().unwrap_or_default()),
         );
         f.insert("created_at".into(), J::from(now()));
         self.backend.insert(TABLE, &id, &f)?;
-        // The instance's own update token (D63): handed to the provisioner once, kept here as
-        // a hash.
-        let update_token = update::new_token();
-        self.store_update_token(&id, &update_token)?;
-        let me = self.clone();
-        let spec = InstanceSpec {
-            slug: slug.clone(),
-            owner_email: owner,
-            password_hash: hash,
-            update_token,
-            control_url: self.public_url(),
+        drop(names);
+        let Some(b) = billing else {
+            self.spawn_provision(&id);
+            return Ok((Instance::from_fields(&id, &f), None));
         };
-        let rec = id.clone();
+        let back = b.public_url();
+        let made = b.checkout(&billing::CheckoutRequest {
+            instance_id: id.clone(),
+            plan: plan.id,
+            success_url: format!("{back}/app/?checkout=success&instance={id}"),
+            cancel_url: format!("{back}/app/?checkout=cancelled&instance={id}"),
+        });
+        match made {
+            Ok(c) => Ok((Instance::from_fields(&id, &f), Some(c.url))),
+            Err(e) => {
+                // Nothing was charged: give the name back.
+                let mut p = Fields::new();
+                p.insert("status".into(), J::from("deleted"));
+                self.finish_record(&id, &p);
+                eprintln!("platform: Stripe refused a Checkout session: {e}");
+                Err("payment could not be started, try again in a minute".into())
+            }
+        }
+    }
+
+    /// `awaiting_payment` to `provisioning`, once: two events (the checkout and the first
+    /// invoice) arrive for one payment, and only the first starts the work.
+    fn begin_provisioning(self: &Arc<Self>, id: &str) -> Result<bool, String> {
+        let _g = self.backend.lock("platform.instances")?;
+        let f = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+        if f.get("status").and_then(J::as_str) != Some("awaiting_payment") {
+            return Ok(false);
+        }
+        let mut p = Fields::new();
+        p.insert("status".into(), J::from("provisioning"));
+        self.backend.update(TABLE, id, &p)?;
+        drop(_g);
+        self.spawn_provision(id);
+        Ok(true)
+    }
+
+    /// The background work of making an instance real: its update token, its AI key, then the
+    /// provisioner. The record turns `running` or `failed`; a key made for an instance that did
+    /// not start is deleted again.
+    fn spawn_provision(self: &Arc<Self>, id: &str) {
+        let (me, rec) = (self.clone(), id.to_string());
         std::thread::spawn(move || {
-            let report = |ph: &str| me.set_phase(&rec, ph);
             let mut patch = Fields::new();
-            match me.provisioner.create(&spec, &report) {
+            let result = me.provision(&rec);
+            match result {
                 Ok(p) => {
                     patch.insert("status".into(), J::from("running"));
                     patch.insert("phase".into(), J::from(""));
@@ -212,11 +350,420 @@ impl Platform {
                     patch.insert("status".into(), J::from("failed"));
                     patch.insert("phase".into(), J::from(""));
                     patch.insert("error".into(), J::from(e));
+                    me.drop_key(&rec);
                 }
             }
             me.finish_record(&rec, &patch);
         });
-        Ok(Instance::from_fields(&id, &f))
+    }
+
+    fn provision(&self, id: &str) -> Result<provision::Provisioned, String> {
+        let f = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+        let g = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
+        let (owner, slug) = (g("owner"), g("slug"));
+        let plan = plans::plan(&g("plan")).ok_or("the plan is unknown")?;
+        let autonomy = f
+            .get("autonomy")
+            .and_then(J::as_u64)
+            .map_or(plans::DEFAULT_AUTONOMY, |a| a.min(3) as u8);
+        let hash = self.auth.password_hash(&owner).ok_or("account not found")?;
+        // The instance's own update token (D63): handed to the provisioner once, kept here as
+        // a hash.
+        let update_token = update::new_token();
+        self.store_update_token(id, &update_token)?;
+        let mut ai = None;
+        if let Some(llm) = self.llm() {
+            self.set_phase(id, "Creating the AI key");
+            let k = llm
+                .generate(&llmproxy::NewKey {
+                    alias: format!("obop-{slug}"),
+                    limits: llmproxy::KeyLimits::for_plan(plan),
+                    instance: slug.clone(),
+                    plan: plan.id.into(),
+                    owner_hash: owner_hash(&owner),
+                })
+                .map_err(|e| format!("the AI key could not be made: {e}"))?;
+            let mut p = Fields::new();
+            p.insert("ai_key_id".into(), J::from(k.id.as_str()));
+            self.backend.update(TABLE, id, &p)?;
+            ai = Some(provision::AiEnv {
+                base_url: llm.base_url(),
+                key: k.secret,
+                model: plan.default_model().into(),
+                models: plan.models.iter().map(|m| (*m).to_string()).collect(),
+                plan: plan.id.into(),
+                autonomy,
+            });
+        }
+        let spec = InstanceSpec {
+            slug,
+            owner_email: owner,
+            password_hash: hash,
+            update_token,
+            control_url: self.public_url(),
+            ai,
+        };
+        let report = |ph: &str| self.set_phase(id, ph);
+        self.provisioner.create(&spec, &report)
+    }
+
+    // ---- the instance's AI key (D110) -----------------------------------------------------
+
+    /// Delete the key of an instance that did not start, and forget it.
+    fn drop_key(&self, id: &str) {
+        self.sync_key(id, "delete");
+    }
+
+    /// Apply `op` (`update`, `unblock`, `block` or `delete`) to the instance's key. A refusal
+    /// is remembered on the record (`ai_sync`) and retried by `reconcile_keys`, so a failed call
+    /// never leaves a key that outlives its subscription for good.
+    fn sync_key(&self, id: &str, op: &str) {
+        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            return;
+        };
+        let key = f.get("ai_key_id").and_then(J::as_str).unwrap_or("");
+        let mut p = Fields::new();
+        if key.is_empty() {
+            if !f
+                .get("ai_sync")
+                .and_then(J::as_str)
+                .unwrap_or("")
+                .is_empty()
+            {
+                p.insert("ai_sync".into(), J::from(""));
+                self.finish_record(id, &p);
+            }
+            return;
+        }
+        let Some(llm) = self.llm() else {
+            p.insert("ai_sync".into(), J::from(op));
+            self.finish_record(id, &p);
+            return;
+        };
+        let limits = plans::plan(f.get("plan").and_then(J::as_str).unwrap_or(""))
+            .map(llmproxy::KeyLimits::for_plan);
+        let r = match (op, limits) {
+            ("block", _) => llm.block(key),
+            ("delete", _) => llm.delete(key),
+            ("unblock", Some(l)) => llm.update(key, &l).and_then(|()| llm.unblock(key)),
+            ("update", Some(l)) => llm.update(key, &l),
+            _ => Err("the plan is unknown".into()),
+        };
+        match r {
+            Ok(()) => {
+                p.insert("ai_sync".into(), J::from(""));
+                if op == "delete" {
+                    p.insert("ai_key_id".into(), J::from(""));
+                }
+            }
+            Err(e) => {
+                eprintln!("platform: the AI key of instance {id} could not be changed ({op}): {e}");
+                p.insert("ai_sync".into(), J::from(op));
+            }
+        }
+        self.finish_record(id, &p);
+    }
+
+    /// End the instance's Stripe subscription; a refusal is remembered and retried.
+    fn cancel_subscription(&self, id: &str) {
+        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            return;
+        };
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("");
+        if sub.is_empty() {
+            return;
+        }
+        let mut p = Fields::new();
+        match self
+            .billing()
+            .ok_or("billing is not set up".to_string())
+            .and_then(|b| b.cancel(sub))
+        {
+            Ok(()) => {
+                p.insert("billing_sync".into(), J::from(""));
+                p.insert("stripe_subscription".into(), J::from(""));
+            }
+            Err(e) => {
+                eprintln!("platform: the subscription of instance {id} could not be ended: {e}");
+                p.insert("billing_sync".into(), J::from("cancel"));
+            }
+        }
+        self.finish_record(id, &p);
+    }
+
+    /// Retry every key change and subscription end that was refused. Called by a timer in
+    /// `platform serve`.
+    pub fn reconcile_keys(&self) -> usize {
+        let todo: Vec<(String, String)> = self
+            .backend
+            .list(TABLE)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(id, f)| {
+                let op = f
+                    .get("ai_sync")
+                    .and_then(J::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                (!op.is_empty()).then_some((id, op))
+            })
+            .collect();
+        for (id, op) in &todo {
+            self.sync_key(id, op);
+        }
+        let cancels: Vec<String> = self
+            .backend
+            .list(TABLE)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(_, f)| f.get("billing_sync").and_then(J::as_str) == Some("cancel"))
+            .map(|(id, _)| id)
+            .collect();
+        for id in &cancels {
+            self.cancel_subscription(id);
+        }
+        todo.len() + cancels.len()
+    }
+
+    /// Run `reconcile_keys` every `every`, for the life of the process.
+    pub fn spawn_reconciler(self: &Arc<Self>, every: std::time::Duration) {
+        let me = self.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(every);
+                me.reconcile_keys();
+            }
+        });
+    }
+
+    // ---- billing events (D110) ------------------------------------------------------------
+
+    fn find_by(&self, field: &str, value: &str) -> Option<(String, Fields)> {
+        if value.is_empty() {
+            return None;
+        }
+        self.backend.list(TABLE).ok()?.into_iter().find(|(_, f)| {
+            f.get(field).and_then(J::as_str) == Some(value)
+                && f.get("status").and_then(J::as_str) != Some("deleted")
+        })
+    }
+
+    fn patch(&self, id: &str, items: &[(&str, J)]) -> Result<(), String> {
+        let mut p = Fields::new();
+        for (k, v) in items {
+            p.insert((*k).into(), v.clone());
+        }
+        self.backend.update(TABLE, id, &p).map(|_| ())
+    }
+
+    /// A webhook from Stripe: signature, replay, then the event. An event that was not applied
+    /// gives its claim back so Stripe's retry is not taken for a replay.
+    pub fn stripe_webhook(
+        self: &Arc<Self>,
+        header: &dyn Fn(&str) -> Option<String>,
+        body: &[u8],
+    ) -> Result<(), obop_http::platform_billing::HookError> {
+        use obop_connectors::webhook::{Seen, VerifyError};
+        use obop_http::platform_billing::HookError;
+        let billing = self.billing().ok_or(HookError::NotConfigured)?;
+        let ev = billing.verify(header, body, now())?;
+        match Seen::claim(&*self.backend, "platform-stripe", &ev.id, now()) {
+            Ok(()) => {}
+            Err(VerifyError::Replay) => return Ok(()),
+            Err(VerifyError::Storage) => {
+                return Err(HookError::Unavailable("the database is busy".into()));
+            }
+            Err(e) => return Err(HookError::Failed(e.to_string())),
+        }
+        if let Err(e) = self.apply_event(&ev.kind) {
+            Seen::release(&*self.backend, "platform-stripe", &ev.id);
+            return Err(HookError::Failed(e));
+        }
+        Ok(())
+    }
+
+    fn apply_event(self: &Arc<Self>, k: &billing::Kind) -> Result<(), String> {
+        use billing::Kind;
+        match k {
+            Kind::CheckoutCompleted {
+                instance,
+                customer,
+                subscription,
+            } => {
+                let Some(f) = self.backend.get(TABLE, instance)? else {
+                    return Ok(());
+                };
+                if f.get("status").and_then(J::as_str) == Some("deleted") {
+                    // Paid for an instance that was deleted meanwhile: end the subscription.
+                    if let Some(b) = self.billing() {
+                        b.cancel(subscription)?;
+                    }
+                    return Ok(());
+                }
+                self.patch(
+                    instance,
+                    &[
+                        ("stripe_customer", J::from(customer.as_str())),
+                        ("stripe_subscription", J::from(subscription.as_str())),
+                    ],
+                )?;
+                self.begin_provisioning(instance)?;
+            }
+            Kind::InvoicePaid {
+                subscription,
+                period_end,
+            } => {
+                let Some((id, f)) = self.find_by("stripe_subscription", subscription) else {
+                    return Ok(());
+                };
+                if let Some(t) = period_end {
+                    self.patch(&id, &[("paid_until", J::from(*t))])?;
+                }
+                match f.get("status").and_then(J::as_str).unwrap_or("") {
+                    "awaiting_payment" => {
+                        self.begin_provisioning(&id)?;
+                    }
+                    s @ ("past_due" | "suspended") => {
+                        let back = if f.get("url").and_then(J::as_str).unwrap_or("").is_empty() {
+                            "failed"
+                        } else {
+                            "running"
+                        };
+                        self.patch(&id, &[("status", J::from(back))])?;
+                        if s == "suspended" {
+                            self.sync_key(&id, "unblock");
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Kind::PaymentFailed { subscription } => {
+                if let Some((id, f)) = self.find_by("stripe_subscription", subscription)
+                    && f.get("status").and_then(J::as_str) == Some("running")
+                {
+                    self.patch(&id, &[("status", J::from("past_due"))])?;
+                }
+            }
+            Kind::SubscriptionDeleted { subscription } => {
+                if let Some((id, f)) = self.find_by("stripe_subscription", subscription)
+                    && !matches!(
+                        f.get("status").and_then(J::as_str).unwrap_or(""),
+                        "deleting" | "suspended"
+                    )
+                {
+                    self.patch(
+                        &id,
+                        &[
+                            ("status", J::from("suspended")),
+                            ("suspended_at", J::from(now())),
+                        ],
+                    )?;
+                    self.sync_key(&id, "block");
+                }
+            }
+            Kind::SubscriptionUpdated {
+                subscription,
+                plan,
+                period_end,
+            } => {
+                let Some((id, f)) = self.find_by("stripe_subscription", subscription) else {
+                    return Ok(());
+                };
+                if let Some(t) = period_end {
+                    self.patch(&id, &[("paid_until", J::from(*t))])?;
+                }
+                if let Some(p) = plan.as_deref().filter(|p| {
+                    plans::plan(p).is_some() && f.get("plan").and_then(J::as_str) != Some(*p)
+                }) {
+                    self.patch(&id, &[("plan", J::from(p))])?;
+                    self.sync_key(&id, "update");
+                }
+            }
+            Kind::Ignored => {}
+        }
+        Ok(())
+    }
+
+    // ---- what the account holder does -----------------------------------------------------
+
+    fn owned(&self, token: &str, id: &str) -> Result<(Instance, Fields), String> {
+        let i = self.get(token, id)?;
+        let f = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+        Ok((i, f))
+    }
+
+    /// The Stripe customer portal of an instance's subscription.
+    pub fn billing_portal(&self, token: &str, id: &str) -> Result<String, String> {
+        let (_, f) = self.owned(token, id)?;
+        let cus = f.get("stripe_customer").and_then(J::as_str).unwrap_or("");
+        let b = self.billing().ok_or("billing is not set up")?;
+        if cus.is_empty() {
+            return Err("this instance has no subscription yet".into());
+        }
+        b.portal(cus, &format!("{}/app/", b.public_url()))
+    }
+
+    /// Move an instance to another plan: the subscription (when there is one) and the AI key
+    /// follow. The new plan must allow the account's instance count.
+    pub fn change_plan(&self, token: &str, id: &str, plan_id: &str) -> Result<Instance, String> {
+        let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
+        let (i, f) = self.owned(token, id)?;
+        if !matches!(i.status.as_str(), "running" | "past_due") {
+            return Err(format!(
+                "an instance that is {} cannot change plan",
+                i.status
+            ));
+        }
+        if i.plan == plan.id {
+            return Ok(i);
+        }
+        let live = self
+            .list(token)?
+            .iter()
+            .filter(|x| x.status != "deleted")
+            .count();
+        if live > plan.instances {
+            return Err(format!(
+                "the {} plan allows {} instance{}; you have {live}",
+                plan.name,
+                plan.instances,
+                if plan.instances == 1 { "" } else { "s" }
+            ));
+        }
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("");
+        if !sub.is_empty() {
+            self.billing()
+                .ok_or("billing is not set up")?
+                .change_plan(sub, plan.id)?;
+        }
+        self.patch(id, &[("plan", J::from(plan.id))])?;
+        self.sync_key(id, "update");
+        self.get(token, id)
+    }
+
+    /// What the instance has used of its AI allowance this period.
+    pub fn ai_usage(&self, token: &str, id: &str) -> Result<J, String> {
+        let (i, f) = self.owned(token, id)?;
+        let key = f.get("ai_key_id").and_then(J::as_str).unwrap_or("");
+        let plan = plans::plan(&i.plan).ok_or("the plan is unknown")?;
+        let llm = self.llm().ok_or("AI is not set up")?;
+        if key.is_empty() {
+            return Err("this instance has no AI key".into());
+        }
+        let info = llm.info(key)?;
+        Ok(json!({
+            "spend_usd": info.spend_usd,
+            "cap_usd": info.max_budget_usd.unwrap_or(f64::from(plan.ai_cap_usd)),
+            "approx_tokens_used": plans::approx_tokens(info.spend_usd),
+            "approx_tokens_cap": u64::from(plan.approx_tokens_m) * 1_000_000,
+            "resets_at": info.resets_at,
+        }))
     }
 
     /// Move every running instance to `image`, one at a time, oldest first, each only after the
@@ -346,6 +893,7 @@ impl Platform {
     /// record turns `deleted`, or `failed` with the reason so the delete can be retried.
     pub fn delete_instance(self: &Arc<Self>, token: &str, id: &str) -> Result<Instance, String> {
         let mut i = self.get(token, id)?;
+        let never_started = i.status == "awaiting_payment";
         match i.status.as_str() {
             "deleting" => return Ok(i),
             "provisioning" => return Err("wait until provisioning finishes".into()),
@@ -368,7 +916,12 @@ impl Platform {
             let report = |ph: &str| me.set_phase(&rec, ph);
             let mut patch = Fields::new();
             patch.insert("phase".into(), J::from(""));
-            match me.provisioner.delete(&slug, &ext, &report) {
+            let torn = if never_started {
+                Ok(())
+            } else {
+                me.provisioner.delete(&slug, &ext, &report)
+            };
+            match torn {
                 Ok(()) => {
                     patch.insert("status".into(), J::from("deleted"));
                 }
@@ -377,7 +930,13 @@ impl Platform {
                     patch.insert("error".into(), J::from(format!("delete failed: {e}")));
                 }
             }
+            let deleted = patch.get("status").and_then(J::as_str) == Some("deleted");
             me.finish_record(&rec, &patch);
+            if deleted {
+                // The key and the subscription end with the instance (D110).
+                me.sync_key(&rec, "delete");
+                me.cancel_subscription(&rec);
+            }
         });
         Ok(i)
     }
@@ -459,6 +1018,41 @@ impl obop_http::PlatformApi for Api {
     }
     fn delete(&self, token: &str, id: &str) -> Result<J, String> {
         Platform::delete_instance(&self.0, token, id).map(|i| i.to_json())
+    }
+    fn plans(&self) -> Result<J, String> {
+        Ok(plans::plans_json())
+    }
+    fn create_with(&self, token: &str, name: &str, body: &J) -> Result<J, String> {
+        let plan = body["plan"].as_str().unwrap_or("solo");
+        let autonomy = plans::parse_autonomy(&body["autonomy"])
+            .ok_or("autonomy must be 0 (read only), 1 (draft), 2 (assistant) or 3 (full)")?;
+        let (i, checkout) = self
+            .0
+            .create_instance_with(token, name, plan, autonomy, true)?;
+        // The instance fields stay at the top level for the clients that predate the plans;
+        // `instance` and `checkout_url` are the D110 shape.
+        let mut j = i.to_json();
+        j["instance"] = i.to_json();
+        j["checkout_url"] = checkout.map_or(J::Null, J::from);
+        Ok(j)
+    }
+    fn stripe_webhook(
+        &self,
+        header: &dyn Fn(&str) -> Option<String>,
+        body: &[u8],
+    ) -> Result<(), obop_http::platform_billing::HookError> {
+        Platform::stripe_webhook(&self.0, header, body)
+    }
+    fn billing_portal(&self, token: &str, id: &str) -> Result<J, String> {
+        self.0
+            .billing_portal(token, id)
+            .map(|url| json!({"url": url}))
+    }
+    fn change_plan(&self, token: &str, id: &str, plan: &str) -> Result<J, String> {
+        self.0.change_plan(token, id, plan).map(|i| i.to_json())
+    }
+    fn ai_usage(&self, token: &str, id: &str) -> Result<J, String> {
+        self.0.ai_usage(token, id)
     }
     fn releases(&self) -> Result<J, String> {
         Ok(self.0.feed_json())
@@ -890,3 +1484,6 @@ mod tests {
 
 #[cfg(test)]
 mod update_tests;
+
+#[cfg(test)]
+mod hosted_tests;

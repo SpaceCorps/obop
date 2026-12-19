@@ -1767,6 +1767,7 @@ dependencies = [
  "getrandom 0.4.3",
  "obop-auth",
  "obop-commands",
+ "obop-connectors",
  "obop-http",
  "obop-keys",
  "obop-pkg",
@@ -1776,6 +1777,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
+ "url",
  "uuid",
 ]
 
