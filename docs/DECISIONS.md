@@ -2127,6 +2127,18 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Open items.** (O1) *Whether the limit should be settable for one account by an administrator*, as a service account's is (c above): not built; the owner's to rule. (O2) *No quota on the bytes of a principal and no limit on the uploads in flight.* The count is the only guard on the two routes that store an upload (T2). A cap on the unattached bytes or the pending uploads of a principal, a check of the count before the body is received, and a limit on the picture decodes running at once would bound what a raised limit allows; none is built. Said plainly: at the ceiling of 1,000 one account can have more picture decodes in flight than tokio's default of 512 blocking threads, and those threads serve every HTTP handler that does its work through `blocking()`, so one account's uploads can hold up the other requests of the server for as long as its decodes run (from N = 256 an account can take all 512; T2, *Decodes in flight*). Whether to build these bounds, and whether the ceiling of 1,000 is the right one, are the owner's to rule. (O3) *The Drive import's refusal has no `Retry-After`, and it counts after the download.* `POST /api/drive/import` answers an import over the limit with 429 and "too many uploads, try again later" but no `Retry-After` header (its `error()` in `drive.rs` sets none, and the seconds that `BlobError::Rate` carries are dropped), unlike `POST /api/blobs`; a client that waits for the header gets no number on this route, and may wait up to ten minutes for the window to free a place. The import also fetches the file from Drive before the count, on the same pool of blocking threads, so an import the count refuses has already been downloaded, and the count bounds neither the downloads from Drive nor the imports running at once. Both predate this record, and this change leaves the route's code as it is; the header and the order are not built, and are the owner's to schedule.
 
+
+#### D110 Hosted obop for everyone, AI-native: plans, one-click B2C and an in-app agent through the SpaceCorps llmproxy
+**Status** PROPOSED (2026-12-19). Written from the owner's chat request; nothing is ratified. **Reversibility** two-way door: with no billing and no proxy configured the platform and the instances behave as before.
+
+**Source.** The owner asked, on 2026-12-19, for a B2C model in which people create their own instances with one click and SpaceCorps is paid, for AI functions with a different token allowance per tier through the SpaceCorps llmproxy, for an AI agent with the capability of every module (a button next to the account icon with chat sessions and history), and for an onboarding slider that sets how much the agents do. He described obop as an AI-native Shopify or Odoo and asked for blog posts afterwards.
+
+**Decision.** The full text is `docs/spec/hosted-ai.md`: plans and prices (section 1), the control plane (2), the proxy keys (3), the agent and its autonomy levels (4), the back office (5).
+
+**What it amends.** D18 says there is no obop credit wall and no hosted credits; OR-2 and OR-22 say the only paid thing is dedicated hosting. This record proposes, for the hosted service only, a paid plan with an AI allowance. The software, every module and every AI feature stay free and work on a self-hosted instance with the operator's own key. Until the owner rules, D18, OR-2 and OR-22 stand as written and this record is a proposal.
+
+**Open for the owner and counsel.** The prices and caps (a proposal, to be checked against real use), VAT and invoicing, the processing agreement and terms for hosted users and for prompts sent to the proxy and to Anthropic (OR-22's list), the proxy's upper bound for the Business plan (an operator change in the proxy repository), and whether the hosted sandbox (OR-20) gets any AI (spec ai.md 1.1 says no).
+
 ## 3. Contradiction rulings
 
 | # | Topic | Ruling | Authority | Status |
@@ -2719,13 +2731,3 @@ All paths are relative to this file.
 | CLI | [spec/cli.md](spec/cli.md) (the grammar and output conventions of D80 and Q22; the detail is Proposed until Q22 is answered) |
 | Names | [CONVENTIONS.md](CONVENTIONS.md) (spelling of cross-document names; subordinate to this register) |
 
-#### D110 Hosted obop for everyone, AI-native: plans, one-click B2C and an in-app agent through the SpaceCorps llmproxy
-**Status** PROPOSED (2026-12-19). Written from the owner's chat request; nothing is ratified. **Reversibility** two-way door: with no billing and no proxy configured the platform and the instances behave as before.
-
-**Source.** The owner asked, on 2026-12-19, for a B2C model in which people create their own instances with one click and SpaceCorps is paid, for AI functions with a different token allowance per tier through the SpaceCorps llmproxy, for an AI agent with the capability of every module (a button next to the account icon with chat sessions and history), and for an onboarding slider that sets how much the agents do. He described obop as an AI-native Shopify or Odoo and asked for blog posts afterwards.
-
-**Decision.** The full text is `docs/spec/hosted-ai.md`: plans and prices (section 1), the control plane (2), the proxy keys (3), the agent and its autonomy levels (4), the back office (5).
-
-**What it amends.** D18 says there is no obop credit wall and no hosted credits; OR-2 and OR-22 say the only paid thing is dedicated hosting. This record proposes, for the hosted service only, a paid plan with an AI allowance. The software, every module and every AI feature stay free and work on a self-hosted instance with the operator's own key. Until the owner rules, D18, OR-2 and OR-22 stand as written and this record is a proposal.
-
-**Open for the owner and counsel.** The prices and caps (a proposal, to be checked against real use), VAT and invoicing, the processing agreement and terms for hosted users and for prompts sent to the proxy and to Anthropic (OR-22's list), the proxy's upper bound for the Business plan (an operator change in the proxy repository), and whether the hosted sandbox (OR-20) gets any AI (spec ai.md 1.1 says no).
