@@ -41,7 +41,9 @@ fn proxy(status: u16, body: &str) -> (String, Arc<Mutex<Vec<String>>>) {
                     }
                 }
             }
-            keep.lock().unwrap().push(String::from_utf8_lossy(&buf).to_string());
+            keep.lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&buf).to_string());
             let reply = format!(
                 "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                 body.len()
@@ -77,9 +79,15 @@ fn the_client_posts_the_messages_shape_with_the_key_and_reads_the_usage() {
     let raw = seen.lock().unwrap()[0].clone();
     let lower = raw.to_ascii_lowercase();
     assert!(raw.starts_with("POST /v1/messages "), "{raw}");
-    assert!(lower.contains(&format!("x-api-key: {}", KEY.to_ascii_lowercase())), "{raw}");
+    assert!(
+        lower.contains(&format!("x-api-key: {}", KEY.to_ascii_lowercase())),
+        "{raw}"
+    );
     assert!(lower.contains("anthropic-version: 2023-06-01"), "{raw}");
-    assert!(raw.contains("\"model\":\"claude-test\"") && raw.contains("\"tools\""), "{raw}");
+    assert!(
+        raw.contains("\"model\":\"claude-test\"") && raw.contains("\"tools\""),
+        "{raw}"
+    );
 }
 
 #[test]
@@ -97,15 +105,26 @@ fn a_spent_budget_is_the_allowance_notice_and_other_failures_are_plain() {
     }
     // A busy proxy is not the allowance.
     let (base, _) = proxy(429, r#"{"error":{"message":"rate limit"}}"#);
-    let e = AnthropicLlm::new(&base, KEY, true).unwrap().complete(&request()).unwrap_err();
+    let e = AnthropicLlm::new(&base, KEY, true)
+        .unwrap()
+        .complete(&request())
+        .unwrap_err();
     assert!(matches!(e, LlmError::Unavailable(_)), "{e:?}");
     // A refused key is the operator's problem, said without the key.
     let (base, _) = proxy(401, &format!(r#"{{"error":"bad key {KEY}"}}"#));
-    let e = AnthropicLlm::new(&base, KEY, true).unwrap().complete(&request()).unwrap_err();
-    let LlmError::Rejected(m) = e else { panic!("{e:?}") };
+    let e = AnthropicLlm::new(&base, KEY, true)
+        .unwrap()
+        .complete(&request())
+        .unwrap_err();
+    let LlmError::Rejected(m) = e else {
+        panic!("{e:?}")
+    };
     assert!(!m.contains(KEY), "{m}");
     let (base, _) = proxy(502, "<html>bad gateway</html>");
-    let e = AnthropicLlm::new(&base, KEY, true).unwrap().complete(&request()).unwrap_err();
+    let e = AnthropicLlm::new(&base, KEY, true)
+        .unwrap()
+        .complete(&request())
+        .unwrap_err();
     assert!(matches!(e, LlmError::Unavailable(_)), "{e:?}");
 }
 
@@ -113,8 +132,13 @@ fn a_spent_budget_is_the_allowance_notice_and_other_failures_are_plain() {
 fn the_proxy_host_is_the_only_one_reached_and_loopback_needs_the_switch() {
     let (base, _) = proxy(200, "{}");
     // Without the operator's loopback switch a plain-http loopback address is refused.
-    let e = AnthropicLlm::new(&base, KEY, false).unwrap().complete(&request()).unwrap_err();
-    let LlmError::Unavailable(m) = e else { panic!("{e:?}") };
+    let e = AnthropicLlm::new(&base, KEY, false)
+        .unwrap()
+        .complete(&request())
+        .unwrap_err();
+    let LlmError::Unavailable(m) = e else {
+        panic!("{e:?}")
+    };
     assert!(!m.contains(KEY), "{m}");
     assert!(AnthropicLlm::new("not a url", KEY, false).is_err());
     assert!(AnthropicLlm::new("https://proxy.example.test", "", false).is_err());
@@ -130,7 +154,9 @@ fn commands_are_classified_by_what_they_do_and_levels_offer_and_propose_by_class
     assert_eq!(effect_of("lead.delete", false), Effect::Commit);
     assert_eq!(effect_of("invoice.post", false), Effect::Commit);
     // Level 2 proposes every write, level 3 only the commits; levels 0 and 1 never propose.
-    assert!(proposes(2, Effect::Draft) && proposes(2, Effect::Commit) && !proposes(2, Effect::Read));
+    assert!(
+        proposes(2, Effect::Draft) && proposes(2, Effect::Commit) && !proposes(2, Effect::Read)
+    );
     assert!(!proposes(3, Effect::Draft) && proposes(3, Effect::Commit));
     assert!(!proposes(0, Effect::Read) && !proposes(1, Effect::Draft));
 }

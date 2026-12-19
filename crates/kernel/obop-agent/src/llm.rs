@@ -180,7 +180,9 @@ impl Llm for AnthropicLlm {
                     max_response: None,
                 },
             )
-            .map_err(|e| LlmError::Unavailable(format!("the AI service could not be reached ({e})")))?;
+            .map_err(|e| {
+                LlmError::Unavailable(format!("the AI service could not be reached ({e})"))
+            })?;
         let text = String::from_utf8_lossy(&resp.body).to_string();
         if resp.status >= 400 {
             if Self::is_budget(resp.status, &text) {
@@ -199,8 +201,9 @@ impl Llm for AnthropicLlm {
                 _ => LlmError::Rejected("the AI service did not accept the request".into()),
             });
         }
-        let v: J = serde_json::from_str(&text)
-            .map_err(|_| LlmError::Unavailable("the AI service answered in an unknown form".into()))?;
+        let v: J = serde_json::from_str(&text).map_err(|_| {
+            LlmError::Unavailable("the AI service answered in an unknown form".into())
+        })?;
         Ok(LlmReply {
             content: v["content"].as_array().cloned().unwrap_or_default(),
             stop_reason: v["stop_reason"].as_str().unwrap_or("").to_string(),

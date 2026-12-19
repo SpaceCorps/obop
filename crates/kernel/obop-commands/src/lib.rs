@@ -2119,7 +2119,8 @@ impl Dispatcher {
         if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Service {
             return Err(CallError::Forbidden(id.into()));
         }
-        if (c.needs_approval || guard_approval || force_proposal) && p.kind == PrincipalKind::Agent {
+        if (c.needs_approval || guard_approval || force_proposal) && p.kind == PrincipalKind::Agent
+        {
             // A call that mixes what cannot be stored as a whole gets no plan: the plan would
             // be refused when a person approves it, and spent by that. The agent hears it now.
             if let Some(why) = self.mixed(&c, p, &input, &pre) {

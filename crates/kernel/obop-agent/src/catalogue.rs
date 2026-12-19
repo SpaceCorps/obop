@@ -142,7 +142,10 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
         }
         by_name.insert(
             obop_commands::names::to_mcp(&c.id),
-            Offered { id: c.id.clone(), effect },
+            Offered {
+                id: c.id.clone(),
+                effect,
+            },
         );
     }
     let groups: Vec<&str> = person.groups.iter().map(String::as_str).collect();
@@ -165,7 +168,12 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
         }
     }
     let two_step = tools.len() > TWO_STEP_ABOVE;
-    Catalogue { agent, offered, tools, two_step }
+    Catalogue {
+        agent,
+        offered,
+        tools,
+        two_step,
+    }
 }
 
 impl Catalogue {
@@ -212,13 +220,16 @@ impl Catalogue {
                 let desc = t["description"].as_str().unwrap_or("").to_lowercase();
                 let score: usize = words
                     .iter()
-                    .map(|w| 3 * usize::from(name.contains(w.as_str())) + usize::from(desc.contains(w.as_str())))
+                    .map(|w| {
+                        3 * usize::from(name.contains(w.as_str()))
+                            + usize::from(desc.contains(w.as_str()))
+                    })
                     .sum();
                 (score, t)
             })
             .filter(|(s, _)| *s > 0)
             .collect();
-        scored.sort_by(|a, b| b.0.cmp(&a.0));
+        scored.sort_by_key(|a| std::cmp::Reverse(a.0));
         J::Array(scored.into_iter().take(8).map(|(_, t)| t.clone()).collect())
     }
 }

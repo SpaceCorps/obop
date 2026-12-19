@@ -98,13 +98,22 @@ fn session_model() -> ModelDef {
         write_group: ANY_GROUP,
         access: None,
         fields: vec![
-            p("title", "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters)"),
+            p(
+                "title",
+                "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters)",
+            ),
             t("owner", "The account that owns the chat").readonly(),
             t("archived", "Hidden from the default list when true").kind(FieldKind::Bool),
             p("preview", "The start of the latest message").readonly(),
-            t("message_count", "How many messages the chat holds").kind(FieldKind::Number).readonly(),
-            t("created_at", "When the chat began").datetime().readonly(),
-            t("updated_at", "When the latest message came").datetime().readonly(),
+            t("message_count", "How many messages the chat holds")
+                .kind(FieldKind::Number)
+                .readonly(),
+            t("recorded_at", "When the chat began")
+                .datetime()
+                .readonly(),
+            t("modified_at", "When the latest message came")
+                .datetime()
+                .readonly(),
         ],
         commands: vec![],
         ext: Default::default(),
@@ -129,7 +138,7 @@ fn message_model() -> ModelDef {
                 .readonly(),
             t("plan_ids", "The proposals this message made: ids of plans that wait in the approvals inbox").kind(FieldKind::Json).readonly(),
             t("usage", "Tokens the model used for this message").kind(FieldKind::Json).readonly(),
-            t("created_at", "When it was written").datetime().readonly(),
+            t("recorded_at", "When it was written").datetime().readonly(),
         ],
         commands: vec![],
         ext: Default::default(),
@@ -159,6 +168,7 @@ fn ai_model() -> ModelDef {
             t("reason", "status: why the agent is not usable, when it is not"),
             t("model", "status: the model it asks").readonly(),
             t("plan", "status: the plan of the hosting, when there is one").readonly(),
+            t("autonomy", "status: the level now (same as level)").kind(FieldKind::Number),
             t("level", "autonomy_get: the level from 0 to 3; autonomy_set: the level to set; status: the level now").kind(FieldKind::Number),
             t("label", "The name of the level: Read only, Read and draft, Assistant or Full").readonly(),
             t("description", "What the level lets the agent do").readonly(),
@@ -380,7 +390,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                         });
                     }
                 }
-                with_default_order(&mut x, "updated_at", "desc");
+                with_default_order(&mut x, "modified_at", "desc");
                 let input = Value::Map(x);
                 if cmd == "list" {
                     Ok(Value::List(d.list_rows(&st, &dd, &input, rows)?))
@@ -410,8 +420,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             f.insert("owner".into(), J::from(owner.as_str()));
             f.insert("archived".into(), J::from(false));
             f.insert("message_count".into(), J::from(0));
-            f.insert("created_at".into(), J::from(stamp()));
-            f.insert("updated_at".into(), J::from(stamp()));
+            f.insert("recorded_at".into(), J::from(stamp()));
+            f.insert("modified_at".into(), J::from(stamp()));
             b.insert(SESSION, &id, &f)?;
             Ok(with_id(&id, &f))
         }),
@@ -531,6 +541,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             let s = settings::read(&*b, &a.cfg)?;
             let mut v = level_json(s.level);
             v["stored"] = J::from(s.level_stored);
+            v["autonomy"] = J::from(s.level);
             v["levels"] = levels_json();
             Ok(Value::from_json(&v))
         }),
@@ -663,7 +674,7 @@ fn message_fields(
     if !usage.is_null() {
         f.insert("usage".into(), usage);
     }
-    f.insert("created_at".into(), J::from(stamp()));
+    f.insert("recorded_at".into(), J::from(stamp()));
     f
 }
 
@@ -696,8 +707,8 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         f.insert("owner".into(), J::from(who.id.as_str()));
         f.insert("archived".into(), J::from(false));
         f.insert("message_count".into(), J::from(0));
-        f.insert("created_at".into(), J::from(stamp()));
-        f.insert("updated_at".into(), J::from(stamp()));
+        f.insert("recorded_at".into(), J::from(stamp()));
+        f.insert("modified_at".into(), J::from(stamp()));
         b.insert(SESSION, &id, &f)?;
         (id, f, Vec::new())
     } else {
@@ -775,7 +786,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         .map_or(text, |m| m.content.as_str());
     let mut patch = Fields::new();
     patch.insert("message_count".into(), J::from(seq));
-    patch.insert("updated_at".into(), J::from(stamp()));
+    patch.insert("modified_at".into(), J::from(stamp()));
     patch.insert("preview".into(), J::from(preview_of(last)));
     b.update(SESSION, &session, &patch)?;
     sf.extend(patch);

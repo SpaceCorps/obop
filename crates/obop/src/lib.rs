@@ -16,6 +16,8 @@ mod account_tests;
 mod accounts_cmd;
 #[cfg(test)]
 mod accounts_tests;
+#[cfg(test)]
+mod ai_tests;
 pub mod app;
 #[cfg(test)]
 mod app_ids_tests;
@@ -136,8 +138,6 @@ mod people_collab_hints_tests;
 mod plans_cli_tests;
 #[cfg(test)]
 mod plans_http_tests;
-#[cfg(test)]
-mod ai_tests;
 #[cfg(test)]
 mod plans_mail_tests;
 mod pos_cash;

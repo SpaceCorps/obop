@@ -13,7 +13,11 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 fn reply_for(body: &J) -> (u16, J) {
-    let last = body["messages"].as_array().and_then(|m| m.last()).cloned().unwrap_or(J::Null);
+    let last = body["messages"]
+        .as_array()
+        .and_then(|m| m.last())
+        .cloned()
+        .unwrap_or(J::Null);
     // A tool result: summarise it.
     if let Some(blocks) = last["content"].as_array() {
         let said: String = blocks
@@ -37,7 +41,10 @@ fn reply_for(body: &J) -> (u16, J) {
         );
     }
     let tool = if said.contains("create") {
-        Some(("lead__create", json!({"title": "Created by the fake agent"})))
+        Some((
+            "lead__create",
+            json!({"title": "Created by the fake agent"}),
+        ))
     } else if said.contains("list") || said.contains("leads") {
         Some(("lead__list", json!({})))
     } else {

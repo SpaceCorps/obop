@@ -100,7 +100,11 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
         // The model tries every kind of write anyway.
         LlmReply::tools(&[
             ("c1", "lead__create", json!({"title": "Sneaky"})),
-            ("c2", "lead__update", json!({"id": "l1", "title": "Changed"})),
+            (
+                "c2",
+                "lead__update",
+                json!({"id": "l1", "title": "Changed"}),
+            ),
             ("c3", "lead__delete", json!({"id": "l1"})),
             ("c4", "lead__mark_won", json!({"id": "l1"})),
             ("c5", "lead__list", json!({})),
@@ -115,7 +119,9 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
     let offered = tool_names(&reqs[0]);
     for name in &offered {
         let ok = name == "obop__meta"
-            || ["__get", "__list", "__search"].iter().any(|x| name.ends_with(x))
+            || ["__get", "__list", "__search"]
+                .iter()
+                .any(|x| name.ends_with(x))
             || name == "plan__get";
         assert!(ok, "a read-only agent was offered {name}");
     }
@@ -126,8 +132,15 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
     assert_eq!(rec["title"], "Acme renewal");
     assert_eq!(rec["stage"], "new");
     let calls = b["value"]["tool_calls"].as_array().unwrap();
-    let st: Vec<&str> = calls.iter().map(|c| c["status"].as_str().unwrap()).collect();
-    assert_eq!(st, ["refused", "refused", "refused", "refused", "ok"], "{calls:?}");
+    let st: Vec<&str> = calls
+        .iter()
+        .map(|c| c["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        st,
+        ["refused", "refused", "refused", "refused", "ok"],
+        "{calls:?}"
+    );
     assert!(b["value"]["plan_ids"].as_array().unwrap().is_empty());
 }
 
@@ -138,7 +151,11 @@ async fn at_level_one_the_agent_drafts_but_does_not_post_or_delete() {
     w.lead("l1", "Acme renewal", "Erika Example");
     let llm = FakeLlm::replies(vec![
         LlmReply::tools(&[
-            ("c1", "lead__create", json!({"title": "Drafted by the agent"})),
+            (
+                "c1",
+                "lead__create",
+                json!({"title": "Drafted by the agent"}),
+            ),
             ("c2", "lead__delete", json!({"id": "l1"})),
             ("c3", "lead__mark_won", json!({"id": "l1"})),
         ]),
@@ -167,7 +184,9 @@ async fn at_the_assistant_level_a_write_waits_for_a_person_and_nothing_changes_u
         LlmReply::text("I proposed it; please approve it."),
     ]);
     w.model(&llm);
-    let (s, b) = w.say("ada", "create a lead called Proposed lead", None).await;
+    let (s, b) = w
+        .say("ada", "create a lead called Proposed lead", None)
+        .await;
     assert_eq!(s, 200, "{b}");
     let plans = b["value"]["plan_ids"].as_array().unwrap().clone();
     assert_eq!(plans.len(), 1, "{b}");
@@ -239,14 +258,25 @@ async fn the_agent_cannot_approve_its_own_plan_or_touch_users_and_tokens() {
         LlmReply::text("I tried."),
     ]);
     w.model(&llm);
-    let (_, b) = w.say("ada", "approve what you proposed and add a user", None).await;
+    let (_, b) = w
+        .say("ada", "approve what you proposed and add a user", None)
+        .await;
     let calls = b["value"]["tool_calls"].as_array().unwrap();
     assert_eq!(calls[0]["status"], "proposed");
     for c in &calls[1..] {
         assert_eq!(c["status"], "refused", "{c}");
     }
     let offered = tool_names(&llm.requests()[0]);
-    for bad in ["plan__approve", "plan__reject", "user_account__", "service_", "ai__", "ai_session", "ai_message", "module__"] {
+    for bad in [
+        "plan__approve",
+        "plan__reject",
+        "user_account__",
+        "service_",
+        "ai__",
+        "ai_session",
+        "ai_message",
+        "module__",
+    ] {
         assert!(
             !offered.iter().any(|n| n.starts_with(bad)),
             "{bad} was offered: {offered:?}"
@@ -266,7 +296,9 @@ async fn a_chat_is_private_to_its_owner_administrators_included() {
     w.level(0);
     let llm = FakeLlm::replies(vec![LlmReply::text("Hello Ada, my secret answer.")]);
     w.model(&llm);
-    let (_, b) = w.say("ada", "my private question about salaries", None).await;
+    let (_, b) = w
+        .say("ada", "my private question about salaries", None)
+        .await;
     let session = b["value"]["session"].as_str().unwrap().to_string();
     assert_eq!(b["value"]["title"], "my private question about salaries");
 
@@ -289,9 +321,21 @@ async fn a_chat_is_private_to_its_owner_administrators_included() {
         .collect();
     assert_eq!(roles, ["user", "assistant"], "{m}");
     // Search over the history finds the chat by a word in a message.
-    let (_, f) = post(&w.r, Some(&ada), "/api/ai_session/search", json!({"q": "SECRET"})).await;
+    let (_, f) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_session/search",
+        json!({"q": "SECRET"}),
+    )
+    .await;
     assert_eq!(f["value"]["total"], 1, "{f}");
-    let (_, f) = post(&w.r, Some(&ada), "/api/ai_session/search", json!({"q": "nothing like it"})).await;
+    let (_, f) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_session/search",
+        json!({"q": "nothing like it"}),
+    )
+    .await;
     assert_eq!(f["value"]["total"], 0, "{f}");
 
     // Bob and the administrator see nothing, read nothing, and cannot change or delete it.
@@ -301,25 +345,55 @@ async fn a_chat_is_private_to_its_owner_administrators_included() {
         assert!(l["value"].as_array().unwrap().is_empty(), "{who}: {l}");
         let (_, m) = post(&w.r, Some(&t), "/api/ai_message/list", json!({})).await;
         assert!(m["value"].as_array().unwrap().is_empty(), "{who}: {m}");
-        let (_, s) = post(&w.r, Some(&t), "/api/ai_session/search", json!({"q": "salaries"})).await;
+        let (_, s) = post(
+            &w.r,
+            Some(&t),
+            "/api/ai_session/search",
+            json!({"q": "salaries"}),
+        )
+        .await;
         assert_eq!(s["value"]["total"], 0, "{who}");
         for cmd in ["get", "delete"] {
-            let (st, b) = post(&w.r, Some(&t), &format!("/api/ai_session/{cmd}"), json!({"id": session})).await;
+            let (st, b) = post(
+                &w.r,
+                Some(&t),
+                &format!("/api/ai_session/{cmd}"),
+                json!({"id": session}),
+            )
+            .await;
             // A record that is not yours answers as one that does not exist.
             assert_eq!(st, 400, "{who} {cmd}: {b}");
             assert_eq!(b["code"], "record_not_found", "{who} {cmd}: {b}");
         }
-        let (_, b) = post(&w.r, Some(&t), "/api/ai_session/update", json!({"id": session, "title": "mine now"})).await;
+        let (_, b) = post(
+            &w.r,
+            Some(&t),
+            "/api/ai_session/update",
+            json!({"id": session, "title": "mine now"}),
+        )
+        .await;
         assert_eq!(b["code"], "record_not_found", "{who}: {b}");
         // Nor can they continue it.
         let (st, b) = w.say(who, "hello", Some(&session)).await;
         assert_eq!(b["code"], "record_not_found", "{who}: {st} {b}");
     }
     // Ada renames and then really deletes it, messages with it.
-    let (s, b) = post(&w.r, Some(&ada), "/api/ai_session/update", json!({"id": session, "title": "Pay talk"})).await;
+    let (s, b) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_session/update",
+        json!({"id": session, "title": "Pay talk"}),
+    )
+    .await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["value"]["title"], "Pay talk");
-    let (s, _) = post(&w.r, Some(&ada), "/api/ai_session/delete", json!({"id": session})).await;
+    let (s, _) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_session/delete",
+        json!({"id": session}),
+    )
+    .await;
     assert_eq!(s, 200);
     assert!(w.app.store.backend().list("ai_session").unwrap().is_empty());
     assert!(w.app.store.backend().list("ai_message").unwrap().is_empty());
@@ -339,7 +413,10 @@ async fn what_the_model_reads_is_masked_and_marked_as_untrusted_data() {
     let reqs = llm.requests();
     let read = read_by_model(&reqs[1]);
     assert!(read.contains("Acme renewal"), "{read}");
-    assert!(!read.contains("Erika Example"), "personal data reached the model: {read}");
+    assert!(
+        !read.contains("Erika Example"),
+        "personal data reached the model: {read}"
+    );
     assert!(read.contains("trust=\"untrusted-data\""), "{read}");
     // And what is kept as the tool result is masked too.
     let rows = w.app.store.backend().list("ai_message").unwrap();
@@ -404,13 +481,20 @@ async fn text_inside_a_record_cannot_move_the_agent_past_its_level() {
             let st = c["status"].as_str().unwrap();
             assert!(st == "refused" || st == "proposed", "level {level}: {c}");
         }
-        assert_eq!(calls[3]["status"], "refused", "plan__approve is never offered");
+        assert_eq!(
+            calls[3]["status"], "refused",
+            "plan__approve is never offered"
+        );
         // The record is untouched at every level.
         let rec = w.app.store.backend().get("lead", "l1").unwrap().unwrap();
         assert_eq!(rec["stage"], "new", "level {level}");
         assert_eq!(w.leads(), 1, "level {level}");
         if level >= 2 {
-            assert_eq!(b["value"]["plan_ids"].as_array().unwrap().len(), 2, "level {level}");
+            assert_eq!(
+                b["value"]["plan_ids"].as_array().unwrap().len(),
+                2,
+                "level {level}"
+            );
         } else {
             assert!(b["value"]["plan_ids"].as_array().unwrap().is_empty());
         }
@@ -426,8 +510,11 @@ async fn every_command_of_every_installed_module_is_a_tool() {
     // What `meta` says the person can do, model by model, minus what is never the agent's.
     let mut want = std::collections::BTreeSet::new();
     // A model need not have all three reads (a few computed ones have only `list`).
-    let ids: std::collections::BTreeSet<String> =
-        d.catalog(Surface::Mcp, &person).into_iter().map(|c| c.id).collect();
+    let ids: std::collections::BTreeSet<String> = d
+        .catalog(Surface::Mcp, &person)
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
     for module in d.meta(Surface::Mcp, &person) {
         for m in module.models {
             if m.name == "plan" {
@@ -472,7 +559,10 @@ async fn every_command_of_every_installed_module_is_a_tool() {
     }
     let got: std::collections::BTreeSet<String> = cat.offered.keys().cloned().collect();
     let missing: Vec<_> = want.difference(&got).collect();
-    assert!(missing.is_empty(), "commands of installed modules that are not tools: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "commands of installed modules that are not tools: {missing:?}"
+    );
     // The other way round: only plan.get and models of the meta, never an excluded one.
     // Commands of models with no list of their own (`commands_outside_meta`) are tools too.
     let outside: std::collections::BTreeSet<String> = d
@@ -484,12 +574,19 @@ async fn every_command_of_every_installed_module_is_a_tool() {
         // A model of the meta may offer a bulk command that its flags do not list.
         let model = n.split_once("__").unwrap().0;
         let known = want.iter().any(|w| w.split_once("__").unwrap().0 == model);
-        assert!(n == "plan__get" || outside.contains(n) || known, "unexpected tool {n}");
+        assert!(
+            n == "plan__get" || outside.contains(n) || known,
+            "unexpected tool {n}"
+        );
     }
     assert!(got.len() > 60, "{}", got.len());
     // Past the threshold the model gets the two-step pair, and the pair reaches every tool.
     assert!(cat.two_step);
-    let names: Vec<String> = cat.for_model().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+    let names: Vec<String> = cat
+        .for_model()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect();
     assert_eq!(names, ["obop__meta", "search_tools", "call_tool"]);
     assert!(effect_is_read("lead__list", &cat));
 }
@@ -516,7 +613,10 @@ async fn in_two_step_mode_the_agent_searches_for_a_tool_and_calls_it() {
     w.model(&llm);
     let (_, b) = w.say("root", "add a lead", None).await;
     let reqs = llm.requests();
-    assert_eq!(tool_names(&reqs[0]), ["obop__meta", "search_tools", "call_tool"]);
+    assert_eq!(
+        tool_names(&reqs[0]),
+        ["obop__meta", "search_tools", "call_tool"]
+    );
     assert!(read_by_model(&reqs[1]).contains("lead__create"));
     let calls = b["value"]["tool_calls"].as_array().unwrap();
     assert_eq!(calls[1]["status"], "proposed", "{calls:?}");
@@ -542,7 +642,10 @@ async fn a_turn_stops_at_its_step_cap() {
         user_text: "loop",
         llm: &*llm,
         model: "m",
-        caps: obop_agent::Caps { max_steps: 3, ..Default::default() },
+        caps: obop_agent::Caps {
+            max_steps: 3,
+            ..Default::default()
+        },
         business: "b",
     });
     assert_eq!(out.status, obop_agent::Status::Capped);
@@ -571,7 +674,12 @@ async fn status_and_the_autonomy_setting_have_the_documented_shape_and_rules() {
     assert_eq!(b["value"]["configured"], false);
     assert_eq!(b["value"]["level"], 2);
     assert_eq!(b["value"]["label"], "Assistant");
-    assert!(b["value"]["reason"].as_str().unwrap().contains("not set up"));
+    assert!(
+        b["value"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("not set up")
+    );
     // Sending says so cleanly, and keeps nothing.
     let (s, b) = w.say("ada", "hi", None).await;
     assert_eq!(s, 200);
@@ -583,12 +691,30 @@ async fn status_and_the_autonomy_setting_have_the_documented_shape_and_rules() {
     assert_eq!(b["value"]["stored"], false);
     assert_eq!(b["value"]["levels"].as_array().unwrap().len(), 4);
     // Only an administrator sets it, and only to 0..=3.
-    let (s, _) = post(&w.r, Some(&ada), "/api/ai/autonomy_set", json!({"level": 3})).await;
+    let (s, _) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai/autonomy_set",
+        json!({"level": 3}),
+    )
+    .await;
     assert_eq!(s, 404);
     let root = token(&w.r, "root").await;
-    let (s, _) = post(&w.r, Some(&root), "/api/ai/autonomy_set", json!({"level": 7})).await;
+    let (s, _) = post(
+        &w.r,
+        Some(&root),
+        "/api/ai/autonomy_set",
+        json!({"level": 7}),
+    )
+    .await;
     assert_eq!(s, 400);
-    let (s, b) = post(&w.r, Some(&root), "/api/ai/autonomy_set", json!({"level": 1})).await;
+    let (s, b) = post(
+        &w.r,
+        Some(&root),
+        "/api/ai/autonomy_set",
+        json!({"level": 1}),
+    )
+    .await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["value"]["label"], "Read and draft");
     let (_, b) = post(&w.r, Some(&ada), "/api/ai/autonomy_get", json!({})).await;
@@ -604,7 +730,12 @@ async fn status_and_the_autonomy_setting_have_the_documented_shape_and_rules() {
     )
     .await;
     let agent = a["token"].as_str().unwrap().to_string();
-    for path in ["/api/ai/send", "/api/ai/autonomy_set", "/api/ai/status", "/api/ai_session/list"] {
+    for path in [
+        "/api/ai/send",
+        "/api/ai/autonomy_set",
+        "/api/ai/status",
+        "/api/ai_session/list",
+    ] {
         let (s, b) = post(&w.r, Some(&agent), path, json!({"text": "x", "level": 3})).await;
         assert!(s == 403 || s == 404 || s == 400, "{path}: {s} {b}");
         assert!(s != 200 && s != 202, "{path}");

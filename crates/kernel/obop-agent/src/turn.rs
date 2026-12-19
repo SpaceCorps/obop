@@ -22,7 +22,12 @@ pub struct Caps {
 
 impl Default for Caps {
     fn default() -> Self {
-        Self { max_steps: 8, max_tokens: 80_000, max_seconds: 120, max_reply_tokens: 2_048 }
+        Self {
+            max_steps: 8,
+            max_tokens: 80_000,
+            max_seconds: 120,
+            max_reply_tokens: 2_048,
+        }
     }
 }
 
@@ -109,10 +114,18 @@ pub struct Outcome {
 pub fn system_prompt(business: &str, person: &Principal, level: u8) -> String {
     let (label, what) = crate::settings::LEVELS[usize::from(level.min(3))];
     let rule = match level {
-        0 => "You can only read. If the person asks for a change, say that you are set to read only and explain what they can do themselves or how to give you more freedom (Customize, AI).",
-        1 => "You can read, and create or edit draft records. You cannot post, send, pay, confirm or delete; say so when asked.",
-        2 => "Every change you make is a proposal: the tool answers that a plan waits, and nothing has changed until the person approves it in the approvals inbox. Tell the person which proposals you made and that they must approve them. Never say that something was done when it is only proposed.",
-        _ => "Draft changes you make apply at once. Anything that posts, sends or pays is a proposal that waits for the person to approve it; tell them so. Never say that something was done when it is only proposed.",
+        0 => {
+            "You can only read. If the person asks for a change, say that you are set to read only and explain what they can do themselves or how to give you more freedom (Customize, AI)."
+        }
+        1 => {
+            "You can read, and create or edit draft records. You cannot post, send, pay, confirm or delete; say so when asked."
+        }
+        2 => {
+            "Every change you make is a proposal: the tool answers that a plan waits, and nothing has changed until the person approves it in the approvals inbox. Tell the person which proposals you made and that they must approve them. Never say that something was done when it is only proposed."
+        }
+        _ => {
+            "Draft changes you make apply at once. Anything that posts, sends or pays is a proposal that waits for the person to approve it; tell them so. Never say that something was done when it is only proposed."
+        }
     };
     format!(
         "You are the assistant of {business}, working inside obop, the business's operating system, for one person ({who}). \
@@ -179,8 +192,12 @@ fn detokenize(vault: &Vault, text: &str) -> String {
     let flush = |word: &mut String, out: &mut String| {
         if !word.is_empty() {
             let looks = word.chars().next().is_some_and(|c| c.is_ascii_uppercase())
-                && word.rsplit_once('_').is_some_and(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-                && word.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+                && word
+                    .rsplit_once('_')
+                    .is_some_and(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+                && word
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
             match looks.then(|| vault.restore(word, |_| true)) {
                 Some(Ok(v)) => out.push_str(v),
                 _ => out.push_str(word),
@@ -259,8 +276,13 @@ impl Run<'_> {
                 .filter_map(|b| b["text"].as_str())
                 .collect::<Vec<_>>()
                 .join("\n");
-            let uses: Vec<&J> = reply.content.iter().filter(|b| b["type"] == "tool_use").collect();
-            let usage = json!({"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens});
+            let uses: Vec<&J> = reply
+                .content
+                .iter()
+                .filter(|b| b["type"] == "tool_use")
+                .collect();
+            let usage =
+                json!({"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens});
             if uses.is_empty() {
                 self.out.text = text.clone();
                 self.out.messages.push(NewMessage {
@@ -330,14 +352,28 @@ impl Run<'_> {
         }
         let (tool, args) = if name == catalogue::CALL {
             if !self.cat.two_step {
-                return (call, refused("call_tool is not available; call the tool by its own name"));
+                return (
+                    call,
+                    refused("call_tool is not available; call the tool by its own name"),
+                );
             }
             (
                 input["name"].as_str().unwrap_or("").to_string(),
-                input.get("arguments").cloned().filter(J::is_object).unwrap_or_else(|| json!({})),
+                input
+                    .get("arguments")
+                    .cloned()
+                    .filter(J::is_object)
+                    .unwrap_or_else(|| json!({})),
             )
         } else {
-            (name.to_string(), if input.is_object() { input.clone() } else { json!({}) })
+            (
+                name.to_string(),
+                if input.is_object() {
+                    input.clone()
+                } else {
+                    json!({})
+                },
+            )
         };
         if tool == catalogue::META {
             call.status = "ok".into();
@@ -348,16 +384,25 @@ impl Run<'_> {
         // the model came to say it (a made-up name, or one a record told it to call).
         let Some(offered) = self.cat.offered.get(&tool).cloned() else {
             call.status = "refused".into();
-            return (call, refused(&format!("there is no tool {tool:?} for you at this level")));
+            return (
+                call,
+                refused(&format!("there is no tool {tool:?} for you at this level")),
+            );
         };
         if self.cat.two_step && name != catalogue::CALL {
             call.status = "refused".into();
-            return (call, refused("use call_tool with the name and arguments of the tool"));
+            return (
+                call,
+                refused("use call_tool with the name and arguments of the tool"),
+            );
         }
         let propose = catalogue::proposes(self.inp.level, offered.effect);
         if offered.effect != Effect::Read && self.inp.level == 0 {
             call.status = "refused".into();
-            return (call, refused("read only: nothing can be changed at this level"));
+            return (
+                call,
+                refused("read only: nothing can be changed at this level"),
+            );
         }
         let r = obop_mcp::run_tool(
             self.inp.dispatcher,

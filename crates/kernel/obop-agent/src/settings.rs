@@ -7,7 +7,10 @@ use serde_json::{Value as J, json};
 
 /// The four stops of the autonomy slider (spec D110 section 4), by number.
 pub const LEVELS: [(&str, &str); 4] = [
-    ("Read only", "Reads and answers; no change is offered to the agent."),
+    (
+        "Read only",
+        "Reads and answers; no change is offered to the agent.",
+    ),
     (
         "Read and draft",
         "Also creates and edits draft records; nothing is posted, sent or paid.",
@@ -74,7 +77,8 @@ impl Config {
     pub fn from_env() -> Self {
         let d = Self::default();
         Self {
-            off: env("OBOP_AI").is_some_and(|v| matches!(v.to_lowercase().as_str(), "off" | "0" | "false" | "no")),
+            off: env("OBOP_AI")
+                .is_some_and(|v| matches!(v.to_lowercase().as_str(), "off" | "0" | "false" | "no")),
             base_url: env("OBOP_AI_BASE_URL"),
             key: env("OBOP_AI_KEY"),
             model: env("OBOP_AI_MODEL").unwrap_or(d.model),
@@ -125,7 +129,11 @@ pub fn read(backend: &dyn Backend, cfg: &Config) -> Result<AiSettings, String> {
         level_stored: level.is_some(),
         disabled_modules: ai["disabled_modules"]
             .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
             .unwrap_or_default(),
     })
 }
