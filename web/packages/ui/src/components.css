@@ -305,6 +305,85 @@ select {
 .select-wrap select {
   background-image: none;
 }
+/* The label inside the control, in front of the value ("Language | English"). The wrapper takes the
+   box of the control (border, ring, hover, invalid, disabled); the select or input inside loses its
+   own, so there is one box and one focus ring. The label above stays in the DOM, visually hidden,
+   as the accessible name; the copy in the box is aria-hidden. A logical divider (not a colon)
+   keeps it right in every language and in right-to-left text. */
+.select-wrap.has-prefix,
+.control-wrap.has-prefix {
+  display: flex;
+  align-items: stretch;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--control-h);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: inset 0 1px 1px color-mix(in oklab, var(--text) 4%, transparent);
+  transition:
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
+}
+.has-prefix.has-prefix:hover {
+  border-color: var(--text-muted);
+}
+.has-prefix.has-prefix:focus-within {
+  border-color: var(--accent-fill);
+  box-shadow: var(--ring);
+}
+.has-prefix:has(:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--surface-2);
+}
+.has-prefix:has([readonly]) {
+  background: var(--surface-2);
+  border-style: dashed;
+}
+.has-prefix:has([aria-invalid="true"]) {
+  border-color: var(--danger);
+}
+.has-prefix:has([aria-invalid="true"]):focus-within {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--danger) 28%, transparent);
+}
+/* The control inside, however deep a composite puts it (a date with its calendar button, an amount
+   with its currency, a picker): no border, no ring and no fill of its own; the box has them. A
+   control in a popover that opens from the box keeps its own look. */
+.has-prefix.has-prefix > :not(.field-prefix) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.has-prefix.has-prefix :is(input, select, textarea):not(.has-prefix [popover] *),
+.has-prefix.has-prefix :is(input, select, textarea):not(.has-prefix [popover] *):is(:hover, :focus, :disabled) {
+  min-block-size: calc(var(--control-h) - 2px);
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  opacity: 1;
+  padding-inline-start: 0.6rem;
+}
+.field-prefix {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-inline-size: 55%;
+  margin-block: 0.4rem;
+  padding-inline: 0.75rem 0.6rem;
+  border-inline-end: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  user-select: none;
+}
+.field-prefix-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .select-caret {
   position: absolute;
   inset-inline-end: 0.6rem;

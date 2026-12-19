@@ -1,8 +1,8 @@
 // How one value reads (Cell, RefLabel) and how it is typed (FieldInput), chosen by the field's kind
 // and its display format (presentation.ts `displayOf`, the D95 `ui.display` hint). The inputs live
 // in inputs/; this file picks one and wires it to the rest of the record (inputs/form.ts).
-import { useId, type KeyboardEvent } from "react";
-import { fmt, t } from "@obop/ui";
+import { useId, type KeyboardEvent, type ReactNode } from "react";
+import { PrefixBox, fmt, t } from "@obop/ui";
 import type { FieldMeta, Row } from "./api.ts";
 import { useData } from "./data.tsx";
 import type { Edit } from "./edit.ts";
@@ -261,7 +261,39 @@ export type InputProps = {
   shown?: string;
   /** The value is the one already stored: a counter above the limit is then not an error (D90). */
   unchanged?: boolean;
+  /**
+   * The name of the field, to show inside the control in front of the value ("Status | Draft").
+   * Used by a text, a select, a reference, a date, a date and time and a number or an amount;
+   * any other kind (a long text, a file, a checkbox) ignores it. The caller keeps the control's accessible name (a
+   * label), the copy in the box is aria-hidden.
+   */
+  prefix?: { text: string; required?: boolean; title?: string };
 };
+
+/** The kinds that show the field's name in front of the value (see `InputProps.prefix`). */
+export const PREFIXED_KINDS: ReadonlySet<string> = new Set([
+  "text",
+  "select",
+  "ref",
+  "date",
+  "datetime",
+  "number",
+  "decimal",
+  "money",
+]);
+
+/** The control for one field, in the box that carries its name when the caller asks for it. */
+export function FieldInput(p: InputProps) {
+  const control = <FieldInputBare {...p} />;
+  // A text draws the box itself, around its input only: its counter and format hint stay outside.
+  if (!p.prefix || p.compact || p.field.kind === "text" || !PREFIXED_KINDS.has(p.field.kind))
+    return control;
+  return (
+    <PrefixBox text={p.prefix.text} required={p.prefix.required} title={p.prefix.title}>
+      {control}
+    </PrefixBox>
+  );
+}
 
 /** The ids a control is described by: the error, and the counter while it shows. */
 function describe(
@@ -346,7 +378,7 @@ const INPUT_MODE: Record<string, "tel" | "email" | "url"> = {
 };
 
 /** The control for one field, chosen by its kind and its display format. */
-export function FieldInput(p: InputProps) {
+function FieldInputBare(p: InputProps) {
   const { field: f, value, onChange, readOnly } = p;
   const form = useFieldForm();
   const readText = readOnly && p.shown !== undefined ? p.shown : String(value);
@@ -530,32 +562,43 @@ export function FieldInput(p: InputProps) {
     case "datetime":
       return <DatetimeInput {...base} />;
     default: {
+      // The box that carries the field's name, for a text (see `InputProps.prefix`).
+      const boxed = (el: ReactNode) =>
+        p.prefix && !p.compact ? (
+          <PrefixBox text={p.prefix.text} required={p.prefix.required} title={p.prefix.title}>
+            {el}
+          </PrefixBox>
+        ) : (
+          el
+        );
       if (f.name === "currency" && f.kind === "text" && p.shown === undefined)
-        return <CurrencySelect {...base} />;
+        return boxed(<CurrencySelect {...base} />);
       const mode = display ? INPUT_MODE[display] : undefined;
       return (
         <>
-          <div className={mode ? "withlink" : undefined}>
-            <input
-              {...common}
-              aria-describedby={
-                [
-                  describe(p.describedBy, counterId, counter),
-                  offPattern && !p.compact ? patternId : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-              type="text"
-              inputMode={mode}
-              autoComplete={mode === "email" ? "email" : mode === "tel" ? "tel" : undefined}
-              spellCheck={mode ? false : undefined}
-              value={readText}
-              readOnly={readOnly}
-              onChange={(e) => typeText(e.target.value)}
-            />
-            {mode && !p.compact && <ValueLink display={display} value={value} />}
-          </div>
+          {boxed(
+            <div className={mode ? "withlink" : undefined}>
+              <input
+                {...common}
+                aria-describedby={
+                  [
+                    describe(p.describedBy, counterId, counter),
+                    offPattern && !p.compact ? patternId : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                type="text"
+                inputMode={mode}
+                autoComplete={mode === "email" ? "email" : mode === "tel" ? "tel" : undefined}
+                spellCheck={mode ? false : undefined}
+                value={readText}
+                readOnly={readOnly}
+                onChange={(e) => typeText(e.target.value)}
+              />
+              {mode && !p.compact && <ValueLink display={display} value={value} />}
+            </div>,
+          )}
           <CharCounter id={counterId} state={counter} max={limited} />
           {offPattern && !p.compact && (
             <small className={p.unchanged ? "hint" : "error"} id={patternId}>
