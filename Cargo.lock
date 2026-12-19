@@ -1397,6 +1397,7 @@ dependencies = [
  "lopdf",
  "mileage",
  "obop",
+ "obop-agent",
  "obop-auth",
  "obop-blob-gdrive",
  "obop-brand",
@@ -1435,6 +1436,22 @@ dependencies = [
  "tower",
  "ureq",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "obop-agent"
+version = "0.2.3"
+dependencies = [
+ "obop-commands",
+ "obop-connectors",
+ "obop-masking",
+ "obop-mcp",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "obop-values",
+ "serde_json",
  "uuid",
 ]
 
