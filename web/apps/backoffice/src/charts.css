@@ -220,6 +220,9 @@
   gap: 0.4rem;
   min-inline-size: 0;
 }
+.dimpick .control-wrap {
+  inline-size: auto;
+}
 .dimpick .period {
   inline-size: auto;
   min-block-size: var(--control-h-sm);
@@ -387,8 +390,14 @@ a.kpi-link:focus-visible {
   .viewbar > .dimpick > .inline-field > select {
     inline-size: 100%;
   }
-  .viewbar > .dimpick > .period {
-    flex: none;
+  /* The period (a box with its name in front) takes a line of its own: beside the dimension it left
+     that select a few letters wide. */
+  .viewbar > .dimpick {
+    flex-wrap: wrap;
+  }
+  .viewbar > .dimpick > .control-wrap {
+    flex: 1 1 100%;
+    inline-size: auto;
   }
   /* Columns shares its row with the button that swaps it with the rows. */
   .viewbar > .dimpick.cols {

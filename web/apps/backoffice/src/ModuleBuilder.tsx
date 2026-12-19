@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { msg, t, useI18n, useWorded } from "@obop/ui";
+import { PrefixBox, msg, t, useI18n, useWorded } from "@obop/ui";
 import { call, getCoreVersion, type Kind, type ModuleMeta } from "./api.ts";
 import { label as labelOf } from "./format.ts";
 import { appTitle, modelTitle } from "./labels.ts";
@@ -361,17 +361,19 @@ export function BuildTab({ token, modules, onModulesChanged, notify }: Props) {
                   placeholder={t("name")}
                   aria-label={t("Field name")}
                 />
-                <select
-                  value={f.kind}
-                  onChange={(e) => upd(i, { kind: e.target.value as Kind })}
-                  aria-label={t("Field kind")}
-                >
-                  {KINDS.map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {t(l)}
-                    </option>
-                  ))}
-                </select>
+                <PrefixBox text={t("Field kind")}>
+                  <select
+                    value={f.kind}
+                    onChange={(e) => upd(i, { kind: e.target.value as Kind })}
+                    aria-label={t("Field kind")}
+                  >
+                    {KINDS.map(([k, l]) => (
+                      <option key={k} value={k}>
+                        {t(l)}
+                      </option>
+                    ))}
+                  </select>
+                </PrefixBox>
                 <button
                   className="icon-btn"
                   onClick={() => setFields(own.filter((_, j) => j !== i))}
@@ -390,50 +392,58 @@ export function BuildTab({ token, modules, onModulesChanged, notify }: Props) {
               )}
               {f.kind === "decimal" && (
                 <div className="frow">
-                  <input
-                    type="number"
-                    min={1}
-                    max={38}
-                    value={f.precision}
-                    onChange={(e) => upd(i, { precision: e.target.value })}
-                    aria-label={t("Digits in all")}
-                    title={t("Digits in all")}
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    max={12}
-                    value={f.scale}
-                    onChange={(e) => upd(i, { scale: e.target.value })}
-                    aria-label={t("Digits after the point")}
-                    title={t("Digits after the point")}
-                  />
-                  <select
-                    value={f.round}
-                    onChange={(e) => upd(i, { round: e.target.value })}
-                    aria-label={t("Rounding when importing")}
-                    title={t("Rounding when importing")}
-                  >
-                    <option value="">{t("Refuse extra digits")}</option>
-                    <option value="half_even">{t("Round half to even")}</option>
-                    <option value="half_up">{t("Round half up")}</option>
-                    <option value="down">{t("Drop extra digits")}</option>
-                  </select>
+                  <PrefixBox text={t("Digits in all")}>
+                    <input
+                      type="number"
+                      min={1}
+                      max={38}
+                      value={f.precision}
+                      onChange={(e) => upd(i, { precision: e.target.value })}
+                      aria-label={t("Digits in all")}
+                      title={t("Digits in all")}
+                    />
+                  </PrefixBox>
+                  <PrefixBox text={t("Digits after the point")}>
+                    <input
+                      type="number"
+                      min={0}
+                      max={12}
+                      value={f.scale}
+                      onChange={(e) => upd(i, { scale: e.target.value })}
+                      aria-label={t("Digits after the point")}
+                      title={t("Digits after the point")}
+                    />
+                  </PrefixBox>
+                  <PrefixBox text={t("Rounding when importing")}>
+                    <select
+                      value={f.round}
+                      onChange={(e) => upd(i, { round: e.target.value })}
+                      aria-label={t("Rounding when importing")}
+                      title={t("Rounding when importing")}
+                    >
+                      <option value="">{t("Refuse extra digits")}</option>
+                      <option value="half_even">{t("Round half to even")}</option>
+                      <option value="half_up">{t("Round half up")}</option>
+                      <option value="down">{t("Drop extra digits")}</option>
+                    </select>
+                  </PrefixBox>
                 </div>
               )}
               {f.kind === "ref" && (
-                <select
-                  value={f.to}
-                  onChange={(e) => upd(i, { to: e.target.value })}
-                  aria-label={t("Target model")}
-                >
-                  <option value="">{t("Links to…")}</option>
-                  {targets.map((x) => (
-                    <option key={x.value} value={x.value}>
-                      {x.text}
-                    </option>
-                  ))}
-                </select>
+                <PrefixBox text={t("Target model")}>
+                  <select
+                    value={f.to}
+                    onChange={(e) => upd(i, { to: e.target.value })}
+                    aria-label={t("Target model")}
+                  >
+                    <option value="">{t("Links to…")}</option>
+                    {targets.map((x) => (
+                      <option key={x.value} value={x.value}>
+                        {x.text}
+                      </option>
+                    ))}
+                  </select>
+                </PrefixBox>
               )}
               <div className="frow">
                 <input
@@ -442,10 +452,7 @@ export function BuildTab({ token, modules, onModulesChanged, notify }: Props) {
                   placeholder={t("description")}
                   aria-label={t("Field description")}
                 />
-                {/* The caption shows on a phone only, where the select has a line of its own and a
-                    bare "none" says nothing (record.css). */}
-                <label className="field dataclass">
-                  <span className="flabel">{t("Data class")}</span>
+                <PrefixBox text={t("Data class")}>
                   <select
                     value={f.class}
                     onChange={(e) => upd(i, { class: e.target.value })}
@@ -455,7 +462,7 @@ export function BuildTab({ token, modules, onModulesChanged, notify }: Props) {
                       <option key={c}>{c}</option>
                     ))}
                   </select>
-                </label>
+                </PrefixBox>
               </div>
               <div className="frow">
                 <label className="check">

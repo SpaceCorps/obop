@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { t } from "@obop/ui";
+import { PrefixBox, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta } from "../api.ts";
 import { useData } from "../data.tsx";
 import { fieldTitle } from "../labels.ts";
@@ -166,20 +166,25 @@ export function DimPicker(props: {
         </select>
       </label>
       {v && isDated(v.field) && (
-        <select
-          className="period"
-          aria-label={t("Period of {field}", { field: fieldTitle(v.field) })}
-          value={v.bucket ?? "month"}
-          onChange={(e) =>
-            props.onChange(dimRef({ field: v.field, bucket: e.target.value as Bucket }))
-          }
+        <PrefixBox
+          text={t("Period")}
+          title={t("Period of {field}", { field: fieldTitle(v.field) })}
         >
-          {BUCKETS.map((b) => (
-            <option key={b} value={b}>
-              {bucketName(b)}
-            </option>
-          ))}
-        </select>
+          <select
+            className="period"
+            aria-label={t("Period of {field}", { field: fieldTitle(v.field) })}
+            value={v.bucket ?? "month"}
+            onChange={(e) =>
+              props.onChange(dimRef({ field: v.field, bucket: e.target.value as Bucket }))
+            }
+          >
+            {BUCKETS.map((b) => (
+              <option key={b} value={b}>
+                {bucketName(b)}
+              </option>
+            ))}
+          </select>
+        </PrefixBox>
       )}
     </span>
   );

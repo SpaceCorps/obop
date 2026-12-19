@@ -325,7 +325,7 @@ select {
     border-color var(--dur-1) var(--ease-out),
     box-shadow var(--dur-1) var(--ease-out);
 }
-.has-prefix.has-prefix:hover {
+.has-prefix.has-prefix:hover:not(:has(:disabled)) {
   border-color: var(--text-muted);
 }
 .has-prefix.has-prefix:focus-within {
@@ -355,14 +355,25 @@ select {
   min-inline-size: 0;
 }
 .has-prefix.has-prefix :is(input, select, textarea):not(.has-prefix [popover] *),
-.has-prefix.has-prefix :is(input, select, textarea):not(.has-prefix [popover] *):is(:hover, :focus, :disabled) {
+.has-prefix.has-prefix
+  :is(input, select, textarea):not(.has-prefix [popover] *):is(:hover, :focus, :disabled) {
   min-block-size: calc(var(--control-h) - 2px);
   border: 0;
   border-radius: 0;
   background-color: transparent;
-  box-shadow: none;
+  box-shadow: none !important;
   opacity: 1;
   padding-inline-start: 0.6rem;
+}
+@media (forced-colors: active) {
+  .has-prefix.has-prefix:focus-within {
+    outline: 2px solid Highlight;
+  }
+}
+@media (pointer: coarse) {
+  .has-prefix.has-prefix :is(input, select, textarea):not(.has-prefix [popover] *) {
+    min-block-size: var(--control-h);
+  }
 }
 .field-prefix {
   flex: 0 1 auto;

@@ -678,6 +678,7 @@ function ConditionRow(p: {
         (f?.kind === "select" && p.cond.op !== "in" ? (
           <Select
             label={t("Value")}
+            prefixLabel={false}
             value={p.cond.value}
             onChange={(e) => p.onChange({ ...p.cond, value: e.target.value })}
           >
@@ -691,6 +692,7 @@ function ConditionRow(p: {
         ) : f?.kind === "bool" ? (
           <Select
             label={t("Value")}
+            prefixLabel={false}
             value={p.cond.value}
             onChange={(e) => p.onChange({ ...p.cond, value: e.target.value })}
           >
@@ -701,6 +703,7 @@ function ConditionRow(p: {
         ) : (
           <Input
             label={t("Value")}
+            prefixLabel={false}
             value={p.cond.value}
             placeholder={
               p.cond.op === "in"

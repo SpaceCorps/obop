@@ -261,6 +261,7 @@ function EditDialog({
         />
         <Input
           label={t("Bulk calls a minute (0: none)")}
+          prefixLabel={false}
           type="number"
           min={0}
           max={1000}
@@ -269,6 +270,7 @@ function EditDialog({
         />
         <Input
           label={t("Uploads in ten minutes (0: none)")}
+          prefixLabel={false}
           type="number"
           min={0}
           max={10000}
