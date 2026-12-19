@@ -59,6 +59,18 @@
   "design-system-and-ui-guidelines": {
    "date": "2026-12-18",
    "slug": "obop-design-system-and-ui-rules"
+  },
+  "backups-restore-and-migrations": {
+   "date": "2026-12-19",
+   "slug": "backups-restore-and-migrations"
+  },
+  "books-protected-by-the-database": {
+   "date": "2026-12-19",
+   "slug": "books-protected-by-the-database"
+  },
+  "what-obop-is-and-is-not-yet": {
+   "date": "2026-12-19",
+   "slug": "what-obop-is-and-is-not-yet"
   }
  }
 }
