@@ -26,7 +26,7 @@ export const PLAN_WORDS = {
       : `Up to ${p.instances} instances. Each one is billed on its own and has its own AI allowance.`,
     // Dollars, the unit the proxy meters in. A token count is true for one model only (Haiku, the
     // price the figure was converted at), so no page states one (audit SGN5).
-    `AI allowance: US${p.aiCapUsd} per 30 days${p.instances > 1 ? " for each instance" : ""}`,
+    `AI allowance: US$${p.aiCapUsd} per 30 days${p.instances > 1 ? " for each instance" : ""}`,
     `Models: ${p.models.join(", ")}`,
     `Up to ${p.rpm} AI requests a minute`,
     "Every module, no held-back feature",
