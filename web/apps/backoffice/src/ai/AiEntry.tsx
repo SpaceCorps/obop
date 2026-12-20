@@ -64,6 +64,15 @@ export function AiEntry({ token }: { token: string }) {
     addEventListener("keydown", on);
     return () => removeEventListener("keydown", on);
   }, [live]);
+  // The sheet lies over the page. A link inside it (a proposal card's, to the approvals inbox) moves
+  // the page behind it, so the sheet gives way when the address changes; left open it would cover
+  // the very page the link opened.
+  useEffect(() => {
+    if (!open) return;
+    const on = () => setOpen(false);
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, [open]);
   if (!status) return null;
   return (
     <>

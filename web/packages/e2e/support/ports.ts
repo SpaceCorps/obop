@@ -13,6 +13,9 @@ export const PORT_VARIABLES = [
   "OBOP_E2E_SSOADMIN_PORT",
   "OBOP_E2E_IDP_PORT",
   "OBOP_E2E_BRAND_PORT",
+  // The instance with the AI assistant on (tests/ai-panel.spec.ts) and the scripted model it asks.
+  "OBOP_E2E_AI_PORT",
+  "OBOP_E2E_AIMODEL_PORT",
 ] as const;
 
 /**
