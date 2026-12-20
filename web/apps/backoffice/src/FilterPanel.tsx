@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { firstDayOfWeek, fmt, getCurrency, msg, t, useI18n } from "@obop/ui";
+import { PrefixBox, firstDayOfWeek, fmt, getCurrency, msg, t, useI18n } from "@obop/ui";
 import { getTime, type FieldMeta, type ModelMeta } from "./api.ts";
 import { loadFavorites, saveFavorites, type Favorite } from "./favorites.ts";
 import { FieldInput } from "./fields.tsx";
@@ -301,32 +301,36 @@ function CustomFilter({ fields, onAdd }: { fields: FieldMeta[]; onAdd: (c: Cond)
           }}
         >
           <div className="fp-row">
-            <select
-              aria-label={t("Filter field")}
-              value={f.name}
-              onChange={(e) => {
-                setFname(e.target.value);
-                setOp("");
-                reset();
-              }}
-            >
-              {usable.map((x) => (
-                <option key={x.name} value={x.name}>
-                  {fieldTitle(x)}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={t("Filter operator")}
-              value={cur}
-              onChange={(e) => setOp(e.target.value)}
-            >
-              {ops.map(([o, l]) => (
-                <option key={o} value={o}>
-                  {t(l)}
-                </option>
-              ))}
-            </select>
+            <PrefixBox text={t("Filter field")}>
+              <select
+                aria-label={t("Filter field")}
+                value={f.name}
+                onChange={(e) => {
+                  setFname(e.target.value);
+                  setOp("");
+                  reset();
+                }}
+              >
+                {usable.map((x) => (
+                  <option key={x.name} value={x.name}>
+                    {fieldTitle(x)}
+                  </option>
+                ))}
+              </select>
+            </PrefixBox>
+            <PrefixBox text={t("Filter operator")}>
+              <select
+                aria-label={t("Filter operator")}
+                value={cur}
+                onChange={(e) => setOp(e.target.value)}
+              >
+                {ops.map(([o, l]) => (
+                  <option key={o} value={o}>
+                    {t(l)}
+                  </option>
+                ))}
+              </select>
+            </PrefixBox>
           </div>
           <div className="fp-row">
             {(cur === "contains" || (cur === "is" && f.kind === "text")) && (
@@ -338,14 +342,16 @@ function CustomFilter({ fields, onAdd }: { fields: FieldMeta[]; onAdd: (c: Cond)
               />
             )}
             {(cur === "is" || cur === "isnot") && f.kind === "select" && (
-              <select aria-label={t("Value")} value={v} onChange={(e) => setV(e.target.value)}>
-                <option value="">{t("Choose…")}</option>
-                {f.options?.map((o) => (
-                  <option key={o} value={o}>
-                    {optionLabel(o, f)}
-                  </option>
-                ))}
-              </select>
+              <PrefixBox text={t("Value")}>
+                <select aria-label={t("Value")} value={v} onChange={(e) => setV(e.target.value)}>
+                  <option value="">{t("Choose…")}</option>
+                  {f.options?.map((o) => (
+                    <option key={o} value={o}>
+                      {optionLabel(o, f)}
+                    </option>
+                  ))}
+                </select>
+              </PrefixBox>
             )}
             {cur === "is" && f.kind === "ref" && (
               <FieldInput
@@ -355,14 +361,16 @@ function CustomFilter({ fields, onAdd }: { fields: FieldMeta[]; onAdd: (c: Cond)
               />
             )}
             {cur === "bool" && (
-              <select
-                aria-label={t("Value")}
-                value={v || "true"}
-                onChange={(e) => setV(e.target.value)}
-              >
-                <option value="true">{t("Yes")}</option>
-                <option value="false">{t("No")}</option>
-              </select>
+              <PrefixBox text={t("Value")}>
+                <select
+                  aria-label={t("Value")}
+                  value={v || "true"}
+                  onChange={(e) => setV(e.target.value)}
+                >
+                  <option value="true">{t("Yes")}</option>
+                  <option value="false">{t("No")}</option>
+                </select>
+              </PrefixBox>
             )}
             {cur === "range" && (
               <>
@@ -461,23 +469,27 @@ function GroupSection({ fields, state, view, setState }: Props) {
         <div className="fp-sort">
           <h4 id="fp-sort">{t("Sort by")}</h4>
           <div className="fp-row">
-            <select
-              aria-labelledby="fp-sort"
-              value={sort?.f ?? ""}
-              onChange={(e) =>
-                setState({
-                  ...state,
-                  sort: e.target.value ? { f: e.target.value, dir: sort?.dir ?? "asc" } : undefined,
-                })
-              }
-            >
-              <option value="">{t("Default order")}</option>
-              {sortable.map((f) => (
-                <option key={f.name} value={f.name}>
-                  {fieldTitle(f)}
-                </option>
-              ))}
-            </select>
+            <PrefixBox text={t("Sort by")}>
+              <select
+                aria-labelledby="fp-sort"
+                value={sort?.f ?? ""}
+                onChange={(e) =>
+                  setState({
+                    ...state,
+                    sort: e.target.value
+                      ? { f: e.target.value, dir: sort?.dir ?? "asc" }
+                      : undefined,
+                  })
+                }
+              >
+                <option value="">{t("Default order")}</option>
+                {sortable.map((f) => (
+                  <option key={f.name} value={f.name}>
+                    {fieldTitle(f)}
+                  </option>
+                ))}
+              </select>
+            </PrefixBox>
             {sort && (
               <button
                 type="button"

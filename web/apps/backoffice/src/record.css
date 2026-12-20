@@ -315,17 +315,9 @@ a.smartbtn:hover {
 }
 .frow > input,
 .frow > select,
-.frow > .dataclass > select {
+.frow > .control-wrap {
   flex: 1;
   min-inline-size: 7rem;
-}
-/* Beside the description the data class needs no caption: its label lends the row nothing, so the
-   select lays out as before. On a phone the caption shows (below). */
-.dataclass {
-  display: contents;
-}
-.dataclass > .flabel {
-  display: none;
 }
 /* Add field is the secondary button: it keeps its own width instead of outgrowing the primary one. */
 .add-field {
@@ -339,19 +331,15 @@ a.smartbtn:hover {
   .row.wrap.fieldrow {
     flex-wrap: nowrap;
   }
-  .fieldrow > .frow:first-child > select {
+  .fieldrow > .frow:first-child > :is(select, .control-wrap) {
     order: 1;
     flex-basis: 100%;
   }
-  .fieldrow > .frow > :is(input, select, .dataclass) {
+  .fieldrow > .frow > :is(input, select, .control-wrap) {
     min-inline-size: 0;
   }
-  .fieldrow > .frow:not(:first-child) > :is(input, select, .dataclass) {
+  .fieldrow > .frow:not(:first-child) > :is(input, select, .control-wrap) {
     flex-basis: 100%;
-  }
-  .dataclass,
-  .dataclass > .flabel {
-    display: flex;
   }
   .fieldrow label.check {
     padding-inline-end: var(--space-2);

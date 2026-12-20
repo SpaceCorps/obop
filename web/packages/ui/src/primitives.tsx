@@ -110,7 +110,28 @@ type FieldProps = {
   hint?: ReactNode;
   error?: ReactNode;
   required?: boolean;
+  /**
+   * Shows the label inside the control, in front of the value ("Language | English"), so a value
+   * is never read without the name of what it is the value of. The label element stays (visually
+   * hidden) and is still the control's accessible name; the copy inside the control is aria-hidden,
+   * so a screen reader does not say it twice. Default: on for a select and for the date, time and
+   * number inputs, whose value alone is ambiguous; off for a text input or textarea, whose typed
+   * text is its own label. `false` keeps the label above the control only.
+   */
+  prefixLabel?: boolean;
 };
+
+/** Input types whose bare value does not say what it is (a date, a time, an amount). */
+const PREFIXED_INPUT_TYPES = new Set(["date", "datetime-local", "month", "week", "time", "number"]);
+
+/** The label as text for the prefix, or null when it is not a plain string or number (an element
+ *  such as a label with an icon stays above the control). */
+function prefixText(label: ReactNode, wanted: boolean): string | null {
+  if (!wanted) return null;
+  if (typeof label === "string") return label.trim() || null;
+  if (typeof label === "number") return String(label);
+  return null;
+}
 
 function useFieldIds(id: string | undefined, hint: ReactNode, error: ReactNode) {
   const auto = useId();
@@ -128,12 +149,13 @@ function FieldShell({
   error,
   required,
   className,
+  inline,
   children,
-}: FieldProps & { base: string; className?: string; children: ReactNode }) {
+}: FieldProps & { base: string; className?: string; inline?: boolean; children: ReactNode }) {
   return (
     <div className={cx("field", !!error && "has-error", className)}>
       {label && (
-        <label className="flabel" htmlFor={base}>
+        <label className={cx("flabel", inline && "sr-only")} htmlFor={base}>
           {label}
           {required && (
             <span className="req" aria-hidden="true">
@@ -159,18 +181,84 @@ function FieldShell({
 
 export type InputProps = InputHTMLAttributes<HTMLInputElement> & FieldProps;
 
-export function Input({ label, hint, error, id, required, className, ...rest }: InputProps) {
+export function Input({
+  label,
+  hint,
+  error,
+  id,
+  required,
+  className,
+  prefixLabel,
+  ...rest
+}: InputProps) {
   const { base, describedBy } = useFieldIds(id, hint, error);
+  const prefix = prefixText(label, prefixLabel ?? PREFIXED_INPUT_TYPES.has(rest.type ?? "text"));
+  const control = (
+    <input
+      id={base}
+      required={required}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy}
+      {...rest}
+    />
+  );
   return (
-    <FieldShell {...{ base, label, hint, error, required, className }}>
-      <input
-        id={base}
-        required={required}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        {...rest}
-      />
+    <FieldShell {...{ base, label, hint, error, required, className }} inline={prefix !== null}>
+      {prefix === null ? (
+        control
+      ) : (
+        <span className="control-wrap has-prefix">
+          <FieldPrefix text={prefix} required={required} />
+          {control}
+        </span>
+      )}
     </FieldShell>
+  );
+}
+
+/** The label inside the control. aria-hidden: the label element is the accessible name. */
+function FieldPrefix({
+  text,
+  required,
+  title,
+}: {
+  text: string;
+  required?: boolean;
+  title?: string;
+}) {
+  return (
+    <span className="field-prefix" aria-hidden="true" title={title ?? text}>
+      <span className="field-prefix-text">{text}</span>
+      {required && <span className="req">*</span>}
+    </span>
+  );
+}
+
+/**
+ * The same box for a control that is not drawn by `Input` or `Select` (a bare `<select>` or
+ * `<input>` of a filter, a record form, a table toolbar). The control inside keeps its own
+ * accessible name (a `<label>`, `aria-label` or `aria-labelledby`): the prefix is aria-hidden and
+ * only shows it. Give the control no border of its own; the box has it.
+ */
+export function PrefixBox({
+  text,
+  required,
+  title,
+  className,
+  children,
+}: {
+  text: string;
+  required?: boolean;
+  /** A tooltip for the prefix (default: the text, which also shows a label that was truncated). */
+  title?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className={cx("control-wrap has-prefix", className)}>
+      <FieldPrefix text={text} required={required} title={title} />
+      {children}
+    </span>
   );
 }
 
@@ -183,13 +271,16 @@ export function Select({
   id,
   required,
   className,
+  prefixLabel,
   children,
   ...rest
 }: SelectProps) {
   const { base, describedBy } = useFieldIds(id, hint, error);
+  const prefix = prefixText(label, prefixLabel ?? true);
   return (
-    <FieldShell {...{ base, label, hint, error, required, className }}>
-      <span className="select-wrap">
+    <FieldShell {...{ base, label, hint, error, required, className }} inline={prefix !== null}>
+      <span className={cx("select-wrap", prefix !== null && "has-prefix")}>
+        {prefix !== null && <FieldPrefix text={prefix} required={required} />}
         <select
           id={base}
           required={required}

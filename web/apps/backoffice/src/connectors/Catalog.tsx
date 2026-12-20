@@ -127,6 +127,7 @@ function PolicyDialog({
         />
         <Select
           label={t("Legal basis for people’s own connections")}
+          prefixLabel={false}
           value={v.legal_basis}
           onChange={(e) => setV({ ...v, legal_basis: e.target.value })}
         >

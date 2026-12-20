@@ -803,3 +803,9 @@
     margin-inline-start: auto;
   }
 }
+
+/* A filter's field, operator, value and sort name themselves inside the control. Each box takes a
+   row's worth of width so the name and the value both stay readable in the narrow panel. */
+.fp-row > .has-prefix {
+  flex: 1 1 11rem;
+}
