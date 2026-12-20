@@ -608,6 +608,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "ai.autonomy_set",
         "ai.send",
     ] {
+        d.person_only(id);
         d.around(id, person_only());
     }
 }
