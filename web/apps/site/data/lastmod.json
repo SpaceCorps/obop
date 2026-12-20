@@ -132,7 +132,7 @@
     "date": "2026-12-14"
   },
   "/blog/": {
-    "hash": "fca672d18f1b6e37",
+    "hash": "1b555ed1d78223ba",
     "date": "2026-12-20"
   },
   "/blog/agent-autonomy-levels-in-obop/": {
@@ -163,6 +163,10 @@
     "hash": "a13965079e95d2b7",
     "date": "2026-12-11"
   },
+  "/blog/german-localisation-pack-datev-gobd-xrechnung/": {
+    "hash": "492da3bbcb07a200",
+    "date": "2026-12-20"
+  },
   "/blog/hosted-obop-with-an-ai-allowance-planned/": {
     "hash": "bf883a2940578816",
     "date": "2026-12-20"
@@ -186,6 +190,14 @@
   "/blog/obop-agent-tokens-scopes-and-revocation/": {
     "hash": "dbaa91b2cb0d470d",
     "date": "2026-12-14"
+  },
+  "/blog/obop-and-odoo-clean-room-reimplementation/": {
+    "hash": "509775d5c050b5e0",
+    "date": "2026-12-20"
+  },
+  "/blog/obop-apache-2-licence-and-no-paid-tier/": {
+    "hash": "b74b118eade49c62",
+    "date": "2026-12-20"
   },
   "/blog/obop-data-model-one-shared-model/": {
     "hash": "cf71a46b10255282",
@@ -228,7 +240,7 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "e66270fe439c327c",
+    "hash": "0c415b5ced4831a2",
     "date": "2026-12-20"
   },
   "/contact/": {
@@ -360,7 +372,7 @@
     "date": "2026-12-14"
   },
   "/de/blog/": {
-    "hash": "66124788d5a2488e",
+    "hash": "c46bee7323fe33f4",
     "date": "2026-12-20"
   },
   "/de/blog/e-invoicing-for-germany-and-sweden/": {
@@ -632,7 +644,7 @@
     "date": "2026-12-14"
   },
   "/es/blog/": {
-    "hash": "f16bffec9c5836fc",
+    "hash": "7cb6cb5885d8d240",
     "date": "2026-12-20"
   },
   "/es/blog/e-invoicing-for-germany-and-sweden/": {
@@ -792,7 +804,7 @@
     "date": "2026-12-14"
   },
   "/fi/blog/": {
-    "hash": "06d0085420ce2108",
+    "hash": "43537d2932ce6c0e",
     "date": "2026-12-20"
   },
   "/fi/blog/e-invoicing-for-germany-and-sweden/": {
@@ -952,7 +964,7 @@
     "date": "2026-12-14"
   },
   "/fr/blog/": {
-    "hash": "b91993239bb5b780",
+    "hash": "cc921971d0370d24",
     "date": "2026-12-20"
   },
   "/fr/blog/e-invoicing-for-germany-and-sweden/": {
@@ -1116,7 +1128,7 @@
     "date": "2026-12-14"
   },
   "/pl/blog/": {
-    "hash": "ed4fad78197db583",
+    "hash": "d922f7eb8e99cffe",
     "date": "2026-12-20"
   },
   "/pl/blog/e-invoicing-for-germany-and-sweden/": {
@@ -1300,7 +1312,7 @@
     "date": "2026-12-14"
   },
   "/sv/blog/": {
-    "hash": "a1d14d73c8b4e1a9",
+    "hash": "7456868e35f1cada",
     "date": "2026-12-20"
   },
   "/sv/blog/e-invoicing-for-germany-and-sweden/": {

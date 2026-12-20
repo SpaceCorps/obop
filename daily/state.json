@@ -71,6 +71,18 @@
   "what-obop-is-and-is-not-yet": {
    "date": "2026-12-19",
    "slug": "what-obop-is-and-is-not-yet"
+  },
+  "obop-vs-odoo-clean-room": {
+   "date": "2026-12-20",
+   "slug": "obop-and-odoo-clean-room-reimplementation"
+  },
+  "licence-apache-and-no-paid-tier": {
+   "date": "2026-12-20",
+   "slug": "obop-apache-2-licence-and-no-paid-tier"
+  },
+  "german-localization-pack": {
+   "date": "2026-12-20",
+   "slug": "german-localisation-pack-datev-gobd-xrechnung"
   }
  }
 }
