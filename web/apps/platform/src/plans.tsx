@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Notice, t } from "@obop/ui";
+import { useCallback, useEffect, useState } from "react";
+import { Button, Notice, t } from "@obop/ui";
 import { plans as fetchPlans, type Plan, type PlanId } from "./api.ts";
 
 /** The models on a key, as the people reading know them. */
@@ -23,34 +23,72 @@ export function tokens(n: number): string {
   );
 }
 
+export type PlansState = {
+  /** `null` until the plans arrive (or while they could not be fetched: see `failed`). */
+  list: Plan[] | null;
+  /** A new instance starts with a payment. */
+  billing: boolean;
+  /** The plans could not be fetched (no answer, or an error): `retry` asks again. */
+  failed: boolean;
+  retry: () => void;
+};
+
 /** The plans, and whether a new instance starts with a payment (`billing`) or at once. */
-export function usePlans(): { list: Plan[] | null; billing: boolean } {
+export function usePlans(): PlansState {
   const [list, setList] = useState<Plan[] | null>(null);
   const [billing, setBilling] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let live = true;
     void fetchPlans().then((r) => {
       if (!live) return;
-      setList(r.ok ? r.value.plans : []);
-      setBilling(r.ok && r.value.billing === true);
+      if (r.ok) {
+        setList(r.value.plans);
+        setBilling(r.value.billing === true);
+        setFailed(false);
+      } else {
+        // Not an empty list: "no plans" and "could not ask" are different things to be told.
+        setFailed(true);
+      }
     });
     return () => {
       live = false;
     };
+  }, [round]);
+  const retry = useCallback(() => {
+    setFailed(false);
+    setRound((n) => n + 1);
   }, []);
-  return { list, billing };
+  return { list, billing, failed, retry };
 }
 
 /** The three plans as cards to choose from (a radio group, so the arrow keys move between them). */
 export function PlanPicker({
   list,
+  failed = false,
+  onRetry,
   value,
   onChange,
 }: {
   list: Plan[] | null;
+  /** The plans could not be fetched: say so, and offer `onRetry`. */
+  failed?: boolean;
+  onRetry?: () => void;
   value: PlanId;
   onChange: (id: PlanId) => void;
 }) {
+  if (list === null && failed)
+    return (
+      <div className="plan-failed" role="alert">
+        <Notice tone="warning" title={t("The plans could not be loaded.")} />
+        {onRetry && (
+          <Button variant="ghost" icon="replay" onClick={onRetry}>
+            {t("Try again")}
+          </Button>
+        )}
+      </div>
+    );
   if (list === null) return <p className="hint">{t("Loading plans…")}</p>;
   if (list.length === 0) return <Notice tone="warning" title={t("Plans are not available.")} />;
   return (

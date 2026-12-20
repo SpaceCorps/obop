@@ -1,0 +1,128 @@
+// The one rule for an instance name, as the server applies it (the platform crate,
+// `crates/kernel/obop-platform/src/names.rs`): the sign-up app shows the address a name becomes
+// and the reason a name is refused before anything is paid (D110, audit SGN9). Both sides are
+// tested against `names.fixtures.json`; change the rule in both places and in the fixtures.
+//
+// A name becomes the address part `<slug>`: lowercase letters a to z, digits and single hyphens,
+// 3 to 30 characters. Accented Latin letters are folded to plain ones (ä to a, ß to ss). Spaces
+// and ASCII punctuation become a hyphen. Any other character (Cyrillic, Greek, CJK, symbols) is
+// refused, because turning it into a hyphen silently would give the person an address that
+// looks nothing like what they typed.
+
+/** Shortest and longest address part. */
+export const SLUG_MIN = 3;
+export const SLUG_MAX = 30;
+/** The longest name as typed, in characters (it is shown in the list of instances). */
+export const NAME_MAX = 80;
+
+/** Names no instance may take: the control plane's own addresses and the ones people expect. */
+export const RESERVED: readonly string[] = [
+  "www",
+  "app",
+  "api",
+  "admin",
+  "administrator",
+  "root",
+  "status",
+  "community",
+  "forum",
+  "docs",
+  "blog",
+  "help",
+  "support",
+  "billing",
+  "login",
+  "signin",
+  "signup",
+  "register",
+  "account",
+  "accounts",
+  "auth",
+  "oauth",
+  "mail",
+  "smtp",
+  "imap",
+  "pop",
+  "ftp",
+  "ns1",
+  "ns2",
+  "mx",
+  "cdn",
+  "static",
+  "assets",
+  "dashboard",
+  "console",
+  "platform",
+  "control",
+  "obop",
+  "spacecorps",
+  "security",
+];
+
+/** Why a name is not accepted; `serverMessage.ts` has the sentence of each. */
+export type NameProblem = "length" | "characters" | "reserved" | "too_long";
+
+export type NameCheck = { ok: true; slug: string } | { ok: false; problem: NameProblem };
+
+/** The plain letters an accented Latin letter stands for, as `[letters, plain]` rows. */
+const FOLD_ROWS: readonly (readonly [string, string])[] = [
+  ["àáâãäåāăąÀÁÂÃÄÅĀĂĄ", "a"],
+  ["æÆ", "ae"],
+  ["çćĉċčÇĆĈĊČ", "c"],
+  ["ďđĎĐ", "d"],
+  ["èéêëēĕėęěÈÉÊËĒĔĖĘĚ", "e"],
+  ["ĝğġģĜĞĠĢ", "g"],
+  ["ìíîïīĭįıÌÍÎÏĪĬĮİ", "i"],
+  ["ķĶ", "k"],
+  ["ĺļľłĹĻĽŁ", "l"],
+  ["ñńņňÑŃŅŇ", "n"],
+  ["òóôõöøōŏőÒÓÔÕÖØŌŎŐ", "o"],
+  ["œŒ", "oe"],
+  ["ŕřŔŘ", "r"],
+  ["śŝşšŚŜŞŠ", "s"],
+  ["ßẞ", "ss"],
+  ["ţťŢŤ", "t"],
+  ["þÞ", "th"],
+  ["ùúûüūŭůűųÙÚÛÜŪŬŮŰŲ", "u"],
+  ["ýÿÝŸ", "y"],
+  ["źżžŹŻŽ", "z"],
+];
+
+const FOLD = new Map<string, string>();
+for (const [letters, plain] of FOLD_ROWS) for (const c of letters) FOLD.set(c, plain);
+
+// The characters Rust's `char::is_whitespace` counts (the Unicode White_Space property), which
+// is not quite what JavaScript's `\s` and `trim()` count (U+0085 and U+FEFF differ).
+const SPACE = "[\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+const SPACE_AT_ENDS = new RegExp(`^${SPACE}+|${SPACE}+$`, "gu");
+const IS_SPACE = new RegExp(`^${SPACE}$`, "u");
+
+function trimmed(name: string): string {
+  return name.replace(SPACE_AT_ENDS, "");
+}
+
+/** The address part of `name`, or why there is none. Does not look at the reserved list. */
+export function slugOf(name: string): NameCheck {
+  let out = "";
+  for (const c of trimmed(name)) {
+    if (/^[A-Za-z0-9]$/.test(c)) out += c.toLowerCase();
+    else if (FOLD.has(c)) out += FOLD.get(c);
+    else if (c.charCodeAt(0) < 128 || IS_SPACE.test(c)) out += "-";
+    else return { ok: false, problem: "characters" };
+  }
+  const slug = out
+    .split("-")
+    .filter((part) => part !== "")
+    .join("-");
+  return slug.length >= SLUG_MIN && slug.length <= SLUG_MAX
+    ? { ok: true, slug }
+    : { ok: false, problem: "length" };
+}
+
+/** The address part of a name a person may take for a new instance. */
+export function checkName(name: string): NameCheck {
+  if ([...trimmed(name)].length > NAME_MAX) return { ok: false, problem: "too_long" };
+  const r = slugOf(name);
+  if (!r.ok) return r;
+  return RESERVED.includes(r.slug) ? { ok: false, problem: "reserved" } : r;
+}

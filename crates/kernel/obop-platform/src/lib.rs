@@ -7,8 +7,10 @@ pub mod billing;
 #[cfg(test)]
 mod billing_events_tests;
 pub mod llmproxy;
+pub mod names;
 pub mod plans;
 pub mod provision;
+pub mod recovery;
 pub mod settings;
 pub mod sliplane;
 #[cfg(test)]
@@ -105,29 +107,92 @@ pub struct Platform {
     billing: std::sync::Mutex<Option<Arc<dyn billing::Billing>>>,
     /// The llmproxy, when the operator set it up (D110).
     llm: std::sync::Mutex<Option<Arc<dyn llmproxy::LlmProxy>>>,
+    /// Seconds since the epoch the control plane works by; 0 means the real clock (tests set it).
+    clock_at: std::sync::atomic::AtomicU64,
+    /// When attempts at setting an instance up happen.
+    retry: std::sync::Mutex<recovery::RetryPolicy>,
+    /// The instances this process is setting up or deleting right now, one thread each.
+    active: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// The address of a client is read from the proxy's headers (`--trust-proxy`).
+    trust_proxy: std::sync::atomic::AtomicBool,
+    /// The most the AI allowance of a new key may be, in USD: set while Stripe is in test mode,
+    /// so a test sign-up cannot spend the proxy's money (D110, audit PRX3).
+    key_cap_usd: std::sync::Mutex<Option<f64>>,
+    /// The `ALERT` lines printed so far (see `recovery`).
+    alerts: std::sync::Mutex<Vec<String>>,
 }
 
-/// A hash of the owner for the proxy's key metadata: no email, no name.
-fn owner_hash(owner: &str) -> String {
-    use sha2::{Digest, Sha256};
-    obop_keys::hex(&Sha256::digest(owner.as_bytes())[..8])
+/// A keyed hash of `data` for `purpose`, under a secret that never leaves this database: 16 hex
+/// digits that nobody can recompute from `data` without the secret (an unsalted hash of an email
+/// address or an IP address could be, by trying every candidate), and that still say "the same
+/// again". The secret is made on first use.
+fn keyed_ref(backend: &Arc<dyn Backend>, purpose: &str, data: &str) -> Result<String, String> {
+    const MODEL: &str = "platform_meta";
+    const ID: &str = "owner_ref_key";
+    let secret = match backend.get(MODEL, ID)? {
+        Some(f) => f
+            .get("secret")
+            .and_then(J::as_str)
+            .ok_or("the reference key is malformed")?
+            .to_string(),
+        None => {
+            let fresh = obop_keys::hex(&obop_keys::random::<32>());
+            let mut f = Fields::new();
+            f.insert("secret".into(), J::from(fresh.as_str()));
+            match backend.insert(MODEL, ID, &f) {
+                Ok(()) => fresh,
+                // Another process made it first: use theirs.
+                Err(_) => backend
+                    .get(MODEL, ID)?
+                    .and_then(|f| f.get("secret").and_then(J::as_str).map(String::from))
+                    .ok_or("the reference key could not be made")?,
+            }
+        }
+    };
+    let ring = obop_keys::KeyRing::from_secrets(&secret, &[])?;
+    let key = ring.current().ok_or("no key")?.id().to_string();
+    let tag = ring
+        .mac(&key, purpose, data.as_bytes())
+        .map_err(|e| e.to_string())?;
+    Ok(obop_keys::hex(&tag[..8]))
 }
+
+/// An opaque reference to an owner for the proxy's key metadata: no email, no name, and not an
+/// unsalted hash of either (see `keyed_ref`).
+fn owner_ref(backend: &Arc<dyn Backend>, owner: &str) -> Result<String, String> {
+    keyed_ref(backend, "llmproxy-owner-ref", &owner.trim().to_lowercase())
+}
+
+/// The part of an address that one visitor holds: the address of an IPv4 client, the /64 of an
+/// IPv6 one (a single home network hands out all of its 2^64 addresses). An IPv4 client that
+/// reaches a dual-stack socket (`--addr [::]:8080`) has the peer address `::ffff:a.b.c.d`; that
+/// is its IPv4 address, so it is read as one, or the first 64 bits (all zero) would put every
+/// IPv4 client of the server into one bucket.
+fn address_bucket(addr: &str) -> String {
+    match addr.parse::<std::net::IpAddr>().map(|a| a.to_canonical()) {
+        Ok(std::net::IpAddr::V6(v6)) => {
+            let o = v6.octets();
+            format!(
+                "{:x}:{:x}:{:x}:{:x}::/64",
+                u16::from_be_bytes([o[0], o[1]]),
+                u16::from_be_bytes([o[2], o[3]]),
+                u16::from_be_bytes([o[4], o[5]]),
+                u16::from_be_bytes([o[6], o[7]]),
+            )
+        }
+        Ok(a) => a.to_string(),
+        Err(_) => addr.to_string(),
+    }
+}
+
+/// Sign-ups one address may make in an hour: room for a person who mistypes, not for a script
+/// (D110, audit BIL11).
+pub const SIGNUPS_PER_ADDRESS_PER_HOUR: u64 = 5;
 
 /// `Some(slug)` when `name` can be a subdomain: 3 to 30 characters, lowercase letters, digits
-/// and single hyphens inside.
+/// and single hyphens inside (see `names` for what is folded and what is refused).
 pub fn slugify(name: &str) -> Option<String> {
-    let s: String = name
-        .trim()
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    let s = s
-        .split('-')
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    (3..=30).contains(&s.len()).then_some(s)
+    names::slug_of(name).ok()
 }
 
 fn now() -> u64 {
@@ -149,7 +214,46 @@ impl Platform {
             public_url: std::sync::Mutex::default(),
             billing: std::sync::Mutex::default(),
             llm: std::sync::Mutex::default(),
+            clock_at: std::sync::atomic::AtomicU64::new(0),
+            retry: std::sync::Mutex::default(),
+            active: std::sync::Mutex::default(),
+            trust_proxy: std::sync::atomic::AtomicBool::new(false),
+            key_cap_usd: std::sync::Mutex::new(None),
+            alerts: std::sync::Mutex::default(),
         })
+    }
+
+    /// Read the address of a client from the proxy's headers (`--trust-proxy`), for the limit
+    /// on sign-ups.
+    pub fn set_trust_proxy(&self, on: bool) {
+        self.trust_proxy
+            .store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn trust_proxy(&self) -> bool {
+        self.trust_proxy.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Cap the allowance of every AI key made from now on (and of every key a plan change or an
+    /// unblock re-applies) at `usd`; `None` lifts the cap.
+    pub fn set_key_cap_usd(&self, usd: Option<f64>) {
+        *self
+            .key_cap_usd
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = usd;
+    }
+
+    /// The limits of a key for `plan`, under the cap in force.
+    fn key_limits(&self, plan: &plans::Plan) -> llmproxy::KeyLimits {
+        let mut l = llmproxy::KeyLimits::for_plan(plan);
+        if let Some(cap) = *self
+            .key_cap_usd
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            l.max_budget_usd = l.max_budget_usd.min(cap);
+        }
+        l
     }
 
     pub fn set_billing(&self, b: Option<Arc<dyn billing::Billing>>) {
@@ -178,6 +282,16 @@ impl Platform {
         if self.llm().is_none() {
             v.push("AI is not configured (OBOP_LLMPROXY_URL, OBOP_LLMPROXY_MASTER_KEY): instances get no AI key.".into());
         }
+        if !self.trust_proxy() {
+            v.push(format!("Sign-ups are limited to {SIGNUPS_PER_ADDRESS_PER_HOUR} an hour for each client address. Behind a proxy or a load balancer, set --trust-proxy (OBOP_TRUST_PROXY=1), or every client counts as the proxy's address and they share one limit."));
+        }
+        if let Some(cap) = *self
+            .key_cap_usd
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            v.push(format!("Stripe is in TEST mode: the AI key of every new instance is capped at {cap:.2} USD (OBOP_STRIPE_TEST_FUNDS=1 gives test instances the allowance of their plan)."));
+        }
         v
     }
 
@@ -190,6 +304,35 @@ impl Platform {
             .resolve(token)
             .map(|p| p.id)
             .ok_or_else(|| "not signed in".to_string())
+    }
+
+    /// Count a sign-up from `client` (an address) against the limit of its address. `Err` is the
+    /// seconds until the hour of the first one ends. An empty address (a call that did not come
+    /// over a socket) is not counted: there is nothing to key it on. The counter is keyed by a
+    /// keyed hash of the address, so the database holds no address, and expires with the hour.
+    pub fn signup_allowed(&self, client: &str) -> Result<(), u64> {
+        // No key (an empty address, or a database that cannot make one): no limit. A limiter
+        // must not take sign-up down with the database.
+        let Some(key) = self.signup_key(client) else {
+            return Ok(());
+        };
+        obop_storage::limit::hit(
+            &*self.backend,
+            &key,
+            SIGNUPS_PER_ADDRESS_PER_HOUR,
+            3_600_000,
+        )
+    }
+
+    /// The counter of the sign-up limit for `client`: the keyed hash of its address bucket, so
+    /// the database holds no address and nobody can read one back from it.
+    fn signup_key(&self, client: &str) -> Option<String> {
+        if client.is_empty() {
+            return None;
+        }
+        keyed_ref(&self.backend, "signup-limit", &address_bucket(client))
+            .ok()
+            .map(|tag| format!("platform.signup:{tag}"))
     }
 
     /// Create an account and sign it in.
@@ -240,7 +383,7 @@ impl Platform {
         pay: bool,
     ) -> Result<(Instance, Option<String>), String> {
         let owner = self.owner(token)?;
-        let slug = slugify(name).ok_or("name must be 3 to 30 letters, digits or hyphens")?;
+        let slug = names::check(name).map_err(|e| e.message().to_string())?;
         let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
         let billing = if pay { self.billing() } else { None };
         // Several control-plane processes may share the database: the name check and the insert
@@ -304,7 +447,7 @@ impl Platform {
             "image".into(),
             J::from(self.provisioner.image().unwrap_or_default()),
         );
-        f.insert("created_at".into(), J::from(now()));
+        f.insert("created_at".into(), J::from(self.clock()));
         self.backend.insert(TABLE, &id, &f)?;
         drop(names);
         let Some(b) = billing else {
@@ -347,32 +490,9 @@ impl Platform {
         Ok(true)
     }
 
-    /// The background work of making an instance real: its update token, its AI key, then the
-    /// provisioner. The record turns `running` or `failed`; a key made for an instance that did
-    /// not start is deleted again.
-    fn spawn_provision(self: &Arc<Self>, id: &str) {
-        let (me, rec) = (self.clone(), id.to_string());
-        std::thread::spawn(move || {
-            let mut patch = Fields::new();
-            let result = me.provision(&rec);
-            match result {
-                Ok(p) => {
-                    patch.insert("status".into(), J::from("running"));
-                    patch.insert("phase".into(), J::from(""));
-                    patch.insert("url".into(), J::from(p.url));
-                    patch.insert("external_id".into(), J::from(p.external_id));
-                }
-                Err(e) => {
-                    patch.insert("status".into(), J::from("failed"));
-                    patch.insert("phase".into(), J::from(""));
-                    patch.insert("error".into(), J::from(e));
-                    me.drop_key(&rec);
-                }
-            }
-            me.finish_record(&rec, &patch);
-        });
-    }
-
+    /// One attempt at making an instance real: its update token, its AI key, then the
+    /// provisioner. The caller (`recovery`) turns the result into `running`, a retry or `failed`
+    /// and cleans up after a failure.
     fn provision(&self, id: &str) -> Result<provision::Provisioned, String> {
         let f = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
         let g = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
@@ -390,17 +510,25 @@ impl Platform {
         let mut ai = None;
         if let Some(llm) = self.llm() {
             self.set_phase(id, "Creating the AI key");
+            // A key an earlier attempt left (its deletion was refused) goes first: nothing holds
+            // its secret, and one instance never has two.
+            if !g("ai_key_id").is_empty() {
+                self.drop_key(id);
+            }
             let k = llm
                 .generate(&llmproxy::NewKey {
-                    alias: format!("obop-{slug}"),
-                    limits: llmproxy::KeyLimits::for_plan(plan),
+                    // One alias per instance, so a retry meets its own key and nobody else's.
+                    alias: format!("obop-{id}"),
+                    limits: self.key_limits(plan),
                     instance: slug.clone(),
                     plan: plan.id.into(),
-                    owner_hash: owner_hash(&owner),
+                    owner_ref: owner_ref(&self.backend, &owner)?,
                 })
                 .map_err(|e| format!("the AI key could not be made: {e}"))?;
             let mut p = Fields::new();
             p.insert("ai_key_id".into(), J::from(k.id.as_str()));
+            // The new key supersedes whatever an old, refused deletion was still to remove.
+            p.insert("ai_sync".into(), J::from(""));
             self.backend.update(TABLE, id, &p)?;
             ai = Some(provision::AiEnv {
                 base_url: llm.base_url(),
@@ -420,7 +548,17 @@ impl Platform {
             ai,
         };
         let report = |ph: &str| self.set_phase(id, ph);
-        self.provisioner.create(&spec, &report)
+        // The provider's id of the service goes on the record the moment the service exists,
+        // before the long wait for it to come up. A stop in that wait then leaves the id where
+        // the clean-up of the next attempt reads it (`recovery::clean_up_attempt` hands it to the
+        // provisioner's `delete`), so the retry never meets a service of its own that no record
+        // names (audit PRX5, BIL3).
+        let on_service = |ext: &str| {
+            let mut p = Fields::new();
+            p.insert("external_id".into(), J::from(ext));
+            self.finish_record(id, &p);
+        };
+        self.provisioner.create_noting(&spec, &report, &on_service)
     }
 
     // ---- the instance's AI key (D110) -----------------------------------------------------
@@ -457,7 +595,7 @@ impl Platform {
             return;
         };
         let limits = plans::plan(f.get("plan").and_then(J::as_str).unwrap_or(""))
-            .map(llmproxy::KeyLimits::for_plan);
+            .map(|p| self.key_limits(p));
         let r = match (op, limits) {
             ("block", _) => llm.block(key),
             ("delete", _) => llm.delete(key),
@@ -480,20 +618,26 @@ impl Platform {
         self.finish_record(id, &p);
     }
 
-    /// End the instance's Stripe subscription; a refusal is remembered and retried.
-    fn cancel_subscription(&self, id: &str) {
+    /// End the instance's Stripe subscription; a refusal is remembered and retried. True when
+    /// no subscription is left to end.
+    fn cancel_subscription(&self, id: &str) -> bool {
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
-            return;
+            return false;
         };
         let sub = f
             .get("stripe_subscription")
             .and_then(J::as_str)
             .unwrap_or("");
-        if sub.is_empty() {
-            return;
-        }
         let mut p = Fields::new();
-        match self
+        if sub.is_empty() {
+            // Nothing to end: a debt that an earlier end already paid is forgotten.
+            if f.get("billing_sync").and_then(J::as_str) == Some("cancel") {
+                p.insert("billing_sync".into(), J::from(""));
+                self.finish_record(id, &p);
+            }
+            return true;
+        }
+        let ended = match self
             .billing()
             .ok_or("billing is not set up".to_string())
             .and_then(|b| b.cancel(sub))
@@ -501,13 +645,19 @@ impl Platform {
             Ok(()) => {
                 p.insert("billing_sync".into(), J::from(""));
                 p.insert("stripe_subscription".into(), J::from(""));
+                true
             }
             Err(e) => {
-                eprintln!("platform: the subscription of instance {id} could not be ended: {e}");
+                eprintln!(
+                    "platform: the subscription of instance {id} could not be ended: {}",
+                    recovery::redact(&e)
+                );
                 p.insert("billing_sync".into(), J::from("cancel"));
+                false
             }
-        }
+        };
         self.finish_record(id, &p);
+        ended
     }
 
     /// Retry every key change and subscription end that was refused. Called by a timer in
@@ -544,13 +694,14 @@ impl Platform {
         todo.len() + cancels.len()
     }
 
-    /// Run `reconcile_keys` every `every`, for the life of the process.
+    /// Run `reconcile` at once (what a restart left is taken up now) and then every `every`,
+    /// for the life of the process. A pass that panics does not end the timer.
     pub fn spawn_reconciler(self: &Arc<Self>, every: std::time::Duration) {
         let me = self.clone();
         std::thread::spawn(move || {
             loop {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| me.reconcile()));
                 std::thread::sleep(every);
-                me.reconcile_keys();
             }
         });
     }
@@ -1007,6 +1158,15 @@ impl Platform {
     fn set_phase(&self, id: &str, phase: &str) {
         let mut p = Fields::new();
         p.insert("phase".into(), J::from(phase));
+        // A set-up or a deletion that is under way shows it is alive each time it reports.
+        if let Ok(Some(f)) = self.backend.get(TABLE, id)
+            && f.get("lease_until").and_then(J::as_u64).unwrap_or(0) > 0
+        {
+            p.insert(
+                "lease_until".into(),
+                J::from(self.clock() + self.retry_policy().lease),
+            );
+        }
         let _ = self.backend.update(TABLE, id, &p);
     }
 
@@ -1024,54 +1184,29 @@ impl Platform {
 
     /// Start tearing an instance down. Returns at once with status `deleting`; the provisioner
     /// (a Sliplane service and a database, which takes a while) runs in the background and the
-    /// record turns `deleted`, or `failed` with the reason so the delete can be retried.
+    /// record turns `deleted`, or `failed` so the delete can be retried. Asking again for a
+    /// deletion whose thread is gone (the process stopped) takes it up again.
     pub fn delete_instance(self: &Arc<Self>, token: &str, id: &str) -> Result<Instance, String> {
         let mut i = self.get(token, id)?;
         let never_started = i.status == "awaiting_payment";
         match i.status.as_str() {
-            "deleting" => return Ok(i),
+            "deleting" => {
+                self.spawn_delete(id);
+                return Ok(i);
+            }
             "provisioning" => return Err("wait until provisioning finishes".into()),
             _ => {}
         }
-        let f = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
-        let ext = f
-            .get("external_id")
-            .and_then(J::as_str)
-            .unwrap_or("")
-            .to_string();
         let mut p = Fields::new();
         p.insert("status".into(), J::from("deleting"));
         p.insert("error".into(), J::from(""));
+        p.insert("failure".into(), J::from(""));
         p.insert("phase".into(), J::from("Queued"));
+        p.insert("delete_never_started".into(), J::from(never_started));
+        p.insert("lease_until".into(), J::from(0u64));
         self.backend.update(TABLE, id, &p)?;
         i.status = "deleting".into();
-        let (me, slug, rec) = (self.clone(), i.slug.clone(), id.to_string());
-        std::thread::spawn(move || {
-            let report = |ph: &str| me.set_phase(&rec, ph);
-            let mut patch = Fields::new();
-            patch.insert("phase".into(), J::from(""));
-            let torn = if never_started {
-                Ok(())
-            } else {
-                me.provisioner.delete(&slug, &ext, &report)
-            };
-            match torn {
-                Ok(()) => {
-                    patch.insert("status".into(), J::from("deleted"));
-                }
-                Err(e) => {
-                    patch.insert("status".into(), J::from("failed"));
-                    patch.insert("error".into(), J::from(format!("delete failed: {e}")));
-                }
-            }
-            let deleted = patch.get("status").and_then(J::as_str) == Some("deleted");
-            me.finish_record(&rec, &patch);
-            if deleted {
-                // The key and the subscription end with the instance (D110).
-                me.sync_key(&rec, "delete");
-                me.cancel_subscription(&rec);
-            }
-        });
+        self.spawn_delete(id);
         Ok(i)
     }
 }
@@ -1127,6 +1262,12 @@ pub struct Api(pub Arc<Platform>);
 impl obop_http::PlatformApi for Api {
     fn signup(&self, email: &str, password: &str) -> Result<String, String> {
         Platform::signup(&self.0, email, password)
+    }
+    fn trust_proxy(&self) -> bool {
+        self.0.trust_proxy()
+    }
+    fn signup_allowed(&self, client: &str) -> Result<(), u64> {
+        self.0.signup_allowed(client)
     }
     fn login(&self, email: &str, password: &str) -> Result<String, String> {
         Platform::login(&self.0, email, password)
@@ -1238,6 +1379,90 @@ mod tests {
     }
 
     #[test]
+    fn a_sign_up_limit_counts_each_address_and_keeps_none() {
+        let (p, _) = platform();
+        for n in 1..=SIGNUPS_PER_ADDRESS_PER_HOUR {
+            assert!(p.signup_allowed("203.0.113.9").is_ok(), "sign-up {n}");
+        }
+        let wait = p.signup_allowed("203.0.113.9").unwrap_err();
+        assert!((1..=3600).contains(&wait), "{wait}");
+        // Another address is another visitor.
+        assert!(p.signup_allowed("203.0.113.10").is_ok());
+        // An IPv6 client holds its whole /64.
+        for _ in 0..SIGNUPS_PER_ADDRESS_PER_HOUR {
+            assert!(p.signup_allowed("2001:db8:1:2:aaaa::1").is_ok());
+        }
+        assert!(p.signup_allowed("2001:db8:1:2:bbbb::7").is_err());
+        assert!(p.signup_allowed("2001:db8:1:3::1").is_ok());
+        // No address, no key to count on: not limited.
+        for _ in 0..20 {
+            assert!(p.signup_allowed("").is_ok());
+        }
+        // The counter is keyed by a hash under the database's own secret: it holds no address,
+        // is the same for one bucket, and differs between buckets and between databases.
+        let a = p.signup_key("203.0.113.9").unwrap();
+        assert!(!a.contains("203.0.113") && !a.contains("2001"), "{a}");
+        assert_eq!(Some(&a), p.signup_key("203.0.113.9").as_ref());
+        assert_ne!(Some(&a), p.signup_key("203.0.113.10").as_ref());
+        assert_eq!(
+            p.signup_key("2001:db8:1:2:aaaa::1"),
+            p.signup_key("2001:db8:1:2:bbbb::7")
+        );
+        assert!(p.signup_key("").is_none());
+        let (other, _) = platform();
+        assert_ne!(Some(&a), other.signup_key("203.0.113.9").as_ref());
+        // The start says what the limit counts, until the operator says a proxy is in front.
+        let said = |p: &Platform| {
+            p.announce()
+                .iter()
+                .any(|l| l.contains("Sign-ups are limited"))
+        };
+        assert!(said(&p));
+        p.set_trust_proxy(true);
+        assert!(!said(&p));
+    }
+
+    #[test]
+    fn an_ipv4_client_of_a_dual_stack_socket_keeps_its_own_bucket() {
+        // `--addr [::]:8080` serves IPv4 and IPv6 on one socket, and the peer of an IPv4 client
+        // is then its address written as an IPv4-mapped IPv6 one. That is the client's IPv4
+        // address, not a member of one /64 that every IPv4 visitor would share.
+        assert_eq!(address_bucket("::ffff:203.0.113.9"), "203.0.113.9");
+        assert_eq!(
+            address_bucket("::ffff:203.0.113.9"),
+            address_bucket("203.0.113.9"),
+            "one visitor, however its address is written"
+        );
+        assert_ne!(
+            address_bucket("::ffff:203.0.113.9"),
+            address_bucket("::ffff:198.51.100.7")
+        );
+        // An IPv6 address that is not a mapped one still counts by its /64.
+        assert_eq!(address_bucket("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+        assert_ne!(
+            address_bucket("::ffff:203.0.113.9"),
+            address_bucket("::1"),
+            "a mapped address is no member of the bucket of ::/64"
+        );
+        // What the visitor sees: five sign-ups from one IPv4 client end that client's hour, and
+        // nobody else's, whether it comes in over the mapped form or the plain one.
+        let (p, _) = platform();
+        for n in 1..=SIGNUPS_PER_ADDRESS_PER_HOUR {
+            assert!(
+                p.signup_allowed("::ffff:203.0.113.9").is_ok(),
+                "sign-up {n}"
+            );
+        }
+        assert!(p.signup_allowed("::ffff:203.0.113.9").is_err());
+        assert!(p.signup_allowed("203.0.113.9").is_err(), "the same client");
+        assert!(
+            p.signup_allowed("::ffff:198.51.100.7").is_ok(),
+            "another IPv4 client is not held up by the first"
+        );
+        assert!(p.signup_allowed("::ffff:192.0.2.44").is_ok());
+    }
+
+    #[test]
     fn slugs() {
         assert_eq!(
             slugify("  Acme Trading Ltd. ").as_deref(),
@@ -1338,7 +1563,15 @@ mod tests {
         *fake.delete_fail.lock().unwrap() = Some("sliplane unreachable".into());
         p.delete_instance(&t, &i.id).unwrap();
         let failed = wait_for(&p, &t, &i.id, "failed");
-        assert!(failed.error.contains("sliplane unreachable"));
+        // The customer reads a neutral sentence; the provisioner's words stay on the record.
+        assert_eq!(failed.error, recovery::DELETE_FAILED);
+        let f = p.backend.get(TABLE, &i.id).unwrap().unwrap();
+        assert!(
+            f["failure"]
+                .as_str()
+                .unwrap()
+                .contains("sliplane unreachable")
+        );
         *fake.delete_fail.lock().unwrap() = None;
         p.delete_instance(&t, &i.id).unwrap();
         wait_for_gone(&p, &t, &i.id);
@@ -1387,7 +1620,9 @@ mod tests {
         *fake.fail_with.lock().unwrap() = Some("no capacity".into());
         let i = p.create_instance(&t, "alpha-one").unwrap();
         let i = wait_for(&p, &t, &i.id, "failed");
-        assert_eq!(i.error, "no capacity");
+        assert_eq!(i.error, recovery::SETUP_FAILED);
+        let f = p.backend.get(TABLE, &i.id).unwrap().unwrap();
+        assert_eq!(f["failure"], "no capacity");
         let d = p.delete_instance(&t, &i.id).unwrap();
         assert_eq!(d.status, "deleting", "delete returns at once");
         for _ in 0..200 {
@@ -1624,3 +1859,6 @@ mod update_tests;
 
 #[cfg(test)]
 mod hosted_tests;
+
+#[cfg(test)]
+mod recovery_tests;

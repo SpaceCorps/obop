@@ -1201,6 +1201,18 @@ pub async fn serve_on(
 /// What the control-plane routes need from the platform (implemented by `obop-platform`).
 pub trait PlatformApi: Send + Sync {
     fn signup(&self, email: &str, password: &str) -> Result<String, String>;
+    /// Whether the address of a client is read from the header of a proxy in front of the
+    /// control plane (`--trust-proxy`), as for every other limit (`addr::client_address`).
+    fn trust_proxy(&self) -> bool {
+        false
+    }
+    /// Count a sign-up from `client` (the address, empty when the call did not come over a
+    /// socket) against its limit: `Err(seconds)` says how long until it may sign up again.
+    /// Called before the sign-up, so a script cannot get past it by sending its requests at
+    /// once.
+    fn signup_allowed(&self, _client: &str) -> Result<(), u64> {
+        Ok(())
+    }
     fn login(&self, email: &str, password: &str) -> Result<String, String>;
     /// First sign-in step; a second factor may be demanded (D53).
     fn login_step(
@@ -1477,11 +1489,38 @@ async fn p_update_rollback(State(api): Api, h: HeaderMap) -> Response {
     blocking(move || update_answer(api.update_rollback(bearer(&h)))).await
 }
 
-async fn p_signup(State(api): Api, Json(b): Json<J>) -> Response {
-    blocking(move || p_signup_blocking(api, b)).await
+async fn p_signup(
+    State(api): Api,
+    parts: axum::http::request::Parts,
+    Json(b): Json<J>,
+) -> Response {
+    let client = addr::client_address(api.trust_proxy(), &parts.headers, &parts.extensions);
+    blocking(move || p_signup_blocking(api, &client, b)).await
 }
 
-fn p_signup_blocking(api: Arc<dyn PlatformApi>, b: J) -> Response {
+/// The answer to a sign-up the limit refused: 429 and the time to wait. The limit counts an hour,
+/// so the hint of a 429 that says "a minute" would be wrong here: it points at `Retry-After`.
+fn too_many_signups(wait: u64) -> Response {
+    let mut r = (
+        StatusCode::TOO_MANY_REQUESTS,
+        Json(json!({
+            "error": "too many sign-ups from this address, try again later",
+            "code": "rate_limited",
+            "hint": "Try again after the number of seconds in the Retry-After header.",
+        })),
+    )
+        .into_response();
+    r.headers_mut().insert(
+        axum::http::header::RETRY_AFTER,
+        axum::http::HeaderValue::from(wait.max(1)),
+    );
+    r
+}
+
+fn p_signup_blocking(api: Arc<dyn PlatformApi>, client: &str, b: J) -> Response {
+    if let Err(wait) = api.signup_allowed(client) {
+        return too_many_signups(wait);
+    }
     match api.signup(
         b["email"].as_str().unwrap_or(""),
         b["password"].as_str().unwrap_or(""),

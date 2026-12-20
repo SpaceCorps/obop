@@ -287,3 +287,101 @@ async fn the_webhook_is_not_found_where_billing_is_not_set_up_and_the_plans_are_
         assert!(doc["paths"][path].is_object(), "{path}");
     }
 }
+
+/// One sign-up from a peer (and, behind a proxy, the address the proxy wrote): the status and
+/// the `Retry-After` of the answer.
+async fn signup_from(
+    r: &axum::Router,
+    peer: &str,
+    forwarded: Option<&str>,
+    email: &str,
+) -> (u16, Option<String>) {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/api/platform/signup")
+        .header("content-type", "application/json");
+    if let Some(f) = forwarded {
+        req = req.header("x-forwarded-for", f);
+    }
+    let mut req = req
+        .body(Body::from(
+            json!({"email": email, "password": "correct horse battery"}).to_string(),
+        ))
+        .unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        peer.parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let resp = r.clone().oneshot(req).await.unwrap();
+    let status = resp.status().as_u16();
+    let wait = resp
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .map(String::from);
+    let _ = resp.into_body().collect().await;
+    (status, wait)
+}
+
+#[tokio::test]
+async fn signing_up_is_limited_to_five_an_hour_for_each_client_address() {
+    let (r, _, _) = plane();
+    let peer = "203.0.113.9:51000";
+    for n in 0..5 {
+        let (code, _) = signup_from(&r, peer, None, &format!("user{n}@example.test")).await;
+        assert_eq!(code, 200, "sign-up {n}");
+    }
+    let (code, wait) = signup_from(&r, peer, None, "user5@example.test").await;
+    assert_eq!(code, 429);
+    let wait: u64 = wait.expect("a 429 says how long to wait").parse().unwrap();
+    assert!((1..=3600).contains(&wait), "{wait}");
+    // Another address is another visitor, and the refused one never got an account.
+    let (code, _) = signup_from(&r, "203.0.113.10:51000", None, "user5@example.test").await;
+    assert_eq!(code, 200);
+    // Nobody can choose the bucket: without --trust-proxy the header is ignored.
+    let (code, _) = signup_from(&r, peer, Some("198.51.100.77"), "user6@example.test").await;
+    assert_eq!(code, 429);
+}
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_the_limit_follows_the_address_the_proxy_wrote() {
+    let (r, p, _) = plane();
+    p.set_trust_proxy(true);
+    let proxy = "10.0.0.2:51000";
+    for n in 0..5 {
+        // The client's own line comes first; the proxy's entry is the last.
+        let (code, _) = signup_from(
+            &r,
+            proxy,
+            Some(&format!("1.2.3.{n}, 198.51.100.7")),
+            &format!("user{n}@example.test"),
+        )
+        .await;
+        assert_eq!(code, 200, "sign-up {n}");
+    }
+    let (code, wait) = signup_from(
+        &r,
+        proxy,
+        Some("9.9.9.9, 198.51.100.7"),
+        "user5@example.test",
+    )
+    .await;
+    assert_eq!((code, wait.is_some()), (429, true));
+    let (code, _) = signup_from(&r, proxy, Some("198.51.100.8"), "user5@example.test").await;
+    assert_eq!(code, 200);
+}
+
+#[tokio::test]
+async fn a_call_with_no_peer_is_not_limited_because_there_is_nothing_to_count_on() {
+    let (r, _, _) = plane();
+    for n in 0..7 {
+        let (code, _) = send(
+            &r,
+            "POST",
+            None,
+            "/api/platform/signup",
+            json!({"email": format!("user{n}@example.test"), "password": "correct horse battery"}),
+        )
+        .await;
+        assert_eq!(code, 200, "sign-up {n}");
+    }
+}

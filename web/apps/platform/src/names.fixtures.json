@@ -1,0 +1,139 @@
+{
+  "_comment": "Read by names.ts (vitest) and by crates/kernel/obop-platform/src/names.rs (cargo test): the one rule for an instance name.",
+  "reserved": [
+    "www",
+    "app",
+    "api",
+    "admin",
+    "administrator",
+    "root",
+    "status",
+    "community",
+    "forum",
+    "docs",
+    "blog",
+    "help",
+    "support",
+    "billing",
+    "login",
+    "signin",
+    "signup",
+    "register",
+    "account",
+    "accounts",
+    "auth",
+    "oauth",
+    "mail",
+    "smtp",
+    "imap",
+    "pop",
+    "ftp",
+    "ns1",
+    "ns2",
+    "mx",
+    "cdn",
+    "static",
+    "assets",
+    "dashboard",
+    "console",
+    "platform",
+    "control",
+    "obop",
+    "spacecorps",
+    "security"
+  ],
+  "cases": [
+    {
+      "name": "Acme Trading",
+      "slug": "acme-trading"
+    },
+    {
+      "name": "  Acme Trading Ltd. ",
+      "slug": "acme-trading-ltd"
+    },
+    {
+      "name": "alpha-one",
+      "slug": "alpha-one"
+    },
+    {
+      "name": "a--b",
+      "slug": "a-b"
+    },
+    {
+      "name": "Acme_Trading.2",
+      "slug": "acme-trading-2"
+    },
+    {
+      "name": "---abc---",
+      "slug": "abc"
+    },
+    {
+      "name": "Müller GmbH",
+      "slug": "muller-gmbh"
+    },
+    {
+      "name": "Größe & Ärger",
+      "slug": "grosse-arger"
+    },
+    {
+      "name": "Straße 7",
+      "slug": "strasse-7"
+    },
+    {
+      "name": "Łódź żółw",
+      "slug": "lodz-zolw"
+    },
+    {
+      "name": "Café Crème",
+      "slug": "cafe-creme"
+    },
+    {
+      "name": "Åsa Öberg",
+      "slug": "asa-oberg"
+    },
+    {
+      "name": "ab",
+      "error": "length"
+    },
+    {
+      "name": " ",
+      "error": "length"
+    },
+    {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "error": "length"
+    },
+    {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "slug": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "日本語の会社",
+      "error": "characters"
+    },
+    {
+      "name": "Москва",
+      "error": "characters"
+    },
+    {
+      "name": "acme 🚀 trading",
+      "error": "characters"
+    },
+    {
+      "name": "www",
+      "error": "reserved"
+    },
+    {
+      "name": "  API  ",
+      "error": "reserved"
+    },
+    {
+      "name": "Status",
+      "error": "reserved"
+    },
+    {
+      "name": "a                                                                                                    b",
+      "error": "too_long"
+    }
+  ]
+}

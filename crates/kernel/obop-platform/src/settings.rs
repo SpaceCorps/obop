@@ -7,6 +7,51 @@ use std::sync::Arc;
 
 const STRIPE_BASE: &str = "https://api.stripe.com";
 
+/// The most an AI key of a new instance may spend while Stripe is in test mode, unless the
+/// operator says the proxy has funds for test sign-ups (`OBOP_STRIPE_TEST_FUNDS=1`): a test
+/// sign-up costs real tokens but pays nothing.
+pub const TEST_MODE_KEY_CAP_USD: f64 = 0.50;
+
+/// Whether a Stripe secret key is a live one or a test one, from its prefix alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StripeMode {
+    Live,
+    Test,
+}
+
+/// The mode of a key: `sk_live_` and `rk_live_` are live, `sk_test_` and `rk_test_` are test,
+/// anything else is not a Stripe secret key.
+pub fn stripe_mode(key: &str) -> Option<StripeMode> {
+    let k = key.trim();
+    if k.starts_with("sk_live_") || k.starts_with("rk_live_") {
+        Some(StripeMode::Live)
+    } else if k.starts_with("sk_test_") || k.starts_with("rk_test_") {
+        Some(StripeMode::Test)
+    } else {
+        None
+    }
+}
+
+fn flag(env: &dyn Fn(&str) -> Option<String>, k: &str) -> bool {
+    get(env, k)
+        .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+}
+
+/// Whether `bind` (`--addr`) listens on this machine only.
+pub fn is_loopback(bind: &str) -> bool {
+    if let Ok(a) = bind.parse::<std::net::SocketAddr>() {
+        return a.ip().is_loopback();
+    }
+    let host = bind
+        .rsplit_once(':')
+        .map_or(bind, |(h, _)| h)
+        .trim_matches(['[', ']']);
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 fn get(env: &dyn Fn(&str) -> Option<String>, k: &str) -> Option<String> {
     env(k)
         .map(|v| v.trim().to_string())
@@ -38,6 +83,12 @@ pub fn billing_from(
     let missing =
         |k: &str| format!("{k} is not set (all of the Stripe settings are needed together)");
     let key = key.ok_or_else(|| missing("OBOP_STRIPE_SECRET_KEY"))?;
+    // A key that is neither a live nor a test key is a mistake (a pasted publishable key, a
+    // webhook secret, a placeholder): refuse it rather than guess which money it moves. The
+    // key is never put into the message.
+    if stripe_mode(&key).is_none() {
+        return Err("OBOP_STRIPE_SECRET_KEY is not a Stripe secret key: it must start with sk_live_ or rk_live_ (live mode) or sk_test_ or rk_test_ (test mode)".into());
+    }
     let hook = hook.ok_or_else(|| missing("OBOP_STRIPE_WEBHOOK_SECRET"))?;
     let public = get(env, "OBOP_PUBLIC_URL").ok_or_else(|| missing("OBOP_PUBLIC_URL"))?;
     // Stripe's address can be pointed at a stand-in for a trial run; the host allow-list is its
@@ -72,16 +123,45 @@ pub fn llmproxy_from(
 
 impl Platform {
     /// Read the Stripe and llmproxy settings from the environment, set them up, start the
-    /// retry timer for key changes and print the notices to stderr. An error means a setting
-    /// is half given or wrong; the control plane should not start.
-    pub fn configure_from_env(self: &Arc<Self>) -> Result<(), String> {
-        let env = |k: &str| std::env::var(k).ok();
-        self.set_billing(billing_from(&env)?);
-        self.set_llmproxy(llmproxy_from(&env)?);
+    /// timer that retries and recovers (it runs once at once, so what a restart left is taken
+    /// up) and print the notices to stderr. `bind` is the address the control plane listens
+    /// on. An error means a setting is half given or wrong, or that the control plane would
+    /// give AI away free on a public address; it should not start.
+    pub fn configure_from_env(self: &Arc<Self>, bind: &str) -> Result<(), String> {
+        self.configure_with(&|k: &str| std::env::var(k).ok(), bind)?;
+        self.spawn_reconciler(std::time::Duration::from_secs(300));
+        Ok(())
+    }
+
+    /// `configure_from_env` with the settings given, and without the timer.
+    pub fn configure_with(
+        self: &Arc<Self>,
+        env: &dyn Fn(&str) -> Option<String>,
+        bind: &str,
+    ) -> Result<(), String> {
+        let billing = billing_from(env)?;
+        let llm = llmproxy_from(env)?;
+        // No Stripe but an AI proxy: every sign-up on a public address would get an instance
+        // and a funded key for nothing, at the operator's cost. That is for a trial on this
+        // machine, or for an operator who says so (D110, audit SGN1 and PRX3).
+        if billing.is_none()
+            && llm.is_some()
+            && !is_loopback(bind)
+            && !flag(env, "OBOP_ALLOW_FREE_HOSTED")
+        {
+            return Err(format!(
+                "OBOP_LLMPROXY_URL is set but Stripe is not (OBOP_STRIPE_SECRET_KEY, OBOP_STRIPE_WEBHOOK_SECRET, OBOP_STRIPE_PRICE_*), and the control plane listens on {bind}: every sign-up would get an instance and an AI allowance free. Set the Stripe variables, listen on a loopback address, or set OBOP_ALLOW_FREE_HOSTED=1 to give both away on purpose"
+            ));
+        }
+        let mode = get(env, "OBOP_STRIPE_SECRET_KEY").and_then(|k| stripe_mode(&k));
+        let cap = (mode == Some(StripeMode::Test) && !flag(env, "OBOP_STRIPE_TEST_FUNDS"))
+            .then_some(TEST_MODE_KEY_CAP_USD);
+        self.set_billing(billing);
+        self.set_llmproxy(llm);
+        self.set_key_cap_usd(cap);
         for line in self.announce() {
             eprintln!("platform: {line}");
         }
-        self.spawn_reconciler(std::time::Duration::from_secs(300));
         Ok(())
     }
 }
@@ -103,6 +183,133 @@ mod tests {
     fn nothing_set_means_no_billing_and_no_proxy() {
         assert!(billing_from(&env(&[])).unwrap().is_none());
         assert!(llmproxy_from(&env(&[])).unwrap().is_none());
+    }
+
+    fn full_env(key: &str) -> Vec<(&'static str, String)> {
+        vec![
+            ("OBOP_STRIPE_SECRET_KEY", key.to_string()),
+            ("OBOP_STRIPE_WEBHOOK_SECRET", "whsec_x".into()),
+            ("OBOP_PUBLIC_URL", "https://obop.test".into()),
+            ("OBOP_STRIPE_PRICE_SOLO", "price_1".into()),
+            ("OBOP_STRIPE_PRICE_TEAM", "price_2".into()),
+            ("OBOP_STRIPE_PRICE_BUSINESS", "price_3".into()),
+        ]
+    }
+
+    fn lookup(pairs: &[(&str, String)]) -> impl Fn(&str) -> Option<String> {
+        let m: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect();
+        move |k| m.get(k).cloned()
+    }
+
+    fn platform() -> Arc<Platform> {
+        let backend = obop_storage::open("memory:").unwrap();
+        Platform::new(
+            Arc::new(obop_auth::Auth::with_test_params(backend.clone())),
+            backend,
+            Arc::new(crate::provision::Fake::default()),
+        )
+    }
+
+    const PROXY: [(&str, &str); 2] = [
+        ("OBOP_LLMPROXY_URL", "https://proxy.test"),
+        ("OBOP_LLMPROXY_MASTER_KEY", "m"),
+    ];
+
+    #[test]
+    fn an_ai_proxy_without_stripe_on_a_public_address_does_not_start() {
+        let proxy: Vec<(&str, String)> = PROXY.iter().map(|(k, v)| (*k, v.to_string())).collect();
+        for bind in [
+            "0.0.0.0:8090",
+            "10.1.2.3:8090",
+            "[::]:8090",
+            "obop.example:8090",
+        ] {
+            let e = platform()
+                .configure_with(&lookup(&proxy), bind)
+                .unwrap_err();
+            assert!(
+                e.contains("OBOP_ALLOW_FREE_HOSTED") && e.contains("OBOP_STRIPE_SECRET_KEY"),
+                "{bind}: {e}"
+            );
+        }
+        // On this machine, or when the operator says so, it starts, free, with a loud notice.
+        for bind in ["127.0.0.1:8090", "[::1]:8090", "localhost:8090"] {
+            let p = platform();
+            p.configure_with(&lookup(&proxy), bind).unwrap();
+            assert!(p.announce().iter().any(|l| l.contains("not charged")));
+        }
+        let mut on = proxy.clone();
+        on.push(("OBOP_ALLOW_FREE_HOSTED", "1".into()));
+        platform()
+            .configure_with(&lookup(&on), "0.0.0.0:8090")
+            .unwrap();
+        // No proxy and no Stripe is the plain trial of the control plane: nothing to give away.
+        platform()
+            .configure_with(&lookup(&[]), "0.0.0.0:8090")
+            .unwrap();
+        // With Stripe the address does not matter.
+        let mut paid = proxy.clone();
+        paid.extend(full_env("sk_test_abc"));
+        platform()
+            .configure_with(&lookup(&paid), "0.0.0.0:8090")
+            .unwrap();
+    }
+
+    #[test]
+    fn a_stripe_key_is_live_or_test_and_anything_else_stops_the_start_without_being_printed() {
+        assert_eq!(stripe_mode("sk_live_abc"), Some(StripeMode::Live));
+        assert_eq!(stripe_mode(" rk_live_abc "), Some(StripeMode::Live));
+        assert_eq!(stripe_mode("sk_test_abc"), Some(StripeMode::Test));
+        assert_eq!(stripe_mode("rk_test_abc"), Some(StripeMode::Test));
+        for bad in [
+            "pk_test_abc",
+            "whsec_abc",
+            "sk-abc",
+            "changeme",
+            "SK_TEST_abc",
+        ] {
+            assert_eq!(stripe_mode(bad), None, "{bad}");
+            let e = billing_from(&lookup(&full_env(bad))).err().unwrap();
+            assert!(e.contains("sk_test_") && e.contains("sk_live_"), "{e}");
+            assert!(!e.contains(bad), "the key is never printed: {e}");
+        }
+        assert!(
+            billing_from(&lookup(&full_env("sk_live_abc")))
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn in_test_mode_a_new_key_is_capped_unless_the_operator_funds_test_sign_ups() {
+        let p = platform();
+        p.configure_with(&lookup(&full_env("sk_test_abc")), "127.0.0.1:1")
+            .unwrap();
+        let solo = crate::plans::plan("solo").unwrap();
+        let business = crate::plans::plan("business").unwrap();
+        assert_eq!(p.key_limits(solo).max_budget_usd, 0.5);
+        assert_eq!(p.key_limits(business).max_budget_usd, 0.5);
+        assert!(
+            p.announce().iter().any(|l| l.contains("TEST mode")),
+            "{:?}",
+            p.announce()
+        );
+
+        let mut funded = full_env("sk_test_abc");
+        funded.push(("OBOP_STRIPE_TEST_FUNDS", "1".into()));
+        let p = platform();
+        p.configure_with(&lookup(&funded), "127.0.0.1:1").unwrap();
+        assert_eq!(p.key_limits(business).max_budget_usd, 35.0);
+
+        // A live key is never capped.
+        let p = platform();
+        p.configure_with(&lookup(&full_env("sk_live_abc")), "127.0.0.1:1")
+            .unwrap();
+        assert_eq!(p.key_limits(business).max_budget_usd, 35.0);
+        assert!(!p.announce().iter().any(|l| l.contains("TEST mode")));
     }
 
     #[test]
