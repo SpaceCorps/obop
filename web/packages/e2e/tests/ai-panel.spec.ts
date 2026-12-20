@@ -123,11 +123,14 @@ test.describe("the assistant on an instance that has a model", () => {
     await row.click();
     await expect(thread(sheet(page))).toContainText(question);
     await expect(thread(sheet(page))).toContainText(FAKE_ANSWER);
-    // The level is the instance's and `ai.autonomy_set` is for administrators: the server refuses
-    // sam, so the composer has no chip for him (audit UI9). The administrator's test is the control.
+    // The level is the instance's and `ai.autonomy_set` is for administrators, so the composer has no
+    // chip for sam (audit UI9). The server answers a command a person may not run exactly as it
+    // answers one that does not exist, 404 with {"error":"not found"}, never 403 (see
+    // permissions.spec.ts). The administrator's test is the control that the command is there.
     await expect(page.getByRole("button", { name: /^Autonomy:/ })).toHaveCount(0);
     const refused = await api.post("/api/ai/autonomy_set", { level: 3 }, await api.token("sam"));
-    expect(refused.status).toBe(403);
+    expect(refused.status).toBe(404);
+    expect(refused.json).toMatchObject({ error: "not found" });
     // What the server holds agrees: one chat, titled by the question, two messages.
     const chats = (await api.run("sam", "ai_session.list")).filter(
       (c: any) => c.title === question,
