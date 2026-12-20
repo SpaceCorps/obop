@@ -10,6 +10,7 @@ From the repository root, build what is under test once, then run the suite:
 ```sh
 cargo build                              # target/debug/obop, obop.exe on Windows (or point OBOP_BIN at another binary)
 cargo build -p obop --example customer_probe  # for modules-not-loaded.spec.ts (or OBOP_E2E_PROBE_BIN); left out without it, except in CI
+cargo build -p obop-agent --example fake_anthropic  # the scripted model of ai-panel.spec.ts (or OBOP_E2E_FAKE_AI_BIN); left out without it, except in CI
 (cd web/apps/backoffice && vp build)     # web/apps/backoffice/dist
 (cd web/apps/backoffice && OBOP_ADMIN_BASE=/admin/ vp build --outDir dist-admin)  # the same for /admin/ (the shop and brand specs)
 deploy/build-site.sh                     # web/site: the website + sign-up app
@@ -66,6 +67,19 @@ HTML report goes to `playwright-report/`. `OBOP_E2E_KEEP=1` keeps the temp direc
 `OBOP_SECRET_KEY` set and the default two-factor policy (it removes `OBOP_REQUIRE_MFA_FOR_ADMINS`), reads the set-up
 code from the server's standard error, creates the first administrator on the page at 390 px, enrols an authenticator
 app and reaches the launcher; a second visit shows the sign-in form. The server is stopped at the end of the spec.
+
+## The AI assistant
+
+`tests/ai-panel.spec.ts` (D110) drives the assistant's panel in the real built app against the real server and a
+scripted model. Its instance is `serve.ts ai` (its own port and database; the accounts `root`, `sam` and `dana`): the
+launcher first starts the model, `fake_anthropic` (the example of `crates/kernel/obop-agent`, which answers the
+Messages shape of the Anthropic API with a fixed script and calls no real model) on a port of its own, then
+`obop serve` with `OBOP_AI_BASE_URL`, `OBOP_AI_KEY` and `OBOP_AI_MODEL` pointing at it, and stops both at the end of
+the run. What the model does with the words a person types is in the header of `fake_anthropic.rs` and of the spec
+("create" asks for `lead__create`, "budget" is the proxy's budget error, anything else a greeting), so the spec's
+sentences keep clear of those words. Every other instance is started with the `OBOP_AI*` variables cleared, so it has
+no model and its assistant says that AI is not set up. Without the build the instance is not started and the spec is
+skipped; CI builds the example, and a missing build fails the launcher there.
 
 ## Languages
 

@@ -31,6 +31,18 @@ export function probeBinary(platform: NodeJS.Platform = process.platform): strin
   return existsSync(bin) ? bin : null;
 }
 
+/**
+ * The stand-in for the model behind the AI assistant (D110): `crates/kernel/obop-agent/examples/
+ * fake_anthropic`, which answers the Messages shape of the Anthropic API with a fixed script and
+ * calls no real model. `$OBOP_E2E_FAKE_AI_BIN`, else the debug example at the repository root;
+ * `null` when it was not built.
+ */
+export function fakeModelBinary(platform: NodeJS.Platform = process.platform): string | null {
+  const exe = platform === "win32" ? "fake_anthropic.exe" : "fake_anthropic";
+  const bin = process.env.OBOP_E2E_FAKE_AI_BIN ?? resolve(repoRoot, "target/debug/examples", exe);
+  return existsSync(bin) ? bin : null;
+}
+
 /** The core version under test: the workspace version in Cargo.toml (D55). */
 const [coreMajor, coreMinor, corePatch] = (() => {
   const m = /^version = "(\d+)\.(\d+)\.(\d+)"/m.exec(
@@ -208,6 +220,15 @@ export const ssoAdminUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_SSOADM
 export const idpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_IDP_PORT}`;
 
 export const appUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_APP_PORT}`;
+/**
+ * The instance with the AI assistant on (tests/ai-panel.spec.ts, D110): the accounts root, sam and
+ * dana, and a model at `OBOP_AI_BASE_URL` that is the scripted `fake_anthropic` on loopback. Every
+ * other instance has no model, so its assistant says that AI is not set up.
+ */
+export const aiUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_AI_PORT}`;
+/** The scripted model of the AI instance, and the throwaway key and model name the instance is given. */
+export const aiModelUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_AIMODEL_PORT}`;
+export const aiModel = { key: "e2e-model-key-0001", name: "e2e-scripted-model" } as const;
 export const shopUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_SHOP_PORT}`;
 /** The instance with `OBOP_DEFAULT_LANGUAGE=sv` (tests/default-language.spec.ts). */
 export const languageUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_LANGUAGE_PORT}`;
