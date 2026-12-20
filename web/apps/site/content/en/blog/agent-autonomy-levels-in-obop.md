@@ -1,11 +1,11 @@
 ---
 title: "A slider for how much the agent does: autonomy levels in obop"
-description: "obop has one setting for how far its AI agent goes: read only, read and draft, assistant or full. What each level allows, where to set it, what Full still refuses."
+description: "In an open pull request obop has one setting for how far its AI agent goes: read only, read and draft, assistant or full. What each level allows, where to set it, what Full still refuses."
 date: "2026-12-20"
 author: "obop"
 ---
 
-How much should an AI agent be allowed to do in a business system? In obop the answer is one setting with four positions, a slider for the autonomy of the agent, and the server enforces it through what the agent is offered and what happens to its calls, not through a request in a prompt. This post lists what each level allows, exactly as the code in [pull request 306](https://github.com/SpaceCorps/obop/pull/306) has it. That pull request is open and not on main, the decision behind it (D110) is proposed, and nothing here has run against a real model. It is the second of three posts; the first is about [the agent itself](/blog/the-ai-agent-inside-obop/).
+How much should an AI agent be allowed to do in a business system? In obop the answer is one setting with four positions, a slider for the autonomy of the agent, and the server enforces it through what the agent is offered and what happens to its calls, and not only through a request in a prompt. This post lists what each level allows, exactly as the code in [pull request 306](https://github.com/SpaceCorps/obop/pull/306) has it. That pull request is open and not on main, the decision behind it (D110) is proposed, and nothing here has run against a real model. It is the second of three posts; the first is about [the agent itself](/blog/the-ai-agent-inside-obop/).
 
 ## What are the four levels?
 
@@ -16,7 +16,7 @@ The server gives each level a name and a sentence, and we quote them as they are
 - **2, Assistant (the default):** "Proposes every change; each waits in the approvals inbox until a person approves it."
 - **3, Full:** "Draft changes apply at once; anything that posts, sends or pays still waits for a person."
 
-"AI-native", as we use the word, includes this: the limit on the agent is a setting of the product with four named positions, and the same catalogue of commands sits behind all of them.
+"AI-native", as we use the word, includes this: the limit on the agent is a setting of the product with four named positions, and the same command catalogue sits behind all four, narrowed by the level.
 
 <figure style="margin:1.5rem 0">
 <img src="/blog/agent-autonomy-levels-in-obop/diagram-four-levels-what-is-offered.png" alt="Diagram, not a screenshot: a table of the four levels against reads, drafts and everything else, showing for each whether it is not offered, applied at once or proposed to the approvals inbox." width="1100" height="416" loading="lazy" style="max-width:100%;height:auto">
@@ -49,10 +49,10 @@ The level then does two things. It decides what is offered: level 0 offers reads
 
 There are five places, and they write the same setting or hand it over.
 
-1. **The first-run step.** After the first administrator is created, the set-up page asks "How much should your agents do for you?" and offers Save and continue or Decide later.
-2. **The set-up card** on the home page has a step, "Choose how much the agent does", that ticks once a person has saved a level.
+1. **The first-run step.** After the first administrator is created, the set-up page asks "How much should your agents do for you?" and offers Save and continue or Decide later. The step appears only when the assistant is on; if the new administrator must first set up two-factor, the set-up card asks later.
+2. **The set-up card** on the home page, shown to administrators, has a step, "Choose how much the agent does", that ticks once a person has saved a level.
 3. **Customize, AI** has a switch to turn the assistant on and the same slider, with a Save button.
-4. **The chip beside the composer** in the AI panel opens the slider.
+4. **The chip beside the composer** in the AI panel opens the slider. A move there is saved at once, with no Save button, and put back if the server refuses it, as it does for a person who is not an administrator.
 5. **The sign-up app** of the planned hosted service has the slider too and hands the level to the new instance as its starting level.
 
 <figure style="margin:1.5rem 0">
@@ -67,14 +67,14 @@ The slider works from the keyboard, with the arrow keys, Home, End, Page Up and 
 <figcaption>A real screenshot of Customize, AI. We moved the slider to Full and did not press Save.</figcaption>
 </figure>
 
-The level is stored with the instance's settings: one level for the whole instance, not one per person or per module. Until a person saves one, it is Assistant, or the value of the environment variable `OBOP_AI_AUTONOMY` (0 to 3) if the operator set it. Any signed-in person can read the level. Only an administrator, a holder of `platform.admin`, can change it: in our run a person without that group got a 404 for `ai.autonomy_set`. Each change goes to the security log as "from X to Y". The agent cannot change its own level, because the assistant's own commands are not in its tool list.
+The level is stored with the instance's settings: one level for the whole instance, not one per person or per module. Until a person saves one, it is Assistant, or the value of the environment variable `OBOP_AI_AUTONOMY` (0 to 3) if the operator set it. Any signed-in person can read the level. Only an administrator, a holder of `platform.admin`, can change it: a test in the pull request has a person without that group get a 404 for `ai.autonomy_set`. Each change goes to the security log as "from X to Y". The agent cannot change its own level, because the assistant's own commands are not in its tool list.
 
 ## What does Full still refuse?
 
 Full is not unsupervised. Three things stay true at Full.
 
 1. **A commit is still a proposal.** Posting an invoice in the [Invoicing app](/apps/invoicing/), confirming an order, deleting a record and anything marked as needing approval comes back as a plan that waits in the [approvals inbox](/docs/agents/approvals/), the rule of [workflows and approvals](/docs/concepts/workflows-and-approvals/).
-2. **Some things are never offered, at any level:** accounts and sign-in settings, keys and tokens, devices, connections that hold credentials, billing, HR and payroll, the security log, every command of the administrator group (installing or removing modules, for example), and approving or rejecting a plan. The comment in the code ties the HR, payroll and credit-scoring part to [Article 22 of the GDPR](https://gdpr-info.eu/art-22-gdpr/), on decisions taken only by automated means; that is not legal advice.
+2. **Some things are never offered, at any level:** accounts and sign-in settings, keys and tokens, devices, connections that hold credentials, billing, HR, payroll and credit scoring, the security log, the assistant's own chats and settings, the instance brand, every command of the administrator group (installing or removing modules, for example), and every plan command except `plan.get`, so approving or rejecting a plan is never the agent's. The comment in the code ties the billing, HR and credit-scoring part to [Article 22 of the GDPR](https://gdpr-info.eu/art-22-gdpr/), on decisions taken only by automated means; that is not legal advice.
 3. **The caps of a turn stay:** 8 steps, 80,000 tokens and 120 seconds. Masking does not depend on the level either: personal data comes back as placeholders at all four, as the [masking page](/docs/agents/masking/) describes.
 
 What Full changes is the draft. At levels 1 and 3 a created or edited record is a real change that nobody approved, which is the price of those levels. A setting in the instance can also take a whole module out of the agent's reach, `ai.disabled_modules`; there is no screen for it yet.
@@ -83,7 +83,7 @@ We read the OWASP entry on [excessive agency](https://genai.owasp.org/llmrisk/ll
 
 ## What is not built, and what is not verified?
 
-Not built: a level per person or per module, since the level is for the instance, and changing the level from the chat. The spec foresees a phrase such as "be more careful" doing that, but the agent cannot touch the setting at all. Not verified: any run against a real model. We have no data on how often a real model would propose something odd, or how a person copes with many proposals at level 2; the limits of 100 waiting requests per agent and 7 days are in the code, and whether they suit a real team is untested. The words of the slider exist in seven languages, and the six besides English are machine-drafted. The first-run step and the Customize tab were opened in a browser by us on a local build, but the pull request lists a browser test of the panel as not done. For an outside view of the range between a person doing everything and an agent doing everything, here is a third-party video: [4 Types of AI Agent Loops: From Human-Led to Autonomous](https://www.youtube.com/watch?v=4LINhsEZEDI) by IBM Technology. It is about agent loops in general, not about obop.
+There is no level per person or per module: the level is for the instance. Not built: changing the level from the chat. The spec foresees a phrase such as "be more careful" doing that, but today the agent cannot touch the setting at all. Not verified: any run against a real model. We have no data on how often a real model would propose something odd, or how a person copes with many proposals at level 2; the limits of 100 waiting requests per agent and 7 days are in the code, and whether they suit a real team is untested. The words of the slider exist in seven languages, and the six besides English are machine-drafted. The first-run step and the Customize tab were opened in a browser by us on a local build, but the pull request lists a browser test of the panel as not done. For an outside view of the range between a person doing everything and an agent doing everything, here is a third-party video: [4 Types of AI Agent Loops: From Human-Led to Autonomous](https://www.youtube.com/watch?v=4LINhsEZEDI) by IBM Technology. It is about agent loops in general, not about obop.
 
 ## What to read next
 
