@@ -88,10 +88,12 @@ impl RetryPolicy {
 
 /// Take what looks like a secret out of a text before it is stored, logged or shown: the value
 /// of a `NAME=value` whose name says key, token, secret, password, credential, DSN or database
-/// URL; the password of a URL; whatever follows `Bearer`; and anything that carries the prefix
-/// of one of our own or Stripe's secrets. Control characters go, and the text is cut at 500
-/// characters.
+/// URL, also when the value is in quotes and holds spaces (`password="two words"`) or is a JSON
+/// member (`"api_key": "a b"`); the password of a URL; whatever follows `Bearer`; and anything
+/// that carries the prefix of one of our own or Stripe's secrets. Control characters go, and the
+/// text is cut at 500 characters.
 pub fn redact(s: &str) -> String {
+    let s = mask_quoted(s);
     let mut out: Vec<String> = Vec::new();
     let mut mask_next = false;
     for w in s.split_whitespace() {
@@ -130,6 +132,58 @@ fn secret_name(name: &str) -> bool {
         || n.ends_with("DSN")
         || n.ends_with("DATABASE_URL")
         || n == "AUTHORIZATION"
+}
+
+/// Take the quoted value of a secret-named setting or JSON member out of `s`. The word by word
+/// pass below cannot see where such a value ends, because the value may hold spaces, so this
+/// runs first. The value goes with its quotes (`password="a b"` becomes `password=…`, and
+/// `"api_key": "a b"` becomes `"api_key": …`); an escaped quote does not end it, and one that
+/// is never closed takes the rest of the text, which is the safe way to be wrong.
+fn mask_quoted(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        out.push(c);
+        i += 1;
+        if c != '=' && c != ':' {
+            continue;
+        }
+        // The name ends where the separator is, or just before the quote that closes a JSON key.
+        let mut end = i - 1;
+        if end > 0 && matches!(chars[end - 1], '"' | '\'') {
+            end -= 1;
+        }
+        let name: String = chars[..end]
+            .iter()
+            .rev()
+            .take_while(|c| c.is_ascii_alphanumeric() || **c == '_')
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        if name.is_empty() || !secret_name(&name) {
+            continue;
+        }
+        let mut value = i;
+        while value < chars.len() && matches!(chars[value], ' ' | '\t') {
+            value += 1;
+        }
+        let Some(&quote) = chars.get(value).filter(|q| matches!(**q, '"' | '\'')) else {
+            continue;
+        };
+        out.extend(&chars[i..value]);
+        let mut at = value + 1;
+        while at < chars.len() && chars[at] != quote {
+            // A backslash takes the character after it along.
+            at += if chars[at] == '\\' { 2 } else { 1 };
+        }
+        // `at` is the closing quote, or past the end when there is none.
+        out.push('…');
+        i = (at + 1).min(chars.len());
+    }
+    out
 }
 
 fn redact_word(w: &str) -> String {
@@ -650,6 +704,69 @@ mod tests {
         assert!(r.contains("postgres://…@h/db"), "{r}");
         assert_eq!(redact("no capacity\u{7} left"), "no capacity left");
         assert_eq!(redact(&"x ".repeat(400)).chars().count(), 500);
+    }
+
+    #[test]
+    fn a_quoted_secret_is_taken_out_whole_even_when_it_holds_spaces() {
+        // A value in quotes with a space in it, as a shell, a config file or a JSON error
+        // body prints it: the word by word pass saw only the first word of it.
+        for (line, leaks, keeps) in [
+            (
+                "failed: password=\"two words here\" and then more",
+                &["two", "words", "here"][..],
+                &["failed:", "password=…", "and then more"][..],
+            ),
+            (
+                "env OBOP_SECRET_KEY='deadbeef cafe' --plan solo",
+                &["deadbeef", "cafe"],
+                &["OBOP_SECRET_KEY=…", "--plan solo"],
+            ),
+            (
+                "{\"password\":\"x y\",\"name\":\"acme shop\"}",
+                &["x y"],
+                &["\"password\":…", "acme shop"],
+            ),
+            (
+                "{\"api_key\": \"sk live words\", \"error\": \"no capacity\"}",
+                &["sk live", "words"],
+                &["\"api_key\": …", "no capacity"],
+            ),
+            (
+                "authorization: \"Basic dXNl cjpw\" retry",
+                &["dXNl", "cjpw"],
+                &["authorization: …", "retry"],
+            ),
+            // The quote inside the value does not end it.
+            (
+                "token=\"a \\\"b c\\\" d\" tail",
+                &["a ", "b c", " d"],
+                &["token=…", "tail"],
+            ),
+            // A value that is never closed takes the rest of the text.
+            (
+                "x token=\"abc def ghi",
+                &["abc", "def", "ghi"],
+                &["x token=…"],
+            ),
+        ] {
+            let r = redact(line);
+            for leak in leaks {
+                assert!(!r.contains(leak), "{leak:?} in {r:?} (from {line:?})");
+            }
+            for keep in keeps {
+                assert!(r.contains(keep), "{keep:?} not in {r:?} (from {line:?})");
+            }
+        }
+        // Quoted text of a name that is not a secret stays as it is, and so does a quote that
+        // follows no separator.
+        for plain in [
+            "name=\"two words\" plan='solo team'",
+            "{\"name\": \"acme shop\", \"plan\": \"solo\"}",
+            "said \"no capacity left\" twice",
+            "key words: \"not a value\"",
+        ] {
+            assert_eq!(redact(plain), plain);
+        }
     }
 
     #[test]
