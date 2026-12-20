@@ -3,10 +3,20 @@
 //! `OBOP_AI_KEY=anything`, `OBOP_CONNECTORS_ALLOW_LOOPBACK=1`. It answers the Messages shape with
 //! a fixed script and calls no real model:
 //!
-//! - a user text with "create" asks for `lead__create`, with "list" or "leads" for `lead__list`,
-//!   with "budget" answers the proxy's budget error (HTTP 400);
+//! - a user text with "create" asks for `lead__create`, with "list" or "leads" for `lead__list`;
+//! - "budget" answers what the llmproxy answers for a key whose budget is spent: HTTP 422 (the
+//!   status of the pinned LiteLLM, v1.106.2) with the body of its Anthropic route;
+//! - "workspace limit" answers Anthropic's own spend limit of an account (HTTP 400), which is the
+//!   operator's and never the customer's allowance; "unknown model" answers HTTP 404
+//!   `not_found_error` for the model the instance asked; "long answer" a reply that ran into the
+//!   length limit (`max_tokens`); "cut off call" one that ran into it inside a tool call, which the
+//!   agent must not run; "refuse" a refusal (`stop_reason` `refusal`);
 //! - after a tool result it says what the tool answered;
 //! - anything else gets a greeting.
+//!
+//! The error bodies are the shapes of the real systems (docs.litellm.ai "Error reference";
+//! platform.claude.com/docs/en/api/errors), so that what the panel shows for them is what a customer
+//! of the hosted service would see.
 
 use serde_json::{Value as J, json};
 use std::io::{Read, Write};
@@ -36,8 +46,52 @@ fn reply_for(body: &J) -> (u16, J) {
     let said = last["content"].as_str().unwrap_or("").to_lowercase();
     if said.contains("budget") {
         return (
+            422,
+            json!({"type": "error", "error": {
+                "type": "invalid_request_error",
+                "message": "Budget has been exceeded! Key=sk-...x1z Current cost: 20.4, Max budget: 20.0",
+                "litellm_error_type": "budget_exceeded"}}),
+        );
+    }
+    if said.contains("workspace limit") {
+        return (
             400,
-            json!({"error": {"message": "Budget has been exceeded! Current cost: 20.4, Max budget: 20.0", "type": "budget_exceeded", "code": "400"}}),
+            json!({"type": "error", "error": {
+                "type": "invalid_request_error",
+                "message": "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."},
+                "request_id": "req_fake"}),
+        );
+    }
+    if said.contains("unknown model") {
+        let model = body["model"].as_str().unwrap_or("");
+        return (
+            404,
+            json!({"type": "error", "error": {
+                "type": "not_found_error", "message": format!("model: {model}")},
+                "request_id": "req_fake"}),
+        );
+    }
+    if said.contains("long answer") {
+        return (
+            200,
+            json!({"content": [{"type": "text", "text": "This answer is cut off by the length limit and"}],
+                   "stop_reason": "max_tokens", "usage": {"input_tokens": 20, "output_tokens": 2048}}),
+        );
+    }
+    if said.contains("cut off call") {
+        return (
+            200,
+            json!({"content": [
+                       {"type": "text", "text": "I will create the lead."},
+                       {"type": "tool_use", "id": "toolu_fake_cut", "name": "lead__create", "input": {}}],
+                   "stop_reason": "max_tokens", "usage": {"input_tokens": 20, "output_tokens": 2048}}),
+        );
+    }
+    if said.contains("refuse") {
+        return (
+            200,
+            json!({"content": [], "stop_reason": "refusal",
+                   "usage": {"input_tokens": 20, "output_tokens": 0}}),
         );
     }
     let tool = if said.contains("create") {

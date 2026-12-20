@@ -155,7 +155,7 @@ fn ai_model() -> ModelDef {
         fields: vec![
             t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat"),
             p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
-            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled or capped (a step or time cap stopped the turn)"),
+            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled, capped (a step, token or time cap stopped the turn) or failed (the model was cut off in the middle of a tool call: nothing was run)"),
             t("notice", "send: a sentence to show the person when status is not ok"),
             p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (not stored)").kind(FieldKind::LongText),
             p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results)").kind(FieldKind::Json),

@@ -1,31 +1,56 @@
-//! The model client against a stand-in proxy on loopback, and the small pure rules.
+//! The model client against a stand-in proxy on loopback, the turn loop against a scripted model,
+//! and the small pure rules.
+//!
+//! The error bodies below are the shapes of the two systems the client talks to in a row: LiteLLM
+//! (the llmproxy: docs.litellm.ai, "Error reference") and Anthropic (platform.claude.com/docs/en/api/errors
+//! and /api/rate-limits). A test that feeds the classifier a shape it invented proves nothing about
+//! the proxy that runs, which is how a budget error went unrecognised once.
 
 use crate::catalogue::{Effect, effect_of, proposes};
-use crate::llm::{AnthropicLlm, Llm, LlmError, LlmRequest};
-use crate::turn::wrap_result;
+use crate::llm::{
+    AnthropicLlm, FakeLlm, Llm, LlmError, LlmReply, LlmRequest, RetryPolicy, allowance_notice,
+    unavailable_notice,
+};
+use crate::turn::{
+    CUT_OFF_ANSWER, CUT_OFF_CALL, Caps, REFUSED, Status, TurnInput, run_turn, stored_copy,
+    system_prompt, wrap_result,
+};
+use obop_commands::{Dispatcher, Principal};
 use serde_json::json;
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-/// A one-route stand-in for the llmproxy: answers every request with `status` and `body` and
-/// keeps the raw requests.
-fn proxy(status: u16, body: &str) -> (String, Arc<Mutex<Vec<String>>>) {
+/// What a stand-in proxy answers.
+enum Answer {
+    /// A status, headers and a body.
+    Reply(u16, Vec<(&'static str, &'static str)>, String),
+    /// Nothing: the connection is held open and never answered, so that the client's own timeout
+    /// ends the call.
+    Silence,
+}
+
+/// A stand-in for the llmproxy on loopback. It answers the requests it gets in order (the last
+/// answer again when they run out) and keeps the raw requests.
+fn proxy_seq(answers: Vec<Answer>) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let (keep, body) = (seen.clone(), body.to_string());
+    let keep = seen.clone();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        // Streams that were never answered stay open until the test process ends.
+        let mut held: Vec<TcpStream> = Vec::new();
+        for (n, stream) in listener.incoming().enumerate() {
             let Ok(mut s) = stream else { break };
             let mut buf = Vec::new();
             let mut chunk = [0u8; 4096];
             loop {
-                let n = s.read(&mut chunk).unwrap_or(0);
-                if n == 0 {
+                let got = s.read(&mut chunk).unwrap_or(0);
+                if got == 0 {
                     break;
                 }
-                buf.extend_from_slice(&chunk[..n]);
+                buf.extend_from_slice(&chunk[..got]);
                 let text = String::from_utf8_lossy(&buf).to_string();
                 if let Some(h) = text.find("\r\n\r\n") {
                     let len = text[..h]
@@ -44,14 +69,29 @@ fn proxy(status: u16, body: &str) -> (String, Arc<Mutex<Vec<String>>>) {
             keep.lock()
                 .unwrap()
                 .push(String::from_utf8_lossy(&buf).to_string());
-            let reply = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let _ = s.write_all(reply.as_bytes());
+            let answer = &answers[n.min(answers.len() - 1)];
+            match answer {
+                Answer::Reply(status, headers, body) => {
+                    let extra: String = headers
+                        .iter()
+                        .map(|(k, v)| format!("{k}: {v}\r\n"))
+                        .collect();
+                    let reply = format!(
+                        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n{extra}content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = s.write_all(reply.as_bytes());
+                }
+                Answer::Silence => held.push(s),
+            }
         }
     });
     (format!("http://127.0.0.1:{port}"), seen)
+}
+
+/// A stand-in that answers every request with `status` and `body`.
+fn proxy(status: u16, body: &str) -> (String, Arc<Mutex<Vec<String>>>) {
+    proxy_seq(vec![Answer::Reply(status, vec![], body.to_string())])
 }
 
 fn request() -> LlmRequest {
@@ -65,17 +105,42 @@ fn request() -> LlmRequest {
 }
 
 const KEY: &str = "sk-test-key-8f2c1d";
+const OK_BODY: &str = r#"{"content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":12,"output_tokens":3}}"#;
+
+/// The waits that a client asked for instead of sleeping them.
+type Waits = Arc<Mutex<Vec<Duration>>>;
+
+/// A client of `base` whose retries record their waits and sleep not at all, and add no jitter.
+fn client(base: &str) -> (AnthropicLlm, Waits) {
+    let waits: Waits = Arc::default();
+    let seen = waits.clone();
+    let policy = RetryPolicy {
+        jitter: false,
+        sleeper: Arc::new(move |d| seen.lock().unwrap().push(d)),
+        ..RetryPolicy::default()
+    };
+    (
+        AnthropicLlm::new(base, KEY, true)
+            .unwrap()
+            .with_retry(policy),
+        waits,
+    )
+}
+
+fn count(seen: &Arc<Mutex<Vec<String>>>) -> usize {
+    seen.lock().unwrap().len()
+}
+
+// ---- the client ------------------------------------------------------------------------------
 
 #[test]
 fn the_client_posts_the_messages_shape_with_the_key_and_reads_the_usage() {
-    let (base, seen) = proxy(
-        200,
-        r#"{"content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":12,"output_tokens":3}}"#,
-    );
+    let (base, seen) = proxy(200, OK_BODY);
     let llm = AnthropicLlm::new(&format!("{base}/"), KEY, true).unwrap();
     let r = llm.complete(&request()).unwrap();
     assert_eq!(r.content[0]["text"], "hello");
     assert_eq!((r.input_tokens, r.output_tokens), (12, 3));
+    assert_eq!(r.stop_reason, "end_turn");
     let raw = seen.lock().unwrap()[0].clone();
     let lower = raw.to_ascii_lowercase();
     assert!(raw.starts_with("POST /v1/messages "), "{raw}");
@@ -90,42 +155,313 @@ fn the_client_posts_the_messages_shape_with_the_key_and_reads_the_usage() {
     );
 }
 
+/// LiteLLM, on its Anthropic route (`/v1/messages`).
+const BUDGET_ANTHROPIC_ROUTE: &str = r#"{"type":"error","error":{"type":"invalid_request_error","message":"Budget has been exceeded! Key=sk-...c1d Current cost: 4.2, Max budget: 4.0","litellm_error_type":"budget_exceeded"},"request_id":"req_1"}"#;
+/// LiteLLM, on its OpenAI-shaped routes.
+const BUDGET_OPENAI_ROUTE: &str = r#"{"error":{"message":"Budget has been exceeded! Key=sk-...c1d Current cost: 4.2, Max budget: 4.0","type":"budget_exceeded","param":null,"code":"422"}}"#;
+/// LiteLLM, a tag's budget: the type is `api_error`, the words are the same.
+const BUDGET_TAG: &str = r#"{"error":{"message":"Budget has been exceeded! Tag=hosted Current cost: 9, Max budget: 8","type":"api_error","param":null,"code":"422"}}"#;
+/// LiteLLM before 1.104.0, and its exception's own name.
+const BUDGET_OLD: &str = r#"{"error":{"message":"ExceededBudget: User=abc over budget. Spend=21.3, Budget=20.0","type":"None","param":"None","code":"400"}}"#;
+
 #[test]
-fn a_spent_budget_is_the_allowance_notice_and_other_failures_are_plain() {
-    let budget = r#"{"error":{"message":"Budget has been exceeded! Current cost: 21.3, Max budget: 20.0","type":"budget_exceeded","code":"400"}}"#;
-    for status in [400, 429] {
-        let (base, _) = proxy(status, budget);
-        let llm = AnthropicLlm::new(&base, KEY, true).unwrap();
+fn a_spent_budget_is_the_allowance_at_whatever_status_the_proxy_uses() {
+    // The pinned proxy (LiteLLM 1.106.2) answers 422; a setting makes it 429; older ones 400.
+    for (status, body) in [
+        (422, BUDGET_ANTHROPIC_ROUTE),
+        (422, BUDGET_OPENAI_ROUTE),
+        (422, BUDGET_TAG),
+        (429, BUDGET_ANTHROPIC_ROUTE),
+        (400, BUDGET_OLD),
+        (402, BUDGET_OPENAI_ROUTE),
+    ] {
+        let (base, seen) = proxy(status, body);
+        let (llm, waits) = client(&base);
         let e = llm.complete(&request()).unwrap_err();
         let LlmError::AllowanceUsed(m) = e else {
+            panic!("{status} {body}: {e:?}")
+        };
+        assert_eq!(m, allowance_notice());
+        assert!(
+            !m.contains("4.2") && !m.contains("21.3") && !m.contains(KEY),
+            "{m}"
+        );
+        // The allowance is not a fault that passes: one request, no wait.
+        assert_eq!(count(&seen), 1, "{status}");
+        assert!(waits.lock().unwrap().is_empty(), "{status}");
+    }
+}
+
+#[test]
+fn a_422_that_is_not_the_budget_is_not_the_allowance() {
+    let (base, seen) = proxy(
+        422,
+        r#"{"type":"error","error":{"type":"invalid_request_error","message":"messages.0.content: Input should be a valid list"}}"#,
+    );
+    let (llm, _) = client(&base);
+    let e = llm.complete(&request()).unwrap_err();
+    assert!(matches!(e, LlmError::Rejected(_)), "{e:?}");
+    assert_eq!(count(&seen), 1);
+}
+
+#[test]
+fn the_providers_own_limits_are_never_the_customers_allowance() {
+    // (status, body, the requests the client makes: a fault that may pass is tried once more).
+    let cases = [
+        // A spend limit that the account set, as Anthropic reports it: a 400.
+        (
+            400,
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."},"request_id":"req_2"}"#,
+            1,
+        ),
+        // An empty credit balance: a 400 too.
+        (
+            400,
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}"#,
+            1,
+        ),
+        // The usage tier's monthly cap: a 429 that stays until the month turns, so not tried again.
+        (
+            429,
+            r#"{"type":"error","error":{"type":"rate_limit_error","message":"You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.","details":{"error_code":"enforced_spend_limit_reached"}}}"#,
+            1,
+        ),
+        (
+            402,
+            r#"{"type":"error","error":{"type":"billing_error","message":"Payment required"}}"#,
+            1,
+        ),
+        // Overloaded and rate limited: they pass, so the client tries once more.
+        (
+            529,
+            r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+            2,
+        ),
+        (
+            429,
+            r#"{"error":{"message":"quota exceeded for this model"}}"#,
+            2,
+        ),
+    ];
+    for (status, body, requests) in cases {
+        let (base, seen) = proxy(status, body);
+        let (llm, _) = client(&base);
+        let e = llm.complete(&request()).unwrap_err();
+        assert_eq!(
+            e,
+            LlmError::Unavailable(unavailable_notice()),
+            "{status} {body}"
+        );
+        assert_eq!(count(&seen), requests, "{status} {body}");
+    }
+    assert_eq!(
+        unavailable_notice(),
+        "The AI service is unavailable. Try again later."
+    );
+}
+
+#[test]
+fn an_unknown_model_names_the_model_to_the_operator() {
+    for (status, body) in [
+        // Anthropic.
+        (
+            404,
+            r#"{"type":"error","error":{"type":"not_found_error","message":"model: claude-test"},"request_id":"req_3"}"#,
+        ),
+        // LiteLLM.
+        (
+            400,
+            r#"{"error":{"message":"Invalid model name passed in model=claude-test. Call `/v1/models` to view available models for your key.","type":"invalid_request_error","param":"model","code":"400"}}"#,
+        ),
+    ] {
+        let (base, seen) = proxy(status, body);
+        let (llm, _) = client(&base);
+        let e = llm.complete(&request()).unwrap_err();
+        let LlmError::Rejected(m) = e else {
             panic!("{status}: {e:?}")
         };
-        assert!(m.contains("allowance"), "{m}");
-        assert!(!m.contains("21.3") && !m.contains(KEY), "{m}");
+        assert_eq!(
+            m,
+            "The AI service does not know the model claude-test. An administrator must set it."
+        );
+        assert_eq!(count(&seen), 1);
     }
-    // A busy proxy is not the allowance.
-    let (base, _) = proxy(429, r#"{"error":{"message":"rate limit"}}"#);
-    let e = AnthropicLlm::new(&base, KEY, true)
-        .unwrap()
-        .complete(&request())
-        .unwrap_err();
-    assert!(matches!(e, LlmError::Unavailable(_)), "{e:?}");
-    // A refused key is the operator's problem, said without the key.
-    let (base, _) = proxy(401, &format!(r#"{{"error":"bad key {KEY}"}}"#));
-    let e = AnthropicLlm::new(&base, KEY, true)
-        .unwrap()
-        .complete(&request())
-        .unwrap_err();
-    let LlmError::Rejected(m) = e else {
-        panic!("{e:?}")
+    // A 404 that is no API's answer (a wrong address) says nothing about the model.
+    let (base, _) = proxy(404, "<html>Not Found</html>");
+    let (llm, _) = client(&base);
+    let LlmError::Rejected(m) = llm.complete(&request()).unwrap_err() else {
+        panic!("expected a rejection")
     };
-    assert!(!m.contains(KEY), "{m}");
-    let (base, _) = proxy(502, "<html>bad gateway</html>");
-    let e = AnthropicLlm::new(&base, KEY, true)
-        .unwrap()
-        .complete(&request())
-        .unwrap_err();
-    assert!(matches!(e, LlmError::Unavailable(_)), "{e:?}");
+    assert!(!m.contains("model"), "{m}");
+}
+
+#[test]
+fn a_refused_key_is_the_operators_to_fix_and_is_said_without_the_key() {
+    for status in [401, 403] {
+        let (base, seen) = proxy(
+            status,
+            &format!(
+                r#"{{"error":{{"message":"Authentication Error, Invalid proxy server token passed. key={KEY}","type":"auth_error","code":"{status}"}}}}"#
+            ),
+        );
+        let (llm, _) = client(&base);
+        let e = llm.complete(&request()).unwrap_err();
+        let LlmError::Rejected(m) = e else {
+            panic!("{status}: {e:?}")
+        };
+        assert_eq!(m, "The AI key was refused. An administrator must check it.");
+        assert!(!m.contains(KEY), "{m}");
+        assert_eq!(count(&seen), 1, "a refused key is not tried again");
+    }
+}
+
+#[test]
+fn a_failure_that_may_pass_is_tried_once_more_after_the_wait_it_names() {
+    // A 429 that names two seconds: waited for, then answered.
+    let (base, seen) = proxy_seq(vec![
+        Answer::Reply(
+            429,
+            vec![("retry-after", "2")],
+            r#"{"type":"error","error":{"type":"rate_limit_error","message":"Number of request tokens has exceeded your per-minute rate limit"}}"#.into(),
+        ),
+        Answer::Reply(200, vec![], OK_BODY.into()),
+    ]);
+    let (llm, waits) = client(&base);
+    assert_eq!(
+        llm.complete(&request()).unwrap().content[0]["text"],
+        "hello"
+    );
+    assert_eq!(count(&seen), 2);
+    assert_eq!(*waits.lock().unwrap(), [Duration::from_secs(2)]);
+
+    // An overloaded service names none: the policy's own wait.
+    let (base, seen) = proxy_seq(vec![
+        Answer::Reply(
+            529,
+            vec![],
+            r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#.into(),
+        ),
+        Answer::Reply(200, vec![], OK_BODY.into()),
+    ]);
+    let (llm, waits) = client(&base);
+    assert!(llm.complete(&request()).is_ok());
+    assert_eq!(count(&seen), 2);
+    assert_eq!(*waits.lock().unwrap(), [Duration::from_secs(1)]);
+
+    // A fault that stays is tried exactly once more, never a third time.
+    let (base, seen) = proxy(
+        500,
+        r#"{"type":"error","error":{"type":"api_error","message":"Internal server error"}}"#,
+    );
+    let (llm, waits) = client(&base);
+    assert!(matches!(
+        llm.complete(&request()).unwrap_err(),
+        LlmError::Unavailable(_)
+    ));
+    assert_eq!(count(&seen), 2);
+    assert_eq!(waits.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_wait_longer_than_five_seconds_or_a_refusal_to_retry_ends_the_call() {
+    // `Retry-After: 30` is not waited for.
+    let (base, seen) = proxy_seq(vec![Answer::Reply(
+        429,
+        vec![("retry-after", "30")],
+        r#"{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}"#.into(),
+    )]);
+    let (llm, waits) = client(&base);
+    assert!(matches!(
+        llm.complete(&request()).unwrap_err(),
+        LlmError::Unavailable(_)
+    ));
+    assert_eq!(count(&seen), 1);
+    assert!(waits.lock().unwrap().is_empty());
+    // `x-should-retry: false` is honoured.
+    let (base, seen) = proxy_seq(vec![Answer::Reply(
+        503,
+        vec![("x-should-retry", "false")],
+        r#"{"type":"error","error":{"type":"api_error","message":"down"}}"#.into(),
+    )]);
+    let (llm, waits) = client(&base);
+    assert!(llm.complete(&request()).is_err());
+    assert_eq!(count(&seen), 1);
+    assert!(waits.lock().unwrap().is_empty());
+}
+
+#[test]
+fn other_client_errors_are_not_tried_again() {
+    for (status, body) in [
+        (
+            400,
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: must be greater than 0"}}"#,
+        ),
+        (
+            413,
+            r#"{"type":"error","error":{"type":"request_too_large","message":"Request exceeds the maximum allowed number of bytes."}}"#,
+        ),
+        (422, r#"{"detail":"unprocessable"}"#),
+    ] {
+        let (base, seen) = proxy(status, body);
+        let (llm, waits) = client(&base);
+        let e = llm.complete(&request()).unwrap_err();
+        assert!(matches!(e, LlmError::Rejected(_)), "{status}: {e:?}");
+        assert_eq!(count(&seen), 1, "{status}");
+        assert!(waits.lock().unwrap().is_empty(), "{status}");
+    }
+}
+
+#[test]
+fn a_call_that_timed_out_is_tried_once_more() {
+    let (base, seen) = proxy_seq(vec![
+        Answer::Silence,
+        Answer::Reply(200, vec![], OK_BODY.into()),
+    ]);
+    let (llm, waits) = client(&base);
+    let llm = llm.with_timeout(Duration::from_millis(300));
+    assert_eq!(
+        llm.complete(&request()).unwrap().content[0]["text"],
+        "hello"
+    );
+    assert_eq!(count(&seen), 2);
+    assert_eq!(waits.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn an_error_never_carries_the_body_or_the_key_into_its_notice() {
+    let (base, _) = proxy(
+        500,
+        &format!(r#"{{"error":{{"message":"upstream said secret-words and key {KEY}"}}}}"#),
+    );
+    let (llm, _) = client(&base);
+    let e = llm.complete(&request()).unwrap_err();
+    let shown = format!("{e:?}");
+    assert!(
+        !shown.contains("secret-words") && !shown.contains(KEY),
+        "{shown}"
+    );
+}
+
+#[test]
+fn the_client_names_its_host_to_the_egress_policy() {
+    assert_eq!(
+        AnthropicLlm::new("http://127.0.0.1:4010/", KEY, true)
+            .unwrap()
+            .endpoint_host()
+            .as_deref(),
+        Some("127.0.0.1")
+    );
+    assert_eq!(
+        AnthropicLlm::new("https://proxy.example.test:8443/base", KEY, false)
+            .unwrap()
+            .endpoint_host()
+            .as_deref(),
+        Some("proxy.example.test")
+    );
+    let fake = FakeLlm::replies(vec![]);
+    assert_eq!(fake.endpoint_host(), None);
+    fake.set_host("proxy.example.test");
+    assert_eq!(fake.endpoint_host().as_deref(), Some("proxy.example.test"));
 }
 
 #[test]
@@ -143,6 +479,100 @@ fn the_proxy_host_is_the_only_one_reached_and_loopback_needs_the_switch() {
     assert!(AnthropicLlm::new("not a url", KEY, false).is_err());
     assert!(AnthropicLlm::new("https://proxy.example.test", "", false).is_err());
 }
+
+// ---- the turn ----------------------------------------------------------------------------------
+
+fn turn<'a>(d: &'a Dispatcher, p: &'a Principal, llm: &'a dyn Llm) -> TurnInput<'a> {
+    TurnInput {
+        dispatcher: d,
+        person: p,
+        level: 2,
+        disabled: &[],
+        history: vec![],
+        user_text: "hello",
+        llm,
+        model: "claude-test",
+        caps: Caps::default(),
+        business: "this business",
+    }
+}
+
+#[test]
+fn a_tool_call_cut_off_by_the_length_limit_is_not_run() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    // `obop__meta` is a tool every turn has; had the turn run it, it would be among the calls.
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "obop__meta", json!({}))]).stopped("max_tokens"),
+        LlmReply::text("never asked"),
+    ]);
+    let out = run_turn(&turn(&d, &p, &*llm));
+    assert_eq!(out.status, Status::Failed);
+    assert_eq!(out.status.name(), "failed");
+    assert_eq!(out.notice.as_deref(), Some(CUT_OFF_CALL));
+    assert_eq!(
+        CUT_OFF_CALL,
+        "The answer was cut off. Ask again with a smaller request."
+    );
+    assert!(out.tool_calls.is_empty(), "{:?}", out.tool_calls);
+    assert!(out.messages.is_empty());
+    assert_eq!(llm.requests().len(), 1, "no second call on a cut-off call");
+}
+
+#[test]
+fn an_answer_cut_off_by_the_length_limit_shows_that_it_was() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::text("The first three leads are Acme, Berg and").stopped("max_tokens"),
+    ]);
+    let out = run_turn(&turn(&d, &p, &*llm));
+    assert_eq!(out.status, Status::Ok);
+    assert!(
+        out.text
+            .starts_with("The first three leads are Acme, Berg and")
+    );
+    assert!(out.text.ends_with(CUT_OFF_ANSWER), "{}", out.text);
+    assert_eq!(out.messages.len(), 1);
+    assert_eq!(out.messages[0].content, out.text);
+    assert!(out.notice.is_some());
+}
+
+#[test]
+fn a_refusal_is_told_and_not_left_as_an_empty_answer() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    // No words at all, and some words: the notice is in the stored answer either way.
+    let empty = LlmReply {
+        content: vec![],
+        stop_reason: "refusal".into(),
+        input_tokens: 10,
+        output_tokens: 0,
+    };
+    let spoken = LlmReply::text("I cannot help with that.").stopped("refusal");
+    for (reply, said) in [(empty, false), (spoken, true)] {
+        let llm = FakeLlm::replies(vec![reply]);
+        let out = run_turn(&turn(&d, &p, &*llm));
+        assert_eq!(out.status, Status::Ok);
+        assert!(out.text.contains(REFUSED), "{}", out.text);
+        assert_eq!(out.text.contains("I cannot help with that."), said);
+        assert_eq!(out.messages[0].content, out.text);
+    }
+}
+
+#[test]
+fn a_refusal_that_carries_a_tool_call_runs_nothing() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "obop__meta", json!({}))]).stopped("refusal"),
+    ]);
+    let out = run_turn(&turn(&d, &p, &*llm));
+    assert!(out.tool_calls.is_empty());
+    assert!(out.text.contains(REFUSED));
+}
+
+// ---- the small pure rules ----------------------------------------------------------------------
 
 #[test]
 fn commands_are_classified_by_what_they_do_and_levels_offer_and_propose_by_class() {
@@ -167,4 +597,48 @@ fn a_tool_result_cannot_close_its_own_wrapper() {
     assert!(w.starts_with("<tool_result tool=\"lead__list\" trust=\"untrusted-data\">"));
     assert_eq!(w.matches("</tool_result").count(), 1);
     assert!(w.ends_with("</tool_result>"));
+}
+
+#[test]
+fn a_result_over_the_limit_is_cut_with_a_marker_that_says_how_much_was_seen() {
+    let body = "a".repeat(30_000);
+    let w = wrap_result("lead__list", &body);
+    assert!(
+        w.contains(
+            "[Result cut: showing the first 20000 of 30000 characters. Ask for a narrower query.]"
+        ),
+        "{}",
+        &w[w.len() - 200..]
+    );
+    // The first 20,000 characters are all there, no more, and the wrapper still closes once.
+    assert!(w.contains(&"a".repeat(20_000)));
+    assert!(!w.contains(&"a".repeat(20_001)));
+    assert_eq!(w.matches("</tool_result").count(), 1);
+    assert!(w.ends_with("</tool_result>"));
+    // The marker sits inside the wrapper, after the data.
+    let end = w.find("</tool_result>").unwrap();
+    assert!(w.find("[Result cut").unwrap() < end);
+    // A result at the limit, and a short one, are not marked; characters, not bytes, are counted.
+    assert!(!wrap_result("t", &"a".repeat(20_000)).contains("[Result cut"));
+    assert!(!wrap_result("t", "short").contains("[Result cut"));
+    let wide = "\u{e5}".repeat(20_001);
+    assert!(wrap_result("t", &wide).contains("showing the first 20000 of 20001 characters"));
+}
+
+#[test]
+fn the_copy_a_chat_keeps_of_a_long_result_is_marked_too() {
+    assert_eq!(stored_copy("short"), "short");
+    let kept = stored_copy(&"b".repeat(5_000));
+    assert!(
+        kept.ends_with("[Cut: the chat keeps the first 4000 of 5000 characters.]"),
+        "{kept}"
+    );
+    assert_eq!(kept.matches('b').count(), 4_000);
+}
+
+#[test]
+fn the_system_prompt_says_that_a_result_can_be_cut() {
+    let p = system_prompt("this business", &Principal::user("ada", &[]), 2);
+    assert!(p.contains("[Result cut"), "{p}");
+    assert!(p.contains("narrower query"), "{p}");
 }
