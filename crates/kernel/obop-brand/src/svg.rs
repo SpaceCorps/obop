@@ -5,10 +5,16 @@
 //! logo but cannot let hostile markup through: no attribute value, element name or number is ever
 //! copied from the input text. The reader is a total function: whatever the bytes (malformed,
 //! truncated, deeply nested, huge) it returns a refusal or an output and never panics, and its
-//! depth and size are bounded (16 KiB, 128 elements, groups nested at most 4 deep).
+//! depth and size are bounded (256 KiB, 2048 elements, groups nested at most 4 deep). Its work is
+//! linear in the size of the input, which `svg_cost_tests.rs` measures at the limit on hostile
+//! shapes and compares with the work for an eighth of it.
+//!
+//! The size limits were raised sixteen times by D111, because a logo of many points did not fit.
+//! The three numbers keep the proportions they always had: one element for every 128 bytes of the
+//! file, and one list (`d` or `points`) at most half of it.
 //!
 //! Accepted: an optional `<?xml version ... ?>` line (not stored); one root `<svg>` with a
-//! `viewBox` of four numbers (`width` and `height` are ignored, not stored); at most 128 elements
+//! `viewBox` of four numbers (`width` and `height` are ignored, not stored); at most 2048 elements
 //! below it, of the kinds `g`, `path`, `rect`, `circle`, `ellipse`, `line` and `polygon`, with the
 //! attributes `fill`, `stroke`, `fill-rule`, `stroke-width` and `transform` and the geometry of
 //! each kind. Everything else is refused with a reason that names it.
@@ -18,7 +24,7 @@
 //! number with an optional unit (`px`, `pt`, `em`, `cm`, `mm`, `in` or `%`), so `width="auto"` is
 //! refused; the width and the height of the `viewBox` must be positive; and whatever is accepted is
 //! read back (see `read`): a size below 0.0001 prints as 0, and a compact list that prints longer
-//! than 8 KiB written out (`.5.5` is four bytes, `0.5 0.5` seven) is refused.
+//! than 128 KiB written out (`.5.5` is four bytes, `0.5 0.5` seven) is refused.
 //!
 //! Two more bounds refuse before any rule about the content is applied (they are in the limits of
 //! section 8 of the spec): elements nested more than 16 levels deep, `<svg>` included, and more than
@@ -30,14 +36,22 @@
 
 use crate::refusal::{Refusal, show_char, show_text};
 
-/// Input over this many bytes is refused; so is a canonical text over it.
-pub const MAX_BYTES: usize = 16 * 1024;
-/// Elements below the root, at most.
-pub const MAX_ELEMENTS: usize = 128;
+/// Input over this many bytes is refused; so is a canonical text over it. 256 KiB (D111), sixteen
+/// times the first limit and the number that the repository already uses for a text that a person
+/// or a peer hands in. The canonical text writes a compact path out with a space between any two
+/// items and so can be up to about twice as long as the file it came from (`.5` is two bytes in and
+/// four out). It is the one number that the Identity tab, the field description, the translations
+/// of that description, the shared fixture `brand.fixtures.json` and the documents state, and a test
+/// of each holds them to it.
+pub const MAX_BYTES: usize = 256 * 1024;
+/// Elements below the root, at most: one for every 128 bytes of [`MAX_BYTES`].
+pub const MAX_ELEMENTS: usize = MAX_BYTES / 128;
 /// `<g>` inside `<g>`, at most this deep.
 pub const MAX_GROUP_DEPTH: usize = 4;
-/// The `d` of a path and the `points` of a polygon, at most this many bytes each.
-pub const MAX_LIST_BYTES: usize = 8 * 1024;
+/// The `d` of a path and the `points` of a polygon, at most this many bytes each: half of
+/// [`MAX_BYTES`], so that a wordmark drawn as one compound path fits and the file still holds
+/// something else besides.
+pub const MAX_LIST_BYTES: usize = MAX_BYTES / 2;
 /// Functions in one `transform`, at most.
 pub const MAX_TRANSFORMS: usize = 4;
 /// A number on input is at most this many characters.
@@ -195,17 +209,18 @@ impl Sink {
 // Entry points.
 // ---------------------------------------------------------------------------------------------
 
-/// Reads an SVG file. Input must be UTF-8 with no byte order mark, at most 16 KiB. On refusal the
-/// answer lists every reason found (at most [`MAX_REFUSALS`]), each naming the element, attribute
-/// or number, so that a design-tool export says what to delete.
+/// Reads an SVG file. Input must be UTF-8 with no byte order mark, at most [`MAX_BYTES`] (256 KiB).
+/// On refusal the answer lists every reason found (at most [`MAX_REFUSALS`]), each naming the
+/// element, attribute or number, so that a design-tool export says what to delete.
 pub fn parse(input: &[u8]) -> Result<Svg, Vec<Refusal>> {
     let refuse = |code: &'static str, message: &str| Err(vec![Refusal::new(code, message)]);
     if input.len() > MAX_BYTES {
         return refuse(
             "svg_too_large",
             &format!(
-                "the file is {} bytes; the limit is {MAX_BYTES} bytes (16 KiB)",
-                input.len()
+                "the file is {} bytes; the limit is {MAX_BYTES} bytes ({} KiB)",
+                input.len(),
+                MAX_BYTES / 1024
             ),
         );
     }
@@ -457,8 +472,9 @@ fn read(text: &str) -> Result<Svg, Vec<Refusal>> {
         return Err(vec![Refusal::new(
             "svg_too_large",
             format!(
-                "the canonical text is {} bytes; the limit is {MAX_BYTES} bytes (16 KiB)",
-                printed.len()
+                "the canonical text is {} bytes; the limit is {MAX_BYTES} bytes ({} KiB)",
+                printed.len(),
+                MAX_BYTES / 1024
             ),
         )]);
     }
@@ -1206,7 +1222,10 @@ fn separator(b: &[u8], i: &mut usize) -> Result<(), String> {
 
 fn parse_points(value: &str) -> Result<Vec<f64>, String> {
     if value.len() > MAX_LIST_BYTES {
-        return Err(format!("longer than {MAX_LIST_BYTES} bytes (8 KiB)"));
+        return Err(format!(
+            "longer than {MAX_LIST_BYTES} bytes ({} KiB)",
+            MAX_LIST_BYTES / 1024
+        ));
     }
     let list = number_list(value)?;
     if list.is_empty() {
@@ -1354,7 +1373,10 @@ fn command_arity(c: u8) -> Option<usize> {
 /// are counted, so the flags can be told from numbers. Anything else is refused.
 fn parse_path(value: &str) -> Result<Vec<PathItem>, String> {
     if value.len() > MAX_LIST_BYTES {
-        return Err(format!("longer than {MAX_LIST_BYTES} bytes (8 KiB)"));
+        return Err(format!(
+            "longer than {MAX_LIST_BYTES} bytes ({} KiB)",
+            MAX_LIST_BYTES / 1024
+        ));
     }
     let b = value.as_bytes();
     let mut i = 0usize;

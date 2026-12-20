@@ -906,15 +906,15 @@ async fn the_post_the_pdf_and_the_page_after_signing_are_what_they_were_but_for_
 }
 
 /// A row written around the command with an artwork that the strict reader refuses (a script, a link,
-/// an event handler, a file over 16 KiB, a byte order mark) is in no page of the door: the page shows
+/// an event handler, a file over 256 KiB, a byte order mark) is in no page of the door: the page shows
 /// the generated tile in its place, with the tab icon link and the policy of a page with a brand, and
 /// not a byte of the stored text.
 #[tokio::test]
 async fn an_artwork_the_reader_refuses_is_the_tile_on_the_pages_of_the_door() {
     let head = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"";
     let rect = "<rect width=\"64\" height=\"64\"/>";
-    let big = format!("{head}>{rect}<!-- {} --></svg>", "PLANTED ".repeat(2200));
-    assert!(big.len() > 16 * 1024);
+    let big = format!("{head}>{rect}<!-- {} --></svg>", "PLANTED ".repeat(33_000));
+    assert!(big.len() > 256 * 1024);
     let good = crate::brand_row_tests::FIELDS
         .iter()
         .find(|(k, _)| *k == "logo_svg")
@@ -930,7 +930,7 @@ async fn an_artwork_the_reader_refuses_is_the_tile_on_the_pages_of_the_door() {
             "an event handler",
             format!("{head} onload=\"PLANTED\">{rect}</svg>"),
         ),
-        ("a file over 16 KiB", big),
+        ("a file over 256 KiB", big),
         ("a byte order mark", format!("\u{FEFF}{good}")),
     ];
     for (what, artwork) in cases {

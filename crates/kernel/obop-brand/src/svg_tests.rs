@@ -1,7 +1,7 @@
 //! The strict SVG reader and writer (docs/spec/branding.md, section 8; section 13, "SVG reader").
 
 use crate::Refusal;
-use crate::svg::{MAX_BYTES, MAX_ELEMENTS, canonical, parse, parse_str};
+use crate::svg::{MAX_BYTES, MAX_ELEMENTS, MAX_LIST_BYTES, canonical, parse, parse_str};
 use crate::testutil::{Rng, text};
 
 const NS: &str = "http://www.w3.org/2000/svg";
@@ -551,20 +551,20 @@ fn points_are_pairs_re_emitted_from_the_numbers() {
 }
 
 #[test]
-fn a_path_or_a_list_over_8_kib_is_refused() {
+fn a_path_or_a_list_over_128_kib_is_refused() {
     let numbers = |n: usize| "1 ".repeat(n / 2);
-    let ok = format!("M {}", numbers(8000));
-    assert!(ok.len() <= 8192);
+    let ok = format!("M {}", numbers(MAX_LIST_BYTES - 1_000));
+    assert!(ok.len() <= MAX_LIST_BYTES);
     assert!(d_of(ok.trim_end()).is_ok());
-    let big = format!("M {}", numbers(8300));
+    let big = format!("M {}", numbers(MAX_LIST_BYTES + 300));
     let r = canonical(wrap(&format!("<path d=\"{big}\"/>")).as_bytes()).unwrap_err();
     assert!(
-        r.iter().any(|r| r.message.contains("8 KiB")),
+        r.iter().any(|r| r.message.contains("128 KiB")),
         "{:?}",
         messages(&r)
     );
     let r = canonical(wrap(&format!("<polygon points=\"{big}\"/>")).as_bytes()).unwrap_err();
-    assert!(r.iter().any(|r| r.message.contains("8 KiB")));
+    assert!(r.iter().any(|r| r.message.contains("128 KiB")));
 }
 
 // ---- The root, the declaration, the limits ---------------------------------------------------------
@@ -621,7 +621,7 @@ fn the_first_line_is_optional_and_only_a_utf8_declaration_is_accepted() {
 }
 
 #[test]
-fn input_over_16_kib_is_refused_and_16_kib_is_not() {
+fn input_over_256_kib_is_refused_and_256_kib_is_not() {
     let mut exact = "<svg viewBox=\"0 0 1 1\"/>".to_string();
     exact.push_str(&" ".repeat(MAX_BYTES - exact.len()));
     assert_eq!(exact.len(), MAX_BYTES);
@@ -629,7 +629,7 @@ fn input_over_16_kib_is_refused_and_16_kib_is_not() {
     exact.push(' ');
     let r = parse(exact.as_bytes()).unwrap_err();
     assert!(
-        r[0].message.contains("16 KiB") || r[0].message.contains("16384"),
+        r[0].message.contains("256 KiB") && r[0].message.contains("262144"),
         "{}",
         r[0].message
     );
@@ -637,10 +637,10 @@ fn input_over_16_kib_is_refused_and_16_kib_is_not() {
 }
 
 #[test]
-fn canonical_text_over_16_kib_is_refused() {
-    // ".5" is two bytes on input and "0.5 " four on output. One list stays under 8 KiB when it is
-    // written out (7,601 bytes); the text of three of them does not stay under 16 KiB.
-    let pairs = format!("M{}", ".5".repeat(1_900));
+fn canonical_text_over_256_kib_is_refused() {
+    // ".5" is two bytes on input and "0.5 " four on output. One list stays under 128 KiB when it
+    // is written out (120,001 bytes); the text of three of them does not stay under 256 KiB.
+    let pairs = format!("M{}", ".5".repeat(30_000));
     let path = format!("<path d=\"{pairs}\"/>");
     let input = wrap(&path.repeat(3));
     assert!(input.len() < MAX_BYTES, "{}", input.len());
@@ -655,12 +655,12 @@ fn canonical_text_over_16_kib_is_refused() {
 }
 
 #[test]
-fn at_most_128_elements_below_the_root() {
+fn at_most_2048_elements_below_the_root() {
     let body = |n: usize| "<path d=\"M0 0\"/>".repeat(n);
     assert!(parse(wrap(&body(MAX_ELEMENTS)).as_bytes()).is_ok());
     let r = refuse(&wrap(&body(MAX_ELEMENTS + 1)));
     assert!(
-        r.iter().any(|r| r.message.contains("128")),
+        r.iter().any(|r| r.message.contains("2048")),
         "{:?}",
         messages(&r)
     );
@@ -837,13 +837,13 @@ fn hostile_corpus() -> Vec<(&'static str, String, &'static str)> {
         ),
         (
             "an oversized path",
-            wrap(&format!("<path d=\"M {}\"/>", "1 ".repeat(5000))),
-            "8 KiB",
+            wrap(&format!("<path d=\"M {}\"/>", "1 ".repeat(65_540))),
+            "128 KiB",
         ),
         (
-            "129 elements",
-            wrap(&"<path d=\"M0 0\"/>".repeat(129)),
-            "128",
+            "2049 elements",
+            wrap(&"<path d=\"M0 0\"/>".repeat(2049)),
+            "2048",
         ),
         (
             "a g nested five deep",
@@ -1044,9 +1044,11 @@ fn join_nums(rng: &mut Rng, n: usize) -> String {
 
 fn path_text(rng: &mut Rng) -> String {
     // Now and then a long compact run: `.5` is two bytes on input and four on output, so it passes
-    // the 8 KiB of the input and may not pass it written out.
-    if rng.below(40) == 0 {
-        return format!("M{}", ".5".repeat(2 * (750 + rng.below(1_500))));
+    // the 128 KiB of the input and may not pass it written out (24,000 to 41,000 numbers, which
+    // print as 96,000 to 164,000 bytes: both sides of the limit of a list). Rare, since each of
+    // them is long.
+    if rng.below(160) == 0 {
+        return format!("M{}", ".5".repeat(2 * (12_000 + rng.below(8_500))));
     }
     let mut parts: Vec<String> = Vec::new();
     let mut tokens = format!("M{}", join_nums(rng, 2));
@@ -1162,8 +1164,8 @@ fn element_text(rng: &mut Rng, depth: usize, budget: &mut usize) -> String {
         }
         "polygon" => {
             let n = 2 * (1 + rng.below(5));
-            let points = if rng.below(40) == 0 {
-                ".5".repeat(2 * (750 + rng.below(1_500)))
+            let points = if rng.below(160) == 0 {
+                ".5".repeat(2 * (12_000 + rng.below(8_500)))
             } else {
                 join_nums(rng, n)
             };
@@ -1347,13 +1349,34 @@ fn the_reader_never_panics_on_truncated_mutated_and_hostile_text() {
     let corpus_seeds = corpus.len();
     seeds.extend(corpus.into_iter().map(|(_, input, _)| input));
     assert!(seeds.len() >= corpus_seeds + 25);
-    // One cut for every character boundary and the end of every seed, at least.
-    let cuts: usize = seeds.iter().map(|s| s.chars().count() + 1).sum();
+    // One cut for every character boundary and the end of every seed, at least; a seed of more
+    // than `WHOLE` bytes (the ones that sit at a limit) is cut at about 400 places spread over it
+    // and at each of its first and last 200 characters instead, because every cut is a whole
+    // reading of the prefix, and a cut at every length of a file of 256 KiB would read 32 GiB.
+    const WHOLE: usize = 8_000;
+    let cut_points = |seed: &str| -> Vec<usize> {
+        let step = if seed.len() > WHOLE {
+            seed.len() / 400
+        } else {
+            1
+        };
+        let at: Vec<usize> = seed.char_indices().map(|(i, _)| i).collect();
+        let n = at.len();
+        let mut points: Vec<usize> = at
+            .iter()
+            .enumerate()
+            .filter(|(k, i)| *i % step == 0 || *k < 200 || n - *k <= 200)
+            .map(|(_, i)| *i)
+            .collect();
+        points.push(seed.len());
+        points
+    };
+    let cuts: usize = seeds.iter().map(|s| cut_points(s).len()).sum();
     let outcome = std::panic::catch_unwind(move || {
         let mut tried = 0usize;
         for seed in &seeds {
-            // Cut at every length (at every character boundary).
-            for (end, _) in seed.char_indices().chain([(seed.len(), ' ')]) {
+            // Cut at every length (at every character boundary), or as said above.
+            for end in cut_points(seed) {
                 let prefix = &seed[..end];
                 let _ = parse_str(prefix);
                 let _ = parse(prefix.as_bytes());
@@ -1405,7 +1428,7 @@ fn the_reader_never_panics_on_truncated_mutated_and_hostile_text() {
 
 #[test]
 fn nesting_is_bounded_and_a_deep_file_is_refused_without_overflow() {
-    // 16 KiB of opening tags, the worst a file can do.
+    // 256 KiB of opening tags, the worst a file can do.
     let deep = format!(
         "<svg viewBox=\"0 0 1 1\">{}",
         "<g>".repeat(MAX_BYTES / 3 - 40)
@@ -1414,7 +1437,7 @@ fn nesting_is_bounded_and_a_deep_file_is_refused_without_overflow() {
     let r = parse(deep.as_bytes()).unwrap_err();
     assert!(
         r.iter()
-            .any(|r| r.message.contains("nested") || r.message.contains("128")),
+            .any(|r| r.message.contains("elements nested more than 16 deep")),
         "{:?}",
         messages(&r)
     );
@@ -1433,7 +1456,7 @@ fn nesting_is_bounded_and_a_deep_file_is_refused_without_overflow() {
 }
 
 /// The reader's own bound on nesting (16 levels, `<svg>` included) stops a file before any rule is
-/// applied to it; it is not the same as the rule about groups (4 deep) or the element limit (128),
+/// applied to it; it is not the same as the rule about groups (4 deep) or the element limit (2048),
 /// both of which a deep file also breaks, so the test names the reason it expects at each depth.
 #[test]
 fn the_reader_stops_at_sixteen_levels_before_the_rules_about_groups_are_applied() {
@@ -1506,7 +1529,7 @@ fn a_size_that_prints_as_zero_is_refused_because_the_print_would_not_be_read_bac
 }
 
 #[test]
-fn a_compact_list_that_prints_longer_than_8_kib_is_refused_when_it_is_read() {
+fn a_compact_list_that_prints_longer_than_128_kib_is_refused_when_it_is_read() {
     // `.5` is two bytes on input and `0.5 ` four on output.
     let points = |k: usize, negatives: usize| {
         let mut list = String::new();
@@ -1515,35 +1538,36 @@ fn a_compact_list_that_prints_longer_than_8_kib_is_refused_when_it_is_read() {
         }
         wrap(&format!("<polygon points=\"{list}\"/>"))
     };
-    // 2048 numbers print as 8191 bytes, and one `-` more as 8192: accepted.
-    let printed = canonical(points(2048, 0).as_bytes()).unwrap();
-    assert!(printed.contains(&format!("points=\"{}\"", ["0.5"; 2048].join(" "))));
-    let exact = canonical(points(2048, 1).as_bytes()).unwrap();
-    assert_eq!(exact.split('"').nth(5).unwrap().len(), 8_192);
-    // 8193 and more: refused, though the input list is under 8 KiB (4,097 bytes and more).
-    for (k, negatives) in [(2048, 2), (2050, 0), (3_000, 0)] {
+    // 32,768 numbers print as 131,071 bytes, and one `-` more as 131,072: accepted.
+    let printed = canonical(points(32_768, 0).as_bytes()).unwrap();
+    assert!(printed.contains(&format!("points=\"{}\"", ["0.5"; 32_768].join(" "))));
+    let exact = canonical(points(32_768, 1).as_bytes()).unwrap();
+    assert_eq!(exact.split('"').nth(5).unwrap().len(), 131_072);
+    // 131,073 and more: refused, though the input list is under 128 KiB (65,537 bytes and more).
+    for (k, negatives) in [(32_768, 2), (32_770, 0), (50_000, 0)] {
         let input = points(k, negatives);
         let r = canonical(input.as_bytes()).unwrap_err();
         assert!(has_code(&r, "svg_canonical"), "{k}: {:?}", messages(&r));
         assert!(
-            r.iter()
-                .all(|r| r.message.contains("points on <polygon>") && r.message.contains("8 KiB")),
+            r.iter().all(
+                |r| r.message.contains("points on <polygon>") && r.message.contains("128 KiB")
+            ),
             "{k}: {:?}",
             messages(&r)
         );
     }
     // The same for a path: `Z` is one byte on input and two on output.
     let path = |start: &str, zs: usize| wrap(&format!("<path d=\"{start}{}\"/>", "Z".repeat(zs)));
-    let printed = canonical(path("M10 0", 4_093).as_bytes()).unwrap();
-    assert_eq!(printed.split('"').nth(5).unwrap().len(), 8_192);
-    assert!(canonical(path("M0 0", 4_093).as_bytes()).is_ok(), "8191");
-    for (start, zs) in [("M0 0", 4_094), ("M10 0", 4_094), ("M0 0", 4_100)] {
+    let printed = canonical(path("M10 0", 65_533).as_bytes()).unwrap();
+    assert_eq!(printed.split('"').nth(5).unwrap().len(), 131_072);
+    assert!(canonical(path("M0 0", 65_533).as_bytes()).is_ok(), "131071");
+    for (start, zs) in [("M0 0", 65_534), ("M10 0", 65_534), ("M0 0", 65_540)] {
         let input = path(start, zs);
         let r = canonical(input.as_bytes()).unwrap_err();
         assert!(has_code(&r, "svg_canonical"), "{start} {zs}");
         assert!(
             r.iter()
-                .all(|r| r.message.contains("d on <path>") && r.message.contains("8 KiB")),
+                .all(|r| r.message.contains("d on <path>") && r.message.contains("128 KiB")),
             "{start} {zs}: {:?}",
             messages(&r)
         );
@@ -1552,25 +1576,28 @@ fn a_compact_list_that_prints_longer_than_8_kib_is_refused_when_it_is_read() {
 
 #[test]
 fn the_numbers_of_section_8_are_pinned_by_value() {
-    assert_eq!(MAX_BYTES, 16_384);
-    assert_eq!(MAX_ELEMENTS, 128);
+    assert_eq!(MAX_BYTES, 262_144);
+    assert_eq!(MAX_ELEMENTS, 2_048);
     assert_eq!(crate::svg::MAX_GROUP_DEPTH, 4);
-    assert_eq!(crate::svg::MAX_LIST_BYTES, 8_192);
+    assert_eq!(crate::svg::MAX_LIST_BYTES, 131_072);
     assert_eq!(crate::svg::MAX_TRANSFORMS, 4);
     assert_eq!(crate::svg::MAX_NUMBER_CHARS, 24);
     assert!((crate::svg::MAX_ABS - 100_000.0).abs() < f64::EPSILON);
     assert_eq!(crate::svg::MAX_REFUSALS, 20);
+    // The proportions D111 kept: an element for every 128 bytes, a list at most half the file.
+    assert_eq!(MAX_BYTES / MAX_ELEMENTS, 128);
+    assert_eq!(MAX_BYTES / MAX_LIST_BYTES, 2);
 }
 
 #[test]
-fn the_input_limit_is_16384_bytes_to_the_byte() {
+fn the_input_limit_is_262144_bytes_to_the_byte() {
     let mut exact = String::from("<svg viewBox=\"0 0 1 1\"/>");
-    exact.push_str(&" ".repeat(16_384 - exact.len()));
-    assert_eq!(exact.len(), 16_384);
+    exact.push_str(&" ".repeat(262_144 - exact.len()));
+    assert_eq!(exact.len(), 262_144);
     assert!(parse(exact.as_bytes()).is_ok());
     assert!(parse_str(&exact).is_ok());
     exact.push(' ');
-    assert_eq!(exact.len(), 16_385);
+    assert_eq!(exact.len(), 262_145);
     assert!(parse(exact.as_bytes()).is_err());
     assert!(parse_str(&exact).is_err());
 }
@@ -1579,6 +1606,9 @@ fn the_input_limit_is_16384_bytes_to_the_byte() {
 /// the file itself stays small: `.5` is two bytes on input and ` 0.5` four on output, and `-.5` is
 /// three and ` -0.5` five, which gives a step of one byte.
 fn file_with_canonical_len(target: usize) -> String {
+    // The most numbers one path may hold so that its list, written out (`M` and four bytes a
+    // number), stays within the limit of a list with up to seven `-` signs in it.
+    let per_path = (MAX_LIST_BYTES - 8) / 4;
     let empty = canonical(wrap("").as_bytes()).unwrap().len();
     let remaining = target - empty;
     for paths in 1..=8usize {
@@ -1591,14 +1621,14 @@ fn file_with_canonical_len(target: usize) -> String {
                 continue;
             }
             let mut numbers = rest / 4;
-            if numbers < 2 * paths || numbers > 2_046 * paths {
+            if numbers < 2 * paths || numbers > per_path * paths {
                 continue;
             }
             let mut negatives_left = negatives;
             let mut body = String::new();
             for i in 0..paths {
                 let reserve = 2 * (paths - i - 1);
-                let k = (numbers - reserve).min(2_046);
+                let k = (numbers - reserve).min(per_path);
                 numbers -= k;
                 let mut d = String::from("M");
                 for _ in 0..k {
@@ -1612,7 +1642,7 @@ fn file_with_canonical_len(target: usize) -> String {
                 body.push_str(&format!("<path d=\"{d}\"/>"));
             }
             let input = wrap(&body);
-            assert!(input.len() <= 16_384, "{} bytes in", input.len());
+            assert!(input.len() <= MAX_BYTES, "{} bytes in", input.len());
             return input;
         }
     }
@@ -1620,17 +1650,18 @@ fn file_with_canonical_len(target: usize) -> String {
 }
 
 #[test]
-fn the_canonical_limit_is_16384_bytes_to_the_byte() {
-    let at = file_with_canonical_len(16_384);
-    assert!(at.len() < 16_384, "the input is smaller than its print");
-    assert_eq!(canonical(at.as_bytes()).unwrap().len(), 16_384);
-    for over in [16_385, 16_386, 17_000] {
+fn the_canonical_limit_is_262144_bytes_to_the_byte() {
+    let at = file_with_canonical_len(262_144);
+    assert!(at.len() < 262_144, "the input is smaller than its print");
+    assert_eq!(canonical(at.as_bytes()).unwrap().len(), 262_144);
+    for over in [262_145, 262_146, 263_144] {
         let file = file_with_canonical_len(over);
         let r = canonical(file.as_bytes()).unwrap_err();
         assert!(
             r.iter().any(|r| r.code == "svg_too_large"
                 && r.message.contains(&format!("{over} bytes"))
-                && r.message.contains("16384")),
+                && r.message.contains("262144")
+                && r.message.contains("256 KiB")),
             "{over}: {:?}",
             messages(&r)
         );
@@ -1638,16 +1669,17 @@ fn the_canonical_limit_is_16384_bytes_to_the_byte() {
 }
 
 #[test]
-fn a_list_of_8192_bytes_on_input_is_read_and_8193_is_refused() {
+fn a_list_of_131072_bytes_on_input_is_read_and_131073_is_refused() {
     let padded = |head: &str, total: usize| format!("{head}{}", " ".repeat(total - head.len()));
     let d = |total: usize| wrap(&format!("<path d=\"{}\"/>", padded("M 0 0", total)));
     let points = |total: usize| wrap(&format!("<polygon points=\"{}\"/>", padded("0 0", total)));
-    assert!(canonical(d(8_192).as_bytes()).is_ok());
-    assert!(canonical(points(8_192).as_bytes()).is_ok());
-    for refused in [d(8_193), points(8_193)] {
+    assert!(canonical(d(131_072).as_bytes()).is_ok());
+    assert!(canonical(points(131_072).as_bytes()).is_ok());
+    for refused in [d(131_073), points(131_073)] {
         let r = canonical(refused.as_bytes()).unwrap_err();
         assert!(
-            r.iter().any(|r| r.message.contains("8192 bytes (8 KiB)")),
+            r.iter()
+                .any(|r| r.message.contains("131072 bytes (128 KiB)")),
             "{:?}",
             messages(&r)
         );

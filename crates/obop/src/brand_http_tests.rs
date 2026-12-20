@@ -602,6 +602,111 @@ async fn a_configure_through_the_command_shows_on_the_route_at_once() {
     }
 }
 
+/// A logo of the kind a design tool exports, 172 KiB of it (D111): a mark of 110 petals, each
+/// a closed path of a hundred points, in plain text of the form the strict reader reads and prints
+/// back shorter (`256.00` is `256`). Eleven times what the limit was before the decision.
+pub(crate) fn big_artwork() -> String {
+    let mut svg =
+        String::from("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\">");
+    for i in 0..110usize {
+        let turn = i as f64 / 110.0 * std::f64::consts::TAU;
+        let mut d = String::new();
+        for k in 0..100usize {
+            let a = turn + k as f64 / 100.0 * std::f64::consts::TAU;
+            let r = 40.0 + 200.0 * (k as f64 / 100.0 * std::f64::consts::PI).sin();
+            let (x, y) = (256.0 + r * a.cos(), 256.0 + r * a.sin());
+            d.push_str(&format!(
+                "{} {x:.2} {y:.2} ",
+                if k == 0 { "M" } else { "L" }
+            ));
+        }
+        d.push('Z');
+        svg.push_str(&format!(
+            "<path d=\"{d}\" fill=\"#{:02x}{:02x}{:02x}\"/>",
+            40 + (i * 7) % 200,
+            60 + (i * 13) % 180,
+            90 + (i * 29) % 150
+        ));
+    }
+    svg.push_str("</svg>");
+    svg
+}
+
+/// A big artwork (D111) goes through every layer on the real router: the request body of REST (its
+/// own limit is 2 MiB), the strict reader, the store, the logo route and the shop's tab icon, and
+/// what comes out is the printer's text of what went in, whole. A file over the limit is refused
+/// with the number in the reason, and what was stored stays.
+#[tokio::test]
+async fn a_big_artwork_goes_through_every_layer_and_is_served_whole() {
+    let big = big_artwork();
+    assert!(
+        big.len() > 150 * 1024 && big.len() < obop_brand::svg::MAX_BYTES,
+        "{} bytes",
+        big.len()
+    );
+    let canonical = obop_brand::svg::canonical(big.as_bytes()).unwrap();
+    assert!(canonical.len() > 100 * 1024, "{} bytes", canonical.len());
+    assert!(canonical.len() <= obop_brand::svg::MAX_BYTES);
+    for l in layouts() {
+        let (s, v, _) = call(
+            &l.router,
+            "configure",
+            json!({"name": "MOHV", "logo_svg": big}),
+        )
+        .await;
+        assert_eq!(s, 200, "{}: {v}", l.name);
+        // Stored as the printer wrote it, and served whole with its validator.
+        assert_eq!(stored_artwork(&l.app), canonical, "{}", l.name);
+        let a = get(&l.router, PATH).await;
+        assert_eq!(a.status, 200, "{}", l.name);
+        assert_eq!(a.text(), canonical, "{}", l.name);
+        assert_eq!(
+            a.header("etag"),
+            format!("\"{}\"", version_of(&a.body)),
+            "{}",
+            l.name
+        );
+        let same = ask(
+            &l.router,
+            "GET",
+            PATH,
+            &[("if-none-match", a.header("etag"))],
+        )
+        .await;
+        assert_eq!(same.status, 304, "{}", l.name);
+        // No field fell back to the tile.
+        let (s, v, _) = call(&l.router, "get", json!({})).await;
+        assert_eq!(s, 200, "{}: {v}", l.name);
+        assert_eq!(v["value"]["fallbacks"], "[]", "{}: {v}", l.name);
+        // The shop's tab icon is the same artwork (the shop answers it by itself).
+        if l.name == "public_site" {
+            let tab = get(&l.router, "/favicon.svg").await;
+            assert_eq!(tab.status, 200);
+            assert_eq!(tab.text(), canonical);
+        }
+        // One byte over the limit is refused with the number in the reason; the logo stays.
+        let max = obop_brand::svg::MAX_BYTES;
+        let over = format!("{big}{}", " ".repeat(max + 1 - big.len()));
+        assert_eq!(over.len(), max + 1);
+        let (s, v, _) = call(&l.router, "configure", json!({"logo_svg": over})).await;
+        assert_eq!(s, 400, "{}: {v}", l.name);
+        let text = v["error"].as_str().unwrap();
+        assert!(
+            text.starts_with("logo_svg: ") && text.contains("256 KiB") && text.contains("262144"),
+            "{}: {text}",
+            l.name
+        );
+        assert_eq!(stored_artwork(&l.app), canonical, "{}", l.name);
+        assert_eq!(get(&l.router, PATH).await.text(), canonical, "{}", l.name);
+        // The largest file the limit allows is accepted: the file of exactly 256 KiB.
+        let exact = format!("{big}{}", " ".repeat(max - big.len()));
+        assert_eq!(exact.len(), max);
+        let (s, v, _) = call(&l.router, "configure", json!({"logo_svg": exact})).await;
+        assert_eq!(s, 200, "{}: {v}", l.name);
+        assert_eq!(get(&l.router, PATH).await.text(), canonical, "{}", l.name);
+    }
+}
+
 /// The tile follows the accent the theme stores, and so do `v` and the `ETag`: a theme change alone
 /// is a new logo. (It reaches the route within the reader's two seconds; here the theme is stored
 /// before the reader's first look at it.)

@@ -190,7 +190,7 @@ fn check_shown(shown: &crate::brand::Shown, what: &str) {
                     "{what}: byte {byte:#04x} in {served}"
                 );
             }
-            assert!(served.len() <= 16 * 1024, "{what}");
+            assert!(served.len() <= crate::brand::ARTWORK_MAX_BYTES, "{what}");
         }
         assert_eq!(shown.v().len(), 16, "{what}");
     } else {

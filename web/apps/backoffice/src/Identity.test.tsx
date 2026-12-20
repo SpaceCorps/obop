@@ -239,15 +239,15 @@ describe("the Identity tab", () => {
         Object.defineProperty(input, "files", { value: [file], configurable: true });
         input.dispatchEvent(new Event("change", { bubbles: true }));
       });
-    await choose(new File(["x".repeat(16 * 1024 + 1)], "big.svg", { type: "image/svg+xml" }));
+    await choose(new File(["x".repeat(256 * 1024 + 1)], "big.svg", { type: "image/svg+xml" }));
     expect(container.querySelector('[role="alert"]')!.textContent).toContain(
-      "The file is larger than 16 KiB",
+      "The file is larger than 256 KiB",
     );
     await choose(new File(["x"], "logo.png", { type: "image/png" }));
     expect(container.querySelector('[role="alert"]')!.textContent).toContain("Choose an SVG file.");
     expect(button("Save").disabled).toBe(true);
-    // A file of exactly 16 KiB is accepted: the limit is on what is more.
-    await choose(new File(["x".repeat(16 * 1024)], "edge.SVG", { type: "" }));
+    // A file of exactly 256 KiB is accepted: the limit is on what is more.
+    await choose(new File(["x".repeat(256 * 1024)], "edge.SVG", { type: "" }));
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.textContent).toContain("edge.SVG will replace the logo when you save.");
     expect(button("Save").disabled).toBe(false);
