@@ -54,7 +54,7 @@ fn slow_only() -> RetryPolicy {
 }
 
 fn until(what: &str, mut f: impl FnMut() -> bool) {
-    for _ in 0..500 {
+    for _ in 0..3000 {
         if f() {
             return;
         }

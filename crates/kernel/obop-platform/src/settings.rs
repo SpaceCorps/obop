@@ -38,6 +38,24 @@ fn get(env: &dyn Fn(&str) -> Option<String>, k: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// The most sign-ups one client address may be allowed in an hour by `OBOP_PLATFORM_SIGNUPS_PER_HOUR`.
+pub const MAX_SIGNUPS_PER_HOUR: u64 = 10_000;
+
+/// The sign-up limit of one client address from the settings: `Ok(None)` when it is not set (the
+/// default of `SIGNUPS_PER_ADDRESS_PER_HOUR` stands), an error naming the setting when it is not a
+/// whole number from 1 to `MAX_SIGNUPS_PER_HOUR`.
+pub fn signup_limit_from(env: &dyn Fn(&str) -> Option<String>) -> Result<Option<u64>, String> {
+    let Some(v) = get(env, "OBOP_PLATFORM_SIGNUPS_PER_HOUR") else {
+        return Ok(None);
+    };
+    match v.parse::<u64>() {
+        Ok(n) if (1..=MAX_SIGNUPS_PER_HOUR).contains(&n) => Ok(Some(n)),
+        _ => Err(format!(
+            "OBOP_PLATFORM_SIGNUPS_PER_HOUR must be a whole number from 1 to {MAX_SIGNUPS_PER_HOUR}"
+        )),
+    }
+}
+
 /// Billing from the settings: `Ok(None)` when none of the Stripe variables is set, an error
 /// naming what is missing when only some are.
 pub fn billing_from(
@@ -121,6 +139,7 @@ impl Platform {
     ) -> Result<(), String> {
         let billing = billing_from(env)?;
         let llm = llmproxy_from(env)?;
+        let signups = signup_limit_from(env)?;
         // No Stripe but an AI proxy: every sign-up on a public address would get an instance
         // and a funded key for nothing, at the operator's cost. That is for a trial on this
         // machine, or for an operator who says so (D110, audit SGN1 and PRX3).
@@ -139,6 +158,9 @@ impl Platform {
         self.set_billing(billing);
         self.set_llmproxy(llm);
         self.set_key_cap_usd(cap);
+        if let Some(n) = signups {
+            self.set_signup_limit(n);
+        }
         for line in self.announce() {
             eprintln!("platform: {line}");
         }
@@ -163,6 +185,72 @@ mod tests {
     fn nothing_set_means_no_billing_and_no_proxy() {
         assert!(billing_from(&env(&[])).unwrap().is_none());
         assert!(llmproxy_from(&env(&[])).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_sign_up_limit_is_a_setting_with_a_default_and_a_bound() {
+        const KEY: &str = "OBOP_PLATFORM_SIGNUPS_PER_HOUR";
+        assert_eq!(signup_limit_from(&env(&[])), Ok(None));
+        assert_eq!(signup_limit_from(&env(&[(KEY, "  ")])), Ok(None));
+        assert_eq!(signup_limit_from(&env(&[(KEY, " 40 ")])), Ok(Some(40)));
+        assert_eq!(signup_limit_from(&env(&[(KEY, "1")])), Ok(Some(1)));
+        assert_eq!(
+            signup_limit_from(&env(&[(KEY, "10000")])),
+            Ok(Some(MAX_SIGNUPS_PER_HOUR))
+        );
+        for bad in [
+            "0",
+            "-1",
+            "abc",
+            "1.5",
+            "10001",
+            "99999999999999999999",
+            "5 an hour",
+        ] {
+            let e = signup_limit_from(&env(&[(KEY, bad)])).unwrap_err();
+            assert!(e.contains(KEY), "{bad}: {e}");
+        }
+        // The value itself is not printed back (the line goes to a log).
+        let e = signup_limit_from(&env(&[(KEY, "zebra-9")])).unwrap_err();
+        assert!(!e.contains("zebra"), "{e}");
+    }
+
+    #[test]
+    fn a_configured_sign_up_limit_is_the_one_the_control_plane_counts_by() {
+        const KEY: &str = "OBOP_PLATFORM_SIGNUPS_PER_HOUR";
+        // The default stands when the setting is absent, and the notice says it.
+        let p = platform();
+        p.configure_with(&lookup(&[]), "127.0.0.1:8090").unwrap();
+        assert_eq!(p.signup_limit(), crate::SIGNUPS_PER_ADDRESS_PER_HOUR);
+        assert!(
+            p.announce()
+                .iter()
+                .any(|l| l.contains("limited to 5 an hour"))
+        );
+        // A bigger number is counted and said.
+        let p = platform();
+        p.configure_with(&lookup(&[(KEY, "7".into())]), "127.0.0.1:8090")
+            .unwrap();
+        assert_eq!(p.signup_limit(), 7);
+        assert!(
+            p.announce()
+                .iter()
+                .any(|l| l.contains("limited to 7 an hour"))
+        );
+        for n in 1..=7 {
+            assert!(p.signup_allowed("203.0.113.9").is_ok(), "sign-up {n}");
+        }
+        assert!(
+            p.signup_allowed("203.0.113.9").is_err(),
+            "the eighth is refused"
+        );
+        // A bad number stops the start and changes nothing.
+        let p = platform();
+        let e = p
+            .configure_with(&lookup(&[(KEY, "0".into())]), "127.0.0.1:8090")
+            .unwrap_err();
+        assert!(e.contains(KEY), "{e}");
+        assert_eq!(p.signup_limit(), crate::SIGNUPS_PER_ADDRESS_PER_HOUR);
     }
 
     fn full_env(key: &str) -> Vec<(&'static str, String)> {

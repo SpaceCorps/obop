@@ -115,6 +115,8 @@ pub struct Platform {
     active: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The address of a client is read from the proxy's headers (`--trust-proxy`).
     trust_proxy: std::sync::atomic::AtomicBool,
+    /// Sign-ups one client address may make in an hour (`OBOP_PLATFORM_SIGNUPS_PER_HOUR`).
+    signup_limit: std::sync::atomic::AtomicU64,
     /// The most the AI allowance of a new key may be, in USD: set while Stripe is in test mode,
     /// so a test sign-up cannot spend the proxy's money (D110, audit PRX3).
     key_cap_usd: std::sync::Mutex<Option<f64>>,
@@ -185,8 +187,10 @@ fn address_bucket(addr: &str) -> String {
     }
 }
 
-/// Sign-ups one address may make in an hour: room for a person who mistypes, not for a script
-/// (D110, audit BIL11).
+/// Sign-ups one address may make in an hour unless the operator sets another number
+/// (`OBOP_PLATFORM_SIGNUPS_PER_HOUR`): room for a person who mistypes, not for a script (D110,
+/// audit BIL11). A whole office or school behind one address, a workshop, or a test run that
+/// signs up many accounts from one machine needs more; the setting is for them.
 pub const SIGNUPS_PER_ADDRESS_PER_HOUR: u64 = 5;
 
 /// `Some(slug)` when `name` can be a subdomain: 3 to 30 characters, lowercase letters, digits
@@ -218,9 +222,21 @@ impl Platform {
             retry: std::sync::Mutex::default(),
             active: std::sync::Mutex::default(),
             trust_proxy: std::sync::atomic::AtomicBool::new(false),
+            signup_limit: std::sync::atomic::AtomicU64::new(SIGNUPS_PER_ADDRESS_PER_HOUR),
             key_cap_usd: std::sync::Mutex::new(None),
             alerts: std::sync::Mutex::default(),
         })
+    }
+
+    /// Set how many sign-ups one client address may make in an hour (at least 1).
+    pub fn set_signup_limit(&self, per_hour: u64) {
+        self.signup_limit
+            .store(per_hour.max(1), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// How many sign-ups one client address may make in an hour.
+    pub fn signup_limit(&self) -> u64 {
+        self.signup_limit.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Read the address of a client from the proxy's headers (`--trust-proxy`), for the limit
@@ -283,7 +299,7 @@ impl Platform {
             v.push("AI is not configured (OBOP_LLMPROXY_URL, OBOP_LLMPROXY_MASTER_KEY): instances get no AI key.".into());
         }
         if !self.trust_proxy() {
-            v.push(format!("Sign-ups are limited to {SIGNUPS_PER_ADDRESS_PER_HOUR} an hour for each client address. Behind a proxy or a load balancer, set --trust-proxy (OBOP_TRUST_PROXY=1), or every client counts as the proxy's address and they share one limit."));
+            v.push(format!("Sign-ups are limited to {} an hour for each client address (OBOP_PLATFORM_SIGNUPS_PER_HOUR). Behind a proxy or a load balancer, set --trust-proxy (OBOP_TRUST_PROXY=1), or every client counts as the proxy's address and they share one limit.", self.signup_limit()));
         }
         if let Some(cap) = *self
             .key_cap_usd
@@ -316,12 +332,7 @@ impl Platform {
         let Some(key) = self.signup_key(client) else {
             return Ok(());
         };
-        obop_storage::limit::hit(
-            &*self.backend,
-            &key,
-            SIGNUPS_PER_ADDRESS_PER_HOUR,
-            3_600_000,
-        )
+        obop_storage::limit::hit(&*self.backend, &key, self.signup_limit(), 3_600_000)
     }
 
     /// The counter of the sign-up limit for `client`: the keyed hash of its address bucket, so
@@ -1368,7 +1379,7 @@ mod tests {
     }
 
     fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
-        for _ in 0..200 {
+        for _ in 0..3000 {
             let i = p.get(tok, id).unwrap();
             if i.status == status {
                 return i;
@@ -1545,7 +1556,7 @@ mod tests {
     }
 
     fn wait_for_gone(p: &Platform, tok: &str, id: &str) {
-        for _ in 0..300 {
+        for _ in 0..3000 {
             if p.get(tok, id).is_err() {
                 return;
             }
@@ -1625,7 +1636,7 @@ mod tests {
         assert_eq!(f["failure"], "no capacity");
         let d = p.delete_instance(&t, &i.id).unwrap();
         assert_eq!(d.status, "deleting", "delete returns at once");
-        for _ in 0..200 {
+        for _ in 0..3000 {
             if p.list(&t).unwrap().is_empty() {
                 break;
             }

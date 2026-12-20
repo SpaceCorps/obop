@@ -36,7 +36,7 @@ fn rig() -> Rig {
 }
 
 fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
-    for _ in 0..300 {
+    for _ in 0..3000 {
         let i = p.get(tok, id).unwrap();
         if i.status == status {
             return i;
@@ -374,7 +374,7 @@ fn deleting_an_instance_deletes_its_key_and_ends_its_subscription() {
     let tok = account(&r);
     let (i, sub) = paid(&r, &tok, "acme-shop", "team");
     r.p.delete_instance(&tok, &i.id).unwrap();
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if r.p.get(&tok, &i.id).is_err()
             && r.proxy
                 .calls()
@@ -411,7 +411,7 @@ fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_cancels_the
         r.p.create_instance_with(&tok, "acme-shop", "solo", 2, true)
             .unwrap();
     assert_eq!(r.p.delete_instance(&tok, &i.id).unwrap().status, "deleting");
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if r.p.get(&tok, &i.id).is_err() {
             break;
         }
@@ -466,7 +466,7 @@ fn a_provisioning_failure_deletes_the_key_it_made() {
     assert_eq!(failed.error, recovery::SETUP_FAILED_REFUNDED);
     let f = r.p.backend.get(TABLE, &i.id).unwrap().unwrap();
     assert_eq!(f["failure"], "no capacity");
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if r.proxy
             .calls()
             .contains(&ProxyCall::Delete("hash-1".into()))

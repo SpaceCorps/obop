@@ -336,6 +336,9 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
     `${updateToken}\n`,
   );
   extraEnv.OBOP_FAKE_UPGRADE_DELAY_MS = "2500";
+  // The tests sign many accounts up from this one machine; the limit of five an hour for each
+  // address would refuse the sixth (docs/DEPLOY.md, "Sign-ups").
+  extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
   extraEnv.OBOP_CONTROL_URL = `http://127.0.0.1:${process.env.OBOP_E2E_PLATFORM_PORT}`;
   args = [
     "platform",

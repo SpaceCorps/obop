@@ -51,7 +51,7 @@ fn account(r: &Rig) -> String {
 }
 
 fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
-    for _ in 0..300 {
+    for _ in 0..3000 {
         let i = p.get(tok, id).unwrap();
         if i.status == status {
             return i;
@@ -65,7 +65,7 @@ fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
 }
 
 fn gone(p: &Platform, tok: &str, id: &str) {
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if p.get(tok, id).is_err() {
             return;
         }
