@@ -10,12 +10,14 @@
 //! - [`llm`]: the model client (`AnthropicLlm` for the Messages API of the llmproxy, `FakeLlm`
 //!   for tests).
 //! - [`catalogue`]: the tools of a turn, from the generator that MCP uses.
+//! - [`egress`]: the instance's data-flow policy, read before every call to the model.
 //! - [`turn`]: the loop with its caps.
 //! - [`settings`]: `OBOP_AI*` and the `ai` settings (`enabled`, `autonomy`, `disabled_modules`).
 //! - [`module`]: the built-in module `ai` (sessions, messages, `ai.send`, `ai.status`, the
 //!   autonomy commands).
 
 pub mod catalogue;
+pub mod egress;
 pub mod llm;
 pub mod module;
 pub mod settings;

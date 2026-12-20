@@ -495,6 +495,7 @@ fn turn<'a>(d: &'a Dispatcher, p: &'a Principal, llm: &'a dyn Llm) -> TurnInput<
         model: "claude-test",
         caps: Caps::default(),
         business: "this business",
+        gate: &|| Ok(()),
     }
 }
 
@@ -571,6 +572,66 @@ fn a_refusal_that_carries_a_tool_call_runs_nothing() {
     let out = run_turn(&turn(&d, &p, &*llm));
     assert!(out.tool_calls.is_empty());
     assert!(out.text.contains(REFUSED));
+}
+
+#[test]
+fn the_policy_is_asked_before_every_call_of_a_turn_and_a_refusal_ends_it() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    // Two steps (a tool, then an answer). The operator switches the flows off after the first.
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "obop__meta", json!({}))]),
+        LlmReply::text("never asked"),
+    ]);
+    let asked = std::cell::Cell::new(0);
+    let gate = || {
+        asked.set(asked.get() + 1);
+        if asked.get() >= 2 {
+            Err("Data flows are switched off for this instance.".to_string())
+        } else {
+            Ok(())
+        }
+    };
+    let mut inp = turn(&d, &p, &*llm);
+    inp.gate = &gate;
+    let out = run_turn(&inp);
+    assert_eq!(asked.get(), 2, "once before each call");
+    assert_eq!(out.status, Status::Disabled);
+    assert_eq!(out.status.name(), "disabled");
+    assert_eq!(
+        out.notice.as_deref(),
+        Some("Data flows are switched off for this instance.")
+    );
+    assert_eq!(llm.requests().len(), 1, "the second call was not made");
+    assert_eq!(out.steps, 1, "a refused call is not a step");
+    // What the first step did stays: the tool ran and its result is in the record of the turn.
+    assert_eq!(out.tool_calls.len(), 1);
+}
+
+#[test]
+fn the_policy_names_the_endpoint_host_it_lets_through() {
+    use crate::egress::{FLOWS_OFF, HOST_NOT_ALLOWED, check};
+    let b = obop_storage::open("memory:").unwrap();
+    // Never saved: the default policy lets everything through.
+    assert!(check(&*b, None).is_ok());
+    let put = |f: serde_json::Value| {
+        let serde_json::Value::Object(f) = f else {
+            panic!()
+        };
+        if b.get("egress_policy", "instance").unwrap().is_some() {
+            b.update("egress_policy", "instance", &f).unwrap();
+        } else {
+            b.insert("egress_policy", "instance", &f).unwrap();
+        }
+    };
+    put(json!({"host_allowlist": "api.example.test, *.proxy.test"}));
+    assert!(check(&*b, Some("API.example.test")).is_ok());
+    assert!(check(&*b, Some("eu.proxy.test")).is_ok());
+    assert_eq!(check(&*b, Some("proxy.test")), Err(HOST_NOT_ALLOWED.into()));
+    assert_eq!(check(&*b, Some("evil.test")), Err(HOST_NOT_ALLOWED.into()));
+    assert_eq!(check(&*b, None), Err(HOST_NOT_ALLOWED.into()));
+    put(json!({"flows_enabled": false}));
+    assert_eq!(check(&*b, Some("api.example.test")), Err(FLOWS_OFF.into()));
 }
 
 // ---- the small pure rules ----------------------------------------------------------------------

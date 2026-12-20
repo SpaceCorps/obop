@@ -25,7 +25,11 @@ struct World {
 }
 
 fn world() -> World {
-    let app = App::new();
+    world_over(App::new())
+}
+
+/// The same world over an app that the test made (a store that can be told to fail, for one).
+fn world_over(app: App) -> World {
     let auth = Arc::new(Auth::with_test_config(
         app.store.backend(),
         AuthConfig::insecure_dev(),
@@ -677,6 +681,123 @@ async fn an_empty_allowance_is_a_clean_notice() {
         .map(|(_, f)| f["role"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(roles, ["user"]);
+}
+
+/// The data-flow policy of the instance (`egress_policy`, one record) with these fields.
+fn set_flow_policy(b: &dyn obop_storage::Backend, fields: J) {
+    let J::Object(f) = fields else {
+        panic!("an object")
+    };
+    if b.get("egress_policy", "instance").unwrap().is_some() {
+        b.update("egress_policy", "instance", &f).unwrap();
+    } else {
+        b.insert("egress_policy", "instance", &f).unwrap();
+    }
+}
+
+/// What a refused call leaves behind: no chat, no message, and no request to the model.
+fn nothing_was_made(w: &World, llm: &FakeLlm) {
+    assert!(llm.requests().is_empty(), "the model was called");
+    let b = w.app.store.backend();
+    assert!(b.list("ai_session").unwrap().is_empty());
+    assert!(b.list("ai_message").unwrap().is_empty());
+}
+
+/// PRV1: the operator's master switch for data flows stops the agent, and the model is not called.
+#[tokio::test]
+async fn the_agent_asks_no_model_while_data_flows_are_switched_off() {
+    let w = world();
+    w.level(2);
+    set_flow_policy(&*w.app.store.backend(), json!({"flows_enabled": false}));
+    let llm = FakeLlm::replies(vec![LlmReply::text("must never be asked")]);
+    w.model(&llm);
+    let (s, b) = w.say("ada", "hello", None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["value"]["status"], "disabled", "{b}");
+    assert_eq!(
+        b["value"]["notice"],
+        "Data flows are switched off for this instance."
+    );
+    nothing_was_made(&w, &llm);
+    // Switched on again, the same question is asked.
+    set_flow_policy(&*w.app.store.backend(), json!({"flows_enabled": true}));
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    assert_eq!(llm.requests().len(), 1);
+}
+
+/// PRV1: an operator's list of hosts that does not name the model's endpoint stops the agent; one
+/// that does, by name or by a `*.` suffix, lets it through; an endpoint with no host is not on it.
+#[tokio::test]
+async fn the_agent_asks_no_model_whose_host_the_operators_list_leaves_out() {
+    let w = world();
+    w.level(2);
+    let llm = FakeLlm::replies(vec![LlmReply::text("fine"), LlmReply::text("fine again")]);
+    llm.set_host("api.example.test");
+    w.model(&llm);
+    set_flow_policy(
+        &*w.app.store.backend(),
+        json!({"flows_enabled": true, "host_allowlist": "hooks.example.org,*.other.test"}),
+    );
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "disabled", "{b}");
+    assert_eq!(
+        b["value"]["notice"],
+        "The AI service's address is not on this instance's list of allowed hosts."
+    );
+    nothing_was_made(&w, &llm);
+    // The list names the host by a suffix: the call is made.
+    set_flow_policy(
+        &*w.app.store.backend(),
+        json!({"host_allowlist": "hooks.example.org,*.example.test"}),
+    );
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    assert_eq!(llm.requests().len(), 1);
+    // A list with a client that has no host to compare: it is not on the list.
+    let anon = FakeLlm::replies(vec![LlmReply::text("must never be asked")]);
+    w.model(&anon);
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "disabled", "{b}");
+    assert!(anon.requests().is_empty());
+}
+
+/// PRV1: when the policy cannot be read, nothing is sent (a storage error is not "nothing set").
+#[tokio::test]
+async fn the_agent_asks_no_model_when_the_data_flow_policy_cannot_be_read() {
+    use obop_storage::testing::{Flaky, Mode};
+    let (flaky, backend) = Flaky::memory();
+    let w = world_over(App::with_store(obop_commands::Store::over(backend)));
+    w.level(2);
+    let llm = FakeLlm::replies(vec![LlmReply::text("must never be asked")]);
+    w.model(&llm);
+    // The store is up and cannot answer this read: the agent says so and sends nothing.
+    flaky.fail_gets_of("egress_policy", "boom");
+    let (s, b) = w.say("ada", "hello", None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["value"]["status"], "disabled", "{b}");
+    assert_eq!(
+        b["value"]["notice"],
+        "Data flows could not be checked just now, so nothing was sent to the AI service. Try again."
+    );
+    let notice = b["value"]["notice"].as_str().unwrap();
+    assert!(
+        !notice.contains("boom") && !notice.contains("egress_policy"),
+        "{notice}"
+    );
+    flaky.allow_models();
+    nothing_was_made(&w, &llm);
+    // A store whose connections are all in use is answered by the door itself (503, nothing
+    // changed, retry later): the model is not asked either.
+    flaky.refuse_model("egress_policy", Mode::Reads);
+    let (s, b) = w.say("ada", "hello", None).await;
+    assert_eq!(s, 503, "{b}");
+    assert_eq!(b["code"], "storage_busy", "{b}");
+    flaky.allow_models();
+    nothing_was_made(&w, &llm);
+    // The store is healthy again: the same question is answered.
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
 }
 
 /// DOC1: the default model is one that the hosted plans offer, and every model of every plan is a
@@ -1335,6 +1456,7 @@ async fn a_turn_stops_at_its_step_cap() {
             ..Default::default()
         },
         business: "b",
+        gate: &|| Ok(()),
     });
     assert_eq!(out.status, obop_agent::Status::Capped);
     assert_eq!(out.steps, 3);

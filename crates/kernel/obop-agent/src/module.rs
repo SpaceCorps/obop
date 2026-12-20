@@ -8,6 +8,7 @@
 //! Only a person (a signed-in user with no narrowing token) may use these commands; an agent or
 //! a phone's token is refused, and the agent's own tool list leaves the module out.
 
+use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
 use crate::settings::{self, Config, LEVELS};
 use crate::turn::{self, Caps, Status, TurnInput};
@@ -155,7 +156,7 @@ fn ai_model() -> ModelDef {
         fields: vec![
             t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat"),
             p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
-            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled, capped (a step, token or time cap stopped the turn) or failed (the model was cut off in the middle of a tool call: nothing was run)"),
+            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token or time cap stopped the turn) or failed (the model was cut off in the middle of a tool call: nothing was run)"),
             t("notice", "send: a sentence to show the person when status is not ok"),
             p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (not stored)").kind(FieldKind::LongText),
             p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results)").kind(FieldKind::Json),
@@ -710,6 +711,14 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         };
         return Ok(notice_answer(status, reason));
     };
+    // The instance's data-flow policy is read before anything is created or sent, and again before
+    // each call of the turn (PRV1): a policy that is off, unreadable or does not name the model's
+    // host answers like a switched-off agent, with the reason.
+    let host = llm.endpoint_host();
+    let gate = || egress::check(b, host.as_deref());
+    if let Err(why) = gate() {
+        return Ok(notice_answer("disabled", &why));
+    }
     // The chat: the one named (it must be the caller's), or a new one titled from the text.
     let sid = txt(x, "session");
     let (session, mut sf, history) = if sid.is_empty() {
@@ -780,6 +789,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         model: &a.cfg.model,
         caps: a.caps,
         business: "this business",
+        gate: &gate,
     });
     for m in &outcome.messages {
         put(

@@ -58,6 +58,10 @@ pub struct TurnInput<'a> {
     pub model: &'a str,
     pub caps: Caps,
     pub business: &'a str,
+    /// Asked before every call to the model, the first of the turn and each later step: `Err` is
+    /// the sentence for the person and the call is not made (the instance's data-flow policy,
+    /// PRV1). It is not optional, so that a caller cannot leave it out.
+    pub gate: &'a dyn Fn() -> Result<(), String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +75,9 @@ pub enum Status {
     /// The model's answer could not be used: it was cut off in the middle of a tool call, which is
     /// never run (`stop_reason` `max_tokens`).
     Failed,
+    /// The instance's data-flow policy does not let a call go to the model (switched off, not
+    /// readable, or the endpoint's host is not on the operator's list).
+    Disabled,
 }
 
 impl Status {
@@ -82,6 +89,7 @@ impl Status {
             Self::Rejected => "rejected",
             Self::Capped => "capped",
             Self::Failed => "failed",
+            Self::Disabled => "disabled",
         }
     }
 }
@@ -278,6 +286,13 @@ impl Run<'_> {
                     "I stopped before finishing: this request took more steps than one answer may. Ask me to continue, or narrow it down."
                         .into(),
                 );
+                return;
+            }
+            // The policy is read again for every call: an operator may switch the flows off while
+            // a turn is running, and a call that was allowed a step ago is not allowed by that.
+            if let Err(why) = (inp.gate)() {
+                self.out.status = Status::Disabled;
+                self.out.notice = Some(why);
                 return;
             }
             self.out.steps += 1;
