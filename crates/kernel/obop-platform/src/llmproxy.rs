@@ -4,7 +4,12 @@
 //! limit. The master key is read from the settings, sent only as a bearer header and never
 //! logged or put into an error; a key's secret is returned once by `generate` and goes to the
 //! instance as an environment variable, never into a record. The metadata of a key holds the
-//! instance slug, the plan and a hash of the owner: no email and no name.
+//! instance slug, the plan and an opaque reference to the owner (a keyed hash under a secret of
+//! the control plane, so nobody can recompute it from an email address): no email and no name.
+//!
+//! The alias of a key is the one of its instance and the proxy refuses a second key with an
+//! alias, so a retry after a lost reply replaces the earlier key of that alias (its secret was
+//! never handed to anything) instead of failing for good.
 
 use crate::plans::{BUDGET_DURATION, Plan};
 use obop_connectors::net::{Client, Request};
@@ -52,8 +57,8 @@ pub struct NewKey {
     pub limits: KeyLimits,
     pub instance: String,
     pub plan: String,
-    /// A hash of the owner, never the email or the name.
-    pub owner_hash: String,
+    /// An opaque, keyed reference to the owner: never the email, the name or an unsalted hash.
+    pub owner_ref: String,
 }
 
 /// The reply of `generate`: the secret (handed on once) and the id kept in the record.
@@ -86,6 +91,13 @@ pub trait LlmProxy: Send + Sync {
     fn info(&self, key_id: &str) -> Result<KeyInfo, String>;
     /// The address instances call (`OBOP_AI_BASE_URL`).
     fn base_url(&self) -> String;
+}
+
+/// Whether a refusal says that a key with this alias exists already (LiteLLM answers 400 and
+/// "Key with alias '...' already exists. Unique key aliases across all keys are required.").
+fn is_duplicate_alias(e: &str) -> bool {
+    let e = e.to_lowercase();
+    e.contains("answered 400") && e.contains("alias") && e.contains("already exists")
 }
 
 /// Take anything that looks like a proxy key out of a text before it is shown or logged.
@@ -173,9 +185,22 @@ impl LlmProxy for LiteLlm {
         b.insert("key_alias".into(), json!(k.alias));
         b.insert(
             "metadata".into(),
-            json!({"instance": k.instance, "plan": k.plan, "owner_hash": k.owner_hash}),
+            json!({"instance": k.instance, "plan": k.plan, "owner_ref": k.owner_ref}),
         );
-        let v = self.call("POST", "/key/generate", Some(J::Object(b)))?;
+        let body = J::Object(b);
+        let v = match self.call("POST", "/key/generate", Some(body.clone())) {
+            // The reply of an earlier attempt was lost: its key is still there under this alias
+            // and nothing holds its secret. Replace it, once.
+            Err(e) if is_duplicate_alias(&e) => {
+                self.call(
+                    "POST",
+                    "/key/delete",
+                    Some(json!({"key_aliases": [k.alias]})),
+                )?;
+                self.call("POST", "/key/generate", Some(body))?
+            }
+            other => other?,
+        };
         let secret = v["key"].as_str().unwrap_or("");
         // The hashed token names the key in every later call; the secret itself is the fallback.
         let id = v["token_id"]
@@ -241,26 +266,52 @@ pub enum Call {
     Block(String),
     Unblock(String),
     Delete(String),
+    /// A key replaced by alias: what `LiteLlm` does when the alias is taken (the reply of an
+    /// earlier `generate` was lost).
+    DeleteAlias(String),
 }
 
-/// Records what it was asked and answers from a table of keys. For tests.
+/// Records what it was asked and answers from a table of keys. For tests. Like the real proxy
+/// it holds one key per alias.
 #[derive(Default)]
 pub struct FakeProxy {
     pub calls: Mutex<Vec<Call>>,
-    /// Fail the next calls of this kind with this message: `generate`, `update`, `block`,
+    /// Fail every call of this kind with this message: `generate`, `update`, `block`,
     /// `unblock` or `delete`.
     pub fail: Mutex<Vec<(String, String)>>,
+    /// Fail the next `n` calls of this kind with this message, then work again.
+    pub fail_next: Mutex<Vec<(String, u32, String)>>,
+    /// The next `n` `generate` calls make their key, but the reply is lost: the caller sees an
+    /// error and holds no id.
+    pub lose_replies: Mutex<u32>,
     pub spend: Mutex<f64>,
     counter: Mutex<u32>,
+    /// The keys that exist: (alias, id).
+    keys: Mutex<Vec<(String, String)>>,
 }
 
 impl FakeProxy {
     fn check(&self, what: &str) -> Result<(), String> {
+        if let Some((_, n, e)) = self
+            .fail_next
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .find(|(w, n, _)| w == what && *n > 0)
+        {
+            *n -= 1;
+            return Err(e.clone());
+        }
         let f = self.fail.lock().unwrap();
         match f.iter().find(|(w, _)| w == what) {
             Some((_, e)) => Err(e.clone()),
             None => Ok(()),
         }
+    }
+
+    /// The keys that exist now, as (alias, id).
+    pub fn live_keys(&self) -> Vec<(String, String)> {
+        self.keys.lock().unwrap().clone()
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -277,11 +328,27 @@ impl LlmProxy for FakeProxy {
     fn generate(&self, key: &NewKey) -> Result<GeneratedKey, String> {
         self.check("generate")?;
         self.calls.lock().unwrap().push(Call::Generate(key.clone()));
+        let mut keys = self.keys.lock().unwrap();
+        if keys.iter().any(|(a, _)| *a == key.alias) {
+            // What `LiteLlm` does with a refused duplicate: replace the key of that alias.
+            keys.retain(|(a, _)| *a != key.alias);
+            self.calls
+                .lock()
+                .unwrap()
+                .push(Call::DeleteAlias(key.alias.clone()));
+        }
         let mut c = self.counter.lock().unwrap();
         *c += 1;
+        let id = format!("hash-{}", *c);
+        keys.push((key.alias.clone(), id.clone()));
+        let mut lost = self.lose_replies.lock().unwrap();
+        if *lost > 0 {
+            *lost -= 1;
+            return Err("the llmproxy could not be reached: the reply was lost".into());
+        }
         Ok(GeneratedKey {
             secret: Self::secret_of(*c),
-            id: format!("hash-{}", *c),
+            id,
         })
     }
     fn update(&self, id: &str, l: &KeyLimits) -> Result<(), String> {
@@ -305,6 +372,7 @@ impl LlmProxy for FakeProxy {
     fn delete(&self, id: &str) -> Result<(), String> {
         self.check("delete")?;
         self.calls.lock().unwrap().push(Call::Delete(id.into()));
+        self.keys.lock().unwrap().retain(|(_, k)| k != id);
         Ok(())
     }
     fn info(&self, _: &str) -> Result<KeyInfo, String> {
@@ -353,7 +421,7 @@ mod tests {
                 limits: KeyLimits::for_plan(team),
                 instance: "acme".into(),
                 plan: "team".into(),
-                owner_hash: "abc".into(),
+                owner_ref: "abc".into(),
             })
             .unwrap();
         assert_eq!(
@@ -375,7 +443,11 @@ mod tests {
             body["models"],
             json!(["claude-haiku-5-5", "claude-sonnet-5-5"])
         );
-        assert_eq!(body["metadata"]["owner_hash"], "abc");
+        assert_eq!(body["metadata"]["owner_ref"], "abc");
+        assert!(
+            body["metadata"].get("owner_hash").is_none(),
+            "the old unsalted hash is gone"
+        );
         assert!(!req.split("\r\n\r\n").nth(1).unwrap().contains('@'));
         let i = p.info("hash-1").unwrap();
         assert_eq!(i.spend_usd, 1.5);
@@ -399,6 +471,54 @@ mod tests {
         );
         assert!(LiteLlm::new(client(), "not a url", "m").is_err());
         assert!(LiteLlm::new(client(), "https://p.example", " ").is_err());
+    }
+
+    #[test]
+    fn a_taken_alias_is_replaced_once_and_nothing_else_is_retried() {
+        // The first reply of an earlier attempt was lost: the proxy still holds that alias.
+        let taken = std::sync::atomic::AtomicBool::new(true);
+        let (port, seen) = serve(move |req| {
+            if req.starts_with("POST /key/generate")
+                && taken.load(std::sync::atomic::Ordering::SeqCst)
+            {
+                (
+                    400,
+                    r#"{"error":{"message":"Key with alias 'obop-i1' already exists. Unique key aliases across all keys are required."}}"#.to_string(),
+                )
+            } else if req.starts_with("POST /key/delete") {
+                taken.store(false, std::sync::atomic::Ordering::SeqCst);
+                (200, r#"{"deleted_keys":["obop-i1"]}"#.to_string())
+            } else {
+                (
+                    200,
+                    r#"{"key":"sk-secret-2","token_id":"hash-2"}"#.to_string(),
+                )
+            }
+        });
+        let p = LiteLlm::new(client(), &format!("http://127.0.0.1:{port}"), "m").unwrap();
+        let new = NewKey {
+            alias: "obop-i1".into(),
+            limits: KeyLimits::for_plan(plan("solo").unwrap()),
+            instance: "acme".into(),
+            plan: "solo".into(),
+            owner_ref: "ref".into(),
+        };
+        let k = p.generate(&new).unwrap();
+        assert_eq!(k.id, "hash-2");
+        let seen = seen.lock().unwrap().clone();
+        let paths: Vec<&str> = seen
+            .iter()
+            .map(|r| r.split(' ').nth(1).unwrap_or(""))
+            .collect();
+        assert_eq!(paths, ["/key/generate", "/key/delete", "/key/generate"]);
+        let del: J = serde_json::from_str(seen[1].split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(del, json!({"key_aliases": ["obop-i1"]}));
+
+        // Any other refusal is not retried and is not a replacement of anything.
+        let (port, seen) = serve(|_| (400, r#"{"error":{"message":"budget too high"}}"#.into()));
+        let p = LiteLlm::new(client(), &format!("http://127.0.0.1:{port}"), "m").unwrap();
+        assert!(p.generate(&new).unwrap_err().contains("budget too high"));
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]

@@ -23,6 +23,8 @@ fn rig() -> Rig {
     );
     let stripe = Arc::new(FakeStripe::new());
     let proxy = Arc::new(FakeProxy::default());
+    // Failed set-ups are retried without waiting (the waits are tested in `recovery_tests`).
+    p.set_retry_policy(recovery::RetryPolicy::instant());
     p.set_billing(Some(stripe.clone()));
     p.set_llmproxy(Some(proxy.clone()));
     Rig {
@@ -183,14 +185,18 @@ fn each_plan_makes_a_key_with_its_budget_models_rate_and_no_personal_data() {
         let ProxyCall::Generate(k) = r.proxy.calls()[0].clone() else {
             panic!()
         };
-        assert_eq!(k.alias, "obop-acme-shop");
+        assert!(
+            k.alias.starts_with("obop-") && k.alias.len() > 20,
+            "{}",
+            k.alias
+        );
         assert_eq!(k.limits.max_budget_usd, usd, "{plan}");
         assert_eq!(k.limits.budget_duration, "30d");
         assert_eq!(k.limits.models.len(), models);
         assert_eq!(k.limits.rpm_limit, rpm);
         assert_eq!(k.limits.max_parallel_requests, 4);
         assert_eq!(k.plan, plan);
-        assert_eq!(k.owner_hash.len(), 16);
+        assert_eq!(k.owner_ref.len(), 16);
         let all = format!("{k:?}");
         assert!(!all.contains("ada") && !all.contains('@'), "{all}");
     }
@@ -447,7 +453,10 @@ fn a_provisioning_failure_deletes_the_key_it_made() {
     )
     .unwrap();
     let failed = wait_for(&r.p, &tok, &i.id, "failed");
-    assert_eq!(failed.error, "no capacity");
+    // The customer reads a neutral sentence; the provisioner's own words stay on the record.
+    assert_eq!(failed.error, recovery::SETUP_FAILED_REFUNDED);
+    let f = r.p.backend.get(TABLE, &i.id).unwrap().unwrap();
+    assert_eq!(f["failure"], "no capacity");
     for _ in 0..300 {
         if r.proxy
             .calls()
@@ -482,7 +491,14 @@ fn a_refused_key_fails_the_provisioning_and_a_refused_checkout_gives_the_name_ba
     )
     .unwrap();
     let failed = wait_for(&r.p, &tok, &i.id, "failed");
-    assert!(failed.error.contains("AI key could not be made"));
+    assert_eq!(failed.error, recovery::SETUP_FAILED_REFUNDED);
+    let f = r.p.backend.get(TABLE, &i.id).unwrap().unwrap();
+    assert!(
+        f["failure"]
+            .as_str()
+            .unwrap()
+            .contains("AI key could not be made")
+    );
     assert!(r.fake.created.lock().unwrap().is_empty());
 
     *r.stripe.fail.lock().unwrap() = Some("stripe down".into());

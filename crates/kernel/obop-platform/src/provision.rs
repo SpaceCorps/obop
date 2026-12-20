@@ -115,14 +115,55 @@ pub struct Fake {
     pub upgrade_delay: Mutex<std::time::Duration>,
     /// Fail the next upgrade to this image (the rollback to the old one still succeeds).
     pub upgrade_fail_image: Mutex<Option<String>>,
+    /// Fail the next `n` calls of `create` with this message, then work again.
+    pub fail_first: Mutex<(u32, String)>,
+    /// How many times `create` was called, failed or not.
+    pub create_calls: Mutex<u32>,
+    /// Like Sliplane, refuse a service name that is taken (and only then): `create` of a slug
+    /// that was made and not deleted fails.
+    pub strict_names: Mutex<bool>,
+    /// A `create` that fails leaves its half-made service behind, as a provider can.
+    pub residue_on_failure: Mutex<bool>,
+    /// The slugs that exist now (made, or left half-made, and not deleted).
+    pub live: Mutex<std::collections::BTreeSet<String>>,
+    /// Panic inside `create` once (a provisioner that dies).
+    pub panic_once: Mutex<bool>,
+}
+
+impl Fake {
+    /// Fail the next `n` creates with `why`.
+    pub fn fail_next(&self, n: u32, why: &str) {
+        *self.fail_first.lock().unwrap() = (n, why.to_string());
+    }
 }
 
 impl Provisioner for Fake {
     fn create(&self, spec: &InstanceSpec, progress: Progress) -> Result<Provisioned, String> {
         progress("Creating the instance");
-        if let Some(e) = self.fail_with.lock().unwrap().clone() {
+        *self.create_calls.lock().unwrap() += 1;
+        if std::mem::take(&mut *self.panic_once.lock().unwrap()) {
+            panic!("the provisioner died");
+        }
+        let strict = *self.strict_names.lock().unwrap();
+        if strict && self.live.lock().unwrap().contains(&spec.slug) {
+            return Err(format!("service obop-{} already exists", spec.slug));
+        }
+        let failure = {
+            let mut first = self.fail_first.lock().unwrap();
+            if first.0 > 0 {
+                first.0 -= 1;
+                Some(first.1.clone())
+            } else {
+                self.fail_with.lock().unwrap().clone()
+            }
+        };
+        if let Some(e) = failure {
+            if *self.residue_on_failure.lock().unwrap() {
+                self.live.lock().unwrap().insert(spec.slug.clone());
+            }
             return Err(e);
         }
+        self.live.lock().unwrap().insert(spec.slug.clone());
         self.created.lock().unwrap().push(spec.clone());
         Ok(Provisioned {
             external_id: format!("fake-{}", spec.slug),
@@ -156,6 +197,7 @@ impl Provisioner for Fake {
         if let Some(e) = self.delete_fail.lock().unwrap().clone() {
             return Err(e);
         }
+        self.live.lock().unwrap().remove(slug);
         self.deleted.lock().unwrap().push(slug.into());
         Ok(())
     }
