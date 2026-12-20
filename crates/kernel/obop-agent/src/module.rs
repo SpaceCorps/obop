@@ -208,7 +208,7 @@ fn ai_model() -> ModelDef {
 
 /// The module.
 pub fn module() -> Module {
-    Module {
+    let m = Module {
         id: "ai".into(),
         name: "AI assistant".into(),
         models: vec![session_model(), message_model(), ai_model()],
@@ -223,7 +223,16 @@ pub fn module() -> Module {
             &[],
         )
         .home(SESSION),
-    }
+    };
+    m.translated(&[
+        include_str!("../../../../packages/labels/en/ai.toml"),
+        include_str!("../../../../packages/labels/de/ai.toml"),
+        include_str!("../../../../packages/labels/fr/ai.toml"),
+        include_str!("../../../../packages/labels/pl/ai.toml"),
+        include_str!("../../../../packages/labels/fi/ai.toml"),
+        include_str!("../../../../packages/labels/sv/ai.toml"),
+        include_str!("../../../../packages/labels/es/ai.toml"),
+    ])
 }
 
 type M = BTreeMap<String, Value>;

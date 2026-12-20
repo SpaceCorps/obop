@@ -1,0 +1,190 @@
+# Machine-drafted labels of the built-in AI assistant module (D110).
+
+[labels.pl.module]
+name = "Asystent AI"
+description = "Agent w aplikacji: sesje czatu z historią oraz poziom autonomii, który określa, ile agent może zrobić za Ciebie. Używa tych samych poleceń co Ty, z tymi samymi uprawnieniami, maskowaniem i zatwierdzeniami."
+
+[labels.pl.model.ai_session]
+name = "Sesja"
+description = "Czat jednej osoby z agentem. Widzi go tylko właściciel: nikt inny go nie czyta, nie zmienia ani nie usuwa, także administrator. Usunięcie czatu usuwa jego wiadomości bezpowrotnie. list i search przyjmują q: słowa zawarte w tytule lub w wiadomości"
+
+[labels.pl.model.ai_session.field.title]
+label = "Tytuł"
+description = "Nazwa czatu; tworzona z pierwszej wiadomości, właściciel może ją zmienić (najwyżej 120 znaków)"
+
+[labels.pl.model.ai_session.field.owner]
+label = "Właściciel"
+description = "Konto, do którego należy czat"
+
+[labels.pl.model.ai_session.field.archived]
+label = "Zarchiwizowana"
+description = "Ukryta na domyślnej liście, gdy prawda"
+
+[labels.pl.model.ai_session.field.preview]
+label = "Podgląd"
+description = "Początek ostatniej wiadomości"
+
+[labels.pl.model.ai_session.field.message_count]
+label = "Liczba wiadomości"
+description = "Ile wiadomości zawiera czat"
+
+[labels.pl.model.ai_session.field.recorded_at]
+label = "Zapisano"
+description = "Kiedy czat się rozpoczął"
+
+[labels.pl.model.ai_session.field.modified_at]
+label = "Zmodyfikowano"
+description = "Kiedy przyszła ostatnia wiadomość"
+
+[labels.pl.model.ai_message]
+name = "Wiadomość"
+description = "Jedna wiadomość czatu: to, co wpisała osoba, co odpowiedział agent lub co zwróciło narzędzie (zapisane tak, jak widziała je osoba, dane osobowe zamaskowane). Czyta ją tylko właściciel czatu. Filtruj po sesji i sortuj po seq"
+
+[labels.pl.model.ai_message.field.session]
+label = "Sesja"
+description = "Czat, do którego należy"
+
+[labels.pl.model.ai_message.field.owner]
+label = "Właściciel"
+description = "Konto, do którego należy czat"
+
+[labels.pl.model.ai_message.field.seq]
+label = "Nr"
+description = "Pozycja wiadomości w czacie, od 1"
+
+[labels.pl.model.ai_message.field.role]
+label = "Rola"
+description = "Kto ją napisał: użytkownik, asystent lub narzędzie"
+
+[labels.pl.model.ai_message.field.role.options]
+user = "Użytkownik"
+assistant = "Asystent"
+tool = "Narzędzie"
+
+[labels.pl.model.ai_message.field.content]
+label = "Treść"
+description = "Tekst"
+
+[labels.pl.model.ai_message.field.tool_calls]
+label = "Wywołania narzędzi"
+description = "Wywołania narzędzi w wiadomości asystenta lub wywołanie, na które odpowiada wiadomość narzędzia: nazwa, dane wejściowe, status (ok, error, proposed, refused) i plan_id"
+
+[labels.pl.model.ai_message.field.plan_ids]
+label = "Identyfikatory planów"
+description = "Propozycje tej wiadomości: identyfikatory planów czekających w skrzynce zatwierdzeń"
+
+[labels.pl.model.ai_message.field.usage]
+label = "Zużycie"
+description = "Tokeny zużyte przez model na tę wiadomość"
+
+[labels.pl.model.ai_message.field.recorded_at]
+label = "Zapisano"
+description = "Kiedy została napisana"
+
+[labels.pl.model.ai]
+name = "Agent"
+description = "Agent instancji: rozmawiaj z nim, pytaj, czy jest włączony, i sprawdzaj lub ustawiaj, ile może zrobić (poziom autonomii, 0 do 3). Używa tych samych poleceń co osoba, nic więcej"
+
+[labels.pl.model.ai.field.session]
+label = "Sesja"
+description = "send: czat do kontynuowania; pomiń, aby zacząć nowy. Odpowiedź podaje nazwę czatu"
+
+[labels.pl.model.ai.field.text]
+label = "Tekst"
+description = "send: to, co mówi osoba (od 1 do 8000 znaków)"
+
+[labels.pl.model.ai.field.status]
+label = "Status"
+description = "send: ok, allowance_used (miesięczny limit AI został wyczerpany), unavailable, rejected, not_configured, disabled lub capped (limit kroków lub czasu zatrzymał turę)"
+
+[labels.pl.model.ai.field.notice]
+label = "Komunikat"
+description = "send: zdanie do pokazania osobie, gdy status nie jest ok"
+
+[labels.pl.model.ai.field.display]
+label = "Wyświetlanie"
+description = "send: ostatni tekst agenta z przywróconymi wartościami ukrytymi za tokenami maskowania, dla ekranu osoby (nie jest zapisywany)"
+
+[labels.pl.model.ai.field.messages]
+label = "Wiadomości"
+description = "send: wiadomości dodane do czatu w tej turze, po kolei (osoby, potem kroki agenta i wyniki narzędzi)"
+
+[labels.pl.model.ai.field.plan_ids]
+label = "Identyfikatory planów"
+description = "send: identyfikatory złożonych propozycji; każda czeka na osobę w skrzynce zatwierdzeń"
+
+[labels.pl.model.ai.field.tool_calls]
+label = "Wywołania narzędzi"
+description = "send: wywołania narzędzi w turze wraz ze statusem"
+
+[labels.pl.model.ai.field.usage]
+label = "Zużycie"
+description = "send: tokeny i kroki tury"
+
+[labels.pl.model.ai.field.title]
+label = "Tytuł"
+description = "send: tytuł czatu"
+
+[labels.pl.model.ai.field.enabled]
+label = "Włączony"
+description = "status: agent jest włączony (OBOP_AI nie jest off, a ai.enabled nie jest false)"
+
+[labels.pl.model.ai.field.configured]
+label = "Skonfigurowany"
+description = "status: ustawiono punkt końcowy i klucz"
+
+[labels.pl.model.ai.field.reason]
+label = "Powód"
+description = "status: dlaczego agent jest nieużyteczny, jeśli tak jest"
+
+[labels.pl.model.ai.field.model]
+label = "Model"
+description = "status: model, o który pyta"
+
+[labels.pl.model.ai.field.plan]
+label = "Plan"
+description = "status: plan hostingu, jeśli jest"
+
+[labels.pl.model.ai.field.autonomy]
+label = "Autonomia"
+description = "status: aktualny poziom (jak level)"
+
+[labels.pl.model.ai.field.level]
+label = "Poziom"
+description = "autonomy_get: poziom od 0 do 3; autonomy_set: poziom do ustawienia; status: aktualny poziom"
+
+[labels.pl.model.ai.field.label]
+label = "Etykieta"
+description = "Nazwa poziomu: Tylko odczyt, Odczyt i szkice, Asystent lub Pełny"
+
+[labels.pl.model.ai.field.description]
+label = "Opis"
+description = "Co poziom pozwala robić agentowi"
+
+[labels.pl.model.ai.field.stored]
+label = "Zapisany"
+description = "Czy osoba ustawiła poziom (false: to wartość domyślna)"
+
+[labels.pl.model.ai.field.disabled_modules]
+label = "Wyłączone moduły"
+description = "Moduły, których agent nie rusza"
+
+[labels.pl.model.ai.field.levels]
+label = "Poziomy"
+description = "autonomy_get: cztery poziomy z etykietami i opisami"
+
+[labels.pl.model.ai.action.send]
+label = "Wyślij"
+description = "Powiedz coś agentowi i otrzymaj odpowiedź: podaj tekst oraz, aby kontynuować czat, jego sesję. Agent czyta i, w granicach poziomu autonomii, proponuje lub wprowadza zmiany tymi samymi poleceniami, których możesz użyć Ty; każda propozycja czeka na osobę w skrzynce zatwierdzeń. Zwraca session, status, notice, display, messages, plan_ids, tool_calls i usage. Tylko dla osób"
+
+[labels.pl.model.ai.action.status]
+label = "Status"
+description = "Czy agent jest włączony i skonfigurowany, jego model i aktualny poziom autonomii. Tylko dla osób"
+
+[labels.pl.model.ai.action.autonomy_get]
+label = "Pobierz autonomię"
+description = "Poziom autonomii (0 Tylko odczyt, 1 Odczyt i szkice, 2 Asystent, 3 Pełny) oraz cztery poziomy z tym, na co każdy pozwala. Tylko dla osób"
+
+[labels.pl.model.ai.action.autonomy_set]
+label = "Ustaw autonomię"
+description = "Ustaw poziom autonomii: podaj level, od 0 do 3. Wymaga platform.admin, tylko dla osób; agent nie może podnieść własnego poziomu"

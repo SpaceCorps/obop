@@ -1,0 +1,14 @@
+# English names and plurals of the built-in AI assistant module that differ from the ones
+# derived from the identifiers (D52, D110).
+
+[labels.en.model.ai_session]
+name = "Session"
+plural = "Sessions"
+
+[labels.en.model.ai_message]
+name = "Message"
+plural = "Messages"
+
+[labels.en.model.ai]
+name = "Agent"
+plural = "Agent"

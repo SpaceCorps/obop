@@ -1,0 +1,190 @@
+# Machine-drafted labels of the built-in AI assistant module (D110).
+
+[labels.fi.module]
+name = "Tekoälyavustaja"
+description = "Sovelluksen sisäinen agentti: keskusteluistunnot historian kanssa sekä autonomiataso, joka määrää, kuinka paljon agentti saa tehdä puolestasi. Se käyttää samoja komentoja kuin sinä samoilla käyttöoikeuksilla, peitolla ja hyväksynnöillä."
+
+[labels.fi.model.ai_session]
+name = "Istunto"
+description = "Yhden henkilön keskustelu agentin kanssa. Vain omistaja näkee sen: kukaan muu ei lue, muuta tai poista sitä, ei ylläpitäjäkään. Poistaminen poistaa viestit pysyvästi. list ja search ottavat q:n: sanat, joita otsikko tai viesti sisältää"
+
+[labels.fi.model.ai_session.field.title]
+label = "Otsikko"
+description = "Keskustelun nimi; muodostetaan ensimmäisestä viestistä, ja omistaja voi nimetä sen uudelleen (enintään 120 merkkiä)"
+
+[labels.fi.model.ai_session.field.owner]
+label = "Omistaja"
+description = "Tili, joka omistaa keskustelun"
+
+[labels.fi.model.ai_session.field.archived]
+label = "Arkistoitu"
+description = "Piilotetaan oletusluettelosta, kun tosi"
+
+[labels.fi.model.ai_session.field.preview]
+label = "Esikatselu"
+description = "Viimeisimmän viestin alku"
+
+[labels.fi.model.ai_session.field.message_count]
+label = "Viestien määrä"
+description = "Montako viestiä keskustelussa on"
+
+[labels.fi.model.ai_session.field.recorded_at]
+label = "Tallennettu"
+description = "Milloin keskustelu alkoi"
+
+[labels.fi.model.ai_session.field.modified_at]
+label = "Muokattu"
+description = "Milloin viimeisin viesti tuli"
+
+[labels.fi.model.ai_message]
+name = "Viesti"
+description = "Yksi keskustelun viesti: mitä henkilö kirjoitti, mitä agentti vastasi tai mitä työkalu palautti (tallennettu sellaisena kuin henkilö sen näki, henkilötiedot peitettyinä). Vain keskustelun omistaja lukee sen. Suodata istunnon mukaan ja järjestä seq:n mukaan"
+
+[labels.fi.model.ai_message.field.session]
+label = "Istunto"
+description = "Keskustelu, johon se kuuluu"
+
+[labels.fi.model.ai_message.field.owner]
+label = "Omistaja"
+description = "Tili, joka omistaa keskustelun"
+
+[labels.fi.model.ai_message.field.seq]
+label = "Järj."
+description = "Viestin paikka keskustelussa, alkaen 1:stä"
+
+[labels.fi.model.ai_message.field.role]
+label = "Rooli"
+description = "Kuka sen kirjoitti: käyttäjä, avustaja tai työkalu"
+
+[labels.fi.model.ai_message.field.role.options]
+user = "Käyttäjä"
+assistant = "Avustaja"
+tool = "Työkalu"
+
+[labels.fi.model.ai_message.field.content]
+label = "Sisältö"
+description = "Teksti"
+
+[labels.fi.model.ai_message.field.tool_calls]
+label = "Työkalukutsut"
+description = "Avustajan viestin tekemät työkalukutsut tai kutsu, johon työkaluviesti vastaa: nimi, syöte, tila (ok, error, proposed, refused) ja plan_id"
+
+[labels.fi.model.ai_message.field.plan_ids]
+label = "Suunnitelmien tunnukset"
+description = "Tämän viestin ehdotukset: hyväksyntäpostilaatikossa odottavien suunnitelmien tunnukset"
+
+[labels.fi.model.ai_message.field.usage]
+label = "Käyttö"
+description = "Mallin tähän viestiin käyttämät tokenit"
+
+[labels.fi.model.ai_message.field.recorded_at]
+label = "Tallennettu"
+description = "Milloin se kirjoitettiin"
+
+[labels.fi.model.ai]
+name = "Agentti"
+description = "Instanssin agentti: puhu sille, kysy onko se päällä ja katso tai aseta, kuinka paljon se saa tehdä (autonomiataso, 0–3). Se käyttää samoja komentoja kuin henkilö, ei enempää"
+
+[labels.fi.model.ai.field.session]
+label = "Istunto"
+description = "send: jatkettava keskustelu; jätä pois aloittaaksesi uuden. Vastaus nimeää keskustelun"
+
+[labels.fi.model.ai.field.text]
+label = "Teksti"
+description = "send: mitä henkilö sanoo (1–8000 merkkiä)"
+
+[labels.fi.model.ai.field.status]
+label = "Tila"
+description = "send: ok, allowance_used (kuukauden tekoälykiintiö on käytetty), unavailable, rejected, not_configured, disabled tai capped (askel- tai aikaraja pysäytti vuoron)"
+
+[labels.fi.model.ai.field.notice]
+label = "Ilmoitus"
+description = "send: lause, joka näytetään henkilölle, kun tila ei ole ok"
+
+[labels.fi.model.ai.field.display]
+label = "Näyttö"
+description = "send: agentin viimeinen teksti peitetunnisteiden takana olevat arvot palautettuina, henkilön omalle näytölle (ei tallenneta)"
+
+[labels.fi.model.ai.field.messages]
+label = "Viestit"
+description = "send: vuoron keskusteluun lisäämät viestit järjestyksessä (henkilön, sitten agentin askeleet ja työkalujen tulokset)"
+
+[labels.fi.model.ai.field.plan_ids]
+label = "Suunnitelmien tunnukset"
+description = "send: tehtyjen ehdotusten tunnukset; kukin odottaa henkilöä hyväksyntäpostilaatikossa"
+
+[labels.fi.model.ai.field.tool_calls]
+label = "Työkalukutsut"
+description = "send: vuoron työkalukutsut tiloineen"
+
+[labels.fi.model.ai.field.usage]
+label = "Käyttö"
+description = "send: vuoron tokenit ja askeleet"
+
+[labels.fi.model.ai.field.title]
+label = "Otsikko"
+description = "send: keskustelun otsikko"
+
+[labels.fi.model.ai.field.enabled]
+label = "Käytössä"
+description = "status: agentti on päällä (OBOP_AI ei ole off eikä ai.enabled ole false)"
+
+[labels.fi.model.ai.field.configured]
+label = "Määritetty"
+description = "status: päätepiste ja avain on asetettu"
+
+[labels.fi.model.ai.field.reason]
+label = "Syy"
+description = "status: miksi agenttia ei voi käyttää, jos ei voi"
+
+[labels.fi.model.ai.field.model]
+label = "Malli"
+description = "status: malli, jolta se kysyy"
+
+[labels.fi.model.ai.field.plan]
+label = "Paketti"
+description = "status: palvelun paketti, jos sellainen on"
+
+[labels.fi.model.ai.field.autonomy]
+label = "Autonomia"
+description = "status: nykyinen taso (sama kuin level)"
+
+[labels.fi.model.ai.field.level]
+label = "Taso"
+description = "autonomy_get: taso 0–3; autonomy_set: asetettava taso; status: nykyinen taso"
+
+[labels.fi.model.ai.field.label]
+label = "Nimike"
+description = "Tason nimi: Vain luku, Luku ja luonnos, Avustaja tai Täysi"
+
+[labels.fi.model.ai.field.description]
+label = "Kuvaus"
+description = "Mitä taso sallii agentin tehdä"
+
+[labels.fi.model.ai.field.stored]
+label = "Tallennettu"
+description = "Onko henkilö asettanut tason (false: se on oletus)"
+
+[labels.fi.model.ai.field.disabled_modules]
+label = "Poissuljetut moduulit"
+description = "Moduulit, joihin agentti ei koske"
+
+[labels.fi.model.ai.field.levels]
+label = "Tasot"
+description = "autonomy_get: neljä tasoa nimikkeineen ja kuvauksineen"
+
+[labels.fi.model.ai.action.send]
+label = "Lähetä"
+description = "Sano agentille jotain ja saat vastauksen: anna teksti ja, jos jatkat keskustelua, sen istunto. Agentti lukee ja, autonomiatason sallimissa rajoissa, ehdottaa tai tekee muutoksia samoilla komennoilla kuin sinä; jokainen ehdotus odottaa henkilöä hyväksyntäpostilaatikossa. Palauttaa session, status, notice, display, messages, plan_ids, tool_calls ja usage. Vain henkilöille"
+
+[labels.fi.model.ai.action.status]
+label = "Tila"
+description = "Onko agentti päällä ja määritetty, sen malli ja nykyinen autonomiataso. Vain henkilöille"
+
+[labels.fi.model.ai.action.autonomy_get]
+label = "Hae autonomia"
+description = "Autonomiataso (0 Vain luku, 1 Luku ja luonnos, 2 Avustaja, 3 Täysi) ja neljä tasoa sekä se, mitä kukin sallii. Vain henkilöille"
+
+[labels.fi.model.ai.action.autonomy_set]
+label = "Aseta autonomia"
+description = "Aseta autonomiataso: anna level, 0–3. Vaatii platform.admin-oikeuden, vain henkilöille; agentti ei voi nostaa omaa tasoaan"
