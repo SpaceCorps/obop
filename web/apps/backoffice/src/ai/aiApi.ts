@@ -3,6 +3,9 @@
 // and `ai.autonomy_set`) are adjusted in one place. Like planApi.ts it keeps the whole refusal (the
 // status and the stable code), not only the sentence, because "this month's allowance is used" and
 // "AI is not set up" are told apart by their code, never by the server's English.
+//
+// Every field the server may add is optional here: a reply without it is read as "not known", and a
+// status this file has no word for is shown through the server's own `notice`.
 import { languageHeader, withLanguage } from "../api.ts";
 import { NetworkError, request } from "../net.ts";
 
@@ -10,15 +13,25 @@ import { NetworkError, request } from "../net.ts";
 export type Autonomy = 0 | 1 | 2 | 3;
 export const AUTONOMY_DEFAULT: Autonomy = 2;
 
-export type Allowance = { used_tokens: number; cap_tokens: number; resets_at?: string | null };
+/** What the proxy says the instance has spent of its allowance (USD). Any of them may be null. */
+export type Allowance = {
+  spent_usd?: number | null;
+  limit_usd?: number | null;
+  resets_at?: string | null;
+};
 
 /** `ai.status`: what the button and the panel need to know. */
 export type AiStatus = {
   enabled: boolean;
   configured: boolean;
+  /** The model in use. */
   model?: string | null;
+  /** The models this instance may use; an administrator chooses among them when there are several. */
+  models?: string[] | null;
   autonomy: Autonomy;
   allowance?: Allowance | null;
+  /** Why the assistant is not usable, in the server's words. */
+  reason?: string | null;
 };
 
 /** A row of `ai_session.list|search|get|create`. */
@@ -29,16 +42,18 @@ export type AiSession = {
   archived?: boolean;
 };
 
+/**
+ * One tool call of an assistant message, as the server stores it (`turn.rs`): the id the model gave
+ * it, the name it was called by, its input and what became of it. In two-step mode (an instance with
+ * many tools) the name is `call_tool` or `search_tools` and the command is in the input.
+ */
 export type ToolCall = {
-  /** `model__command`, as the tool is named to the model. */
+  id?: string;
   name?: string;
   input?: unknown;
   /** `ok`, `error`, `proposed` (waiting for approval, see `plan_id`) or `refused`. */
   status?: string;
   plan_id?: string | null;
-  /** The result as the person saw it (masked), when the step finished. */
-  output?: unknown;
-  error?: string | null;
 };
 
 /** A row of `ai_message.list`. */
@@ -49,19 +64,28 @@ export type AiMessage = {
   tool_calls?: ToolCall[] | null;
   plan_ids?: string[] | null;
   created_at?: string;
+  /** The place in the chat, from 1. */
+  seq?: number;
 };
-
-/** `ai.send`: the messages of the finished turn and the plans it proposed. */
-export type SendResult = { messages: AiMessage[]; plan_ids: string[] };
-
-/** `ai.autonomy_get`: `stored` is false until a person has chosen once (then `level` is the default). */
-export type AutonomyState = { level: Autonomy; stored: boolean };
 
 /** What a refused call said: the status and the stable code (`network` when nothing answered). */
 export type AiFail = { ok: false; status: number; code: string; error: string };
-export type AiReply<T> = { ok: true; value: T } | AiFail;
+/** `next` is the cursor of the next page, when the server pages the answer. */
+export type AiReply<T> = { ok: true; value: T; next?: string | null } | AiFail;
 
 const READS = new Set(["status", "list", "get", "search", "autonomy_get"]);
+
+/** The cursor of the next page, wherever the server puts it: beside the value, or inside it. */
+function cursorOf(json: Record<string, unknown>): string | null {
+  const value = json.value;
+  const inner = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  for (const from of [json, inner as Record<string, unknown>])
+    for (const key of ["next_cursor", "next"]) {
+      const v = from[key];
+      if (typeof v === "string" && v) return v;
+    }
+  return null;
+}
 
 async function post<T>(token: string, command: string, body: object = {}): Promise<AiReply<T>> {
   const [model, cmd] = command.split(".") as [string, string];
@@ -85,7 +109,7 @@ async function post<T>(token: string, command: string, body: object = {}): Promi
     throw e;
   }
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (res.ok) return { ok: true, value: json.value as T };
+  if (res.ok) return { ok: true, value: json.value as T, next: cursorOf(json) };
   return {
     ok: false,
     status: res.status,
@@ -110,10 +134,23 @@ const toSession = (r: RawSession): AiSession => ({
 type RawMessage = Omit<AiMessage, "created_at"> & { recorded_at?: string };
 const toMessage = (r: RawMessage): AiMessage => ({ ...r, created_at: r.recorded_at });
 
-async function mapped<A, B>(r: Promise<AiReply<A>>, f: (a: A) => B): Promise<AiReply<B>> {
+async function mapped<A, B>(
+  r: Promise<AiReply<A>>,
+  f: (a: A, next: string | null) => B,
+): Promise<AiReply<B>> {
   const x = await r;
-  return x.ok ? { ok: true, value: f(x.value) } : x;
+  return x.ok ? { ok: true, value: f(x.value, x.next ?? null), next: x.next ?? null } : x;
 }
+
+/** Rows of a list reply: the plain array, or an object that holds them as `rows`. */
+function rowsOf<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  const rows = (value as { rows?: unknown } | null)?.rows;
+  return Array.isArray(rows) ? (rows as T[]) : [];
+}
+
+/** A page of a list: its rows and the cursor of the next page (null: there is no more). */
+export type Page<T> = { rows: T[]; next: string | null };
 
 /** The reasons a turn is refused that the panel words itself. */
 export type SendProblem = "allowance" | "not_configured" | "disabled" | "network" | "other";
@@ -125,25 +162,33 @@ export function problemOf(f: AiFail): SendProblem {
   return "other";
 }
 
+/** `ai.status` as the panel reads it: the level under both names it has had, the rest as sent. */
 export const aiStatus = (token: string) =>
   mapped(post<AiStatus & { level?: number }>(token, "ai.status"), (s) => ({
     ...s,
     autonomy: clampLevel(s.autonomy ?? s.level),
   }));
 
-const notArchived = (archived: boolean) => [{ field: "archived", op: "eq", value: archived }];
-export const sessionList = (token: string, archived = false) =>
+const archivedIs = (archived: boolean) => [{ field: "archived", op: "eq", value: archived }];
+/** The most chats one page of the history holds; more are asked for by the cursor, when there is one. */
+export const SESSION_PAGE = 200;
+/** The most messages one page of a chat holds (the newest first; older ones by the cursor). */
+export const MESSAGE_PAGE = 200;
+
+/** The chats, newest first: the live ones, or the archived ones when `archived` is true. */
+export const sessionList = (token: string, opts: { archived?: boolean; cursor?: string } = {}) =>
   mapped(
-    post<RawSession[]>(token, "ai_session.list", {
-      filter: notArchived(archived),
+    post<unknown>(token, "ai_session.list", {
+      filter: archivedIs(!!opts.archived),
       order: [{ field: "modified_at", dir: "desc" }],
-      limit: 200,
+      limit: SESSION_PAGE,
+      ...(opts.cursor ? { cursor: opts.cursor } : {}),
     }),
-    (rows) => rows.map(toSession),
+    (value, next): Page<AiSession> => ({ rows: rowsOf<RawSession>(value).map(toSession), next }),
   );
 export const sessionSearch = (token: string, query: string) =>
-  mapped(post<{ rows: RawSession[] }>(token, "ai_session.search", { q: query, limit: 100 }), (r) =>
-    r.rows.map(toSession),
+  mapped(post<unknown>(token, "ai_session.search", { q: query, limit: 100 }), (value) =>
+    rowsOf<RawSession>(value).map(toSession),
   );
 export const sessionCreate = (token: string, title = "") =>
   mapped(post<RawSession>(token, "ai_session.create", title ? { title } : {}), toSession);
@@ -154,39 +199,71 @@ export const sessionArchive = (token: string, id: string, archived: boolean) =>
 export const sessionDelete = (token: string, id: string) =>
   post<unknown>(token, "ai_session.delete", { id });
 
-export const messageList = (token: string, session: string) =>
+/** Messages in the order of the chat: by `seq` when every row has one, else as they came. */
+function inOrder(rows: AiMessage[]): AiMessage[] {
+  return rows.every((m) => typeof m.seq === "number")
+    ? [...rows].sort((a, b) => a.seq! - b.seq!)
+    : rows;
+}
+
+/**
+ * One page of a chat: the newest messages (asked newest first, shown oldest first), and the cursor
+ * of the older ones when the server has them (`ai_message.list` pages by `limit` and `cursor`).
+ */
+export const messageList = (token: string, session: string, opts: { cursor?: string } = {}) =>
   mapped(
-    post<RawMessage[]>(token, "ai_message.list", {
+    post<unknown>(token, "ai_message.list", {
       filter: [{ field: "session", op: "eq", value: session }],
-      order: [{ field: "seq", dir: "asc" }],
-      limit: 1000,
+      order: [{ field: "seq", dir: "desc" }],
+      limit: MESSAGE_PAGE,
+      ...(opts.cursor ? { cursor: opts.cursor } : {}),
     }),
-    (rows) => rows.map(toMessage),
+    (value, next): Page<AiMessage> => ({
+      rows: inOrder(rowsOf<RawMessage>(value).map(toMessage)),
+      next,
+    }),
   );
 
-/** `ai.send` answers 200 with a `status`; every status but `ok` is turned into the refusal the panel
- *  already words (`allowance_used`, `not_configured`, `disabled`), the server's `notice` kept as text. */
+/**
+ * What `ai.send` answered, in full. It answers 200 for every outcome of a turn and says which in
+ * `status`: `ok`, `capped`, `rejected`, `unavailable`, `allowance_used`, `failed`, `busy`,
+ * `not_configured`, `disabled`, and whatever the server adds later. `notice` is a sentence for the
+ * person when the status is not `ok`. `messages` are the rows the turn stored (the person's own
+ * first); a reply with none stored nothing.
+ */
+export type SendOutcome = {
+  status: string;
+  notice: string;
+  messages: AiMessage[];
+  plan_ids: string[];
+};
+
 export async function send(
   token: string,
   session: string,
   text: string,
-): Promise<AiReply<SendResult>> {
+): Promise<AiReply<SendOutcome>> {
   const r = await post<{
     status?: string;
-    notice?: string;
+    notice?: string | null;
     messages?: RawMessage[];
     plan_ids?: string[];
   }>(token, "ai.send", { session, text });
   if (!r.ok) return r;
-  const st = r.value.status ?? "ok";
-  if (st !== "ok" && st !== "capped" && st !== "rejected") {
-    return { ok: false, status: 200, code: st, error: r.value.notice ?? "" };
-  }
+  const v = r.value ?? {};
   return {
     ok: true,
-    value: { messages: (r.value.messages ?? []).map(toMessage), plan_ids: r.value.plan_ids ?? [] },
+    value: {
+      status: typeof v.status === "string" && v.status ? v.status : "ok",
+      notice: typeof v.notice === "string" ? v.notice : "",
+      messages: (Array.isArray(v.messages) ? v.messages : []).map(toMessage),
+      plan_ids: Array.isArray(v.plan_ids) ? v.plan_ids : [],
+    },
   };
 }
+
+/** `ai.autonomy_get`: `stored` is false until a person has chosen once (then `level` is the default). */
+export type AutonomyState = { level: Autonomy; stored: boolean };
 
 export const autonomyGet = (token: string) =>
   mapped(post<{ level: number; stored: boolean }>(token, "ai.autonomy_get"), (a) => ({

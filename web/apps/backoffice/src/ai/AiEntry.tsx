@@ -1,12 +1,18 @@
 // The ways into the AI assistant from the shell: the top-bar button (sparkle, "AI assistant") that
-// opens the right-hand sheet, Ctrl or Cmd+J to toggle it, and the account menu's item. Nothing is
-// drawn while `ai.status` says the assistant is off or cannot be asked (an agent's token, an older
-// server): the button is hidden, not disabled.
+// opens the right-hand sheet, Ctrl or Cmd+J to toggle it, and the account menu's item (Chrome.tsx),
+// which opens the full page and is the way in on the narrowest phones, where the button gives its room
+// to the app's name. Nothing is drawn while `ai.status` says the assistant is off or cannot be asked
+// (an agent's token, an older server): the button is hidden, not disabled.
+//
+// The entry lives as long as the sign-in, so it is what holds the assistant's state (aiState.ts: the
+// draft, the open chat, the turns that are running): closing the sheet forgets none of it, and
+// signing out forgets all of it.
 import { useCallback, useEffect, useState } from "react";
 import { Dialog, IconButton, t } from "@obop/ui";
 import type { Settings } from "../api.ts";
 import { mayCall } from "../approvals/planApi.ts";
-import { aiStatus, type AiStatus } from "./aiApi.ts";
+import { aiStatus, type AiReply, type AiStatus } from "./aiApi.ts";
+import { holdAiState } from "./aiState.ts";
 import { AiPanel, aiHref, AI_PAGE } from "./AiPanel.tsx";
 import "./ai.css";
 
@@ -16,6 +22,17 @@ const CHANGED = "ai-status-changed";
 /** Say that the status changed (the switch in Customize): every reader asks again. */
 export function aiStatusChanged(): void {
   bus?.dispatchEvent(new Event(CHANGED));
+}
+
+/** The reads of `ai.status` that are under way, so the button and the account menu ask once. */
+const reading = new Map<string, Promise<AiReply<AiStatus>>>();
+function readStatus(token: string): Promise<AiReply<AiStatus>> {
+  let p = reading.get(token);
+  if (!p) {
+    p = aiStatus(token).finally(() => reading.delete(token));
+    reading.set(token, p);
+  }
+  return p;
 }
 
 /** `ai.status` for this person, or null while unknown, off or refused. */
@@ -30,7 +47,7 @@ export function useAiStatus(token: string): [AiStatus | null, (s: AiStatus) => v
       setLoaded(true);
       return;
     }
-    const r = await aiStatus(token);
+    const r = await readStatus(token);
     setStatus(r.ok && r.value && r.value.enabled ? r.value : null);
     setLoaded(true);
   }, [token]);
@@ -61,11 +78,15 @@ export function AiEntry({
   const [status, setStatus] = useAiStatus(token);
   const [open, setOpen] = useState(false);
   const live = !!status;
+  // The state of the assistant lives as long as this entry does: until the person signs out.
+  useEffect(() => holdAiState(token), [token]);
   useEffect(() => {
     if (!live) return;
     const on = (e: KeyboardEvent) => {
       if (!isToggle(e)) return;
       e.preventDefault();
+      // A held key must not open and close the sheet again and again.
+      if (e.repeat) return;
       if (onAiPage()) document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
       else setOpen((o) => !o);
     };
@@ -129,6 +150,7 @@ export function AiPage({
   onSettings?: (s: Settings) => void;
 }) {
   const [status, setStatus, loaded] = useAiStatus(token);
+  useEffect(() => holdAiState(token), [token]);
   return (
     <section className="main panel ai-page" aria-label={t("AI assistant")}>
       {status ? (
