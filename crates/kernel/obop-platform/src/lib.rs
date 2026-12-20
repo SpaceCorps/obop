@@ -264,7 +264,7 @@ impl Platform {
             v.push("AI is not configured (OBOP_LLMPROXY_URL, OBOP_LLMPROXY_MASTER_KEY): instances get no AI key.".into());
         }
         if !self.trust_proxy() {
-            v.push(format!("Sign-ups are limited to {SIGNUPS_PER_ADDRESS_PER_HOUR} an hour for each client address. Behind a proxy or a load balancer, every client has the proxy's address unless --trust-proxy (OBOP_TRUST_PROXY=1) is set, and then the limit is shared by everyone."));
+            v.push(format!("Sign-ups are limited to {SIGNUPS_PER_ADDRESS_PER_HOUR} an hour for each client address. Behind a proxy or a load balancer, set --trust-proxy (OBOP_TRUST_PROXY=1), or every client counts as the proxy's address and they share one limit."));
         }
         if let Some(cap) = *self
             .key_cap_usd
@@ -1264,6 +1264,15 @@ mod tests {
         assert!(p.signup_key("").is_none());
         let (other, _) = platform();
         assert_ne!(Some(&a), other.signup_key("203.0.113.9").as_ref());
+        // The start says what the limit counts, until the operator says a proxy is in front.
+        let said = |p: &Platform| {
+            p.announce()
+                .iter()
+                .any(|l| l.contains("Sign-ups are limited"))
+        };
+        assert!(said(&p));
+        p.set_trust_proxy(true);
+        assert!(!said(&p));
     }
 
     #[test]
