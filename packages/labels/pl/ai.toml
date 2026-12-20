@@ -39,7 +39,7 @@ description = "Kiedy przyszła ostatnia wiadomość"
 
 [labels.pl.model.ai_message]
 name = "Wiadomość"
-description = "Jedna wiadomość czatu: to, co wpisała osoba, co odpowiedział agent lub co zwróciło narzędzie (zapisane tak, jak widziała je osoba, dane osobowe zamaskowane). Czyta ją tylko właściciel czatu. Filtruj po sesji i sortuj po seq"
+description = "Jedna wiadomość czatu: to, co wpisała osoba, co odpowiedział agent lub co zwróciło narzędzie. Dane osobowe pozostają tokenami maskującymi i są przywracane dla właściciela z własnego sejfu czatu. Czyta ją tylko właściciel. Filtruj po sesji, sortuj po seq; najnowsze wiadomości: seq malejąco z limitem, wstecz przez before"
 
 [labels.pl.model.ai_message.field.session]
 label = "Sesja"
@@ -96,7 +96,7 @@ description = "send: to, co mówi osoba (od 1 do 8000 znaków)"
 
 [labels.pl.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (miesięczny limit AI został wyczerpany), unavailable, rejected, not_configured, disabled lub capped (limit kroków lub czasu zatrzymał turę)"
+description = "send: ok, allowance_used (miesięczny limit AI wyczerpany), unavailable, rejected, not_configured, disabled, capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura: nic nie uruchomiono), rate_limited (zbyt wiele wysłań), read_only (stary czat: czytany, nie kontynuowany) lub gone (czat usunięto w trakcie). Większość zostawia wiadomość asystenta"
 
 [labels.pl.model.ai.field.notice]
 label = "Komunikat"

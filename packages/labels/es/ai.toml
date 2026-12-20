@@ -39,7 +39,7 @@ description = "Cuándo llegó el último mensaje"
 
 [labels.es.model.ai_message]
 name = "Mensaje"
-description = "Un mensaje de un chat: lo que escribió la persona, lo que respondió el agente o lo que devolvió una herramienta (se guarda como lo vio la persona, con los datos personales enmascarados). Solo lo lee el propietario del chat. Filtre por sesión y ordene por seq"
+description = "Un mensaje de un chat: lo que escribió la persona, lo que respondió el agente o lo que devolvió una herramienta. Los datos personales siguen siendo tokens de enmascaramiento y se restituyen al propietario desde la bóveda propia del chat. Solo lo lee el propietario. Filtre por sesión, ordene por seq; para los más recientes, ordene por seq descendente con un límite y retroceda con before"
 
 [labels.es.model.ai_message.field.session]
 label = "Sesión"
@@ -96,7 +96,7 @@ description = "send: lo que dice la persona (de 1 a 8000 caracteres)"
 
 [labels.es.model.ai.field.status]
 label = "Estado"
-description = "send: ok, allowance_used (se agotó la cuota de IA de este mes), unavailable, rejected, not_configured, disabled o capped (un límite de pasos o de tiempo detuvo el turno)"
+description = "send: ok, allowance_used (cuota de IA del mes agotada), unavailable, rejected, not_configured, disabled, capped (límite de pasos, tokens, tiempo o cambios), failed, busy (hay un turno en curso: no se ejecutó nada), rate_limited (demasiados envíos), read_only (chat antiguo: se lee, no se continúa) o gone (chat eliminado entre tanto). La mayoría deja un mensaje del asistente"
 
 [labels.es.model.ai.field.notice]
 label = "Aviso"

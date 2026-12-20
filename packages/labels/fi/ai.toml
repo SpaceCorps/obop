@@ -39,7 +39,7 @@ description = "Milloin viimeisin viesti tuli"
 
 [labels.fi.model.ai_message]
 name = "Viesti"
-description = "Yksi keskustelun viesti: mitä henkilö kirjoitti, mitä agentti vastasi tai mitä työkalu palautti (tallennettu sellaisena kuin henkilö sen näki, henkilötiedot peitettyinä). Vain keskustelun omistaja lukee sen. Suodata istunnon mukaan ja järjestä seq:n mukaan"
+description = "Yksi keskustelun viesti: mitä henkilö kirjoitti, mitä agentti vastasi tai mitä työkalu palautti. Henkilötiedot pysyvät peitetunnisteina ja palautetaan omistajalle keskustelun omasta holvista. Vain omistaja lukee sen. Suodata istunnon mukaan, järjestä seq:n mukaan; uusimmat viestit: seq laskevasti rajan kanssa, taaksepäin before-arvolla"
 
 [labels.fi.model.ai_message.field.session]
 label = "Istunto"
@@ -96,7 +96,7 @@ description = "send: mitä henkilö sanoo (1–8000 merkkiä)"
 
 [labels.fi.model.ai.field.status]
 label = "Tila"
-description = "send: ok, allowance_used (kuukauden tekoälykiintiö on käytetty), unavailable, rejected, not_configured, disabled tai capped (askel- tai aikaraja pysäytti vuoron)"
+description = "send: ok, allowance_used (kuukauden tekoälykiintiö käytetty), unavailable, rejected, not_configured, disabled, capped (askel-, token-, aika- tai muutosraja), failed, busy (vuoro on käynnissä: mitään ei ajettu), rate_limited (liian monta lähetystä), read_only (vanha keskustelu: luetaan, ei jatketa) tai gone (keskustelu poistettiin kesken). Useimmat jättävät avustajan viestin"
 
 [labels.fi.model.ai.field.notice]
 label = "Ilmoitus"

@@ -39,7 +39,7 @@ description = "Wann die letzte Nachricht kam"
 
 [labels.de.model.ai_message]
 name = "Nachricht"
-description = "Eine Nachricht eines Chats: was die Person getippt hat, was der Agent geantwortet hat oder was ein Werkzeug zurückgab (so gespeichert, wie die Person es sah, persönliche Daten maskiert). Nur der Eigentümer des Chats liest sie. Nach Sitzung filtern und nach seq sortieren"
+description = "Eine Nachricht eines Chats: was die Person getippt hat, was der Agent antwortete oder was ein Werkzeug zurückgab. Persönliche Daten bleiben Maskierungs-Tokens und werden für den Eigentümer aus dem eigenen Tresor des Chats zurückgesetzt. Nur der Eigentümer liest sie. Nach Sitzung filtern, nach seq sortieren; die neuesten zuerst: seq absteigend mit Limit, zurückblättern mit before"
 
 [labels.de.model.ai_message.field.session]
 label = "Sitzung"
@@ -96,7 +96,7 @@ description = "send: was die Person sagt (1 bis 8000 Zeichen)"
 
 [labels.de.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (das KI-Kontingent dieses Monats ist aufgebraucht), unavailable, rejected, not_configured, disabled oder capped (eine Schritt- oder Zeitgrenze hat den Durchgang gestoppt)"
+description = "send: ok, allowance_used (KI-Kontingent des Monats aufgebraucht), unavailable, rejected, not_configured, disabled, capped (Schritt-, Token-, Zeit- oder Änderungsgrenze), failed, busy (ein Durchgang läuft), rate_limited (zu viele Sendungen), read_only (alter Chat: gelesen, nicht fortgesetzt) oder gone (Chat währenddessen gelöscht). Die meisten hinterlassen eine Assistentennachricht"
 
 [labels.de.model.ai.field.notice]
 label = "Hinweis"
