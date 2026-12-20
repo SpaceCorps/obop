@@ -90,10 +90,15 @@ enum Limit {
 
 /// Where the brand is read or written: the path from `crates/` (a prefix when it ends with `/`),
 /// why, and what the file may do.
-const ALLOWED: [(&str, &str, Limit); 22] = [
+const ALLOWED: [(&str, &str, Limit); 23] = [
     (
         "kernel/obop-auth/src/setup.rs",
         "the first-administrator set-up page (D96) writes the name of the instance with `brand::apply`, as the actor `setup`, before the account, and checks it first with a dry run (`Action`, `Failure`, `Refused`); it acts on the row as `obop admin brand configure` does",
+        Limit::Any,
+    ),
+    (
+        "kernel/obop-agent/src/catalogue.rs",
+        "the in-app agent's exclusion list names the model `instance_brand` so that no tool for it is ever offered to the agent (D110); the file reads and writes nothing of it",
         Limit::Any,
     ),
     (
@@ -900,6 +905,10 @@ fn the_scan_sees_the_ways_a_file_can_read_the_row_and_leaves_the_allowed_files_a
         (
             "kernel/obop-http/src/connectors.rs",
             "fn page(s: &S) { let brand = read_brand(s); let _ = brand.brand().name(); }",
+        ),
+        (
+            "kernel/obop-agent/src/catalogue.rs",
+            "const EXCLUDED: &[&str] = &[\"instance_brand\"];",
         ),
     ]);
     let (found, stale) = scan(&files);
