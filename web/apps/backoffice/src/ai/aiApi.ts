@@ -33,6 +33,9 @@ export type ToolCall = {
   /** `model__command`, as the tool is named to the model. */
   name?: string;
   input?: unknown;
+  /** `ok`, `error`, `proposed` (waiting for approval, see `plan_id`) or `refused`. */
+  status?: string;
+  plan_id?: string | null;
   /** The result as the person saw it (masked), when the step finished. */
   output?: unknown;
   error?: string | null;
@@ -91,6 +94,27 @@ async function post<T>(token: string, command: string, body: object = {}): Promi
   };
 }
 
+type RawSession = {
+  id: string;
+  title: string;
+  archived?: boolean;
+  modified_at?: string;
+  recorded_at?: string;
+};
+const toSession = (r: RawSession): AiSession => ({
+  id: r.id,
+  title: r.title,
+  archived: r.archived,
+  updated_at: r.modified_at ?? r.recorded_at ?? "",
+});
+type RawMessage = Omit<AiMessage, "created_at"> & { recorded_at?: string };
+const toMessage = (r: RawMessage): AiMessage => ({ ...r, created_at: r.recorded_at });
+
+async function mapped<A, B>(r: Promise<AiReply<A>>, f: (a: A) => B): Promise<AiReply<B>> {
+  const x = await r;
+  return x.ok ? { ok: true, value: f(x.value) } : x;
+}
+
 /** The reasons a turn is refused that the panel words itself. */
 export type SendProblem = "allowance" | "not_configured" | "disabled" | "network" | "other";
 export function problemOf(f: AiFail): SendProblem {
@@ -101,27 +125,74 @@ export function problemOf(f: AiFail): SendProblem {
   return "other";
 }
 
-export const aiStatus = (token: string) => post<AiStatus>(token, "ai.status");
+export const aiStatus = (token: string) =>
+  mapped(post<AiStatus & { level?: number }>(token, "ai.status"), (s) => ({
+    ...s,
+    autonomy: clampLevel(s.autonomy ?? s.level),
+  }));
 
+const notArchived = (archived: boolean) => [{ field: "archived", op: "eq", value: archived }];
 export const sessionList = (token: string, archived = false) =>
-  post<AiSession[]>(token, "ai_session.list", { archived, limit: 200 });
+  mapped(
+    post<RawSession[]>(token, "ai_session.list", {
+      filter: notArchived(archived),
+      order: "-modified_at",
+      limit: 200,
+    }),
+    (rows) => rows.map(toSession),
+  );
 export const sessionSearch = (token: string, query: string) =>
-  post<AiSession[]>(token, "ai_session.search", { query, limit: 100 });
+  mapped(post<{ rows: RawSession[] }>(token, "ai_session.search", { q: query, limit: 100 }), (r) =>
+    r.rows.map(toSession),
+  );
 export const sessionCreate = (token: string, title = "") =>
-  post<AiSession>(token, "ai_session.create", title ? { title } : {});
+  mapped(post<RawSession>(token, "ai_session.create", title ? { title } : {}), toSession);
 export const sessionRename = (token: string, id: string, title: string) =>
-  post<AiSession>(token, "ai_session.update", { id, title });
+  mapped(post<RawSession>(token, "ai_session.update", { id, title }), toSession);
 export const sessionArchive = (token: string, id: string, archived: boolean) =>
-  post<AiSession>(token, "ai_session.update", { id, archived });
+  mapped(post<RawSession>(token, "ai_session.update", { id, archived }), toSession);
 export const sessionDelete = (token: string, id: string) =>
   post<unknown>(token, "ai_session.delete", { id });
 
 export const messageList = (token: string, session: string) =>
-  post<AiMessage[]>(token, "ai_message.list", { session });
-export const send = (token: string, session: string, text: string) =>
-  post<SendResult>(token, "ai.send", { session, text });
+  mapped(
+    post<RawMessage[]>(token, "ai_message.list", {
+      filter: [{ field: "session", op: "eq", value: session }],
+      order: "seq",
+      limit: 1000,
+    }),
+    (rows) => rows.map(toMessage),
+  );
 
-export const autonomyGet = (token: string) => post<AutonomyState>(token, "ai.autonomy_get");
+/** `ai.send` answers 200 with a `status`; every status but `ok` is turned into the refusal the panel
+ *  already words (`allowance_used`, `not_configured`, `disabled`), the server's `notice` kept as text. */
+export async function send(
+  token: string,
+  session: string,
+  text: string,
+): Promise<AiReply<SendResult>> {
+  const r = await post<{
+    status?: string;
+    notice?: string;
+    messages?: RawMessage[];
+    plan_ids?: string[];
+  }>(token, "ai.send", { session, text });
+  if (!r.ok) return r;
+  const st = r.value.status ?? "ok";
+  if (st !== "ok" && st !== "capped" && st !== "rejected") {
+    return { ok: false, status: 200, code: st, error: r.value.notice ?? "" };
+  }
+  return {
+    ok: true,
+    value: { messages: (r.value.messages ?? []).map(toMessage), plan_ids: r.value.plan_ids ?? [] },
+  };
+}
+
+export const autonomyGet = (token: string) =>
+  mapped(post<{ level: number; stored: boolean }>(token, "ai.autonomy_get"), (a) => ({
+    level: clampLevel(a.level),
+    stored: a.stored,
+  }));
 export const autonomySet = (token: string, level: Autonomy) =>
   post<unknown>(token, "ai.autonomy_set", { level });
 

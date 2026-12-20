@@ -33,17 +33,17 @@ beforeEach(async () => {
   calls = [];
   status = { enabled: true, configured: true, model: "m", autonomy: 2 };
   sessions = [
-    { id: "s1", title: "Overdue invoices", updated_at: now(), archived: false },
-    { id: "s2", title: "Old plan", updated_at: "2020-01-02T10:00:00Z", archived: false },
+    { id: "s1", title: "Overdue invoices", modified_at: now(), archived: false },
+    { id: "s2", title: "Old plan", modified_at: "2020-01-02T10:00:00Z", archived: false },
   ];
   messages = [
-    { id: "m1", role: "user", content: "Which invoices are overdue?", created_at: now() },
+    { id: "m1", role: "user", content: "Which invoices are overdue?", recorded_at: now() },
     {
       id: "m2",
       role: "assistant",
       content: "Three are overdue.",
       tool_calls: [{ name: "invoice__list", input: { state: "open" } }],
-      created_at: now(),
+      recorded_at: now(),
     },
   ];
   sendAnswer = () =>
@@ -70,12 +70,14 @@ beforeEach(async () => {
           return json(200, { value: sessions });
         case "ai_session.search":
           return json(200, {
-            value: sessions.filter((s) =>
-              String(s.title).toLowerCase().includes(String(body.query).toLowerCase()),
-            ),
+            value: {
+              rows: sessions.filter((s) =>
+                String(s.title).toLowerCase().includes(String(body.q).toLowerCase()),
+              ),
+            },
           });
         case "ai_session.create":
-          return json(200, { value: { id: "s-new", title: "", updated_at: now() } });
+          return json(200, { value: { id: "s-new", title: "", modified_at: now() } });
         case "ai_message.list":
           return json(200, { value: messages });
         case "ai.send":
@@ -175,9 +177,11 @@ describe("the history", () => {
     expect(text).toContain("Old plan");
     await act(async () => button("Overdue invoices")!.click());
     await settle();
-    expect(calls.some((c) => c.command === "ai_message.list" && c.body.session === "s1")).toBe(
-      true,
-    );
+    expect(
+      calls.some(
+        (c) => c.command === "ai_message.list" && JSON.stringify(c.body.filter).includes("s1"),
+      ),
+    ).toBe(true);
     expect(document.body.textContent).toContain("Three are overdue.");
     // The steps of a turn are folded.
     expect(q("details.ai-steps")?.hasAttribute("open")).toBe(false);
@@ -191,9 +195,7 @@ describe("the history", () => {
     await act(async () => void vi.advanceTimersByTime(400));
     vi.useRealTimers();
     await settle();
-    expect(calls.some((c) => c.command === "ai_session.search" && c.body.query === "old")).toBe(
-      true,
-    );
+    expect(calls.some((c) => c.command === "ai_session.search" && c.body.q === "old")).toBe(true);
     expect(document.body.textContent).toContain("Old plan");
     expect(document.body.textContent).not.toContain("Overdue invoices");
   });
