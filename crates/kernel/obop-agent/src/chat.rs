@@ -36,7 +36,10 @@ pub const BUSY_PERSON: &str = "The assistant is already working on several of yo
 /// an old one and restore to another value).
 pub const LEGACY_NOTICE: &str = "This chat was made before chats kept their own placeholders, so it can be read here but not continued. Start a new chat.";
 
-/// Whether a chat with no vault record holds placeholders in what the agent read or wrote.
+/// Whether a chat with no vault record holds placeholders in what the agent read or wrote. Only a
+/// chat from before the vault existed has no record: every chat that this code stores gets one with
+/// its first message (`vault::keep`), so a code of the token's shape in a record or an answer (an
+/// order number, an SKU) never makes a new chat one that cannot be continued.
 pub fn holds_orphan_tokens(rows: &[(String, Fields)]) -> bool {
     rows.iter().any(|(_, f)| {
         f.get("role").and_then(J::as_str) != Some("user")
@@ -64,7 +67,10 @@ fn person_prefix(owner: &str) -> String {
 }
 
 /// The right to run one turn in one chat. Given back when it is dropped, whatever ended the turn
-/// (an answer, an error, a panic).
+/// (an answer, an error, a panic), and also when a storage fault was noted during the request: the
+/// guard refuses every change of a request that met a fault, and a lease that stays held makes the
+/// next send in the chat, and with three of them every chat of the person, answer busy for the five
+/// minutes of its expiry. Giving it back rests on nothing the request read, so it is allowed.
 pub struct Lease<'a> {
     b: &'a dyn Backend,
     keys: Vec<String>,
@@ -72,9 +78,11 @@ pub struct Lease<'a> {
 
 impl Drop for Lease<'_> {
     fn drop(&mut self) {
-        for k in &self.keys {
-            let _ = self.b.kv_delete(k);
-        }
+        obop_storage::fault::allow(|| {
+            for k in &self.keys {
+                let _ = self.b.kv_delete(k);
+            }
+        });
     }
 }
 
@@ -195,7 +203,10 @@ pub fn record(
             Some(f) if f.get("owner").and_then(J::as_str) == Some(owner) => f,
             _ => return Err(RecordError::Gone),
         };
-        vault::save(b, ring, session, owner, vault, &now()).map_err(RecordError::Store)?;
+        // The chat has its vault record from its first message on (empty while no token was made):
+        // a chat with no record is one from before the vault existed, and only that one is held to
+        // `holds_orphan_tokens`.
+        vault::keep(b, ring, session, owner, vault, &now()).map_err(RecordError::Store)?;
         let base = sf.get("message_count").and_then(J::as_i64).unwrap_or(0);
         let mut ops: Vec<Op> = Vec::with_capacity(rows.len() + 1);
         let mut kept: Vec<J> = Vec::with_capacity(rows.len());
@@ -289,8 +300,9 @@ fn results_of(rows: &[(String, Fields)]) -> BTreeMap<String, String> {
 
 /// What the model is told of a chat's past: the person's messages and the assistant's, with each
 /// tool call an assistant message made written out as a line (the tool, what became of it, the plan
-/// when it waits, a short copy of what it returned). A retry after a turn that stopped half way
-/// therefore sees what that turn already changed. Rows in the same role are joined.
+/// when it waits, a short copy of what it returned inside the `<tool_result>` wrapper that marks it
+/// as data). A retry after a turn that stopped half way therefore sees what that turn already
+/// changed. Rows in the same role are joined.
 pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
     let results = results_of(rows);
     let mut out: Vec<(String, String)> = Vec::new();
@@ -309,16 +321,19 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
             && let Some(calls) = f.get("tool_calls").and_then(J::as_array)
         {
             for c in calls {
-                let name = c["name"].as_str().unwrap_or("a tool");
+                let name = crate::turn::tool_label(c["name"].as_str().unwrap_or(""));
                 let status = c["status"].as_str().unwrap_or("done");
                 let plan = c["plan_id"]
                     .as_str()
                     .map(|p| format!(", waiting for approval as {p}"))
                     .unwrap_or_default();
+                // What the tool returned is text from the business's records or from other people:
+                // in the assistant's turn of the history it would read as the assistant's own words,
+                // so it keeps the wrapper that marks it as data, as it had when it was fresh.
                 let what = c["id"]
                     .as_str()
                     .and_then(|id| results.get(id))
-                    .map(|r| format!(" returned: {r}"))
+                    .map(|r| format!(" returned: {}", crate::turn::wrap_result(&name, r)))
                     .unwrap_or_default();
                 if !text.is_empty() {
                     text.push('\n');
