@@ -5,7 +5,8 @@
 .ai-entry[aria-expanded="true"] {
   background: var(--surface-2);
 }
-/* On the narrowest phones the account menu has the same way in. */
+/* On the narrowest phones the bar has no room for it: the app's name needs it. The account menu
+   has an item that opens the page, the same way in as the approvals button has. */
 @media (max-width: 21rem) {
   .ai-entry {
     display: none;
@@ -65,11 +66,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.ai-head h2 .ico {
+  flex-shrink: 0;
+}
 .ai-head-gap {
   flex: 1;
+  min-inline-size: 0;
 }
 .ai-head .btn {
   flex-shrink: 0;
+}
+.ai-head .tip {
+  flex-shrink: 0;
+}
+/* The model in use, when the instance offers several: it gives way before the name does. */
+.ai-model {
+  min-inline-size: 0;
+  max-inline-size: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* On a narrow screen "New chat" is its plus sign alone (it keeps its name for a screen reader). */
+@media (max-width: 30rem) {
+  .ai-new {
+    padding-inline: var(--space-2);
+  }
+  .ai-new-label,
+  .ai-model {
+    display: none;
+  }
+  .ai-head {
+    padding-inline: var(--space-3);
+    gap: var(--space-1);
+  }
 }
 .ai-body {
   display: flex;
@@ -94,13 +124,20 @@
 .ai-sheet .ai-side {
   flex: 1;
 }
-/* The page has both, the history beside the chat; on a narrow page it falls back to one at a time. */
+/* The page has both, the history beside the chat; on a narrow page it falls back to one at a time,
+   and the history button of the header (hidden while both are there) switches between them. */
 .ai-page .ai-side {
   inline-size: 20rem;
   border-inline-end: 1px solid var(--border);
   flex-shrink: 0;
 }
+.ai-page .tip:has(> .ai-history-btn) {
+  display: none;
+}
 @media (max-width: 50rem) {
+  .ai-page .tip:has(> .ai-history-btn) {
+    display: inline-flex;
+  }
   .ai-page .ai-side {
     inline-size: 100%;
     border-inline-end: 0;
@@ -108,9 +145,6 @@
   .ai-page [data-view="chat"] .ai-side,
   .ai-page [data-view="history"] .ai-chat {
     display: none;
-  }
-  .ai-page .ai-head::before {
-    content: none;
   }
 }
 
@@ -183,6 +217,16 @@
 }
 .ai-empty {
   padding: var(--space-4);
+}
+.ai-archived-switch {
+  padding-inline: var(--space-4);
+  padding-block-end: var(--space-1);
+}
+.ai-more,
+.ai-older {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) var(--space-4);
 }
 
 /* ---------- Conversation ---------- */
@@ -277,6 +321,12 @@
 }
 .ai-step-bad {
   color: var(--danger-ink);
+}
+.ai-step-note {
+  color: var(--text-muted);
+}
+.ai-silent {
+  font-style: italic;
 }
 
 /* Proposal card: a change that waits in the approvals inbox. */
@@ -395,7 +445,7 @@
   font-size: var(--text-sm);
 }
 .ai-chip-panel {
-  inline-size: min(26rem, 80vw);
+  inline-size: min(26rem, calc(100vw - 2.5rem));
   padding: var(--space-3);
 }
 .dropdown .dd-panel .ai-chip-panel {
@@ -417,13 +467,17 @@
 .ai-slider-ends {
   display: flex;
   justify-content: space-between;
+  gap: var(--space-3);
   font-size: var(--text-sm);
   color: var(--text-muted);
+  text-wrap: balance;
 }
+/* The track runs from the middle of the first name to the middle of the last, so each stop sits above
+   its own name (the names are four equal columns). */
 .ai-slider-track {
   position: relative;
   block-size: 2rem;
-  margin-inline: 0.75rem;
+  margin-inline: 12.5%;
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
@@ -486,40 +540,30 @@
   transform: translate(50%, -50%);
 }
 .ai-slider-names {
-  position: relative;
-  block-size: 2rem;
-  margin: 0 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
   padding: 0;
   list-style: none;
   font-size: var(--text-sm);
 }
+/* A name wraps inside its column, and breaks inside a word when the column is narrower than the
+   word, so two names never run into each other on a phone. */
 .ai-slider-names li {
-  position: absolute;
-  inset-block-start: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-/* The outer names sit flush with the ends of the slider, the middle ones under their stops. */
-.ai-slider-names li:first-child {
-  inset-inline-start: -0.75rem;
-  transform: none;
-}
-.ai-slider-names li:last-child {
-  inset-inline-end: -0.75rem;
-  transform: none;
-}
-.ai-slider-names li:nth-child(2) {
-  inset-inline-start: 33.333%;
-}
-.ai-slider-names li:nth-child(3) {
-  inset-inline-start: 66.667%;
+  min-inline-size: 0;
+  text-align: center;
 }
 .ai-slider-names button {
+  max-inline-size: 100%;
   border: 0;
   background: none;
   padding: var(--space-1) 0;
   color: var(--text-muted);
   font: inherit;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
   cursor: pointer;
 }
 .ai-slider-names .on button {

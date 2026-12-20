@@ -46,7 +46,7 @@ import { ApprovalsButton } from "./approvals/ApprovalsEntry.tsx";
 import { approvalsHref } from "./approvals/route.ts";
 import { notifySent } from "./approvals/sent.ts";
 import { showsApprovals, usePlanCount } from "./approvals/usePlanCount.ts";
-import { AiEntry } from "./ai/AiEntry.tsx";
+import { AiEntry, aiHref, useAiStatus } from "./ai/AiEntry.tsx";
 
 export type App = { id: string; name: string; color: string; module: ModuleMeta };
 
@@ -198,6 +198,9 @@ export function TopBar(props: {
   const { current } = props;
   const plans = usePlanCount(props.token ?? "");
   const entry = showsApprovals(plans) ? plans : null;
+  // The assistant's button is hidden on the narrowest phones, where the app's name needs the room;
+  // the account menu has the same way in as the approvals item (audit UI7).
+  const [ai] = useAiStatus(props.token ?? "");
   const i18n = useI18n();
   const narrow = useNarrowBar();
   const appName = useWholeName(current?.name, narrow);
@@ -286,6 +289,17 @@ export function TopBar(props: {
                         : undefined,
                     onSelect: () => {
                       location.hash = approvalsHref();
+                    },
+                  },
+                ]
+              : []),
+            ...(ai
+              ? [
+                  {
+                    label: t("AI assistant"),
+                    icon: "sparkle" as const,
+                    onSelect: () => {
+                      location.hash = aiHref();
                     },
                   },
                 ]
