@@ -40,6 +40,22 @@ pub fn clean_error(stderr: &str) -> String {
     }
 }
 
+impl Cli {
+    /// What a finished call is: its output, or the error it printed. The error is kept in
+    /// records and logs and shown on screens, and a CLI may echo the command line it was given
+    /// (`--secret-env NAME=value`) or the body of a refusal: every secret is taken out here,
+    /// where the text enters the control plane (D110, audit PRX10).
+    fn outcome(success: bool, stdout: &[u8], stderr: &[u8]) -> Result<String, String> {
+        if success {
+            Ok(String::from_utf8_lossy(stdout).into_owned())
+        } else {
+            Err(crate::recovery::redact(&clean_error(
+                &String::from_utf8_lossy(stderr),
+            )))
+        }
+    }
+}
+
 impl Runner for Cli {
     fn run(&self, args: &[String]) -> Result<String, String> {
         let out = std::process::Command::new("sliplane")
@@ -47,11 +63,7 @@ impl Runner for Cli {
             .args(args)
             .output()
             .map_err(|e| format!("cannot run the sliplane CLI: {e}"))?;
-        if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            Err(clean_error(&String::from_utf8_lossy(&out.stderr)))
-        }
+        Cli::outcome(out.status.success(), &out.stdout, &out.stderr)
     }
 }
 
@@ -692,6 +704,36 @@ impl Provisioner for Sliplane {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn what_the_cli_prints_when_it_fails_carries_no_secret() {
+        // A CLI that echoes the command line it could not run, and one that quotes the body of
+        // a refusal.
+        let e = Cli::outcome(
+            false,
+            b"",
+            br#"{"code":"invalid_request","error":"services create --secret-env OBOP_AI_KEY=sk-instance-key --secret-env OBOP_UPDATE_TOKEN=obu_00ff --env OBOP_AI_PLAN=solo was refused","detail":"postgres://obop_acme:pw1234@db.internal:5432/obop_acme"}"#,
+        )
+        .unwrap_err();
+        for leak in ["sk-instance-key", "obu_00ff", "pw1234"] {
+            assert!(!e.contains(leak), "{leak} in {e}");
+        }
+        assert!(e.starts_with("invalid_request:"), "the code stays: {e}");
+        assert!(e.contains("OBOP_AI_PLAN=solo"), "the rest stays: {e}");
+        // A call that worked returns its output untouched (the caller needs the service id).
+        assert_eq!(
+            Cli::outcome(true, br#"{"id":"svc_1"}"#, b"warning: x").unwrap(),
+            r#"{"id":"svc_1"}"#
+        );
+        // The checks the callers make on an error still find their words.
+        let gone = Cli::outcome(
+            false,
+            b"",
+            br#"{"code":"not_found","error":"no such service"}"#,
+        )
+        .unwrap_err();
+        assert!(gone.contains("not_found"));
+    }
 
     #[test]
     fn a_new_database_keeps_the_tls_settings_of_the_cell() {
