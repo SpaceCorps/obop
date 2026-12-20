@@ -72,7 +72,7 @@ fn paid(r: &Rig, tok: &str, name: &str, plan: &str) -> (Instance, String) {
         &event(
             &format!("evt_done_{name}"),
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": format!("cus_{name}"), "subscription": sub, "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": format!("cus_{name}"), "subscription": sub, "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
@@ -107,7 +107,7 @@ fn an_instance_waits_for_payment_and_only_a_signed_paid_event_starts_it() {
     let body = event(
         "evt_1",
         "checkout.session.completed",
-        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
     );
     // A forged signature, a stale one and a missing one change nothing.
     let sig = FakeStripe::signed(&body, now());
@@ -149,7 +149,7 @@ fn a_replayed_event_and_the_second_event_of_one_payment_start_nothing_twice() {
     let done = event(
         "evt_1",
         "checkout.session.completed",
-        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
     );
     deliver(&r.p, &done).unwrap();
     deliver(&r.p, &done).unwrap(); // the very same event again: ignored
@@ -394,7 +394,10 @@ fn deleting_an_instance_deletes_its_key_and_ends_its_subscription() {
 }
 
 #[test]
-fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_is_refunded_by_cancelling() {
+fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_cancels_the_subscription_and_says_a_refund_is_due()
+ {
+    // Cancelling a subscription refunds nothing: the refund is made by hand in Stripe's
+    // Dashboard, and the alert line below is what tells the operator to make it (audit DOC7).
     let r = rig();
     let tok = account(&r);
     let (i, _) =
@@ -417,7 +420,7 @@ fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_is_refunded
         &event(
             "evt_late",
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": "cus_9", "subscription": "sub_9", "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": "cus_9", "subscription": "sub_9", "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
@@ -427,6 +430,11 @@ fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_is_refunded
             .contains(&StripeCall::Cancel("sub_9".into()))
     );
     assert!(r.fake.created.lock().unwrap().is_empty());
+    assert!(
+        crate::alerts::take().contains(
+            &"ALERT obop-platform: late payment for deleted instance, subscription cancelled, refund due (subscription sub_9)".to_string()
+        )
+    );
 }
 
 #[test]
@@ -442,7 +450,7 @@ fn a_provisioning_failure_deletes_the_key_it_made() {
         &event(
             "evt_1",
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
@@ -477,7 +485,7 @@ fn a_refused_key_fails_the_provisioning_and_a_refused_checkout_gives_the_name_ba
         &event(
             "evt_1",
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
