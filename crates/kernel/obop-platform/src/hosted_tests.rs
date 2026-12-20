@@ -181,24 +181,49 @@ fn each_plan_makes_a_key_with_its_budget_models_rate_and_no_personal_data() {
     ] {
         let r = rig();
         let tok = account(&r);
-        paid(&r, &tok, "acme-shop", plan);
+        let (i, _) = paid(&r, &tok, "acme-shop", plan);
         let ProxyCall::Generate(k) = r.proxy.calls()[0].clone() else {
             panic!()
         };
-        assert!(
-            k.alias.starts_with("obop-") && k.alias.len() > 20,
-            "{}",
-            k.alias
-        );
+        assert_eq!(k.alias, format!("obop-{}", i.id));
+        assert!(k.alias.len() > 20, "{}", k.alias);
         assert_eq!(k.limits.max_budget_usd, usd, "{plan}");
         assert_eq!(k.limits.budget_duration, "30d");
         assert_eq!(k.limits.models.len(), models);
         assert_eq!(k.limits.rpm_limit, rpm);
         assert_eq!(k.limits.max_parallel_requests, 4);
-        assert_eq!(k.plan, plan);
+        assert_eq!((k.plan.as_str(), k.instance.as_str()), (plan, "acme-shop"));
+        // No personal data goes to the proxy. The check is on the fields, one by one: the old
+        // check looked for "ada" in the debug text of the whole key, which failed about once in
+        // forty runs because the instance id and the owner reference are random hexadecimal text
+        // that can spell it. The owner is a keyed reference: sixteen hexadecimal digits that are
+        // neither the e-mail address nor a hash of it that anyone could compute.
+        use sha2::{Digest, Sha256};
         assert_eq!(k.owner_ref.len(), 16);
-        let all = format!("{k:?}");
-        assert!(!all.contains("ada") && !all.contains('@'), "{all}");
+        assert!(
+            k.owner_ref.chars().all(|c| c.is_ascii_hexdigit()),
+            "{}",
+            k.owner_ref
+        );
+        assert_eq!(
+            k.owner_ref,
+            owner_ref(&r.p.backend, "ada@example.test").unwrap()
+        );
+        for typed in ["ada@example.test", "Ada@Example.test"] {
+            let unsalted = obop_keys::hex(&Sha256::digest(typed.as_bytes())[..8]);
+            assert_ne!(k.owner_ref, unsalted, "{typed}");
+        }
+        for (field, text) in [
+            ("alias", &k.alias),
+            ("instance", &k.instance),
+            ("plan", &k.plan),
+            ("owner_ref", &k.owner_ref),
+        ] {
+            assert!(
+                !text.contains('@') && !text.contains("example.test"),
+                "the {field} of the key carries the address: {text}"
+            );
+        }
     }
 }
 
