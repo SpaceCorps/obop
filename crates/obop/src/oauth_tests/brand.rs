@@ -263,6 +263,51 @@ async fn with_a_brand_row_the_pages_of_the_flow_show_it_and_clear_restores_them(
     }
 }
 
+/// A big artwork (D111) is inlined whole in the pages of the flow, and a page then weighs what it
+/// weighed with the small artwork plus the difference of the two inline texts, and nothing else: the
+/// sign-in page of 7,189 bytes (with the placeholder "M") is 180,597 bytes with the 173,674 bytes of
+/// `big_artwork` inline, as measured on 2026-12-20, which is what D111 records as the cost of the
+/// limit (the pages are sent as they are, with no compression). The policy is not touched by it.
+#[tokio::test]
+async fn a_big_artwork_is_inlined_whole_and_the_page_grows_by_its_size_and_nothing_else() {
+    let acc = crate::accounts_tests::rig();
+    let r = &acc.rig.r;
+    set_brand(&acc.app);
+    let small = flow_pages(r).await;
+    let small_inline =
+        obop_brand::logo::Logo::resolve(crate::brand_row_tests::ARTWORK, "MOHV", None).inline(28);
+    let big = crate::brand_http_tests::big_artwork();
+    configure(&acc.app, &[("logo_svg", &big)]);
+    let big_inline = obop_brand::logo::Logo::resolve(&big, "MOHV", None).inline(28);
+    assert!(big_inline.len() > 100 * 1024, "{} bytes", big_inline.len());
+    let now = flow_pages(r).await;
+    assert_eq!(now.len(), small.len());
+    for ((name, before), (_, after)) in small.iter().zip(&now) {
+        assert!(after.contains(&big_inline), "{name}: the artwork, whole");
+        assert!(before.contains(&small_inline), "{name}");
+        // The page with the big artwork is the page with the small one, the one inline text swapped
+        // and the version of the tab icon's address with it (`?v=` and 16 hex digits).
+        let same = |page: &str, inline: &str| {
+            let page = page.replace(inline, "@@");
+            let at = page.find("/api/brand/logo.svg?v=").map(|i| i + 22);
+            match at {
+                Some(at) => format!("{}{}", &page[..at], &page[at + 16..]),
+                None => page,
+            }
+        };
+        assert!(
+            same(after, &big_inline) == same(before, &small_inline),
+            "{name}: nothing but the artwork changed"
+        );
+        assert_eq!(
+            after.len() + small_inline.len(),
+            before.len() + big_inline.len(),
+            "{name}: it grew by the size of the artwork"
+        );
+        assert!(after.trim_end().ends_with("</html>"), "{name}");
+    }
+}
+
 /// The headers of the pages with a brand: the policy is the one it was with `img-src 'self'` added,
 /// and the page is as hardened as before.
 #[tokio::test]

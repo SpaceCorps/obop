@@ -889,7 +889,7 @@ description = "Meddelandet på spanska: en enkel text på högst 240 tecken, uta
 
 [labels.sv.model.instance_brand.field.logo_svg]
 label = "Logotyp (SVG)"
-description = "Indata till configure: texten i en SVG-fil, högst 16 KiB, en strikt delmängd (former och banor i enfärgade nyanser; inget skript, ingen text, ingen bild, ingen länk). Det som sparas är den kanoniska text som servern skrev om, aldrig indata; get returnerar den inte. Tomt rensar den, och logotypen ritas då utifrån namnet"
+description = "Indata till configure: texten i en SVG-fil, högst 256 KiB, en strikt delmängd (former och banor i enfärgade nyanser; inget skript, ingen text, ingen bild, ingen länk). Det som sparas är den kanoniska text som servern skrev om, aldrig indata; get returnerar den inte. Tomt rensar den, och logotypen ritas då utifrån namnet"
 
 [labels.sv.model.instance_brand.field.hide_product_docs]
 label = "Dölj produktdokumentationen"

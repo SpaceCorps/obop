@@ -889,7 +889,7 @@ description = "Viesti espanjaksi: yksi pelkkä teksti, enintään 240 merkkiä, 
 
 [labels.fi.model.instance_brand.field.logo_svg]
 label = "Logo (SVG)"
-description = "Komennon configure syöte: SVG-tiedoston teksti, enintään 16 KiB, tiukka osajoukko (muodot ja polut yksivärisinä; ei skriptiä, tekstiä, kuvaa tai linkkiä). Tallennetaan kanoninen teksti, jonka palvelin kirjoitti uudelleen, ei koskaan syötettä; get ei palauta sitä. Tyhjä poistaa sen, ja logo piirretään silloin nimestä"
+description = "Komennon configure syöte: SVG-tiedoston teksti, enintään 256 KiB, tiukka osajoukko (muodot ja polut yksivärisinä; ei skriptiä, tekstiä, kuvaa tai linkkiä). Tallennetaan kanoninen teksti, jonka palvelin kirjoitti uudelleen, ei koskaan syötettä; get ei palauta sitä. Tyhjä poistaa sen, ja logo piirretään silloin nimestä"
 
 [labels.fi.model.instance_brand.field.hide_product_docs]
 label = "Piilota tuotteen ohjeet"

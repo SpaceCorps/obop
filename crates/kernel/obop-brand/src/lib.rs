@@ -34,6 +34,8 @@ mod slug_tests;
 #[cfg(test)]
 mod spike_tests;
 #[cfg(test)]
+mod svg_cost_tests;
+#[cfg(test)]
 mod svg_tests;
 #[cfg(test)]
 mod testutil;

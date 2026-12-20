@@ -194,7 +194,7 @@ export function IdentityTab({ token, notify }: { token: string; notify: Notify }
     if (!f) return;
     const problem = artworkProblem(f);
     if (problem === "big")
-      return setFileError(t("The file is larger than 16 KiB. Choose a smaller SVG file."));
+      return setFileError(t("The file is larger than 256 KiB. Choose a smaller SVG file."));
     if (problem === "kind") return setFileError(t("Choose an SVG file."));
     setLogo({ kind: "replace", text: await f.text(), file: f.name });
   }
@@ -296,7 +296,7 @@ export function IdentityTab({ token, notify }: { token: string; notify: Notify }
           <h3 className="overline">{t("Logo")}</h3>
           <p className="hint">
             {t(
-              "An SVG file of at most 16 KiB. Without one, a tile with the first letter of the name is drawn.",
+              "An SVG file of at most 256 KiB. Without one, a tile with the first letter of the name is drawn.",
             )}
           </p>
           <div className="actionrow">
