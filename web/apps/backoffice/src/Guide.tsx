@@ -221,6 +221,8 @@ export function Guide({ anchor, goAnchor, notify }: Props) {
       (h) => h.matches("h3, h4"),
     );
     if (!scroller || !heads.length || query) return;
+    // A browser without it (and the test environment) simply does not mark the section being read.
+    if (typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver(
       (entries) => {
         const seen = entries
