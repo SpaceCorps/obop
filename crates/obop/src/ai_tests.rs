@@ -7,7 +7,7 @@
 //! its level.
 
 use crate::app::App;
-use crate::mfa_tests::{PW, post, token};
+use crate::mfa_tests::{PW, post, send, token};
 use obop_agent::catalogue::{self, Effect};
 use obop_agent::{FakeLlm, LlmError, LlmReply, settings};
 use obop_auth::{Auth, AuthConfig};
@@ -2019,6 +2019,9 @@ async fn status_and_the_autonomy_setting_have_the_documented_shape_and_rules() {
     )
     .await;
     let agent = a["token"].as_str().unwrap().to_string();
+    // The answer is the one for a command that is not there, word for word (B8 holds it for all
+    // thirteen commands and every kind of caller: `the_chat_commands_answer_as_nothing_...`).
+    let (_, nothing) = post(&w.r, Some(&agent), "/api/nothing/list", json!({})).await;
     for path in [
         "/api/ai/send",
         "/api/ai/autonomy_set",
@@ -2026,8 +2029,7 @@ async fn status_and_the_autonomy_setting_have_the_documented_shape_and_rules() {
         "/api/ai_session/list",
     ] {
         let (s, b) = post(&w.r, Some(&agent), path, json!({"text": "x", "level": 3})).await;
-        assert!(s == 403 || s == 404 || s == 400, "{path}: {s} {b}");
-        assert!(s != 200 && s != 202, "{path}");
+        assert_eq!((s, &b), (404, &nothing), "{path}");
     }
 }
 
@@ -3151,4 +3153,484 @@ async fn the_documents_of_the_chat_commands_say_what_the_handlers_take() {
             other => panic!("the test has no value for {other}"),
         }
     }
+}
+
+// ---- who can reach the chat commands, and what the agent is offered (B8 of the wave-2 review) ------
+
+/// The thirteen commands of the agent's own module: `ai` and the models `ai_session` and
+/// `ai_message`. They are the commands of a person and of nobody else, on every surface.
+const CHAT_COMMANDS: [&str; 13] = [
+    "ai.autonomy_get",
+    "ai.autonomy_set",
+    "ai.send",
+    "ai.status",
+    "ai_message.get",
+    "ai_message.list",
+    "ai_message.search",
+    "ai_session.create",
+    "ai_session.delete",
+    "ai_session.get",
+    "ai_session.list",
+    "ai_session.search",
+    "ai_session.update",
+];
+
+fn rest_path(id: &str) -> String {
+    let (model, command) = id.split_once('.').unwrap();
+    format!("/api/{model}/{command}")
+}
+
+/// API9 and PRV6 at the dispatcher, with no HTTP in the way: the catalogues of the three surfaces
+/// show the thirteen commands to a person and to nobody else, and a call from any other kind of
+/// caller is answered as for a command that does not exist (`UnknownCommand`, never `Forbidden`,
+/// so that it does not say the command is there). The other kinds hold the same groups as the
+/// person, so the kind of the caller is the only difference: an agent token, a user token narrowed
+/// by scopes, the token of a phone app (narrowed, with a device) and a service account.
+#[tokio::test]
+async fn the_chat_commands_are_on_every_surface_for_a_person_and_for_no_other_caller() {
+    use obop_commands::{CallError, ServiceLimits};
+    let w = world();
+    let d = &w.app.dispatcher;
+    let held = ["platform.admin"];
+    let person = Principal::user("root", &held);
+    let mut scoped = Principal::user("root", &held);
+    scoped.scopes = Some(held.iter().map(|g| g.to_string()).collect());
+    let mut phone = scoped.clone();
+    phone.device = Some("phone-1".to_string());
+    let agent = Principal::agent("root/agent", &held, &held);
+    let service = Principal::service("service:ci", &held, ServiceLimits::default());
+    assert!(person.is_person());
+    for p in [&scoped, &phone, &agent, &service] {
+        assert!(!p.is_person(), "{p:?}");
+    }
+    for (label, p) in [
+        ("person", &person),
+        ("agent token", &agent),
+        ("scoped token", &scoped),
+        ("phone token", &phone),
+        ("service key", &service),
+    ] {
+        let is_person = p.is_person();
+        for surface in [Surface::Rest, Surface::Mcp, Surface::Cli] {
+            let listed: BTreeSet<String> =
+                d.catalog(surface, p).into_iter().map(|c| c.id).collect();
+            for id in CHAT_COMMANDS {
+                assert_eq!(
+                    listed.contains(id),
+                    is_person,
+                    "{label} on {surface:?}: {id} in the catalogue"
+                );
+                if is_person {
+                    continue;
+                }
+                let refused = d
+                    .call(
+                        surface,
+                        p,
+                        &mut Vault::new(),
+                        id,
+                        &Value::from_json(&json!({})),
+                    )
+                    .err();
+                assert!(
+                    matches!(refused, Some(CallError::UnknownCommand(_))),
+                    "{label} on {surface:?}: {id} answered {refused:?}"
+                );
+            }
+        }
+    }
+
+    // What the models do not have. A message is written by the turn, so it has a read, a list and
+    // a search and nothing that writes; a chat has no bulk command, no history and no action.
+    let commands_of = |model: &str| -> BTreeSet<String> {
+        d.catalog(Surface::Rest, &person)
+            .into_iter()
+            .filter_map(|c| {
+                let (m, cmd) = c.id.split_once('.')?;
+                (m == model).then(|| cmd.to_string())
+            })
+            .collect()
+    };
+    let set =
+        |names: &[&str]| -> BTreeSet<String> { names.iter().map(|s| s.to_string()).collect() };
+    assert_eq!(commands_of("ai_message"), set(&["get", "list", "search"]));
+    assert_eq!(
+        commands_of("ai_session"),
+        set(&["create", "delete", "get", "list", "search", "update"])
+    );
+    assert_eq!(
+        commands_of("ai"),
+        set(&["autonomy_get", "autonomy_set", "send", "status"])
+    );
+    for module in d.meta(Surface::Rest, &person) {
+        for m in module.models {
+            if m.name != "ai_session" && m.name != "ai_message" {
+                continue;
+            }
+            assert!(
+                !m.can_bulk_create && !m.can_bulk_upsert && !m.can_bulk_delete,
+                "{}",
+                m.name
+            );
+            assert!(m.actions.is_empty(), "{} has actions", m.name);
+            assert!(!m.can_create || m.name == "ai_session", "{}", m.name);
+            assert!(!m.can_update || m.name == "ai_session", "{}", m.name);
+            assert!(!m.can_delete || m.name == "ai_session", "{}", m.name);
+        }
+    }
+}
+
+/// A token a person made for an agent, narrowed to `scopes`.
+async fn agent_token_with(r: &axum::Router, person: &str, scopes: &[&str]) -> String {
+    let (s, b) = post(
+        r,
+        Some(person),
+        "/api/auth/agent-token",
+        json!({"scopes": scopes, "label": "bot"}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    b["token"].as_str().unwrap().to_string()
+}
+
+/// One JSON-RPC message to `/mcp` as `token` (none: nobody signed in), in the session `sid` when
+/// there is one: the HTTP status, the JSON answer and the session id the server handed out.
+async fn mcp_raw(
+    r: &axum::Router,
+    token: Option<&str>,
+    sid: Option<&str>,
+    msg: J,
+) -> (u16, J, String) {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let mut req = Request::post("/mcp")
+        .header("host", "inst.test")
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream");
+    if let Some(t) = token {
+        req = req.header("authorization", format!("Bearer {t}"));
+    }
+    if let Some(s) = sid {
+        req = req.header("mcp-session-id", s);
+    }
+    let resp = r
+        .clone()
+        .oneshot(req.body(Body::from(msg.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    let sid = resp
+        .headers()
+        .get("mcp-session-id")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(J::Null),
+        sid,
+    )
+}
+
+/// Open an MCP session as `token` and list its tools: the session and the names, or the status
+/// the door answered when it is closed to the token.
+async fn mcp_tools(
+    r: &axum::Router,
+    token: Option<&str>,
+) -> Result<(String, BTreeSet<String>), u16> {
+    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}
+    }});
+    let (s, _, sid) = mcp_raw(r, token, None, init).await;
+    if s != 200 {
+        return Err(s);
+    }
+    let note = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+    assert_eq!(mcp_raw(r, token, Some(&sid), note).await.0, 202);
+    let mut names = BTreeSet::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let params = cursor.as_ref().map_or(json!({}), |c| json!({"cursor": c}));
+        let list = json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":params});
+        let (s, b, _) = mcp_raw(r, token, Some(&sid), list).await;
+        assert_eq!(s, 200, "{b}");
+        for t in b["result"]["tools"].as_array().unwrap() {
+            names.insert(t["name"].as_str().unwrap().to_string());
+        }
+        match b["result"]["nextCursor"].as_str() {
+            Some(c) => cursor = Some(c.to_string()),
+            None => return Ok((sid, names)),
+        }
+    }
+}
+
+/// API9 and PRV6 over the doors, with real credentials: a person's session, an agent token, an
+/// agent token with an administrator's groups, a narrowed token, the token of a phone app, the
+/// token of a connected MCP client (OAuth), a service key and nobody. The thirteen commands answer
+/// as a command that does not exist (the 404 that `/api/nothing/list` gets, the MCP error "unknown
+/// tool") to every kind of caller whose door is open to it, the door of the others is shut (401),
+/// and only the person has them, in the REST catalogue, in the OpenAPI document and in `tools/list`.
+#[tokio::test]
+async fn the_chat_commands_answer_as_nothing_to_every_caller_but_a_person() {
+    use obop_commands::OAuthTokens;
+    let w = world();
+    let r = &w.r;
+    let root = token(r, "root").await;
+    let ada = token(r, "ada").await;
+    let agent = agent_token_with(r, &ada, &["crm.user", "base.user"]).await;
+    let scoped = agent_token_with(r, &ada, &["base.user"]).await;
+    let admin_agent = agent_token_with(r, &root, &["platform.admin"]).await;
+    // The access token of ada's phone: ada herself, narrowed, on `/api`.
+    let device = "phone-b8";
+    let mut rec = obop_storage::Fields::new();
+    rec.insert("state".into(), json!("active"));
+    rec.insert("grant".into(), json!("grant-phone-b8"));
+    rec.insert("registered_at".into(), json!("2026-12-21T10:00:00Z"));
+    w.app
+        .store
+        .backend()
+        .insert("device", device, &rec)
+        .unwrap();
+    let (phone, _) = w
+        .auth
+        .issue_mobile_access(
+            "ada",
+            &["base.user".to_string()],
+            "phone",
+            3600,
+            &obop_oauth::api_resource("http://localhost"),
+            "grant-phone-b8",
+            device,
+        )
+        .unwrap();
+    // The access token of a connected MCP client: an agent of ada, bound to `/mcp`.
+    let (client, _) = w
+        .auth
+        .issue_oauth_access(
+            "ada",
+            &["crm.user".to_string(), "base.user".to_string()],
+            "client",
+            3600,
+            &obop_oauth::mcp_resource("http://inst.test"),
+            "grant-mcp-b8",
+        )
+        .unwrap();
+    let key = crate::service_tests::account_with_key(r, &root, "robot", "base.user").await;
+
+    // REST. A person gets an answer from each of the thirteen, whatever it is; the callers whose
+    // door is open get the 404 of a command that is not there, word for word; the OAuth client's
+    // token is refused on `/api` altogether and nobody at all gets a 401.
+    for id in CHAT_COMMANDS {
+        let (s, b) = post(r, Some(&root), &rest_path(id), json!({})).await;
+        assert!(!matches!(s, 401 | 403 | 404), "person: {id}: {s} {b}");
+    }
+    for (label, tok) in [
+        ("agent token", &agent),
+        ("administrator's agent token", &admin_agent),
+        ("scoped token", &scoped),
+        ("phone token", &phone),
+        ("service key", &key),
+    ] {
+        let (s, nothing) = post(r, Some(tok), "/api/nothing/list", json!({})).await;
+        assert_eq!(s, 404, "{label}");
+        for id in CHAT_COMMANDS {
+            let body = json!({"id": "x", "text": "x", "level": 3, "title": "x"});
+            let (s, b) = post(r, Some(tok), &rest_path(id), body).await;
+            assert_eq!((s, &b), (404, &nothing), "{label}: {id}");
+        }
+    }
+    for id in CHAT_COMMANDS {
+        let (s, b) = post(r, Some(&client), &rest_path(id), json!({})).await;
+        assert_eq!(s, 401, "OAuth client on /api: {id}: {b}");
+        let (s, b) = post(r, None, &rest_path(id), json!({})).await;
+        assert_eq!(s, 401, "anonymous: {id}: {b}");
+    }
+
+    // MCP. The person lists and calls them. An agent token in any of its forms and the OAuth
+    // client list none of them and are told "unknown tool" when they call one. The phone's token
+    // and a service key are refused at the door (401), and so is nobody.
+    let tools: BTreeSet<String> = CHAT_COMMANDS
+        .iter()
+        .map(|id| obop_commands::names::to_mcp(id))
+        .collect();
+    let (sid, names) = mcp_tools(r, Some(&root))
+        .await
+        .expect("a person may use /mcp");
+    for t in &tools {
+        assert!(names.contains(t), "the person's tools lack {t}");
+    }
+    let call = |name: &str| json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name": name, "arguments": {}}});
+    let (s, b, _) = mcp_raw(r, Some(&root), Some(&sid), call("ai__status")).await;
+    assert_eq!(s, 200, "{b}");
+    assert!(b["error"].is_null(), "{b}");
+    for (label, tok) in [
+        ("agent token", &agent),
+        ("administrator's agent token", &admin_agent),
+        ("scoped token", &scoped),
+        ("OAuth client", &client),
+    ] {
+        let (sid, names) = mcp_tools(r, Some(tok))
+            .await
+            .unwrap_or_else(|s| panic!("{label}: /mcp answered {s}"));
+        for t in &tools {
+            assert!(!names.contains(t), "{label} is shown {t}");
+            let (s, b, _) = mcp_raw(r, Some(tok), Some(&sid), call(t)).await;
+            assert_eq!(s, 200, "{label}: {t}");
+            assert_eq!(b["error"]["code"], -32602, "{label}: {t}: {b}");
+            assert_eq!(
+                b["error"]["message"],
+                format!("unknown tool: {t}"),
+                "{label}: {t}"
+            );
+        }
+    }
+    for (label, tok) in [
+        ("phone token", Some(phone.as_str())),
+        ("service key", Some(key.as_str())),
+        ("anonymous", None),
+    ] {
+        let refused = mcp_tools(r, tok).await.map(|(_, names)| names.len());
+        assert_eq!(refused, Err(401), "{label} on /mcp");
+    }
+
+    // The catalogue and the OpenAPI document that each caller is given on `/api`.
+    for (label, tok, is_person) in [
+        ("person", &root, true),
+        ("agent token", &agent, false),
+        ("scoped token", &scoped, false),
+        ("phone token", &phone, false),
+    ] {
+        let (s, b) = send(r, "GET", Some(tok), "/api/commands", json!({})).await;
+        assert_eq!(s, 200, "{label}: {b}");
+        let listed: BTreeSet<&str> = b["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["id"].as_str())
+            .collect();
+        let (s, doc) = send(r, "GET", Some(tok), "/api/openapi.json", json!({})).await;
+        assert_eq!(s, 200, "{label}");
+        let ops: BTreeSet<&str> = doc["paths"]
+            .as_object()
+            .unwrap()
+            .values()
+            .filter_map(|item| item["post"]["operationId"].as_str())
+            .collect();
+        for id in CHAT_COMMANDS {
+            assert_eq!(
+                listed.contains(id),
+                is_person,
+                "{label}: {id} in the catalogue"
+            );
+            assert_eq!(
+                ops.contains(id),
+                is_person,
+                "{label}: {id} in the OpenAPI document"
+            );
+        }
+    }
+}
+
+/// AGT14: the tools the agent is offered at level 3 to a person who holds exactly these groups,
+/// pinned name by name. A new command that lands in any of these lists, or one that leaves it, is
+/// seen in the review of the change that made it: that is what the pin is for. Printed by
+/// `OBOP_PRINT_GOLDEN=1 cargo test -p obop --lib the_tools_offered_per_group_are_pinned
+/// -- --nocapture` and pasted here.
+const OFFERED_BASE_USER: &str = "\
+    party__bulk_create party__bulk_delete party__bulk_upsert party__create party__delete
+    party__get party__list party__search party__update plan__get setting__get
+";
+const OFFERED_CRM_USER: &str = "\
+    lead__bulk_create lead__bulk_delete lead__bulk_upsert lead__create lead__delete lead__get
+    lead__list lead__mark_lost lead__mark_won lead__qualify lead__reopen lead__search
+    lead__update party__bulk_create party__bulk_delete party__bulk_upsert party__create
+    party__delete party__get party__list party__search party__update plan__get setting__get
+";
+const OFFERED_SALES_AND_INVOICING: &str = "\
+    invoice__bulk_create invoice__bulk_delete invoice__bulk_upsert invoice__cancel
+    invoice__create invoice__delete invoice__get invoice__list invoice__search invoice__update
+    invoice_credit__create invoice_line__bulk_create invoice_line__bulk_delete
+    invoice_line__bulk_upsert invoice_line__create invoice_line__delete invoice_line__get
+    invoice_line__list invoice_line__search invoice_line__update party__bulk_create
+    party__bulk_delete party__bulk_upsert party__create party__delete party__get party__list
+    party__search party__update plan__get sale_order__bulk_create sale_order__bulk_delete
+    sale_order__bulk_upsert sale_order__cancel sale_order__confirm sale_order__create
+    sale_order__delete sale_order__get sale_order__list sale_order__reset_to_draft
+    sale_order__search sale_order__update sale_order_line__bulk_create
+    sale_order_line__bulk_delete sale_order_line__bulk_upsert sale_order_line__create
+    sale_order_line__delete sale_order_line__get sale_order_line__list sale_order_line__search
+    sale_order_line__update setting__get time_billing__create_invoice time_billing__get
+";
+
+fn offered_to(w: &World, groups: &[&str]) -> Vec<String> {
+    let person = Principal::user("pin", groups);
+    catalogue::build(&w.app.dispatcher, &person, 3, &[])
+        .offered
+        .keys()
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn the_tools_offered_per_group_are_pinned() {
+    let w = world();
+    let sets: [(&str, &[&str], &str); 3] = [
+        ("OFFERED_BASE_USER", &["base.user"], OFFERED_BASE_USER),
+        (
+            "OFFERED_CRM_USER",
+            &["crm.user", "base.user"],
+            OFFERED_CRM_USER,
+        ),
+        (
+            "OFFERED_SALES_AND_INVOICING",
+            &["sales.user", "invoicing.user", "base.user"],
+            OFFERED_SALES_AND_INVOICING,
+        ),
+    ];
+    if std::env::var("OBOP_PRINT_GOLDEN").is_ok_and(|v| v == "1") {
+        for (name, groups, _) in sets {
+            let mut text = String::new();
+            let mut line = String::new();
+            for tool in offered_to(&w, groups) {
+                if line.len() + tool.len() + 1 > 92 {
+                    text.push_str(&format!("    {line}\n"));
+                    line.clear();
+                }
+                if !line.is_empty() {
+                    line.push(' ');
+                }
+                line.push_str(&tool);
+            }
+            text.push_str(&format!("    {line}\n"));
+            println!("const {name}: &str = \"\\\n{text}\";\n");
+        }
+        return;
+    }
+    for (name, groups, pinned) in sets {
+        let now = offered_to(&w, groups);
+        let was: Vec<String> = pinned.split_whitespace().map(String::from).collect();
+        let added: Vec<&String> = now.iter().filter(|t| !was.contains(t)).collect();
+        let removed: Vec<&String> = was.iter().filter(|t| !now.contains(t)).collect();
+        assert!(
+            added.is_empty() && removed.is_empty(),
+            "{name}: now offered {added:?}, no longer offered {removed:?}"
+        );
+        // Never the agent's own module, whatever the groups.
+        for tool in &now {
+            assert!(
+                !tool.starts_with("ai__")
+                    && !tool.starts_with("ai_session__")
+                    && !tool.starts_with("ai_message__"),
+                "{name}: {tool}"
+            );
+        }
+    }
+    // A person who also holds an approving group is offered no more than without it: what sits
+    // behind such a group is never the agent's.
+    assert_eq!(
+        offered_to(&w, &["base.user", "privacy.officer"]),
+        offered_to(&w, &["base.user"])
+    );
 }

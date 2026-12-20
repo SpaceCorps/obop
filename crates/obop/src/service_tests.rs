@@ -27,7 +27,12 @@ const COMMANDS: [&str; 12] = [
 ];
 
 /// A service account with `groups` and one key, made by `root` over REST. Returns the key.
-async fn account_with_key(r: &axum::Router, root: &str, name: &str, groups: &str) -> String {
+pub(crate) async fn account_with_key(
+    r: &axum::Router,
+    root: &str,
+    name: &str,
+    groups: &str,
+) -> String {
     let (s, b) = post(
         r,
         Some(root),
