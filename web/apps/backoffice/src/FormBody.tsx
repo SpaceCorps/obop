@@ -8,7 +8,14 @@ import type { FieldMeta, ModelMeta, Row } from "./api.ts";
 import { useData } from "./data.tsx";
 import { fromEdit, type Edit } from "./edit.ts";
 import { recordExtensionOf, type RecordSectionProps } from "./extensions.ts";
-import { Cell, FieldFormProvider, FieldInput, formOrder, RefLabel } from "./fields.tsx";
+import {
+  Cell,
+  FieldFormProvider,
+  FieldInput,
+  formOrder,
+  PREFIXED_KINDS,
+  RefLabel,
+} from "./fields.tsx";
 import { optionLabel, shownLabel } from "./format.ts";
 import { shortcut } from "./keys.ts";
 import { fieldTitle, fieldTitleByName } from "./labels.ts";
@@ -198,9 +205,12 @@ export function FormBody(p: FormBodyProps) {
       : p.refused[f.name] !== undefined
         ? serverMessage(p.refused[f.name]!)
         : undefined;
+    // A select, a date or a whole number shows its name inside the control, in front of the value;
+    // the label above stays for the screen reader and is not drawn twice.
+    const inBox = !isMasked_ && !p.governed(f) && PREFIXED_KINDS.has(f.kind);
     return (
       <div key={f.name} className={`field${f.kind === "bool" ? " inline" : ""}${wide}`}>
-        <label className="flabel" htmlFor={fid} title={setBy(f)}>
+        <label className={inBox ? "flabel sr-only" : "flabel"} htmlFor={fid} title={setBy(f)}>
           {fieldTitle(f)}
           {f.required && (
             <span className="req" title={t("Required")} aria-hidden="true">
@@ -234,6 +244,9 @@ export function FormBody(p: FormBodyProps) {
           <FieldInput
             field={f}
             id={fid}
+            prefix={
+              inBox ? { text: fieldTitle(f), required: f.required, title: setBy(f) } : undefined
+            }
             value={value(f)}
             readOnly={p.fixed(f)}
             shown={row ? shownLabel(f, row[f.name], row) : undefined}

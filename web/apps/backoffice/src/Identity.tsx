@@ -433,6 +433,7 @@ export function IdentityTab({ token, notify }: { token: string; notify: Notify }
           <h3 className="overline">{t("Preview")}</h3>
           <Select
             label={t("Language of the message in the preview")}
+            prefixLabel={false}
             value={previewLang}
             onChange={(e) => setPreviewLang(e.target.value as Lang)}
           >
