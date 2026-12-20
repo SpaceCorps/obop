@@ -1,0 +1,7 @@
+Company signature (Mikael Rinne):
+https://spacecorps-obop.sliplane.app/sign/01a25f8d-02da-7296-b47d-43bd1853353e/0481e880634821e3ff4fb6ddd2a00035ac2432c1b44b78d2c17bb0283aa54b95
+(expires 2026-12-24 11:43)
+
+Developer signature (Deivid Saad):
+https://spacecorps-obop.sliplane.app/sign/01a25f8e-4f9f-747f-bcf2-b4a9ce582516/0119fb0adbd20673736c7e09f3139b024c1f6952a004a26765bbfffb01d0f3c2
+(expires 2026-12-24 11:45)
