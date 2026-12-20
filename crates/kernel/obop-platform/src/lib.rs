@@ -148,9 +148,12 @@ fn owner_ref(backend: &Arc<dyn Backend>, owner: &str) -> Result<String, String> 
 }
 
 /// The part of an address that one visitor holds: the address of an IPv4 client, the /64 of an
-/// IPv6 one (a single home network hands out all of its 2^64 addresses).
+/// IPv6 one (a single home network hands out all of its 2^64 addresses). An IPv4 client that
+/// reaches a dual-stack socket (`--addr [::]:8080`) has the peer address `::ffff:a.b.c.d`; that
+/// is its IPv4 address, so it is read as one, or the first 64 bits (all zero) would put every
+/// IPv4 client of the server into one bucket.
 fn address_bucket(addr: &str) -> String {
-    match addr.parse::<std::net::IpAddr>() {
+    match addr.parse::<std::net::IpAddr>().map(|a| a.to_canonical()) {
         Ok(std::net::IpAddr::V6(v6)) => {
             let o = v6.octets();
             format!(
@@ -1273,6 +1276,46 @@ mod tests {
         assert!(said(&p));
         p.set_trust_proxy(true);
         assert!(!said(&p));
+    }
+
+    #[test]
+    fn an_ipv4_client_of_a_dual_stack_socket_keeps_its_own_bucket() {
+        // `--addr [::]:8080` serves IPv4 and IPv6 on one socket, and the peer of an IPv4 client
+        // is then its address written as an IPv4-mapped IPv6 one. That is the client's IPv4
+        // address, not a member of one /64 that every IPv4 visitor would share.
+        assert_eq!(address_bucket("::ffff:203.0.113.9"), "203.0.113.9");
+        assert_eq!(
+            address_bucket("::ffff:203.0.113.9"),
+            address_bucket("203.0.113.9"),
+            "one visitor, however its address is written"
+        );
+        assert_ne!(
+            address_bucket("::ffff:203.0.113.9"),
+            address_bucket("::ffff:198.51.100.7")
+        );
+        // An IPv6 address that is not a mapped one still counts by its /64.
+        assert_eq!(address_bucket("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+        assert_ne!(
+            address_bucket("::ffff:203.0.113.9"),
+            address_bucket("::1"),
+            "a mapped address is no member of the bucket of ::/64"
+        );
+        // What the visitor sees: five sign-ups from one IPv4 client end that client's hour, and
+        // nobody else's, whether it comes in over the mapped form or the plain one.
+        let (p, _) = platform();
+        for n in 1..=SIGNUPS_PER_ADDRESS_PER_HOUR {
+            assert!(
+                p.signup_allowed("::ffff:203.0.113.9").is_ok(),
+                "sign-up {n}"
+            );
+        }
+        assert!(p.signup_allowed("::ffff:203.0.113.9").is_err());
+        assert!(p.signup_allowed("203.0.113.9").is_err(), "the same client");
+        assert!(
+            p.signup_allowed("::ffff:198.51.100.7").is_ok(),
+            "another IPv4 client is not held up by the first"
+        );
+        assert!(p.signup_allowed("::ffff:192.0.2.44").is_ok());
     }
 
     #[test]
