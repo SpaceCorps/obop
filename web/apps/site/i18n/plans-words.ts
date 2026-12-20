@@ -1,14 +1,16 @@
 import { PLANS } from "../data/plans.ts";
 
 /**
- * The words of the planned hosted plans with AI (D110). English only so far: the pricing page
- * marks the section `lang="en"` in the other languages instead of passing the English off as
- * theirs (UI guidelines, rule 8). Numbers come from `data/plans.ts`.
+ * The words of the PROPOSED hosted plans with AI (D110; docs/spec/hosted-ai.md). The owner has not
+ * decided them: the heading and the label of the section are `pricing.proposedTitle` and
+ * `pricing.proposedBadge`, in every language, and the guard `scripts/lib/pricing.test.ts` holds
+ * the words to that (audit SGN6). These words are English only so far: the pricing page marks them
+ * `lang="en"` in the other languages instead of passing the English off as theirs (UI guidelines,
+ * rule 8). Numbers come from `data/plans.ts`.
  */
 export const PLAN_WORDS = {
-  title: "Hosted obop with an AI agent (planned)",
-  lead: "One click: sign up, pick a plan, pay and get your own instance with every module and an agent that works through the same commands as you do. You choose how much it does on its own, from read only to full, and every change it proposes waits in your approvals inbox unless you say otherwise.",
-  note: "Planned prices in euro per month, excluding VAT. The AI allowance is a monthly cap on your instance's key at SpaceCorps' model proxy; about N tokens is that cap at the price of the default model, and a stronger model uses it faster. Every plan has every module. Planned, not yet offered or charged: nothing is charged today. Self-hosters can use their own AI key with no plan at all.",
+  lead: "This is a proposal, not an offer. If it is decided, you would sign up, pick a plan, pay and get your own instance with every module and an agent that works through the same commands as you do. You would choose how much it does on its own, from read only to full, and every change it proposes would wait in your approvals inbox unless you say otherwise.",
+  note: "Proposed prices in euro per month, excluding VAT. Nothing is decided, offered or charged today. The AI allowance is a monthly cap in US dollars on an instance's key at SpaceCorps' model proxy; how many tokens it buys depends on the model, and a stronger model uses it faster. Every plan would have every module. The dedicated servers above are planned apart from this and stay as they are. Self-hosters can use their own AI key with no plan at all.",
   period: "/month",
   eur: (n: number) => `€${n}`,
   blurb: {

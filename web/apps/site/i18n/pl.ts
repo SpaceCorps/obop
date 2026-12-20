@@ -271,6 +271,8 @@ export const pl: Messages = {
       ],
     }),
     plannedBadge: "Planowane, jeszcze nieoferowane ani nienaliczane",
+    proposedTitle: "Proponowane plany hostingu (nieustalone, nieoferowane)",
+    proposedBadge: "Tylko propozycja. Nieustalone, nieoferowane, nic nie jest naliczane",
     note: `Planowane ceny w euro za serwer miesięcznie, bez VAT. Dodatkowe miejsce NVMe: ${eur(HOSTING.extraStorage.eur)} za ${HOSTING.extraStorage.blockGb} GB miesięcznie. To plany, a nie oferta ani umowa.`,
     selfHostTitle: "Za darmo i do uruchomienia po Twojej stronie",
     selfHostBody:

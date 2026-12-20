@@ -27,25 +27,30 @@ const { m, href } = useSite();
       </article>
     </div>
     <p class="fine center">{{ m.pricing.note }}</p>
-    <section class="ai-plans" lang="en" aria-labelledby="ai-plans-title">
-      <h2 id="ai-plans-title" class="center">{{ W.title }}</h2>
+    <!-- The plans of D110 are a proposal the owner has not decided: the heading and the label say
+         so in the reader's language, the body is English and marked so (UI guidelines, rule 8).
+         Audit SGN6. -->
+    <section class="ai-plans" aria-labelledby="ai-plans-title">
+      <h2 id="ai-plans-title" class="center">{{ m.pricing.proposedTitle }}</h2>
       <p class="center">
-        <span class="pill warn">{{ m.pricing.plannedBadge }}</span>
+        <span class="pill warn">{{ m.pricing.proposedBadge }}</span>
       </p>
-      <p class="blurb center">{{ W.lead }}</p>
-      <div class="plans">
-        <article v-for="p in PLANS" :key="p.id" :class="{ hl: p.id === 'team' }">
-          <h3>{{ p.name }}</h3>
-          <p class="price">
-            {{ W.eur(p.eur) }}<small>{{ W.period }}</small>
-          </p>
-          <p class="blurb">{{ W.blurb[p.id] }}</p>
-          <ul class="plan-list">
-            <li v-for="f in W.features(p)" :key="f">{{ f }}</li>
-          </ul>
-        </article>
+      <div lang="en">
+        <p class="blurb center">{{ W.lead }}</p>
+        <div class="plans">
+          <article v-for="p in PLANS" :key="p.id" :class="{ hl: p.id === 'team' }">
+            <h3>{{ p.name }}</h3>
+            <p class="price">
+              {{ W.eur(p.eur) }}<small>{{ W.period }}</small>
+            </p>
+            <p class="blurb">{{ W.blurb[p.id] }}</p>
+            <ul class="plan-list">
+              <li v-for="f in W.features(p)" :key="f">{{ f }}</li>
+            </ul>
+          </article>
+        </div>
+        <p class="fine center">{{ W.note }}</p>
       </div>
-      <p class="fine center">{{ W.note }}</p>
     </section>
     <div class="narrow-block">
       <h2>{{ m.pricing.selfHostTitle }}</h2>

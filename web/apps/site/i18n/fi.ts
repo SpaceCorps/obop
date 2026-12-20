@@ -272,6 +272,8 @@ export const fi: Messages = {
       ],
     }),
     plannedBadge: "Suunniteltu, ei vielä tarjolla eikä laskutuksessa",
+    proposedTitle: "Ehdotetut hosting-paketit (ei päätetty, ei tarjolla)",
+    proposedBadge: "Pelkkä ehdotus. Ei päätetty, ei tarjolla, mitään ei laskuteta",
     note: `Suunnitellut hinnat euroina palvelinta ja kuukautta kohti, ilman arvonlisäveroa. Lisää NVMe-tallennustilaa: ${eur(HOSTING.extraStorage.eur)} / ${HOSTING.extraStorage.blockGb} GB kuukaudessa. Nämä ovat suunnitelmia, eivät tarjous eivätkä sopimus.`,
     selfHostTitle: "Ilmainen, ja ajat sitä itse",
     selfHostBody:

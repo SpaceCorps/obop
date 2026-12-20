@@ -109,6 +109,9 @@ export interface Messages {
     lead: string;
     plans: Plan[];
     plannedBadge: string;
+    /** The heading of the section with the proposed hosted plans with AI (D110), and its label. */
+    proposedTitle: string;
+    proposedBadge: string;
     note: string;
     selfHostTitle: string;
     selfHostBody: string;

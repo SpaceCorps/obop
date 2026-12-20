@@ -271,6 +271,8 @@ export const fr: Messages = {
       ],
     }),
     plannedBadge: "Prévu, pas encore proposé ni facturé",
+    proposedTitle: "Formules d'hébergement proposées (non décidées, non proposées à la vente)",
+    proposedBadge: "Simple proposition. Non décidée, non proposée, rien n'est facturé",
     note: `Prix prévus en euros par serveur et par mois, hors TVA. Stockage NVMe supplémentaire : ${eur(HOSTING.extraStorage.eur)} par tranche de ${HOSTING.extraStorage.blockGb} Go et par mois. Ce sont des projets, ni une offre ni un contrat.`,
     selfHostTitle: "Gratuit, et à vous de l'exploiter",
     selfHostBody:
