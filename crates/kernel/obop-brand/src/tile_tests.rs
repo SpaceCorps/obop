@@ -339,7 +339,7 @@ fn a_valid_file_that_is_not_in_canonical_form_is_no_fallback() {
 
 #[test]
 fn a_stored_artwork_that_fails_the_parse_is_the_tile_and_a_fallback() {
-    let big = format!("<svg viewBox=\"0 0 1 1\">{}</svg>", " ".repeat(17 * 1024));
+    let big = format!("<svg viewBox=\"0 0 1 1\">{}</svg>", " ".repeat(257 * 1024));
     let cases: Vec<(&str, String)> = vec![
         (
             "a script element",
@@ -361,7 +361,7 @@ fn a_stored_artwork_that_fails_the_parse_is_the_tile_and_a_fallback() {
             "an onload attribute",
             "<svg viewBox=\"0 0 1 1\" onload=\"alert(1)\"/>".into(),
         ),
-        ("17 KiB", big),
+        ("257 KiB", big),
         (
             "numbers that break the rule",
             "<svg viewBox=\"0 0 1 1\"><rect x=\"1e5\"/></svg>".into(),

@@ -178,7 +178,7 @@ describe("the preview", () => {
 });
 
 describe("artworkProblem", () => {
-  it("accepts an SVG file up to 16 KiB", () => {
+  it("accepts an SVG file up to 256 KiB", () => {
     expect(artworkProblem({ name: "logo.svg", size: 100, type: "image/svg+xml" })).toBeNull();
     expect(artworkProblem({ name: "LOGO.SVG", size: LOGO_MAX_BYTES, type: "" })).toBeNull();
   });

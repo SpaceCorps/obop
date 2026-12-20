@@ -889,7 +889,7 @@ description = "Le message en espagnol : un texte simple de 240 caractères au pl
 
 [labels.fr.model.instance_brand.field.logo_svg]
 label = "Logo (SVG)"
-description = "Entrée de configure : le texte d'un fichier SVG, 16 Kio au plus, un sous-ensemble strict (formes et tracés en couleurs unies ; ni script, ni texte, ni image, ni lien). Ce qui est enregistré est le texte canonique que le serveur a réécrit, jamais l'entrée ; get ne le renvoie pas. Vide : il est effacé et le logo est alors dessiné à partir du nom"
+description = "Entrée de configure : le texte d'un fichier SVG, 256 Kio au plus, un sous-ensemble strict (formes et tracés en couleurs unies ; ni script, ni texte, ni image, ni lien). Ce qui est enregistré est le texte canonique que le serveur a réécrit, jamais l'entrée ; get ne le renvoie pas. Vide : il est effacé et le logo est alors dessiné à partir du nom"
 
 [labels.fr.model.instance_brand.field.hide_product_docs]
 label = "Masquer la documentation du produit"

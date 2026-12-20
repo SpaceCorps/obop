@@ -587,8 +587,8 @@ fn an_artwork_the_reader_refuses_names_the_reason_and_stores_nothing() {
         );
         assert!(!stored(&spy).unwrap().contains_key("logo_svg"));
     }
-    // A file over 16 KiB is refused.
-    let big = format!("{M_ARTWORK}{}", " ".repeat(17 * 1024));
+    // A file over 256 KiB is refused.
+    let big = format!("{M_ARTWORK}{}", " ".repeat(257 * 1024));
     assert!(!refusals(run(&spy, &cfg(&[("logo_svg", big.as_str())]))).is_empty());
 }
 

@@ -116,7 +116,7 @@ pub fn instance_brand_model() -> ModelDef {
     fields.push(
         f(
             "logo_svg",
-            "Input of configure: the text of an SVG file, at most 16 KiB, a strict subset (shapes and paths in plain colours; no script, text, image or link). What is stored is the canonical text the server re-wrote, never the input; get does not return it. Empty clears it, and the logo is then drawn from the name",
+            "Input of configure: the text of an SVG file, at most 256 KiB, a strict subset (shapes and paths in plain colours; no script, text, image or link). What is stored is the canonical text the server re-wrote, never the input; get does not return it. Empty clears it, and the logo is then drawn from the name",
         )
         .kind(FieldKind::LongText),
     );
