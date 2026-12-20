@@ -16,6 +16,8 @@ mod account_tests;
 mod accounts_cmd;
 #[cfg(test)]
 mod accounts_tests;
+#[cfg(test)]
+mod ai_tests;
 pub mod app;
 #[cfg(test)]
 mod app_ids_tests;

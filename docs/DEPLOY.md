@@ -1478,6 +1478,34 @@ obop routes status parties.list --caller service:reports --token $OPERATOR_TOKEN
 
 **What is not here.** The document's field types come from the build's own `Bind`s and not from the commands' models; a custom key reader of the build is described by its label only; the paths a tree's fallback sends to an upstream service are not in the document; there is no list of the callers of a route (`--caller` asks for one); the 28-day history of an open route is one count for all addresses.
 
+## The agent (D110, PROPOSED)
+
+The in-app agent is a chat that works through the command catalogue as the signed-in person (spec: `docs/spec/hosted-ai.md` section 4; code: `crates/kernel/obop-agent`). It is the built-in module `ai`: `ai.send`, `ai.status`, `ai.autonomy_get`, `ai.autonomy_set`, and the chats `ai_session` and `ai_message`, on REST (`POST /api/ai/send`, `/api/ai_session/list` ...), MCP and the CLI (`obop call ai send ...`). Only a person may use them; an agent token, a narrowed token and a phone app are refused.
+
+Settings, read at start (the hosting control plane sets them on an instance; a self-hoster sets them by hand and uses any Anthropic-compatible endpoint with their own key):
+
+| Variable | Meaning |
+|---|---|
+| `OBOP_AI` | `off` removes the agent: `ai.send` answers `disabled` and nothing is asked of a model. |
+| `OBOP_AI_BASE_URL` | The endpoint, such as the SpaceCorps llmproxy. The agent posts to `{base}/v1/messages` (Anthropic Messages shape, `x-api-key`, `anthropic-version`). Only this host is reached, through the same hardened client as the connectors (https; plain http only to a loopback address and only with `OBOP_CONNECTORS_ALLOW_LOOPBACK=1`). |
+| `OBOP_AI_KEY` | The key for that endpoint. Never printed, logged or returned. |
+| `OBOP_AI_MODEL` | The model name sent to the endpoint. |
+| `OBOP_AI_AUTONOMY` | The level (0 to 3) used until a person sets one; default 2. |
+| `OBOP_AI_PLAN` | The hosting plan, shown by `ai.status` only. |
+
+Instance settings (the `ai` object of the settings record): `ai.autonomy` (set with `ai.autonomy_set`, `platform.admin`, a person, written to the security log as `ai_autonomy_set`), `ai.enabled` (false switches the agent off) and `ai.disabled_modules` (a list of module ids whose commands are not tools).
+
+The four autonomy levels:
+
+| Level | Name | The agent may |
+|---|---|---|
+| 0 | Read only | read and answer; no change is offered to it |
+| 1 | Read and draft | also create and edit records (applied at once); it cannot post, send, pay, confirm or delete |
+| 2 | Assistant (default) | be offered everything, but every change is stored as a plan in the approvals inbox (D97) and nothing happens until a person approves it |
+| 3 | Full | draft changes apply at once; anything that is not a plain create or update (an action, a delete, anything that needs approval) is still a plan |
+
+At every level the agent cannot approve a plan, and users, service accounts, keys, tokens, devices, sign-in providers, the security log, connections, billing, HR and credit-scoring models, modules and the instance administrator's own commands are never among its tools. A turn is capped at 8 model calls, 80,000 tokens and 120 seconds. When the proxy says the key's budget is spent, `ai.send` answers `status: allowance_used` with a plain notice. Each turn is written to the security log as `ai_turn` (who, level, steps, tool calls, proposals). Chats are private to the person who started them (an administrator cannot read them) and deleting one deletes its messages for good. Tool results are given to the model as untrusted data and personal data is masked as for any agent.
+
 ## Import map (source keys of imported records)
 
 `bulk_create` (and `obop import`) can record where each created record came from: the source system, the source table and the source id of the row, kept in the table `import_map` (docs/spec/cli.md 3.4a). Nothing is configured: the table appears with the first import that gives a `source`, and an import without one does not touch it. Re-running an import with the same `source` ids reports `already_imported` and creates nothing, so an interrupted or repeated migration can be started again. The entries are ordinary records: a backup contains them and a restore brings them back, so after a restore the keys still find their records. Read them with `obop import-map search|get`, `POST /api/import_map/search|get` or the MCP tools `import_map__search|get` (group `api.import_map_read`; an entry is shown only for a record the caller may read). `obop import party FILE.csv --source-system legacy --source-table customers --source-ids ids.txt` gives one source id per data row, one per line. Deleting a record leaves its entry; the entry is ignored and replaced by the next import of that key. A very large table of entries (millions) makes `import-map get` and `search` without `--model` slower, because they scan it; there is no purge command yet.

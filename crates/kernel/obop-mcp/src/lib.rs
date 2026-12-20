@@ -346,6 +346,32 @@ fn tool_result(structured: J, is_error: bool) -> J {
 }
 
 fn call_tool(d: &Dispatcher, p: &Principal, s: &mut Session, params: &J) -> Result<J, RpcError> {
+    call_tool_in(d, p, &mut s.vault, params, false)
+}
+
+/// Run one `tools/call` for an in-process caller (the in-app agent, D110) and return the MCP tool
+/// result (`content`, `structuredContent`, `isError`) or the JSON-RPC error as text. With
+/// `propose` the call of an agent principal always becomes a plan for a person to decide, as a
+/// command that needs approval does; nothing runs. The checks are those of `tools/call`.
+pub fn run_tool(
+    d: &Dispatcher,
+    p: &Principal,
+    vault: &mut Vault,
+    name: &str,
+    arguments: &J,
+    propose: bool,
+) -> Result<J, String> {
+    let params = json!({"name": name, "arguments": arguments});
+    call_tool_in(d, p, vault, &params, propose).map_err(|(_, m)| m)
+}
+
+fn call_tool_in(
+    d: &Dispatcher,
+    p: &Principal,
+    vault: &mut Vault,
+    params: &J,
+    propose: bool,
+) -> Result<J, RpcError> {
     let name = params
         .get("name")
         .and_then(J::as_str)
@@ -365,13 +391,12 @@ fn call_tool(d: &Dispatcher, p: &Principal, s: &mut Session, params: &J) -> Resu
     // engine notes it in a request scope. Over HTTP the route has none of its own, so one is
     // opened here (in the manifest's language); a scope already open is kept.
     let _scope = (!obop_commands::locale::in_scope()).then(|| obop_commands::locale::scope(None));
-    let result = d.call(
-        Surface::Mcp,
-        p,
-        &mut s.vault,
-        &cmd,
-        &Value::from_json(&args),
-    );
+    let input = Value::from_json(&args);
+    let result = if propose {
+        d.call_proposing(Surface::Mcp, p, vault, &cmd, &input)
+    } else {
+        d.call(Surface::Mcp, p, vault, &cmd, &input)
+    };
     // What the request did to the store so far: the scope of `obop-http` for `/mcp`, the one
     // `handle` opens for the stdio server.
     let seen = errors::seen();
