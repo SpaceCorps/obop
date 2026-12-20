@@ -3,7 +3,7 @@
 //! could not reach, and at the levels that propose, never changes anything: a change becomes a
 //! plan in the approvals inbox (D97) that a person decides.
 
-use crate::catalogue::{self, Catalogue, Effect};
+use crate::catalogue::{self, Catalogue};
 use crate::llm::{Llm, LlmError, LlmReply, LlmRequest};
 use obop_commands::{Dispatcher, Principal, Surface, Vault};
 use serde_json::{Value as J, json};
@@ -396,14 +396,24 @@ impl Run<'_> {
                 refused("use call_tool with the name and arguments of the tool"),
             );
         }
-        let propose = catalogue::proposes(self.inp.level, offered.effect);
-        if offered.effect != Effect::Read && self.inp.level == 0 {
+        // What this call does: an `update` that names a status moves it, and moving a status is
+        // its action, a commit (AGT1). Every way to a tool ends here: its own name, `call_tool`.
+        let effect = offered.effect_of_call(&args);
+        if !catalogue::offers(self.inp.level, effect) {
             call.status = "refused".into();
-            return (
-                call,
-                refused("read only: nothing can be changed at this level"),
-            );
+            let why = if effect != offered.effect {
+                format!(
+                    "{} is a status: moving it needs its action, which this level does not allow. Leave it out of the update to change the other fields",
+                    offered.moves(&args).join(", ")
+                )
+            } else if self.inp.level == 0 {
+                "read only: nothing can be changed at this level".to_string()
+            } else {
+                "this level does not allow that".to_string()
+            };
+            return (call, refused(&why));
         }
+        let propose = catalogue::proposes(self.inp.level, effect);
         let r = obop_mcp::run_tool(
             self.inp.dispatcher,
             &self.cat.agent,

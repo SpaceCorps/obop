@@ -33,6 +33,12 @@ fn world() -> World {
         auth.create_user(who, PW, &["crm.user".to_string(), "base.user".to_string()])
             .unwrap();
     }
+    // sam sells orders and may confirm them (the invoice an order makes needs `invoicing.user`).
+    let sam: Vec<String> = ["sales.user", "invoicing.user", "base.user"]
+        .iter()
+        .map(|g| g.to_string())
+        .collect();
+    auth.create_user("sam", PW, &sam).unwrap();
     app.register_accounts(auth.clone() as Arc<dyn Authenticator>);
     let r = obop_http::router(
         obop_http::HttpState::new(app.dispatcher.clone(), auth.clone()),
@@ -70,6 +76,33 @@ impl World {
         f.insert("stage".into(), json!("new"));
         self.app.store.backend().insert("lead", id, &f).unwrap();
     }
+
+    /// A draft sale order of a customer.
+    fn order(&self, id: &str) {
+        let b = self.app.store.backend();
+        let mut p = obop_storage::Fields::new();
+        p.insert("name".into(), json!("Acme AB"));
+        b.insert("party", &format!("party-of-{id}"), &p).unwrap();
+        let mut f = obop_storage::Fields::new();
+        f.insert("party_id".into(), json!(format!("party-of-{id}")));
+        f.insert("state".into(), json!("draft"));
+        f.insert("currency".into(), json!("EUR"));
+        b.insert("sale_order", id, &f).unwrap();
+    }
+
+    fn field(&self, model: &str, id: &str, field: &str) -> J {
+        self.app.store.backend().get(model, id).unwrap().unwrap()[field].clone()
+    }
+}
+
+/// The status of each tool call of a finished `ai.send`, in order.
+fn statuses(b: &J) -> Vec<String> {
+    b["value"]["tool_calls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["status"].as_str().unwrap().to_string())
+        .collect()
 }
 
 fn tool_names(req: &obop_agent::LlmRequest) -> Vec<String> {
@@ -263,6 +296,169 @@ async fn at_full_the_draft_applies_at_once_and_a_post_still_waits() {
     assert_eq!(w.leads(), 2);
     let rec = w.app.store.backend().get("lead", "l1").unwrap().unwrap();
     assert_eq!(rec["stage"], "new", "the post waits");
+}
+
+/// AGT1/BLG1: a status moves only through its action (D48). An `update` that names a governed
+/// field is an action whatever the command is called: refused at the levels that do not offer
+/// actions (0 and 1), a proposal at the levels that do (2 and 3). The same update without the
+/// status field keeps its class (a draft). Run for a CRM lead (`stage`) and, as a second model of
+/// another module, a sale order (`state`).
+async fn a_status_moved_through_update_at(level: u8) {
+    let w = world();
+    w.level(level);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    w.order("o1");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[
+            ("c1", "lead__update", json!({"id": "l1", "stage": "won"})),
+            (
+                "c2",
+                "lead__update",
+                json!({"id": "l1", "title": "Renamed"}),
+            ),
+            (
+                "c3",
+                "lead__bulk_create",
+                json!({"rows": [{"title": "Bulk", "stage": "won"}]}),
+            ),
+            (
+                "c4",
+                "lead__bulk_upsert",
+                json!({"rows": [{"id": "l1", "stage": "won"}]}),
+            ),
+        ]),
+        LlmReply::text("done"),
+    ]);
+    w.model(&llm);
+    let (s, b) = w.say("ada", "close the Acme lead", None).await;
+    assert_eq!(s, 200, "{b}");
+    let want: [&str; 4] = match level {
+        0 => ["refused", "refused", "refused", "refused"],
+        1 => ["refused", "ok", "error", "error"],
+        2 => ["proposed", "proposed", "proposed", "proposed"],
+        _ => ["proposed", "ok", "error", "error"],
+    };
+    assert_eq!(statuses(&b), want, "level {level}: {b}");
+    // The status never moved, and no lead was made in a won stage through a bulk call.
+    assert_eq!(w.field("lead", "l1", "stage"), "new", "level {level}");
+    assert_eq!(w.leads(), 1, "level {level}");
+    // The plain edit of another field keeps its class.
+    let title = if level == 1 || level == 3 {
+        "Renamed"
+    } else {
+        "Acme renewal"
+    };
+    assert_eq!(w.field("lead", "l1", "title"), title, "level {level}");
+    let told = read_by_model(&llm.requests()[1]);
+    if level == 1 {
+        assert!(
+            told.contains("needs its action") && told.contains("this level does not allow"),
+            "{told}"
+        );
+        // The model was not even shown the status as a field it may set.
+        let update = llm.requests()[0]
+            .tools
+            .iter()
+            .find(|t| t["name"] == "lead__update")
+            .unwrap()
+            .clone();
+        assert!(
+            update["input_schema"]["properties"].get("stage").is_none()
+                && update["input_schema"]["properties"].get("title").is_some(),
+            "{update}"
+        );
+    }
+    if level == 2 {
+        // Approved by the person, the proposal moves the stage as its action would.
+        let ada = token(&w.r, "ada").await;
+        let plan = b["value"]["plan_ids"][0].as_str().unwrap();
+        let (_, d) = post(&w.r, Some(&ada), "/api/plan/get", json!({"id": plan})).await;
+        let (s, a) = post(
+            &w.r,
+            Some(&ada),
+            "/api/plan/approve",
+            json!({"id": plan, "seen_version": d["value"]["seen_version"]}),
+        )
+        .await;
+        assert_eq!(s, 200, "{a}");
+        assert_eq!(w.field("lead", "l1", "stage"), "won");
+    }
+
+    // The same through a second module's model, and as another person (who has so many tools that
+    // the model reaches them by `call_tool`, at the levels that offer more than 48).
+    let sam = Principal::user("sam", &["sales.user", "invoicing.user", "base.user"]);
+    let update = json!({"id": "o1", "state": "confirmed"});
+    let call = if catalogue::build(&w.app.dispatcher, &sam, level, &[]).two_step {
+        (
+            "o1",
+            "call_tool",
+            json!({"name": "sale_order__update", "arguments": update}),
+        )
+    } else {
+        ("o1", "sale_order__update", update)
+    };
+    let llm = FakeLlm::replies(vec![LlmReply::tools(&[call]), LlmReply::text("done")]);
+    w.model(&llm);
+    let (s, b) = w.say("sam", "confirm order o1", None).await;
+    assert_eq!(s, 200, "{b}");
+    let want = if level >= 2 { "proposed" } else { "refused" };
+    assert_eq!(statuses(&b), [want], "level {level}: {b}");
+    assert_eq!(
+        w.field("sale_order", "o1", "state"),
+        "draft",
+        "level {level}"
+    );
+    let told = read_by_model(&llm.requests()[1]);
+    match level {
+        0 => assert!(told.contains("no tool"), "{told}"),
+        1 => assert!(told.contains("needs its action"), "{told}"),
+        _ => assert!(told.contains("approval_required"), "{told}"),
+    }
+}
+
+#[tokio::test]
+async fn a_status_moved_through_update_is_refused_at_level_zero() {
+    a_status_moved_through_update_at(0).await;
+}
+
+#[tokio::test]
+async fn a_status_moved_through_update_is_refused_at_level_one() {
+    a_status_moved_through_update_at(1).await;
+}
+
+#[tokio::test]
+async fn a_status_moved_through_update_is_a_proposal_at_level_two() {
+    a_status_moved_through_update_at(2).await;
+}
+
+#[tokio::test]
+async fn a_status_moved_through_update_is_a_proposal_at_level_three() {
+    a_status_moved_through_update_at(3).await;
+}
+
+#[tokio::test]
+async fn in_two_step_mode_a_status_moves_only_through_the_same_rule() {
+    for (level, want) in [(1u8, "refused"), (3, "proposed")] {
+        let w = world();
+        w.level(level);
+        w.lead("l1", "Acme renewal", "Erika Example");
+        let llm = FakeLlm::replies(vec![
+            LlmReply::tools(&[(
+                "c1",
+                "call_tool",
+                json!({"name": "lead__update", "arguments": {"id": "l1", "stage": "won"}}),
+            )]),
+            LlmReply::text("done"),
+        ]);
+        w.model(&llm);
+        let (_, b) = w.say("root", "close the lead", None).await;
+        assert_eq!(
+            tool_names(&llm.requests()[0]),
+            ["obop__meta", "search_tools", "call_tool"]
+        );
+        assert_eq!(statuses(&b), [want], "level {level}: {b}");
+        assert_eq!(w.field("lead", "l1", "stage"), "new", "level {level}");
+    }
 }
 
 #[tokio::test]
