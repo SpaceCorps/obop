@@ -192,6 +192,8 @@ export function TopBar(props: {
   onSecurity: () => void;
   /** The signed-in token: the count of waiting approvals is read with it (none, none shown). */
   token?: string;
+  /** The assistant changed the instance settings (the autonomy chip): the page's copy follows. */
+  onSettings?: (s: Settings) => void;
 }) {
   const { current } = props;
   const plans = usePlanCount(props.token ?? "");
@@ -260,7 +262,7 @@ export function TopBar(props: {
         <Kbd>{shortcut("K")}</Kbd>
       </button>
       {entry && <ApprovalsButton count={entry} />}
-      {props.token && <AiEntry token={props.token} />}
+      {props.token && <AiEntry token={props.token} onSettings={props.onSettings} />}
       <div className="systray">
         <Menu
           ariaLabel={t("Account")}
