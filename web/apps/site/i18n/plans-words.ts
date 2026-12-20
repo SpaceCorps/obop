@@ -10,7 +10,7 @@ import { PLANS } from "../data/plans.ts";
  */
 export const PLAN_WORDS = {
   lead: "This is a proposal, not an offer. If it is decided, you would sign up, pick a plan, pay and get your own instance with every module and an agent that works through the same commands as you do. You would choose how much it does on its own, from read only to full, and every change it proposes would wait in your approvals inbox unless you say otherwise.",
-  note: "Proposed prices in euro per month, excluding VAT. Nothing is decided, offered or charged today. The AI allowance is a monthly cap in US dollars on an instance's key at SpaceCorps' model proxy; how many tokens it buys depends on the model, and a stronger model uses it faster. Every plan would have every module. The dedicated servers above are planned apart from this and stay as they are. Self-hosters can use their own AI key with no plan at all.",
+  note: "Proposed prices in euro per month, excluding VAT. Nothing is decided, offered or charged today. The AI allowance is a cap in US dollars for each 30 days on an instance's key at SpaceCorps' model proxy. How many tokens it buys depends on the model, and a stronger model uses it faster. Every plan would have every module. The dedicated servers above are planned apart from this and stay as they are. Self-hosters can use their own AI key with no plan at all.",
   period: "/month",
   eur: (n: number) => `€${n}`,
   blurb: {
@@ -24,7 +24,9 @@ export const PLAN_WORDS = {
     p.instances === 1
       ? "1 instance"
       : `Up to ${p.instances} instances. Each one is billed on its own and has its own AI allowance.`,
-    `AI allowance: about ${p.approxTokensM} million tokens a month`,
+    // Dollars, the unit the proxy meters in. A token count is true for one model only (Haiku, the
+    // price the figure was converted at), so no page states one (audit SGN5).
+    `AI allowance: US${p.aiCapUsd} per 30 days${p.instances > 1 ? " for each instance" : ""}`,
     `Models: ${p.models.join(", ")}`,
     `Up to ${p.rpm} AI requests a minute`,
     "Every module, no held-back feature",

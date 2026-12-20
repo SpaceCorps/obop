@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Notice, t } from "@obop/ui";
+import { Button, Notice, getLang, t } from "@obop/ui";
 import { plans as fetchPlans, type Plan, type PlanId } from "./api.ts";
 
 /** The models on a key, as the people reading know them. */
@@ -9,18 +9,27 @@ const MODEL_NAMES: Record<string, string> = {
   "claude-opus-5-5": "Opus",
 };
 
+/** A price in the language of the page, not of the browser: "19 €" in German, "€19" in English. */
 export function money(eur: number, currency: string): string {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(getLang(), {
     style: "currency",
     currency,
     maximumFractionDigits: 0,
   }).format(eur);
 }
 
-export function tokens(n: number): string {
-  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 0 }).format(
-    n,
-  );
+/**
+ * An amount of the AI allowance in US dollars, the unit the proxy meters in: "$4", "$0.37". A token
+ * count is not shown: it is the allowance at the price of one model (Haiku), so it is true for that
+ * model only and a stronger model reaches the cap sooner (D110, audit SGN5).
+ */
+export function usd(n: number): string {
+  return new Intl.NumberFormat(getLang(), {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(n);
 }
 
 export type PlansState = {
@@ -120,11 +129,7 @@ export function PlanPicker({
                     )
                   : t("One instance")}
               </li>
-              <li>
-                {t("AI allowance: about {tokens} tokens a month", {
-                  tokens: tokens(p.approx_tokens),
-                })}
-              </li>
+              <li>{t("AI allowance: {amount} per 30 days", { amount: usd(p.ai_cap_usd) })}</li>
               <li>
                 {t("Models: {models}", {
                   models: p.models.map((m) => MODEL_NAMES[m] ?? m).join(", "),
@@ -135,6 +140,11 @@ export function PlanPicker({
           </label>
         ))}
       </div>
+      <p className="hint">
+        {t(
+          "How many tokens the allowance buys depends on the model. A stronger model uses it faster.",
+        )}
+      </p>
     </fieldset>
   );
 }

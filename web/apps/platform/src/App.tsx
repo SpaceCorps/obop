@@ -37,7 +37,7 @@ import {
 } from "./api.ts";
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
 import { NAME_MAX, checkName } from "./names.ts";
-import { PlanPicker, tokens, usePlans } from "./plans.tsx";
+import { PlanPicker, usd, usePlans } from "./plans.tsx";
 import { clock, nameProblem, phaseText, serverMessage } from "./serverMessage.ts";
 
 function stored(): string {
@@ -257,8 +257,13 @@ const STATUS = {
   deleting: ["warning", msg("Deleting")],
 } as const;
 
-/** What an instance has used of its monthly AI allowance, as a bar with its numbers in words. */
-function Allowance({ token, instance }: { token: string; instance: Instance }) {
+/**
+ * What an instance has used of its AI allowance in the current 30 days, as a bar with its amounts in
+ * words. The proxy meters money, so the meter shows money: `spend_usd` of `cap_usd`. A token count
+ * would be true for one model only (audit SGN5). A spend a little over the cap, which the proxy only
+ * stops at the next call, is shown as the whole allowance, never as more than it.
+ */
+export function Allowance({ token, instance }: { token: string; instance: Instance }) {
   const [use, setUse] = useState<AiUsage | null>(null);
   useEffect(() => {
     let live = true;
@@ -267,11 +272,12 @@ function Allowance({ token, instance }: { token: string; instance: Instance }) {
       live = false;
     };
   }, [token, instance.id]);
-  if (!use || use.approx_tokens_cap <= 0) return null;
-  const share = Math.min(1, use.approx_tokens_used / use.approx_tokens_cap);
-  const text = t("{used} of about {cap} AI tokens used this month", {
-    used: tokens(use.approx_tokens_used),
-    cap: tokens(use.approx_tokens_cap),
+  if (!use || !(use.cap_usd > 0)) return null;
+  const used = Math.min(Math.max(use.spend_usd, 0), use.cap_usd);
+  const share = used / use.cap_usd;
+  const text = t("{used} of {cap} AI allowance used in this 30-day period", {
+    used: usd(used),
+    cap: usd(use.cap_usd),
   });
   return (
     <div className="allowance">
