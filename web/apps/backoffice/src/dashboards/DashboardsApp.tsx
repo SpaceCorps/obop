@@ -24,6 +24,7 @@ import type { ModelMeta, Reply, Row } from "../api.ts";
 import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
 import { fieldTitle, modelTitle } from "../labels.ts";
+import { onLauncher } from "../nav.ts";
 import { stateFieldOf, summable } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import type { Go, Route } from "../route.ts";
@@ -38,7 +39,7 @@ const byPosition = <T extends { position?: number | null; title: string }>(a: T,
 /** A sensible first dashboard from what is installed: counts per model, money totals, one chart. */
 export function starterWidgets(apps: App[]): WidgetValues[] {
   const models: { app: App; model: ModelMeta }[] = apps
-    .filter((a) => a.id !== "customize" && a.id !== "dashboards")
+    .filter((a) => a.id !== "customize" && a.id !== "dashboards" && onLauncher(a))
     .flatMap((app) => app.module.models.map((model) => ({ app, model })));
   const name = (x: { app: App; model: ModelMeta }) => modelTitle(x.model, x.app.module.id);
   const out: WidgetValues[] = [];

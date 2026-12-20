@@ -3,6 +3,7 @@
 [labels.sv.module]
 name = "AI-assistent"
 description = "Agenten i appen: chattsessioner med historik och autonominivån som avgör hur mycket agenten får göra åt dig. Den använder samma kommandon som du, med samma behörigheter, maskning och godkännanden."
+summary = "En assistent som arbetar med dina egna behörigheter: den läser, skriver utkast och föreslår, och en person godkänner."
 
 [labels.sv.model.ai_session]
 name = "Session"

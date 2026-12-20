@@ -1020,7 +1020,10 @@ impl obop_http::PlatformApi for Api {
         Platform::delete_instance(&self.0, token, id).map(|i| i.to_json())
     }
     fn plans(&self) -> Result<J, String> {
-        Ok(plans::plans_json())
+        let mut j = plans::plans_json();
+        // Whether a new instance starts with a payment (Stripe configured) or at once.
+        j["billing"] = J::Bool(self.0.billing().is_some());
+        Ok(j)
     }
     fn create_with(&self, token: &str, name: &str, body: &J) -> Result<J, String> {
         let plan = body["plan"].as_str().unwrap_or("solo");

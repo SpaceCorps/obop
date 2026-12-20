@@ -3,6 +3,7 @@
 [labels.de.module]
 name = "KI-Assistent"
 description = "Der Agent in der App: Chat-Sitzungen mit Verlauf und die Autonomiestufe, die festlegt, wie viel der Agent für Sie tun darf. Er nutzt dieselben Befehle wie Sie, mit denselben Berechtigungen, derselben Maskierung und denselben Freigaben."
+summary = "Ein Assistent, der mit Ihren eigenen Berechtigungen arbeitet: Er liest, entwirft und schlägt vor, und eine Person gibt frei."
 
 [labels.de.model.ai_session]
 name = "Sitzung"

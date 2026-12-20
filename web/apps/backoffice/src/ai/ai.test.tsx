@@ -168,6 +168,17 @@ describe("the top-bar button", () => {
 });
 
 describe("the history", () => {
+  it("asks the server for the list and the messages in the shape it takes", async () => {
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Overdue invoices")!.click());
+    await settle();
+    const of = (c: string) => calls.find((x) => x.command === c)?.body;
+    // `order` is a list of {field, dir}; a string is refused with a 400 by the real server.
+    expect(of("ai_session.list")?.order).toEqual([{ field: "modified_at", dir: "desc" }]);
+    expect(of("ai_message.list")?.order).toEqual([{ field: "seq", dir: "asc" }]);
+  });
+
   it("lists the chats under day headings and opens one", async () => {
     await openSheet();
     await act(async () => button("Chat history")!.click());

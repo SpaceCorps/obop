@@ -89,7 +89,8 @@ export const create = (token: string, name: string, plan: PlanId, autonomy: numb
     plan,
     autonomy,
   });
-export const plans = () => request<{ plans: Plan[] }>("", "GET", "/api/platform/plans");
+export const plans = () =>
+  request<{ plans: Plan[]; billing?: boolean }>("", "GET", "/api/platform/plans");
 export const billingPortal = (token: string, id: string) =>
   request<{ url: string }>(token, "POST", `/api/platform/instances/${id}/billing-portal`, {});
 export const aiUsage = (token: string, id: string) =>

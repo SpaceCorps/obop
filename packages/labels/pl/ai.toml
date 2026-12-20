@@ -3,6 +3,7 @@
 [labels.pl.module]
 name = "Asystent AI"
 description = "Agent w aplikacji: sesje czatu z historią oraz poziom autonomii, który określa, ile agent może zrobić za Ciebie. Używa tych samych poleceń co Ty, z tymi samymi uprawnieniami, maskowaniem i zatwierdzeniami."
+summary = "Asystent, który działa w ramach Twoich uprawnień: czyta, przygotowuje szkice i proponuje, a zatwierdza człowiek."
 
 [labels.pl.model.ai_session]
 name = "Sesja"

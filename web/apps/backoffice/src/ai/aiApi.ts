@@ -136,7 +136,7 @@ export const sessionList = (token: string, archived = false) =>
   mapped(
     post<RawSession[]>(token, "ai_session.list", {
       filter: notArchived(archived),
-      order: "-modified_at",
+      order: [{ field: "modified_at", dir: "desc" }],
       limit: 200,
     }),
     (rows) => rows.map(toSession),
@@ -158,7 +158,7 @@ export const messageList = (token: string, session: string) =>
   mapped(
     post<RawMessage[]>(token, "ai_message.list", {
       filter: [{ field: "session", op: "eq", value: session }],
-      order: "seq",
+      order: [{ field: "seq", dir: "asc" }],
       limit: 1000,
     }),
     (rows) => rows.map(toMessage),

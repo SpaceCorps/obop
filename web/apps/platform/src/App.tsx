@@ -295,7 +295,7 @@ export function App() {
   const [plan, setPlan] = useState<PlanId>("solo");
   const [autonomy, setAutonomy] = useState(DEFAULT_AUTONOMY);
   const [paying, setPaying] = useState(false);
-  const planList = usePlans();
+  const { list: planList, billing: payFirst } = usePlans();
   // Stripe sends the person back with ?checkout=success or cancelled.
   const [back] = useState(() => new URLSearchParams(window.location.search).get("checkout"));
   useEffect(() => {
@@ -459,7 +459,7 @@ export function App() {
           />
           <AutonomySlider value={autonomy} onChange={setAutonomy} />
           <Button type="submit" variant="primary" icon="plus" loading={paying}>
-            {t("Pay and create")}
+            {payFirst ? t("Pay and create") : t("Create")}
           </Button>
         </form>
         {error && <Notice tone="danger" title={error} />}

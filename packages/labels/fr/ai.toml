@@ -3,6 +3,7 @@
 [labels.fr.module]
 name = "Assistant IA"
 description = "L'agent intégré à l'application : sessions de discussion avec historique et niveau d'autonomie qui fixe ce que l'agent peut faire pour vous. Il utilise les mêmes commandes que vous, avec les mêmes permissions, le même masquage et les mêmes approbations."
+summary = "Un assistant qui travaille avec vos propres droits : il lit, rédige des brouillons et propose, et une personne valide."
 
 [labels.fr.model.ai_session]
 name = "Session"

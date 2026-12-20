@@ -3,6 +3,7 @@
 [labels.es.module]
 name = "Asistente de IA"
 description = "El agente integrado en la aplicación: sesiones de chat con historial y el nivel de autonomía que indica cuánto puede hacer el agente por usted. Usa los mismos comandos que usted, con los mismos permisos, enmascaramiento y aprobaciones."
+summary = "Un asistente que trabaja con sus propios permisos: lee, redacta borradores y propone, y una persona aprueba."
 
 [labels.es.model.ai_session]
 name = "Sesión"

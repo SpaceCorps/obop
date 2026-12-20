@@ -222,7 +222,9 @@ pub fn module() -> Module {
             "sparkles",
             &[],
         )
-        .home(SESSION),
+        // The assistant lives in the top bar, not on the launcher.
+        .home(SESSION)
+        .off_launcher(),
     };
     m.translated(&[
         include_str!("../../../../packages/labels/en/ai.toml"),

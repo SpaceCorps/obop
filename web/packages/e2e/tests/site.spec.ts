@@ -1681,10 +1681,13 @@ test.describe("website without JavaScript", () => {
     page,
   }) => {
     await page.goto(`${base()}/pricing/`);
-    await expect(page.getByText("Planned, not yet offered or charged")).toBeVisible();
+    // Both price tables say so: the hosting servers and the planned hosted plans (D110).
+    await expect(
+      page.getByText("Planned, not yet offered or charged", { exact: true }).first(),
+    ).toBeVisible();
     // Self-hosting is free; the six planned servers follow data/hosting.ts (the provider's price
     // times three, rounded up to the next price that ends in 9).
-    expect(await page.locator(".plans .price").allTextContents()).toEqual([
+    expect(await page.locator(".page > .plans .price").allTextContents()).toEqual([
       "€0",
       "€29/month",
       "€59/month",
@@ -1693,11 +1696,14 @@ test.describe("website without JavaScript", () => {
       "€269/month",
       "€679/month",
     ]);
-    await expect(page.locator(".plans article")).toHaveCount(7);
+    await expect(page.locator(".page > .plans article")).toHaveCount(7);
+    // The planned hosted plans with an AI allowance (D110) are a second table, also marked planned.
+    await expect(page.locator(".ai-plans .plans article")).toHaveCount(3);
+    await expect(page.locator(".ai-plans")).toContainText("Planned, not yet offered or charged");
     await expect(page.getByText("Extra NVMe storage: €15 per 50 GB and month.")).toBeVisible();
     // The old paid plans are gone.
     for (const old of ["€49", "€249", "€899"])
-      await expect(page.locator(".plans")).not.toContainText(old);
+      await expect(page.locator(".page > .plans")).not.toContainText(old);
   });
 
   test("the 404 page is friendly, has search and links, and asks not to be indexed", async ({

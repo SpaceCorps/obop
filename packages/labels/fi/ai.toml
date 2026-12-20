@@ -3,6 +3,7 @@
 [labels.fi.module]
 name = "Tekoälyavustaja"
 description = "Sovelluksen sisäinen agentti: keskusteluistunnot historian kanssa sekä autonomiataso, joka määrää, kuinka paljon agentti saa tehdä puolestasi. Se käyttää samoja komentoja kuin sinä samoilla käyttöoikeuksilla, peitolla ja hyväksynnöillä."
+summary = "Avustaja, joka toimii omilla oikeuksillasi: se lukee, laatii luonnoksia ja ehdottaa, ja ihminen hyväksyy."
 
 [labels.fi.model.ai_session]
 name = "Istunto"

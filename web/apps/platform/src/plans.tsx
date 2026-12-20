@@ -23,16 +23,22 @@ export function tokens(n: number): string {
   );
 }
 
-export function usePlans(): Plan[] | null {
+/** The plans, and whether a new instance starts with a payment (`billing`) or at once. */
+export function usePlans(): { list: Plan[] | null; billing: boolean } {
   const [list, setList] = useState<Plan[] | null>(null);
+  const [billing, setBilling] = useState(false);
   useEffect(() => {
     let live = true;
-    void fetchPlans().then((r) => live && setList(r.ok ? r.value.plans : []));
+    void fetchPlans().then((r) => {
+      if (!live) return;
+      setList(r.ok ? r.value.plans : []);
+      setBilling(r.ok && r.value.billing === true);
+    });
     return () => {
       live = false;
     };
   }, []);
-  return list;
+  return { list, billing };
 }
 
 /** The three plans as cards to choose from (a radio group, so the arrow keys move between them). */
