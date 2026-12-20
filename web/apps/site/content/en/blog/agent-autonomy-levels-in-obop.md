@@ -1,11 +1,11 @@
 ---
 title: "A slider for how much the agent does: autonomy levels in obop"
-description: "In an open pull request obop has one setting for how far its AI agent goes: read only, read and draft, assistant or full. What each level allows, where to set it, what Full still refuses."
+description: "obop has one setting for how far its AI agent goes: read only, read and draft, assistant or full. What each level allows, where to set it, what Full still refuses."
 date: "2026-12-20"
 author: "obop"
 ---
 
-How much should an AI agent be allowed to do in a business system? In obop the answer is one setting with four positions, a slider for the autonomy of the agent, and the server enforces it through what the agent is offered and what happens to its calls, and not only through a request in a prompt. This post lists what each level allows, exactly as the code in [pull request 306](https://github.com/SpaceCorps/obop/pull/306) has it. That pull request is open and not on main, the decision behind it (D110) is proposed, and nothing here has run against a real model. It is the second of three posts; the first is about [the agent itself](/blog/the-ai-agent-inside-obop/).
+How much should an AI agent be allowed to do in a business system? In obop the answer is one setting with four positions, a slider for the autonomy of the agent, and the server enforces it through what the agent is offered and what happens to its calls, and not only through a request in a prompt. This post lists what each level allows, exactly as the code in [pull request 306](https://github.com/SpaceCorps/obop/pull/306) has it. That pull request is merged into main, the decision behind it (D110) is still proposed, and nothing here has run against a real model. It is the second of three posts; the first is about [the agent itself](/blog/the-ai-agent-inside-obop/).
 
 ## What are the four levels?
 

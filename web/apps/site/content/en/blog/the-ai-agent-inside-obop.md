@@ -1,11 +1,11 @@
 ---
 title: "The AI agent inside obop: the commands you have, and nothing more"
-description: "A proposed built-in AI agent for obop, in an open pull request: it calls the same typed commands as REST, MCP and the CLI, as the signed-in person, with masking and approvals."
+description: "The built-in AI agent of obop, proposed in decision D110: it calls the same typed commands as REST, MCP and the CLI, as the signed-in person, with masking and approvals."
 date: "2026-12-20"
 author: "obop"
 ---
 
-The AI agent inside obop is a button in the top bar that opens a chat. Behind the chat, the agent calls the same typed commands as the REST API, MCP and the command line, as an agent of the person who opened it, with no more rights than that person, masked data and approvals. This post describes it as it exists in [pull request 306](https://github.com/SpaceCorps/obop/pull/306), which is open and not on main; the decision behind it, D110, is proposed. Nothing here has run against a real model, and every run we describe used a scripted stand-in.
+The AI agent inside obop is a button in the top bar that opens a chat. Behind the chat, the agent calls the same typed commands as the REST API, MCP and the command line, as an agent of the person who opened it, with no more rights than that person, masked data and approvals. This post describes it as it exists in [pull request 306](https://github.com/SpaceCorps/obop/pull/306), which is merged into main; the decision behind it, D110, is still proposed. Nothing here has run against a real model, and every run we describe used a scripted stand-in.
 
 ## What do we mean by AI-native?
 
@@ -54,7 +54,7 @@ In our run, "Create a lead for the new customer" left the lead list unchanged an
 
 A turn stops at 8 steps, at 80,000 tokens or at 120 seconds, and one reply is capped at 2,048 tokens; a turn that hits a cap ends with the status `capped`. The model is shown the last 30 plain user and assistant messages of the chat; the tool calls and results of earlier turns are not replayed to it. Chats are private in the commands: only the owner lists, searches, renames, archives or deletes them, an administrator included, and for anyone else a chat is answered like a missing record. The messages are records in the instance's database like any other, stored as typed, so whoever operates that database can read them. A test in the pull request has a second person, and an administrator, get an empty list and the answer `record_not_found` for the first person's chat. Deleting a chat deletes its messages for good.
 
-One flaw we found while running it, and we leave it in. The panel asks the server for the history and for a chat's messages with the sort key written as text, the server wants a list of keys and answers 400. On the branch the history therefore stays empty and a message you send shows twice. Separately, a chat started in the panel is created with an empty title, so the list calls it "New chat". The commands work: we listed the messages with the key in the right form. The screenshots in this post were taken with the sort key sent in the right form in the test browser and nothing else changed.
+Running the pull request branch in a browser found two flaws, both fixed before the merge. The panel asked the server for the history and for a chat's messages with the sort key written as text, while the server wants a list of keys and answers 400, so the history stayed empty and a message you sent showed twice; the panel now sends the list, and a test holds it to that shape. And a chat started in the panel was created with an empty title, so the list called it "New chat"; the server now names an untitled chat after its first question, and a test holds that too. The screenshots in this post were taken before the second fix, with the sort key sent in the right form in the test browser.
 
 ## What have we not verified?
 
