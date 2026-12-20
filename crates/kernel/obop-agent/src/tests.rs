@@ -703,9 +703,41 @@ fn the_copy_a_chat_keeps_of_a_long_result_is_marked_too() {
 
 #[test]
 fn the_system_prompt_says_that_a_result_can_be_cut() {
-    let p = system_prompt("this business", &Principal::user("ada", &[]), 2);
+    let p = system_prompt("this business", 2);
     assert!(p.contains("[Result cut"), "{p}");
     assert!(p.contains("narrower query"), "{p}");
+}
+
+/// AGT13, PRV2: the account name is the sign-up e-mail address on a hosted instance. No request of
+/// a turn names the person: the system prompt of the first call and of the one after a tool, the
+/// history and the tools hold nothing of it.
+#[test]
+fn no_request_of_a_turn_names_the_person() {
+    let d = Dispatcher::new();
+    let who = "xavier.quill@acme-corp.example";
+    let p = Principal::user(who, &[]);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "obop__meta", json!({}))]),
+        LlmReply::text("done"),
+    ]);
+    let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
+    assert_eq!(out.status, Status::Ok, "{:?}", out.notice);
+    let reqs = llm.requests();
+    assert_eq!(reqs.len(), 2, "a tool turn asks the model twice");
+    for (n, r) in reqs.iter().enumerate() {
+        let sent = serde_json::to_string(&json!({
+            "system": r.system, "messages": r.messages, "tools": r.tools
+        }))
+        .unwrap();
+        for part in [who, "xavier", "quill", "acme-corp"] {
+            assert!(!sent.contains(part), "request {n} holds {part:?}: {sent}");
+        }
+        assert!(
+            r.system.contains("the person who is signed in"),
+            "{}",
+            r.system
+        );
+    }
 }
 
 #[test]

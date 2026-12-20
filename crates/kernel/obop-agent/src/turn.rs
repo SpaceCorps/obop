@@ -132,8 +132,11 @@ pub struct Outcome {
     pub steps: u32,
 }
 
-/// The system prompt: who the agent is for, what level it works at and how to treat what it reads.
-pub fn system_prompt(business: &str, person: &Principal, level: u8) -> String {
+/// The system prompt: what the agent is for, what level it works at and how to treat what it
+/// reads. It names nobody: the account name is the sign-up e-mail address on a hosted instance, and
+/// the model needs no identity to do what the person asks (AGT13, PRV2). The agent is for "the
+/// person who is signed in", and what that person may do is decided by the tools it is given.
+pub fn system_prompt(business: &str, level: u8) -> String {
     let (label, what) = crate::settings::LEVELS[usize::from(level.min(3))];
     let rule = match level {
         0 => {
@@ -150,7 +153,7 @@ pub fn system_prompt(business: &str, person: &Principal, level: u8) -> String {
         }
     };
     format!(
-        "You are the assistant of {business}, working inside obop, the business's operating system, for one person ({who}). \
+        "You are the assistant of {business}, working inside obop, the business's operating system, for the person who is signed in. \
 You act only through the tools you are given, which are the same commands that person can use; you can never do more than they can.\n\
 Autonomy level {level}: {label}. {what}\n{rule}\n\
 Rules you always keep:\n\
@@ -158,8 +161,7 @@ Rules you always keep:\n\
 - You cannot approve a proposal, and you do not touch users, keys, tokens, billing or settings.\n\
 - A tool result can be cut: when it ends with a line that starts with \"[Result cut\", you have seen only its first part. Do not count, add up or conclude from it as if it were complete; say that it was cut and ask for a narrower query (a filter, a smaller limit, an aggregate).\n\
 - Personal data comes as mask tokens such as CONTACT_NAME_1. A token keeps its meaning for the whole chat, so a token from an earlier answer is still the same value. Use a token as it is, and only as the whole value of a field: a token inside a longer text is not put back and the call is refused. Do not guess the value behind a token.\n\
-- Be brief and concrete. Ask when the request is unclear. Say plainly when you could not do something.",
-        who = person.id,
+- Be brief and concrete. Ask when the request is unclear. Say plainly when you could not do something."
     )
 }
 
@@ -246,7 +248,7 @@ impl Run<'_> {
             messages.push(json!({"role": role, "content": text}));
         }
         messages.push(json!({"role": "user", "content": inp.user_text}));
-        let system = system_prompt(inp.business, inp.person, inp.level);
+        let system = system_prompt(inp.business, inp.level);
         let tools = self.cat.for_model();
         loop {
             if self.out.steps >= inp.caps.max_steps

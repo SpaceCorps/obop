@@ -1195,6 +1195,38 @@ async fn the_vault_is_kept_when_a_turn_ends_in_a_failure() {
     );
 }
 
+/// AGT13, PRV2: a person whose account name is an e-mail address (the sign-up address on a hosted
+/// instance) is not named to the model, in no request of the turn.
+#[tokio::test]
+async fn the_model_is_never_told_who_the_person_is() {
+    let w = world();
+    w.level(0);
+    let who = "xavier.quill@acme-corp.example";
+    w.auth
+        .create_user(who, PW, &["crm.user".to_string(), "base.user".to_string()])
+        .unwrap();
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("There is one lead."),
+    ]);
+    w.model(&llm);
+    let (s, b) = w.say(who, "which leads do we have?", None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    let reqs = llm.requests();
+    assert_eq!(reqs.len(), 2);
+    for (n, req) in reqs.iter().enumerate() {
+        let sent = all_the_model_got(req);
+        for part in [who, "xavier", "quill", "acme-corp"] {
+            assert!(!sent.contains(part), "request {n} holds {part:?}");
+        }
+    }
+    // The chat is the person's own, under the account name.
+    let session = b["value"]["session"].as_str().unwrap();
+    assert!(!read_chat(&w, who, session).await.is_empty());
+}
+
 /// DOC1: the default model is one that the hosted plans offer, and every model of every plan is a
 /// current id, so the control plane and the agent cannot drift apart unnoticed.
 #[test]
