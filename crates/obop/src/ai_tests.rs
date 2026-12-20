@@ -2595,3 +2595,88 @@ async fn a_chat_from_before_the_vault_is_read_but_not_continued() {
     assert!(llm.requests().is_empty());
     assert_eq!(read_chat(&w, "ada", "old").await.len(), 2, "it still reads");
 }
+
+/// AGT9, API3: on SQLite the chat's rows and the person's chats are found by the two unique
+/// indexes (no fallback to a scan), and the work the database does for them does not grow with the
+/// other people's chats (the steps of its virtual machine, not the clock).
+#[tokio::test]
+async fn on_sqlite_the_indexes_find_a_chat_and_the_work_does_not_grow() {
+    use obop_storage::testing::{reset_unique_runs, unique_runs};
+    async fn steps(others: usize) -> (u64, u64, u64) {
+        let w = world_over(App::with_store(
+            obop_commands::Store::open("sqlite::memory:").unwrap(),
+        ));
+        w.level(0);
+        let be = w.app.store.backend();
+        for i in 0..others {
+            let sid = format!("other-{i}");
+            let mut f = obop_storage::Fields::new();
+            f.insert("title".into(), json!(format!("chat {i}")));
+            f.insert("owner".into(), json!("bob"));
+            f.insert("archived".into(), json!(false));
+            f.insert("message_count".into(), json!(4));
+            f.insert(
+                "recorded_at".into(),
+                json!(format!("2026-01-01T00:{:02}:{:02}.000000Z", i / 60, i % 60)),
+            );
+            f.insert("modified_at".into(), json!("2026-01-01T00:00:00.000000Z"));
+            be.insert("ai_session", &sid, &f).unwrap();
+            for n in 1..=4 {
+                let m = obop_agent::chat::message_fields(
+                    &sid,
+                    "bob",
+                    n,
+                    "user",
+                    "x",
+                    json!([]),
+                    json!([]),
+                    J::Null,
+                    None,
+                    "2026-01-01T00:00:00.000000Z",
+                );
+                be.insert("ai_message", &format!("{sid}-{n}"), &m).unwrap();
+            }
+        }
+        w.model(&FakeLlm::replies(vec![
+            LlmReply::text("one"),
+            LlmReply::text("two"),
+        ]));
+        let (_, b) = w.say("ada", "hello", None).await;
+        let session = b["value"]["session"].as_str().unwrap().to_string();
+        // The counts are kept per thread, so the calls are made on this one, not through HTTP.
+        let p = Principal::user("ada", &["crm.user", "base.user"]);
+        let call = |id: &str, input: J| {
+            w.app
+                .dispatcher
+                .call(
+                    Surface::Rest,
+                    &p,
+                    &mut Vault::new(),
+                    id,
+                    &Value::from_json(&input),
+                )
+                .unwrap_or_else(|e| panic!("{id}: {e:?}"))
+        };
+        reset_unique_runs();
+        call("ai.send", json!({"text": "again", "session": session}));
+        call(
+            "ai_message.list",
+            json!({"filter": [{"field": "session", "op": "eq", "value": session}]}),
+        );
+        call("ai_session.list", json!({}));
+        let r = unique_runs();
+        (r.keyed, r.fallback, r.vm_steps)
+    }
+    let (keyed_s, fallback_s, small) = steps(3).await;
+    let (keyed_b, fallback_b, big) = steps(150).await;
+    assert!(keyed_s >= 3 && keyed_b >= 3, "{keyed_s} {keyed_b}");
+    assert_eq!(
+        (fallback_s, fallback_b),
+        (0, 0),
+        "a lookup fell back to a scan"
+    );
+    assert!(
+        big <= small * 2 + 200,
+        "the work grew with the other chats: {small} steps with 3, {big} with 150"
+    );
+}
