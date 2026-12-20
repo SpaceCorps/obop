@@ -7,7 +7,7 @@ use billing::{Call as StripeCall, FakeStripe};
 use llmproxy::LlmProxy as _;
 use llmproxy::{Call as ProxyCall, FakeProxy};
 use provision::Fake;
-use recovery::{RetryPolicy, SETUP_FAILED, SETUP_FAILED_REFUNDED};
+use recovery::{RetryPolicy, SETUP_FAILED, SETUP_FAILED_CANCELLING, SETUP_FAILED_REFUNDED};
 
 const T0: u64 = 1_800_000_000;
 
@@ -20,7 +20,11 @@ struct Rig {
 }
 
 fn rig(policy: RetryPolicy) -> Rig {
-    let backend = obop_storage::open("memory:").unwrap();
+    rig_on(obop_storage::open("memory:").unwrap(), policy)
+}
+
+/// A rig on a store of the test's own choice (one that can be made to interleave or to fail).
+fn rig_on(backend: Arc<dyn Backend>, policy: RetryPolicy) -> Rig {
     let fake = Arc::new(Fake::default());
     let p = Platform::new(
         Arc::new(Auth::with_test_params(backend.clone())),
@@ -91,8 +95,13 @@ fn deliver(p: &Arc<Platform>, id: &str, body: &str) {
 
 /// A new instance whose checkout was paid: the record is `provisioning` and a thread is on it.
 fn pay(r: &Rig, name: &str) -> String {
+    pay_as(r, &r.tok, name)
+}
+
+/// The same for the account that holds `tok`.
+fn pay_as(r: &Rig, tok: &str, name: &str) -> String {
     let (i, url) =
-        r.p.create_instance_with(&r.tok, name, "solo", 2, true)
+        r.p.create_instance_with(tok, name, "solo", 2, true)
             .unwrap();
     assert!(url.is_some());
     deliver(
@@ -809,4 +818,350 @@ fn the_owner_reference_is_keyed_stable_and_not_the_old_unsalted_hash() {
         "a dictionary of email addresses no longer finds the owner"
     );
     assert!(!first.contains('@'));
+}
+
+// ---- the reconciler and the work it must leave alone (audit PRX5, BIL3) ---------------------------
+
+/// The ids of the instances in the order the store lists them.
+fn listed(p: &Platform) -> Vec<String> {
+    p.backend
+        .list(TABLE)
+        .unwrap()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+#[test]
+fn the_reconciler_applies_what_the_record_owes_when_it_gets_to_it_and_not_what_an_old_list_said() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    let tok2 =
+        r.p.signup("bo@example.test", "another long password")
+            .unwrap();
+    let a = pay(&r, "alpha-one");
+    let b = pay_as(&r, &tok2, "beta-one");
+    for id in [&a, &b] {
+        until("running", || status(&r.p, id) == "running");
+        idle(&r.p, id);
+    }
+    // Both owe the deletion of their key (the proxy refused it once).
+    for id in [&a, &b] {
+        r.p.patch(id, &[("ai_sync", J::from("delete"))]).unwrap();
+    }
+    let order = listed(&r.p);
+    let (first, second) = (order[0].clone(), order[1].clone());
+    let first_key = rec(&r.p, &first)["ai_key_id"].as_str().unwrap().to_string();
+    // While the reconciler deals with the first, the set-up of the second makes a new key and
+    // so ends its debt: the list the reconciler holds is old by the time it gets to it.
+    let later = second.clone();
+    flaky.after_the_get_of(
+        TABLE,
+        0,
+        Box::new(move |inner| {
+            let mut p = Fields::new();
+            p.insert("ai_key_id".into(), J::from("hash-new"));
+            p.insert("ai_sync".into(), J::from(""));
+            inner.update(TABLE, &later, &p).unwrap();
+        }),
+    );
+    assert_eq!(
+        r.p.reconcile_keys(),
+        1,
+        "only the first still owed anything when its turn came"
+    );
+    let calls = r.proxy.calls();
+    assert!(calls.contains(&ProxyCall::Delete(first_key)));
+    assert!(
+        !calls.contains(&ProxyCall::Delete("hash-new".into())),
+        "the key that replaced the old one was not deleted: {calls:?}"
+    );
+    let f = rec(&r.p, &second);
+    assert_eq!(
+        (
+            f["ai_key_id"].as_str().unwrap(),
+            f["ai_sync"].as_str().unwrap()
+        ),
+        ("hash-new", "")
+    );
+}
+
+#[test]
+fn the_outcome_of_a_slow_call_to_the_proxy_does_not_overwrite_a_key_stored_meanwhile() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    let id = pay(&r, "acme-shop");
+    until("running", || status(&r.p, &id) == "running");
+    idle(&r.p, &id);
+    let old_key = rec(&r.p, &id)["ai_key_id"].as_str().unwrap().to_string();
+    r.p.patch(&id, &[("ai_sync", J::from("delete"))]).unwrap();
+    // Right after the reconciler read the record (and so decided to delete the old key), a
+    // set-up stores the key that replaces it and ends the debt.
+    let same = id.clone();
+    flaky.after_the_get_of(
+        TABLE,
+        0,
+        Box::new(move |inner| {
+            let mut p = Fields::new();
+            p.insert("ai_key_id".into(), J::from("hash-new"));
+            p.insert("ai_sync".into(), J::from(""));
+            inner.update(TABLE, &same, &p).unwrap();
+        }),
+    );
+    assert_eq!(r.p.reconcile_keys(), 1);
+    assert!(r.proxy.calls().contains(&ProxyCall::Delete(old_key)));
+    let f = rec(&r.p, &id);
+    assert_eq!(
+        f["ai_key_id"], "hash-new",
+        "the end of the deletion of the old key must not blank the id of the new one"
+    );
+    assert_eq!(f["ai_sync"], "");
+}
+
+#[test]
+fn the_reconciler_leaves_an_instance_alone_while_work_is_under_way_on_it() {
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = pay(&r, "acme-shop");
+    until("running", || status(&r.p, &id) == "running");
+    idle(&r.p, &id);
+    // A key change and the end of the subscription are owed.
+    r.p.patch(
+        &id,
+        &[
+            ("ai_sync", J::from("block")),
+            ("billing_sync", J::from("cancel")),
+        ],
+    )
+    .unwrap();
+    let blocks = || {
+        r.proxy
+            .calls()
+            .iter()
+            .filter(|c| matches!(c, ProxyCall::Block(_)))
+            .count()
+    };
+    // A thread of this process works on the instance.
+    r.p.active.lock().unwrap().insert(id.clone());
+    assert_eq!(r.p.reconcile_keys(), 0);
+    assert_eq!((blocks(), cancels(&r)), (0, 0));
+    r.p.active.lock().unwrap().remove(&id);
+    // Another process holds a lease on the record.
+    r.p.patch(&id, &[("lease_until", J::from(T0 + 300))])
+        .unwrap();
+    r.p.set_clock(T0 + 10);
+    assert_eq!(r.p.reconcile_keys(), 0);
+    assert_eq!((blocks(), cancels(&r)), (0, 0));
+    // The lease ran out: nothing works on the instance, and both debts are paid.
+    r.p.set_clock(T0 + 301);
+    assert_eq!(r.p.reconcile_keys(), 2);
+    assert_eq!((blocks(), cancels(&r)), (1, 1));
+    let f = rec(&r.p, &id);
+    assert_eq!(
+        (
+            f["ai_sync"].as_str().unwrap(),
+            f["billing_sync"].as_str().unwrap()
+        ),
+        ("", "")
+    );
+}
+
+// ---- BIL3: an attempt stops when the instance is no longer being set up ---------------------------
+
+#[test]
+fn a_set_up_that_is_suspended_between_two_attempts_makes_no_second_key_and_no_second_service() {
+    let r = rig(RetryPolicy::instant());
+    // The provisioner is about to be asked for the first time: hold its answer.
+    let mut gate = r.fake.fail_with.lock().unwrap();
+    let id = pay(&r, "acme-shop");
+    until("the first attempt asks the provisioner", || {
+        *r.fake.create_calls.lock().unwrap() == 1
+    });
+    // The subscription ends while the attempt is on its way.
+    deliver(
+        &r.p,
+        "sub",
+        &json!({"id": "evt_sub_gone", "type": "customer.subscription.deleted",
+            "data": {"object": {"id": "sub_acme-shop"}}})
+        .to_string(),
+    );
+    assert_eq!(status(&r.p, &id), "suspended");
+    // The attempt fails, as it would have failed anyway; the next one must not be made.
+    *gate = Some("no capacity".into());
+    drop(gate);
+    idle(&r.p, &id);
+    assert_eq!(
+        *r.fake.create_calls.lock().unwrap(),
+        1,
+        "no second service was asked for"
+    );
+    assert_eq!(generates(&r).len(), 1, "no second key was made");
+    assert!(
+        r.proxy.live_keys().is_empty(),
+        "the key of the failed attempt was cleaned up"
+    );
+    let f = rec(&r.p, &id);
+    assert_eq!(f["status"], "suspended", "it did not become failed");
+    assert_eq!(f["provision_attempts"], 1);
+    assert_eq!(f["phase"], "", "nothing claims to be setting it up");
+    assert_eq!(num(&r.p, &id, "lease_until"), 0);
+    assert_eq!(cancels(&r), 0);
+    assert!(r.p.alerts().is_empty());
+}
+
+#[test]
+fn an_instance_suspended_while_it_is_set_up_stays_suspended_and_the_key_made_since_is_blocked() {
+    let r = rig(RetryPolicy::instant());
+    // The set-up waits at its first call to the proxy, the making of the key.
+    let hold = r.proxy.fail.lock().unwrap();
+    let id = pay(&r, "acme-shop");
+    until("the set-up is at the key", || {
+        rec(&r.p, &id).get("phase").and_then(J::as_str) == Some("Creating the AI key")
+    });
+    // The subscription ends before the key exists: the block finds nothing to block.
+    deliver(
+        &r.p,
+        "sub",
+        &json!({"id": "evt_sub_gone", "type": "customer.subscription.deleted",
+            "data": {"object": {"id": "sub_acme-shop"}}})
+        .to_string(),
+    );
+    assert_eq!(status(&r.p, &id), "suspended");
+    assert_eq!(rec(&r.p, &id)["ai_key_id"], "");
+    drop(hold);
+    idle(&r.p, &id);
+    let f = rec(&r.p, &id);
+    assert_eq!(
+        f["status"], "suspended",
+        "the set-up did not make it running"
+    );
+    assert_eq!(
+        f["url"], "https://acme-shop.fake.test",
+        "the service exists"
+    );
+    assert_eq!(
+        (f["phase"].as_str().unwrap(), f["error"].as_str().unwrap()),
+        ("", "")
+    );
+    assert_eq!(num(&r.p, &id, "lease_until"), 0);
+    assert!(
+        r.proxy.calls().contains(&ProxyCall::Block("hash-1".into())),
+        "the key made after the end of the subscription is blocked: {:?}",
+        r.proxy.calls()
+    );
+    assert_eq!(f["ai_sync"], "");
+}
+
+#[test]
+fn a_phase_report_renews_the_lease_of_a_set_up_that_is_under_way_and_gives_none_to_another() {
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = pay(&r, "acme-shop");
+    until("running", || status(&r.p, &id) == "running");
+    idle(&r.p, &id);
+    // A set-up that holds a lease of five minutes, 200 seconds old.
+    r.p.patch(
+        &id,
+        &[
+            ("status", J::from("provisioning")),
+            ("lease_until", J::from(T0 + 300)),
+        ],
+    )
+    .unwrap();
+    r.p.set_clock(T0 + 200);
+    r.p.set_phase(&id, "Building the service");
+    assert_eq!(rec(&r.p, &id)["phase"], "Building the service");
+    assert_eq!(
+        num(&r.p, &id, "lease_until"),
+        T0 + 200 + 300,
+        "a sign of life gives the lease its five minutes again"
+    );
+    // A record that holds no lease is not given one by a report: nothing is working on it.
+    r.p.patch(&id, &[("lease_until", J::from(0u64))]).unwrap();
+    r.p.set_phase(&id, "Building the service");
+    assert_eq!(num(&r.p, &id, "lease_until"), 0);
+}
+
+// ---- BIL3: the sentence after a failure whose cancellation was pending -----------------------------
+
+#[test]
+fn once_the_timer_ends_the_subscription_the_failure_no_longer_says_it_is_being_cancelled() {
+    let r = rig(RetryPolicy::instant());
+    // The provisioner is about to be asked for the first time: hold its answer.
+    let mut gate = r.fake.fail_with.lock().unwrap();
+    let id = pay(&r, "acme-shop");
+    until("the first attempt asks the provisioner", || {
+        *r.fake.create_calls.lock().unwrap() == 1
+    });
+    // Stripe is down from here on, so the last attempt cannot end the subscription.
+    *r.stripe.fail.lock().unwrap() = Some("stripe down".into());
+    *gate = Some("no capacity".into());
+    drop(gate);
+    until("failed", || status(&r.p, &id) == "failed");
+    idle(&r.p, &id);
+    let f = rec(&r.p, &id);
+    assert_eq!(f["error"], SETUP_FAILED_CANCELLING);
+    assert_eq!(f["billing_sync"], "cancel");
+    assert_eq!(f["stripe_subscription"], "sub_acme-shop");
+    assert_eq!(f["refund_due"], true);
+    // Stripe is back and the timer ends the subscription: the sentence is the plain one.
+    r.stripe.fail.lock().unwrap().take();
+    assert_eq!(r.p.reconcile_keys(), 1);
+    let f = rec(&r.p, &id);
+    assert_eq!(f["stripe_subscription"], "");
+    assert_eq!(f["billing_sync"], "");
+    assert_eq!(f["error"], SETUP_FAILED_REFUNDED);
+    assert_eq!(
+        f["refund_due"], true,
+        "the first payment is still to be refunded"
+    );
+    assert_eq!(
+        r.p.get(&r.tok, &id).unwrap().error,
+        SETUP_FAILED_REFUNDED,
+        "what the person reads"
+    );
+    // A failure that is not about a cancellation keeps its own sentence.
+    r.p.patch(
+        &id,
+        &[("billing_sync", J::from("cancel")), ("error", J::from("x"))],
+    )
+    .unwrap();
+    r.p.reconcile_keys();
+    assert_eq!(rec(&r.p, &id)["error"], "x");
+}
+
+// ---- PRX5: the address of the control plane is set before the timer's first pass -------------------
+
+#[test]
+fn the_first_pass_of_the_timer_hands_the_provisioner_the_address_of_the_control_plane() {
+    let r = rig(RetryPolicy::instant());
+    // An instance that was paid for and left half made by an earlier process: `provisioning`,
+    // no thread on it, no lease. The first pass of the timer takes it up at once.
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+            .unwrap();
+    r.p.patch(
+        &i.id,
+        &[
+            ("status", J::from("provisioning")),
+            ("stripe_subscription", J::from("sub_1")),
+        ],
+    )
+    .unwrap();
+    assert_eq!(r.p.public_url(), "", "nothing told yet");
+    let env = |k: &str| (k == "OBOP_PUBLIC_URL").then(|| "https://obop.test/".to_string());
+    r.p.configure_and_run(&env, "127.0.0.1:8090", std::time::Duration::from_secs(3600))
+        .unwrap();
+    until(
+        "the first pass asks the provisioner for the service",
+        || !r.fake.created.lock().unwrap().is_empty(),
+    );
+    let specs = r.fake.created.lock().unwrap().clone();
+    assert_eq!(specs.len(), 1);
+    assert_eq!(
+        specs[0].control_url, "https://obop.test",
+        "the instance is told where to reach the control plane"
+    );
 }

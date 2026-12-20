@@ -32,6 +32,9 @@ const TABLE: &str = "platform_instance";
 /// customer (audit BIL12).
 const BILLING_UNAVAILABLE: &str = "Billing is not available right now, try again later";
 const PLAN_CHANGE_FAILED: &str = "The plan could not be changed right now; check your payment method in the billing portal and try again later";
+/// With billing on, a plan is what is paid for: an instance that has no subscription cannot
+/// move to a dearer plan for nothing (audit BIL8).
+const PLAN_NEEDS_SUBSCRIPTION: &str = "This instance has no subscription, so its plan cannot be changed. Ask the operator to give it one, or create the instance again.";
 const AI_USAGE_UNAVAILABLE: &str = "The AI allowance is not available right now, try again later";
 
 /// The record fields that keep the time (Stripe's `created`) of the newest event applied to an
@@ -39,6 +42,17 @@ const AI_USAGE_UNAVAILABLE: &str = "The AI allowance is not available right now,
 /// keep events in order, and an older one must not undo a newer one (audit BIL5).
 const STATUS_EVENT_AT: &str = "stripe_event_at";
 const PLAN_EVENT_AT: &str = "stripe_plan_event_at";
+
+/// What became of a Stripe event that was read (`apply_event`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    /// Dealt with: applied, or rightly left alone (an older event, one that needs nothing, one
+    /// that is not ours at all). It is written down as seen.
+    Handled,
+    /// Not applied because of something outside the event: the other Stripe's mode, or no
+    /// instance of ours that it belongs to. It is not written down as seen.
+    Unmatched,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instance {
@@ -583,27 +597,46 @@ impl Platform {
     /// is remembered on the record (`ai_sync`) and retried by `reconcile_keys`, so a failed call
     /// never leaves a key that outlives its subscription for good.
     fn sync_key(&self, id: &str, op: &str) {
+        self.sync_key_of(id, Some(op));
+    }
+
+    /// What the reconciler does for one instance: apply the change the record owes its key *now*
+    /// (`ai_sync`, read here and not taken from a list made earlier, so a debt that a provisioning
+    /// thread settled since is not applied to the key that replaced the old one), and leave the
+    /// instance alone while a thread of this process works on it or its record holds a lease that
+    /// has not run out (another process works on it): that work owns the key (audit PRX5, BIL3).
+    /// True when a call was made.
+    fn settle_key(&self, id: &str) -> bool {
+        self.sync_key_of(id, None)
+    }
+
+    /// `op` is the change an event asks for; `None` is "whatever the record owes now" (the
+    /// reconciler). True when the proxy was asked, or the change was only written down.
+    fn sync_key_of(&self, id: &str, op: Option<&str>) -> bool {
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
-            return;
+            return false;
+        };
+        let owed = f.get("ai_sync").and_then(J::as_str).unwrap_or("");
+        let op = match op {
+            Some(op) => op,
+            None if owed.is_empty() || self.is_busy(id, &f) => return false,
+            None => owed,
         };
         let key = f.get("ai_key_id").and_then(J::as_str).unwrap_or("");
         let mut p = Fields::new();
         if key.is_empty() {
-            if !f
-                .get("ai_sync")
-                .and_then(J::as_str)
-                .unwrap_or("")
-                .is_empty()
-            {
-                p.insert("ai_sync".into(), J::from(""));
-                self.finish_record(id, &p);
+            // Nothing to change: a debt that was left for a key that is gone is forgotten.
+            if owed.is_empty() {
+                return false;
             }
-            return;
+            p.insert("ai_sync".into(), J::from(""));
+            self.finish_record(id, &p);
+            return true;
         }
         let Some(llm) = self.llm() else {
             p.insert("ai_sync".into(), J::from(op));
             self.finish_record(id, &p);
-            return;
+            return true;
         };
         let limits = plans::plan(f.get("plan").and_then(J::as_str).unwrap_or(""))
             .map(|p| self.key_limits(p));
@@ -626,7 +659,30 @@ impl Platform {
                 p.insert("ai_sync".into(), J::from(op));
             }
         }
-        self.finish_record(id, &p);
+        // The call took a while. If the record has moved on meanwhile (a provisioning thread
+        // stored the key that replaced this one, or someone else wrote a debt), the outcome of
+        // this call is not written over it: it would forget the new key, or a debt not yet paid.
+        let held = |k: &str| f.get(k).cloned().unwrap_or(J::Null);
+        let wrote = self.finish_record_if(
+            id,
+            &p,
+            &[
+                ("ai_key_id", held("ai_key_id")),
+                ("ai_sync", held("ai_sync")),
+            ],
+        );
+        if !wrote {
+            eprintln!(
+                "platform: the record of instance {id} changed during the call to the llmproxy ({op}); its outcome was not written down"
+            );
+        }
+        true
+    }
+
+    /// Whether the reconciler must leave the instance alone: a thread of this process works on it,
+    /// or the lease on its record has not run out (another process works on it).
+    fn is_busy(&self, id: &str, f: &Fields) -> bool {
+        self.is_active(id) || f.get("lease_until").and_then(J::as_u64).unwrap_or(0) > self.clock()
     }
 
     /// End the instance's Stripe subscription; a refusal is remembered and retried. True when
@@ -640,10 +696,21 @@ impl Platform {
             .and_then(J::as_str)
             .unwrap_or("");
         let mut p = Fields::new();
+        // A set-up that was given up while its subscription could not be ended told the person
+        // "is being cancelled". Once the subscription is ended that sentence is no longer true
+        // and would stay for ever: the plain failure text takes its place (audit BIL3).
+        let ended_now = |p: &mut Fields| {
+            if f.get("status").and_then(J::as_str) == Some("failed")
+                && f.get("error").and_then(J::as_str) == Some(recovery::SETUP_FAILED_CANCELLING)
+            {
+                p.insert("error".into(), J::from(recovery::SETUP_FAILED_REFUNDED));
+            }
+        };
         if sub.is_empty() {
             // Nothing to end: a debt that an earlier end already paid is forgotten.
             if f.get("billing_sync").and_then(J::as_str) == Some("cancel") {
                 p.insert("billing_sync".into(), J::from(""));
+                ended_now(&mut p);
                 self.finish_record(id, &p);
             }
             return true;
@@ -656,6 +723,7 @@ impl Platform {
             Ok(()) => {
                 p.insert("billing_sync".into(), J::from(""));
                 p.insert("stripe_subscription".into(), J::from(""));
+                ended_now(&mut p);
                 true
             }
             Err(e) => {
@@ -672,37 +740,39 @@ impl Platform {
     }
 
     /// Retry every key change and subscription end that was refused. Called by a timer in
-    /// `platform serve`.
+    /// `platform serve`. What an instance owes is read again for each one (`settle_key`), and an
+    /// instance that something is working on (a set-up or a deletion with a live lease) is left
+    /// to that work: a list made a moment ago must not decide what happens to a key that a thread
+    /// has replaced since. Returns how many it asked about (those left alone are not counted).
     pub fn reconcile_keys(&self) -> usize {
-        let todo: Vec<(String, String)> = self
+        let owing: Vec<String> = self
             .backend
             .list(TABLE)
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|(id, f)| {
-                let op = f
-                    .get("ai_sync")
+            .filter(|(_, f)| {
+                !f.get("ai_sync")
                     .and_then(J::as_str)
                     .unwrap_or("")
-                    .to_string();
-                (!op.is_empty()).then_some((id, op))
+                    .is_empty()
             })
+            .map(|(id, _)| id)
             .collect();
-        for (id, op) in &todo {
-            self.sync_key(id, op);
-        }
+        let keys = owing.iter().filter(|id| self.settle_key(id)).count();
         let cancels: Vec<String> = self
             .backend
             .list(TABLE)
             .unwrap_or_default()
             .into_iter()
-            .filter(|(_, f)| f.get("billing_sync").and_then(J::as_str) == Some("cancel"))
+            .filter(|(id, f)| {
+                f.get("billing_sync").and_then(J::as_str) == Some("cancel") && !self.is_busy(id, f)
+            })
             .map(|(id, _)| id)
             .collect();
         for id in &cancels {
             self.cancel_subscription(id);
         }
-        todo.len() + cancels.len()
+        keys + cancels.len()
     }
 
     /// Run `reconcile` at once (what a restart left is taken up now) and then every `every`,
@@ -740,7 +810,10 @@ impl Platform {
     /// A webhook from Stripe: signature, then the event. The event's id is written down only
     /// after the event was applied, so one that failed (or whose process stopped half way) is
     /// never taken for a replay: Stripe's retry, or a resend from the Dashboard, applies it. An
-    /// event that was applied before is answered and left alone. Applying is idempotent, so two
+    /// event that found nothing to apply to (the other Stripe's mode, an instance this control
+    /// plane does not know) is answered and not written down either, so a resend after the key or
+    /// the record is right applies it (audit BIL7). An event that was applied before is answered
+    /// and left alone. Applying is idempotent, so two
     /// deliveries of one event at the same time are harmless: provisioning starts once (the
     /// status check under the instance lock in `begin_provisioning`), the rest sets what is
     /// already set.
@@ -758,7 +831,11 @@ impl Platform {
             Ok(true) => return Ok(()),
             Err(_) => return Err(HookError::Unavailable("the database is busy".into())),
         }
-        self.apply_event(&ev).map_err(HookError::Failed)?;
+        if self.apply_event(&ev).map_err(HookError::Failed)? == Outcome::Unmatched {
+            // Answered, but not written down: whatever was missing (the right Stripe key, the
+            // instance) may be there when the same event is sent again from the Dashboard.
+            return Ok(());
+        }
         match Seen::claim(&*self.backend, "platform-stripe", &ev.id, now()) {
             // Another delivery of the same event got there first: both applied it, once each.
             Ok(()) | Err(VerifyError::Replay) => {}
@@ -829,7 +906,7 @@ impl Platform {
             .map(|f| (id, f, held)))
     }
 
-    fn apply_event(self: &Arc<Self>, ev: &billing::Event) -> Result<(), String> {
+    fn apply_event(self: &Arc<Self>, ev: &billing::Event) -> Result<Outcome, String> {
         use billing::Kind;
         match &ev.kind {
             Kind::CheckoutCompleted {
@@ -843,7 +920,7 @@ impl Platform {
                     alerts::info(
                         "ignored a Checkout Session for an instance this control plane does not know",
                     );
-                    return Ok(());
+                    return Ok(Outcome::Unmatched);
                 };
                 if f.get("status").and_then(J::as_str) == Some("deleted") {
                     // Paid for an instance that was deleted meanwhile (its Checkout page stayed
@@ -856,7 +933,7 @@ impl Platform {
                     alerts::alert(&format!(
                         "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
                     ));
-                    return Ok(());
+                    return Ok(Outcome::Handled);
                 }
                 // The ids are kept whatever the payment says, so the later events find it.
                 self.patch(
@@ -886,13 +963,13 @@ impl Platform {
                 period_end,
             } => {
                 let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
-                    return Ok(());
+                    return Ok(Outcome::Unmatched);
                 };
                 if let Some(t) = period_end {
                     self.paid_until_to(&id, &f, *t)?;
                 }
                 if !self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
-                    return Ok(());
+                    return Ok(Outcome::Handled);
                 }
                 match f.get("status").and_then(J::as_str).unwrap_or("") {
                     "awaiting_payment" => {
@@ -914,7 +991,7 @@ impl Platform {
             }
             Kind::PaymentFailed { subscription } => {
                 let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
-                    return Ok(());
+                    return Ok(Outcome::Unmatched);
                 };
                 if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)?
                     && f.get("status").and_then(J::as_str) == Some("running")
@@ -924,7 +1001,7 @@ impl Platform {
             }
             Kind::SubscriptionDeleted { subscription } => {
                 let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
-                    return Ok(());
+                    return Ok(Outcome::Unmatched);
                 };
                 if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)?
                     && !matches!(
@@ -948,13 +1025,13 @@ impl Platform {
                 period_end,
             } => {
                 let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
-                    return Ok(());
+                    return Ok(Outcome::Unmatched);
                 };
                 if let Some(t) = period_end {
                     self.paid_until_to(&id, &f, *t)?;
                 }
                 if !self.is_current(&id, &f, ev.created, PLAN_EVENT_AT)? {
-                    return Ok(());
+                    return Ok(Outcome::Handled);
                 }
                 if let Some(p) = plan.as_deref().filter(|p| {
                     plans::plan(p).is_some() && f.get("plan").and_then(J::as_str) != Some(*p)
@@ -964,8 +1041,9 @@ impl Platform {
                 }
             }
             Kind::Ignored => {}
+            Kind::WrongMode => return Ok(Outcome::Unmatched),
         }
-        Ok(())
+        Ok(Outcome::Handled)
     }
 
     // ---- what the account holder does -----------------------------------------------------
@@ -991,12 +1069,15 @@ impl Platform {
             })
     }
 
-    /// Move an instance to another plan: the subscription (when there is one) and the AI key
-    /// follow. The new plan must allow the account's instance count. Only a running instance
-    /// whose payments are up to date can change plan (an instance that is past due, suspended,
-    /// not yet paid for, still being made, failed or being deleted cannot), and the new allowance
-    /// is put on the key only after Stripe has confirmed the new price, which for a dearer plan
-    /// means the difference was invoiced and paid (audit BIL4, PRX8).
+    /// Move an instance to another plan: the subscription and the AI key follow. The new plan
+    /// must allow the account's instance count. Only a running instance whose payments are up
+    /// to date can change plan (an instance that is past due, suspended, not yet paid for, still
+    /// being made, failed or being deleted cannot), and the new allowance is put on the key only
+    /// after Stripe has confirmed the new price, which for a dearer plan means the difference
+    /// was invoiced and paid (audit BIL4, PRX8). With billing on, an instance that has no
+    /// subscription cannot change plan at all: there is no price to move, and the allowance would
+    /// grow for nothing (audit BIL8). With billing off (a local trial) nothing is charged and the
+    /// plan changes as before.
     pub fn change_plan(&self, token: &str, id: &str, plan_id: &str) -> Result<Instance, String> {
         let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
         let (i, f) = self.owned(token, id)?;
@@ -1008,6 +1089,13 @@ impl Platform {
         }
         if i.plan == plan.id {
             return Ok(i);
+        }
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("");
+        if sub.is_empty() && self.billing().is_some() {
+            return Err(PLAN_NEEDS_SUBSCRIPTION.into());
         }
         let live = self
             .list(token)?
@@ -1022,10 +1110,6 @@ impl Platform {
                 if plan.instances == 1 { "" } else { "s" }
             ));
         }
-        let sub = f
-            .get("stripe_subscription")
-            .and_then(J::as_str)
-            .unwrap_or("");
         if !sub.is_empty() {
             self.billing()
                 .ok_or("billing is not set up")?
@@ -1164,6 +1248,33 @@ impl Platform {
         if let Err(e) = r {
             eprintln!("platform: the record of instance {id} could not be updated: {e}");
         }
+    }
+
+    /// Like `finish_record`, for a write that rests on a read taken before a slow call: the patch
+    /// is applied only if the record still holds the values in `expect` (compare-and-set). False
+    /// when it had moved on, or the write could not be made; nothing is written then.
+    pub(crate) fn finish_record_if(&self, id: &str, patch: &Fields, expect: &[(&str, J)]) -> bool {
+        let step = obop_storage::Op::Patch {
+            model: TABLE.into(),
+            id: id.into(),
+            patch: patch.clone(),
+            expect: expect
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), v.clone()))
+                .collect(),
+        };
+        let r =
+            obop_storage::fault::patiently(60, std::time::Duration::from_secs(1), || {
+                match self.backend.apply_checked(std::slice::from_ref(&step)) {
+                    Ok(()) => Ok(true),
+                    Err(obop_storage::ApplyError::Conflict { .. }) => Ok(false),
+                    Err(obop_storage::ApplyError::Storage(e)) => Err(e),
+                }
+            });
+        r.unwrap_or_else(|e| {
+            eprintln!("platform: the record of instance {id} could not be updated: {e}");
+            false
+        })
     }
 
     fn set_phase(&self, id: &str, phase: &str) {

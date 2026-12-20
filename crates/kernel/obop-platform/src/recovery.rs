@@ -338,11 +338,38 @@ impl Platform {
                         if secs > 0 {
                             std::thread::sleep(Duration::from_secs(secs));
                         }
+                        // The wait was long and the record may have moved on (the subscription
+                        // ended and the instance is suspended): no key and no service are made
+                        // for an instance that is no longer being set up (audit BIL3, PRX5).
+                        if !self.still_provisioning(id) {
+                            return;
+                        }
                     }
                     Next::Later | Next::Over => return,
                 },
             }
         }
+    }
+
+    /// Whether the record is still `provisioning`. When it is not, the work ends here: what the
+    /// last attempt made was cleaned up when it failed, so what is left is the sign of life
+    /// (the phase text and the lease), which is taken off so that the record does not claim that
+    /// work is under way. A record that cannot be read is left as it is: the lease runs out and
+    /// the reconciler takes the instance up again.
+    fn still_provisioning(&self, id: &str) -> bool {
+        let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
+            return false;
+        };
+        if f.get("status").and_then(J::as_str) == Some("provisioning") {
+            return true;
+        }
+        let mut p = Fields::new();
+        p.insert("phase".into(), J::from(""));
+        p.insert("lease_until".into(), J::from(0u64));
+        p.insert("next_attempt_at".into(), J::from(0u64));
+        p.insert("attempt_started_at".into(), J::from(0u64));
+        self.finish_record(id, &p);
+        false
     }
 
     /// One attempt. A provisioner that panics is a failed attempt like any other.
@@ -353,25 +380,34 @@ impl Platform {
 
     fn provisioned(&self, id: &str, p: provision::Provisioned) {
         // An instance whose subscription ended while it was being set up stays what it became.
-        let _g = patient(|| self.backend.lock("platform.instances")).ok();
-        let status = patient(|| self.backend.get(TABLE, id))
-            .ok()
-            .flatten()
-            .and_then(|f| f.get("status").and_then(J::as_str).map(String::from))
-            .unwrap_or_default();
-        let mut patch = Fields::new();
-        if status == "provisioning" {
-            patch.insert("status".into(), J::from("running"));
+        let status = {
+            let _g = patient(|| self.backend.lock("platform.instances")).ok();
+            let status = patient(|| self.backend.get(TABLE, id))
+                .ok()
+                .flatten()
+                .and_then(|f| f.get("status").and_then(J::as_str).map(String::from))
+                .unwrap_or_default();
+            let mut patch = Fields::new();
+            if status == "provisioning" {
+                patch.insert("status".into(), J::from("running"));
+            }
+            patch.insert("phase".into(), J::from(""));
+            patch.insert("error".into(), J::from(""));
+            patch.insert("failure".into(), J::from(""));
+            patch.insert("url".into(), J::from(p.url));
+            patch.insert("external_id".into(), J::from(p.external_id));
+            patch.insert("lease_until".into(), J::from(0u64));
+            patch.insert("attempt_started_at".into(), J::from(0u64));
+            patch.insert("next_attempt_at".into(), J::from(0u64));
+            self.finish_record(id, &patch);
+            status
+        };
+        // The end of the subscription asked for a block while this attempt had made no key yet,
+        // so the block found nothing to do. The key made since is blocked here, after the lock is
+        // let go (the call to the proxy is a network call).
+        if status == "suspended" {
+            self.sync_key(id, "block");
         }
-        patch.insert("phase".into(), J::from(""));
-        patch.insert("error".into(), J::from(""));
-        patch.insert("failure".into(), J::from(""));
-        patch.insert("url".into(), J::from(p.url));
-        patch.insert("external_id".into(), J::from(p.external_id));
-        patch.insert("lease_until".into(), J::from(0u64));
-        patch.insert("attempt_started_at".into(), J::from(0u64));
-        patch.insert("next_attempt_at".into(), J::from(0u64));
-        self.finish_record(id, &patch);
     }
 
     /// An attempt failed: clean up after it, count it, and decide what comes next.
