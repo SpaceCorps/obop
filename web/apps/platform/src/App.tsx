@@ -22,6 +22,7 @@ import {
   type Wording,
 } from "@obop/ui";
 import {
+  NETWORK,
   aiUsage,
   billingPortal,
   create,
@@ -35,8 +36,9 @@ import {
   type PlanId,
 } from "./api.ts";
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
+import { NAME_MAX, checkName } from "./names.ts";
 import { PlanPicker, tokens, usePlans } from "./plans.tsx";
-import { clock, phaseText, serverMessage } from "./serverMessage.ts";
+import { clock, nameProblem, phaseText, serverMessage } from "./serverMessage.ts";
 
 function stored(): string {
   try {
@@ -124,13 +126,17 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
             setError(null);
             const email = String(f.get("email"));
             const password = String(f.get("password"));
-            const r =
-              mode === "signup" ? await signup(email, password) : await login(email, password);
-            setBusy(false);
-            if (!r.ok) return setError(() => serverMessage(r.error));
-            if ("mfa_required" in r.value && r.value.mfa_required && r.value.mfa_token)
-              return setStep(r.value.mfa_token);
-            if (r.value.token) onToken(r.value.token);
+            try {
+              const r =
+                mode === "signup" ? await signup(email, password) : await login(email, password);
+              if (!r.ok) return setError(() => serverMessage(r.error));
+              if ("mfa_required" in r.value && r.value.mfa_required && r.value.mfa_token)
+                return setStep(r.value.mfa_token);
+              if (r.value.token) onToken(r.value.token);
+            } finally {
+              // However the call ended, the button is usable again (D110, audit SGN12).
+              setBusy(false);
+            }
           }}
         >
           <h1 className="auth-logo">
@@ -295,7 +301,10 @@ export function App() {
   const [plan, setPlan] = useState<PlanId>("solo");
   const [autonomy, setAutonomy] = useState(DEFAULT_AUTONOMY);
   const [paying, setPaying] = useState(false);
-  const { list: planList, billing: payFirst } = usePlans();
+  // The name as typed. The address it becomes is shown while it is typed (D110, audit SGN9).
+  const [name, setName] = useState("");
+  const [nameSeen, setNameSeen] = useState(false);
+  const { list: planList, billing: payFirst, failed: plansFailed, retry: retryPlans } = usePlans();
   // Stripe sends the person back with ?checkout=success or cancelled.
   const [back] = useState(() => new URLSearchParams(window.location.search).get("checkout"));
   useEffect(() => {
@@ -310,7 +319,9 @@ export function App() {
     if (!token) return;
     const r = await list(token);
     if (r.ok) setInstances(r.value.instances);
-    else setToken("");
+    // Only an ended session signs the person out. A lost request or a server that is
+    // restarting leaves the list as it was; the next poll asks again.
+    else if (r.status === 401) setToken("");
   }, [token, setToken]);
 
   useEffect(() => {
@@ -331,6 +342,9 @@ export function App() {
   }, [busy, refresh]);
 
   if (!token) return <Auth onToken={setToken} />;
+
+  // What the name becomes, as the server will read it.
+  const verdict = checkName(name);
 
   return (
     <div className="shell">
@@ -384,8 +398,7 @@ export function App() {
                           {i.url}
                         </a>
                       )}
-                      {i.status === "failed" &&
-                        t("Failed: {error}", { error: serverMessage(i.error) })}
+                      {i.status === "failed" && serverMessage(i.error)}
                       {i.status === "awaiting_payment" &&
                         t("The instance is created when the payment goes through.")}
                       {i.status === "past_due" &&
@@ -429,36 +442,69 @@ export function App() {
           className="create panel"
           onSubmit={async (e) => {
             e.preventDefault();
-            const form = e.currentTarget;
-            const name = String(new FormData(form).get("name"));
+            if (!verdict.ok) return setNameSeen(true);
             setPaying(true);
-            const r = await create(token, name, plan, autonomy);
-            setPaying(false);
-            if (r.ok && r.value.checkout_url) {
-              // Stripe takes the payment and sends the person back here.
-              window.location.assign(r.value.checkout_url);
-              return;
+            try {
+              const r = await create(token, name, plan, autonomy);
+              if (r.ok && r.value.checkout_url) {
+                // Stripe takes the payment and sends the person back here.
+                window.location.assign(r.value.checkout_url);
+                return;
+              }
+              if (r.ok) {
+                setError(null);
+                setName("");
+                setNameSeen(false);
+              } else if (r.code === NETWORK) {
+                // No answer: the server may or may not have made the instance.
+                setError(() =>
+                  t("Could not tell whether the instance was created. Check the list above."),
+                );
+              } else setError(() => serverMessage(r.error));
+              await refresh();
+            } finally {
+              // However the call ended, the button is usable again (D110, audit SGN12).
+              setPaying(false);
             }
-            if (r.ok) {
-              setError(null);
-              form.reset();
-            } else setError(() => serverMessage(r.error));
-            await refresh();
           }}
         >
           <h3>{t("New instance")}</h3>
-          <PlanPicker list={planList} value={plan} onChange={setPlan} />
+          <PlanPicker
+            list={planList}
+            failed={plansFailed}
+            onRetry={retryPlans}
+            value={plan}
+            onChange={setPlan}
+          />
           <Input
             label={t("Name")}
             name="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => setNameSeen(true)}
             placeholder={t("Acme Trading")}
+            autoComplete="off"
             required
-            minLength={3}
-            maxLength={30}
-            hint={t("3 to 30 characters. It becomes part of the address.")}
+            maxLength={NAME_MAX}
+            hint={
+              verdict.ok
+                ? t("Name in its address: {slug}", { slug: verdict.slug })
+                : t("3 to 30 characters. It becomes part of the address.")
+            }
+            error={
+              nameSeen && name.trim() !== "" && !verdict.ok
+                ? nameProblem(verdict.problem)
+                : undefined
+            }
           />
           <AutonomySlider value={autonomy} onChange={setAutonomy} />
-          <Button type="submit" variant="primary" icon="plus" loading={paying}>
+          <Button
+            type="submit"
+            variant="primary"
+            icon="plus"
+            loading={paying}
+            disabled={planList === null}
+          >
             {payFirst ? t("Pay and create") : t("Create")}
           </Button>
         </form>

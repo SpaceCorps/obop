@@ -48,9 +48,12 @@ export type AiUsage = {
   resets_at: string | null;
 };
 
-type Result<T> =
+export type Result<T> =
   | { ok: true; value: T }
   | { ok: false; error: string; status: number; code: string };
+
+/** The code of a call that got no answer at all: status 0, `serverMessage` words it. */
+export const NETWORK = "network";
 
 async function request<T>(
   token: string,
@@ -58,14 +61,22 @@ async function request<T>(
   path: string,
   body?: object,
 ): Promise<Result<T>> {
-  const res = await fetch(path, {
-    method,
-    headers: {
-      "content-type": "application/json",
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // The network dropped, the server is restarting or the request was blocked. Never a
+    // rejection: a page must not freeze on "loading" or stay busy because a request was lost
+    // (D110, audit SGN12). Whether the server saw it first is unknown.
+    return { ok: false, error: NETWORK, status: 0, code: NETWORK };
+  }
   const json = await res.json().catch(() => ({}));
   return res.ok
     ? { ok: true, value: json as T }
