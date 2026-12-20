@@ -5,7 +5,7 @@
 // "choose apps" are kept in the instance settings (`setting.update`), the same for every admin.
 import { useEffect, useState } from "react";
 import { Button, Icon, pageBrand, t } from "@obop/ui";
-import { aggregate, call, loadSettings, saveSettings, type Settings } from "./api.ts";
+import { aggregate, call, updateSettings, type Settings } from "./api.ts";
 import { modulesHref } from "./modules/route.ts";
 import { href } from "./route.ts";
 import { autonomyGet } from "./ai/aiApi.ts";
@@ -33,12 +33,15 @@ export function SetupCard({
   settings,
   onSettings,
   hasContacts,
+  notify,
 }: {
   token: string;
   settings: Settings;
   onSettings: (s: Settings) => void;
   /** Whether the Contacts app is installed and readable. */
   hasContacts: boolean;
+  /** Tells the person that a change could not be kept. */
+  notify?: (text: string, tone?: "ok" | "error" | "info") => void;
 }) {
   const setup = (settings as WithSetup).setup ?? {};
   const [counts, setCounts] = useState<{
@@ -125,11 +128,12 @@ export function SetupCard({
   /** Keep a change of the setup in the instance settings, on top of what is stored now. */
   const keep = async (patch: Setup) => {
     setBusy(true);
-    const fresh = (await loadSettings(token)) as WithSetup;
-    const next: WithSetup = { ...fresh, setup: { ...fresh.setup, ...patch } };
-    const r = await saveSettings(token, next);
+    const r = await updateSettings(token, (fresh) => ({
+      setup: { ...(fresh as WithSetup).setup, ...patch },
+    }));
     setBusy(false);
-    if (r.kind === "ok") onSettings(next);
+    if (r.kind === "ok") onSettings(r.settings);
+    else notify?.(t("Could not save"), "error");
   };
 
   return (

@@ -1,5 +1,11 @@
 import { Suspense, lazy, useEffect, useId, useState } from "react";
-import { saveSettings, type ModuleMeta, type Settings, type Theme } from "./api.ts";
+import {
+  updateSettings,
+  type AppLayout,
+  type ModuleMeta,
+  type Settings,
+  type Theme,
+} from "./api.ts";
 import { AppIcon, type App } from "./Chrome.tsx";
 import { DetailPanel } from "./modules/DetailPanel.tsx";
 import { ModulesPage } from "./modules/ModulesPage.tsx";
@@ -193,7 +199,9 @@ export function Customize(p: Props) {
           {tab === "updates" && <UpdatesPage token={p.token} notify={p.notify} />}
           {tab === "build" && <BuildTab {...p} />}
           {tab === "security" && <SecurityTab {...p} />}
-          {tab === "ai" && <AiSettings token={p.token} notify={p.notify} />}
+          {tab === "ai" && (
+            <AiSettings token={p.token} notify={p.notify} onSettings={p.onSettings} />
+          )}
           {tab === "mail" && (
             <MailTab
               token={p.token}
@@ -299,15 +307,14 @@ function LanguageSection({ settings, isAdmin, token, onSettings, notify }: Props
         {isAdmin && (
           <Button
             onClick={async () => {
-              const next: Settings = {
-                ...settings,
-                language: isPseudo(i18n.lang) ? settings.language : i18n.lang,
+              // Only the two keys of this section are written; the rest is what the server holds now.
+              const r = await updateSettings(token, () => ({
+                ...(isPseudo(i18n.lang) ? {} : { language: i18n.lang }),
                 currency,
-              };
-              const r = await saveSettings(token, next);
+              }));
               if (r.kind === "ok") {
-                onSettings(next);
-                await setInstanceDefaults({ language: next.language, currency });
+                onSettings(r.settings);
+                await setInstanceDefaults({ language: r.settings.language, currency });
                 notify(t("Set as the default for everyone"));
               } else notify(t("Could not save"), "error");
             }}
@@ -407,10 +414,9 @@ function ThemeTab(props: Props) {
           {isAdmin && (
             <Button
               onClick={async () => {
-                const next = { ...settings, theme };
-                const r = await saveSettings(token, next);
+                const r = await updateSettings(token, () => ({ theme }));
                 if (r.kind === "ok") {
-                  onSettings(next);
+                  onSettings(r.settings);
                   rememberTheme(null);
                   notify(t("Set as the default for everyone"));
                 } else notify(t("Could not save"), "error");
@@ -495,10 +501,10 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
   const real = apps.filter((a) => a.id !== "customize");
   const layout = settings.apps ?? {};
   const hidden = new Set(layout.hidden ?? []);
-  const save = async (next: Settings["apps"]) => {
-    const s = { ...settings, apps: next };
-    const r = await saveSettings(token, s);
-    if (r.kind === "ok") onSettings(s);
+  // A change is made to the layout the server holds when it is saved, not to the one drawn here.
+  const save = async (change: (current: AppLayout) => AppLayout) => {
+    const r = await updateSettings(token, (fresh) => ({ apps: change(fresh.apps ?? {}) }));
+    if (r.kind === "ok") onSettings(r.settings);
     else notify(t("Could not save"), "error");
   };
   const move = (i: number, d: number) => {
@@ -506,7 +512,7 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
     const j = i + d;
     if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-    void save({ ...layout, order: ids });
+    void save((l) => ({ ...l, order: ids }));
   };
   if (!isAdmin)
     return (
@@ -530,7 +536,7 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
               onBlur={async (e) => {
                 const name = e.target.value;
                 if (name !== a.name)
-                  await save({ ...layout, names: { ...layout.names, [a.id]: name } });
+                  await save((l) => ({ ...l, names: { ...l.names, [a.id]: name } }));
                 // Kept until the save is answered, so the field does not flash the old name.
                 setTyped((m) =>
                   Object.fromEntries(Object.entries(m).filter(([id]) => id !== a.id)),
@@ -541,22 +547,22 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
               type="color"
               value={a.color.startsWith("#") ? a.color : "#6d3fd0"}
               aria-label={t("Colour of {name}", { name: a.name })}
-              onChange={(e) =>
-                void save({ ...layout, colors: { ...layout.colors, [a.id]: e.target.value } })
-              }
+              onChange={(e) => {
+                const color = e.target.value;
+                void save((l) => ({ ...l, colors: { ...l.colors, [a.id]: color } }));
+              }}
             />
             <label className="check">
               <input
                 type="checkbox"
                 checked={!hidden.has(a.id)}
-                onChange={(e) =>
-                  void save({
-                    ...layout,
-                    hidden: e.target.checked
-                      ? [...hidden].filter((h) => h !== a.id)
-                      : [...hidden, a.id],
-                  })
-                }
+                onChange={(e) => {
+                  const shown = e.target.checked;
+                  void save((l) => {
+                    const others = (l.hidden ?? []).filter((h) => h !== a.id);
+                    return { ...l, hidden: shown ? others : [...others, a.id] };
+                  });
+                }}
               />
               {t("Shown")}
             </label>
@@ -581,7 +587,7 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
         ))}
       </ul>
       <div>
-        <Button onClick={() => save({})}>{t("Reset the launcher")}</Button>
+        <Button onClick={() => save(() => ({}))}>{t("Reset the launcher")}</Button>
       </div>
     </div>
   );

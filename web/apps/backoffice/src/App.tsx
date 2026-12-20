@@ -257,6 +257,14 @@ export function App() {
     [dismiss],
   );
   useHostNotices(notify);
+
+  // What a writer of the settings saved, as the server holds it now: the page's copy follows, and
+  // the theme is drawn again from it. The writers read the settings afresh before they save, so
+  // this copy is for drawing only, never the base of a save.
+  const applySettings = useCallback((s: Settings) => {
+    setSettings(s);
+    applyTheme(resolveTheme(s.theme));
+  }, []);
   // A new page clears what an older one said; a toast from the last moment (the save that moved
   // here) stays.
   useEffect(() => {
@@ -534,10 +542,7 @@ export function App() {
                       { replace: false },
                     )
                   }
-                  onSettings={(s) => {
-                    setSettings(s);
-                    applyTheme(resolveTheme(s.theme));
-                  }}
+                  onSettings={applySettings}
                   onModulesChanged={() => void refresh()}
                   notify={notify}
                 />
@@ -564,6 +569,7 @@ export function App() {
                   token={token}
                   settings={settings}
                   onSettings={setSettings}
+                  notify={notify}
                 />
               )}
             </Suspense>
@@ -781,12 +787,14 @@ function Home({
   token,
   settings,
   onSettings,
+  notify,
 }: {
   apps: AppT[];
   isAdmin: boolean;
   token: string;
   settings: Settings;
   onSettings: (s: Settings) => void;
+  notify: (text: string, tone?: Tone) => void;
 }) {
   const [q, setQ] = useState("");
   const listed = apps.filter(onLauncher);
@@ -833,6 +841,7 @@ function Home({
             settings={settings}
             onSettings={onSettings}
             hasContacts={apps.some((a) => a.id === "base")}
+            notify={notify}
           />
         )}
         {!q && recent.length > 0 && (

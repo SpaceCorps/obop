@@ -3,19 +3,23 @@
 // step "Choose how much the agent does".
 import { useEffect, useState } from "react";
 import { Notice, Spinner, Switch, t } from "@obop/ui";
-import { loadSettings, saveSettings, type Settings } from "../api.ts";
+import { loadSettings, updateSettings, type Settings } from "../api.ts";
 import { aiStatus, autonomyGet, clampLevel, type Autonomy } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
 
+/** The `ai` key of the instance settings: the switch, the level and the modules kept from the model. */
 type WithAi = Settings & { ai?: { enabled?: boolean } };
 
 export function AiSettings({
   token,
   notify,
+  onSettings,
 }: {
   token: string;
   notify: (text: string, tone?: "ok" | "error" | "info") => void;
+  /** The settings as the server holds them after a change, for the page's copy. */
+  onSettings: (s: Settings) => void;
 }) {
   const [ready, setReady] = useState(false);
   const [available, setAvailable] = useState(true);
@@ -40,11 +44,15 @@ export function AiSettings({
 
   async function toggle(on: boolean) {
     setBusy(true);
-    const fresh = (await loadSettings(token)) as WithAi;
-    const r = await saveSettings(token, { ...fresh, ai: { ...fresh.ai, enabled: on } } as Settings);
+    // Only `ai.enabled` is written, into the `ai` key the server holds now: the level, the modules
+    // kept from the model and every other setting stay as they are. A read that fails saves nothing.
+    const r = await updateSettings(token, (fresh) => ({
+      ai: { ...(fresh as WithAi).ai, enabled: on },
+    }));
     setBusy(false);
     if (r.kind === "ok") {
       setEnabled(on);
+      onSettings(r.settings);
       aiStatusChanged();
     } else notify(t("The setting could not be saved. Try again."), "error");
   }
@@ -70,6 +78,7 @@ export function AiSettings({
         key={String(ready)}
         token={token}
         initial={level}
+        onSettings={onSettings}
         onSaved={(n) => {
           setLevel(n);
           aiStatusChanged();
