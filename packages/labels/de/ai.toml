@@ -140,7 +140,7 @@ description = "status: warum der Agent nicht nutzbar ist, falls er es nicht ist"
 
 [labels.de.model.ai.field.model]
 label = "Modell"
-description = "status: das Modell, das es anfragt"
+description = "status: das Modell, das angefragt wird: das, das die Instanz unter den erlaubten gewählt hat, sonst der Standard"
 
 [labels.de.model.ai.field.plan]
 label = "Tarif"
@@ -189,3 +189,31 @@ description = "Die Autonomiestufe (0 Nur lesen, 1 Lesen und entwerfen, 2 Assiste
 [labels.de.model.ai.action.autonomy_set]
 label = "Autonomie festlegen"
 description = "Die Autonomiestufe setzen: level angeben, 0 bis 3. Erfordert platform.admin, nur für Personen; der Agent kann seine eigene Stufe nicht erhöhen"
+
+[labels.de.model.ai_session.field.deleted_messages]
+label = "Gelöschte Nachrichten"
+description = "delete: wie viele Nachrichten das Löschen entfernt hat"
+
+[labels.de.model.ai_session.field.turn_stopped]
+label = "Durchlauf gestoppt"
+description = "delete: wahr, wenn ein Durchlauf des Chats lief; er schreibt nichts mehr und seine Antwort sagt, dass der Chat gelöscht ist"
+
+[labels.de.model.ai_message.field.note]
+label = "Vermerk"
+description = "Gesetzt bei einer Zeile, die der Server schreibt, um zu sagen, wie ein Durchlauf endete (der Status: failed, capped, unavailable, rejected, allowance_used oder disabled); der Text sagt, was geändert wurde. Wird nie vom Modell geschrieben"
+
+[labels.de.model.ai.field.changed]
+label = "Geändert"
+description = "send: die Aufrufe des Durchlaufs, die Daten geändert haben: name, status (ok: angewendet, proposed: wartet auf eine Person) und plan_id"
+
+[labels.de.model.ai.field.models]
+label = "Modelle"
+description = "status: die Modelle, die diese Instanz nutzen darf (das erste ist der Standard)"
+
+[labels.de.model.ai.field.model_note]
+label = "Modellhinweis"
+description = "status: warum das verwendete Modell nicht das gewählte ist, falls das so ist"
+
+[labels.de.model.ai.field.allowance]
+label = "Kontingent"
+description = "status: was der KI-Dienst über das Kontingent dieser Instanz sagt: spent_usd, limit_usd und resets_at, jeweils null, wenn unbekannt; null, wenn der Dienst nichts sagt"

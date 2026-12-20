@@ -411,10 +411,14 @@
         "type": "object"
       },
       "ai_message": {
-        "description": "One message of a chat: what the person typed, what the agent answered, or what a tool returned. Personal data that the agent read is kept as mask tokens and put back, for the owner who reads it, from the chat's own sealed vault; the model only ever gets the tokens. Only the owner of the chat reads it. Filter by session and order by seq",
+        "description": "One message of a chat: what the person typed, what the agent answered, or what a tool returned. Personal data that the agent read is kept as mask tokens and put back, for the owner who reads it, from the chat's own sealed vault; the model only ever gets the tokens. Only the owner of the chat reads it. Filter by session and order by seq; to show the newest messages of a long chat order by seq descending with a limit, and page back with before (the seq of the oldest one shown)",
         "properties": {
           "content": {
             "description": "The text. Mask tokens of personal data are put back for the owner who reads it; what is stored and what the model gets is the token (personal data: agents see it masked)",
+            "type": "string"
+          },
+          "note": {
+            "description": "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used or disabled); the text says what was changed. Never written by the model",
             "type": "string"
           },
           "owner": {
@@ -444,7 +448,7 @@
             "type": "integer"
           },
           "session": {
-            "description": "The chat it belongs to",
+            "description": "The chat it belongs to (unique)",
             "type": "string"
           },
           "tool_calls": {
@@ -463,6 +467,10 @@
             "description": "Hidden from the default list when true",
             "type": "boolean"
           },
+          "deleted_messages": {
+            "description": "delete: how many messages the delete removed",
+            "type": "integer"
+          },
           "message_count": {
             "description": "How many messages the chat holds",
             "type": "integer"
@@ -474,7 +482,7 @@
             "type": "string"
           },
           "owner": {
-            "description": "The account that owns the chat",
+            "description": "The account that owns the chat (unique)",
             "type": "string"
           },
           "preview": {
@@ -490,6 +498,10 @@
           "title": {
             "description": "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked)",
             "type": "string"
+          },
+          "turn_stopped": {
+            "description": "delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -4000,6 +4012,10 @@
                     "description": "Hidden from the default list when true",
                     "type": "boolean"
                   },
+                  "deleted_messages": {
+                    "description": "delete: how many messages the delete removed",
+                    "type": "integer"
+                  },
                   "message_count": {
                     "description": "How many messages the chat holds",
                     "type": "integer"
@@ -4011,7 +4027,7 @@
                     "type": "string"
                   },
                   "owner": {
-                    "description": "The account that owns the chat",
+                    "description": "The account that owns the chat (unique)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -4030,6 +4046,10 @@
                     "description": "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked)",
                     "maxLength": 2048,
                     "type": "string"
+                  },
+                  "turn_stopped": {
+                    "description": "delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone",
+                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -4844,6 +4864,10 @@
                     "description": "Hidden from the default list when true",
                     "type": "boolean"
                   },
+                  "deleted_messages": {
+                    "description": "delete: how many messages the delete removed",
+                    "type": "integer"
+                  },
                   "id": {
                     "type": "string"
                   },
@@ -4858,7 +4882,7 @@
                     "type": "string"
                   },
                   "owner": {
-                    "description": "The account that owns the chat",
+                    "description": "The account that owns the chat (unique)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -4877,6 +4901,10 @@
                     "description": "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked)",
                     "maxLength": 2048,
                     "type": "string"
+                  },
+                  "turn_stopped": {
+                    "description": "delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone",
+                    "type": "boolean"
                   }
                 },
                 "required": [

@@ -140,7 +140,7 @@ description = "status : pourquoi l'agent n'est pas utilisable, le cas échéant"
 
 [labels.fr.model.ai.field.model]
 label = "Modèle"
-description = "status : le modèle interrogé"
+description = "status : le modèle demandé : celui que l'instance a choisi parmi les modèles autorisés, sinon celui par défaut"
 
 [labels.fr.model.ai.field.plan]
 label = "Offre"
@@ -189,3 +189,31 @@ description = "Le niveau d'autonomie (0 Lecture seule, 1 Lecture et brouillon, 2
 [labels.fr.model.ai.action.autonomy_set]
 label = "Définir l'autonomie"
 description = "Définir le niveau d'autonomie : indiquez level, de 0 à 3. Nécessite platform.admin, réservé aux personnes ; l'agent ne peut pas relever son propre niveau"
+
+[labels.fr.model.ai_session.field.deleted_messages]
+label = "Messages supprimés"
+description = "delete : combien de messages la suppression a retirés"
+
+[labels.fr.model.ai_session.field.turn_stopped]
+label = "Tour arrêté"
+description = "delete : vrai si un tour du chat était en cours ; il n'écrit plus et sa réponse dit que le chat est supprimé"
+
+[labels.fr.model.ai_message.field.note]
+label = "Remarque"
+description = "Posée sur une ligne que le serveur écrit pour dire comment un tour s'est terminé (le statut : failed, capped, unavailable, rejected, allowance_used ou disabled) ; le texte dit ce qui a été modifié. Jamais écrite par le modèle"
+
+[labels.fr.model.ai.field.changed]
+label = "Modifié"
+description = "send : les appels du tour qui ont modifié des données : name, status (ok : appliqué, proposed : attend une personne) et plan_id"
+
+[labels.fr.model.ai.field.models]
+label = "Modèles"
+description = "status : les modèles que cette instance peut utiliser (le premier est celui par défaut)"
+
+[labels.fr.model.ai.field.model_note]
+label = "Remarque sur le modèle"
+description = "status : pourquoi le modèle utilisé n'est pas celui qui a été choisi, le cas échéant"
+
+[labels.fr.model.ai.field.allowance]
+label = "Quota"
+description = "status : ce que le service d'IA indique du quota de cette instance : spent_usd, limit_usd et resets_at, chacun null s'il est inconnu ; null si le service ne le dit pas"

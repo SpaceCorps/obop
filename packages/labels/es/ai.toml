@@ -140,7 +140,7 @@ description = "status: por qué el agente no se puede usar, cuando no se puede"
 
 [labels.es.model.ai.field.model]
 label = "Modelo"
-description = "status: el modelo al que consulta"
+description = "status: el modelo que pide: el que la instancia eligió entre los permitidos, si no el predeterminado"
 
 [labels.es.model.ai.field.plan]
 label = "Plan"
@@ -189,3 +189,31 @@ description = "El nivel de autonomía (0 Solo lectura, 1 Lectura y borrador, 2 A
 [labels.es.model.ai.action.autonomy_set]
 label = "Fijar autonomía"
 description = "Fijar el nivel de autonomía: indique level, de 0 a 3. Requiere platform.admin, solo para personas; el agente no puede subir su propio nivel"
+
+[labels.es.model.ai_session.field.deleted_messages]
+label = "Mensajes eliminados"
+description = "delete: cuántos mensajes eliminó el borrado"
+
+[labels.es.model.ai_session.field.turn_stopped]
+label = "Turno detenido"
+description = "delete: verdadero si un turno del chat estaba en curso; deja de escribir y su respuesta dice que el chat fue eliminado"
+
+[labels.es.model.ai_message.field.note]
+label = "Nota"
+description = "Se pone en una fila que escribe el servidor para decir cómo terminó un turno (el estado: failed, capped, unavailable, rejected, allowance_used o disabled); el texto dice qué se cambió. Nunca la escribe el modelo"
+
+[labels.es.model.ai.field.changed]
+label = "Cambiado"
+description = "send: las llamadas del turno que cambiaron datos: name, status (ok: aplicado, proposed: espera a una persona) y plan_id"
+
+[labels.es.model.ai.field.models]
+label = "Modelos"
+description = "status: los modelos que esta instancia puede usar (el primero es el predeterminado)"
+
+[labels.es.model.ai.field.model_note]
+label = "Nota del modelo"
+description = "status: por qué el modelo en uso no es el elegido, cuando es así"
+
+[labels.es.model.ai.field.allowance]
+label = "Cupo"
+description = "status: lo que el servicio de IA dice del cupo de esta instancia: spent_usd, limit_usd y resets_at, cada uno null si se desconoce; null si el servicio no lo dice"

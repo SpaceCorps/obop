@@ -140,7 +140,7 @@ description = "status: dlaczego agent jest nieużyteczny, jeśli tak jest"
 
 [labels.pl.model.ai.field.model]
 label = "Model"
-description = "status: model, o który pyta"
+description = "status: model, o który prosi: ten, który instancja wybrała spośród dozwolonych, w przeciwnym razie domyślny"
 
 [labels.pl.model.ai.field.plan]
 label = "Plan"
@@ -189,3 +189,31 @@ description = "Poziom autonomii (0 Tylko odczyt, 1 Odczyt i szkice, 2 Asystent, 
 [labels.pl.model.ai.action.autonomy_set]
 label = "Ustaw autonomię"
 description = "Ustaw poziom autonomii: podaj level, od 0 do 3. Wymaga platform.admin, tylko dla osób; agent nie może podnieść własnego poziomu"
+
+[labels.pl.model.ai_session.field.deleted_messages]
+label = "Usunięte wiadomości"
+description = "delete: ile wiadomości usunięto"
+
+[labels.pl.model.ai_session.field.turn_stopped]
+label = "Tura zatrzymana"
+description = "delete: prawda, gdy tura czatu trwała; przestaje zapisywać, a jej odpowiedź mówi, że czat został usunięty"
+
+[labels.pl.model.ai_message.field.note]
+label = "Adnotacja"
+description = "Ustawiana w wierszu, który zapisuje serwer, by powiedzieć, jak zakończyła się tura (status: failed, capped, unavailable, rejected, allowance_used lub disabled); tekst mówi, co zmieniono. Nigdy nie pisze jej model"
+
+[labels.pl.model.ai.field.changed]
+label = "Zmieniono"
+description = "send: wywołania tury, które zmieniły dane: name, status (ok: zastosowano, proposed: czeka na osobę) i plan_id"
+
+[labels.pl.model.ai.field.models]
+label = "Modele"
+description = "status: modele, z których ta instancja może korzystać (pierwszy jest domyślny)"
+
+[labels.pl.model.ai.field.model_note]
+label = "Uwaga o modelu"
+description = "status: dlaczego używany model nie jest tym, który wybrano, jeśli tak jest"
+
+[labels.pl.model.ai.field.allowance]
+label = "Limit"
+description = "status: co usługa AI mówi o limicie tej instancji: spent_usd, limit_usd i resets_at, każde null, gdy nieznane; null, gdy usługa tego nie podaje"

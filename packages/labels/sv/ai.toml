@@ -140,7 +140,7 @@ description = "status: varför agenten inte kan användas, när den inte kan det
 
 [labels.sv.model.ai.field.model]
 label = "Modell"
-description = "status: modellen den frågar"
+description = "status: modellen som efterfrågas: den instansen valde bland de tillåtna, annars standard"
 
 [labels.sv.model.ai.field.plan]
 label = "Plan"
@@ -189,3 +189,31 @@ description = "Autonominivån (0 Endast läsa, 1 Läsa och utkast, 2 Assistent, 
 [labels.sv.model.ai.action.autonomy_set]
 label = "Ställ in autonomi"
 description = "Ställ in autonominivån: ange level, 0 till 3. Kräver platform.admin, endast personer; agenten kan inte höja sin egen nivå"
+
+[labels.sv.model.ai_session.field.deleted_messages]
+label = "Raderade meddelanden"
+description = "delete: hur många meddelanden raderingen tog bort"
+
+[labels.sv.model.ai_session.field.turn_stopped]
+label = "Tur stoppad"
+description = "delete: sant om en tur i chatten pågick; den skriver inte mer och dess svar säger att chatten är raderad"
+
+[labels.sv.model.ai_message.field.note]
+label = "Anteckning"
+description = "Sätts på en rad som servern skriver för att säga hur en tur slutade (status: failed, capped, unavailable, rejected, allowance_used eller disabled); texten säger vad som ändrades. Skrivs aldrig av modellen"
+
+[labels.sv.model.ai.field.changed]
+label = "Ändrat"
+description = "send: turens anrop som ändrade data: name, status (ok: genomfört, proposed: väntar på en person) och plan_id"
+
+[labels.sv.model.ai.field.models]
+label = "Modeller"
+description = "status: de modeller som den här instansen får använda (den första är standard)"
+
+[labels.sv.model.ai.field.model_note]
+label = "Modellanteckning"
+description = "status: varför modellen som används inte är den som valdes, när så är fallet"
+
+[labels.sv.model.ai.field.allowance]
+label = "Kvot"
+description = "status: vad AI-tjänsten säger om den här instansens kvot: spent_usd, limit_usd och resets_at, var och en null när okänd; null när tjänsten inte säger något"
