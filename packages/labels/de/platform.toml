@@ -889,7 +889,7 @@ description = "Der Hinweis auf Spanisch: ein einfacher Text mit höchstens 240 Z
 
 [labels.de.model.instance_brand.field.logo_svg]
 label = "Logo (SVG)"
-description = "Eingabe von configure: der Text einer SVG-Datei, höchstens 16 KiB, eine strenge Teilmenge (Formen und Pfade in einfachen Farben; kein Skript, kein Text, kein Bild, kein Link). Gespeichert wird der kanonische Text, den der Server neu geschrieben hat, nie die Eingabe; get gibt ihn nicht zurück. Leer löscht ihn, und das Logo wird dann aus dem Namen gezeichnet"
+description = "Eingabe von configure: der Text einer SVG-Datei, höchstens 256 KiB, eine strenge Teilmenge (Formen und Pfade in einfachen Farben; kein Skript, kein Text, kein Bild, kein Link). Gespeichert wird der kanonische Text, den der Server neu geschrieben hat, nie die Eingabe; get gibt ihn nicht zurück. Leer löscht ihn, und das Logo wird dann aus dem Namen gezeichnet"
 
 [labels.de.model.instance_brand.field.hide_product_docs]
 label = "Produktdokumentation ausblenden"

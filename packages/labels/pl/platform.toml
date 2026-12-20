@@ -889,7 +889,7 @@ description = "Komunikat w języku hiszpańskim: jeden zwykły tekst, najwyżej 
 
 [labels.pl.model.instance_brand.field.logo_svg]
 label = "Logo (SVG)"
-description = "Dane wejściowe configure: tekst pliku SVG, najwyżej 16 KiB, ścisły podzbiór (kształty i ścieżki w jednolitych kolorach; bez skryptu, tekstu, obrazu i linku). Zapisywany jest tekst kanoniczny, który serwer przepisał, nigdy dane wejściowe; get go nie zwraca. Puste usuwa go, a logo jest wtedy rysowane z nazwy"
+description = "Dane wejściowe configure: tekst pliku SVG, najwyżej 256 KiB, ścisły podzbiór (kształty i ścieżki w jednolitych kolorach; bez skryptu, tekstu, obrazu i linku). Zapisywany jest tekst kanoniczny, który serwer przepisał, nigdy dane wejściowe; get go nie zwraca. Puste usuwa go, a logo jest wtedy rysowane z nazwy"
 
 [labels.pl.model.instance_brand.field.hide_product_docs]
 label = "Ukryj dokumentację produktu"

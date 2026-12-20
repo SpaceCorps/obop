@@ -225,7 +225,7 @@ fn hostile_artworks() -> Vec<(&'static str, String)> {
                 "<svg xmlns=\"{ns}\" viewBox=\"0 0 64 64\" onload=\"alert(1)\"><path d=\"M 0 0\"/></svg>"
             ),
         ),
-        ("17 KiB", format!("{M_ARTWORK}{}", " ".repeat(17 * 1024))),
+        ("257 KiB", format!("{M_ARTWORK}{}", " ".repeat(257 * 1024))),
         (
             "a number with an exponent",
             format!(
@@ -648,7 +648,7 @@ fn each_hostile_artwork_falls_back_with_the_code_and_the_reason_of_the_reader() 
         ("a form in a closed root", "svg_malformed"),
         ("a link", "svg_element"),
         ("an onload attribute", "svg_attribute"),
-        ("17 KiB", "svg_too_large"),
+        ("257 KiB", "svg_too_large"),
         ("a number with an exponent", "svg_value"),
         ("a number over the bound", "svg_value"),
         ("a number of 25 characters", "svg_value"),

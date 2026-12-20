@@ -21,8 +21,12 @@ export type LogoChange =
   | { kind: "replace"; text: string; file: string }
   | { kind: "remove" };
 
-/** The most the artwork may be, in bytes (the strict reader of the server refuses more). */
-export const LOGO_MAX_BYTES = 16 * 1024;
+/**
+ * The most the artwork may be, in bytes (the strict reader of the server refuses more). It is the
+ * limit of the server's reader, `obop_brand::svg::MAX_BYTES` (D111), and `brand.fixtures.json`
+ * holds both to the same number.
+ */
+export const LOGO_MAX_BYTES = 256 * 1024;
 /** The limits of the texts, in characters; the server counts them too and is the judge. */
 export const LIMITS = { name: 40, slug: 30, title: 60, message: 240 } as const;
 
@@ -149,7 +153,7 @@ export function previewBrand(form: Form, v: string): PageBrand {
   };
 }
 
-/** Whether a file the person chose can be the artwork: an SVG of at most 16 KiB. */
+/** Whether a file the person chose can be the artwork: an SVG of at most 256 KiB. */
 export function artworkProblem(file: {
   name: string;
   size: number;

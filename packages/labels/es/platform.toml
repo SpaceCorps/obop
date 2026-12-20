@@ -889,7 +889,7 @@ description = "El mensaje en español: un texto sencillo de 240 caracteres como 
 
 [labels.es.model.instance_brand.field.logo_svg]
 label = "Logotipo (SVG)"
-description = "Entrada de configure: el texto de un archivo SVG, 16 KiB como máximo, un subconjunto estricto (formas y trazados en colores lisos; sin script, texto, imagen ni enlace). Lo que se guarda es el texto canónico que el servidor reescribió, nunca la entrada; get no lo devuelve. Vacío lo borra, y el logotipo se dibuja entonces a partir del nombre"
+description = "Entrada de configure: el texto de un archivo SVG, 256 KiB como máximo, un subconjunto estricto (formas y trazados en colores lisos; sin script, texto, imagen ni enlace). Lo que se guarda es el texto canónico que el servidor reescribió, nunca la entrada; get no lo devuelve. Vacío lo borra, y el logotipo se dibuja entonces a partir del nombre"
 
 [labels.es.model.instance_brand.field.hide_product_docs]
 label = "Ocultar la documentación del producto"
