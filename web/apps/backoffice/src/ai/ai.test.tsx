@@ -7,10 +7,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import { SignIn } from "../SignIn.tsx";
-import { AiEntry } from "./AiEntry.tsx";
+import { TopBar } from "../Chrome.tsx";
+import { AiEntry, AiPage } from "./AiEntry.tsx";
+import { AiSettings } from "./AiSettings.tsx";
 import { AutonomySlider } from "./AutonomySlider.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
-import { dayHeading, groupByDay } from "./words.ts";
+import { dayHeading, groupByDay, welcome } from "./words.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,7 +22,20 @@ let calls: { command: string; body: Record<string, unknown> }[];
 let status: Record<string, unknown> | null;
 let sessions: Record<string, unknown>[];
 let messages: Record<string, unknown>[];
-let sendAnswer: () => Response;
+/** The rows of a chat by its id, where a test wants a chat of its own; any other chat has `messages`. */
+let messagesBy: Record<string, Record<string, unknown>[]>;
+/** The cursors the server hands out, and what they lead to. */
+let sessionNext: string | null;
+let moreSessions: Record<string, unknown>[];
+let messageNext: string | null;
+let olderMessages: Record<string, unknown>[];
+/** The status of each plan the cards ask about (`plan.get`). */
+let plans: Record<string, string>;
+/** While set, `ai_message.list` waits for it (a chat that is slow to load). */
+let gate: Promise<void> | null;
+/** The status `setting.get` answers with, when it is not 200. */
+let settingsFail: number | null;
+let sendAnswer: () => Response | Promise<Response>;
 /** The commands the signed-in person may call (`GET /api/commands`); null: the catalogue cannot be read. */
 let catalogue: string[] | null;
 /** The status `ai.autonomy_set` answers with. */
@@ -48,13 +63,22 @@ beforeEach(async () => {
       id: "m2",
       role: "assistant",
       content: "Three are overdue.",
-      tool_calls: [{ name: "invoice__list", input: { state: "open" } }],
+      tool_calls: [{ id: "c1", name: "invoice__list", input: { state: "open" }, status: "ok" }],
       recorded_at: now(),
     },
   ];
+  messagesBy = {};
+  sessionNext = null;
+  moreSessions = [];
+  messageNext = null;
+  olderMessages = [];
+  plans = { "plan-9": "waiting" };
+  gate = null;
+  settingsFail = null;
   sendAnswer = () =>
     json(200, {
       value: {
+        status: "ok",
         messages: [
           { id: "m4", role: "assistant", content: "Done, I proposed it.", plan_ids: ["plan-9"] },
         ],
@@ -77,8 +101,15 @@ beforeEach(async () => {
       switch (command) {
         case "ai.status":
           return status ? json(200, { value: status }) : json(404, {});
-        case "ai_session.list":
-          return json(200, { value: sessions });
+        case "ai_session.list": {
+          // The filter says which half: the live chats or the archived ones.
+          const archived = JSON.stringify(body.filter ?? []).includes('"value":true');
+          if (body.cursor === "more-chats") return json(200, { value: moreSessions });
+          return json(200, {
+            value: sessions.filter((s) => Boolean(s.archived) === archived),
+            ...(sessionNext && !archived ? { next_cursor: sessionNext } : {}),
+          });
+        }
         case "ai_session.search":
           return json(200, {
             value: {
@@ -89,8 +120,19 @@ beforeEach(async () => {
           });
         case "ai_session.create":
           return json(200, { value: { id: "s-new", title: "", modified_at: now() } });
-        case "ai_message.list":
-          return json(200, { value: messages });
+        case "ai_message.list": {
+          if (gate) await gate;
+          if (body.cursor === "older") return json(200, { value: olderMessages });
+          const chat = String((body.filter as { value?: unknown }[] | undefined)?.[0]?.value);
+          return json(200, {
+            value: messagesBy[chat] ?? messages,
+            ...(messageNext ? { next_cursor: messageNext } : {}),
+          });
+        }
+        case "plan.get":
+          return plans[String(body.id)]
+            ? json(200, { value: { id: body.id, status: plans[String(body.id)] } })
+            : json(404, {});
         case "ai.send":
           return sendAnswer();
         case "ai.autonomy_set":
@@ -100,6 +142,11 @@ beforeEach(async () => {
         case "ai.autonomy_get":
           return json(200, { value: { level: 2, stored: false } });
         case "setting.get":
+          return settingsFail
+            ? json(settingsFail, { error: "down" })
+            : json(200, { value: { id: "instance", value: settingsText } });
+        case "setting.update":
+          settingsText = String(body.value);
           return json(200, { value: { id: "instance", value: settingsText } });
         default:
           return json(404, {});
@@ -122,6 +169,10 @@ afterEach(() => {
 });
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+/** A few rounds, for work that starts more work (a send, the re-read after it, the plan cards). */
+const settleAll = async () => {
+  for (let i = 0; i < 4; i++) await settle();
+};
 const mount = async (el: React.ReactNode) => {
   await act(async () => root.render(el));
   await settle();
@@ -205,7 +256,13 @@ describe("the history", () => {
     const of = (c: string) => calls.find((x) => x.command === c)?.body;
     // `order` is a list of {field, dir}; a string is refused with a 400 by the real server.
     expect(of("ai_session.list")?.order).toEqual([{ field: "modified_at", dir: "desc" }]);
-    expect(of("ai_message.list")?.order).toEqual([{ field: "seq", dir: "asc" }]);
+    // The live chats only: the archived ones are asked for on their own.
+    expect(of("ai_session.list")?.filter).toEqual([{ field: "archived", op: "eq", value: false }]);
+    // The newest messages first, so a long chat shows its end; the panel puts them in order.
+    expect(of("ai_message.list")?.order).toEqual([{ field: "seq", dir: "desc" }]);
+    // A cursor is sent only after the server has handed one out.
+    expect(of("ai_session.list")).not.toHaveProperty("cursor");
+    expect(of("ai_message.list")).not.toHaveProperty("cursor");
   });
 
   it("lists the chats under day headings and opens one", async () => {
@@ -275,7 +332,7 @@ describe("sending", () => {
   async function say(text: string) {
     typeInto(q<HTMLTextAreaElement>(".ai-composer textarea")!, text);
     await press(q(".ai-composer textarea")!, "Enter");
-    await settle();
+    await settleAll();
   }
 
   it("makes a chat, sends on Enter and shows the answer with a proposal card", async () => {
@@ -352,18 +409,71 @@ describe("sending", () => {
     await openSheet();
     expect(document.body.textContent).toContain("AI is not set up");
     expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(true);
+    // It names where the model is set up, which is not a screen of the back office (audit UI6).
+    expect(document.body.textContent).toContain(
+      "The assistant is not set up on this instance. An administrator sets it up in the instance's environment.",
+    );
+    expect(document.body.textContent).not.toContain("Customize, AI");
   });
 
-  it("shows the allowance meter when the server reports one", async () => {
+  it("shows what the allowance has spent of its limit, and the day it starts again", async () => {
     status = {
       enabled: true,
       configured: true,
       autonomy: 2,
-      allowance: { used_tokens: 2500, cap_tokens: 10000, resets_at: "2027-01-01T00:00:00Z" },
+      allowance: { spent_usd: 1, limit_usd: 4, resets_at: "2027-01-15T12:00:00Z" },
     };
     await openSheet();
-    expect(q("[role=meter]")?.getAttribute("aria-valuenow")).toBe("2500");
-    expect(document.body.textContent).toContain("25% of this month's AI allowance used.");
+    const meter = q("[role=meter]")!;
+    expect(meter.getAttribute("aria-valuenow")).toBe("1");
+    expect(meter.getAttribute("aria-valuemax")).toBe("4");
+    expect(meter.getAttribute("aria-valuetext")).toBe("25% of this month's AI allowance used");
+    expect(document.body.textContent).toContain(
+      "$1.00 of $4.00 of this month's AI allowance used.",
+    );
+    expect(document.body.textContent).toContain("Starts again on January 15.");
+    // Not spent yet: the person can still ask.
+    expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(false);
+  });
+
+  it("draws no meter when the server does not know the allowance, and no wrong zero", async () => {
+    status = { enabled: true, configured: true, autonomy: 2, allowance: null };
+    await openSheet();
+    expect(q("[role=meter]")).toBeNull();
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      allowance: { spent_usd: null, limit_usd: 4 },
+    };
+    await mount(<AiEntry token="tok2" />);
+    expect(q("[role=meter]")).toBeNull();
+  });
+
+  it("blocks the composer while the allowance is spent, and not after the day it renewed", async () => {
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      allowance: { spent_usd: 4, limit_usd: 4, resets_at: "2999-01-01T00:00:00Z" },
+    };
+    await openSheet();
+    expect(document.body.textContent).toContain("This month's AI allowance is used");
+    expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(true);
+    expect(q("[role=meter]")?.getAttribute("aria-valuetext")).toBe(
+      "100% of this month's AI allowance used",
+    );
+  });
+
+  it("does not block on a spent allowance whose day has passed", async () => {
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      allowance: { spent_usd: 4, limit_usd: 4, resets_at: "2020-01-01T00:00:00Z" },
+    };
+    await openSheet();
+    expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(false);
   });
 });
 
@@ -406,7 +516,9 @@ describe("the autonomy slider", () => {
       said.push(q(".ai-slider-meaning")!.textContent!);
     }
     expect(said[0]).toBe("Read only. Reads and answers. Changes nothing.");
-    expect(said[1]).toBe("Read and draft. Also drafts records. Nothing is posted, sent or paid.");
+    expect(said[1]).toBe(
+      "Read and draft. Also creates and edits records, and they apply at once. It cannot post, send, pay or delete.",
+    );
     expect(said[3]).toContain("It can never approve anything or touch users and keys.");
   });
 
@@ -617,5 +729,863 @@ describe("the first-run step", () => {
     await settle();
     expect(calls.find((c) => c.command === "ai.autonomy_set")?.body).toEqual({ level: 2 });
     expect(done).toHaveBeenCalledWith("obop_t", "root", false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The turn and the panel: what must outlive the sheet, and what is said when a turn does not answer
+// (audit UI2, UI16, ABU8, ABU7, UI3).
+// ---------------------------------------------------------------------------------------------
+
+const box = () => q<HTMLTextAreaElement>(".ai-composer textarea")!;
+/** The words that tell a person the assistant is at work (the composer is held while they show). */
+const WORKING = "The assistant is working…";
+const note = () => q<HTMLElement>(".ai-problem [role=status], .ai-problem [role=alert]");
+
+describe("a turn that outlives the chat that is open", () => {
+  let release: (r: Response) => void;
+  const hold = () => {
+    sendAnswer = () => new Promise<Response>((r) => (release = r));
+  };
+  const ask = async (text: string) => {
+    typeInto(box(), text);
+    await press(box(), "Enter");
+    await settleAll();
+  };
+  const openChat = async (title: string) => {
+    await act(async () => button("Chat history")!.click());
+    await settle();
+    await act(async () => button(title)!.click());
+    await settleAll();
+  };
+  const answerOk = () =>
+    act(async () => release(json(200, { value: { status: "ok", messages: [], plan_ids: [] } })));
+
+  it("frees the composer in another chat and puts the late answer in its own chat only", async () => {
+    messagesBy = { s2: [{ id: "o1", role: "user", content: "An old question" }] };
+    await openSheet();
+    hold();
+    // The server makes the chat when the panel asks, and stores the question when the turn begins.
+    sessions.unshift({ id: "s-new", title: "Slow question", modified_at: now(), archived: false });
+    messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
+    await ask("Slow question");
+    expect(box().disabled).toBe(true);
+    expect(document.body.textContent).toContain(WORKING);
+    await openChat("Old plan");
+    // Another chat is free: its composer works and nothing says "working" there.
+    expect(box().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(WORKING);
+    expect(document.body.textContent).toContain("An old question");
+    messagesBy["s-new"] = [
+      { id: "n1", role: "user", content: "Slow question" },
+      { id: "n2", role: "assistant", content: "The slow answer" },
+    ];
+    await answerOk();
+    await settleAll();
+    // The answer is not drawn in the chat the person is in now, and nothing stays held.
+    expect(document.body.textContent).not.toContain("The slow answer");
+    expect(box().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(WORKING);
+    // It is in its own chat.
+    await openChat("Slow question");
+    expect(document.body.textContent).toContain("The slow answer");
+    expect(box().disabled).toBe(false);
+  });
+
+  it("knows that the chat is still working when the person comes back to it", async () => {
+    await openSheet();
+    hold();
+    sessions.unshift({ id: "s-new", title: "Slow question", modified_at: now(), archived: false });
+    messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
+    await ask("Slow question");
+    await openChat("Old plan");
+    expect(box().disabled).toBe(false);
+    await openChat("Slow question");
+    expect(document.body.textContent).toContain(WORKING);
+    expect(box().disabled).toBe(true);
+    await answerOk();
+    await settleAll();
+    expect(box().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(WORKING);
+  });
+
+  it("keeps the turn running when the sheet is closed, and shows the answer when it is opened again", async () => {
+    await openSheet();
+    hold();
+    await ask("Slow question");
+    messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
+    await press(document.body, "Escape");
+    expect(q("[role=dialog]")).toBeNull();
+    await act(async () => button("AI assistant")!.click());
+    await settleAll();
+    // The same chat, with its question, still working: it does not look idle and it cannot be asked twice.
+    expect(document.body.textContent).toContain("Slow question");
+    expect(document.body.textContent).toContain(WORKING);
+    expect(box().disabled).toBe(true);
+    messagesBy["s-new"] = [
+      { id: "n1", role: "user", content: "Slow question" },
+      { id: "n2", role: "assistant", content: "The slow answer" },
+    ];
+    await answerOk();
+    await settleAll();
+    expect(document.body.textContent).toContain("The slow answer");
+    expect(box().disabled).toBe(false);
+    expect(calls.filter((c) => c.command === "ai.send")).toHaveLength(1);
+  });
+
+  it("lets the answer of a closed sheet be there when it is opened later", async () => {
+    await openSheet();
+    hold();
+    await ask("Slow question");
+    messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
+    await press(document.body, "Escape");
+    messagesBy["s-new"] = [
+      { id: "n1", role: "user", content: "Slow question" },
+      { id: "n2", role: "assistant", content: "The slow answer" },
+    ];
+    await answerOk();
+    await settleAll();
+    await act(async () => button("AI assistant")!.click());
+    await settleAll();
+    expect(document.body.textContent).toContain("The slow answer");
+    expect(box().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(WORKING);
+  });
+
+  it("does not start a second turn in a chat that is working", async () => {
+    await openSheet();
+    hold();
+    await ask("Slow question");
+    typeInto(box(), "A second one");
+    await press(box(), "Enter");
+    await settleAll();
+    expect(calls.filter((c) => c.command === "ai.send")).toHaveLength(1);
+  });
+
+  it("does not leave the thread on its spinner when a new chat is started while a chat loads", async () => {
+    await openSheet();
+    let open: () => void = () => {};
+    gate = new Promise<void>((r) => (open = r));
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Old plan")!.click());
+    expect(q("[aria-label='Loading the chat']")).toBeTruthy();
+    await act(async () => button("New chat")!.click());
+    await act(async () => {
+      gate = null;
+      open();
+    });
+    await settleAll();
+    expect(q("[aria-label='Loading the chat']")).toBeNull();
+    expect(document.body.textContent).toContain("How can I help?");
+  });
+
+  it("shows the question once when the chat cannot be read again after the turn", async () => {
+    await openSheet();
+    // The reply carries the person's row and the assistant's; the re-read of the chat fails.
+    sendAnswer = () =>
+      json(200, {
+        value: {
+          status: "ok",
+          messages: [
+            { id: "u1", role: "user", content: "Hello twice" },
+            { id: "a1", role: "assistant", content: "Hi there" },
+          ],
+          plan_ids: [],
+        },
+      });
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let sent = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).startsWith("/api/ai/send")) sent = true;
+        if (sent && String(url).startsWith("/api/ai_message/list")) return json(500, {});
+        return answer(url, init);
+      }),
+    );
+    await ask("Hello twice");
+    const bubbles = [...document.querySelectorAll(".ai-msg.mine .ai-bubble")];
+    expect(bubbles.filter((b) => b.textContent?.includes("Hello twice"))).toHaveLength(1);
+    expect(document.body.textContent).toContain("Hi there");
+  });
+});
+
+describe("what the panel keeps while the sheet is closed", () => {
+  it("keeps the draft and the open chat, and forgets them at sign-out", async () => {
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Overdue invoices")!.click());
+    await settleAll();
+    typeInto(box(), "half a thought");
+    await settle();
+    await press(document.body, "Escape");
+    expect(q("[role=dialog]")).toBeNull();
+    await act(async () => button("AI assistant")!.click());
+    await settleAll();
+    expect(box().value).toBe("half a thought");
+    expect(document.body.textContent).toContain("Three are overdue.");
+    // Signing out takes the entry away; the next sign-in starts clean.
+    await act(async () => root.render(<></>));
+    await settle();
+    await mount(<AiEntry token="tok" />);
+    await act(async () => button("AI assistant")!.click());
+    await settleAll();
+    expect(box().value).toBe("");
+    expect(document.body.textContent).not.toContain("Three are overdue.");
+  });
+
+  it("lets go of an answer that comes after the person signed out", async () => {
+    await openSheet();
+    let release: (r: Response) => void = () => {};
+    sendAnswer = () => new Promise<Response>((r) => (release = r));
+    typeInto(box(), "Slow question");
+    await press(box(), "Enter");
+    await settleAll();
+    await act(async () => root.render(<></>));
+    await settle();
+    await mount(<AiEntry token="tok" />);
+    await act(async () =>
+      release(
+        json(200, {
+          value: { status: "failed", notice: "Late news", messages: [], plan_ids: [] },
+        }),
+      ),
+    );
+    await settleAll();
+    await act(async () => button("AI assistant")!.click());
+    await settleAll();
+    expect(document.body.textContent).not.toContain("Late news");
+    expect(document.body.textContent).not.toContain(WORKING);
+    expect(box().value).toBe("");
+  });
+
+  it("ignores a held Ctrl+J, so the sheet does not open and close again and again", async () => {
+    await mount(<AiEntry token="tok" />);
+    await press(document.body, "j", { ctrlKey: true, repeat: true });
+    await settle();
+    expect(q("[role=dialog]")).toBeNull();
+    await press(document.body, "j", { ctrlKey: true });
+    await settle();
+    expect(q("[role=dialog]")).toBeTruthy();
+    await press(document.body, "j", { ctrlKey: true, repeat: true });
+    await settle();
+    expect(q("[role=dialog]")).toBeTruthy();
+  });
+});
+
+describe("when a turn does not end in an answer", () => {
+  const ask = async (text: string) => {
+    typeInto(box(), text);
+    await press(box(), "Enter");
+    await settleAll();
+  };
+  /** A reply of the server that stored the person's message, as it does once a turn has begun. */
+  const stored = (text: string, status: string, notice?: string) => () =>
+    json(200, {
+      value: {
+        status,
+        ...(notice === undefined ? {} : { notice }),
+        messages: [{ id: `u-${status}`, role: "user", content: text, seq: 1 }],
+        plan_ids: [],
+      },
+    });
+
+  it("says busy in the server's words, gives the words back and stores nothing", async () => {
+    await openSheet();
+    sendAnswer = () =>
+      json(200, {
+        value: {
+          status: "busy",
+          notice: "This chat is still answering your last message.",
+          messages: [],
+          plan_ids: [],
+        },
+      });
+    await ask("Again");
+    expect(note()?.textContent).toContain("This chat is still answering your last message.");
+    expect(box().value).toBe("Again");
+    expect(box().disabled).toBe(false);
+  });
+
+  it.each(["rejected", "capped", "unavailable", "failed", "a_status_nobody_has_heard_of"])(
+    "shows the server's sentence for %s where the person can read it, and keeps the stored message",
+    async (status) => {
+      await openSheet();
+      sendAnswer = stored("Please help", status, `Notice for ${status}.`);
+      await ask("Please help");
+      const shown = note();
+      expect(shown?.textContent).toContain(`Notice for ${status}.`);
+      // A status or an alert, so a screen reader says it.
+      expect(["status", "alert"]).toContain(shown?.getAttribute("role"));
+      // The chat holds the question: it is not put back to be sent twice.
+      expect(box().value).toBe("");
+      expect(box().disabled).toBe(false);
+    },
+  );
+
+  it("says something went wrong, in the person's language, when the server gave no sentence", async () => {
+    await openSheet();
+    sendAnswer = stored("Please help", "failed");
+    await ask("Please help");
+    expect(note()?.textContent).toContain("Something went wrong. Try again.");
+  });
+
+  it("gives the words back when the server did not begin the turn (disabled)", async () => {
+    await openSheet();
+    sendAnswer = () =>
+      json(200, {
+        value: {
+          status: "disabled",
+          notice: "Data flows could not be checked just now. Try again.",
+          messages: [],
+          plan_ids: [],
+        },
+      });
+    await ask("Please help");
+    expect(note()?.textContent).toContain("Data flows could not be checked just now.");
+    expect(box().value).toBe("Please help");
+    // A reply that may be transient does not shut the composer for good.
+    expect(box().disabled).toBe(false);
+  });
+
+  it("reads the chat again, so the thread is what the server stored", async () => {
+    await openSheet();
+    sendAnswer = stored("Please help", "capped", "Stopped after eight steps.");
+    messagesBy["s-new"] = [
+      { id: "u-capped", role: "user", content: "Please help", seq: 1 },
+      { id: "a-1", role: "assistant", content: "I got this far.", seq: 2 },
+    ];
+    await ask("Please help");
+    expect(document.body.textContent).toContain("I got this far.");
+    expect(document.querySelectorAll(".ai-msg.mine")).toHaveLength(1);
+    expect(box().value).toBe("");
+  });
+
+  it("gives the words back only when the call never reached the server", async () => {
+    await openSheet();
+    sendAnswer = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await ask("Please help");
+    expect(note()?.textContent).toContain("The server could not be reached. Try again.");
+    expect(box().value).toBe("Please help");
+    // The words are not in the thread as well: they are in the composer, to be sent again.
+    expect(q(".ai-thread")?.textContent).not.toContain("Please help");
+  });
+
+  it("does not give the words back when the call failed after the server stored them", async () => {
+    await openSheet();
+    sendAnswer = () => json(500, { error: "boom" });
+    messagesBy["s-new"] = [{ id: "u1", role: "user", content: "Please help", seq: 1 }];
+    await ask("Please help");
+    expect(box().value).toBe("");
+    expect(note()?.textContent).toContain("Your message was saved");
+    expect(document.querySelectorAll(".ai-msg.mine")).toHaveLength(1);
+  });
+
+  it("says the allowance is used when the server answers that status, and keeps the stored message", async () => {
+    await openSheet();
+    sendAnswer = stored("Please help", "allowance_used", "The allowance is used.");
+    await ask("Please help");
+    expect(document.body.textContent).toContain("This month's AI allowance is used");
+    expect(box().value).toBe("");
+    expect(box().disabled).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// What the thread shows: the steps, the cards, the welcome (audit UI4, UI5, UI6).
+// ---------------------------------------------------------------------------------------------
+
+describe("the thread", () => {
+  const openOld = async () => {
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Overdue invoices")!.click());
+    await settleAll();
+  };
+
+  it("names the command behind call_tool, marks a refused or failed step and shows its answer", async () => {
+    messagesBy.s1 = [
+      { id: "a1", role: "user", content: "Do it", seq: 1 },
+      {
+        id: "a2",
+        role: "assistant",
+        content: "One done, one refused.",
+        seq: 2,
+        tool_calls: [
+          { id: "c1", name: "search_tools", input: { query: "leads" }, status: "ok" },
+          {
+            id: "c2",
+            name: "call_tool",
+            input: { name: "lead__create", arguments: { name: "Acme" } },
+            status: "ok",
+          },
+          {
+            id: "c3",
+            name: "call_tool",
+            input: { name: "lead__delete", arguments: { id: "x" } },
+            status: "refused",
+          },
+          { id: "c4", name: "lead__update", input: { id: "l1" }, status: "error" },
+        ],
+      },
+      {
+        id: "a3",
+        role: "tool",
+        content: '{"created":"lead 1"}',
+        seq: 3,
+        tool_calls: [{ id: "c2", name: "lead__create", status: "ok" }],
+      },
+    ];
+    await openOld();
+    const steps = q("details.ai-steps")!;
+    const names = [...steps.querySelectorAll("ol > li > details > summary")].map(
+      (el) => el.textContent ?? "",
+    );
+    expect(names[0]).toContain("search tools");
+    expect(names[1]).toBe("lead create");
+    expect(names[2]).toBe("lead deleteRefused");
+    expect(names[3]).toBe("lead updateFailed");
+    expect(steps.textContent).not.toContain("call tool");
+    // The answer of a tool is the `tool` row of the chat, found by the call's id; that row is not a bubble.
+    expect(steps.textContent).toContain('"created": "lead 1"');
+    expect(document.querySelectorAll(".ai-msg")).toHaveLength(2);
+  });
+
+  it("says when the assistant gave no answer at all", async () => {
+    messagesBy.s1 = [
+      { id: "a1", role: "user", content: "Do it", seq: 1 },
+      { id: "a2", role: "assistant", content: "", seq: 2 },
+    ];
+    await openOld();
+    expect(document.body.textContent).toContain("The assistant gave no answer.");
+  });
+
+  it.each([
+    ["waiting", "Waiting for your approval", "Review"],
+    ["approved", "Approved", "Open"],
+    ["rejected", "Rejected", "Open"],
+    ["expired", "Expired", "Open"],
+    ["failed", "Failed", "Open"],
+  ])("tells a %s plan from one that still waits", async (state, title, go) => {
+    const id = `plan-${state}`;
+    plans = { [id]: state };
+    messagesBy.s1 = [
+      { id: "a1", role: "user", content: "Do it", seq: 1 },
+      { id: "a2", role: "assistant", content: "Proposed.", seq: 2, plan_ids: [id] },
+    ];
+    await openOld();
+    const card = q<HTMLAnchorElement>("a.ai-proposal")!;
+    expect(card.getAttribute("href")).toBe(`#/approvals?id=${id}`);
+    expect(card.querySelector("strong")?.textContent).toBe(title);
+    expect(card.querySelector(".ai-proposal-go")?.textContent).toBe(go);
+    // Only a plan that waits claims to wait.
+    expect(card.textContent?.includes("Review it in your approvals inbox")).toBe(
+      state === "waiting",
+    );
+  });
+
+  it("makes no claim about a plan it cannot read", async () => {
+    plans = {};
+    messagesBy.s1 = [
+      { id: "a1", role: "user", content: "Do it", seq: 1 },
+      { id: "a2", role: "assistant", content: "Proposed.", seq: 2, plan_ids: ["plan-unknown"] },
+    ];
+    await openOld();
+    const card = q<HTMLAnchorElement>("a.ai-proposal")!;
+    expect(card.querySelector("strong")?.textContent).toBe("Proposed change");
+    expect(card.textContent).not.toContain("Waiting");
+  });
+
+  it("finds the plan of a step whose message carries no plan ids", async () => {
+    plans = { "plan-step": "approved" };
+    messagesBy.s1 = [
+      { id: "a1", role: "user", content: "Do it", seq: 1 },
+      {
+        id: "a2",
+        role: "assistant",
+        content: "",
+        seq: 2,
+        tool_calls: [
+          { id: "c1", name: "lead__update", input: {}, status: "proposed", plan_id: "plan-step" },
+        ],
+      },
+    ];
+    await openOld();
+    expect(q("a.ai-proposal strong")?.textContent).toBe("Approved");
+  });
+});
+
+describe("the welcome", () => {
+  it.each([0, 1, 2, 3] as const)(
+    "shows what level %i does, as the words of that level",
+    async (level) => {
+      status = { enabled: true, configured: true, autonomy: level };
+      await openSheet();
+      expect(q(".ai-welcome .hint")?.textContent).toBe(welcome(level));
+    },
+  );
+
+  it("says that records are saved at once where the level applies them, and not where it does not", () => {
+    for (const level of [1, 3] as const) {
+      expect(welcome(level)).toContain("saved at once");
+      // The old text promised a review that does not happen at these levels.
+      expect(welcome(level)).not.toContain("for your approval first");
+    }
+    expect(welcome(0)).toContain("only read");
+    expect(welcome(2)).toContain("waits in your approvals inbox until you approve it");
+    for (const level of [0, 1, 2, 3] as const) {
+      expect(welcome(level)).not.toContain("setting");
+      expect(welcome(level)).not.toContain("draft something");
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The history and the long chat (audit UI13, UI15).
+// ---------------------------------------------------------------------------------------------
+
+describe("the history and the long chat", () => {
+  it("asks for the archived chats on their own, and for earlier chats only when the server has them", async () => {
+    sessions.push({ id: "s3", title: "Archived thing", modified_at: now(), archived: true });
+    sessionNext = "more-chats";
+    moreSessions = [
+      { id: "s9", title: "Much older chat", modified_at: "2019-05-01T10:00:00Z", archived: false },
+    ];
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await settleAll();
+    expect(document.body.textContent).not.toContain("Archived thing");
+    await act(async () => button("Show earlier chats")!.click());
+    await settleAll();
+    expect(
+      calls.some((c) => c.command === "ai_session.list" && c.body.cursor === "more-chats"),
+    ).toBe(true);
+    expect(document.body.textContent).toContain("Much older chat");
+    expect(button("Show earlier chats")).toBeUndefined();
+    await act(async () => button("Show archived chats")!.click());
+    await settleAll();
+    const asked = calls.filter((c) => c.command === "ai_session.list").at(-1)!;
+    expect(asked.body.filter).toEqual([{ field: "archived", op: "eq", value: true }]);
+    expect(document.body.textContent).toContain("Archived thing");
+    expect(document.body.textContent).not.toContain("Overdue invoices");
+    expect(button("Hide archived chats")).toBeTruthy();
+    await act(async () => button("Hide archived chats")!.click());
+    await settleAll();
+    expect(document.body.textContent).toContain("Overdue invoices");
+  });
+
+  it("offers no 'earlier chats' button when the server has no more", async () => {
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await settleAll();
+    expect(button("Show earlier chats")).toBeUndefined();
+  });
+
+  it("loads older messages in front of the ones shown, when the server has them", async () => {
+    messageNext = "older";
+    olderMessages = [{ id: "m0", role: "user", content: "An earlier question", seq: 0 }];
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Overdue invoices")!.click());
+    await settleAll();
+    expect(button("Load older messages")).toBeTruthy();
+    await act(async () => button("Load older messages")!.click());
+    await settleAll();
+    expect(calls.some((c) => c.command === "ai_message.list" && c.body.cursor === "older")).toBe(
+      true,
+    );
+    const text = q(".ai-thread")!.textContent ?? "";
+    expect(text.indexOf("An earlier question")).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf("An earlier question")).toBeLessThan(
+      text.indexOf("Which invoices are overdue?"),
+    );
+    expect(button("Load older messages")).toBeUndefined();
+  });
+
+  it("puts the rows of a page in the order of the chat, whatever order the server sends them in", async () => {
+    messagesBy.s1 = [
+      { id: "b2", role: "assistant", content: "The second", seq: 2 },
+      { id: "b1", role: "user", content: "The first", seq: 1 },
+    ];
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Overdue invoices")!.click());
+    await settleAll();
+    const text = q(".ai-thread")!.textContent ?? "";
+    expect(text.indexOf("The first")).toBeLessThan(text.indexOf("The second"));
+  });
+});
+
+describe("the model", () => {
+  it("is named in the header when the instance offers several, and not when it offers one", async () => {
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      model: "model-a",
+      models: ["model-a", "model-b"],
+    };
+    await openSheet();
+    expect(q(".ai-head .ai-model")?.textContent).toBe("model-a");
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      model: "model-a",
+      models: ["model-a"],
+    };
+    await mount(<AiEntry token="tok2" />);
+    await act(async () => button("AI assistant")!.click());
+    await settleAll();
+    expect(q(".ai-head .ai-model")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Customize, AI (audit UI6 and the settings leftovers).
+// ---------------------------------------------------------------------------------------------
+
+describe("Customize, AI", () => {
+  const notify = vi.fn();
+  const onSettings = vi.fn();
+  const screen = async () => {
+    notify.mockClear();
+    onSettings.mockClear();
+    await mount(<AiSettings token="tok" notify={notify} onSettings={onSettings} />);
+    await settleAll();
+  };
+  const sw = () => q<HTMLInputElement>("input[role=switch]");
+  const updates = () => calls.filter((c) => c.command === "setting.update");
+
+  it("says the environment switched the assistant off, and shows the switch off and unusable", async () => {
+    status = {
+      enabled: false,
+      configured: true,
+      autonomy: 2,
+      reason: "The AI assistant is switched off on this instance.",
+    };
+    settingsText = "{}";
+    await screen();
+    expect(document.body.textContent).toContain(
+      "The assistant is switched off in this instance's environment.",
+    );
+    expect(sw()?.checked).toBe(false);
+    expect(sw()?.disabled).toBe(true);
+    expect(updates()).toEqual([]);
+  });
+
+  it("lets an administrator turn the assistant on again when it was the setting that turned it off", async () => {
+    status = { enabled: false, configured: true, autonomy: 2, reason: "off" };
+    settingsText = JSON.stringify({ ai: { enabled: false } });
+    await screen();
+    expect(document.body.textContent).not.toContain("in this instance's environment");
+    expect(sw()?.checked).toBe(false);
+    expect(sw()?.disabled).toBe(false);
+    // Turned on: the server now says enabled. The screen reads the status again, so the old "off"
+    // is not taken for the environment's, and the switch stays on.
+    status = { enabled: true, configured: true, autonomy: 2 };
+    await act(async () => sw()!.click());
+    await settleAll();
+    expect(JSON.parse(String(updates().at(-1)?.body.value))).toEqual({ ai: { enabled: true } });
+    expect(sw()?.checked).toBe(true);
+    expect(sw()?.disabled).toBe(false);
+    expect(document.body.textContent).not.toContain("in this instance's environment");
+  });
+
+  it("says that no model is connected, and where it is set up", async () => {
+    status = {
+      enabled: true,
+      configured: false,
+      autonomy: 2,
+      reason: "AI is not set up on this instance.",
+    };
+    await screen();
+    expect(document.body.textContent).toContain(
+      "The assistant is not set up on this instance. An administrator sets it up in the instance's environment.",
+    );
+    expect(document.body.textContent).not.toContain("Customize, AI");
+  });
+
+  it("offers the models the server lists and saves the choice in ai.model, keeping every other key", async () => {
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      model: "model-a",
+      models: ["model-a", "model-b"],
+    };
+    settingsText = JSON.stringify({
+      ai: { enabled: true, autonomy: 1 },
+      theme: { accent: "#123456" },
+    });
+    await screen();
+    const pick = q<HTMLSelectElement>("select")!;
+    expect([...pick.options].map((o) => o.value)).toEqual(["model-a", "model-b"]);
+    expect(pick.value).toBe("model-a");
+    await act(async () => {
+      pick.value = "model-b";
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settleAll();
+    expect(JSON.parse(String(updates()[0]?.body.value))).toEqual({
+      ai: { enabled: true, autonomy: 1, model: "model-b" },
+      theme: { accent: "#123456" },
+    });
+    expect(notify).toHaveBeenCalledWith("Saved.", "ok");
+  });
+
+  it("offers no choice when the instance has one model", async () => {
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      model: "model-a",
+      models: ["model-a"],
+    };
+    await screen();
+    expect(q("select")).toBeNull();
+  });
+
+  it("shows an error with a retry, and no switch drawn from defaults, when the settings cannot be read", async () => {
+    settingsFail = 500;
+    await screen();
+    expect(sw()).toBeNull();
+    expect(document.body.textContent).toContain("The AI settings could not be read.");
+    settingsFail = null;
+    await act(async () => button("Try again")!.click());
+    await settleAll();
+    expect(sw()).toBeTruthy();
+    expect(document.body.textContent).not.toContain("could not be read");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The way into the page on the narrowest phones (audit UI7).
+// ---------------------------------------------------------------------------------------------
+
+describe("the account menu", () => {
+  const none = () => {};
+  const bar = (token?: string) => (
+    <TopBar
+      apps={[]}
+      current={undefined}
+      email="ann@example.test"
+      menuOpen={false}
+      hasMenu={false}
+      onMenu={none}
+      onLauncher={none}
+      onPalette={none}
+      onSignOut={none}
+      onTheme={none}
+      onBrand={none}
+      onSecurity={none}
+      token={token}
+    />
+  );
+  const items = async (token?: string) => {
+    await mount(bar(token));
+    await act(async () => q<HTMLButtonElement>("button.avatar-btn")!.click());
+    return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  };
+
+  it("offers the assistant, which opens its page, where the top-bar button has no room", async () => {
+    const all = await items("tok");
+    const item = all.find((el) => el.textContent?.includes("AI assistant"));
+    expect(item).toBeTruthy();
+    await act(async () => item!.click());
+    expect(location.hash).toBe("#/ai");
+  });
+
+  it("offers nothing when the assistant is off", async () => {
+    status = { enabled: false, configured: false, autonomy: 2 };
+    expect((await items("tok")).some((el) => el.textContent?.includes("AI assistant"))).toBe(false);
+  });
+});
+
+describe("the page", () => {
+  it("has the history beside the chat, and a button that switches between them on a narrow page", async () => {
+    await mount(<AiPage token="tok" />);
+    expect(q(".ai-page .ai-panel.ai-page")).toBeTruthy();
+    expect(q(".ai-page .ai-history-btn")).toBeTruthy();
+    await act(async () => button("Chat history")!.click());
+    expect(q(".ai-panel")?.getAttribute("data-view")).toBe("history");
+    await act(async () => button("Back to the chat")!.click());
+    expect(q(".ai-panel")?.getAttribute("data-view")).toBe("chat");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The autonomy chip (audit SET leftovers).
+// ---------------------------------------------------------------------------------------------
+
+describe("the autonomy chip, a choice that is not made", () => {
+  const writes = () => calls.filter((c) => c.command === "ai.autonomy_set").map((c) => c.body);
+  const slider = () => q<HTMLElement>("[role=slider]")!;
+  const openChip = async () => {
+    await openSheet();
+    await act(async () => button("Autonomy: Assistant. Change")!.click());
+  };
+  const focusOut = (el: Element) =>
+    act(async () => {
+      el.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    });
+
+  it("is dropped, not sent, when the person presses somewhere else on the page", async () => {
+    await openChip();
+    await press(slider(), "ArrowRight");
+    // The press lands on the composer; the focus that leaves the slider with it is no decision.
+    await act(async () => {
+      box().dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    });
+    await focusOut(slider());
+    await settle();
+    expect(writes()).toEqual([]);
+    expect(button("Autonomy: Assistant. Change")).toBeTruthy();
+  });
+
+  it("is sent when the person presses the chip's own button, or tabs away", async () => {
+    await openChip();
+    await press(slider(), "ArrowRight");
+    await act(async () => {
+      button("Autonomy: Assistant. Change")!.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+      );
+    });
+    await focusOut(slider());
+    await settle();
+    expect(writes()).toEqual([{ level: 3 }]);
+  });
+
+  it("frees the slider when the call throws, so the next choice can be made", async () => {
+    await openChip();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let broken = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (broken && String(url).startsWith("/api/ai/autonomy_set"))
+          return {
+            status: 200,
+            headers: new Headers(),
+            json: async () => ({}),
+            get ok(): boolean {
+              throw new Error("boom");
+            },
+          } as unknown as Response;
+        return answer(url, init);
+      }),
+    );
+    await press(slider(), "ArrowRight");
+    await press(slider(), "Enter");
+    await settle();
+    expect(document.body.textContent).toContain("The choice could not be saved. Try again.");
+    expect(slider().getAttribute("aria-disabled")).toBeNull();
+    broken = false;
+    await press(slider(), "ArrowRight");
+    await press(slider(), "Enter");
+    await settle();
+    expect(button("Autonomy: Full. Change")).toBeTruthy();
   });
 });

@@ -36,12 +36,20 @@ const CHAT: AiMessage[] = [
     content:
       "I found the product “Standard plan” (49.00 EUR) and proposed the new price of 51.45 EUR. It waits in your approvals inbox until you approve it.",
     tool_calls: [
-      { name: "product__search", input: { query: "Standard plan" }, output: { rows: 1 } },
-      { name: "product__update", input: { id: "p_12", price: "51.45" } },
+      { id: "c1", name: "product__search", input: { query: "Standard plan" }, status: "ok" },
+      {
+        id: "c2",
+        name: "product__update",
+        input: { id: "p_12", price: "51.45" },
+        status: "proposed",
+        plan_id: "plan-1",
+      },
     ],
     plan_ids: ["plan-1"],
   },
 ];
+/** What the tools answered, by the id of the call (the `tool` rows of the chat). */
+const OUTPUTS = { c1: JSON.stringify({ rows: 1 }) };
 
 function Slider({ start = 2 as Autonomy }: { start?: Autonomy }) {
   const [level, setLevel] = useState<Autonomy>(start);
@@ -65,13 +73,22 @@ export const Slider_Disabled: Story = {
 };
 
 /** A change the assistant proposed; the card only opens the approvals inbox. */
-export const Proposal: Story = { render: () => <ProposalCard planId="plan-1" /> };
+export const Proposal: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "1rem", maxInlineSize: "40rem" }}>
+      <ProposalCard planId="plan-1" state="waiting" />
+      <ProposalCard planId="plan-2" state="approved" />
+      <ProposalCard planId="plan-3" state="rejected" />
+      <ProposalCard planId="plan-4" />
+    </div>
+  ),
+};
 
 export const Conversation: Story = {
   render: () => (
     <div style={{ display: "grid", gap: "1rem", maxInlineSize: "40rem" }}>
       {CHAT.map((m) => (
-        <Message key={m.id} m={m} />
+        <Message key={m.id} m={m} outputs={OUTPUTS} plans={{ "plan-1": "waiting" }} />
       ))}
     </div>
   ),
@@ -102,15 +119,9 @@ export const History: Story = { render: () => <List /> };
 export const Allowance: Story = {
   render: () => (
     <div style={{ display: "grid", gap: "1rem", maxInlineSize: "30rem" }}>
-      <AllowanceMeter
-        allowance={{ used_tokens: 12000, cap_tokens: 50000, resets_at: "2027-01-01" }}
-      />
-      <AllowanceMeter
-        allowance={{ used_tokens: 43000, cap_tokens: 50000, resets_at: "2027-01-01" }}
-      />
-      <AllowanceMeter
-        allowance={{ used_tokens: 50000, cap_tokens: 50000, resets_at: "2027-01-01" }}
-      />
+      <AllowanceMeter allowance={{ spent_usd: 1.2, limit_usd: 4, resets_at: "2027-01-01" }} />
+      <AllowanceMeter allowance={{ spent_usd: 3.4, limit_usd: 4, resets_at: "2027-01-01" }} />
+      <AllowanceMeter allowance={{ spent_usd: 4, limit_usd: 4, resets_at: "2027-01-01" }} />
     </div>
   ),
 };
@@ -127,13 +138,13 @@ function useStubbedServer() {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
       const value =
         `${m[1]}.${m[2]}` === "ai_session.list"
-          ? SESSIONS
+          ? SESSIONS.map((s) => ({ ...s, modified_at: s.updated_at }))
           : `${m[1]}.${m[2]}` === "ai_message.list"
-            ? body.session === "s1"
+            ? body.filter?.[0]?.value === "s1"
               ? CHAT
               : []
             : `${m[1]}.${m[2]}` === "ai.send"
-              ? { messages: [], plan_ids: [] }
+              ? { status: "ok", messages: [], plan_ids: [] }
               : {};
       return new Response(JSON.stringify({ value }), {
         headers: { "content-type": "application/json" },
@@ -163,7 +174,7 @@ export const PanelWithAllowance: Story = {
     <Panel
       status={{
         ...STATUS,
-        allowance: { used_tokens: 41000, cap_tokens: 50000, resets_at: "2027-01-01" },
+        allowance: { spent_usd: 3.3, limit_usd: 4, resets_at: "2027-01-01" },
       }}
     />
   ),
@@ -173,7 +184,7 @@ export const PanelAllowanceUsed: Story = {
     <Panel
       status={{
         ...STATUS,
-        allowance: { used_tokens: 50000, cap_tokens: 50000, resets_at: "2027-01-01" },
+        allowance: { spent_usd: 4, limit_usd: 4, resets_at: "2999-01-01" },
       }}
     />
   ),
