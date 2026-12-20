@@ -3205,6 +3205,18 @@ pub use accounts::{AccountsApi, NewUser};
 pub use blobs::{BlobError, BlobService, Served, clean_filename, disposition};
 pub use brand::{DEFAULT_TITLE as DEFAULT_SITE_TITLE, FAVICON_KEY as SITE_FAVICON_KEY, SiteRead};
 pub use engine::bulk::has_stored_answer;
+
+/// Make the unique indexes (D57) that the models of `defs` declare, for a module that registers
+/// its own handlers (the generic command path does it for the others). A database that refuses one
+/// is told once on the log and still answers right, by scanning. The built-in module `ai` uses it
+/// for the two indexes that find a chat's messages and a person's chats.
+pub fn ensure_unique_indexes<'a>(
+    backend: &dyn obop_storage::Backend,
+    module: &str,
+    defs: impl IntoIterator<Item = &'a obop_registry::ModelDef>,
+) {
+    engine::seq::ensure_indexes(backend, module, defs);
+}
 pub use engine::crud::STAMP as ACTION_STAMP;
 pub use engine::{Actor, ClockFn};
 pub use inline_pdf::{INLINE_PDF_NAME, MAX_INLINE_PDF, inline_pdf};

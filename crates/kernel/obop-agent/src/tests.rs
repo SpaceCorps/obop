@@ -106,6 +106,7 @@ fn request() -> LlmRequest {
         messages: vec![json!({"role": "user", "content": "hi"})],
         tools: vec![json!({"name": "t", "description": "d", "input_schema": {"type": "object"}})],
         max_tokens: 100,
+        timeout: None,
     }
 }
 
@@ -500,6 +501,7 @@ fn turn<'a>(d: &'a Dispatcher, p: &'a Principal, llm: &'a dyn Llm) -> TurnInput<
         caps: Caps::default(),
         business: "this business",
         gate: &|| Ok(()),
+        record: &|_, _| Ok(()),
         now: &Instant::now,
     }
 }
@@ -1088,4 +1090,266 @@ fn the_owner_reads_values_back_from_the_chats_own_vault_and_nowhere_else() {
         j,
         json!({"input": {"contact_name": "Erika Example"}, "n": 1})
     );
+}
+
+// ---- the model list (audit PRX4, AGT8, DOC3) --------------------------------------------------
+
+#[test]
+fn the_model_list_has_the_default_first_and_only_clean_names() {
+    use crate::settings::models_from;
+    // A list of three: the first is the default.
+    let (m, all) = models_from(None, Some("claude-a, claude-b ,claude-c"));
+    assert_eq!(m, "claude-a");
+    assert_eq!(all, ["claude-a", "claude-b", "claude-c"]);
+    // OBOP_AI_MODEL, when it is set, is the default, and is in the list first.
+    let (m, all) = models_from(Some("claude-b"), Some("claude-a,claude-b,claude-c"));
+    assert_eq!(m, "claude-b");
+    assert_eq!(all, ["claude-b", "claude-a", "claude-c"]);
+    // The single model of an older install is a list of one.
+    let (m, all) = models_from(Some("claude-x"), None);
+    assert_eq!((m.as_str(), all.len()), ("claude-x", 1));
+    // Nothing set: the built-in default.
+    let (m, all) = models_from(None, None);
+    assert_eq!(
+        (m.as_str(), all),
+        (DEFAULT_MODEL, vec![DEFAULT_MODEL.to_string()])
+    );
+    // An empty list and a list of blanks are nothing set.
+    assert_eq!(models_from(None, Some(" , ,")).0, DEFAULT_MODEL);
+    // A repeat is kept once; a name that is no model id (spaces, quotes, markup) is dropped.
+    let (_, all) = models_from(None, Some("claude-a,claude-a,bad name,<b>,claude-b"));
+    assert_eq!(all, ["claude-a", "claude-b"]);
+    // At most sixteen.
+    let many = (0..40)
+        .map(|i| format!("m{i}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    assert_eq!(models_from(None, Some(&many)).1.len(), 16);
+}
+
+#[test]
+fn the_stored_model_is_used_only_when_the_list_allows_it() {
+    let cfg = Config {
+        model: "claude-a".into(),
+        models: vec!["claude-a".into(), "claude-b".into(), "claude-c".into()],
+        ..Config::default()
+    };
+    // Nothing stored: the default, no note.
+    let c = cfg.model_in_use(None);
+    assert_eq!((c.model.as_str(), c.note), ("claude-a", None));
+    // Inside the list: that one.
+    let c = cfg.model_in_use(Some("claude-c"));
+    assert_eq!((c.model.as_str(), c.note), ("claude-c", None));
+    // Outside it (an unknown name, or one the plan no longer has): the default, and the status
+    // says why. The note does not repeat the stored name.
+    let c = cfg.model_in_use(Some("claude-zzz"));
+    assert_eq!(c.model, "claude-a");
+    let note = c.note.expect("a note");
+    assert!(!note.contains("claude-zzz"), "{note}");
+    // A blank stored value is nothing stored.
+    assert_eq!(cfg.model_in_use(Some("  ")).note, None);
+    // An empty list is the default model alone.
+    let one = Config::default();
+    assert_eq!(one.models, [DEFAULT_MODEL]);
+    assert_eq!(one.model_in_use(Some("claude-b")).model, DEFAULT_MODEL);
+}
+
+// ---- the allowance from the proxy (audit ABU5, UI15, DOC8) -------------------------------------
+
+const KEY_INFO: &str = r#"{"key":"sk-...c1d","info":{"token":"abc","spend":1.25,"max_budget":4.0,"budget_duration":"30d","budget_reset_at":"2027-01-01T00:00:00Z","models":["claude-a"]}}"#;
+
+/// A clock that a test moves by hand, for the client's cache and call budget.
+fn client_on(base: &str, clock: &Arc<TestClock>) -> AnthropicLlm {
+    let c = clock.clone();
+    let policy = RetryPolicy {
+        jitter: false,
+        sleeper: Arc::new(|_| {}),
+        now: Arc::new(move || c.now()),
+        ..RetryPolicy::default()
+    };
+    AnthropicLlm::new(base, KEY, true)
+        .unwrap()
+        .with_retry(policy)
+        .with_allowance_timeout(Duration::from_millis(400))
+}
+
+#[test]
+fn the_allowance_comes_from_key_info_with_the_instance_key() {
+    let (base, seen) = proxy(200, KEY_INFO);
+    let clock = TestClock::new();
+    let llm = client_on(&base, &clock);
+    let a = llm.allowance().expect("a reading");
+    assert_eq!(a.spent_usd, Some(1.25));
+    assert_eq!(a.limit_usd, Some(4.0));
+    assert_eq!(a.resets_at.as_deref(), Some("2027-01-01T00:00:00Z"));
+    assert_eq!(
+        a.to_json(),
+        json!({"spent_usd": 1.25, "limit_usd": 4.0, "resets_at": "2027-01-01T00:00:00Z"})
+    );
+    // One GET with the key of the instance in the Authorization header and no key parameter.
+    let raw = seen.lock().unwrap()[0].clone();
+    assert!(raw.starts_with("GET /key/info HTTP/1.1"), "{raw}");
+    assert!(
+        raw.to_ascii_lowercase().contains(&format!(
+            "authorization: bearer {}",
+            KEY.to_ascii_lowercase()
+        )),
+        "{raw}"
+    );
+}
+
+#[test]
+fn a_reading_of_the_allowance_is_kept_for_sixty_seconds() {
+    let (base, seen) = proxy(200, KEY_INFO);
+    let clock = TestClock::new();
+    let llm = client_on(&base, &clock);
+    assert!(llm.allowance().is_some());
+    clock.advance(Duration::from_secs(59));
+    assert!(llm.allowance().is_some());
+    assert_eq!(count(&seen), 1, "the second reading came from the cache");
+    clock.advance(Duration::from_secs(2));
+    assert!(llm.allowance().is_some());
+    assert_eq!(count(&seen), 2, "after a minute the proxy is asked again");
+}
+
+#[test]
+fn a_proxy_that_refuses_or_is_slow_gives_no_reading_and_is_not_asked_at_once_again() {
+    // Refused: null, not an error.
+    let (base, seen) = proxy(401, r#"{"error":{"message":"key refused"}}"#);
+    let clock = TestClock::new();
+    let llm = client_on(&base, &clock);
+    assert_eq!(llm.allowance(), None);
+    assert_eq!(llm.allowance(), None);
+    assert_eq!(
+        count(&seen),
+        1,
+        "a failed reading is kept for a short while"
+    );
+    clock.advance(Duration::from_secs(16));
+    assert_eq!(llm.allowance(), None);
+    assert_eq!(count(&seen), 2);
+    // Slow: the question has its own short time and no retry.
+    let (base, seen) = proxy_seq(vec![Answer::Silence]);
+    let llm = client_on(&base, &TestClock::new());
+    assert_eq!(llm.allowance(), None);
+    assert_eq!(count(&seen), 1);
+    // An answer that is not what LiteLLM sends is no reading either.
+    let (base, _) = proxy(200, r#"{"unexpected":true}"#);
+    assert_eq!(client_on(&base, &TestClock::new()).allowance(), None);
+}
+
+#[test]
+fn an_allowance_with_missing_parts_keeps_the_parts_it_has() {
+    let (base, _) = proxy(200, r#"{"info":{"spend":0.5,"max_budget":null}}"#);
+    let a = client_on(&base, &TestClock::new()).allowance().unwrap();
+    assert_eq!(
+        a.to_json(),
+        json!({"spent_usd": 0.5, "limit_usd": null, "resets_at": null})
+    );
+}
+
+// ---- time and waits of a call (audit AGT10, ABU3, PRX9, wave 1 leftovers) ----------------------
+
+#[test]
+fn a_retry_after_that_cannot_be_read_means_no_retry() {
+    // An HTTP date, a negative number, a number too large for a wait, and text: none is a wait this
+    // client can keep, and none is guessed as the default wait.
+    for value in [
+        "Wed, 21 Oct 2026 07:28:00 GMT",
+        "-5",
+        "1e300",
+        "soon",
+        "NaN",
+    ] {
+        let (base, seen) = proxy_seq(vec![Answer::Reply(
+            429,
+            vec![("retry-after", Box::leak(value.to_string().into_boxed_str()))],
+            r#"{"error":{"message":"slow down","type":"rate_limit_error"}}"#.into(),
+        )]);
+        let (llm, waits) = client(&base);
+        let e = llm.complete(&request()).unwrap_err();
+        assert!(matches!(e, LlmError::Unavailable(_)), "{value}: {e:?}");
+        assert_eq!(count(&seen), 1, "{value}: tried again");
+        assert!(waits.lock().unwrap().is_empty(), "{value}");
+    }
+    // A readable one is kept, as before.
+    let (base, seen) = proxy_seq(vec![
+        Answer::Reply(429, vec![("retry-after", "2")], "{}".into()),
+        Answer::Reply(200, vec![], OK_BODY.into()),
+    ]);
+    let (llm, waits) = client(&base);
+    assert!(llm.complete(&request()).is_ok());
+    assert_eq!(count(&seen), 2);
+    assert_eq!(*waits.lock().unwrap(), [Duration::from_secs(2)]);
+}
+
+#[test]
+fn a_call_has_the_time_the_turn_has_left_and_no_retry_past_it() {
+    use std::sync::atomic::AtomicUsize;
+    // The clock reads 0 s before the first attempt and 39 s after it: of a 40 s budget one second
+    // is left, and the wait alone is a second, so a retry is not made.
+    let base_time = Instant::now();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let r = reads.clone();
+    let policy = RetryPolicy {
+        jitter: false,
+        sleeper: Arc::new(|_| {}),
+        now: Arc::new(move || {
+            if r.fetch_add(1, Ordering::SeqCst) == 0 {
+                base_time
+            } else {
+                base_time + Duration::from_secs(39)
+            }
+        }),
+        ..RetryPolicy::default()
+    };
+    let (base, seen) = proxy_seq(vec![Answer::Reply(
+        503,
+        vec![("retry-after", "1")],
+        "{}".into(),
+    )]);
+    let llm = AnthropicLlm::new(&base, KEY, true)
+        .unwrap()
+        .with_retry(policy);
+    let mut req = request();
+    req.timeout = Some(Duration::from_secs(40));
+    assert!(matches!(
+        llm.complete(&req).unwrap_err(),
+        LlmError::Unavailable(_)
+    ));
+    assert_eq!(count(&seen), 1, "no time for a second try");
+}
+
+#[test]
+fn a_call_that_runs_out_of_its_time_says_so_and_is_not_tried_again() {
+    let (base, seen) = proxy_seq(vec![Answer::Silence]);
+    let llm = AnthropicLlm::new(&base, KEY, true).unwrap();
+    let mut req = request();
+    req.timeout = Some(Duration::from_millis(300));
+    let started = Instant::now();
+    let e = llm.complete(&req).unwrap_err();
+    let LlmError::Unavailable(said) = e else {
+        panic!("{e:?}")
+    };
+    assert_eq!(said, crate::llm::timeout_notice());
+    assert_eq!(count(&seen), 1);
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn the_proxys_own_time_limit_is_said_as_a_time_limit() {
+    for status in [408, 504] {
+        let (base, _) = proxy(status, "{}");
+        let (llm, _) = client(&base);
+        let e = llm.complete(&request()).unwrap_err();
+        assert_eq!(
+            e,
+            LlmError::Unavailable(crate::llm::timeout_notice()),
+            "{status}"
+        );
+    }
 }

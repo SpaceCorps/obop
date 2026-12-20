@@ -10,6 +10,8 @@
 //! - [`llm`]: the model client (`AnthropicLlm` for the Messages API of the llmproxy, `FakeLlm`
 //!   for tests).
 //! - [`catalogue`]: the tools of a turn, from the generator that MCP uses.
+//! - [`chat`]: a chat's storage: keyed reads, the step written under the chat's lock, the lease of
+//!   a running turn, the history a retry replays, the delete.
 //! - [`egress`]: the instance's data-flow policy, read before every call to the model.
 //! - [`turn`]: the loop with its caps.
 //! - [`vault`]: the mask vault of a chat, sealed, one per chat.
@@ -18,6 +20,7 @@
 //!   autonomy commands).
 
 pub mod catalogue;
+pub mod chat;
 pub mod egress;
 pub mod llm;
 pub mod module;
@@ -25,10 +28,10 @@ pub mod settings;
 pub mod turn;
 pub mod vault;
 
-pub use llm::{AnthropicLlm, FakeLlm, Llm, LlmError, LlmReply, LlmRequest};
+pub use llm::{Allowance, AnthropicLlm, FakeLlm, Llm, LlmError, LlmReply, LlmRequest};
 pub use module::{Agent, module, register};
 pub use settings::Config;
-pub use turn::{Caps, Status, TurnInput, run_turn};
+pub use turn::{Caps, NewMessage, RecordError, Status, TurnInput, run_turn};
 
 #[cfg(test)]
 mod tests;

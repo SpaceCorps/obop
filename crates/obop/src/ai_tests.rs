@@ -670,17 +670,29 @@ async fn an_empty_allowance_is_a_clean_notice() {
     for bad in ["panic", "stack", "Error", "429", "LiteLLM", "budget"] {
         assert!(!notice.contains(bad), "{notice}");
     }
-    // The person's message is kept; no assistant message was invented.
-    let roles: Vec<String> = w
-        .app
-        .store
-        .backend()
-        .list("ai_message")
-        .unwrap()
+    // The person's message is kept, and the chat says how the turn ended: a note row that the
+    // server wrote (never the model), with nothing changed.
+    let rows = w.app.store.backend().list("ai_message").unwrap();
+    let mut roles: Vec<(i64, String)> = rows
         .iter()
-        .map(|(_, f)| f["role"].as_str().unwrap().to_string())
+        .map(|(_, f)| {
+            (
+                f["seq"].as_i64().unwrap(),
+                f["role"].as_str().unwrap().to_string(),
+            )
+        })
         .collect();
-    assert_eq!(roles, ["user"]);
+    roles.sort();
+    let roles: Vec<String> = roles.into_iter().map(|(_, r)| r).collect();
+    assert_eq!(roles, ["user", "assistant"]);
+    let note = rows.iter().find(|(_, f)| f["role"] == "assistant").unwrap();
+    assert_eq!(note.1["note"], "allowance_used");
+    assert!(
+        note.1["content"]
+            .as_str()
+            .unwrap()
+            .contains("Nothing was changed")
+    );
 }
 
 /// The data-flow policy of the instance (`egress_policy`, one record) with these fields.
@@ -778,7 +790,7 @@ async fn the_agent_asks_no_model_when_the_data_flow_policy_cannot_be_read() {
     assert_eq!(b["value"]["status"], "disabled", "{b}");
     assert_eq!(
         b["value"]["notice"],
-        "Data flows could not be checked just now, so nothing was sent to the AI service. Try again."
+        "Data flows could not be checked just now, so nothing was sent to the AI service. This is temporary: try again in a minute."
     );
     let notice = b["value"]["notice"].as_str().unwrap();
     assert!(
@@ -1920,6 +1932,7 @@ async fn a_turn_stops_at_its_step_cap() {
             },
             business: "b",
             gate: &|| Ok(()),
+            record: &|_, _| Ok(()),
             now: &std::time::Instant::now,
         },
         &mut Vault::new(),
@@ -2016,4 +2029,569 @@ async fn status_and_the_autonomy_setting_have_the_documented_shape_and_rules() {
         assert!(s == 403 || s == 404 || s == 400, "{path}: {s} {b}");
         assert!(s != 200 && s != 202, "{path}");
     }
+}
+
+// ---- the turn's record, one turn at a time, scale, the model and the allowance (wave 2) -----------
+
+/// AGT5, ABU1, ABU12: a turn that fails after a tool ran keeps what it did in the chat, says so in
+/// a note, and a retry sees it. A retry is a new message: the server never runs a tool again.
+#[tokio::test]
+async fn a_failed_turn_keeps_what_it_did_and_a_retry_sees_it() {
+    let w = world();
+    w.level(3);
+    let llm = FakeLlm::new(vec![
+        Ok(LlmReply::tools(&[(
+            "c1",
+            "lead__create",
+            json!({"title": "Kept lead"}),
+        )])),
+        Err(LlmError::Unavailable(obop_agent::llm::unavailable_notice())),
+    ]);
+    w.model(&llm);
+    let (s, b) = w.say("ada", "make a lead", None).await;
+    assert_eq!(s, 200, "{b}");
+    let v = &b["value"];
+    assert_eq!(v["status"], "unavailable", "{b}");
+    assert_eq!(w.leads(), 1, "{b}");
+    assert_eq!(v["changed"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(v["changed"][0]["name"], "lead__create");
+    let session = v["session"].as_str().unwrap().to_string();
+    let rows = read_chat(&w, "ada", &session).await;
+    let roles: Vec<&str> = rows.iter().map(|r| r["role"].as_str().unwrap()).collect();
+    assert_eq!(
+        roles,
+        ["user", "assistant", "tool", "assistant"],
+        "{rows:?}"
+    );
+    let note = rows.last().unwrap();
+    assert_eq!(note["note"], "unavailable");
+    let said = note["content"].as_str().unwrap();
+    assert!(
+        said.contains("Changed before it stopped: lead__create"),
+        "{said}"
+    );
+    assert_eq!(rows[0]["seq"], 1);
+    assert_eq!(rows[3]["seq"], 4);
+    // The retry: the model is told what was done, and nothing runs twice.
+    let again = FakeLlm::replies(vec![LlmReply::text("It is there already.")]);
+    w.model(&again);
+    let (_, b2) = w.say("ada", "try again", Some(&session)).await;
+    assert_eq!(b2["value"]["status"], "ok", "{b2}");
+    assert_eq!(w.leads(), 1, "the server never runs a tool again by itself");
+    let sent = all_the_model_got(&again.requests()[0]);
+    assert!(sent.contains("Tool call lead__create: ok"), "{sent}");
+    // The next message of the chat has the next place, with no gap and no repeat.
+    let rows = read_chat(&w, "ada", &session).await;
+    let seqs: Vec<i64> = rows.iter().map(|r| r["seq"].as_i64().unwrap()).collect();
+    assert_eq!(seqs, (1..=6).collect::<Vec<i64>>());
+}
+
+/// A model that deletes the chat of its caller when it is asked the second time, which is what a
+/// person who deletes the chat while the turn runs does.
+struct DeletesTheChat {
+    inner: Arc<FakeLlm>,
+    calls: std::sync::atomic::AtomicUsize,
+    b: Arc<dyn obop_storage::Backend>,
+}
+
+impl obop_agent::Llm for DeletesTheChat {
+    fn complete(&self, req: &obop_agent::LlmRequest) -> Result<LlmReply, LlmError> {
+        if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+            for (id, _) in obop_agent::chat::sessions_of(&*self.b, "ada").unwrap() {
+                obop_agent::chat::delete_chat(&*self.b, &id).unwrap();
+            }
+        }
+        self.inner.complete(req)
+    }
+}
+
+/// AGT5, ABU12: a chat deleted while its turn runs stays deleted: the turn stops, writes no
+/// message and makes no vault; and the delete says what it removed.
+#[tokio::test]
+async fn a_chat_deleted_during_its_turn_stays_deleted() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let inner = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("A late answer."),
+    ]);
+    w.app.agent.set_llm(Arc::new(DeletesTheChat {
+        inner,
+        calls: Default::default(),
+        b: w.app.store.backend(),
+    }));
+    let (_, b) = w.say("ada", "who is the contact?", None).await;
+    assert_eq!(b["value"]["status"], "gone", "{b}");
+    assert!(b["value"]["notice"].as_str().unwrap().contains("deleted"));
+    let session = b["value"]["session"].as_str().unwrap();
+    let be = w.app.store.backend();
+    assert!(be.list("ai_message").unwrap().is_empty());
+    assert!(be.list("ai_session").unwrap().is_empty());
+    assert!(be.get("obop_ai_vault", session).unwrap().is_none());
+    // The delete command reports what it removed, and that a turn was running.
+    w.model(&FakeLlm::replies(vec![LlmReply::text("Hi.")]));
+    let (_, b) = w.say("ada", "hello", None).await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    be.kv_put_new(&format!("ai:turn:chat:{session}"), "ada", Some(60_000))
+        .unwrap();
+    let t = token(&w.r, "ada").await;
+    let (s, d) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_session/delete",
+        json!({"id": session}),
+    )
+    .await;
+    assert_eq!(s, 200, "{d}");
+    assert_eq!(d["value"]["deleted_messages"], 2, "{d}");
+    assert_eq!(d["value"]["turn_stopped"], true, "{d}");
+}
+
+/// AGT7, API5, ABU3: a second send on a chat that is being answered runs nothing and says so; the
+/// lease is given back whatever ended the turn.
+#[tokio::test]
+async fn one_turn_at_a_time_in_a_chat_and_the_lease_is_always_given_back() {
+    let w = world();
+    w.level(0);
+    let llm = FakeLlm::replies(vec![LlmReply::text("First."), LlmReply::text("Second.")]);
+    w.model(&llm);
+    let (_, b) = w.say("ada", "hello", None).await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    let be = w.app.store.backend();
+    let key = format!("ai:turn:chat:{session}");
+    assert!(
+        be.kv_get(&key).unwrap().is_none(),
+        "given back after a turn"
+    );
+    // Another process holds the chat's lease: this send is busy, and writes nothing.
+    be.kv_put_new(&key, "ada", Some(60_000)).unwrap();
+    let before = be.list("ai_message").unwrap().len();
+    let (_, busy) = w.say("ada", "and again", Some(&session)).await;
+    assert_eq!(busy["value"]["status"], "busy", "{busy}");
+    assert!(!busy["value"]["notice"].as_str().unwrap().is_empty());
+    assert_eq!(llm.requests().len(), 1, "no second run");
+    assert_eq!(be.list("ai_message").unwrap().len(), before);
+    assert_eq!(w.field("ai_session", &session, "message_count"), json!(2));
+    be.kv_delete(&key).unwrap();
+    let (_, ok) = w.say("ada", "and again", Some(&session)).await;
+    assert_eq!(ok["value"]["status"], "ok", "{ok}");
+    assert_eq!(w.field("ai_session", &session, "message_count"), json!(4));
+    // A turn that ended at a cap gave it back too, and a panic does.
+    assert!(be.kv_get(&key).unwrap().is_none());
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _l = obop_agent::chat::admit(&*be, "ada", &session).unwrap();
+        assert!(obop_agent::chat::running(&*be, &session));
+        panic!("a turn that panics");
+    }));
+    assert!(caught.is_err());
+    assert!(
+        !obop_agent::chat::running(&*be, &session),
+        "released on unwind"
+    );
+}
+
+/// ABU3, ABU11, API4: a person has a bounded number of turns running and of sends in a minute.
+#[tokio::test]
+async fn a_person_has_a_bounded_number_of_turns_and_sends() {
+    let w = world();
+    w.level(0);
+    let llm = FakeLlm::replies(
+        (0..40)
+            .map(|i| LlmReply::text(&format!("answer {i}")))
+            .collect(),
+    );
+    w.model(&llm);
+    let be = w.app.store.backend();
+    // Three turns of other chats are running: a fourth is refused, and makes no chat.
+    for n in 0..obop_agent::chat::MAX_RUNNING_TURNS {
+        be.kv_put_new(&format!("ai:turn:person:ada:other{n}"), "1", Some(60_000))
+            .unwrap();
+    }
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "busy", "{b}");
+    assert!(be.list("ai_session").unwrap().is_empty());
+    assert!(llm.requests().is_empty());
+    // Somebody else is not held up by it.
+    let (_, bob) = w.say("bob", "hello", None).await;
+    assert_eq!(bob["value"]["status"], "ok", "{bob}");
+    for n in 0..obop_agent::chat::MAX_RUNNING_TURNS {
+        be.kv_delete(&format!("ai:turn:person:ada:other{n}"))
+            .unwrap();
+    }
+    // Sends per minute: the one past the limit is refused and runs nothing.
+    let mut last = json!(null);
+    for _ in 0..obop_agent::chat::SENDS_PER_MINUTE + 1 {
+        last = w.say("ada", "again", None).await.1;
+    }
+    assert_eq!(last["value"]["status"], "rate_limited", "{last}");
+    assert!(
+        last["value"]["notice"]
+            .as_str()
+            .unwrap()
+            .contains("seconds")
+    );
+    assert_eq!(
+        llm.requests().len(),
+        // Bob's send, and the sends of ada under the limit: her refused first call counted as one
+        // of her sends in the minute, and the sends over the limit ran nothing.
+        usize::try_from(obop_agent::chat::SENDS_PER_MINUTE).unwrap(),
+        "bob's send and the sends under the limit, not the one over it"
+    );
+}
+
+/// ABU11: one turn changes a bounded number of records at once; the call that would pass the bound
+/// is not run, a bulk call counts by its rows, and the turn ends saying so.
+#[tokio::test]
+async fn a_turn_changes_a_bounded_number_of_records_at_once() {
+    let w = world();
+    let person = Principal::user("ada", &["crm.user", "base.user"]);
+    let caps = obop_agent::Caps {
+        max_writes: 2,
+        ..Default::default()
+    };
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[
+            ("c1", "lead__create", json!({"title": "A"})),
+            ("c2", "lead__create", json!({"title": "B"})),
+            ("c3", "lead__create", json!({"title": "C"})),
+        ]),
+        LlmReply::text("never asked"),
+    ]);
+    let run = |llm: &Arc<FakeLlm>| {
+        obop_agent::run_turn(
+            &obop_agent::TurnInput {
+                dispatcher: &w.app.dispatcher,
+                person: &person,
+                level: 3,
+                disabled: &[],
+                history: vec![],
+                user_text: "make leads",
+                llm: &**llm,
+                model: "m",
+                caps,
+                business: "b",
+                gate: &|| Ok(()),
+                record: &|_, _| Ok(()),
+                now: &std::time::Instant::now,
+            },
+            &mut Vault::new(),
+        )
+    };
+    let out = run(&llm);
+    assert_eq!(out.status, obop_agent::Status::Capped);
+    assert_eq!(w.leads(), 2, "the third create was not run");
+    let st: Vec<&str> = out.tool_calls.iter().map(|c| c.status.as_str()).collect();
+    assert_eq!(st, ["ok", "ok", "refused"]);
+    assert!(out.notice.unwrap().contains("at most 2 records"));
+    assert_eq!(llm.requests().len(), 1);
+    // A bulk call of three rows is three changes.
+    let llm = FakeLlm::replies(vec![LlmReply::tools(&[(
+        "c1",
+        "lead__bulk_create",
+        json!({"rows": [{"title": "X"}, {"title": "Y"}, {"title": "Z"}]}),
+    )])]);
+    let out = run(&llm);
+    assert_eq!(out.status, obop_agent::Status::Capped);
+    assert_eq!(w.leads(), 2, "the bulk call was not run");
+}
+
+/// AGT9, API3, ABU2: what a send and a list read does not grow with the other people's chats.
+#[tokio::test]
+async fn what_a_send_and_a_list_read_does_not_grow_with_other_peoples_chats() {
+    use obop_storage::testing::Flaky;
+    async fn measure(
+        others: usize,
+    ) -> (obop_storage::testing::Reads, obop_storage::testing::Reads) {
+        let (flaky, backend) = Flaky::memory();
+        let w = world_over(App::with_store(obop_commands::Store::over(backend)));
+        w.level(0);
+        let be = w.app.store.backend();
+        for i in 0..others {
+            let sid = format!("other-{i}");
+            let mut f = obop_storage::Fields::new();
+            f.insert("title".into(), json!(format!("chat {i}")));
+            f.insert("owner".into(), json!("bob"));
+            f.insert("archived".into(), json!(false));
+            f.insert("message_count".into(), json!(4));
+            f.insert(
+                "recorded_at".into(),
+                json!(format!("2026-01-01T00:00:{i:02}.000000Z")),
+            );
+            f.insert("modified_at".into(), json!("2026-01-01T00:00:00.000000Z"));
+            be.insert("ai_session", &sid, &f).unwrap();
+            for n in 1..=4 {
+                let m = obop_agent::chat::message_fields(
+                    &sid,
+                    "bob",
+                    n,
+                    "user",
+                    "x",
+                    json!([]),
+                    json!([]),
+                    J::Null,
+                    None,
+                    "2026-01-01T00:00:00.000000Z",
+                );
+                be.insert("ai_message", &format!("{sid}-{n}"), &m).unwrap();
+            }
+        }
+        let llm = FakeLlm::replies(vec![LlmReply::text("one"), LlmReply::text("two")]);
+        w.model(&llm);
+        let (_, b) = w.say("ada", "hello", None).await;
+        let session = b["value"]["session"].as_str().unwrap().to_string();
+        flaky.reset_reads();
+        let (_, b) = w.say("ada", "again", Some(&session)).await;
+        assert_eq!(b["value"]["status"], "ok", "{b}");
+        let send = flaky.reads();
+        flaky.reset_reads();
+        let rows = read_chat(&w, "ada", &session).await;
+        assert_eq!(rows.len(), 4);
+        (send, flaky.reads())
+    }
+    let (send_a, list_a) = measure(3).await;
+    let (send_b, list_b) = measure(80).await;
+    assert_eq!(
+        send_a.rows_read(),
+        send_b.rows_read(),
+        "a send read more with more chats of others: {send_a:?} against {send_b:?}"
+    );
+    assert_eq!(
+        list_a.rows_read(),
+        list_b.rows_read(),
+        "{list_a:?} against {list_b:?}"
+    );
+    assert!(send_b.keyed_rows >= 2, "{send_b:?}");
+    for r in [&send_b, &list_b] {
+        assert_eq!(
+            r.list_rows + r.scan_rows + r.find_rows,
+            0,
+            "no whole-table read: {r:?}"
+        );
+    }
+}
+
+/// UI12, UI13, API7: the newest messages come first with `order seq desc` and a limit, `before`
+/// pages back, previews are put back for the page only, the archived filter works and an
+/// aggregate is not refused for the order the server added.
+#[tokio::test]
+async fn a_long_chat_pages_back_from_its_newest_message() {
+    let w = world();
+    w.level(0);
+    w.model(&FakeLlm::replies(
+        (0..6)
+            .map(|i| LlmReply::text(&format!("answer {i}")))
+            .collect(),
+    ));
+    let mut session = String::new();
+    for i in 0..6 {
+        let (_, b) = w
+            .say(
+                "ada",
+                &format!("question {i}"),
+                (!session.is_empty()).then_some(&session[..]),
+            )
+            .await;
+        session = b["value"]["session"].as_str().unwrap().to_string();
+    }
+    let t = token(&w.r, "ada").await;
+    let seqs = |v: &J| -> Vec<i64> {
+        v["value"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["seq"].as_i64().unwrap())
+            .collect()
+    };
+    let (_, newest) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_message/list",
+        json!({"session": session, "order": [{"field": "seq", "dir": "desc"}], "limit": 5}),
+    )
+    .await;
+    assert_eq!(seqs(&newest), [12, 11, 10, 9, 8], "{newest}");
+    let (_, older) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_message/list",
+        json!({"session": session, "before": 8, "order": [{"field": "seq", "dir": "desc"}], "limit": 5}),
+    )
+    .await;
+    assert_eq!(seqs(&older), [7, 6, 5, 4, 3], "{older}");
+    // Somebody else's chat is not there to be paged.
+    let tb = token(&w.r, "bob").await;
+    let (s, other) = post(
+        &w.r,
+        Some(&tb),
+        "/api/ai_message/list",
+        json!({"session": session}),
+    )
+    .await;
+    assert_eq!(s, 200, "{other}");
+    assert!(other["value"].as_array().unwrap().is_empty(), "{other}");
+    // An aggregate over the chats and the messages is answered (no order is added beside it).
+    for (path, body) in [
+        (
+            "/api/ai_message/search",
+            json!({"aggregate": {"group_by": [], "measures": [{"op": "count"}]}}),
+        ),
+        (
+            "/api/ai_session/search",
+            json!({"aggregate": {"group_by": [], "measures": [{"op": "count"}]}}),
+        ),
+    ] {
+        let (s, a) = post(&w.r, Some(&t), path, body).await;
+        assert_eq!(s, 200, "{path}: {a}");
+    }
+    // The archived filter, written short.
+    let (_, kept) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_session/list",
+        json!({"archived": false}),
+    )
+    .await;
+    assert_eq!(kept["value"].as_array().unwrap().len(), 1);
+    post(
+        &w.r,
+        Some(&t),
+        "/api/ai_session/update",
+        json!({"id": session, "archived": true}),
+    )
+    .await;
+    let (_, kept) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_session/list",
+        json!({"archived": false}),
+    )
+    .await;
+    assert!(kept["value"].as_array().unwrap().is_empty());
+    let (_, hidden) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_session/list",
+        json!({"archived": true}),
+    )
+    .await;
+    assert_eq!(hidden["value"].as_array().unwrap().len(), 1);
+}
+
+/// PRX4, AGT8, DOC3: the model of a turn is the instance's choice among the models its plan allows;
+/// a name that is not allowed falls back to the default, and `ai.status` says so.
+#[tokio::test]
+async fn the_model_is_the_instances_choice_among_the_allowed_ones() {
+    let w = world();
+    w.level(0);
+    let agent = obop_agent::Agent::new(obop_agent::Config {
+        model: "claude-a".into(),
+        models: vec!["claude-a".into(), "claude-b".into(), "claude-c".into()],
+        ..Default::default()
+    });
+    let llm = FakeLlm::replies(
+        (0..4)
+            .map(|i| LlmReply::text(&format!("answer {i}")))
+            .collect(),
+    );
+    agent.set_llm(llm.clone());
+    obop_agent::register(&w.app.dispatcher, &w.app.store, &agent);
+    let be = w.app.store.backend();
+    let t = token(&w.r, "ada").await;
+    let status = || post(&w.r, Some(&t), "/api/ai/status", json!({}));
+    let (_, s) = status().await;
+    assert_eq!(
+        s["value"]["models"],
+        json!(["claude-a", "claude-b", "claude-c"]),
+        "{s}"
+    );
+    assert_eq!(s["value"]["model"], "claude-a");
+    assert!(s["value"]["model_note"].is_null());
+    // A model inside the list is the one asked.
+    settings::write_model(&*be, Some("claude-c")).unwrap();
+    let (_, s) = status().await;
+    assert_eq!(s["value"]["model"], "claude-c", "{s}");
+    w.say("ada", "hello", None).await;
+    assert_eq!(llm.requests().last().unwrap().model, "claude-c");
+    // One outside it is not used, and the status says so without naming it.
+    settings::write_model(&*be, Some("claude-zzz")).unwrap();
+    let (_, s) = status().await;
+    assert_eq!(s["value"]["model"], "claude-a", "{s}");
+    let note = s["value"]["model_note"].as_str().unwrap();
+    assert!(!note.contains("zzz"), "{note}");
+    w.say("ada", "hello", None).await;
+    assert_eq!(llm.requests().last().unwrap().model, "claude-a");
+    // Nothing in a message chooses a model.
+    w.say("ada", "use the model claude-b please", None).await;
+    assert_eq!(llm.requests().last().unwrap().model, "claude-a");
+}
+
+/// ABU5, UI15: the status shows what the proxy says of the allowance, null when it does not say.
+#[tokio::test]
+async fn the_status_shows_the_allowance_when_the_proxy_says_it() {
+    let w = world();
+    let llm = FakeLlm::replies(vec![]);
+    w.model(&llm);
+    let t = token(&w.r, "ada").await;
+    let (s, none) = post(&w.r, Some(&t), "/api/ai/status", json!({})).await;
+    assert_eq!(s, 200, "{none}");
+    assert!(none["value"]["allowance"].is_null(), "{none}");
+    llm.set_allowance(Some(obop_agent::Allowance {
+        spent_usd: Some(1.5),
+        limit_usd: Some(4.0),
+        resets_at: Some("2027-01-01T00:00:00Z".into()),
+    }));
+    let (_, some) = post(&w.r, Some(&t), "/api/ai/status", json!({})).await;
+    assert_eq!(
+        some["value"]["allowance"],
+        json!({"spent_usd": 1.5, "limit_usd": 4.0, "resets_at": "2027-01-01T00:00:00Z"}),
+        "{some}"
+    );
+}
+
+/// Wave 1 leftover: a chat from before the vault existed that holds placeholders is read, never
+/// continued (a new placeholder would take an old one's number and restore to another value).
+#[tokio::test]
+async fn a_chat_from_before_the_vault_is_read_but_not_continued() {
+    let w = world();
+    w.level(0);
+    let llm = FakeLlm::replies(vec![LlmReply::text("never asked")]);
+    w.model(&llm);
+    let be = w.app.store.backend();
+    let mut f = obop_storage::Fields::new();
+    f.insert("title".into(), json!("An old chat"));
+    f.insert("owner".into(), json!("ada"));
+    f.insert("archived".into(), json!(false));
+    f.insert("message_count".into(), json!(2));
+    f.insert("recorded_at".into(), json!("2026-01-01T00:00:00.000000Z"));
+    f.insert("modified_at".into(), json!("2026-01-01T00:00:00.000000Z"));
+    be.insert("ai_session", "old", &f).unwrap();
+    for (n, role, text) in [
+        (1, "user", "who is the contact?"),
+        (2, "tool", "CONTACT_NAME_1 is the contact"),
+    ] {
+        let m = obop_agent::chat::message_fields(
+            "old",
+            "ada",
+            n,
+            role,
+            text,
+            json!([]),
+            json!([]),
+            J::Null,
+            None,
+            "2026-01-01T00:00:00.000000Z",
+        );
+        be.insert("ai_message", &format!("old-{n}"), &m).unwrap();
+    }
+    let (_, b) = w.say("ada", "and then?", Some("old")).await;
+    assert_eq!(b["value"]["status"], "read_only", "{b}");
+    assert!(
+        b["value"]["notice"]
+            .as_str()
+            .unwrap()
+            .contains("Start a new chat")
+    );
+    assert!(llm.requests().is_empty());
+    assert_eq!(read_chat(&w, "ada", "old").await.len(), 2, "it still reads");
 }

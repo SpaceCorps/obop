@@ -8,10 +8,11 @@
 //! Only a person (a signed-in user with no narrowing token) may use these commands; an agent or
 //! a phone's token is refused, and the agent's own tool list leaves the module out.
 
+use crate::chat;
 use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
 use crate::settings::{self, Config, LEVELS};
-use crate::turn::{self, Caps, Status, TurnInput};
+use crate::turn::{self, Caps, NewMessage, RecordError, Status, TurnInput};
 use crate::vault::{self, Restorer};
 use obop_commands::{
     ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, Vault, audit,
@@ -105,7 +106,9 @@ fn session_model() -> ModelDef {
                 "title",
                 "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters)",
             ),
-            t("owner", "The account that owns the chat").readonly(),
+            t("owner", "The account that owns the chat")
+                .readonly()
+                .unique_with(&["recorded_at"]),
             t("archived", "Hidden from the default list when true").kind(FieldKind::Bool),
             p(
                 "preview",
@@ -121,6 +124,12 @@ fn session_model() -> ModelDef {
             t("modified_at", "When the latest message came")
                 .datetime()
                 .readonly(),
+            t("deleted_messages", "delete: how many messages the delete removed")
+                .kind(FieldKind::Number)
+                .readonly(),
+            t("turn_stopped", "delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone")
+                .kind(FieldKind::Bool)
+                .readonly(),
         ],
         commands: vec![],
         ext: Default::default(),
@@ -130,12 +139,15 @@ fn session_model() -> ModelDef {
 fn message_model() -> ModelDef {
     ModelDef {
         name: MESSAGE,
-        description: "One message of a chat: what the person typed, what the agent answered, or what a tool returned. Personal data that the agent read is kept as mask tokens and put back, for the owner who reads it, from the chat's own sealed vault; the model only ever gets the tokens. Only the owner of the chat reads it. Filter by session and order by seq",
+        description: "One message of a chat: what the person typed, what the agent answered, or what a tool returned. Personal data that the agent read is kept as mask tokens and put back, for the owner who reads it, from the chat's own sealed vault; the model only ever gets the tokens. Only the owner of the chat reads it. Filter by session and order by seq; to show the newest messages of a long chat order by seq descending with a limit, and page back with before (the seq of the oldest one shown)",
         read_group: ANY_GROUP,
         write_group: ANY_GROUP,
         access: None,
         fields: vec![
-            t("session", "The chat it belongs to").reference(SESSION).readonly(),
+            t("session", "The chat it belongs to")
+                .reference(SESSION)
+                .readonly()
+                .unique_with(&["seq"]),
             t("owner", "The account that owns the chat").readonly(),
             t("seq", "The place of the message in the chat, from 1").kind(FieldKind::Number).readonly(),
             t("role", "Who wrote it: user, assistant or tool").select(&["user", "assistant", "tool"]).readonly(),
@@ -146,6 +158,7 @@ fn message_model() -> ModelDef {
             t("plan_ids", "The proposals this message made: ids of plans that wait in the approvals inbox").kind(FieldKind::Json).readonly(),
             t("usage", "Tokens the model used for this message").kind(FieldKind::Json).readonly(),
             t("recorded_at", "When it was written").datetime().readonly(),
+            t("note", "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used or disabled); the text says what was changed. Never written by the model").readonly(),
         ],
         commands: vec![],
         ext: Default::default(),
@@ -162,18 +175,22 @@ fn ai_model() -> ModelDef {
         fields: vec![
             t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat"),
             p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
-            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token or time cap stopped the turn) or failed (the model was cut off in the middle of a tool call: nothing was run)"),
+            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token, time or change cap stopped the turn), failed (the model was cut off in the middle of a tool call: nothing was run; or the chat could not be saved), busy (a turn of this chat, or several of the person's chats, are running: nothing was run), rate_limited (too many sends in a minute: nothing was run), read_only (a chat from before chats kept their own placeholders is read, not continued) or gone (the chat was deleted while the turn ran). Every status but ok, busy, rate_limited, gone and the ones that stop before anything is stored also leaves an assistant message in the chat that says what happened and what was changed"),
             t("notice", "send: a sentence to show the person when status is not ok"),
             p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (the same text as the last answer in messages)").kind(FieldKind::LongText),
             p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results), with the values behind mask tokens put back for the person; the chat stores the tokens").kind(FieldKind::Json),
             t("plan_ids", "send: ids of the proposals made; each waits for a person in the approvals inbox").kind(FieldKind::Json),
             t("tool_calls", "send: the tool calls of the turn with their status").kind(FieldKind::Json),
+            t("changed", "send: the calls of the turn that changed data: name, status (ok: applied, proposed: waits for a person) and plan_id").kind(FieldKind::Json),
             t("usage", "send: tokens and steps of the turn").kind(FieldKind::Json),
             t("title", "send: the title of the chat"),
             t("enabled", "status: the agent is on (OBOP_AI is not off and ai.enabled is not false)").kind(FieldKind::Bool),
             t("configured", "status: an endpoint and a key are set").kind(FieldKind::Bool),
             t("reason", "status: why the agent is not usable, when it is not"),
-            t("model", "status: the model it asks").readonly(),
+            t("model", "status: the model it asks: the one the instance chose among the models it may use, else the default").readonly(),
+            t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
+            t("model_note", "status: why the model in use is not the one that was chosen, when that is so").readonly(),
+            t("allowance", "status: what the AI service says of this instance's allowance: spent_usd, limit_usd and resets_at, each null when unknown; null when the service does not say").kind(FieldKind::Json).readonly(),
             t("plan", "status: the plan of the hosting, when there is one").readonly(),
             t("autonomy", "status: the level now (same as level)").kind(FieldKind::Number),
             t("level", "autonomy_get: the level from 0 to 3; autonomy_set: the level to set; status: the level now").kind(FieldKind::Number),
@@ -266,7 +283,7 @@ fn now_micros() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX))
 }
 
-fn stamp() -> String {
+pub(crate) fn stamp() -> String {
     obop_values::Instant::from_micros(now_micros()).map_or_else(String::new, |i| i.canonical())
 }
 
@@ -348,14 +365,70 @@ fn owned(b: &dyn Backend, model: &str, id: &str, owner: &str) -> Result<Fields, 
     }
 }
 
-fn rows_of(b: &dyn Backend, model: &str, owner: &str) -> Result<Vec<(String, Fields)>, String> {
-    let mut rows: Vec<(String, Fields)> = b
-        .list(model)?
-        .into_iter()
-        .filter(|(_, f)| f.get("owner").and_then(J::as_str) == Some(owner))
-        .collect();
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(rows)
+/// Add the filter `field op value` to the query's `filter`, whatever else is there.
+fn sugar_filter(x: &mut M, field: &str, op: &str, value: Value) {
+    let entry = Value::map([
+        ("field", Value::text(field)),
+        ("op", Value::text(op)),
+        ("value", value),
+    ]);
+    match x.get_mut("filter") {
+        Some(Value::List(l)) => l.push(entry),
+        _ => {
+            x.insert("filter".into(), Value::List(vec![entry]));
+        }
+    }
+}
+
+/// The chat that the query's filter names with `session eq <id>`, when it does.
+fn session_in_filter(x: &M) -> Option<String> {
+    let Some(Value::List(filters)) = x.get("filter") else {
+        return None;
+    };
+    filters.iter().find_map(|f| {
+        let Value::Map(m) = f else { return None };
+        let is_session = matches!(m.get("field"), Some(Value::Text(n)) if n == "session");
+        let is_eq = matches!(m.get("op"), Some(Value::Text(o)) if o == "eq");
+        match (is_session && is_eq, m.get("value")) {
+            (true, Some(Value::Text(id))) if !id.is_empty() => Some(id.clone()),
+            _ => None,
+        }
+    })
+}
+
+/// `preview` of a chat as the command returns it (a row, a list of rows, or the answer of a
+/// search, whose `rows` are the rows) with its tokens put back. Called on the chosen page only.
+fn restore_session_value(r: &mut Restorer<'_>, v: &mut Value) {
+    match v {
+        Value::List(items) => items.iter_mut().for_each(|x| restore_session_value(r, x)),
+        Value::Map(m) => {
+            if let Some(rows) = m.get_mut("rows") {
+                restore_session_value(r, rows);
+            }
+            let Some(Value::Text(id)) = m.get("id").cloned() else {
+                return;
+            };
+            if let Some(Value::Text(p)) = m.get("preview") {
+                let restored = r.text(&id, p);
+                m.insert("preview".into(), Value::Text(restored));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Insert a chat. Two chats of one person made in the same microsecond would meet the unique rule
+/// of `(owner, recorded_at)` that finds a person's chats; the later one is stamped again.
+fn insert_session(b: &dyn Backend, id: &str, f: &mut Fields) -> Result<(), String> {
+    let mut last = String::new();
+    for _ in 0..4 {
+        match b.insert(SESSION, id, f) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e,
+        }
+        f.insert("recorded_at".into(), J::from(stamp()));
+    }
+    Err(last)
 }
 
 fn caller_id(input: &Value) -> Result<String, String> {
@@ -375,7 +448,7 @@ fn person_only() -> Box<Around> {
     })
 }
 
-fn title_of(text: &str) -> String {
+pub(crate) fn title_of(text: &str) -> String {
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let t: String = one.chars().take(60).collect();
     if one.chars().count() > 60 {
@@ -385,14 +458,15 @@ fn title_of(text: &str) -> String {
     }
 }
 
-fn preview_of(text: &str) -> String {
+pub(crate) fn preview_of(text: &str) -> String {
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     one.chars().take(120).collect()
 }
 
 /// `order` newest first (or by `field` ascending) unless the caller orders.
 fn with_default_order(x: &mut M, field: &str, dir: &str) {
-    if !x.contains_key("order") {
+    // An aggregate takes a filter only: an order beside it would make the query refuse (API7).
+    if !x.contains_key("order") && !x.contains_key("aggregate") {
         x.insert(
             "order".into(),
             Value::List(vec![Value::map([
@@ -408,6 +482,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
     let m = module();
     let backend = store.backend();
     let defs: BTreeMap<&str, ModelDef> = m.models.iter().map(|x| (x.name, x.clone())).collect();
+    // The two indexes that find a chat's rows and a person's chats (the unique rules above).
+    chat::ensure_indexes(&*backend, &m.models);
 
     // ---- sessions ------------------------------------------------------------------------
     let (b, w) = (backend.clone(), Arc::downgrade(d));
@@ -438,45 +514,50 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             Box::new(move |input| {
                 let d = w.upgrade().ok_or("the dispatcher is gone")?;
                 let owner = caller_id(input)?;
-                let mut rows = rows_of(&*b, SESSION, &owner)?;
-                let mut restorer = Restorer::new(&*b, ring_of(&d), &owner);
-                for (id, f) in &mut rows {
-                    restore_session_fields(&mut restorer, id, f);
-                }
                 let mut x = map(input)?.clone();
                 // Full text over the history: `q` keeps the chats whose title or any message
                 // contains the words (case does not matter).
-                if let Some(Value::Text(q)) = x.remove("q") {
-                    let q = q.trim().to_lowercase();
-                    if !q.is_empty() {
-                        let hits: std::collections::BTreeSet<String> =
-                            rows_of(&*b, MESSAGE, &owner)?
-                                .into_iter()
-                                .filter(|(_, f)| {
-                                    f.get("role").and_then(J::as_str) != Some("tool")
-                                        && f.get("content")
-                                            .and_then(J::as_str)
-                                            .is_some_and(|c| c.to_lowercase().contains(&q))
-                                })
-                                .filter_map(|(_, f)| {
-                                    f.get("session").and_then(J::as_str).map(String::from)
-                                })
-                                .collect();
-                        rows.retain(|(id, f)| {
-                            hits.contains(id)
-                                || f.get("title")
-                                    .and_then(J::as_str)
-                                    .is_some_and(|t| t.to_lowercase().contains(&q))
-                        });
+                let q = match x.remove("q") {
+                    Some(Value::Text(q)) => q.trim().to_lowercase(),
+                    _ => String::new(),
+                };
+                // `archived` is a short way to write the filter on it.
+                if let Some(a @ Value::Bool(_)) = x.remove("archived") {
+                    sugar_filter(&mut x, "archived", "eq", a);
+                }
+                // This person's chats, found by their owner; the messages are read only for `q`.
+                let mut rows = chat::sessions_of(&*b, &owner)?;
+                if !q.is_empty() {
+                    let mut kept = Vec::new();
+                    for (id, f) in rows {
+                        let titled = f
+                            .get("title")
+                            .and_then(J::as_str)
+                            .is_some_and(|t| t.to_lowercase().contains(&q));
+                        if titled
+                            || chat::messages_of(&*b, &id)?.iter().any(|(_, m)| {
+                                m.get("role").and_then(J::as_str) != Some("tool")
+                                    && m.get("content")
+                                        .and_then(J::as_str)
+                                        .is_some_and(|c| c.to_lowercase().contains(&q))
+                            })
+                        {
+                            kept.push((id, f));
+                        }
                     }
+                    rows = kept;
                 }
                 with_default_order(&mut x, "modified_at", "desc");
                 let input = Value::Map(x);
-                if cmd == "list" {
-                    Ok(Value::List(d.list_rows(&st, &dd, &input, rows)?))
+                let mut answer = if cmd == "list" {
+                    Value::List(d.list_rows(&st, &dd, &input, rows)?)
                 } else {
-                    d.search_rows(&st, &dd, &input, rows)
-                }
+                    d.search_rows(&st, &dd, &input, rows)?
+                };
+                // The values behind the tokens go back after the query has chosen its page, and
+                // only into the previews of the page.
+                restore_session_value(&mut Restorer::new(&*b, ring_of(&d), &owner), &mut answer);
+                Ok(answer)
             }),
         );
     }
@@ -502,7 +583,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             f.insert("message_count".into(), J::from(0));
             f.insert("recorded_at".into(), J::from(stamp()));
             f.insert("modified_at".into(), J::from(stamp()));
-            b.insert(SESSION, &id, &f)?;
+            insert_session(&*b, &id, &mut f)?;
             Ok(with_id(&id, &f))
         }),
     );
@@ -558,17 +639,19 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             let owner = caller_id(input)?;
             let id = txt(map(input)?, "id").to_string();
             owned(&*b, SESSION, &id, &owner)?;
-            // Real deletion: the messages first, then the sealed table of the chat's mask tokens,
-            // so a failure leaves a chat that can be deleted again and never messages with no chat
-            // or tokens with no table.
-            for (mid, f) in rows_of(&*b, MESSAGE, &owner)? {
-                if f.get("session").and_then(J::as_str) == Some(id.as_str()) {
-                    b.delete(MESSAGE, &mid)?;
-                }
-            }
-            vault::delete(&*b, &id)?;
-            b.delete(SESSION, &id)?;
-            Ok(Value::map([("id", Value::text(&id))]))
+            // Real deletion, under the chat's lock: the messages first, then the sealed table of
+            // the chat's mask tokens, then the chat, so a failure leaves a chat that can be deleted
+            // again and never messages with no chat or tokens with no table. A turn that is
+            // writing to the chat finds it gone at its next write and stops.
+            let gone = chat::delete_chat(&*b, &id)?;
+            Ok(Value::map([
+                ("id", Value::text(&id)),
+                (
+                    "deleted_messages",
+                    Value::Int(i64::try_from(gone.messages).unwrap_or(i64::MAX)),
+                ),
+                ("turn_stopped", Value::Bool(gone.turn_stopped)),
+            ]))
         }),
     );
 
@@ -601,11 +684,36 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             Box::new(move |input| {
                 let d = w.upgrade().ok_or("the dispatcher is gone")?;
                 let owner = caller_id(input)?;
-                let mut rows = rows_of(&*b, MESSAGE, &owner)?;
-                rows.sort_by_key(|(id, f)| {
-                    (f.get("seq").and_then(J::as_i64).unwrap_or(0), id.clone())
-                });
                 let mut x = map(input)?.clone();
+                // `session` and `before` are short ways to write a filter: the messages of one
+                // chat, and the ones before a place in it (to page back from the newest).
+                if let Some(Value::Text(s)) = x.remove("session") {
+                    sugar_filter(&mut x, "session", "eq", Value::Text(s));
+                }
+                if let Some(n @ Value::Int(_)) = x.remove("before") {
+                    sugar_filter(&mut x, "seq", "lt", n);
+                }
+                // The rows of the one chat the query names, or of the person's chats: found by
+                // index, so the cost is that of the chat and not that of the instance.
+                let mut rows = match session_in_filter(&x) {
+                    // A chat that is not the caller's, or does not exist, has no rows to them.
+                    Some(sid) => match b.get(SESSION, &sid)? {
+                        Some(row)
+                            if row.get("owner").and_then(J::as_str) == Some(owner.as_str()) =>
+                        {
+                            chat::messages_of(&*b, &sid)?
+                        }
+                        _ => Vec::new(),
+                    },
+                    None => {
+                        let mut all = Vec::new();
+                        for (sid, _) in chat::sessions_of(&*b, &owner)? {
+                            all.extend(chat::messages_of(&*b, &sid)?);
+                        }
+                        all
+                    }
+                };
+                rows.retain(|(_, f)| f.get("owner").and_then(J::as_str) == Some(owner.as_str()));
                 with_default_order(&mut x, "seq", "asc");
                 let input = Value::Map(x);
                 // The values behind the tokens go back after the query has chosen its rows, and
@@ -727,48 +835,74 @@ fn usable(a: &Agent, s: &settings::AiSettings) -> (bool, &'static str) {
 fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
     let s = settings::read(b, &a.cfg)?;
     let (ok, reason) = usable(a, &s);
+    let choice = a.cfg.model_in_use(s.model.as_deref());
     let mut v = level_json(s.level);
     v["stored"] = J::from(s.level_stored);
     v["enabled"] = J::from(!a.cfg.off && s.enabled);
     v["configured"] = J::from(a.llm().is_some());
     v["reason"] = if ok { J::Null } else { J::from(reason) };
-    v["model"] = J::from(a.cfg.model.as_str());
+    v["model"] = J::from(choice.model.as_str());
+    v["models"] = json!(a.cfg.models);
+    v["model_note"] = choice.note.map_or(J::Null, J::from);
     v["plan"] = a.cfg.plan.clone().map_or(J::Null, J::from);
     v["disabled_modules"] = json!(s.disabled_modules);
+    // What the proxy says of the key's allowance. Asked only when the agent is usable and the
+    // instance's data-flow policy lets a call go to the proxy; the answer is kept for a minute, and
+    // a proxy that does not answer gives null, never an error (ABU5).
+    v["allowance"] = a
+        .llm()
+        .filter(|_| ok)
+        .filter(|l| egress::check(b, l.endpoint_host().as_deref()).is_ok())
+        .and_then(|l| l.allowance())
+        .map_or(J::Null, |al| al.to_json());
     Ok(Value::from_json(&v))
 }
 
 fn notice_answer(status: &str, notice: &str) -> Value {
     Value::from_json(&json!({
-        "status": status, "notice": notice, "messages": [], "plan_ids": [], "tool_calls": []
+        "status": status, "notice": notice, "messages": [], "plan_ids": [], "tool_calls": [], "changed": []
     }))
 }
 
-/// A message row as stored.
-#[allow(clippy::too_many_arguments)]
-fn message_fields(
-    session: &str,
-    owner: &str,
-    seq: i64,
-    role: &str,
-    content: &str,
-    tool_calls: J,
-    plan_ids: J,
-    usage: J,
-) -> Fields {
-    let mut f = Fields::new();
-    f.insert("session".into(), J::from(session));
-    f.insert("owner".into(), J::from(owner));
-    f.insert("seq".into(), J::from(seq));
-    f.insert("role".into(), J::from(role));
-    f.insert("content".into(), J::from(content));
-    f.insert("tool_calls".into(), tool_calls);
-    f.insert("plan_ids".into(), plan_ids);
-    if !usage.is_null() {
-        f.insert("usage".into(), usage);
+/// The row that says how a turn ended when it did not end in an answer: what happened, and what
+/// the turn had already changed (audit AGT5, ABU12).
+fn note_row(outcome: &turn::Outcome) -> NewMessage {
+    let mut content = outcome
+        .notice
+        .clone()
+        .unwrap_or_else(|| "The turn did not finish.".into());
+    let named = |status: &str| -> Vec<&str> {
+        outcome
+            .tool_calls
+            .iter()
+            .filter(|c| c.changes && c.status == status)
+            .map(|c| c.name.as_str())
+            .collect()
+    };
+    let (done, waiting, failed) = (named("ok"), named("proposed"), named("error"));
+    if done.is_empty() && waiting.is_empty() && failed.is_empty() {
+        content.push_str(" Nothing was changed.");
     }
-    f.insert("recorded_at".into(), J::from(stamp()));
-    f
+    if !done.is_empty() {
+        content.push_str(&format!(" Changed before it stopped: {}.", done.join(", ")));
+    }
+    if !waiting.is_empty() {
+        content.push_str(&format!(" Waiting for approval: {}.", waiting.join(", ")));
+    }
+    if !failed.is_empty() {
+        content.push_str(&format!(
+            " A change that ended in an error may or may not have been made ({}); look at the record before you ask again.",
+            failed.join(", ")
+        ));
+    }
+    NewMessage {
+        role: "assistant",
+        content,
+        tool_calls: vec![],
+        plan_ids: vec![],
+        usage: J::Null,
+        note: Some(outcome.status.name().to_string()),
+    }
 }
 
 fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Result<Value, String> {
@@ -802,10 +936,33 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
     let ring =
         ring_of(d).ok_or("the instance has no key ring, so a chat cannot keep its mask tokens")?;
+    // The model is the instance's choice among the models its plan allows, never the message's.
+    let model = a.cfg.model_in_use(s.model.as_deref()).model;
     // The chat: the one named (it must be the caller's), or a new one titled from the text.
     let sid = txt(x, "session");
-    let (session, mut sf, history, mut vault) = if sid.is_empty() {
-        let id = uuid::Uuid::now_v7().to_string();
+    let is_new = sid.is_empty();
+    let session = if is_new {
+        uuid::Uuid::now_v7().to_string()
+    } else {
+        owned(b, SESSION, sid, &who.id)?;
+        sid.to_string()
+    };
+    // At most so many sends a minute for a person, one turn at a time in a chat and a few chats at
+    // once for a person (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing.
+    if let Err(wait) = obop_storage::limit::hit(
+        b,
+        &format!("ai_send:{}", who.id),
+        chat::SENDS_PER_MINUTE,
+        60_000,
+    ) {
+        return Ok(notice_answer("rate_limited", &chat::rate_notice(wait)));
+    }
+    let _lease = match chat::admit(b, &who.id, &session)? {
+        chat::Admit::Granted(l) => l,
+        chat::Admit::ChatBusy => return Ok(notice_answer("busy", chat::BUSY_CHAT)),
+        chat::Admit::TooMany => return Ok(notice_answer("busy", chat::BUSY_PERSON)),
+    };
+    let (history, mut vault) = if is_new {
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
         f.insert("owner".into(), J::from(who.id.as_str()));
@@ -813,55 +970,45 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         f.insert("message_count".into(), J::from(0));
         f.insert("recorded_at".into(), J::from(stamp()));
         f.insert("modified_at".into(), J::from(stamp()));
-        b.insert(SESSION, &id, &f)?;
-        (id, f, Vec::new(), Vault::new())
+        insert_session(b, &session, &mut f)?;
+        (Vec::new(), Vault::new())
     } else {
-        let f = owned(b, SESSION, sid, &who.id)?;
         // Before anything is written: a vault that cannot be opened ends the send, and the
         // person starts a new chat. It is never replaced by an empty one (the tokens would be
         // numbered again from 1 under the old ones).
-        let vault = vault::load(b, &ring, sid, &who.id)?;
-        let mut mine: Vec<(String, Fields)> = rows_of(b, MESSAGE, &who.id)?
-            .into_iter()
-            .filter(|(_, f)| f.get("session").and_then(J::as_str) == Some(sid))
-            .collect();
-        mine.sort_by_key(|(id, f)| (f.get("seq").and_then(J::as_i64).unwrap_or(0), id.clone()));
-        let history = mine
-            .iter()
-            .filter(|(_, f)| {
-                let role = f.get("role").and_then(J::as_str).unwrap_or("");
-                let calls = f
-                    .get("tool_calls")
-                    .and_then(J::as_array)
-                    .is_some_and(|c| !c.is_empty());
-                (role == "user" || role == "assistant") && !calls
-            })
-            .map(|(_, f)| {
-                (
-                    f["role"].as_str().unwrap_or("").to_string(),
-                    f.get("content")
-                        .and_then(J::as_str)
-                        .unwrap_or("")
-                        .to_string(),
-                )
-            })
-            .collect();
-        (sid.to_string(), f, history, vault)
+        let vault = vault::load(b, &ring, &session, &who.id)?;
+        let rows = chat::messages_of(b, &session)?;
+        // A chat from before the vault existed that holds placeholders is read, never continued.
+        if !vault::exists(b, &session)? && chat::holds_orphan_tokens(&rows) {
+            return Ok(notice_answer("read_only", chat::LEGACY_NOTICE));
+        }
+        (chat::history_of(&rows), vault)
     };
-    let mut seq = sf.get("message_count").and_then(J::as_i64).unwrap_or(0);
-    let mut new_rows: Vec<J> = Vec::new();
-    let mut put = |role: &str, content: &str, calls: J, plans: J, usage: J| -> Result<(), String> {
-        seq += 1;
-        let id = uuid::Uuid::now_v7().to_string();
-        let f = message_fields(&session, &who.id, seq, role, content, calls, plans, usage);
-        b.insert(MESSAGE, &id, &f)?;
-        let mut o = f;
-        o.insert("id".into(), J::from(id));
-        new_rows.push(J::Object(o));
-        Ok(())
+    let shown = chat::Shown::default();
+    let now = stamp;
+    let record = |rows: &[NewMessage], vault: &mut Vault| {
+        chat::record(b, &ring, &session, &who.id, text, rows, vault, &shown, &now)
     };
-    // The person's message is kept first, so it is there when the model cannot be reached.
-    put("user", text, json!([]), json!([]), J::Null)?;
+    // The person's message is kept first, so it is there when the model cannot be reached; each
+    // step of the turn is kept as it ends, so a turn that stops leaves a true record.
+    let user = NewMessage {
+        role: "user",
+        content: text.to_string(),
+        tool_calls: vec![],
+        plan_ids: vec![],
+        usage: J::Null,
+        note: None,
+    };
+    match record(&[user], &mut vault) {
+        Ok(()) => {}
+        Err(RecordError::Gone) => return Ok(notice_answer("gone", turn::GONE_NOTICE)),
+        Err(RecordError::Store(e)) => {
+            if is_new {
+                let _ = b.delete(SESSION, &session);
+            }
+            return Err(e);
+        }
+    }
 
     let groups: Vec<&str> = who.groups.iter().map(String::as_str).collect();
     let person = Principal::user(&who.id, &groups);
@@ -874,64 +1021,45 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             history,
             user_text: text,
             llm: &*llm,
-            model: &a.cfg.model,
+            model: &model,
             caps: a.caps,
             business: "this business",
             gate: &gate,
+            record: &record,
             now: &std::time::Instant::now,
         },
         &mut vault,
     );
-    // The vault is kept before the messages that hold its tokens: a token that was stored with no
-    // table behind it could never be put back, and the numbering would start again under it.
-    vault::save(b, &ring, &session, &who.id, &mut vault, &stamp())?;
-    for m in &outcome.messages {
-        put(
-            m.role,
-            &m.content,
-            J::Array(m.tool_calls.clone()),
-            json!(m.plan_ids),
-            m.usage.clone(),
-        )?;
+    // A turn that did not end in an answer says so in the chat, with what it had changed.
+    if !matches!(outcome.status, Status::Ok | Status::Gone) {
+        let _ = record(&[note_row(&outcome)], &mut vault);
     }
-    let last = outcome
-        .messages
-        .iter()
-        .rev()
-        .find(|m| m.role == "assistant" && !m.content.is_empty())
-        .map_or(text, |m| m.content.as_str());
-    let mut patch = Fields::new();
-    patch.insert("message_count".into(), J::from(seq));
-    patch.insert("modified_at".into(), J::from(stamp()));
-    patch.insert("preview".into(), J::from(preview_of(last)));
-    // A chat made empty-titled by `ai_session.create` is named after its first question.
-    if sf
-        .get("title")
-        .and_then(J::as_str)
-        .is_none_or(str::is_empty)
-    {
-        patch.insert("title".into(), J::from(title_of(text)));
-    }
-    b.update(SESSION, &session, &patch)?;
-    sf.extend(patch);
-    audit::record_event(
-        b,
-        now_secs(),
-        &who.id,
-        "ai_turn",
-        &who.caller,
-        &format!(
-            "session {session}: level {}, {} steps, {} tool calls, {} proposals, status {}",
-            s.level,
-            outcome.steps,
-            outcome.tool_calls.len(),
-            outcome.plan_ids.len(),
-            outcome.status.name()
-        ),
-    );
+    obop_storage::fault::allow(|| {
+        audit::record_event(
+            b,
+            now_secs(),
+            &who.id,
+            "ai_turn",
+            &who.caller,
+            &format!(
+                "session {session}: level {}, model {model}, {} steps, {} tool calls, {} proposals, status {}",
+                s.level,
+                outcome.steps,
+                outcome.tool_calls.len(),
+                outcome.plan_ids.len(),
+                outcome.status.name()
+            ),
+        );
+    });
+    let title = b
+        .get(SESSION, &session)
+        .ok()
+        .flatten()
+        .and_then(|f| f.get("title").and_then(J::as_str).map(String::from))
+        .unwrap_or_else(|| title_of(text));
     // The person gets the values behind the tokens, as `ai_message.list` gives them later; the chat
     // and the model keep the tokens.
-    let mut shown_rows = new_rows;
+    let mut shown_rows = shown.take();
     for row in &mut shown_rows {
         if let Some(J::String(c)) = row.get("content") {
             row["content"] = J::from(restore_text(&vault, c));
@@ -940,14 +1068,21 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             restore_json(&vault, calls);
         }
     }
+    let changed: Vec<J> = outcome
+        .tool_calls
+        .iter()
+        .filter(|c| c.changes && (c.status == "ok" || c.status == "proposed"))
+        .map(|c| json!({"name": c.name, "status": c.status, "plan_id": c.plan_id}))
+        .collect();
     let mut v = json!({
         "session": session,
-        "title": sf.get("title").cloned().unwrap_or(J::Null),
+        "title": title,
         "status": outcome.status.name(),
         "notice": outcome.notice,
         "display": outcome.display,
         "messages": shown_rows,
         "plan_ids": outcome.plan_ids,
+        "changed": changed,
         "tool_calls": outcome.tool_calls.iter().map(|c| {
             let mut input = c.input.clone();
             restore_json(&vault, &mut input);

@@ -97,6 +97,13 @@ pub fn save(
     Ok(())
 }
 
+/// Whether `session` has a vault record.
+pub fn exists(b: &dyn Backend, session: &str) -> Result<bool, String> {
+    Ok(b.get(TABLE, session)
+        .map_err(|e| format!("the chat's placeholders could not be read: {e}"))?
+        .is_some())
+}
+
 /// Delete the vault of `session`. Nothing there is not an error.
 pub fn delete(b: &dyn Backend, session: &str) -> Result<(), String> {
     b.delete(TABLE, session)?;

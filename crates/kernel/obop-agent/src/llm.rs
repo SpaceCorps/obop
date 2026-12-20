@@ -37,7 +37,7 @@ use obop_connectors::net::{CallLimits, Client, ClientConfig, NetError, Request, 
 use serde_json::{Value as J, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One call to the model.
 #[derive(Debug, Clone)]
@@ -49,6 +49,9 @@ pub struct LlmRequest {
     /// Anthropic tools: `{"name", "description", "input_schema"}`.
     pub tools: Vec<J>,
     pub max_tokens: u32,
+    /// The most this call, a retry of it included, may take: the turn's time left. `None` leaves
+    /// it to the client's own limit.
+    pub timeout: Option<Duration>,
 }
 
 /// What the model answered.
@@ -121,6 +124,57 @@ pub trait Llm: Send + Sync {
     fn endpoint_host(&self) -> Option<String> {
         None
     }
+
+    /// What the proxy says of the key's allowance (spent, limit and the next reset), when it is
+    /// asked and answers. Never an error: a model that cannot say, or a proxy that is slow or
+    /// refuses, gives `None`, and nothing else depends on it (D110, audit ABU5, UI15).
+    fn allowance(&self) -> Option<Allowance> {
+        None
+    }
+}
+
+/// What the llmproxy knows of an instance key's budget, in US dollars (LiteLLM `GET /key/info`:
+/// `info.spend`, `info.max_budget`, `info.budget_reset_at`). Any part is `None` when the proxy
+/// does not say it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Allowance {
+    pub spent_usd: Option<f64>,
+    pub limit_usd: Option<f64>,
+    /// When the budget starts again, as the proxy writes it (an ISO 8601 time).
+    pub resets_at: Option<String>,
+}
+
+impl Allowance {
+    /// The reading in the shape of `ai.status`: `{spent_usd, limit_usd, resets_at}`, each null
+    /// when unknown.
+    pub fn to_json(&self) -> J {
+        let num = |v: Option<f64>| {
+            v.and_then(serde_json::Number::from_f64)
+                .map_or(J::Null, J::Number)
+        };
+        json!({
+            "spent_usd": num(self.spent_usd),
+            "limit_usd": num(self.limit_usd),
+            "resets_at": self.resets_at.clone().map_or(J::Null, J::from),
+        })
+    }
+
+    /// Read the answer of `/key/info`. `None` when the body holds no `info` object at all.
+    pub fn from_key_info(body: &J) -> Option<Self> {
+        let info = body.get("info")?.as_object()?;
+        let num = |k: &str| info.get(k).and_then(J::as_f64).filter(|n| n.is_finite());
+        let resets_at = info
+            .get("budget_reset_at")
+            .and_then(J::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 64)
+            .map(String::from);
+        Some(Self {
+            spent_usd: num("spend"),
+            limit_usd: num("max_budget"),
+            resets_at,
+        })
+    }
 }
 
 /// What a person is told when the allowance is used.
@@ -132,6 +186,12 @@ pub fn allowance_notice() -> String {
 /// What a person is told when the provider or the proxy cannot answer, whoever's limit it is.
 pub fn unavailable_notice() -> String {
     "The AI service is unavailable. Try again later.".into()
+}
+
+/// What a person is told when the call ran out of time, whoever's clock it was: the proxy's own
+/// ceiling (HTTP 408 or 504), the client's, or what was left of the turn.
+pub fn timeout_notice() -> String {
+    "The AI service took too long to answer. Try again, or ask for something smaller.".into()
 }
 
 /// What is said when the endpoint refuses the key.
@@ -177,6 +237,9 @@ pub struct RetryPolicy {
     pub jitter: bool,
     /// How to wait. Tests record the waits instead of sleeping.
     pub sleeper: Arc<dyn Fn(Duration) + Send + Sync>,
+    /// The clock that the time of a call (and its retry) is read from. Tests give their own, so
+    /// that a call's time budget is tried without waiting for it.
+    pub now: Arc<dyn Fn() -> Instant + Send + Sync>,
 }
 
 impl Default for RetryPolicy {
@@ -186,6 +249,7 @@ impl Default for RetryPolicy {
             default_wait: Duration::from_secs(1),
             jitter: true,
             sleeper: Arc::new(std::thread::sleep),
+            now: Arc::new(Instant::now),
         }
     }
 }
@@ -207,7 +271,19 @@ pub struct AnthropicLlm {
     client: Client,
     timeout: Duration,
     retry: RetryPolicy,
+    /// The last reading of the key's allowance: when it was taken and what it said.
+    allowance: Mutex<Option<(Instant, Option<Allowance>)>>,
+    allowance_timeout: Duration,
 }
+
+/// How long a reading of the allowance is kept (a status poll must not ask the proxy each time).
+pub const ALLOWANCE_TTL: Duration = Duration::from_secs(60);
+/// How long a reading that failed is kept: a proxy that is down is not asked again at once.
+pub const ALLOWANCE_FAILED_TTL: Duration = Duration::from_secs(15);
+/// The whole time one question about the allowance may take, a connection included.
+pub const ALLOWANCE_TIMEOUT: Duration = Duration::from_secs(3);
+/// The least time left in a call for a retry to be worth making.
+const MIN_RETRY_BUDGET: Duration = Duration::from_secs(2);
 
 impl std::fmt::Debug for AnthropicLlm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -266,10 +342,18 @@ impl AnthropicLlm {
             client: Client::new(cfg),
             timeout,
             retry: RetryPolicy::default(),
+            allowance: Mutex::new(None),
+            allowance_timeout: ALLOWANCE_TIMEOUT,
         })
     }
 
     /// The same client with its own retry policy (tests).
+    /// A shorter (or longer) time for the one question about the allowance (tests).
+    pub fn with_allowance_timeout(mut self, t: Duration) -> Self {
+        self.allowance_timeout = t;
+        self
+    }
+
     pub fn with_retry(mut self, retry: RetryPolicy) -> Self {
         self.retry = retry;
         self
@@ -282,7 +366,13 @@ impl AnthropicLlm {
     }
 
     /// One attempt: the reply, or what went wrong and whether it is worth another.
-    fn attempt(&self, url: &str, body: &[u8], model: &str) -> Result<LlmReply, Failed> {
+    fn attempt(
+        &self,
+        url: &str,
+        body: &[u8],
+        model: &str,
+        timeout: Duration,
+    ) -> Result<LlmReply, Failed> {
         let hosts = [self.host.clone()];
         let sent = self.client.send_with(
             Request {
@@ -297,7 +387,7 @@ impl AnthropicLlm {
                 allowed_hosts: &hosts,
             },
             CallLimits {
-                timeout: Some(self.timeout),
+                timeout: Some(timeout),
                 max_response: None,
             },
         );
@@ -326,8 +416,13 @@ impl AnthropicLlm {
     fn transport_failure(&self, e: &NetError) -> Failed {
         eprintln!("ai: the model call failed before an answer: {e}");
         let passes = matches!(e, NetError::Timeout | NetError::Transport(_));
+        let said = if matches!(e, NetError::Timeout) {
+            timeout_notice()
+        } else {
+            unavailable_notice()
+        };
         Failed {
-            error: LlmError::Unavailable(unavailable_notice()),
+            error: LlmError::Unavailable(said),
             retry_in: passes.then(|| self.default_wait()),
         }
     }
@@ -344,10 +439,15 @@ impl AnthropicLlm {
             resp.status,
             body.kind_for_log()
         );
-        let after = resp
-            .header("retry-after")
-            .and_then(|v| v.trim().parse::<f64>().ok())
-            .and_then(|s| Duration::try_from_secs_f64(s).ok());
+        // A `Retry-After` that is there but cannot be read as a number of seconds (an HTTP date, a
+        // negative or a huge number, text) is not a wait this client knows how to keep: no retry,
+        // never the default wait. Only a header that is absent means "no wait named".
+        let after = resp.header("retry-after").map(|v| {
+            v.trim()
+                .parse::<f64>()
+                .ok()
+                .and_then(|s| Duration::try_from_secs_f64(s).ok())
+        });
         let may_pass = matches!(resp.status, 408 | 429 | 500..=599)
             && matches!(error, LlmError::Unavailable(_))
             && resp
@@ -356,9 +456,10 @@ impl AnthropicLlm {
             && !body.is_spend_cap();
         let retry_in = if !may_pass {
             None
-        } else if let Some(a) = after {
-            // A longer wait than a person should sit through is not waited for.
-            (a <= self.retry.max_wait).then_some(a)
+        } else if let Some(named) = after {
+            // A longer wait than a person should sit through is not waited for, and one that
+            // cannot be read is not guessed.
+            named.filter(|a| *a <= self.retry.max_wait)
         } else {
             Some(self.default_wait())
         };
@@ -393,14 +494,32 @@ impl Llm for AnthropicLlm {
         }
         let url = format!("{}/v1/messages", self.base);
         let bytes = body.to_string().into_bytes();
-        match self.attempt(&url, &bytes, &req.model) {
+        // One call, a retry of it included, takes at most the least of the client's own limit and
+        // the time the turn has left: the first attempt gets all of it, the retry what is left after
+        // the first and the wait (audit AGT10, ABU3).
+        let first = req.timeout.map_or(self.timeout, |t| t.min(self.timeout));
+        let started = (self.retry.now)();
+        match self.attempt(&url, &bytes, &req.model, first) {
             Ok(r) => Ok(r),
             Err(Failed {
                 retry_in: Some(wait),
-                ..
+                error,
             }) => {
+                // A call with no budget of its own (the client's limit alone) tries again with
+                // the same limit. One with a budget tries again only with what the first try and
+                // the wait left of it, and not at all when that is too little to be worth it.
+                let second = match req.timeout {
+                    None => self.timeout,
+                    Some(budget) => {
+                        let spent = (self.retry.now)().saturating_duration_since(started);
+                        match retry_budget(budget, spent, wait) {
+                            Some(left) => left.min(self.timeout),
+                            None => return Err(error),
+                        }
+                    }
+                };
                 (self.retry.sleeper)(wait);
-                self.attempt(&url, &bytes, &req.model)
+                self.attempt(&url, &bytes, &req.model, second)
                     .map_err(|failed| failed.error)
             }
             Err(failed) => Err(failed.error),
@@ -410,6 +529,74 @@ impl Llm for AnthropicLlm {
     fn endpoint_host(&self) -> Option<String> {
         Some(self.host.clone())
     }
+
+    fn allowance(&self) -> Option<Allowance> {
+        let now = (self.retry.now)();
+        {
+            let kept = self.allowance.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((at, reading)) = kept.as_ref() {
+                let ttl = if reading.is_some() {
+                    ALLOWANCE_TTL
+                } else {
+                    ALLOWANCE_FAILED_TTL
+                };
+                if now.saturating_duration_since(*at) < ttl {
+                    return reading.clone();
+                }
+            }
+        }
+        let reading = self.ask_allowance();
+        *self.allowance.lock().unwrap_or_else(|e| e.into_inner()) = Some((now, reading.clone()));
+        reading
+    }
+}
+
+impl AnthropicLlm {
+    /// One question to the proxy: `GET /key/info`, answered for the key in the `Authorization`
+    /// header (LiteLLM reads the key it was called with when no `key` parameter is given). Short
+    /// timeout, no retry, only the model's host, and nothing of it but the three numbers is kept:
+    /// neither the key nor the body is ever logged.
+    fn ask_allowance(&self) -> Option<Allowance> {
+        let hosts = [self.host.clone()];
+        let url = format!("{}/key/info", self.base);
+        let sent = self.client.send_within(
+            Request {
+                method: "GET",
+                url: &url,
+                headers: vec![
+                    ("authorization".into(), format!("Bearer {}", self.key)),
+                    ("accept".into(), "application/json".into()),
+                ],
+                body: None,
+                allowed_hosts: &hosts,
+            },
+            self.allowance_timeout,
+        );
+        match sent {
+            Ok(r) if r.status == 200 => {
+                let v: J = serde_json::from_slice(&r.body).ok()?;
+                Allowance::from_key_info(&v)
+            }
+            Ok(r) => {
+                eprintln!(
+                    "ai: the allowance could not be read (the proxy answered {})",
+                    r.status
+                );
+                None
+            }
+            Err(e) => {
+                eprintln!("ai: the allowance could not be read: {e}");
+                None
+            }
+        }
+    }
+}
+
+/// What a retry has to spend: the time left of `budget` after `spent` and the `wait`, or `None`
+/// when that is less than a retry is worth.
+pub(crate) fn retry_budget(budget: Duration, spent: Duration, wait: Duration) -> Option<Duration> {
+    let left = budget.checked_sub(spent)?.checked_sub(wait)?;
+    (left >= MIN_RETRY_BUDGET).then_some(left)
 }
 
 /// The error body of an answer, as far as it says what went wrong. Both shapes of both systems are
@@ -547,7 +734,9 @@ pub(crate) fn classify(status: u16, body: &ErrorBody, model: &str) -> LlmError {
         401 | 403 => LlmError::Rejected(key_refused_notice()),
         // The provider's limits, its billing, its load and its faults are the operator's and
         // pass, by themselves or by their hand; none of them is the customer's allowance.
-        402 | 408 | 429 | 500..=599 => LlmError::Unavailable(unavailable_notice()),
+        // The proxy's own ceiling (408) and a gateway's (504) are about time, and are said so.
+        408 | 504 => LlmError::Unavailable(timeout_notice()),
+        402 | 429 | 500..=599 => LlmError::Unavailable(unavailable_notice()),
         // Anthropic reports a spend limit that the account set as a 400.
         400 if body.is_provider_limit() => LlmError::Unavailable(unavailable_notice()),
         _ => LlmError::Rejected(not_accepted_notice()),
@@ -561,6 +750,7 @@ pub struct FakeLlm {
     script: Mutex<VecDeque<Result<LlmReply, LlmError>>>,
     seen: Mutex<Vec<LlmRequest>>,
     host: Mutex<Option<String>>,
+    allowance: Mutex<Option<Allowance>>,
 }
 
 impl FakeLlm {
@@ -569,6 +759,7 @@ impl FakeLlm {
             script: Mutex::new(script.into()),
             seen: Mutex::new(Vec::new()),
             host: Mutex::new(None),
+            allowance: Mutex::new(None),
         })
     }
 
@@ -579,6 +770,11 @@ impl FakeLlm {
     /// The requests the agent made, oldest first.
     pub fn requests(&self) -> Vec<LlmRequest> {
         self.seen.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// What this stand-in says of the key's allowance from now on.
+    pub fn set_allowance(&self, a: Option<Allowance>) {
+        *self.allowance.lock().unwrap_or_else(|e| e.into_inner()) = a;
     }
 
     /// Say which host this stand-in answers for, as the egress policy sees it.
@@ -602,5 +798,12 @@ impl Llm for FakeLlm {
 
     fn endpoint_host(&self) -> Option<String> {
         self.host.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn allowance(&self) -> Option<Allowance> {
+        self.allowance
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 }

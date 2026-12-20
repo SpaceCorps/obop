@@ -160,6 +160,21 @@ fn main() {
             }
         }
         let text = String::from_utf8_lossy(&buf).to_string();
+        // The proxy's key information (LiteLLM `GET /key/info`, answered for the key in the
+        // Authorization header): what the real proxy sends for a key with a monthly budget.
+        let first = text.lines().next().unwrap_or("");
+        if first.starts_with("GET /key/info") {
+            let out = json!({"key": "sk-fake", "info": {"spend": 1.25, "max_budget": 4.0,
+                             "budget_reset_at": "2027-01-01T00:00:00Z"}})
+            .to_string();
+            eprintln!("request: key info");
+            let reply = format!(
+                "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}",
+                out.len()
+            );
+            let _ = s.write_all(reply.as_bytes());
+            continue;
+        }
         let body: J = text
             .split_once("\r\n\r\n")
             .and_then(|(_, b)| serde_json::from_str(b).ok())
