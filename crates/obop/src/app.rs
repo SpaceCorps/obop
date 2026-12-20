@@ -26,6 +26,9 @@ pub struct App {
     /// attaches one (`jobs_host::start`) when the job schema is installed; until then the commands
     /// answer that the store is not started.
     pub jobs: Arc<obop_jobs_module::Jobs>,
+    /// The in-app agent (D110): its model and settings; `obop_agent::Agent::set_llm` swaps the
+    /// model (tests).
+    pub agent: Arc<obop_agent::Agent>,
     /// Installed modules that could not be loaded at start, with the reason. The registry is
     /// incomplete while there are any, so a command that drops what the registry no longer wants
     /// (`obop storage index prune`) refuses to run.
@@ -169,6 +172,8 @@ impl App {
         mail.register(&d, &store);
         let jobs = obop_jobs_module::Jobs::new();
         obop_jobs_module::register(&d, &store, &jobs);
+        let agent = obop_agent::Agent::from_env();
+        obop_agent::register(&d, &store, &agent);
         crate::sie::command::register(&d, &store);
         crate::vat::register(&d, &store);
         crate::invoice_posting::register(&d, &store);
@@ -202,6 +207,7 @@ impl App {
             connectors_module,
             obop_mail::module(),
             obop_jobs_module::module(),
+            obop_agent::module(),
             obop_pkg::admin_module(),
         ];
         // The native modules of a customer build: after the built-in ones and before the
@@ -268,6 +274,7 @@ impl App {
             payments,
             mail,
             jobs,
+            agent,
             load_failures,
             native: registered.on,
             native_jobs: registered.jobs,

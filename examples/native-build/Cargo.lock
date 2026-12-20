@@ -1409,6 +1409,7 @@ dependencies = [
  "crm",
  "invoicing",
  "mileage",
+ "obop-agent",
  "obop-auth",
  "obop-blob-gdrive",
  "obop-brand",
@@ -1444,6 +1445,22 @@ dependencies = [
  "sha2",
  "tokio",
  "ureq",
+ "uuid",
+]
+
+[[package]]
+name = "obop-agent"
+version = "0.2.3"
+dependencies = [
+ "obop-commands",
+ "obop-connectors",
+ "obop-masking",
+ "obop-mcp",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "obop-values",
+ "serde_json",
  "uuid",
 ]
 
@@ -1754,6 +1771,7 @@ dependencies = [
  "getrandom 0.4.3",
  "obop-auth",
  "obop-commands",
+ "obop-connectors",
  "obop-http",
  "obop-keys",
  "obop-pkg",
@@ -1763,6 +1781,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
+ "url",
  "uuid",
 ]
 

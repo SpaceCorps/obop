@@ -378,11 +378,15 @@ struct Registered {
     native: bool,
     /// Exists for a person at the keyboard only: any other principal is answered as for a
     /// command that does not exist, and the catalogue does not show it.
-    person_only: bool,
+    person_only: std::sync::atomic::AtomicBool,
     handler: Handler,
 }
 
 impl Registered {
+    fn is_person_only(&self) -> bool {
+        self.person_only.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Whether `p` may call the command: its group, and for a command that writes a read-only
     /// model also the write group of the model by name (an administrator does not hold it).
     fn permits(&self, p: &Principal) -> bool {
@@ -445,6 +449,9 @@ pub struct Dispatcher {
     /// The reader of the instance brand (`brand::Reader`), created by `register_admin`; a
     /// dispatcher without one gives an inert reader (`Dispatcher::brand`).
     brand: std::sync::OnceLock<Arc<brand::Reader>>,
+    /// Ids of commands that exist for a person only (see `person_only`); kept so a command
+    /// registered again stays person-only.
+    persons: std::sync::RwLock<std::collections::HashSet<String>>,
     /// Wrappers around a command's handler, by command id (see `around`).
     around: std::sync::RwLock<HashMap<String, Arc<Around>>>,
     /// Checks of the person approving a plan, by command id (see `before_approve`).
@@ -858,7 +865,9 @@ impl Dispatcher {
         let cmds = self.commands.read().unwrap();
         let never = self.never.read().unwrap();
         let visible = |c: &Registered| {
-            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
+            on_surface(c.surfaces, surface)
+                && c.permits(p)
+                && (!c.is_person_only() || p.is_person())
         };
         // A command of group `*` that the kind of token can never use is left out, as from the
         // catalogues (L17).
@@ -902,7 +911,9 @@ impl Dispatcher {
         let models = self.models.read().unwrap();
         let order = self.order.read().unwrap();
         let visible = |c: &Registered| {
-            on_surface(c.surfaces, surface) && c.permits(p) && (!c.person_only || p.is_person())
+            on_surface(c.surfaces, surface)
+                && c.permits(p)
+                && (!c.is_person_only() || p.is_person())
         };
         // Whether the caller may see the target of a `shows_option_of` (K27).
         let sees_target = |s: &obop_registry::ShowsOption| {
@@ -1429,7 +1440,12 @@ impl Dispatcher {
                     && !matches!(command, "get" | "list" | "search" | "history"))
                 .then_some(m.write_group),
                 native: false,
-                person_only: false,
+                person_only: std::sync::atomic::AtomicBool::new(
+                    self.persons
+                        .read()
+                        .unwrap()
+                        .contains(&format!("{model}.{command}")),
+                ),
                 handler,
             }),
         );
@@ -1533,6 +1549,22 @@ impl Dispatcher {
     /// money before an order is marked refunded (D62). A second wrapper for the same id replaces
     /// the first.
     pub fn around(&self, id: &str, wrapper: Box<Around>) {
+        self.around_inner(id, wrapper);
+    }
+
+    /// Make command `id` exist for a person at the keyboard only: any other principal (an agent,
+    /// a narrowed token, a phone app) is answered as for a command that does not exist, and the
+    /// REST, MCP and CLI catalogues do not show it to them. Survives the command being
+    /// registered again.
+    pub fn person_only(&self, id: &str) {
+        self.persons.write().unwrap().insert(id.to_string());
+        if let Some(c) = self.commands.read().unwrap().get(id) {
+            c.person_only
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    fn around_inner(&self, id: &str, wrapper: Box<Around>) {
         self.around
             .write()
             .unwrap()
@@ -1997,7 +2029,7 @@ impl Dispatcher {
             .filter(|(id, c)| {
                 on_surface(c.surfaces, surface)
                     && c.permits(p)
-                    && (!c.person_only || p.is_person())
+                    && (!c.is_person_only() || p.is_person())
                     && devices::usable(id, p)
             })
             .map(|(id, _)| id.clone())
@@ -2014,6 +2046,38 @@ impl Dispatcher {
         id: &str,
         input: &Value,
     ) -> Result<Response, CallError> {
+        self.call_with(surface, p, vault, id, input, false)
+    }
+
+    /// As [`Dispatcher::call`], for an agent principal whose caller wants a proposal whatever the
+    /// command says (D110: the in-app agent at the autonomy levels where every write waits for a
+    /// person): the call goes through the same checks, guards and screens as `call`, and instead of
+    /// running it stores a plan for the approvals inbox (D97) and answers
+    /// [`CallError::ApprovalRequired`]. A principal that is not an agent is refused, so a
+    /// person's call can never be turned into a proposal nobody could decide.
+    pub fn call_proposing(
+        &self,
+        surface: Surface,
+        p: &Principal,
+        vault: &mut Vault,
+        id: &str,
+        input: &Value,
+    ) -> Result<Response, CallError> {
+        if p.kind != PrincipalKind::Agent {
+            return Err(CallError::Forbidden(id.into()));
+        }
+        self.call_with(surface, p, vault, id, input, true)
+    }
+
+    fn call_with(
+        &self,
+        surface: Surface,
+        p: &Principal,
+        vault: &mut Vault,
+        id: &str,
+        input: &Value,
+        force_proposal: bool,
+    ) -> Result<Response, CallError> {
         self.sync();
         let c = self
             .commands
@@ -2026,7 +2090,7 @@ impl Dispatcher {
             return Err(CallError::NotOnSurface(id.into()));
         }
         // Only a person decides (D97): to anyone else these commands do not exist.
-        if c.person_only && !p.is_person() {
+        if c.is_person_only() && !p.is_person() {
             return Err(CallError::UnknownCommand(id.into()));
         }
         // Same answer for "no such group" and "scope too narrow": do not leak which. A command a
@@ -2087,7 +2151,8 @@ impl Dispatcher {
         if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Service {
             return Err(CallError::Forbidden(id.into()));
         }
-        if (c.needs_approval || guard_approval) && p.kind == PrincipalKind::Agent {
+        if (c.needs_approval || guard_approval || force_proposal) && p.kind == PrincipalKind::Agent
+        {
             // A call that mixes what cannot be stored as a whole gets no plan: the plan would
             // be refused when a person approves it, and spent by that. The agent hears it now.
             if let Some(why) = self.mixed(&c, p, &input, &pre) {

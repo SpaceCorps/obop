@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useSite } from "../composables.ts";
 import PageHeader from "./PageHeader.vue";
+import { PLANS } from "../../../data/plans.ts";
+import { PLAN_WORDS as W } from "../../../i18n/plans-words.ts";
 
 const { m, href } = useSite();
 </script>
@@ -25,6 +27,26 @@ const { m, href } = useSite();
       </article>
     </div>
     <p class="fine center">{{ m.pricing.note }}</p>
+    <section class="ai-plans" lang="en" aria-labelledby="ai-plans-title">
+      <h2 id="ai-plans-title" class="center">{{ W.title }}</h2>
+      <p class="center">
+        <span class="pill warn">{{ m.pricing.plannedBadge }}</span>
+      </p>
+      <p class="blurb center">{{ W.lead }}</p>
+      <div class="plans">
+        <article v-for="p in PLANS" :key="p.id" :class="{ hl: p.id === 'team' }">
+          <h3>{{ p.name }}</h3>
+          <p class="price">
+            {{ W.eur(p.eur) }}<small>{{ W.period }}</small>
+          </p>
+          <p class="blurb">{{ W.blurb[p.id] }}</p>
+          <ul class="plan-list">
+            <li v-for="f in W.features(p)" :key="f">{{ f }}</li>
+          </ul>
+        </article>
+      </div>
+      <p class="fine center">{{ W.note }}</p>
+    </section>
     <div class="narrow-block">
       <h2>{{ m.pricing.selfHostTitle }}</h2>
       <p>{{ m.pricing.selfHostBody }}</p>

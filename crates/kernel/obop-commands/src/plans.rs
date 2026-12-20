@@ -608,7 +608,7 @@ impl Dispatcher {
                         document: false,
                         direct_group: None,
                         native: true,
-                        person_only: c != "get",
+                        person_only: std::sync::atomic::AtomicBool::new(c != "get"),
                         handler: Box::new(|_| {
                             Err("the plan commands are run by the dispatcher".into())
                         }),

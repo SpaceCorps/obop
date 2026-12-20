@@ -54,6 +54,7 @@ fn another_crate_can_link_the_library_and_build_the_stock_app() {
             "connectors",
             "mail",
             "jobs",
+            "ai",
             "platform"
         ]
     );

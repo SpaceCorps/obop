@@ -9,6 +9,7 @@ import { IdentityTab } from "./Identity.tsx";
 import { MailTab } from "./mail/MailTab.tsx";
 import { BuildTab } from "./ModuleBuilder.tsx";
 import { SecurityTab } from "./Security.tsx";
+import { AiSettings } from "./ai/AiSettings.tsx";
 import { UpdatesPage } from "./updates/UpdatesPage.tsx";
 import { holdsMailServers, productDocsVisible, visibleTabs } from "./productDocs.ts";
 import { href } from "./route.ts";
@@ -76,6 +77,7 @@ const TABS = [
   { id: "updates", label: msg("Updates"), icon: "arrow-up" },
   { id: "build", label: msg("Build a module"), icon: "edit" },
   { id: "security", label: msg("Security"), icon: "shield-check" },
+  { id: "ai", label: msg("AI"), icon: "sparkle" },
   { id: "mail", label: msg("Mail"), icon: "mail" },
   { id: "brand", label: msg("Brand book"), icon: "sparkle" },
   { id: "guide", label: msg("Guide"), icon: "help" },
@@ -191,6 +193,7 @@ export function Customize(p: Props) {
           {tab === "updates" && <UpdatesPage token={p.token} notify={p.notify} />}
           {tab === "build" && <BuildTab {...p} />}
           {tab === "security" && <SecurityTab {...p} />}
+          {tab === "ai" && <AiSettings token={p.token} notify={p.notify} />}
           {tab === "mail" && (
             <MailTab
               token={p.token}

@@ -1,0 +1,849 @@
+//! The built-in module `ai` (D110): the chat sessions and messages of each person, the commands that
+//! talk to the agent and the autonomy setting. Everything is a command of the registry, so REST,
+//! MCP and the CLI are generated from it (OR-4); the web client is one more caller.
+//!
+//! Privacy: a session and its messages belong to the person who started them. Nobody else reads,
+//! changes or deletes them, an administrator included (the rule is in the handlers, not in a group
+//! that an administrator holds by being one). Deleting a session deletes its messages for good.
+//! Only a person (a signed-in user with no narrowing token) may use these commands; an agent or
+//! a phone's token is refused, and the agent's own tool list leaves the module out.
+
+use crate::llm::{AnthropicLlm, Llm};
+use crate::settings::{self, Config, LEVELS};
+use crate::turn::{self, Caps, Status, TurnInput};
+use obop_commands::{
+    ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, audit,
+};
+use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module, ModuleMeta};
+use obop_storage::{Backend, Fields};
+use obop_types::DataClass::{Internal, None as NoClass};
+use serde_json::{Value as J, json};
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
+
+pub const SESSION: &str = "ai_session";
+pub const MESSAGE: &str = "ai_message";
+pub const AI: &str = "ai";
+
+/// The longest message a person may send.
+pub const MAX_TEXT_CHARS: usize = 8_000;
+/// The longest title of a session.
+pub const MAX_TITLE_CHARS: usize = 120;
+
+/// The agent of an instance: its settings from the environment and the model it talks to.
+pub struct Agent {
+    pub cfg: Config,
+    llm: RwLock<Option<Arc<dyn Llm>>>,
+    pub caps: Caps,
+}
+
+impl Agent {
+    /// The agent of the environment (`OBOP_AI*`). With an endpoint and a key set it talks to them;
+    /// a bad URL leaves it without a model, and `ai.status` says it is not set up.
+    pub fn from_env() -> Arc<Agent> {
+        Self::new(Config::from_env())
+    }
+
+    pub fn new(cfg: Config) -> Arc<Agent> {
+        Self::with_caps(cfg, Caps::default())
+    }
+
+    /// As [`Agent::new`], with the caps of a turn given (tests).
+    pub fn with_caps(cfg: Config, caps: Caps) -> Arc<Agent> {
+        let llm: Option<Arc<dyn Llm>> = match (&cfg.base_url, &cfg.key) {
+            (Some(b), Some(k)) if !cfg.off => {
+                let loopback =
+                    std::env::var("OBOP_CONNECTORS_ALLOW_LOOPBACK").is_ok_and(|v| v == "1");
+                match AnthropicLlm::new(b, k, loopback) {
+                    Ok(c) => Some(Arc::new(c)),
+                    Err(e) => {
+                        eprintln!("ai: {e}");
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        Arc::new(Agent {
+            cfg,
+            llm: RwLock::new(llm),
+            caps,
+        })
+    }
+
+    /// Use `llm` from now on (tests, or a host with its own client).
+    pub fn set_llm(&self, llm: Arc<dyn Llm>) {
+        *self.llm.write().unwrap_or_else(|e| e.into_inner()) = Some(llm);
+    }
+
+    fn llm(&self) -> Option<Arc<dyn Llm>> {
+        self.llm.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+fn t(name: &'static str, desc: &'static str) -> F {
+    F::new(name, desc, NoClass, false, ANY_GROUP)
+}
+
+/// Text a person typed or the model wrote: personal data of class internal, owner only.
+fn p(name: &'static str, desc: &'static str) -> F {
+    F::new(name, desc, Internal, true, ANY_GROUP)
+}
+
+fn session_model() -> ModelDef {
+    ModelDef {
+        name: SESSION,
+        description: "A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages for good. list and search take q: words that its title or a message contain",
+        read_group: ANY_GROUP,
+        write_group: ANY_GROUP,
+        access: None,
+        fields: vec![
+            p(
+                "title",
+                "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters)",
+            ),
+            t("owner", "The account that owns the chat").readonly(),
+            t("archived", "Hidden from the default list when true").kind(FieldKind::Bool),
+            p("preview", "The start of the latest message").readonly(),
+            t("message_count", "How many messages the chat holds")
+                .kind(FieldKind::Number)
+                .readonly(),
+            t("recorded_at", "When the chat began")
+                .datetime()
+                .readonly(),
+            t("modified_at", "When the latest message came")
+                .datetime()
+                .readonly(),
+        ],
+        commands: vec![],
+        ext: Default::default(),
+    }
+}
+
+fn message_model() -> ModelDef {
+    ModelDef {
+        name: MESSAGE,
+        description: "One message of a chat: what the person typed, what the agent answered, or what a tool returned (kept as the person saw it, personal data masked). Only the owner of the chat reads it. Filter by session and order by seq",
+        read_group: ANY_GROUP,
+        write_group: ANY_GROUP,
+        access: None,
+        fields: vec![
+            t("session", "The chat it belongs to").reference(SESSION).readonly(),
+            t("owner", "The account that owns the chat").readonly(),
+            t("seq", "The place of the message in the chat, from 1").kind(FieldKind::Number).readonly(),
+            t("role", "Who wrote it: user, assistant or tool").select(&["user", "assistant", "tool"]).readonly(),
+            p("content", "The text").kind(FieldKind::LongText).readonly(),
+            t("tool_calls", "The tool calls an assistant message made, or the call a tool message answers: name, input, status (ok, error, proposed, refused) and plan_id")
+                .kind(FieldKind::Json)
+                .readonly(),
+            t("plan_ids", "The proposals this message made: ids of plans that wait in the approvals inbox").kind(FieldKind::Json).readonly(),
+            t("usage", "Tokens the model used for this message").kind(FieldKind::Json).readonly(),
+            t("recorded_at", "When it was written").datetime().readonly(),
+        ],
+        commands: vec![],
+        ext: Default::default(),
+    }
+}
+
+fn ai_model() -> ModelDef {
+    ModelDef {
+        name: AI,
+        description: "The agent of the instance: talk to it, ask whether it is on, and see or set how much it may do (the autonomy level, 0 to 3). It uses the same commands as the person, nothing more",
+        read_group: ANY_GROUP,
+        write_group: ANY_GROUP,
+        access: None,
+        fields: vec![
+            t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat"),
+            p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
+            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled or capped (a step or time cap stopped the turn)"),
+            t("notice", "send: a sentence to show the person when status is not ok"),
+            p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (not stored)").kind(FieldKind::LongText),
+            p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results)").kind(FieldKind::Json),
+            t("plan_ids", "send: ids of the proposals made; each waits for a person in the approvals inbox").kind(FieldKind::Json),
+            t("tool_calls", "send: the tool calls of the turn with their status").kind(FieldKind::Json),
+            t("usage", "send: tokens and steps of the turn").kind(FieldKind::Json),
+            t("title", "send: the title of the chat"),
+            t("enabled", "status: the agent is on (OBOP_AI is not off and ai.enabled is not false)").kind(FieldKind::Bool),
+            t("configured", "status: an endpoint and a key are set").kind(FieldKind::Bool),
+            t("reason", "status: why the agent is not usable, when it is not"),
+            t("model", "status: the model it asks").readonly(),
+            t("plan", "status: the plan of the hosting, when there is one").readonly(),
+            t("autonomy", "status: the level now (same as level)").kind(FieldKind::Number),
+            t("level", "autonomy_get: the level from 0 to 3; autonomy_set: the level to set; status: the level now").kind(FieldKind::Number),
+            t("label", "The name of the level: Read only, Read and draft, Assistant or Full").readonly(),
+            t("description", "What the level lets the agent do").readonly(),
+            t("stored", "Whether a person set the level (false: it is the default)").kind(FieldKind::Bool).readonly(),
+            t("disabled_modules", "Modules the agent leaves alone").kind(FieldKind::Json).readonly(),
+            t("levels", "autonomy_get: the four levels with their labels and descriptions").kind(FieldKind::Json).readonly(),
+        ],
+        commands: vec![
+            CommandDef::new(
+                "send",
+                "Say something to the agent and get its answer: give text and, to continue a chat, its session. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. Returns session, status, notice, display, messages, plan_ids, tool_calls and usage. A person only",
+                ANY_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "status",
+                "Whether the agent is on and set up, its model and the autonomy level now. A person only",
+                ANY_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "autonomy_get",
+                "The autonomy level (0 Read only, 1 Read and draft, 2 Assistant, 3 Full) and the four levels with what each allows. A person only",
+                ANY_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "autonomy_set",
+                "Set the autonomy level: give level, 0 to 3. Needs platform.admin, a person only; the agent cannot raise its own level",
+                ADMIN_GROUP,
+            )
+            .of_model(),
+        ],
+        ext: Default::default(),
+    }
+}
+
+/// The module.
+pub fn module() -> Module {
+    let m = Module {
+        id: "ai".into(),
+        name: "AI assistant".into(),
+        models: vec![session_model(), message_model(), ai_model()],
+        network_destinations: vec![],
+        description: "The in-app agent: chat sessions with history, and the autonomy level that says how much the agent may do for you. It uses the same commands you can, through the same permissions, masking and approvals.".into(),
+        translations: Default::default(),
+        meta: ModuleMeta::first_party(
+            "An assistant that works through your own permissions: it reads, drafts and proposes, and a person approves.",
+            &["platform"],
+            &["ai", "assistant", "agent", "chat"],
+            "sparkles",
+            &[],
+        )
+        // The assistant lives in the top bar, not on the launcher.
+        .home(SESSION)
+        .off_launcher(),
+    };
+    m.translated(&[
+        include_str!("../../../../packages/labels/en/ai.toml"),
+        include_str!("../../../../packages/labels/de/ai.toml"),
+        include_str!("../../../../packages/labels/fr/ai.toml"),
+        include_str!("../../../../packages/labels/pl/ai.toml"),
+        include_str!("../../../../packages/labels/fi/ai.toml"),
+        include_str!("../../../../packages/labels/sv/ai.toml"),
+        include_str!("../../../../packages/labels/es/ai.toml"),
+    ])
+}
+
+type M = BTreeMap<String, Value>;
+
+fn map(v: &Value) -> Result<&M, String> {
+    match v {
+        Value::Map(m) => Ok(m),
+        _ => Err("expected an object".into()),
+    }
+}
+
+fn txt<'a>(m: &'a M, k: &str) -> &'a str {
+    match m.get(k) {
+        Some(Value::Text(t)) => t.trim(),
+        _ => "",
+    }
+}
+
+fn now_micros() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX))
+}
+
+fn stamp() -> String {
+    obop_values::Instant::from_micros(now_micros()).map_or_else(String::new, |i| i.canonical())
+}
+
+fn now_secs() -> u64 {
+    u64::try_from(now_micros() / 1_000_000).unwrap_or(0)
+}
+
+fn with_id(id: &str, f: &Fields) -> Value {
+    let mut o = f.clone();
+    o.insert("id".into(), J::from(id));
+    Value::from_json(&J::Object(o))
+}
+
+fn no_record(model: &str, id: &str) -> String {
+    obop_commands::errors::no_record(model, id)
+}
+
+/// The record `id` of `model` if `owner` owns it. Somebody else's record is reported exactly like
+/// one that does not exist.
+fn owned(b: &dyn Backend, model: &str, id: &str, owner: &str) -> Result<Fields, String> {
+    match b.get(model, id)? {
+        Some(r) if r.get("owner").and_then(J::as_str) == Some(owner) => Ok(r),
+        _ => Err(no_record(model, id)),
+    }
+}
+
+fn rows_of(b: &dyn Backend, model: &str, owner: &str) -> Result<Vec<(String, Fields)>, String> {
+    let mut rows: Vec<(String, Fields)> = b
+        .list(model)?
+        .into_iter()
+        .filter(|(_, f)| f.get("owner").and_then(J::as_str) == Some(owner))
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(rows)
+}
+
+fn caller_id(input: &Value) -> Result<String, String> {
+    let id = Actor::from_input(input).id;
+    if id.is_empty() {
+        return Err("sign in first".into());
+    }
+    Ok(id)
+}
+
+fn person_only() -> Box<Around> {
+    Box::new(|p, input, inner| {
+        if !p.is_person() {
+            return Err("the AI assistant is for people: it is not available to an agent, a token with narrowed groups or a phone app".into());
+        }
+        inner(input)
+    })
+}
+
+fn title_of(text: &str) -> String {
+    let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t: String = one.chars().take(60).collect();
+    if one.chars().count() > 60 {
+        format!("{t}...")
+    } else {
+        t
+    }
+}
+
+fn preview_of(text: &str) -> String {
+    let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    one.chars().take(120).collect()
+}
+
+/// `order` newest first (or by `field` ascending) unless the caller orders.
+fn with_default_order(x: &mut M, field: &str, dir: &str) {
+    if !x.contains_key("order") {
+        x.insert(
+            "order".into(),
+            Value::List(vec![Value::map([
+                ("field", Value::text(field)),
+                ("dir", Value::text(dir)),
+            ])]),
+        );
+    }
+}
+
+/// Bind the commands of the module. `store` is the record store; the dispatcher is held weakly.
+pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
+    let m = module();
+    let backend = store.backend();
+    let defs: BTreeMap<&str, ModelDef> = m.models.iter().map(|x| (x.name, x.clone())).collect();
+
+    // ---- sessions ------------------------------------------------------------------------
+    let b = backend.clone();
+    d.register_with_actor(
+        &m,
+        SESSION,
+        "get",
+        Box::new(move |input| {
+            let owner = caller_id(input)?;
+            let id = txt(map(input)?, "id").to_string();
+            Ok(with_id(&id, &owned(&*b, SESSION, &id, &owner)?))
+        }),
+    );
+    for cmd in ["list", "search"] {
+        let (b, dd, st, w) = (
+            backend.clone(),
+            defs[SESSION].clone(),
+            store.clone(),
+            Arc::downgrade(d),
+        );
+        d.register_with_actor(
+            &m,
+            SESSION,
+            cmd,
+            Box::new(move |input| {
+                let d = w.upgrade().ok_or("the dispatcher is gone")?;
+                let owner = caller_id(input)?;
+                let mut rows = rows_of(&*b, SESSION, &owner)?;
+                let mut x = map(input)?.clone();
+                // Full text over the history: `q` keeps the chats whose title or any message
+                // contains the words (case does not matter).
+                if let Some(Value::Text(q)) = x.remove("q") {
+                    let q = q.trim().to_lowercase();
+                    if !q.is_empty() {
+                        let hits: std::collections::BTreeSet<String> =
+                            rows_of(&*b, MESSAGE, &owner)?
+                                .into_iter()
+                                .filter(|(_, f)| {
+                                    f.get("role").and_then(J::as_str) != Some("tool")
+                                        && f.get("content")
+                                            .and_then(J::as_str)
+                                            .is_some_and(|c| c.to_lowercase().contains(&q))
+                                })
+                                .filter_map(|(_, f)| {
+                                    f.get("session").and_then(J::as_str).map(String::from)
+                                })
+                                .collect();
+                        rows.retain(|(id, f)| {
+                            hits.contains(id)
+                                || f.get("title")
+                                    .and_then(J::as_str)
+                                    .is_some_and(|t| t.to_lowercase().contains(&q))
+                        });
+                    }
+                }
+                with_default_order(&mut x, "modified_at", "desc");
+                let input = Value::Map(x);
+                if cmd == "list" {
+                    Ok(Value::List(d.list_rows(&st, &dd, &input, rows)?))
+                } else {
+                    d.search_rows(&st, &dd, &input, rows)
+                }
+            }),
+        );
+    }
+    let b = backend.clone();
+    d.register_with_actor(
+        &m,
+        SESSION,
+        "create",
+        Box::new(move |input| {
+            let owner = caller_id(input)?;
+            let x = map(input)?;
+            let title = txt(x, "title");
+            if title.chars().count() > MAX_TITLE_CHARS {
+                return Err(format!(
+                    "ai_session.title is at most {MAX_TITLE_CHARS} characters"
+                ));
+            }
+            let id = uuid::Uuid::now_v7().to_string();
+            let mut f = Fields::new();
+            f.insert("title".into(), J::from(title));
+            f.insert("owner".into(), J::from(owner.as_str()));
+            f.insert("archived".into(), J::from(false));
+            f.insert("message_count".into(), J::from(0));
+            f.insert("recorded_at".into(), J::from(stamp()));
+            f.insert("modified_at".into(), J::from(stamp()));
+            b.insert(SESSION, &id, &f)?;
+            Ok(with_id(&id, &f))
+        }),
+    );
+    let b = backend.clone();
+    d.register_with_actor(
+        &m,
+        SESSION,
+        "update",
+        Box::new(move |input| {
+            let owner = caller_id(input)?;
+            let x = map(input)?;
+            let id = txt(x, "id").to_string();
+            owned(&*b, SESSION, &id, &owner)?;
+            let mut patch = Fields::new();
+            for (k, v) in x {
+                match (k.as_str(), v) {
+                    ("id", _) => {}
+                    (k, _) if k.starts_with('_') => {}
+                    ("title", Value::Text(t)) => {
+                        let t = t.trim();
+                        if t.is_empty() || t.chars().count() > MAX_TITLE_CHARS {
+                            return Err(format!(
+                                "ai_session.title has 1 to {MAX_TITLE_CHARS} characters"
+                            ));
+                        }
+                        patch.insert("title".into(), J::from(t));
+                    }
+                    ("archived", Value::Bool(a)) => {
+                        patch.insert("archived".into(), J::from(*a));
+                    }
+                    (k, _) => {
+                        return Err(format!(
+                            "ai_session.{k} cannot be changed: only title and archived can"
+                        ));
+                    }
+                }
+            }
+            if !patch.is_empty() {
+                b.update(SESSION, &id, &patch)?;
+            }
+            Ok(with_id(&id, &owned(&*b, SESSION, &id, &owner)?))
+        }),
+    );
+    let b = backend.clone();
+    d.register_with_actor(
+        &m,
+        SESSION,
+        "delete",
+        Box::new(move |input| {
+            let owner = caller_id(input)?;
+            let id = txt(map(input)?, "id").to_string();
+            owned(&*b, SESSION, &id, &owner)?;
+            // Real deletion: the messages first, so a failure leaves a chat that can be deleted
+            // again and never messages with no chat.
+            for (mid, f) in rows_of(&*b, MESSAGE, &owner)? {
+                if f.get("session").and_then(J::as_str) == Some(id.as_str()) {
+                    b.delete(MESSAGE, &mid)?;
+                }
+            }
+            b.delete(SESSION, &id)?;
+            Ok(Value::map([("id", Value::text(&id))]))
+        }),
+    );
+
+    // ---- messages ------------------------------------------------------------------------
+    let b = backend.clone();
+    d.register_with_actor(
+        &m,
+        MESSAGE,
+        "get",
+        Box::new(move |input| {
+            let owner = caller_id(input)?;
+            let id = txt(map(input)?, "id").to_string();
+            Ok(with_id(&id, &owned(&*b, MESSAGE, &id, &owner)?))
+        }),
+    );
+    for cmd in ["list", "search"] {
+        let (b, dd, st, w) = (
+            backend.clone(),
+            defs[MESSAGE].clone(),
+            store.clone(),
+            Arc::downgrade(d),
+        );
+        d.register_with_actor(
+            &m,
+            MESSAGE,
+            cmd,
+            Box::new(move |input| {
+                let d = w.upgrade().ok_or("the dispatcher is gone")?;
+                let owner = caller_id(input)?;
+                let mut rows = rows_of(&*b, MESSAGE, &owner)?;
+                rows.sort_by_key(|(id, f)| {
+                    (f.get("seq").and_then(J::as_i64).unwrap_or(0), id.clone())
+                });
+                let mut x = map(input)?.clone();
+                with_default_order(&mut x, "seq", "asc");
+                let input = Value::Map(x);
+                if cmd == "list" {
+                    Ok(Value::List(d.list_rows(&st, &dd, &input, rows)?))
+                } else {
+                    d.search_rows(&st, &dd, &input, rows)
+                }
+            }),
+        );
+    }
+
+    // ---- the agent -----------------------------------------------------------------------
+    let (b, a) = (backend.clone(), agent.clone());
+    d.register_with_actor(&m, AI, "status", Box::new(move |_| status(&*b, &a)));
+    let (b, a) = (backend.clone(), agent.clone());
+    d.register_with_actor(
+        &m,
+        AI,
+        "autonomy_get",
+        Box::new(move |_| {
+            let s = settings::read(&*b, &a.cfg)?;
+            let mut v = level_json(s.level);
+            v["stored"] = J::from(s.level_stored);
+            v["autonomy"] = J::from(s.level);
+            v["levels"] = levels_json();
+            Ok(Value::from_json(&v))
+        }),
+    );
+    let (b, a) = (backend.clone(), agent.clone());
+    d.register_with_actor(
+        &m,
+        AI,
+        "autonomy_set",
+        Box::new(move |input| {
+            let who = Actor::from_input(input);
+            let x = map(input)?;
+            let level = match x.get("level") {
+                Some(Value::Int(n)) if (0..=3).contains(n) => *n as u8,
+                _ => return Err("level is a whole number from 0 (Read only) to 3 (Full)".into()),
+            };
+            let before = settings::read(&*b, &a.cfg)?;
+            settings::write_level(&*b, level)?;
+            audit::record_event(
+                &*b,
+                now_secs(),
+                "(instance)",
+                "ai_autonomy_set",
+                &who.caller,
+                &format!("from {} to {level}", before.level),
+            );
+            let mut v = level_json(level);
+            v["stored"] = J::from(true);
+            Ok(Value::from_json(&v))
+        }),
+    );
+    let (b, a, w) = (backend.clone(), agent.clone(), Arc::downgrade(d));
+    d.register_with_actor(
+        &m,
+        AI,
+        "send",
+        Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
+            send(&d, &*b, &a, input)
+        }),
+    );
+
+    for id in [
+        "ai_session.get",
+        "ai_session.list",
+        "ai_session.search",
+        "ai_session.create",
+        "ai_session.update",
+        "ai_session.delete",
+        "ai_message.get",
+        "ai_message.list",
+        "ai_message.search",
+        "ai.status",
+        "ai.autonomy_get",
+        "ai.autonomy_set",
+        "ai.send",
+    ] {
+        d.person_only(id);
+        d.around(id, person_only());
+    }
+}
+
+fn level_json(level: u8) -> J {
+    let (label, what) = LEVELS[usize::from(level.min(3))];
+    json!({"level": level, "label": label, "description": what})
+}
+
+fn levels_json() -> J {
+    J::Array(
+        LEVELS
+            .iter()
+            .enumerate()
+            .map(|(i, (l, w))| json!({"level": i, "label": l, "description": w}))
+            .collect(),
+    )
+}
+
+fn usable(a: &Agent, s: &settings::AiSettings) -> (bool, &'static str) {
+    if a.cfg.off || !s.enabled {
+        return (false, "The AI assistant is switched off on this instance.");
+    }
+    if a.llm().is_none() {
+        return (
+            false,
+            "AI is not set up on this instance: the operator has to give it a model endpoint and key.",
+        );
+    }
+    (true, "")
+}
+
+fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
+    let s = settings::read(b, &a.cfg)?;
+    let (ok, reason) = usable(a, &s);
+    let mut v = level_json(s.level);
+    v["stored"] = J::from(s.level_stored);
+    v["enabled"] = J::from(!a.cfg.off && s.enabled);
+    v["configured"] = J::from(a.llm().is_some());
+    v["reason"] = if ok { J::Null } else { J::from(reason) };
+    v["model"] = J::from(a.cfg.model.as_str());
+    v["plan"] = a.cfg.plan.clone().map_or(J::Null, J::from);
+    v["disabled_modules"] = json!(s.disabled_modules);
+    Ok(Value::from_json(&v))
+}
+
+fn notice_answer(status: &str, notice: &str) -> Value {
+    Value::from_json(&json!({
+        "status": status, "notice": notice, "messages": [], "plan_ids": [], "tool_calls": []
+    }))
+}
+
+/// A message row as stored.
+#[allow(clippy::too_many_arguments)]
+fn message_fields(
+    session: &str,
+    owner: &str,
+    seq: i64,
+    role: &str,
+    content: &str,
+    tool_calls: J,
+    plan_ids: J,
+    usage: J,
+) -> Fields {
+    let mut f = Fields::new();
+    f.insert("session".into(), J::from(session));
+    f.insert("owner".into(), J::from(owner));
+    f.insert("seq".into(), J::from(seq));
+    f.insert("role".into(), J::from(role));
+    f.insert("content".into(), J::from(content));
+    f.insert("tool_calls".into(), tool_calls);
+    f.insert("plan_ids".into(), plan_ids);
+    if !usage.is_null() {
+        f.insert("usage".into(), usage);
+    }
+    f.insert("recorded_at".into(), J::from(stamp()));
+    f
+}
+
+fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Result<Value, String> {
+    let who = Actor::from_input(input);
+    if who.id.is_empty() {
+        return Err("sign in first".into());
+    }
+    let x = map(input)?;
+    let text = txt(x, "text");
+    if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
+        return Err(format!("text has 1 to {MAX_TEXT_CHARS} characters"));
+    }
+    let s = settings::read(b, &a.cfg)?;
+    let (ok, reason) = usable(a, &s);
+    let Some(llm) = a.llm().filter(|_| ok) else {
+        let status = if a.cfg.off || !s.enabled {
+            "disabled"
+        } else {
+            "not_configured"
+        };
+        return Ok(notice_answer(status, reason));
+    };
+    // The chat: the one named (it must be the caller's), or a new one titled from the text.
+    let sid = txt(x, "session");
+    let (session, mut sf, history) = if sid.is_empty() {
+        let id = uuid::Uuid::now_v7().to_string();
+        let mut f = Fields::new();
+        f.insert("title".into(), J::from(title_of(text)));
+        f.insert("owner".into(), J::from(who.id.as_str()));
+        f.insert("archived".into(), J::from(false));
+        f.insert("message_count".into(), J::from(0));
+        f.insert("recorded_at".into(), J::from(stamp()));
+        f.insert("modified_at".into(), J::from(stamp()));
+        b.insert(SESSION, &id, &f)?;
+        (id, f, Vec::new())
+    } else {
+        let f = owned(b, SESSION, sid, &who.id)?;
+        let mut mine: Vec<(String, Fields)> = rows_of(b, MESSAGE, &who.id)?
+            .into_iter()
+            .filter(|(_, f)| f.get("session").and_then(J::as_str) == Some(sid))
+            .collect();
+        mine.sort_by_key(|(id, f)| (f.get("seq").and_then(J::as_i64).unwrap_or(0), id.clone()));
+        let history = mine
+            .iter()
+            .filter(|(_, f)| {
+                let role = f.get("role").and_then(J::as_str).unwrap_or("");
+                let calls = f
+                    .get("tool_calls")
+                    .and_then(J::as_array)
+                    .is_some_and(|c| !c.is_empty());
+                (role == "user" || role == "assistant") && !calls
+            })
+            .map(|(_, f)| {
+                (
+                    f["role"].as_str().unwrap_or("").to_string(),
+                    f.get("content")
+                        .and_then(J::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                )
+            })
+            .collect();
+        (sid.to_string(), f, history)
+    };
+    let mut seq = sf.get("message_count").and_then(J::as_i64).unwrap_or(0);
+    let mut new_rows: Vec<J> = Vec::new();
+    let mut put = |role: &str, content: &str, calls: J, plans: J, usage: J| -> Result<(), String> {
+        seq += 1;
+        let id = uuid::Uuid::now_v7().to_string();
+        let f = message_fields(&session, &who.id, seq, role, content, calls, plans, usage);
+        b.insert(MESSAGE, &id, &f)?;
+        let mut o = f;
+        o.insert("id".into(), J::from(id));
+        new_rows.push(J::Object(o));
+        Ok(())
+    };
+    // The person's message is kept first, so it is there when the model cannot be reached.
+    put("user", text, json!([]), json!([]), J::Null)?;
+
+    let groups: Vec<&str> = who.groups.iter().map(String::as_str).collect();
+    let person = Principal::user(&who.id, &groups);
+    let outcome = turn::run_turn(&TurnInput {
+        dispatcher: d,
+        person: &person,
+        level: s.level,
+        disabled: &s.disabled_modules,
+        history,
+        user_text: text,
+        llm: &*llm,
+        model: &a.cfg.model,
+        caps: a.caps,
+        business: "this business",
+    });
+    for m in &outcome.messages {
+        put(
+            m.role,
+            &m.content,
+            J::Array(m.tool_calls.clone()),
+            json!(m.plan_ids),
+            m.usage.clone(),
+        )?;
+    }
+    let last = outcome
+        .messages
+        .iter()
+        .rev()
+        .find(|m| m.role == "assistant" && !m.content.is_empty())
+        .map_or(text, |m| m.content.as_str());
+    let mut patch = Fields::new();
+    patch.insert("message_count".into(), J::from(seq));
+    patch.insert("modified_at".into(), J::from(stamp()));
+    patch.insert("preview".into(), J::from(preview_of(last)));
+    // A chat made empty-titled by `ai_session.create` is named after its first question.
+    if sf
+        .get("title")
+        .and_then(J::as_str)
+        .is_none_or(str::is_empty)
+    {
+        patch.insert("title".into(), J::from(title_of(text)));
+    }
+    b.update(SESSION, &session, &patch)?;
+    sf.extend(patch);
+    audit::record_event(
+        b,
+        now_secs(),
+        &who.id,
+        "ai_turn",
+        &who.caller,
+        &format!(
+            "session {session}: level {}, {} steps, {} tool calls, {} proposals, status {}",
+            s.level,
+            outcome.steps,
+            outcome.tool_calls.len(),
+            outcome.plan_ids.len(),
+            outcome.status.name()
+        ),
+    );
+    let mut v = json!({
+        "session": session,
+        "title": sf.get("title").cloned().unwrap_or(J::Null),
+        "status": outcome.status.name(),
+        "notice": outcome.notice,
+        "display": outcome.display,
+        "messages": new_rows,
+        "plan_ids": outcome.plan_ids,
+        "tool_calls": outcome.tool_calls.iter().map(|c| json!({
+            "id": c.id, "name": c.name, "input": c.input, "status": c.status, "plan_id": c.plan_id
+        })).collect::<Vec<_>>(),
+        "usage": {
+            "input_tokens": outcome.input_tokens,
+            "output_tokens": outcome.output_tokens,
+            "steps": outcome.steps,
+        },
+    });
+    if outcome.status == Status::Ok && outcome.display.is_empty() {
+        v["display"] = J::from("(no answer)");
+    }
+    Ok(Value::from_json(&v))
+}

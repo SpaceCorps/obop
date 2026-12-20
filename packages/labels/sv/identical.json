@@ -16,9 +16,11 @@
   "Plan",
   "Policy",
   "Problem",
+  "Session",
   "Standard",
   "Status",
   "Stripe",
+  "Text",
   "Version",
   "Webhook"
 ]

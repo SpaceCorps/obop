@@ -1,0 +1,191 @@
+# Machine-drafted labels of the built-in AI assistant module (D110).
+
+[labels.de.module]
+name = "KI-Assistent"
+description = "Der Agent in der App: Chat-Sitzungen mit Verlauf und die Autonomiestufe, die festlegt, wie viel der Agent für Sie tun darf. Er nutzt dieselben Befehle wie Sie, mit denselben Berechtigungen, derselben Maskierung und denselben Freigaben."
+summary = "Ein Assistent, der mit Ihren eigenen Berechtigungen arbeitet: Er liest, entwirft und schlägt vor, und eine Person gibt frei."
+
+[labels.de.model.ai_session]
+name = "Sitzung"
+description = "Ein Chat einer Person mit dem Agenten. Nur der Eigentümer sieht ihn: niemand sonst liest, ändert oder löscht ihn, auch kein Administrator. Beim Löschen werden die Nachrichten endgültig gelöscht. list und search nehmen q: Wörter, die der Titel oder eine Nachricht enthalten"
+
+[labels.de.model.ai_session.field.title]
+label = "Titel"
+description = "Der Name des Chats; aus der ersten Nachricht gebildet, der Eigentümer kann ihn umbenennen (höchstens 120 Zeichen)"
+
+[labels.de.model.ai_session.field.owner]
+label = "Eigentümer"
+description = "Das Konto, dem der Chat gehört"
+
+[labels.de.model.ai_session.field.archived]
+label = "Archiviert"
+description = "Bei „wahr“ in der Standardliste ausgeblendet"
+
+[labels.de.model.ai_session.field.preview]
+label = "Vorschau"
+description = "Der Anfang der letzten Nachricht"
+
+[labels.de.model.ai_session.field.message_count]
+label = "Anzahl Nachrichten"
+description = "Wie viele Nachrichten der Chat enthält"
+
+[labels.de.model.ai_session.field.recorded_at]
+label = "Erfasst am"
+description = "Wann der Chat begann"
+
+[labels.de.model.ai_session.field.modified_at]
+label = "Geändert am"
+description = "Wann die letzte Nachricht kam"
+
+[labels.de.model.ai_message]
+name = "Nachricht"
+description = "Eine Nachricht eines Chats: was die Person getippt hat, was der Agent geantwortet hat oder was ein Werkzeug zurückgab (so gespeichert, wie die Person es sah, persönliche Daten maskiert). Nur der Eigentümer des Chats liest sie. Nach Sitzung filtern und nach seq sortieren"
+
+[labels.de.model.ai_message.field.session]
+label = "Sitzung"
+description = "Der Chat, zu dem sie gehört"
+
+[labels.de.model.ai_message.field.owner]
+label = "Eigentümer"
+description = "Das Konto, dem der Chat gehört"
+
+[labels.de.model.ai_message.field.seq]
+label = "Nr."
+description = "Die Position der Nachricht im Chat, ab 1"
+
+[labels.de.model.ai_message.field.role]
+label = "Rolle"
+description = "Wer sie schrieb: Benutzer, Assistent oder Werkzeug"
+
+[labels.de.model.ai_message.field.role.options]
+user = "Benutzer"
+assistant = "Assistent"
+tool = "Werkzeug"
+
+[labels.de.model.ai_message.field.content]
+label = "Inhalt"
+description = "Der Text"
+
+[labels.de.model.ai_message.field.tool_calls]
+label = "Werkzeugaufrufe"
+description = "Die Werkzeugaufrufe einer Assistentennachricht oder der Aufruf, den eine Werkzeugnachricht beantwortet: Name, Eingabe, Status (ok, error, proposed, refused) und plan_id"
+
+[labels.de.model.ai_message.field.plan_ids]
+label = "Plan-IDs"
+description = "Die Vorschläge dieser Nachricht: IDs von Plänen, die im Freigabeeingang warten"
+
+[labels.de.model.ai_message.field.usage]
+label = "Verbrauch"
+description = "Tokens, die das Modell für diese Nachricht verbraucht hat"
+
+[labels.de.model.ai_message.field.recorded_at]
+label = "Erfasst am"
+description = "Wann sie geschrieben wurde"
+
+[labels.de.model.ai]
+name = "Agent"
+description = "Der Agent der Instanz: mit ihm sprechen, fragen, ob er aktiv ist, und sehen oder festlegen, wie viel er darf (die Autonomiestufe, 0 bis 3). Er nutzt dieselben Befehle wie die Person, nicht mehr"
+
+[labels.de.model.ai.field.session]
+label = "Sitzung"
+description = "send: der Chat, der fortgesetzt wird; weglassen, um einen neuen zu beginnen. Die Antwort nennt den Chat"
+
+[labels.de.model.ai.field.text]
+label = "Text"
+description = "send: was die Person sagt (1 bis 8000 Zeichen)"
+
+[labels.de.model.ai.field.status]
+label = "Status"
+description = "send: ok, allowance_used (das KI-Kontingent dieses Monats ist aufgebraucht), unavailable, rejected, not_configured, disabled oder capped (eine Schritt- oder Zeitgrenze hat den Durchgang gestoppt)"
+
+[labels.de.model.ai.field.notice]
+label = "Hinweis"
+description = "send: ein Satz, der der Person gezeigt wird, wenn der Status nicht ok ist"
+
+[labels.de.model.ai.field.display]
+label = "Anzeige"
+description = "send: der letzte Text des Agenten mit den Werten hinter den Maskierungs-Tokens, für den eigenen Bildschirm der Person (nicht gespeichert)"
+
+[labels.de.model.ai.field.messages]
+label = "Nachrichten"
+description = "send: die Nachrichten, die der Durchgang dem Chat hinzugefügt hat, der Reihe nach (die der Person, dann die Schritte des Agenten und die Werkzeugergebnisse)"
+
+[labels.de.model.ai.field.plan_ids]
+label = "Plan-IDs"
+description = "send: IDs der gemachten Vorschläge; jeder wartet im Freigabeeingang auf eine Person"
+
+[labels.de.model.ai.field.tool_calls]
+label = "Werkzeugaufrufe"
+description = "send: die Werkzeugaufrufe des Durchgangs mit ihrem Status"
+
+[labels.de.model.ai.field.usage]
+label = "Verbrauch"
+description = "send: Tokens und Schritte des Durchgangs"
+
+[labels.de.model.ai.field.title]
+label = "Titel"
+description = "send: der Titel des Chats"
+
+[labels.de.model.ai.field.enabled]
+label = "Aktiviert"
+description = "status: der Agent ist aktiv (OBOP_AI ist nicht off und ai.enabled ist nicht false)"
+
+[labels.de.model.ai.field.configured]
+label = "Konfiguriert"
+description = "status: ein Endpunkt und ein Schlüssel sind gesetzt"
+
+[labels.de.model.ai.field.reason]
+label = "Grund"
+description = "status: warum der Agent nicht nutzbar ist, falls er es nicht ist"
+
+[labels.de.model.ai.field.model]
+label = "Modell"
+description = "status: das Modell, das es anfragt"
+
+[labels.de.model.ai.field.plan]
+label = "Tarif"
+description = "status: der Tarif des Hostings, falls vorhanden"
+
+[labels.de.model.ai.field.autonomy]
+label = "Autonomie"
+description = "status: die aktuelle Stufe (wie level)"
+
+[labels.de.model.ai.field.level]
+label = "Stufe"
+description = "autonomy_get: die Stufe von 0 bis 3; autonomy_set: die zu setzende Stufe; status: die aktuelle Stufe"
+
+[labels.de.model.ai.field.label]
+label = "Bezeichnung"
+description = "Der Name der Stufe: Nur lesen, Lesen und entwerfen, Assistent oder Voll"
+
+[labels.de.model.ai.field.description]
+label = "Beschreibung"
+description = "Was die Stufe dem Agenten erlaubt"
+
+[labels.de.model.ai.field.stored]
+label = "Gespeichert"
+description = "Ob eine Person die Stufe gesetzt hat (false: es ist der Standard)"
+
+[labels.de.model.ai.field.disabled_modules]
+label = "Deaktivierte Module"
+description = "Module, die der Agent in Ruhe lässt"
+
+[labels.de.model.ai.field.levels]
+label = "Stufen"
+description = "autonomy_get: die vier Stufen mit Bezeichnungen und Beschreibungen"
+
+[labels.de.model.ai.action.send]
+label = "Senden"
+description = "Dem Agenten etwas sagen und seine Antwort erhalten: Text angeben und, um einen Chat fortzusetzen, dessen Sitzung. Der Agent liest und schlägt, soweit die Autonomiestufe es erlaubt, über dieselben Befehle Änderungen vor oder führt sie aus; jeder Vorschlag wartet im Freigabeeingang auf eine Person. Liefert session, status, notice, display, messages, plan_ids, tool_calls und usage. Nur für Personen"
+
+[labels.de.model.ai.action.status]
+label = "Status"
+description = "Ob der Agent aktiv und eingerichtet ist, sein Modell und die aktuelle Autonomiestufe. Nur für Personen"
+
+[labels.de.model.ai.action.autonomy_get]
+label = "Autonomie abrufen"
+description = "Die Autonomiestufe (0 Nur lesen, 1 Lesen und entwerfen, 2 Assistent, 3 Voll) und die vier Stufen mit dem, was jede erlaubt. Nur für Personen"
+
+[labels.de.model.ai.action.autonomy_set]
+label = "Autonomie festlegen"
+description = "Die Autonomiestufe setzen: level angeben, 0 bis 3. Erfordert platform.admin, nur für Personen; der Agent kann seine eigene Stufe nicht erhöhen"

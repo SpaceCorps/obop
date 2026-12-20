@@ -1,0 +1,27 @@
+[package]
+name = "obop-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The in-app agent (D110): an LLM that uses the command catalogue as the signed-in person, narrowed by an autonomy level, with chat sessions and history. REST, MCP and the CLI of its commands are generated from the registry"
+
+[dependencies]
+obop-types.workspace = true
+obop-registry.workspace = true
+obop-commands.workspace = true
+obop-masking.workspace = true
+obop-values.workspace = true
+obop-storage.workspace = true
+obop-connectors.workspace = true
+obop-mcp.workspace = true
+serde_json = "1"
+uuid = { version = "1", features = ["v7"] }
+
+[dev-dependencies]
+obop-storage = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
