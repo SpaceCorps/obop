@@ -54,15 +54,16 @@ export function AutonomySlider({
         max={AUTONOMY_STOPS.length - 1}
         step={1}
         value={value}
-        aria-valuetext={t(stop.label)}
-        aria-describedby={`${id}-says`}
+        aria-valuetext={`${t(stop.label)}. ${t(stop.says)}`}
         onChange={(e) => onChange(Number(e.currentTarget.value))}
       />
       <div className="autonomy-ends" aria-hidden="true">
         <span>{t("Most restricted")}</span>
         <span>{t("Most freedom")}</span>
       </div>
-      <p id={`${id}-says`} className="autonomy-says" aria-live="polite">
+      {/* The words are the slider's value text, said once when the value changes; no live region
+          and no description repeat them (audit SGN13). */}
+      <p className="autonomy-says">
         <strong>{t(stop.label)}</strong> {t(stop.says)}
       </p>
     </div>

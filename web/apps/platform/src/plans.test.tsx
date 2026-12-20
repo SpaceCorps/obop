@@ -205,3 +205,60 @@ describe("the AI allowance is shown in dollars, not in tokens", () => {
     expect(bar).toBeNull();
   });
 });
+
+// The plans are a radio group: the browser gives it the arrow keys and tells a screen reader which
+// plan is chosen. The chosen card also shows a check mark, so the choice does not rest on colour
+// alone (WCAG 1.4.1; audit SGN13).
+describe("the plan cards are a radio group a person can use without seeing colour", () => {
+  const radios = () => [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  const name = (r: HTMLElement) =>
+    (r.getAttribute("aria-labelledby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ")
+      .trim();
+  const described = (r: HTMLElement) =>
+    (r.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+
+  it("is one group of native radios, with exactly one checked", async () => {
+    await show("team");
+    expect(radios()).toHaveLength(3);
+    expect(new Set(radios().map((r) => r.name))).toEqual(new Set(["plan"]));
+    const checked = radios().filter((r) => r.checked);
+    expect(checked.map((r) => r.value)).toEqual(["team"]);
+  });
+
+  it("names each radio by its plan and describes it by price and details", async () => {
+    await show("solo");
+    expect(radios().map(name)).toEqual(["Solo", "Team", "Business"]);
+    const business = described(radios()[2]!);
+    expect(business).toContain("€129 a month");
+    expect(business).toContain("Up to 3 instances");
+    // The name is the plan's alone, not the whole card's text.
+    expect(name(radios()[2]!)).not.toContain("instances");
+  });
+
+  it("marks the chosen card with a check as well as a colour", async () => {
+    await show("business");
+    const cards = [...container.querySelectorAll("label.plan-card")];
+    expect(cards.map((c) => c.classList.contains("chosen"))).toEqual([false, false, true]);
+    for (const c of cards) {
+      const mark = c.querySelector(".plan-check");
+      expect(mark, "every card has the mark; only the chosen one shows it").not.toBeNull();
+      expect(mark!.getAttribute("aria-hidden")).toBe("true");
+      expect(mark!.querySelector("svg")).not.toBeNull();
+    }
+  });
+
+  it("the style sheet shows the mark only on the chosen card and has a forced-colors rule", () => {
+    const css = readFileSync(resolve(here, "style.css"), "utf8");
+    expect(css).toMatch(/\.plan-check\s*\{[^}]*visibility:\s*hidden/);
+    expect(css).toMatch(/\.plan-card\.chosen \.plan-check\s*\{[^}]*visibility:\s*visible/);
+    expect(css).toMatch(
+      /@media \(forced-colors: active\)[\s\S]*\.plan-card\.chosen[\s\S]*Highlight/,
+    );
+  });
+});

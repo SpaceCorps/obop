@@ -129,7 +129,7 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
             try {
               const r =
                 mode === "signup" ? await signup(email, password) : await login(email, password);
-              if (!r.ok) return setError(() => serverMessage(r.error));
+              if (!r.ok) return setError(() => serverMessage(r.error, r.code));
               if ("mfa_required" in r.value && r.value.mfa_required && r.value.mfa_token)
                 return setStep(r.value.mfa_token);
               if (r.value.token) onToken(r.value.token);
@@ -424,7 +424,7 @@ export function App() {
                       onClick={async () => {
                         const r = await billingPortal(token, i.id);
                         if (r.ok) window.location.assign(r.value.url);
-                        else setError(() => serverMessage(r.error));
+                        else setError(() => serverMessage(r.error, r.code));
                       }}
                     >
                       {t("Billing")}
@@ -468,7 +468,7 @@ export function App() {
                 setError(() =>
                   t("Could not tell whether the instance was created. Check the list above."),
                 );
-              } else setError(() => serverMessage(r.error));
+              } else setError(() => serverMessage(r.error, r.code));
               await refresh();
             } finally {
               // However the call ended, the button is usable again (D110, audit SGN12).
@@ -545,7 +545,7 @@ export function App() {
             );
             void (async () => {
               const r = await remove(token, i.id);
-              if (!r.ok) setError(() => serverMessage(r.error));
+              if (!r.ok) setError(() => serverMessage(r.error, r.code));
               await refresh();
             })();
           }}

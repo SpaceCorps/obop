@@ -1,0 +1,184 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
+import { serverMessage } from "./serverMessage.ts";
+
+// Every sentence the control plane can send a client, and every error code it sends with it, is
+// either mapped to a sentence in the person's language or listed here with the reason it is not
+// shown. The Rust source is read, so a sentence added or reworded there without a rule here fails
+// this test instead of reaching a German or Polish reader in English (D110, audit SGN13).
+const LANGS: Lang[] = ["de", "fr", "pl", "fi", "sv", "es"];
+
+const read = (lang: string): Record<string, string> =>
+  JSON.parse(readFileSync(new URL(`../locales/${lang}/messages.json`, import.meta.url), "utf8"));
+const rust = (path: string) =>
+  readFileSync(new URL(`../../../../crates/kernel/${path}`, import.meta.url), "utf8");
+
+afterEach(async () => {
+  await setLanguage("en", false);
+});
+
+/** The sentences of the platform crate's `lib.rs` that can reach a client, as written in the source. */
+function sentences(): string[] {
+  const src = rust("obop-platform/src/lib.rs");
+  const body = src.slice(0, src.indexOf("\n#[cfg(test)]\nmod tests {"));
+  expect(body.length, "the non-test part of lib.rs was found").toBeGreaterThan(20_000);
+  const literal = `"((?:[^"\\\\]|\\\\.)*)"`;
+  const found = new Set<string>();
+  for (const re of [
+    new RegExp(`Err\\(\\s*${literal}`, "g"),
+    new RegExp(`ok_or\\(\\s*${literal}`, "g"),
+    new RegExp(`Err\\(\\s*format!\\(\\s*${literal}`, "g"),
+    new RegExp(
+      `const (?:BILLING_UNAVAILABLE|PLAN_CHANGE_FAILED|AI_USAGE_UNAVAILABLE): &str =\\s*${literal}`,
+      "g",
+    ),
+  ])
+    for (const m of body.matchAll(re)) found.add(m[1]!.replace(/\\"/g, '"'));
+  return [...found];
+}
+
+/** Shown by the sign-up app: the template as written in Rust, and a sentence it can produce. */
+const SHOWN: Record<string, string> = {
+  "enter a valid email address": "enter a valid email address",
+  "choose a plan: solo, team or business": "choose a plan: solo, team or business",
+  "the name {slug} is taken": "the name acme is taken",
+  "the {} plan allows {} instance{}; choose a bigger plan to add more":
+    "the Solo plan allows 1 instance; choose a bigger plan to add more",
+  "account not found": "account not found",
+  "payment could not be started, try again in a minute":
+    "payment could not be started, try again in a minute",
+  "no such instance": "no such instance",
+  "the plan is unknown": "the plan is unknown",
+  "billing is not set up": "billing is not set up",
+  "this instance has no subscription yet": "this instance has no subscription yet",
+  "wait until provisioning finishes": "wait until provisioning finishes",
+  "Billing is not available right now, try again later":
+    "Billing is not available right now, try again later",
+};
+
+/** Not shown by the sign-up app, each with the reason. The code sentence covers a client that does. */
+const NOT_SHOWN: Record<string, string> = {
+  "the reference key is malformed": "an operator's start-up error of the key ring, never a reply",
+  "the reference key could not be made": "an operator's start-up error of the key ring",
+  "no key": "an operator's start-up error of the key ring",
+  "the image must be a reference such as ghcr.io/spacecorps/obop:<commit>":
+    "the operator command `obop platform upgrade-instances`, not a client reply",
+  "no instance {slug}": "the operator command `obop platform upgrade-instances`",
+  "the plan can only be changed while the instance is running and its payments are up to date (it is {})":
+    "the sign-up app has no plan change screen",
+  "the {} plan allows {} instance{}; you have {live}": "the sign-up app has no plan change screen",
+  "The plan could not be changed right now; check your payment method in the billing portal and try again later":
+    "the sign-up app has no plan change screen",
+  "AI is not set up": "the usage meter hides itself on any error and shows no message",
+  "this instance has no AI key": "the usage meter hides itself on any error and shows no message",
+  "The AI allowance is not available right now, try again later":
+    "the usage meter hides itself on any error and shows no message",
+  "autonomy must be 0 (read only), 1 (draft), 2 (assistant) or 3 (full)":
+    "the slider sends 0 to 3 only; any other value is a client bug and shows the code's sentence",
+};
+
+describe("the sentences of the control plane's lib.rs", () => {
+  it("are all either mapped or listed with the reason they are not shown", () => {
+    const missing = sentences().filter((s) => !(s in SHOWN) && !(s in NOT_SHOWN));
+    expect(
+      missing,
+      `a sentence of lib.rs the sign-up app has no rule for. Add a rule to serverMessage.ts, with ` +
+        `its translations, and list it in SHOWN; or list it in NOT_SHOWN with the reason`,
+    ).toEqual([]);
+  });
+
+  it("are all still in the source (no entry of the lists rots)", () => {
+    const now = new Set(sentences());
+    for (const s of [...Object.keys(SHOWN), ...Object.keys(NOT_SHOWN)])
+      expect(now.has(s), `no longer in lib.rs: ${s}`).toBe(true);
+  });
+
+  it("are shown as received in English", async () => {
+    await setLanguage("en", false);
+    for (const sample of Object.values(SHOWN)) expect(serverMessage(sample, "error")).toBe(sample);
+  });
+
+  for (const lang of LANGS) {
+    it(`${lang}: every shown sentence is a sentence in the language`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      for (const sample of Object.values(SHOWN)) {
+        const out = serverMessage(sample, "error");
+        expect(out, sample).not.toBe(sample);
+        expect(/[{}]/.test(out), `${sample} -> ${out}`).toBe(false);
+      }
+      // The values of a template come through: the plan and the count of the cap.
+      const cap = serverMessage(
+        SHOWN["the {} plan allows {} instance{}; choose a bigger plan to add more"]!,
+      );
+      expect(cap).toContain("Solo");
+      expect(cap).toContain("1");
+    });
+  }
+});
+
+describe("the error codes of the control plane", () => {
+  const http = rust("obop-http/src/lib.rs");
+  const errFn = http.slice(http.indexOf("fn err(status"), http.indexOf("fn err(status") + 1600);
+  const CODES = [
+    "unauthorized",
+    "not_found",
+    "rate_limited",
+    "invalid_input",
+    "error",
+    "unavailable",
+  ];
+
+  it("are the ones the app knows (read from obop-http)", () => {
+    const sent = [...errFn.matchAll(/=>\s*\(\s*"(\w+)"/g)].map((m) => m[1]);
+    expect(sent).toEqual(["unauthorized", "not_found", "rate_limited", "invalid_input", "error"]);
+    expect(http).toContain('"unavailable"');
+  });
+
+  it("each says something in English, even for a refusal with no message", async () => {
+    await setLanguage("en", false);
+    for (const code of CODES) expect(serverMessage("", code), code).not.toBe("");
+    // A message the server sent is shown as received.
+    expect(serverMessage("that is not allowed", "invalid_input")).toBe("that is not allowed");
+  });
+
+  for (const lang of LANGS) {
+    it(`${lang}: each code is a sentence in the language, with or without a message`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      for (const code of CODES) {
+        const bare = serverMessage("", code);
+        expect(bare, code).not.toBe("");
+        expect(/[{}]/.test(bare), `${code} -> ${bare}`).toBe(false);
+        // An English sentence no rule knows is not shown in English to a reader of ${lang}.
+        const unknown = serverMessage("some sentence a later version may add", code);
+        expect(unknown, code).toBe(bare);
+      }
+      // Two codes with the same meaning may share a sentence; the three kinds a person acts on differ.
+      const kinds = new Set(
+        ["rate_limited", "unauthorized", "invalid_input"].map((c) => serverMessage("", c)),
+      );
+      expect(kinds.size).toBe(3);
+    });
+  }
+
+  it("an unknown code and an unknown sentence are shown as received", async () => {
+    provideCatalogue("de", read("de"));
+    await setLanguage("de", false);
+    expect(serverMessage("something new", "a_future_code")).toBe("something new");
+    expect(serverMessage("something new")).toBe("something new");
+  });
+});
+
+describe("the rules of serverMessage.ts", () => {
+  it("no longer has the rule for a sentence the server does not send", () => {
+    const src = readFileSync(new URL("./serverMessage.ts", import.meta.url), "utf8");
+    // A rule is a regular expression that starts with ^; the comment that says why it went may name it.
+    expect(src).not.toContain("/^an account can have");
+    expect(src).toContain(
+      "/^the (\\S+) plan allows (\\d+) instances?; choose a bigger plan to add more$/",
+    );
+    expect(rust("obop-platform/src/lib.rs")).not.toContain("an account can have");
+  });
+});

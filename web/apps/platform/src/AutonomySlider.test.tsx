@@ -104,3 +104,30 @@ describe("the words under the slider", () => {
     });
   }
 });
+
+// One announcement: the value text carries the label and the sentence, said when the value changes.
+// A live region or a description that repeats the same words would be read twice (audit SGN13).
+describe("the slider is announced once", () => {
+  it("puts the label and the sentence in the value text, with no live region and no description", async () => {
+    await level(1);
+    const range = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(range.getAttribute("aria-valuetext")).toBe(
+      "Read and draft. Creates and edits records at once, without asking. It cannot post, send, pay, confirm, delete or move a status.",
+    );
+    expect(range.hasAttribute("aria-describedby")).toBe(false);
+    expect(container.querySelector("[aria-live]")).toBeNull();
+    expect(container.querySelector('[role="status"], [role="alert"]')).toBeNull();
+  });
+
+  it("follows the value", async () => {
+    for (const [n, label] of [
+      [0, "Read only"],
+      [2, "Assistant"],
+      [3, "Full"],
+    ] as const) {
+      await level(n);
+      const range = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+      expect(range.getAttribute("aria-valuetext")).toMatch(new RegExp("^" + label + "\\. "));
+    }
+  });
+});
