@@ -561,6 +561,40 @@ fn a_real_deletion_records_what_it_still_owes_in_the_same_write_that_ends_it() {
 }
 
 #[test]
+fn a_stop_before_the_proxy_or_stripe_is_asked_leaves_both_debts_on_the_record() {
+    // The test above reads the record after both calls have failed, which an order that sets the
+    // flags only after a failed call satisfies too. Here the proxy never answers: whoever asks it
+    // waits while this test holds the list of its failures, so the deletion stands exactly where a
+    // process that stopped between the end of the instance and the end of its key would stand.
+    let r = rig(RetryPolicy::instant());
+    let id = pay(&r, "acme-shop");
+    until("running", || status(&r.p, &id) == "running");
+    idle(&r.p, &id);
+    let hold = r.proxy.fail.lock().unwrap();
+    r.p.delete_instance(&r.tok, &id).unwrap();
+    until("the instance is ended", || status(&r.p, &id) == "deleted");
+    let f = rec(&r.p, &id);
+    let owed = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
+    assert_eq!(
+        (owed("ai_sync"), owed("billing_sync")),
+        ("delete".to_string(), "cancel".to_string()),
+        "a stop here must leave both debts on the record, in the write that ended the instance"
+    );
+    assert_eq!(cancels(&r), 0, "Stripe has not been asked yet");
+    assert_eq!(
+        r.proxy.live_keys().len(),
+        1,
+        "the key is still there: the proxy has not answered"
+    );
+    // The proxy answers; the deletion goes on to the end and clears what it owed.
+    drop(hold);
+    idle(&r.p, &id);
+    assert_eq!(cancels(&r), 1);
+    assert!(r.proxy.live_keys().is_empty());
+    assert_eq!(r.p.reconcile_keys(), 0);
+}
+
+#[test]
 fn a_retry_never_meets_the_half_made_service_of_the_attempt_before() {
     let r = rig(RetryPolicy::instant());
     *r.fake.strict_names.lock().unwrap() = true;
