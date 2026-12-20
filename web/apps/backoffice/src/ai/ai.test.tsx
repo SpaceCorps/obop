@@ -157,6 +157,20 @@ describe("the top-bar button", () => {
     expect(q("[role=dialog]")).toBeNull();
   });
 
+  it("gives way when the address changes, so a card's link to the approvals inbox shows its page", async () => {
+    await openSheet();
+    expect(q("[role=dialog]")).toBeTruthy();
+    await act(async () => {
+      location.hash = "#/approvals?id=plan-9";
+      dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(q("[role=dialog]")).toBeNull();
+    // The button is still there to open it again.
+    await act(async () => button("AI assistant")!.click());
+    await settle();
+    expect(q("[role=dialog]")).toBeTruthy();
+  });
+
   it("is toggled by Ctrl+J and Cmd+J", async () => {
     await mount(<AiEntry token="tok" />);
     await press(document.body, "j", { ctrlKey: true });
