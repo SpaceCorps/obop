@@ -212,6 +212,26 @@ fn object(properties: J, required: &[String]) -> J {
     s
 }
 
+/// `schema` narrowed to what `cmd` of `model` takes, when that command is written by hand and
+/// `obop_commands::shapes` says which fields it has: the other properties go, and the required
+/// fields are the ones the shape names. A command with no shape keeps the schema it was given.
+fn shaped(mut schema: J, model: &str, cmd: &str) -> J {
+    let Some(shape) = obop_commands::shapes::shape(model, cmd) else {
+        return schema;
+    };
+    if let Some(props) = schema["properties"].as_object_mut() {
+        props.retain(|k, _| shape.takes.contains(&k.as_str()));
+    }
+    if shape.requires.is_empty() {
+        if let Some(o) = schema.as_object_mut() {
+            o.remove("required");
+        }
+    } else {
+        schema["required"] = json!(shape.requires);
+    }
+    schema
+}
+
 fn field_properties(model: &ModelInfo, skip: &[&str]) -> serde_json::Map<String, J> {
     model
         .fields
@@ -252,7 +272,7 @@ pub fn input_schema(model: &ModelInfo, cmd: &str) -> J {
                 .filter(|f| f.hints.as_ref().is_none_or(|h| h.default.is_none()))
                 .map(|f| f.name.to_string())
                 .collect();
-            object(J::Object(props), &required)
+            shaped(object(J::Object(props), &required), &model.name, cmd)
         }
         "bulk_create" => {
             let required: Vec<String> = model
@@ -404,7 +424,11 @@ pub fn input_schema(model: &ModelInfo, cmd: &str) -> J {
         "update" => {
             let mut props = field_properties(model, &[]);
             props.insert("id".into(), id_property(&model.name));
-            object(J::Object(props), &["id".to_string()])
+            shaped(
+                object(J::Object(props), &["id".to_string()]),
+                &model.name,
+                cmd,
+            )
         }
         _ => {
             // An action: the record to act on, and any fields the action needs filled.
@@ -455,7 +479,12 @@ fn annotations(cmd: &str, model: &str) -> J {
     })
 }
 
-fn describe(c: &CommandInfo, cmd: &str) -> String {
+fn describe(c: &CommandInfo, model: &str, cmd: &str) -> String {
+    // A command written by hand has its own line (`obop_commands::shapes`), which says what it takes
+    // and that it is for a person.
+    if let Some(shape) = obop_commands::shapes::shape(model, cmd) {
+        return shape.summary.to_string();
+    }
     let mut d = c.description.to_string();
     if c.needs_approval {
         d.push_str(
@@ -500,7 +529,7 @@ pub fn tools(d: &Dispatcher, p: &Principal) -> Vec<J> {
         out.push(json!({
             "name": names::to_mcp(&c.id),
             "title": ann["title"],
-            "description": describe(&c, cmd),
+            "description": describe(&c, model, cmd),
             "inputSchema": input,
             "outputSchema": output_schema(cmd),
             "annotations": ann,

@@ -3197,6 +3197,7 @@ pub mod query;
 pub mod route_owner;
 pub mod service;
 pub mod setup;
+pub mod shapes;
 pub mod sign;
 pub mod sso;
 pub mod store;

@@ -132,7 +132,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a ai_session */
+        /** Start an empty chat of your own (a person only); the title is the only field it takes, and `ai.send` names a chat after its first message when the title is empty */
         post: operations["ai_session.create"];
         delete?: never;
         options?: never;
@@ -149,7 +149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Delete a ai_session (agents only propose) */
+        /** Delete a chat of your own and its messages for good (a person only); the answer says how many messages went and whether a turn of the chat was running */
         post: operations["ai_session.delete"];
         delete?: never;
         options?: never;
@@ -217,7 +217,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Update a ai_session; a status field only moves along a declared action */
+        /** Rename or archive a chat of your own (a person only); title and archived are the only fields it takes */
         post: operations["ai_session.update"];
         delete?: never;
         options?: never;
@@ -6047,7 +6047,7 @@ export interface components {
             role?: "user" | "assistant" | "tool";
             /** @description The place of the message in the chat, from 1 */
             seq?: number;
-            /** @description The chat it belongs to (unique) */
+            /** @description The chat it belongs to */
             session?: string;
             /** @description The tool calls an assistant message made, or the call a tool message answers: name, input, status (ok, error, proposed, refused) and plan_id (any JSON value; it cannot be filtered or ordered) */
             tool_calls?: unknown;
@@ -6068,7 +6068,7 @@ export interface components {
              * @example 2026-03-29T01:30:00.000000Z
              */
             modified_at?: string;
-            /** @description The account that owns the chat (unique) */
+            /** @description The account that owns the chat */
             owner?: string;
             /** @description The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked) */
             preview?: string;
@@ -7992,32 +7992,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Hidden from the default list when true */
-                    archived?: boolean;
-                    /** @description delete: how many messages the delete removed */
-                    deleted_messages?: number;
-                    /** @description How many messages the chat holds */
-                    message_count?: number;
-                    /**
-                     * Format: date-time
-                     * @description When the latest message came (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    modified_at?: string;
-                    /** @description The account that owns the chat (unique) */
-                    owner?: string;
-                    /** @description The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked) */
-                    preview?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the chat began (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    recorded_at?: string;
                     /** @description The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked) */
                     title?: string;
-                    /** @description delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone */
-                    turn_stopped?: boolean;
                 };
             };
         };
@@ -8469,31 +8445,9 @@ export interface operations {
                 "application/json": {
                     /** @description Hidden from the default list when true */
                     archived?: boolean;
-                    /** @description delete: how many messages the delete removed */
-                    deleted_messages?: number;
                     id: string;
-                    /** @description How many messages the chat holds */
-                    message_count?: number;
-                    /**
-                     * Format: date-time
-                     * @description When the latest message came (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    modified_at?: string;
-                    /** @description The account that owns the chat (unique) */
-                    owner?: string;
-                    /** @description The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked) */
-                    preview?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the chat began (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    recorded_at?: string;
                     /** @description The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked) */
                     title?: string;
-                    /** @description delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone */
-                    turn_stopped?: boolean;
                 };
             };
         };

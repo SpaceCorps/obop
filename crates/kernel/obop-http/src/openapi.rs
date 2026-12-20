@@ -105,6 +105,24 @@ fn ok(schema: J, description: &str) -> J {
     json!({"description": description, "content": {"application/json": {"schema": schema}}})
 }
 
+/// The object schema `schema` narrowed to the fields of `shape` (what a command that is written
+/// by hand takes): only the properties the shape names stay, and the required fields are the ones
+/// it names, none when it names none.
+fn shaped(schema: &J, shape: &obop_commands::shapes::Shape) -> J {
+    let mut out = schema.clone();
+    if let Some(props) = out["properties"].as_object_mut() {
+        props.retain(|k, _| shape.takes.contains(&k.as_str()));
+    }
+    if shape.requires.is_empty() {
+        if let Some(o) = out.as_object_mut() {
+            o.remove("required");
+        }
+    } else {
+        out["required"] = json!(shape.requires);
+    }
+    out
+}
+
 /// The answer of `search` can also be a stream (D78 Decision 12): with `Accept:
 /// application/x-ndjson`, one JSON object per line.
 fn ndjson(mut answer: J) -> J {
@@ -364,7 +382,10 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                 }
                 desc.push_str(&f.limits_note);
                 limit_kw.insert(f.name.to_string(), limit_keywords(f));
-                if f.unique && !f.sequence {
+                if f.unique
+                    && !f.sequence
+                    && !obop_commands::shapes::unique_is_only_an_index(name, f.name)
+                {
                     desc.push_str(" (unique)");
                 }
                 if f.governed {
@@ -414,6 +435,13 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
             if !required.is_empty() {
                 create_schema["required"] = json!(required);
             }
+            // A model whose command is written by hand takes the fields its shape names, and the
+            // document says no more (`obop_commands::shapes`).
+            let mut create_summary = format!("Create a {name}");
+            if let Some(s) = obop_commands::shapes::shape(name, "create") {
+                create_summary = s.summary.into();
+                create_schema = shaped(&create_schema, s);
+            }
             paths.insert(
                 format!("/api/{name}/list"),
                 op("list", &format!("List {name} records"), None, rows.clone()),
@@ -436,7 +464,7 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     format!("/api/{name}/create"),
                     op(
                         "create",
-                        &format!("Create a {name}"),
+                        &create_summary,
                         Some(json_body(create_schema)),
                         one.clone(),
                     ),
@@ -606,17 +634,26 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     }
                     upd["required"] = json!(["id", "name"]);
                 }
+                // The chats take a title and an archived flag, and no other field.
+                if let Some(s) = obop_commands::shapes::shape(name, "update") {
+                    summary = s.summary.into();
+                    upd = shaped(&upd, s);
+                }
                 paths.insert(
                     format!("/api/{name}/update"),
                     op("update", &summary, Some(json_body(upd)), one.clone()),
                 );
             }
             if model.can_delete {
+                let delete_summary = obop_commands::shapes::shape(name, "delete").map_or_else(
+                    || format!("Delete a {name} (agents only propose)"),
+                    |s| s.summary.to_string(),
+                );
                 paths.insert(
                     format!("/api/{name}/delete"),
                     op(
                         "delete",
-                        &format!("Delete a {name} (agents only propose)"),
+                        &delete_summary,
                         Some(id_body.clone()),
                         ok(json!({"type": "object"}), "Deleted."),
                     ),

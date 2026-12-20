@@ -448,7 +448,7 @@
             "type": "integer"
           },
           "session": {
-            "description": "The chat it belongs to (unique)",
+            "description": "The chat it belongs to",
             "type": "string"
           },
           "tool_calls": {
@@ -482,7 +482,7 @@
             "type": "string"
           },
           "owner": {
-            "description": "The account that owns the chat (unique)",
+            "description": "The account that owns the chat",
             "type": "string"
           },
           "preview": {
@@ -4008,48 +4008,10 @@
             "application/json": {
               "schema": {
                 "properties": {
-                  "archived": {
-                    "description": "Hidden from the default list when true",
-                    "type": "boolean"
-                  },
-                  "deleted_messages": {
-                    "description": "delete: how many messages the delete removed",
-                    "type": "integer"
-                  },
-                  "message_count": {
-                    "description": "How many messages the chat holds",
-                    "type": "integer"
-                  },
-                  "modified_at": {
-                    "description": "When the latest message came (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "owner": {
-                    "description": "The account that owns the chat (unique)",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "preview": {
-                    "description": "The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked)",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "recorded_at": {
-                    "description": "When the chat began (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
                   "title": {
                     "description": "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked)",
                     "maxLength": 2048,
                     "type": "string"
-                  },
-                  "turn_stopped": {
-                    "description": "delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone",
-                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -4155,7 +4117,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Create a ai_session",
+        "summary": "Start an empty chat of your own (a person only); the title is the only field it takes, and `ai.send` names a chat after its first message when the title is empty",
         "tags": [
           "AI assistant"
         ]
@@ -4268,7 +4230,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete a ai_session (agents only propose)",
+        "summary": "Delete a chat of your own and its messages for good (a person only); the answer says how many messages went and whether a turn of the chat was running",
         "tags": [
           "AI assistant"
         ]
@@ -4864,47 +4826,13 @@
                     "description": "Hidden from the default list when true",
                     "type": "boolean"
                   },
-                  "deleted_messages": {
-                    "description": "delete: how many messages the delete removed",
-                    "type": "integer"
-                  },
                   "id": {
-                    "type": "string"
-                  },
-                  "message_count": {
-                    "description": "How many messages the chat holds",
-                    "type": "integer"
-                  },
-                  "modified_at": {
-                    "description": "When the latest message came (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "owner": {
-                    "description": "The account that owns the chat (unique)",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "preview": {
-                    "description": "The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked)",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "recorded_at": {
-                    "description": "When the chat began (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
                     "type": "string"
                   },
                   "title": {
                     "description": "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked)",
                     "maxLength": 2048,
                     "type": "string"
-                  },
-                  "turn_stopped": {
-                    "description": "delete: true when a turn of the chat was running; it stops writing and its answer says the chat is gone",
-                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -5013,7 +4941,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update a ai_session; a status field only moves along a declared action",
+        "summary": "Rename or archive a chat of your own (a person only); title and archived are the only fields it takes",
         "tags": [
           "AI assistant"
         ]

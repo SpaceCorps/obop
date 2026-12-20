@@ -2992,3 +2992,163 @@ async fn on_sqlite_the_indexes_find_a_chat_and_the_work_does_not_grow() {
         "the work grew with the other chats: {small} steps with 3, {big} with 150"
     );
 }
+
+/// B6 of the wave-2 review (audit API6): the OpenAPI document and `tools/list` say what the chat
+/// commands take by reading `obop_commands::shapes`, and this holds the handlers to the same
+/// table, field by field over every field of the model: `create` writes the title and nothing
+/// else it was sent, `update` takes exactly the fields the table lists and refuses every other one
+/// by name, and `delete` takes the id and answers with the two counts the document names.
+#[tokio::test]
+async fn the_documents_of_the_chat_commands_say_what_the_handlers_take() {
+    use obop_commands::shapes::shape;
+    let w = world();
+    let ada = token(&w.r, "ada").await;
+    let person = Principal::user("ada", &["crm.user", "base.user"]);
+    let fields: Vec<String> = w
+        .app
+        .dispatcher
+        .meta(Surface::Rest, &person)
+        .into_iter()
+        .flat_map(|m| m.models)
+        .find(|m| m.name == "ai_session")
+        .expect("the model of a chat")
+        .fields
+        .iter()
+        .map(|f| f.name.to_string())
+        .collect();
+    let create = shape("ai_session", "create").unwrap();
+    let update = shape("ai_session", "update").unwrap();
+    let delete = shape("ai_session", "delete").unwrap();
+    // Every field the table names is a field of the model, and the model has fields the table
+    // leaves out (the server's).
+    for f in update.takes.iter().filter(|f| **f != "id") {
+        assert!(fields.contains(&f.to_string()), "{f}");
+    }
+    let server_side: Vec<&String> = fields
+        .iter()
+        .filter(|f| !update.takes.contains(&f.as_str()))
+        .collect();
+    assert!(!server_side.is_empty(), "{fields:?}");
+
+    // create: the table says the title. A request that also names every other field makes a chat
+    // of the caller with the server's values: nothing else of the request is written.
+    let forged = json!({
+        "title": "Plans for May",
+        "owner": "bob",
+        "archived": true,
+        "preview": "forged preview",
+        "message_count": 99,
+        "recorded_at": "2001-01-01T00:00:00.000000Z",
+        "modified_at": "2001-01-01T00:00:00.000000Z",
+        "deleted_messages": 5,
+        "turn_stopped": true,
+    });
+    for f in &fields {
+        assert!(forged.get(f).is_some(), "the test has no value for {f}");
+    }
+    let (s, b) = post(&w.r, Some(&ada), "/api/ai_session/create", forged).await;
+    assert_eq!(s, 200, "{b}");
+    let id = b["value"]["id"].as_str().unwrap().to_string();
+    let row = w
+        .app
+        .store
+        .backend()
+        .get("ai_session", &id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row["title"], "Plans for May");
+    assert_eq!(create.takes, ["title"]);
+    assert_eq!(row["owner"], "ada");
+    assert_eq!(row["archived"], false, "archived is not a field of create");
+    assert_eq!(row["message_count"], 0);
+    for f in ["recorded_at", "modified_at"] {
+        assert_ne!(row[f], json!("2001-01-01T00:00:00.000000Z"), "{f}");
+    }
+    for f in ["preview", "deleted_messages", "turn_stopped"] {
+        assert!(row.get(f).is_none_or(|v| v.is_null()), "{f}: {row:?}");
+    }
+
+    // update: every field the table lists is taken ...
+    for f in update.takes.iter().filter(|f| **f != "id") {
+        let value = match *f {
+            "title" => json!("Renamed"),
+            "archived" => json!(true),
+            other => panic!("the test has no value for {other}"),
+        };
+        let (s, b) = post(
+            &w.r,
+            Some(&ada),
+            "/api/ai_session/update",
+            json!({"id": id, f.to_string(): value.clone()}),
+        )
+        .await;
+        assert_eq!(s, 200, "{f}: {b}");
+        assert_eq!(w.field("ai_session", &id, f), value, "{f}");
+    }
+    // ... and every other field of the model is refused, by name, and left as it was.
+    let before = w
+        .app
+        .store
+        .backend()
+        .get("ai_session", &id)
+        .unwrap()
+        .unwrap();
+    for f in server_side {
+        let (s, b) = post(
+            &w.r,
+            Some(&ada),
+            "/api/ai_session/update",
+            json!({"id": id, f.to_string(): forged_value(f)}),
+        )
+        .await;
+        assert_eq!(s, 400, "{f}: {b}");
+        let message = b["error"].as_str().unwrap_or_default();
+        assert!(
+            message.contains(&format!("ai_session.{f} cannot be changed")),
+            "{f}: {b}"
+        );
+        let after = w
+            .app
+            .store
+            .backend()
+            .get("ai_session", &id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(after, before, "{f} was written");
+    }
+
+    // delete: the id, and the answer carries the two counts the document names.
+    assert_eq!(delete.takes, ["id"]);
+    let (s, b) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_session/delete",
+        json!({"id": id}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let keys: BTreeSet<&str> = b["value"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        BTreeSet::from(["id", "deleted_messages", "turn_stopped"]),
+        "{b}"
+    );
+    assert!(w.app.store.backend().list("ai_session").unwrap().is_empty());
+
+    fn forged_value(field: &str) -> J {
+        match field {
+            "owner" => json!("bob"),
+            "preview" => json!("forged preview"),
+            "message_count" => json!(99),
+            "recorded_at" | "modified_at" => json!("2001-01-01T00:00:00.000000Z"),
+            "deleted_messages" => json!(5),
+            "turn_stopped" => json!(true),
+            other => panic!("the test has no value for {other}"),
+        }
+    }
+}
