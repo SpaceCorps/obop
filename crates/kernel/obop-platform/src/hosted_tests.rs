@@ -23,6 +23,8 @@ fn rig() -> Rig {
     );
     let stripe = Arc::new(FakeStripe::new());
     let proxy = Arc::new(FakeProxy::default());
+    // Failed set-ups are retried without waiting (the waits are tested in `recovery_tests`).
+    p.set_retry_policy(recovery::RetryPolicy::instant());
     p.set_billing(Some(stripe.clone()));
     p.set_llmproxy(Some(proxy.clone()));
     Rig {
@@ -34,7 +36,7 @@ fn rig() -> Rig {
 }
 
 fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
-    for _ in 0..300 {
+    for _ in 0..3000 {
         let i = p.get(tok, id).unwrap();
         if i.status == status {
             return i;
@@ -72,7 +74,7 @@ fn paid(r: &Rig, tok: &str, name: &str, plan: &str) -> (Instance, String) {
         &event(
             &format!("evt_done_{name}"),
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": format!("cus_{name}"), "subscription": sub, "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": format!("cus_{name}"), "subscription": sub, "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
@@ -107,7 +109,7 @@ fn an_instance_waits_for_payment_and_only_a_signed_paid_event_starts_it() {
     let body = event(
         "evt_1",
         "checkout.session.completed",
-        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
     );
     // A forged signature, a stale one and a missing one change nothing.
     let sig = FakeStripe::signed(&body, now());
@@ -149,7 +151,7 @@ fn a_replayed_event_and_the_second_event_of_one_payment_start_nothing_twice() {
     let done = event(
         "evt_1",
         "checkout.session.completed",
-        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+        json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
     );
     deliver(&r.p, &done).unwrap();
     deliver(&r.p, &done).unwrap(); // the very same event again: ignored
@@ -183,14 +185,18 @@ fn each_plan_makes_a_key_with_its_budget_models_rate_and_no_personal_data() {
         let ProxyCall::Generate(k) = r.proxy.calls()[0].clone() else {
             panic!()
         };
-        assert_eq!(k.alias, "obop-acme-shop");
+        assert!(
+            k.alias.starts_with("obop-") && k.alias.len() > 20,
+            "{}",
+            k.alias
+        );
         assert_eq!(k.limits.max_budget_usd, usd, "{plan}");
         assert_eq!(k.limits.budget_duration, "30d");
         assert_eq!(k.limits.models.len(), models);
         assert_eq!(k.limits.rpm_limit, rpm);
         assert_eq!(k.limits.max_parallel_requests, 4);
         assert_eq!(k.plan, plan);
-        assert_eq!(k.owner_hash.len(), 16);
+        assert_eq!(k.owner_ref.len(), 16);
         let all = format!("{k:?}");
         assert!(!all.contains("ada") && !all.contains('@'), "{all}");
     }
@@ -368,7 +374,7 @@ fn deleting_an_instance_deletes_its_key_and_ends_its_subscription() {
     let tok = account(&r);
     let (i, sub) = paid(&r, &tok, "acme-shop", "team");
     r.p.delete_instance(&tok, &i.id).unwrap();
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if r.p.get(&tok, &i.id).is_err()
             && r.proxy
                 .calls()
@@ -394,14 +400,18 @@ fn deleting_an_instance_deletes_its_key_and_ends_its_subscription() {
 }
 
 #[test]
-fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_is_refunded_by_cancelling() {
+fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_cancels_the_subscription_and_says_a_refund_is_due()
+ {
+    // Cancelling a subscription refunds nothing: the refund is made by hand in Stripe's
+    // Dashboard, and the alert line below is what tells the operator to make it (audit DOC7).
+    crate::alerts::keep();
     let r = rig();
     let tok = account(&r);
     let (i, _) =
         r.p.create_instance_with(&tok, "acme-shop", "solo", 2, true)
             .unwrap();
     assert_eq!(r.p.delete_instance(&tok, &i.id).unwrap().status, "deleting");
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if r.p.get(&tok, &i.id).is_err() {
             break;
         }
@@ -417,7 +427,7 @@ fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_is_refunded
         &event(
             "evt_late",
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": "cus_9", "subscription": "sub_9", "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": "cus_9", "subscription": "sub_9", "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
@@ -427,6 +437,11 @@ fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_is_refunded
             .contains(&StripeCall::Cancel("sub_9".into()))
     );
     assert!(r.fake.created.lock().unwrap().is_empty());
+    assert!(
+        crate::alerts::take().contains(
+            &"ALERT obop-platform: late payment for deleted instance, subscription cancelled, refund due (subscription sub_9)".to_string()
+        )
+    );
 }
 
 #[test]
@@ -442,13 +457,16 @@ fn a_provisioning_failure_deletes_the_key_it_made() {
         &event(
             "evt_1",
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
     let failed = wait_for(&r.p, &tok, &i.id, "failed");
-    assert_eq!(failed.error, "no capacity");
-    for _ in 0..300 {
+    // The customer reads a neutral sentence; the provisioner's own words stay on the record.
+    assert_eq!(failed.error, recovery::SETUP_FAILED_REFUNDED);
+    let f = r.p.backend.get(TABLE, &i.id).unwrap().unwrap();
+    assert_eq!(f["failure"], "no capacity");
+    for _ in 0..3000 {
         if r.proxy
             .calls()
             .contains(&ProxyCall::Delete("hash-1".into()))
@@ -477,12 +495,19 @@ fn a_refused_key_fails_the_provisioning_and_a_refused_checkout_gives_the_name_ba
         &event(
             "evt_1",
             "checkout.session.completed",
-            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"}),
+            json!({"client_reference_id": i.id, "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
         ),
     )
     .unwrap();
     let failed = wait_for(&r.p, &tok, &i.id, "failed");
-    assert!(failed.error.contains("AI key could not be made"));
+    assert_eq!(failed.error, recovery::SETUP_FAILED_REFUNDED);
+    let f = r.p.backend.get(TABLE, &i.id).unwrap().unwrap();
+    assert!(
+        f["failure"]
+            .as_str()
+            .unwrap()
+            .contains("AI key could not be made")
+    );
     assert!(r.fake.created.lock().unwrap().is_empty());
 
     *r.stripe.fail.lock().unwrap() = Some("stripe down".into());

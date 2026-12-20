@@ -227,6 +227,117 @@ impl Vault {
     }
 }
 
+// ---- tokens inside text (D110: the chat of the in-app agent keeps one vault) ----------------------
+
+/// The words of `text` with the byte offset of each: runs of letters, digits and underscores. Any
+/// letter counts, not only the ASCII ones, so that a token inside a longer word (`xNAME_1`,
+/// `NAME_1é`) is part of that word and not a word of its own.
+fn words(text: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut start: Option<usize> = None;
+    for (i, c) in text.char_indices() {
+        let part = c.is_alphanumeric() || c == '_';
+        match (part, start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                out.push((s, &text[s..i]));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        out.push((s, &text[s..]));
+    }
+    out
+}
+
+/// Whether `word` has the shape of a mask token, `LABEL_n`: upper-case ASCII letters, digits and
+/// underscores, a letter first, and an underscore and digits at the end. Only the vault can say that
+/// a word of that shape is a token; plenty of codes have it (`SKU_12`).
+pub fn is_token_shaped(word: &str) -> bool {
+    word.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+        && word
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && word.rsplit_once('_').is_some_and(|(label, n)| {
+            !label.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// Whether `text` has a word of the shape of a token: the cheap test that tells a caller it is worth
+/// looking up a vault.
+pub fn has_token_shaped_word(text: &str) -> bool {
+    words(text).into_iter().any(|(_, w)| is_token_shaped(w))
+}
+
+/// `text` with each token of `vault` that stands as a word of its own replaced by the value it
+/// stands for. A word that is not a token of this vault stays as it is, and so does a token inside
+/// a longer word. For the screen of the person whose vault it is; the permission to see the value
+/// was theirs when the token was made.
+pub fn restore_text(vault: &Vault, text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (at, word) in words(text) {
+        if !is_token_shaped(word) {
+            continue;
+        }
+        if let Ok(value) = vault.restore(word, |_| true) {
+            out.push_str(&text[done..at]);
+            out.push_str(value);
+            done = at + word.len();
+        }
+    }
+    out.push_str(&text[done..]);
+    out
+}
+
+/// [`restore_text`] over every string of a JSON value (the keys stay).
+pub fn restore_json(vault: &Vault, value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(s) => {
+            if has_token_shaped_word(s) {
+                *s = restore_text(vault, s);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(|v| restore_json(vault, v)),
+        serde_json::Value::Object(map) => map.values_mut().for_each(|v| restore_json(vault, v)),
+        _ => {}
+    }
+}
+
+/// The tokens of `vault` that `text` holds as words inside a longer text. A text that is exactly
+/// one token is not such a case: that is the form in which a token is put back when it is written
+/// (a whole field value). An embedded one is not put back by anything, so a caller that is about to
+/// write `text` can refuse it instead of storing the placeholder as if it were the data.
+pub fn embedded_tokens(vault: &Vault, text: &str) -> Vec<String> {
+    if is_token_shaped(text) && vault.restore(text, |_| true).is_ok() {
+        return Vec::new();
+    }
+    let mut found: Vec<String> = Vec::new();
+    for (_, word) in words(text) {
+        if is_token_shaped(word)
+            && vault.restore(word, |_| true).is_ok()
+            && !found.iter().any(|f| f == word)
+        {
+            found.push(word.to_string());
+        }
+    }
+    found
+}
+
+/// The first token of `vault` that a string inside `value` holds embedded (see [`embedded_tokens`]).
+pub fn first_embedded_token(vault: &Vault, value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(s) => embedded_tokens(vault, s).into_iter().next(),
+        serde_json::Value::Array(items) => {
+            items.iter().find_map(|v| first_embedded_token(vault, v))
+        }
+        serde_json::Value::Object(map) => map.values().find_map(|v| first_embedded_token(vault, v)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,5 +468,153 @@ mod tests {
             Err(RestoreError::UnknownToken(_))
         ));
         assert_ne!(v.mask("PERSON", "party:1", "Ada"), t);
+    }
+
+    // ---- tokens inside text ----------------------------------------------------------------
+
+    fn vault_with_two() -> (Vault, String, String) {
+        let mut v = Vault::new();
+        let a = v.mask("CONTACT_NAME", "lead:1", "Erika Example");
+        let b = v.mask("EMAIL", "lead:1", "erika@example.test");
+        (v, a, b)
+    }
+
+    #[test]
+    fn a_token_has_a_shape_and_a_code_can_have_it_too() {
+        for ok in ["NAME_1", "CONTACT_NAME_12", "A_1", "EMAIL_300"] {
+            assert!(is_token_shaped(ok), "{ok}");
+        }
+        for no in [
+            "",
+            "name_1",
+            "Name_1",
+            "NAME",
+            "NAME_",
+            "_NAME_1",
+            "NAME_1a",
+            "NAME__",
+            "NAME-1",
+            "1_2",
+            "_1",
+            "NAME_1_",
+            "\u{c5}NAME_1",
+            "NAME_\u{661}",
+        ] {
+            assert!(!is_token_shaped(no), "{no:?}");
+        }
+        assert!(has_token_shaped_word("call NAME_1 on Monday"));
+        assert!(!has_token_shaped_word("call Erika on Monday"));
+    }
+
+    #[test]
+    fn a_token_is_put_back_where_it_stands_as_a_word() {
+        let (v, name, email) = vault_with_two();
+        assert_eq!(
+            (name.as_str(), email.as_str()),
+            ("CONTACT_NAME_1", "EMAIL_2")
+        );
+        assert_eq!(
+            restore_text(&v, "The contact is CONTACT_NAME_1 (EMAIL_2)."),
+            "The contact is Erika Example (erika@example.test)."
+        );
+        // At the edges of the text and next to punctuation, a quote, a bracket, a dash.
+        assert_eq!(restore_text(&v, "CONTACT_NAME_1"), "Erika Example");
+        assert_eq!(
+            restore_text(&v, "\"CONTACT_NAME_1\"/EMAIL_2"),
+            "\"Erika Example\"/erika@example.test"
+        );
+        assert_eq!(restore_text(&v, "a-CONTACT_NAME_1-b"), "a-Erika Example-b");
+        // Several times, and the empty text.
+        assert_eq!(
+            restore_text(&v, "CONTACT_NAME_1, CONTACT_NAME_1"),
+            "Erika Example, Erika Example"
+        );
+        assert_eq!(restore_text(&v, ""), "");
+    }
+
+    #[test]
+    fn a_token_is_not_put_back_inside_a_longer_word_and_an_unknown_one_stays() {
+        let (v, _, _) = vault_with_two();
+        for text in [
+            "xCONTACT_NAME_1",
+            "CONTACT_NAME_1x",
+            "CONTACT_NAME_12",
+            "_CONTACT_NAME_1",
+            "CONTACT_NAME_1_",
+            "\u{c5}CONTACT_NAME_1",
+            "CONTACT_NAME_1\u{e9}",
+            "CONTACT_NAME_9",
+            "PHONE_1",
+            "contact_name_1",
+            "no token here",
+        ] {
+            assert_eq!(restore_text(&v, text), text, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_looks_like_a_token_is_put_back_once_and_not_again() {
+        let mut v = Vault::new();
+        let t = v.mask("NOTE", "lead:1", "see NOTE_1 and EMAIL_2");
+        assert_eq!(t, "NOTE_1");
+        assert_eq!(restore_text(&v, "NOTE_1"), "see NOTE_1 and EMAIL_2");
+    }
+
+    #[test]
+    fn a_value_that_is_not_text_is_put_back_as_its_text() {
+        let mut v = Vault::new();
+        let t = v.mask_json("AGE", "lead:1", &serde_json::json!(42));
+        assert_eq!(restore_text(&v, &format!("is {t}.")), "is 42.");
+    }
+
+    #[test]
+    fn every_string_of_a_json_value_is_restored_and_the_keys_stay() {
+        let (v, _, _) = vault_with_two();
+        let mut j = serde_json::json!({
+            "CONTACT_NAME_1": "CONTACT_NAME_1",
+            "list": ["a CONTACT_NAME_1", 3, null, {"x": "EMAIL_2"}],
+            "n": 7
+        });
+        restore_json(&v, &mut j);
+        assert_eq!(
+            j,
+            serde_json::json!({
+                "CONTACT_NAME_1": "Erika Example",
+                "list": ["a Erika Example", 3, null, {"x": "erika@example.test"}],
+                "n": 7
+            })
+        );
+    }
+
+    #[test]
+    fn a_token_inside_a_longer_text_is_found_and_a_whole_value_is_not() {
+        let (v, name, _) = vault_with_two();
+        // The whole value is the form that is put back when it is written.
+        assert!(embedded_tokens(&v, &name).is_empty());
+        assert_eq!(
+            embedded_tokens(&v, "Call CONTACT_NAME_1 on Monday"),
+            std::slice::from_ref(&name)
+        );
+        assert_eq!(
+            embedded_tokens(&v, &format!("{name} ")),
+            std::slice::from_ref(&name)
+        );
+        assert_eq!(
+            embedded_tokens(&v, "CONTACT_NAME_1 and EMAIL_2 and CONTACT_NAME_1"),
+            ["CONTACT_NAME_1", "EMAIL_2"]
+        );
+        // Not a token of this vault, not a word of its own, or no token at all.
+        assert!(embedded_tokens(&v, "Call PHONE_9 on Monday").is_empty());
+        assert!(embedded_tokens(&v, "xCONTACT_NAME_1").is_empty());
+        assert!(embedded_tokens(&v, "Call Erika on Monday").is_empty());
+        let j = serde_json::json!({"id": "l1", "rows": [{"note": "Call CONTACT_NAME_1"}]});
+        assert_eq!(
+            first_embedded_token(&v, &j).as_deref(),
+            Some("CONTACT_NAME_1")
+        );
+        assert_eq!(
+            first_embedded_token(&v, &serde_json::json!({"contact_name": "CONTACT_NAME_1"})),
+            None
+        );
     }
 }

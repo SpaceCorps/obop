@@ -11,7 +11,7 @@ import {
   t,
   type TwoFactorStatus,
 } from "@obop/ui";
-import { search, saveSettings, type Row, type Settings } from "./api.ts";
+import { search, updateSettings, type Row, type Settings } from "./api.ts";
 import { Icon } from "./ui.tsx";
 import { AgentTokensSection } from "./AgentTokens.tsx";
 import { PasskeysSection } from "./Passkeys.tsx";
@@ -138,14 +138,20 @@ function PolicySection({
   const [busy, setBusy] = useState(false);
   async function save(patch: { require_mfa_for_admins?: boolean; require_mfa_for_all?: boolean }) {
     setBusy(true);
-    const next: Settings = {
-      ...settings,
-      security: { require_mfa_for_admins: admins, require_mfa_for_all: everyone, ...patch },
-    };
-    const r = await saveSettings(token, next);
+    // The policy is written on top of what the server holds now: a key it already has (and any key
+    // this page does not know) stays, the two shown here are pinned when it has none, and the
+    // switch that was moved wins.
+    const r = await updateSettings(token, (fresh) => ({
+      security: {
+        require_mfa_for_admins: admins,
+        require_mfa_for_all: everyone,
+        ...fresh.security,
+        ...patch,
+      },
+    }));
     setBusy(false);
     if (r.kind === "ok") {
-      onSettings(next);
+      onSettings(r.settings);
       notify(t("Sign-in policy saved"));
     } else notify(t("Could not save"), "error");
   }

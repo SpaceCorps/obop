@@ -988,6 +988,56 @@ fn a_signed_completion_marks_the_order_paid_once_and_a_replay_changes_nothing() 
 }
 
 #[test]
+fn security_the_stripe_provider_accepts_a_signature_stripe_computed_for_a_real_secret_shape() {
+    // Audit BIL1: Stripe signs `<t>.<body>` with the WHOLE `whsec_...` string as the HMAC key.
+    // The signature below is Python's `hmac.new(secret.encode(), f"{t}.{body}".encode(),
+    // hashlib.sha256).hexdigest()`, cross-checked with `openssl dgst -sha256 -hmac`: no code of
+    // this repository made it. The secret has the shape `stripe listen` prints (`whsec_` and 64
+    // hex characters), which is valid base64 and was once decoded, so no genuine delivery held.
+    const REAL_SHAPE: &str =
+        "whsec_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const TS: u64 = 1_800_000_000;
+    const BODY: &str = r#"{"id":"evt_golden_0003","type":"checkout.session.completed","data":{"object":{"id":"cs_golden_1","payment_status":"paid","amount_total":1900,"currency":"eur"}}}"#;
+    const V1: &str = "3f771179e47c6f251747b5515791b10d152ce9c952cded675a6cf1095c488eaf";
+    let provider = |secret: &str| {
+        Stripe::new(
+            Client::new(ClientConfig::default()),
+            "https://api.stripe.com",
+            vec!["api.stripe.com".into()],
+            StripeKeys {
+                api_key: KEY.into(),
+                signing_secret: secret.into(),
+            },
+        )
+    };
+    let sig = format!("t={TS},v1={V1}");
+    let header = |k: &str| (k == "stripe-signature").then(|| sig.clone());
+    let events = provider(REAL_SHAPE)
+        .verify_webhook(&header, BODY.as_bytes(), TS)
+        .unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        (events[0].external_id.as_str(), events[0].outcome),
+        ("cs_golden_1", Outcome::Paid)
+    );
+    // The same shape with one character changed, or the body changed after signing: refused.
+    let other = REAL_SHAPE.replace("cdef0123456789abcdef", "cdef0123456789abcdee");
+    assert_ne!(other, REAL_SHAPE);
+    assert_eq!(
+        provider(&other)
+            .verify_webhook(&header, BODY.as_bytes(), TS)
+            .unwrap_err(),
+        WebhookError::Unauthorized
+    );
+    assert_eq!(
+        provider(REAL_SHAPE)
+            .verify_webhook(&header, BODY.replace("1900", "1").as_bytes(), TS)
+            .unwrap_err(),
+        WebhookError::Unauthorized
+    );
+}
+
+#[test]
 fn security_unsigned_forged_stale_and_mismatched_notifications_change_nothing() {
     let e = env_with(true, false, "stripe");
     e.buy("sencha-green-tea", "1", "stripe", &[]);

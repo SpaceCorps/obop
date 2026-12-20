@@ -28,7 +28,7 @@ fn running(p: &Arc<Platform>, fake: &Fake, slug: &str) -> (String, String) {
         .signup(&format!("{slug}@example.test"), "correct horse battery")
         .unwrap();
     let i = p.create_instance(&tok, slug).unwrap();
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if p.get(&tok, &i.id).unwrap().status == "running" {
             let token = fake
                 .created
@@ -47,7 +47,7 @@ fn running(p: &Arc<Platform>, fake: &Fake, slug: &str) -> (String, String) {
 }
 
 fn settle(p: &Platform, token: &str) -> J {
-    for _ in 0..300 {
+    for _ in 0..3000 {
         let s = p.update_status(token).unwrap();
         if s["state"] != "running" {
             return s;

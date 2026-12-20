@@ -262,6 +262,7 @@ fn the_inventory_names_every_place_the_server_seals_something() {
         ("connector_job", "body"),
         ("connector_dead", "body"),
         ("auth_sso_provider", "client_secret"),
+        ("obop_ai_vault", "value"),
     ] {
         assert!(
             listed.contains(&want),

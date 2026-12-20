@@ -123,6 +123,14 @@ test.describe("the assistant on an instance that has a model", () => {
     await row.click();
     await expect(thread(sheet(page))).toContainText(question);
     await expect(thread(sheet(page))).toContainText(FAKE_ANSWER);
+    // The level is the instance's and `ai.autonomy_set` is for administrators, so the composer has no
+    // chip for sam (audit UI9). The server answers a command a person may not run exactly as it
+    // answers one that does not exist, 404 with {"error":"not found"}, never 403 (see
+    // permissions.spec.ts). The administrator's test is the control that the command is there.
+    await expect(page.getByRole("button", { name: /^Autonomy:/ })).toHaveCount(0);
+    const refused = await api.post("/api/ai/autonomy_set", { level: 3 }, await api.token("sam"));
+    expect(refused.status).toBe(404);
+    expect(refused.json).toMatchObject({ error: "not found" });
     // What the server holds agrees: one chat, titled by the question, two messages.
     const chats = (await api.run("sam", "ai_session.list")).filter(
       (c: any) => c.title === question,
@@ -190,7 +198,7 @@ test.describe("the assistant on an instance that has a model", () => {
     ).toBe(true);
   });
 
-  test("an administrator changes how much the assistant may do with the chip, and it stays after a reload", async ({
+  test("an administrator changes how much the assistant may do with the chip, once per choice, and it stays after a reload", async ({
     page,
     api,
     signIn,
@@ -203,10 +211,14 @@ test.describe("the assistant on an instance that has a model", () => {
       const slider = page.getByRole("slider", { name: "How much the agent does" });
       await expect(slider).toHaveAttribute("aria-valuenow", "2");
       await slider.focus();
+      // A key press only moves the slider (audit UI9): nothing is stored until the choice is made.
       await page.keyboard.press("ArrowRight");
-      await expect(chip(page, "Full")).toBeVisible();
       await expect(slider).toHaveAttribute("aria-valuenow", "3");
       await expect(slider).toHaveAttribute("aria-valuetext", /^Full\. Applies drafts at once/);
+      expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 2 });
+      // Enter makes the choice: one write, and the chip names the new level once the server has it.
+      await page.keyboard.press("Enter");
+      await expect(chip(page, "Full")).toBeVisible();
       expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 3, stored: true });
 
       // The choice is the instance's, not the page's: it is there after a reload.
@@ -219,6 +231,7 @@ test.describe("the assistant on an instance that has a model", () => {
       await page.keyboard.press("Enter");
       await page.getByRole("slider", { name: "How much the agent does" }).focus();
       await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("Enter");
       await expect(chip(page, "Assistant")).toBeVisible();
       expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 2, stored: true });
 
@@ -436,6 +449,43 @@ test.describe("the assistant on an instance that has a model", () => {
           id: "instance",
           value: JSON.stringify({ ...now, ai: { ...now.ai, enabled: true } }),
         });
+    }
+  });
+
+  // The instance settings are one object that the theme, the apps, the sign-in policy and the AI
+  // switches share. The page keeps a copy of it, and the writers of the other screens used to save
+  // that copy whole, so "Set for everyone" on the Theme tab put back an assistant that had just been
+  // switched off, and the level somebody else had chosen meanwhile (audit API1, UI10).
+  test("'Set for everyone' on the Theme tab keeps what was changed in the AI settings, here or elsewhere", async ({
+    page,
+    api,
+    signIn,
+  }) => {
+    const switchOf = page.getByRole("switch", { name: "Turn the AI assistant on" });
+    const before = (await api.run("root", "setting.get", { id: "instance" })).value as string;
+    try {
+      await signIn("root", "/customize/ai?tab=ai");
+      await expect(switchOf).toBeChecked();
+      await switchOf.click();
+      await expect(switchOf).not.toBeChecked();
+      // Another administrator chooses a level while this page is open: the page's copy has not seen it.
+      await api.run("root", "ai.autonomy_set", { level: 1 });
+
+      // To another screen of the same page, with no reload, and save the theme for everyone.
+      await page.getByRole("tab", { name: "Theme" }).click();
+      await page.getByRole("button", { name: "Rose" }).click();
+      await page.getByRole("button", { name: "Set for everyone" }).click();
+      await expect(
+        page.locator(".toast").filter({ hasText: "Set as the default for everyone" }),
+      ).toBeVisible();
+
+      // The theme is saved, and the assistant is still off, at the level that was chosen meanwhile.
+      const now = JSON.parse((await api.run("root", "setting.get", { id: "instance" })).value);
+      expect(now.theme).toMatchObject({ accent: "#d6336c" });
+      expect(now.ai).toMatchObject({ enabled: false, autonomy: 1 });
+      expect(await api.run("sam", "ai.status")).toMatchObject({ enabled: false, level: 1 });
+    } finally {
+      await api.run("root", "setting.update", { id: "instance", value: before });
     }
   });
 });

@@ -74,8 +74,28 @@ pub struct Provisioned {
 /// Reports what a long-running step is doing right now; shown live to the person waiting.
 pub type Progress<'a> = &'a (dyn Fn(&str) + Sync);
 
+/// Told the provider's own id of the service a `create` has made, the moment there is one (see
+/// `Provisioner::create_noting`).
+pub type OnService<'a> = &'a (dyn Fn(&str) + Sync);
+
 pub trait Provisioner: Send + Sync {
     fn create(&self, spec: &InstanceSpec, progress: Progress) -> Result<Provisioned, String>;
+    /// `create`, which also tells `on_service` the provider's id of the service it has made, as
+    /// soon as it has one and before the wait for the service to come up (on Sliplane that wait
+    /// is minutes long). The control plane writes the id on the instance's record at once, so a
+    /// stop in the middle of the wait leaves it where the clean-up of the next attempt finds it:
+    /// `delete` takes it as `external_id`, and the retry never meets a service nobody knows
+    /// about. This is what the control plane calls. The default tells nothing, which is right for
+    /// a provisioner with no such moment; one that overrides this gives its `create` the body
+    /// `self.create_noting(spec, progress, &|_| {})`.
+    fn create_noting(
+        &self,
+        spec: &InstanceSpec,
+        progress: Progress,
+        _on_service: OnService,
+    ) -> Result<Provisioned, String> {
+        self.create(spec, progress)
+    }
     fn delete(&self, slug: &str, external_id: &str, progress: Progress) -> Result<(), String>;
     /// The image new instances start from, when the provisioner runs images (recorded with each
     /// instance, so an upgrade knows what it replaces).
@@ -115,13 +135,87 @@ pub struct Fake {
     pub upgrade_delay: Mutex<std::time::Duration>,
     /// Fail the next upgrade to this image (the rollback to the old one still succeeds).
     pub upgrade_fail_image: Mutex<Option<String>>,
+    /// Fail the next `n` calls of `create` with this message, then work again.
+    pub fail_first: Mutex<(u32, String)>,
+    /// How many times `create` was called, failed or not.
+    pub create_calls: Mutex<u32>,
+    /// Like Sliplane, refuse a service name that is taken (and only then): `create` of a slug
+    /// that was made and not deleted fails.
+    pub strict_names: Mutex<bool>,
+    /// A `create` that fails leaves its half-made service behind, as a provider can.
+    pub residue_on_failure: Mutex<bool>,
+    /// The slugs that exist now (made, or left half-made, and not deleted).
+    pub live: Mutex<std::collections::BTreeSet<String>>,
+    /// Panic inside `create` once (a provisioner that dies).
+    pub panic_once: Mutex<bool>,
+    /// Like Sliplane, take a service away only when `delete` is given its id: a `delete` with an
+    /// empty `external_id` removes the database half and leaves the service, which a retry then
+    /// meets as a name that is taken (with `strict_names`).
+    pub service_needs_id: Mutex<bool>,
+    /// The next `create` that has made its service waits on `coming_up` before it answers, as one
+    /// that waits for the service to come up does, and only that one.
+    pub wait_for_service: Mutex<bool>,
+    /// The lock a `create` waits on when `wait_for_service` is set: a test that holds it keeps
+    /// that `create` in its wait.
+    pub coming_up: Mutex<()>,
+    /// The `external_id` each successful `delete` was given, in order.
+    pub deleted_ids: Mutex<Vec<String>>,
+}
+
+impl Fake {
+    /// Fail the next `n` creates with `why`.
+    pub fn fail_next(&self, n: u32, why: &str) {
+        *self.fail_first.lock().unwrap() = (n, why.to_string());
+    }
 }
 
 impl Provisioner for Fake {
     fn create(&self, spec: &InstanceSpec, progress: Progress) -> Result<Provisioned, String> {
+        self.create_noting(spec, progress, &|_| {})
+    }
+
+    fn create_noting(
+        &self,
+        spec: &InstanceSpec,
+        progress: Progress,
+        on_service: OnService,
+    ) -> Result<Provisioned, String> {
         progress("Creating the instance");
-        if let Some(e) = self.fail_with.lock().unwrap().clone() {
+        *self.create_calls.lock().unwrap() += 1;
+        if std::mem::take(&mut *self.panic_once.lock().unwrap()) {
+            panic!("the provisioner died");
+        }
+        let strict = *self.strict_names.lock().unwrap();
+        if strict && self.live.lock().unwrap().contains(&spec.slug) {
+            return Err(format!("service obop-{} already exists", spec.slug));
+        }
+        let failure = {
+            let mut first = self.fail_first.lock().unwrap();
+            if first.0 > 0 {
+                first.0 -= 1;
+                Some(first.1.clone())
+            } else {
+                self.fail_with.lock().unwrap().clone()
+            }
+        };
+        if let Some(e) = failure {
+            if *self.residue_on_failure.lock().unwrap() {
+                self.live.lock().unwrap().insert(spec.slug.clone());
+            }
             return Err(e);
+        }
+        self.live.lock().unwrap().insert(spec.slug.clone());
+        // The service exists and has its id; what is left is the wait for it to come up. Whether
+        // this `create` is the one that waits is settled before the id is told, so whoever sees
+        // the id knows that no other `create` will take that wait.
+        let waits = std::mem::take(&mut *self.wait_for_service.lock().unwrap());
+        on_service(&format!("fake-{}", spec.slug));
+        if waits {
+            drop(
+                self.coming_up
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
         }
         self.created.lock().unwrap().push(spec.clone());
         Ok(Provisioned {
@@ -150,12 +244,16 @@ impl Provisioner for Fake {
         Ok(())
     }
 
-    fn delete(&self, slug: &str, _: &str, progress: Progress) -> Result<(), String> {
+    fn delete(&self, slug: &str, external_id: &str, progress: Progress) -> Result<(), String> {
         progress("Removing the instance");
         std::thread::sleep(*self.delete_delay.lock().unwrap());
         if let Some(e) = self.delete_fail.lock().unwrap().clone() {
             return Err(e);
         }
+        if !external_id.is_empty() || !*self.service_needs_id.lock().unwrap() {
+            self.live.lock().unwrap().remove(slug);
+        }
+        self.deleted_ids.lock().unwrap().push(external_id.into());
         self.deleted.lock().unwrap().push(slug.into());
         Ok(())
     }

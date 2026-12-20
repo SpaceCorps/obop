@@ -3,10 +3,10 @@
 // for the full page `#/ai`. The assistant acts through the same commands as the person (spec
 // section 4): what it changes waits in the approvals inbox, and a card here only links there.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Icon, IconButton, Notice, Popover, Spinner, t, useI18n } from "@obop/ui";
+import { Icon, IconButton, Notice, Spinner, t, useI18n } from "@obop/ui";
+import type { Settings } from "../api.ts";
 import { href } from "../route.ts";
 import {
-  autonomySet,
   messageList,
   problemOf,
   send,
@@ -23,9 +23,8 @@ import {
   type Autonomy,
   type SendProblem,
 } from "./aiApi.ts";
-import { AutonomySlider } from "./AutonomySlider.tsx";
+import { AutonomyChip } from "./AutonomyChip.tsx";
 import { AllowanceMeter, Message, SessionList } from "./parts.tsx";
-import { stops } from "./words.ts";
 import "./ai.css";
 
 export const AI_PAGE = "ai";
@@ -59,6 +58,7 @@ export function AiPanel({
   layout,
   onClose,
   onStatus,
+  onSettings,
 }: {
   token: string;
   status: AiStatus;
@@ -66,6 +66,8 @@ export function AiPanel({
   onClose?: () => void;
   /** The status changed here (the autonomy): the button and others read it again. */
   onStatus: (s: AiStatus) => void;
+  /** The instance settings changed here (the autonomy): the page's copy follows. */
+  onSettings?: (s: Settings) => void;
 }) {
   useI18n();
   const [sessions, setSessions] = useState<AiSession[]>([]);
@@ -182,15 +184,6 @@ export function AiPanel({
     }
   };
 
-  async function chooseLevel(next: Autonomy) {
-    const before = level;
-    setLevel(next);
-    const r = await autonomySet(token, next);
-    if (r.ok) onStatus({ ...status, autonomy: next });
-    else setLevel(before);
-  }
-
-  const here = stops()[level]!;
   const history = (
     <SessionList
       rows={sessions}
@@ -301,23 +294,12 @@ export function AiPanel({
               data-autofocus
             />
             <div className="ai-composer-bar">
-              <Popover
-                className="btn ai-chip"
-                align="start"
-                ariaLabel={t("Autonomy: {level}. Change", { level: here.label })}
-                label={
-                  <>
-                    <Icon name="sparkle" size={14} />
-                    {here.label}
-                  </>
-                }
-              >
-                {() => (
-                  <div className="ai-chip-panel">
-                    <AutonomySlider value={level} onChange={(n) => void chooseLevel(n)} />
-                  </div>
-                )}
-              </Popover>
+              <AutonomyChip
+                token={token}
+                level={level}
+                onChanged={(n) => onStatus({ ...status, autonomy: n })}
+                onSettings={onSettings}
+              />
               <span className="ai-composer-hint hint">
                 {t("Enter sends, Shift+Enter adds a line")}
               </span>

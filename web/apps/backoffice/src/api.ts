@@ -902,18 +902,93 @@ export function loginMfa(mfaToken: string, factor: Factor): Promise<LoginResult>
   return loginStep("/api/auth/login/mfa", { mfa_token: mfaToken, ...factor });
 }
 
-export async function loadSettings(token: string): Promise<Settings> {
-  const r = await call(token, "setting.get", { id: "instance" });
-  if (r.kind !== "ok") return {};
+/** The settings text as an object, or null when it is not a JSON object. */
+function parseSettings(text: unknown): Settings | null {
+  if (typeof text !== "string") return null;
   try {
-    return JSON.parse((r.value as { value: string }).value) as Settings;
+    const v: unknown = JSON.parse(text);
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Settings) : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
-export async function saveSettings(token: string, s: Settings): Promise<Reply> {
-  return call(token, "setting.update", { id: "instance", value: JSON.stringify(s) });
+/** What a strict read of the settings gives: the object as the server holds it, or why not. */
+export type SettingsResult =
+  | { kind: "ok"; settings: Settings }
+  | { kind: "error"; status: number; message: string };
+
+/**
+ * The instance settings as the server holds them now. A reply that is an error, or text that is not
+ * a JSON object, is an error: it is never read as "no settings", because what a writer saves back
+ * over a read like that is the whole object.
+ */
+export async function readSettings(token: string): Promise<SettingsResult> {
+  const r = await call(token, "setting.get", { id: "instance" });
+  if (r.kind === "error") return r;
+  const settings = r.kind === "ok" ? parseSettings((r.value as { value?: unknown })?.value) : null;
+  return settings
+    ? { kind: "ok", settings }
+    : { kind: "error", status: 200, message: "the settings could not be read" };
+}
+
+/**
+ * The settings for a screen to show, with `{}` for a read that failed. For drawing only: never the
+ * base of a save (a writer goes through `updateSettings`, which reads strictly).
+ */
+export async function loadSettings(token: string): Promise<Settings> {
+  const r = await readSettings(token);
+  return r.kind === "ok" ? r.settings : {};
+}
+
+/** The last write in line: one tab's writes of the settings run one after the other. */
+let settingsLine: Promise<unknown> = Promise.resolve();
+
+async function changeSettings(
+  token: string,
+  change: (fresh: Settings) => object,
+): Promise<SettingsResult> {
+  const read = await readSettings(token);
+  if (read.kind !== "ok") return read;
+  const text = JSON.stringify({ ...read.settings, ...change(read.settings) });
+  const r = await call(token, "setting.update", { id: "instance", value: text });
+  if (r.kind === "ok") return { kind: "ok", settings: JSON.parse(text) as Settings };
+  // A reply that waits for an approval has stored nothing.
+  return r.kind === "error"
+    ? r
+    : { kind: "error", status: 202, message: "the settings wait for an approval" };
+}
+
+/**
+ * The one way to change the instance settings. The object holds the theme, the apps, the language,
+ * the sign-in policy, the AI switches and more, and a save replaces all of it, so a writer that
+ * saved what its screen loaded earlier would undo what was changed since, in another screen of
+ * this tab or by someone else (D110, audit API1). This reads the settings now, strictly (a read
+ * that fails stops the write and nothing is sent), lets `change` say the keys it owns from that
+ * fresh copy, keeps every other key as it is, including keys this code does not know, and saves.
+ * The merged object is what a caller hands on to the page (`onSettings`). Two calls of one tab run
+ * one after the other, so the second reads what the first saved.
+ */
+export function updateSettings(
+  token: string,
+  change: (fresh: Settings) => object,
+): Promise<SettingsResult> {
+  const run = settingsLine.then(() => changeSettings(token, change));
+  settingsLine = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * After a command that writes into the settings itself (`ai.autonomy_set`): read them again and hand
+ * them on, so the copy the page keeps follows. A read that fails leaves the page as it is.
+ */
+export async function followSettings(
+  token: string,
+  onSettings: ((s: Settings) => void) | undefined,
+): Promise<void> {
+  if (!onSettings) return;
+  const r = await readSettings(token);
+  if (r.kind === "ok") onSettings(r.settings);
 }
 
 export type Theme = {
