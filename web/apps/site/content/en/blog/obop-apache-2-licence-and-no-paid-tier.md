@@ -45,12 +45,12 @@ The planned servers, in euro per month excluding VAT, are 1 vCPU and 1 GB RAM fo
 
 <figure>
 <img src="/blog/obop-apache-2-licence-and-no-paid-tier/pricing-page.png" alt="Real screenshot of the obop pricing page from a local build: Self-hosted at 0 euro, and planned dedicated servers from 29 euro a month, with a badge saying planned, not yet offered or charged." width="1200" height="900" style="max-width:100%;height:auto">
-<figcaption>Screenshot of the pricing page from a local build of this site.</figcaption>
+<figcaption>Screenshot of the top of the pricing page from a local build of this site. The D110 plans are further down the page.</figcaption>
 </figure>
 
 ## What about hosted plans with an AI allowance?
 
-A newer proposal goes further than OR-22. Decision D110, written on 2026-12-19, proposes hosted plans with a monthly AI allowance. It is marked PROPOSED, it is not ratified, and the spec itself says it would amend OR-2 and OR-22 for the hosted service only. The software would stay Apache-2.0 and every plan would have every module. The post [Hosted obop with an AI allowance](/blog/hosted-obop-with-an-ai-allowance-planned/) describes the code and says that none of it has run against a real payment account or a real model. Until the owner rules, treat the dedicated-server prices above as the only planned prices. The in-product agent is described in [the AI agent inside obop](/blog/the-ai-agent-inside-obop/).
+A newer proposal goes further than OR-22. Decision D110, written on 2026-12-19, proposes hosted plans with a monthly AI allowance. It is marked PROPOSED and it is not ratified. OR-2 and OR-22 say that the only paid thing is dedicated hosting, and D110 would add a paid plan with an AI allowance for the hosted service only. Until the owner rules, OR-2 and OR-22 stand as written. The software would stay Apache-2.0 and every plan would have every module. The post [Hosted obop with an AI allowance](/blog/hosted-obop-with-an-ai-allowance-planned/) describes the code and says that none of it has run against a real payment account or a real model. The pricing page shows these plans too, in English only and under the same badge, as planned and not offered or charged. They are a proposal, and the owner has ruled only on the dedicated-server prices above. The in-product agent is described in [the AI agent inside obop](/blog/the-ai-agent-inside-obop/).
 
 There is also a planned free sandbox with sample data only, targeted at the public beta. It is not a hosting offer: it would hold no real data and carry no service level.
 
