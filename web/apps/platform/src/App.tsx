@@ -405,8 +405,10 @@ export function App() {
                         t(
                           "The last payment failed. Update your payment method to keep the instance.",
                         )}
+                      {/* No code keeps or purges a suspended instance's data for any period, so
+                          no number of days is promised here (D110, audit SGN10). */}
                       {i.status === "suspended" &&
-                        t("The subscription ended. The data is kept for 30 days.")}
+                        t("The subscription ended. The data is kept. How long is not decided yet.")}
                     </div>
                   </div>
                   {i.billing && (

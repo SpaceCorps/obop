@@ -102,7 +102,7 @@
   "The server cannot be reached. Check your connection and try again.": "Det går inte att nå servern. Kontrollera din anslutning och försök igen.",
   "The server is busy. Try again in a moment.": "Servern är upptagen. Försök igen om en stund.",
   "The service did not come up in time": "Tjänsten startade inte i tid",
-  "The subscription ended. The data is kept for 30 days.": "Prenumerationen har avslutats. Uppgifterna sparas i 30 dagar.",
+  "The subscription ended. The data is kept. How long is not decided yet.": "Prenumerationen har avslutats. Uppgifterna sparas. Hur länge är inte bestämt ännu.",
   "There is no such instance": "Det finns ingen sådan instans",
   "Too many attempts. Try again in a minute.": "För många försök. Försök igen om en minut.",
   "Too many sign-ups from this address. Try again later.": "För många registreringar från den här adressen. Försök igen senare.",

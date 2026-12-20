@@ -102,7 +102,7 @@
   "The server cannot be reached. Check your connection and try again.": "machine-drafted",
   "The server is busy. Try again in a moment.": "machine-drafted",
   "The service did not come up in time": "machine-drafted",
-  "The subscription ended. The data is kept for 30 days.": "machine-drafted",
+  "The subscription ended. The data is kept. How long is not decided yet.": "machine-drafted",
   "There is no such instance": "machine-drafted",
   "Too many attempts. Try again in a minute.": "machine-drafted",
   "Too many sign-ups from this address. Try again later.": "machine-drafted",

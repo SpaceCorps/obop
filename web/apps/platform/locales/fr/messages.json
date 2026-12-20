@@ -102,7 +102,7 @@
   "The server cannot be reached. Check your connection and try again.": "Le serveur est injoignable. Vérifiez votre connexion et réessayez.",
   "The server is busy. Try again in a moment.": "Le serveur est occupé. Réessayez dans un instant.",
   "The service did not come up in time": "Le service n’a pas démarré à temps",
-  "The subscription ended. The data is kept for 30 days.": "L'abonnement est terminé. Les données sont conservées 30 jours.",
+  "The subscription ended. The data is kept. How long is not decided yet.": "L'abonnement est terminé. Les données sont conservées. La durée n'est pas encore décidée.",
   "There is no such instance": "Cette instance n’existe pas",
   "Too many attempts. Try again in a minute.": "Trop de tentatives. Réessayez dans une minute.",
   "Too many sign-ups from this address. Try again later.": "Trop d’inscriptions depuis cette adresse. Réessayez plus tard.",

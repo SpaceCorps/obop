@@ -102,7 +102,7 @@
   "The server cannot be reached. Check your connection and try again.": "Palvelinta ei tavoiteta. Tarkista yhteytesi ja yritä uudelleen.",
   "The server is busy. Try again in a moment.": "Palvelin on varattu. Yritä hetken kuluttua uudelleen.",
   "The service did not come up in time": "Palvelu ei käynnistynyt ajoissa",
-  "The subscription ended. The data is kept for 30 days.": "Tilaus on päättynyt. Tiedot säilytetään 30 päivää.",
+  "The subscription ended. The data is kept. How long is not decided yet.": "Tilaus on päättynyt. Tiedot säilytetään. Säilytysaikaa ei ole vielä päätetty.",
   "There is no such instance": "Tällaista instanssia ei ole",
   "Too many attempts. Try again in a minute.": "Liian monta yritystä. Yritä uudelleen minuutin kuluttua.",
   "Too many sign-ups from this address. Try again later.": "Liian monta rekisteröitymistä tästä osoitteesta. Yritä myöhemmin uudelleen.",
