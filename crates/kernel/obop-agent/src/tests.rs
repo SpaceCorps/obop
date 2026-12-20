@@ -989,6 +989,46 @@ fn a_vault_is_sealed_bound_to_its_chat_and_comes_back_whole() {
     vault::delete(&*b, "s1").unwrap();
 }
 
+/// `obop secrets rotate` re-seals the vault like every other sealed record: the inventory of
+/// `obop-keys` names the table, the field and how the purpose is made from the chat's id, and a
+/// vault that a rotation moved to the new key still opens, for its own chat, with the new key alone.
+#[test]
+fn a_key_rotation_reseals_a_vault_and_it_still_opens_for_its_chat() {
+    let b = obop_storage::open("memory:").unwrap();
+    let old = KeyRing::from_secrets("the-old-master-key-for-this-test!!", &[]).unwrap();
+    let mut v = Vault::new();
+    v.mask("CONTACT_NAME", "lead:l1", "Erika Example");
+    vault::save(&*b, &old, "s1", "ada", &mut v, STAMP).unwrap();
+    let before = b.get(TABLE, "s1").unwrap().unwrap()["value"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // The new key is the current one and the old one is kept for the rotation.
+    let new = KeyRing::from_secrets(
+        "the-new-master-key-for-this-test!!",
+        &["the-old-master-key-for-this-test!!"],
+    )
+    .unwrap();
+    let report =
+        obop_keys::reseal::run(&b, &new, obop_keys::reseal::Options::default(), &mut |_| {})
+            .unwrap();
+    assert_eq!(report.resealed, 1, "{report:?}");
+    assert!(report.unopenable.is_empty(), "{:?}", report.unopenable);
+    let after = b.get(TABLE, "s1").unwrap().unwrap()["value"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(
+        before, after,
+        "the vault was sealed again under the new key"
+    );
+    // The old key alone no longer opens it; the new key alone does, and for its own chat only.
+    assert!(vault::load(&*b, &old, "s1", "ada").is_err());
+    let only_new = KeyRing::from_secrets("the-new-master-key-for-this-test!!", &[]).unwrap();
+    let back = vault::load(&*b, &only_new, "s1", "ada").unwrap();
+    assert_eq!(restore_text(&back, "CONTACT_NAME_1"), "Erika Example");
+}
+
 #[test]
 fn a_vault_that_cannot_be_read_is_an_error_and_never_an_empty_vault() {
     let b = obop_storage::open("memory:").unwrap();
