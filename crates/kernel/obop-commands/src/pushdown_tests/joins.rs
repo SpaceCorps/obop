@@ -901,22 +901,10 @@ struct Hand {
     backend: &'static str,
     _db: Option<obop_storage::testing::TestDb>,
     // Last on purpose: fields drop in the order they are declared, so the connections above are
-    // closed before this file is removed. Windows will not remove an open file, and a `Drop for
-    // Hand` that ran first left every one of these databases in the temp folder.
-    _file: Option<TempDbFile>,
-}
-
-/// A SQLite file in the temp folder, removed together with its journal files when it is dropped.
-struct TempDbFile(std::path::PathBuf);
-
-impl Drop for TempDbFile {
-    fn drop(&mut self) {
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            let mut name = self.0.clone().into_os_string();
-            name.push(suffix);
-            let _ = std::fs::remove_file(name);
-        }
-    }
+    // closed before the file is removed. Windows will not remove an open file, and a `Drop for
+    // Hand` that ran first left every one of these databases in the temp folder. `TempPath` also
+    // takes the `-wal` and `-shm` files and the `.blobs` directory that the store keeps beside it.
+    _file: Option<obop_storage::testing::TempPath>,
 }
 
 /// The backends the hand-made tests run on: memory, SQLite, and PostgreSQL when there is a
@@ -927,10 +915,12 @@ fn hands() -> Vec<Hand> {
         let (store, db, file) = match backend {
             "memory" => (Store::open("memory:").unwrap(), None, None),
             "sqlite" => {
-                let path = std::env::temp_dir()
-                    .join(format!("obop-join-{}.db", uuid::Uuid::now_v7().simple()));
-                let url = format!("sqlite://{}", path.display().to_string().replace('\\', "/"));
-                (Store::open(&url).unwrap(), None, Some(TempDbFile(path)))
+                let file = obop_storage::testing::TempPath::new("obop-join");
+                let url = format!(
+                    "sqlite://{}",
+                    file.path().display().to_string().replace('\\', "/")
+                );
+                (Store::open(&url).unwrap(), None, Some(file))
             }
             _ => {
                 let Some(db) = obop_storage::testing::TestDb::new() else {
