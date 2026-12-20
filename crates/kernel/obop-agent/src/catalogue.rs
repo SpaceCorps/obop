@@ -3,7 +3,8 @@
 //! generator as the MCP server (`obop_mcp::schema::tools`), so every installed module is there,
 //! now and later, and a tool means exactly what it means over MCP.
 
-use obop_commands::{ADMIN_GROUP, Dispatcher, Principal, Surface};
+use obop_commands::devices::never_for_mobile;
+use obop_commands::{Dispatcher, Principal, Surface};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,11 +72,19 @@ fn model_excluded(model: &str, module: &str) -> bool {
         || matches!(module, "hr" | "payroll")
 }
 
-/// Whether the agent may never use the command: its model is excluded, its group is the
-/// instance administrator's, or the person turned its module off.
+/// Whether the agent may never use the command: its model is excluded, the group it needs is
+/// administrative or approving, or the person turned its module off.
+///
+/// "Administrative or approving" is the one predicate that keeps such groups off a phone's token
+/// (`obop_commands::devices::never_for_mobile`: the groups of the platform, every `*.admin`,
+/// `*_admin`, `*.manager`, `*.approver`, `*_approver`, `*.officer`, `*.designer`, `*.reviewer`,
+/// `*.publisher`, `*.preparer`, `*.owner` and `*_owner`, and a list of named ones). Exposure is
+/// therefore decided by the group a command asks for and not by a list of models: a model that a
+/// module adds next year, behind an administrative group, is out of the agent's reach by default
+/// (AGT6). The model names above stay as a second line for models behind a plain user group.
 pub fn excluded(model: &str, module: &str, group: &str, disabled: &[String]) -> bool {
     model_excluded(model, module)
-        || group == ADMIN_GROUP
+        || never_for_mobile(group)
         || (!module.is_empty() && disabled.iter().any(|m| m == module))
 }
 

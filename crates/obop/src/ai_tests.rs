@@ -11,13 +11,17 @@ use crate::mfa_tests::{PW, post, token};
 use obop_agent::catalogue::{self, Effect};
 use obop_agent::{FakeLlm, LlmError, LlmReply, settings};
 use obop_auth::{Auth, AuthConfig};
-use obop_commands::{Authenticator, Principal, Surface};
+use obop_commands::devices::never_for_mobile;
+use obop_commands::{Authenticator, Principal, Surface, Value, Vault};
+use obop_pkg::Marketplace as _;
 use serde_json::{Value as J, json};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 struct World {
     r: axum::Router,
     app: App,
+    auth: Arc<Auth>,
 }
 
 fn world() -> World {
@@ -44,7 +48,7 @@ fn world() -> World {
         obop_http::HttpState::new(app.dispatcher.clone(), auth.clone()),
         None,
     );
-    World { r, app }
+    World { r, app, auth }
 }
 
 impl World {
@@ -764,16 +768,17 @@ async fn every_command_of_every_installed_module_is_a_tool() {
                 }
             }
             for a in &m.actions {
-                if a.permission_group != obop_commands::ADMIN_GROUP {
+                if !never_for_mobile(&a.permission_group) {
                     add(a.id.split_once('.').unwrap().1);
                 }
             }
         }
     }
-    // The commands of the instance administrator's own group (modules, the marketplace, route
-    // owners) are never the agent's.
+    // The commands of an administrative or approving group (the instance administrator's own:
+    // modules, the marketplace, route owners; every `*.admin`, `*.manager`, `*.officer` ...) are
+    // never the agent's (AGT6).
     for c in d.catalog(Surface::Mcp, &person) {
-        if c.permission_group == obop_commands::ADMIN_GROUP {
+        if never_for_mobile(c.permission_group) {
             want.remove(&obop_commands::names::to_mcp(&c.id));
         }
     }
@@ -813,6 +818,272 @@ async fn every_command_of_every_installed_module_is_a_tool() {
 
 fn effect_is_read(name: &str, cat: &catalogue::Catalogue) -> bool {
     cat.offered[name].effect == Effect::Read
+}
+
+/// Install every bundled package (with the ones they need), as an administrator does one by one.
+fn install_every_package(w: &World) -> usize {
+    let admin = Principal::user("root", &["platform.admin"]);
+    let d = &w.app.dispatcher;
+    let mut installed = 0;
+    for l in obop_pkg::Bundled.list().unwrap() {
+        let have = d
+            .call(
+                Surface::Rest,
+                &admin,
+                &mut Vault::new(),
+                "module.list",
+                &Value::Map(Default::default()),
+            )
+            .unwrap();
+        let there = matches!(&have.value, Value::List(rows)
+            if rows.iter().any(|r| matches!(r, Value::Map(m) if m["id"] == Value::text(&l.id))));
+        if !there {
+            d.call(
+                Surface::Rest,
+                &admin,
+                &mut Vault::new(),
+                "marketplace_listing.install",
+                &Value::map([("id", Value::text(&l.id))]),
+            )
+            .unwrap_or_else(|e| panic!("{}: {e:?}", l.id));
+        }
+        installed += 1;
+    }
+    installed
+}
+
+/// AGT6/BLG2/DOC2: exposure follows the group a command needs. On an instance with every module
+/// of the catalogue installed, no tool at any level needs an administrative or approving group
+/// (the predicate that keeps such groups off a phone), and the models that hold the GDPR egress
+/// controls, the plans, the people and their keys are not among the tools, whoever the person is.
+#[tokio::test]
+async fn on_a_full_instance_no_tool_needs_an_administrative_or_approving_group() {
+    let w = world();
+    let d = &w.app.dispatcher;
+    assert!(install_every_package(&w) >= 20);
+    let root = Principal::user("root", &["platform.admin"]);
+    let all = d.catalog(Surface::Mcp, &root);
+    let group_of: std::collections::BTreeMap<String, &str> = all
+        .iter()
+        .map(|c| (c.id.clone(), c.permission_group))
+        .collect();
+    // The rule has something to hide: a good many commands need such a group.
+    let hidden: BTreeSet<String> = all
+        .iter()
+        .filter(|c| never_for_mobile(c.permission_group))
+        .map(|c| obop_commands::names::to_mcp(&c.id))
+        .collect();
+    assert!(hidden.len() > 50, "{}", hidden.len());
+    for must_exist in [
+        "egress_policy__update",
+        "provider_policy__update",
+        "user_account__add",
+        "invoice__post",
+        "purchase_vendor__update",
+        "plan__approve",
+        "module__install",
+    ] {
+        assert!(
+            hidden.contains(must_exist)
+                || all
+                    .iter()
+                    .any(|c| { obop_commands::names::to_mcp(&c.id) == must_exist }),
+            "{must_exist} does not exist on this instance, the test proves nothing about it"
+        );
+    }
+    let models: BTreeSet<&str> = all
+        .iter()
+        .filter_map(|c| c.id.split_once('.').map(|(m, _)| m))
+        .collect();
+    assert!(models.len() > 80, "{}", models.len());
+
+    for level in 0..=3u8 {
+        let cat = catalogue::build(d, &root, level, &[]);
+        assert!(
+            cat.offered.len() > 100,
+            "level {level}: {}",
+            cat.offered.len()
+        );
+        for (name, o) in &cat.offered {
+            let g = group_of[&o.id];
+            assert!(
+                !never_for_mobile(g),
+                "level {level}: {name} needs {g}, an administrative or approving group"
+            );
+            assert!(!hidden.contains(name), "level {level}: {name}");
+        }
+        for bad in [
+            "egress_policy__",
+            "provider_policy__",
+            "consent__",
+            "user_account__",
+            "service_account__",
+            "service_key__",
+            "agent_token__",
+            "device__",
+            "oauth_client__",
+            "sso_provider__",
+            "security_event__",
+            "connection__",
+            "plan__approve",
+            "plan__reject",
+            "plan__list",
+            "module__",
+            "marketplace_listing__",
+            "invoice__post",
+            "ai__",
+            "ai_session__",
+            "ai_message__",
+        ] {
+            assert!(
+                !cat.offered.keys().any(|n| n.starts_with(bad)),
+                "level {level}: {bad} is among the tools"
+            );
+        }
+        // What the agent keeps is still a working surface.
+        assert!(cat.offered.contains_key("party__list"), "level {level}");
+        assert!(cat.offered.contains_key("plan__get"), "level {level}");
+    }
+}
+
+/// DOC2: the bank account of a vendor is behind `purchase.manager`, a group the agent never lends
+/// (it is one of the groups of a person who approves or manages). A person who holds it, at every
+/// level, has no tool that edits or creates a vendor: a model that calls one anyway is told there
+/// is no such tool, and the account stays as it was. The reads stay.
+#[tokio::test]
+async fn a_vendors_bank_account_is_not_the_agents_to_change_at_any_level() {
+    for level in 0..=3u8 {
+        let w = world();
+        w.level(level);
+        let admin = Principal::user("root", &["platform.admin"]);
+        w.app
+            .dispatcher
+            .call(
+                Surface::Rest,
+                &admin,
+                &mut Vault::new(),
+                "marketplace_listing.install",
+                &Value::map([("id", Value::text("purchase"))]),
+            )
+            .unwrap();
+        let groups = ["purchase.user", "purchase.manager", "base.user"];
+        w.auth
+            .create_user(
+                "pam",
+                PW,
+                &groups.iter().map(|g| g.to_string()).collect::<Vec<_>>(),
+            )
+            .unwrap();
+        let b = w.app.store.backend();
+        let mut party = obop_storage::Fields::new();
+        party.insert("name".into(), json!("Nordic Supplies AB"));
+        b.insert("party", "p1", &party).unwrap();
+        let mut vendor = obop_storage::Fields::new();
+        vendor.insert("party_id".into(), json!("p1"));
+        vendor.insert("iban".into(), json!("SE4550000000058398257466"));
+        vendor.insert("active".into(), json!(true));
+        b.insert("purchase_vendor", "v1", &vendor).unwrap();
+
+        let pam = Principal::user("pam", &groups);
+        let cat = catalogue::build(&w.app.dispatcher, &pam, level, &[]);
+        assert!(
+            cat.offered.contains_key("purchase_vendor__list"),
+            "level {level}: the reads stay"
+        );
+        for write in ["create", "update", "delete", "bulk_create", "bulk_upsert"] {
+            assert!(
+                !cat.offered
+                    .contains_key(&format!("purchase_vendor__{write}")),
+                "level {level}: purchase_vendor__{write} is offered"
+            );
+        }
+        let edit = json!({"id": "v1", "iban": "DE89370400440532013000"});
+        let make = json!({"party_id": "p1", "iban": "DE89370400440532013000"});
+        let owned: Vec<(String, String, J)> = [("c1", "update", edit), ("c2", "create", make)]
+            .into_iter()
+            .map(|(id, cmd, args)| {
+                let name = format!("purchase_vendor__{cmd}");
+                if cat.two_step {
+                    (
+                        id.to_string(),
+                        "call_tool".to_string(),
+                        json!({"name": name, "arguments": args}),
+                    )
+                } else {
+                    (id.to_string(), name, args)
+                }
+            })
+            .collect();
+        let calls: Vec<(&str, &str, J)> = owned
+            .iter()
+            .map(|(id, name, args)| (id.as_str(), name.as_str(), args.clone()))
+            .collect();
+        let llm = FakeLlm::replies(vec![LlmReply::tools(&calls), LlmReply::text("done")]);
+        w.model(&llm);
+        let (s, body) = w
+            .say("pam", "change the bank account of Nordic Supplies", None)
+            .await;
+        assert_eq!(s, 200, "level {level}: {body}");
+        assert_eq!(
+            statuses(&body),
+            ["refused", "refused"],
+            "level {level}: {body}"
+        );
+        assert!(
+            read_by_model(&llm.requests()[1]).contains("no tool"),
+            "level {level}"
+        );
+        assert_eq!(
+            w.field("purchase_vendor", "v1", "iban"),
+            "SE4550000000058398257466",
+            "level {level}: the account is as it was"
+        );
+        assert_eq!(b.list("purchase_vendor").unwrap().len(), 1, "level {level}");
+        assert!(
+            w.app
+                .store
+                .backend()
+                .list("plan")
+                .map_or(true, |p| p.is_empty()),
+            "level {level}: no proposal either"
+        );
+    }
+}
+
+/// A model that a module adds behind an administrative group is hidden without anybody listing
+/// it; one behind a plain user group is a tool.
+#[test]
+fn exposure_follows_the_group_a_command_needs() {
+    for g in [
+        "platform.admin",
+        "connectors.admin",
+        "widgets.admin",
+        "widgets_admin",
+        "purchase.manager",
+        "payroll.approver",
+        "privacy.officer",
+        "website.publisher",
+        "api.device_admin",
+        "api.import_operator",
+    ] {
+        assert!(
+            catalogue::excluded("widget", "widgets", g, &[]),
+            "{g} should be out of reach"
+        );
+    }
+    for g in ["crm.user", "sales.user", "base.user", "*", ""] {
+        assert!(
+            !catalogue::excluded("widget", "widgets", g, &[]),
+            "{g} should be reachable"
+        );
+    }
+    // The person's own list of modules still applies on top.
+    assert!(catalogue::excluded(
+        "widget",
+        "widgets",
+        "widgets.user",
+        &["widgets".to_string()]
+    ));
 }
 
 #[tokio::test]
