@@ -11,6 +11,7 @@ use crate::llm::{
     AnthropicLlm, FakeLlm, Llm, LlmError, LlmReply, LlmRequest, RetryPolicy, allowance_notice,
     unavailable_notice,
 };
+use crate::settings::{CURRENT_MODELS, Config, DEFAULT_MODEL};
 use crate::turn::{
     CUT_OFF_ANSWER, CUT_OFF_CALL, Caps, REFUSED, Status, TurnInput, run_turn, stored_copy,
     system_prompt, wrap_result,
@@ -641,4 +642,17 @@ fn the_system_prompt_says_that_a_result_can_be_cut() {
     let p = system_prompt("this business", &Principal::user("ada", &[]), 2);
     assert!(p.contains("[Result cut"), "{p}");
     assert!(p.contains("narrower query"), "{p}");
+}
+
+#[test]
+fn the_default_model_is_a_current_model_id() {
+    // The default is one of the ids the hosted plans offer, and those ids are pinned here, so that a
+    // model that is retired is a failing test and not an instance that asks for it forever (DOC1).
+    assert_eq!(
+        CURRENT_MODELS,
+        ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+    );
+    assert_eq!(DEFAULT_MODEL, "claude-sonnet-5-5");
+    assert!(CURRENT_MODELS.contains(&DEFAULT_MODEL));
+    assert_eq!(Config::default().model, DEFAULT_MODEL);
 }

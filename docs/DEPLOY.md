@@ -1489,7 +1489,7 @@ Settings, read at start (the hosting control plane sets them on an instance; a s
 | `OBOP_AI` | `off` removes the agent: `ai.send` answers `disabled` and nothing is asked of a model. |
 | `OBOP_AI_BASE_URL` | The endpoint, such as the SpaceCorps llmproxy. The agent posts to `{base}/v1/messages` (Anthropic Messages shape, `x-api-key`, `anthropic-version`). Only this host is reached, through the same hardened client as the connectors (https; plain http only to a loopback address and only with `OBOP_CONNECTORS_ALLOW_LOOPBACK=1`). |
 | `OBOP_AI_KEY` | The key for that endpoint. Never printed, logged or returned. |
-| `OBOP_AI_MODEL` | The model name sent to the endpoint. |
+| `OBOP_AI_MODEL` | The model name sent to the endpoint. Default `claude-sonnet-5-5`; the other current ids are `claude-haiku-5-5` and `claude-opus-5-5` (a test pins them to the models the hosted plans offer). A hosted instance is started with the first model of its plan. |
 | `OBOP_AI_AUTONOMY` | The level (0 to 3) used until a person sets one; default 2. |
 | `OBOP_AI_PLAN` | The hosting plan, shown by `ai.status` only. |
 

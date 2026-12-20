@@ -679,6 +679,25 @@ async fn an_empty_allowance_is_a_clean_notice() {
     assert_eq!(roles, ["user"]);
 }
 
+/// DOC1: the default model is one that the hosted plans offer, and every model of every plan is a
+/// current id, so the control plane and the agent cannot drift apart unnoticed.
+#[test]
+fn the_default_model_is_one_the_hosted_plans_offer() {
+    use obop_agent::settings::{CURRENT_MODELS, DEFAULT_MODEL};
+    let offered: BTreeSet<&str> = obop_platform::plans::PLANS
+        .iter()
+        .flat_map(|p| p.models.iter().copied())
+        .collect();
+    assert!(offered.contains(DEFAULT_MODEL), "{offered:?}");
+    for m in &offered {
+        assert!(CURRENT_MODELS.contains(m), "{m} is not a current model id");
+    }
+    for m in CURRENT_MODELS {
+        assert!(offered.contains(m), "{m} is on no plan");
+    }
+    assert_eq!(obop_agent::settings::Config::default().model, DEFAULT_MODEL);
+}
+
 /// A proxy on loopback that answers every request with one status and body, and counts them.
 fn stub_proxy(status: u16, body: &'static str) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
     use std::io::{Read, Write};
