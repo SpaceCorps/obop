@@ -2,15 +2,18 @@
 // Playwright starts web servers before globalSetup, so the accounts have to be created here, by the
 // same process that then starts the server, to be sure they exist before the first request.
 // Builds nothing; the binary and the static directories must exist already.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { startIdp } from "./idp.ts";
 import {
+  aiModel,
+  aiModelUrl,
   backofficeAdminDist,
   brand,
   backofficeDist,
+  fakeModelBinary,
   nextMinor,
   nextPatch,
   obopBinary,
@@ -84,6 +87,39 @@ if (kind === "idp") {
 function run(args: string[], input?: string, env?: Record<string, string>) {
   const r = spawnSync(bin, args, { input, encoding: "utf8", env: { ...process.env, ...env } });
   if (r.status !== 0) throw new Error(`obop ${args.join(" ")} failed:\n${r.stdout}\n${r.stderr}`);
+}
+
+// The scripted model behind the AI assistant (D110), started for the `ai` instance only, before the
+// server that asks it, and stopped with it.
+let model: ChildProcess | undefined;
+async function startModel(port: string | undefined): Promise<ChildProcess> {
+  const bin = fakeModelBinary();
+  if (!bin)
+    throw new Error(
+      "the stand-in for the AI model is not built; run `cargo build -p obop-agent --example fake_anthropic` (or set OBOP_E2E_FAKE_AI_BIN)",
+    );
+  const child = spawn(bin, [String(port)], { stdio: "inherit" });
+  const died = new Promise<never>((_, fail) => {
+    child.once("error", fail);
+    child.once("exit", (code) => fail(new Error(`the AI model stand-in exited with ${code}`)));
+  });
+  // Any answer means it listens: the stand-in greets whatever it is asked.
+  const up = (async () => {
+    for (;;) {
+      if (
+        await fetch(`${aiModelUrl()}/`).then(
+          (r) => r.ok,
+          () => false,
+        )
+      )
+        return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  })();
+  await Promise.race([up, died]);
+  // Past the start-up, a death is no longer this function's to report: the instance's tests say so.
+  died.catch(() => {});
+  return child;
 }
 
 let args: string[];
@@ -203,6 +239,28 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   ];
   extraEnv.OBOP_PUBLIC_URL = `http://127.0.0.1:${process.env.OBOP_E2E_SSOADMIN_PORT}`;
   extraEnv.OBOP_OIDC_TEST_AUTHORITY = `http://127.0.0.1:${process.env.OBOP_E2E_IDP_PORT}`;
+} else if (kind === "ai") {
+  // The AI assistant (tests/ai-panel.spec.ts, D110): an instance that is given a model, the scripted
+  // `fake_anthropic` on loopback (plain http to loopback is allowed by OBOP_CONNECTORS_ALLOW_LOOPBACK,
+  // set below for every instance). An administrator, a restricted person who sells, and a second
+  // person, nobody else; the other instances have no model.
+  const db = `sqlite://${join(dir, "ai.sqlite")}`;
+  for (const u of [users.root, users.sam, users.dana])
+    run(["admin", "create", u.name, "--groups", u.groups, "--db", db], `${u.password}\n`);
+  model = await startModel(process.env.OBOP_E2E_AIMODEL_PORT);
+  args = [
+    "serve",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_AI_PORT}`,
+    "--db",
+    db,
+    "--static",
+    backofficeDist,
+  ];
+  extraEnv.OBOP_PUBLIC_URL = `http://127.0.0.1:${process.env.OBOP_E2E_AI_PORT}`;
+  extraEnv.OBOP_AI_BASE_URL = aiModelUrl();
+  extraEnv.OBOP_AI_KEY = aiModel.key;
+  extraEnv.OBOP_AI_MODEL = aiModel.name;
 } else if (kind === "shop") {
   // A web shop: public site at /, back office at /admin/, the two shop packages, demo content
   // with generated pictures, and the demo payment provider (no money moves, no card is asked).
@@ -293,7 +351,7 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   ];
 } else
   throw new Error(
-    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|idp|shop|platform|market",
+    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|shop|platform|market",
   );
 
 // Connectors: the specs run a receiver on loopback, which is refused unless the operator allows it.
@@ -310,6 +368,15 @@ const child = spawn(bin, args, {
     // Only the language instance has a default language; a value in the developer's shell must
     // not reach the others, whose specs read English.
     OBOP_DEFAULT_LANGUAGE: kind === "language" ? "sv" : "",
+    // Likewise only the `ai` instance has a model (set in extraEnv): the others say "AI is not set
+    // up", and a key or a switch in the developer's shell must not change that.
+    OBOP_AI: "",
+    OBOP_AI_BASE_URL: "",
+    OBOP_AI_KEY: "",
+    OBOP_AI_MODEL: "",
+    OBOP_AI_MODELS: "",
+    OBOP_AI_PLAN: "",
+    OBOP_AI_AUTONOMY: "",
     OBOP_PUBLIC_URL:
       kind === "shop"
         ? `http://127.0.0.1:${process.env.OBOP_E2E_SHOP_PORT}`
@@ -318,9 +385,14 @@ const child = spawn(bin, args, {
   },
 });
 // Stops when Playwright signals it, or when the global teardown asks (see support/shutdown.ts).
-const stopped = register(dir, kind, () => child.kill("SIGTERM"));
-for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => child.kill(sig));
+const stopAll = (sig: NodeJS.Signals) => {
+  child.kill(sig);
+  model?.kill();
+};
+const stopped = register(dir, kind, () => stopAll("SIGTERM"));
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => stopAll(sig));
 child.on("exit", (code) => {
+  model?.kill();
   stopped();
   process.exit(code ?? 0);
 });

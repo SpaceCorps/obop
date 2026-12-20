@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
-import { requireBuilt } from "./support/env.ts";
+import { fakeModelBinary, requireBuilt } from "./support/env.ts";
 import { assignPorts } from "./support/ports.ts";
 
 // The first process to load this file (the runner) picks a fresh temp directory and free ports and
@@ -15,6 +15,7 @@ const app = `http://127.0.0.1:${process.env.OBOP_E2E_APP_PORT}`;
 const platform = `http://127.0.0.1:${process.env.OBOP_E2E_PLATFORM_PORT}`;
 const shop = `http://127.0.0.1:${process.env.OBOP_E2E_SHOP_PORT}`;
 const market = `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
+const ai = `http://127.0.0.1:${process.env.OBOP_E2E_AI_PORT}`;
 
 // Browser: bundled Chromium in CI; locally the system Chrome, because Playwright's browsers are not
 // downloaded. PW_CHROME_PATH points at a specific executable, PW_CHANNEL picks another channel.
@@ -127,6 +128,23 @@ export default defineConfig({
       stderr: "pipe",
       timeout: 60_000,
     },
+    // An instance that is given a model, and the scripted model it asks (`fake_anthropic`, started by
+    // the same launcher), for the AI assistant's panel (D110). Left out when the stand-in is not built,
+    // so a run without it still works (the spec says why it was skipped); in CI a missing build fails
+    // the launcher, which names the command to run.
+    ...(fakeModelBinary() || process.env.CI
+      ? [
+          {
+            command: "node support/serve.ts ai",
+            url: `${ai}/`,
+            reuseExistingServer: false,
+            gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
+            stdout: "pipe" as const,
+            stderr: "pipe" as const,
+            timeout: 60_000,
+          },
+        ]
+      : []),
     {
       // A tiny marketplace the update specs fill with newer versions of their modules.
       command: "node support/serve.ts market",
