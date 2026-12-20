@@ -50,7 +50,18 @@ const json = (code: number, body: unknown) =>
   });
 const now = () => new Date().toISOString();
 
+// The panel goes on working after a test's last step (a list that is read again, a plan card that asks
+// for its plan), and React reports each such update as "not wrapped in act". They are the point of
+// several tests here, and every report is a message to the test runner: a worker that is closed
+// while one is still on its way ends the whole run with a teardown error. The message is dropped
+// here; any other error still reaches the console.
+const realError = console.error;
+
 beforeEach(async () => {
+  console.error = (...args: unknown[]) => {
+    if (String(args[0]).includes("was not wrapped in act")) return;
+    realError(...args);
+  };
   calls = [];
   status = { enabled: true, configured: true, model: "m", autonomy: 2 };
   sessions = [
@@ -161,6 +172,7 @@ beforeEach(async () => {
   root = createRoot(container);
 });
 afterEach(() => {
+  console.error = realError;
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = "";
