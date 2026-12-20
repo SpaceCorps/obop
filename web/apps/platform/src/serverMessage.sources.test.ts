@@ -182,3 +182,36 @@ describe("the rules of serverMessage.ts", () => {
     expect(rust("obop-platform/src/lib.rs")).not.toContain("an account can have");
   });
 });
+
+// Two sentences the sign-up reaches that are not in the platform crate's lib.rs: the username check
+// of obop-auth (the sign-up app sends an email as the username) and the busy 503 of obop-http.
+describe("the sentences of the other crates the sign-up reaches", () => {
+  const FROM_AUTH = "username must be letters, digits or . _ - @";
+  const FROM_HTTP = "the server is busy, try again";
+
+  it("are still written that way in their sources", () => {
+    expect(rust("obop-auth/src/lib.rs")).toContain(`"${FROM_AUTH}"`);
+    expect(rust("obop-http/src/lib.rs")).toContain(`"${FROM_HTTP}"`);
+  });
+
+  it("are shown as received in English", async () => {
+    await setLanguage("en", false);
+    expect(serverMessage(FROM_AUTH, "invalid_input")).toBe(FROM_AUTH);
+    expect(serverMessage(FROM_HTTP, "unavailable")).toBe(FROM_HTTP);
+  });
+
+  for (const lang of LANGS) {
+    it(`${lang}: both are sentences in the language`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      for (const [raw, code] of [
+        [FROM_AUTH, "invalid_input"],
+        [FROM_HTTP, "unavailable"],
+      ] as const) {
+        const out = serverMessage(raw, code);
+        expect(out, raw).not.toBe(raw);
+        expect(/[{}]/.test(out), `${raw} -> ${out}`).toBe(false);
+      }
+    });
+  }
+});
