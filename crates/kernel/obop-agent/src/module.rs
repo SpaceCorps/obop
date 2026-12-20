@@ -878,6 +878,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             caps: a.caps,
             business: "this business",
             gate: &gate,
+            now: &std::time::Instant::now,
         },
         &mut vault,
     );

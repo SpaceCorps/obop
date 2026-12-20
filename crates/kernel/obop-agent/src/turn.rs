@@ -19,6 +19,9 @@ pub struct Caps {
     pub max_seconds: u64,
     /// The most the model may write in one reply.
     pub max_reply_tokens: u32,
+    /// The most tool calls that are run in one step. The others of the same reply are answered
+    /// "not run", and the model may ask for them in its next step (ABU4).
+    pub max_tool_calls: usize,
 }
 
 impl Default for Caps {
@@ -28,6 +31,7 @@ impl Default for Caps {
             max_tokens: 80_000,
             max_seconds: 120,
             max_reply_tokens: 2_048,
+            max_tool_calls: 8,
         }
     }
 }
@@ -63,6 +67,9 @@ pub struct TurnInput<'a> {
     /// the sentence for the person and the call is not made (the instance's data-flow policy,
     /// PRV1). It is not optional, so that a caller cannot leave it out.
     pub gate: &'a dyn Fn() -> Result<(), String>,
+    /// The clock that the time cap is read from (`&Instant::now`). A test gives its own, so that
+    /// a cap that is about seconds is tested without waiting for them.
+    pub now: &'a dyn Fn() -> Instant,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +98,39 @@ impl Status {
             Self::Capped => "capped",
             Self::Failed => "failed",
             Self::Disabled => "disabled",
+        }
+    }
+}
+
+/// The cap that stopped a turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cap {
+    Steps,
+    Tokens,
+    Time,
+}
+
+impl Cap {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Steps => "steps",
+            Self::Tokens => "tokens",
+            Self::Time => "time",
+        }
+    }
+
+    /// What the person is told: which cap it was, and what to do.
+    fn notice(self, caps: &Caps) -> String {
+        match self {
+            Self::Steps => format!(
+                "I stopped before finishing: this request took more steps than one answer may ({} calls to the AI service). Ask me again with a narrower request.",
+                caps.max_steps
+            ),
+            Self::Tokens => "I stopped before finishing: this request used more of the AI service than one answer may. Ask me again with a narrower request.".into(),
+            Self::Time => format!(
+                "I stopped before finishing: this request took longer than one answer may ({} seconds). Ask me again with a narrower request.",
+                caps.max_seconds
+            ),
         }
     }
 }
@@ -234,9 +274,34 @@ pub fn run_turn(inp: &TurnInput<'_>, vault: &mut Vault) -> Outcome {
 }
 
 impl Run<'_> {
+    /// The cap the turn has reached, if any: the steps (only before a call: the tools of the last
+    /// permitted answer still run), the time since it started and what its answers have used.
+    /// Asked before each call and, with what the answer just used, after it and before each tool
+    /// (ABU4): a cap that is read only before the next call lets one more answer's tools run.
+    fn cap_hit(&self, started: Instant, steps_too: bool) -> Option<Cap> {
+        let caps = &self.inp.caps;
+        if steps_too && self.out.steps >= caps.max_steps {
+            return Some(Cap::Steps);
+        }
+        if (self.inp.now)().saturating_duration_since(started)
+            > Duration::from_secs(caps.max_seconds)
+        {
+            return Some(Cap::Time);
+        }
+        if self.out.input_tokens + self.out.output_tokens > caps.max_tokens {
+            return Some(Cap::Tokens);
+        }
+        None
+    }
+
+    fn stop(&mut self, cap: Cap) {
+        self.out.status = Status::Capped;
+        self.out.notice = Some(cap.notice(&self.inp.caps));
+    }
+
     fn go(&mut self) {
         let inp = self.inp;
-        let started = Instant::now();
+        let started = (inp.now)();
         let mut messages: Vec<J> = Vec::new();
         for (role, text) in inp.history.iter().rev().take(30).rev() {
             if text.trim().is_empty() || !(role == "user" || role == "assistant") {
@@ -251,15 +316,8 @@ impl Run<'_> {
         let system = system_prompt(inp.business, inp.level);
         let tools = self.cat.for_model();
         loop {
-            if self.out.steps >= inp.caps.max_steps
-                || started.elapsed() > Duration::from_secs(inp.caps.max_seconds)
-                || self.out.input_tokens + self.out.output_tokens > inp.caps.max_tokens
-            {
-                self.out.status = Status::Capped;
-                self.out.notice = Some(
-                    "I stopped before finishing: this request took more steps than one answer may. Ask me to continue, or narrow it down."
-                        .into(),
-                );
+            if let Some(cap) = self.cap_hit(started, true) {
+                self.stop(cap);
                 return;
             }
             // The policy is read again for every call: an operator may switch the flows off while
@@ -366,10 +424,39 @@ impl Run<'_> {
             let mut calls = Vec::new();
             let mut tool_rows = Vec::new();
             let mut plans = Vec::new();
-            for u in uses {
+            // A cap that the answer just passed, or that a tool of this step passes, keeps the tools
+            // after it from starting: they are answered "not run", every tool_use of the reply gets
+            // its result, and the turn ends after the step.
+            let mut stopped: Option<Cap> = None;
+            for (n, u) in uses.into_iter().enumerate() {
                 let id = u["id"].as_str().unwrap_or("").to_string();
                 let name = u["name"].as_str().unwrap_or("").to_string();
-                let (call, body) = self.exec(&id, &name, &u["input"]);
+                if stopped.is_none() && n < inp.caps.max_tool_calls {
+                    stopped = self.cap_hit(started, false);
+                }
+                let (call, body) = if let Some(cap) = stopped {
+                    not_run(
+                        &id,
+                        &name,
+                        &u["input"],
+                        &format!(
+                            "not run: this turn used up its {} and stopped. Nothing was changed",
+                            cap.name()
+                        ),
+                    )
+                } else if n >= inp.caps.max_tool_calls {
+                    not_run(
+                        &id,
+                        &name,
+                        &u["input"],
+                        &format!(
+                            "not run: at most {} tool calls are run in one step. Ask for the others in your next step",
+                            inp.caps.max_tool_calls
+                        ),
+                    )
+                } else {
+                    self.exec(&id, &name, &u["input"])
+                };
                 if let Some(p) = &call.plan_id {
                     plans.push(p.clone());
                     self.out.plan_ids.push(p.clone());
@@ -398,6 +485,10 @@ impl Run<'_> {
                 usage,
             });
             self.out.messages.extend(tool_rows);
+            if let Some(cap) = stopped {
+                self.stop(cap);
+                return;
+            }
             messages.push(json!({"role": "user", "content": results}));
         }
     }
@@ -522,4 +613,18 @@ impl Run<'_> {
 
 fn refused(why: &str) -> String {
     json!({"status": "error", "message": why}).to_string()
+}
+
+/// A tool call that is not run: the model is told why, and the chat records it as refused.
+fn not_run(id: &str, name: &str, input: &J, why: &str) -> (ToolCall, String) {
+    (
+        ToolCall {
+            id: id.into(),
+            name: name.into(),
+            input: input.clone(),
+            status: "refused".into(),
+            plan_id: None,
+        },
+        refused(why),
+    )
 }

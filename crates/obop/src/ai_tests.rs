@@ -1227,6 +1227,41 @@ async fn the_model_is_never_told_who_the_person_is() {
     assert!(!read_chat(&w, who, session).await.is_empty());
 }
 
+/// ABU4: the token cap is read from what the answer just used. A reply that passes it runs none of
+/// its tools (a draft would have been written), the turn ends, and the person is told that it was
+/// the tokens.
+#[tokio::test]
+async fn a_turn_that_has_used_its_tokens_runs_no_tool_and_says_which_cap() {
+    let w = world();
+    w.level(1);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__create", json!({"title": "Never made"}))])
+            .with_usage(90_000, 200),
+        LlmReply::text("must never be asked"),
+    ]);
+    w.model(&llm);
+    let (s, b) = w.say("ada", "make a lead", None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["value"]["status"], "capped", "{b}");
+    let notice = b["value"]["notice"].as_str().unwrap();
+    assert!(notice.contains("more of the AI service"), "{notice}");
+    assert!(!notice.contains("more steps"), "{notice}");
+    assert_eq!(statuses(&b), ["refused"], "{b}");
+    assert_eq!(w.leads(), 0, "the create was not run");
+    assert_eq!(llm.requests().len(), 1, "no call after the cap");
+    // The chat records the call as one that was not run, and why.
+    let session = b["value"]["session"].as_str().unwrap();
+    let rows = read_chat(&w, "ada", session).await;
+    let tool = rows
+        .iter()
+        .find(|r| r["role"] == "tool")
+        .expect("a tool row");
+    assert!(
+        tool["content"].as_str().unwrap().contains("not run"),
+        "{tool}"
+    );
+}
+
 /// DOC1: the default model is one that the hosted plans offer, and every model of every plan is a
 /// current id, so the control plane and the agent cannot drift apart unnoticed.
 #[test]
@@ -1885,6 +1920,7 @@ async fn a_turn_stops_at_its_step_cap() {
             },
             business: "b",
             gate: &|| Ok(()),
+            now: &std::time::Instant::now,
         },
         &mut Vault::new(),
     );

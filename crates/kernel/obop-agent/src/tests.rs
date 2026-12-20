@@ -23,8 +23,9 @@ use obop_masking::restore_text;
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What a stand-in proxy answers.
 enum Answer {
@@ -499,7 +500,188 @@ fn turn<'a>(d: &'a Dispatcher, p: &'a Principal, llm: &'a dyn Llm) -> TurnInput<
         caps: Caps::default(),
         business: "this business",
         gate: &|| Ok(()),
+        now: &Instant::now,
     }
+}
+
+/// A clock that a test moves by hand.
+struct TestClock {
+    base: Instant,
+    ms: AtomicU64,
+}
+
+impl TestClock {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            base: Instant::now(),
+            ms: AtomicU64::new(0),
+        })
+    }
+
+    fn now(&self) -> Instant {
+        self.base + Duration::from_millis(self.ms.load(Ordering::SeqCst))
+    }
+
+    fn advance(&self, by: Duration) {
+        self.ms
+            .fetch_add(u64::try_from(by.as_millis()).unwrap(), Ordering::SeqCst);
+    }
+}
+
+/// A model that takes `took` of the test clock for each answer.
+struct SlowLlm {
+    inner: Arc<FakeLlm>,
+    clock: Arc<TestClock>,
+    took: Duration,
+}
+
+impl Llm for SlowLlm {
+    fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError> {
+        self.clock.advance(self.took);
+        self.inner.complete(req)
+    }
+}
+
+/// A clock that moves on by `step` each time it is read.
+struct TickClock {
+    base: Instant,
+    step: Duration,
+    reads: AtomicU32,
+}
+
+impl TickClock {
+    fn now(&self) -> Instant {
+        self.base + self.step * self.reads.fetch_add(1, Ordering::SeqCst)
+    }
+}
+
+/// ABU4: the token cap is read from what the answer has just used. A reply that passes it runs none
+/// of its tools, however many it holds, and the notice says that it was the tokens.
+#[test]
+fn an_answer_that_passes_the_token_cap_runs_none_of_its_tools() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[
+            ("c1", "obop__meta", json!({})),
+            ("c2", "obop__meta", json!({})),
+        ])
+        .with_usage(90_000, 100),
+        LlmReply::text("never asked"),
+    ]);
+    let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
+    assert_eq!(out.status, Status::Capped);
+    let notice = out.notice.unwrap();
+    assert!(notice.contains("more of the AI service"), "{notice}");
+    assert!(!notice.contains("more steps"), "{notice}");
+    assert_eq!(llm.requests().len(), 1, "no call after the cap");
+    let st: Vec<&str> = out.tool_calls.iter().map(|c| c.status.as_str()).collect();
+    assert_eq!(st, ["refused", "refused"]);
+    // The chat holds the step and one row for each call, each saying why it did not run.
+    assert_eq!(out.messages.len(), 3, "{:?}", out.messages);
+    assert!(out.messages[1].content.contains("not run"));
+    assert!(out.messages[1].content.contains("tokens"));
+}
+
+/// ABU4: the time cap is read after an answer that took too long, and the notice says that it was
+/// the time. The clock is the test's own: nothing waits.
+#[test]
+fn an_answer_that_took_too_long_runs_none_of_its_tools() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let clock = TestClock::new();
+    let slow = SlowLlm {
+        inner: FakeLlm::replies(vec![
+            LlmReply::tools(&[("c1", "obop__meta", json!({}))]),
+            LlmReply::text("never asked"),
+        ]),
+        clock: clock.clone(),
+        took: Duration::from_secs(130),
+    };
+    let now = || clock.now();
+    let mut inp = turn(&d, &p, &slow);
+    inp.now = &now;
+    let out = run_turn(&inp, &mut Vault::new());
+    assert_eq!(out.status, Status::Capped);
+    let notice = out.notice.unwrap();
+    assert!(notice.contains("longer than one answer may"), "{notice}");
+    assert!(notice.contains("120 seconds"), "{notice}");
+    assert_eq!(out.steps, 1);
+    let st: Vec<&str> = out.tool_calls.iter().map(|c| c.status.as_str()).collect();
+    assert_eq!(st, ["refused"]);
+    assert!(
+        out.messages[1].content.contains("time"),
+        "{:?}",
+        out.messages
+    );
+}
+
+/// ABU4: the time is read again before each tool of a step, so a step that outruns the cap does not
+/// start the tools after that point. The clock moves ten seconds each time it is read.
+#[test]
+fn the_time_cap_is_read_between_the_tools_of_a_step() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[
+            ("c1", "obop__meta", json!({})),
+            ("c2", "obop__meta", json!({})),
+            ("c3", "obop__meta", json!({})),
+        ]),
+        LlmReply::text("never asked"),
+    ]);
+    let clock = TickClock {
+        base: Instant::now(),
+        step: Duration::from_secs(10),
+        reads: AtomicU32::new(0),
+    };
+    let now = || clock.now();
+    let mut inp = turn(&d, &p, &*llm);
+    inp.caps.max_seconds = 35;
+    inp.now = &now;
+    let out = run_turn(&inp, &mut Vault::new());
+    assert_eq!(out.status, Status::Capped);
+    assert!(out.notice.unwrap().contains("35 seconds"));
+    let st: Vec<&str> = out.tool_calls.iter().map(|c| c.status.as_str()).collect();
+    assert_eq!(st, ["ok", "ok", "refused"]);
+    assert_eq!(llm.requests().len(), 1);
+}
+
+/// ABU4: a step runs at most eight tool calls. The others of the same reply are answered "not run"
+/// (every tool_use needs its result, or the next call is refused), and the turn goes on: the model
+/// may ask for them again.
+#[test]
+fn at_most_eight_tool_calls_are_run_in_one_step_and_the_model_is_told_about_the_rest() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let ids: Vec<String> = (0..12).map(|i| format!("c{i}")).collect();
+    let calls: Vec<(&str, &str, serde_json::Value)> = ids
+        .iter()
+        .map(|id| (id.as_str(), "obop__meta", json!({})))
+        .collect();
+    let llm = FakeLlm::replies(vec![LlmReply::tools(&calls), LlmReply::text("done")]);
+    let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
+    assert_eq!(out.status, Status::Ok, "{:?}", out.notice);
+    let st: Vec<&str> = out.tool_calls.iter().map(|c| c.status.as_str()).collect();
+    let mut want = vec!["ok"; 8];
+    want.extend(["refused"; 4]);
+    assert_eq!(st, want);
+    // The model got a result for each of its twelve calls, and the last four say what happened.
+    let second = &llm.requests()[1];
+    let results = second.messages.last().unwrap()["content"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(results.len(), 12);
+    assert!(results[..8].iter().all(|r| r["is_error"] == false));
+    for r in &results[8..] {
+        assert_eq!(r["is_error"], true, "{r}");
+        let text = r["content"].as_str().unwrap();
+        assert!(text.contains("not run"), "{text}");
+        assert!(text.contains("at most 8 tool calls"), "{text}");
+    }
+    // The chat holds all twelve.
+    assert_eq!(out.messages.iter().filter(|m| m.role == "tool").count(), 12);
 }
 
 #[test]
