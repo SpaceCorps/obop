@@ -256,6 +256,9 @@ export function AiPanel({
     const mine = ++reads.current;
     const again = await messageList(token, done.chat);
     if (reads.current !== mine) return;
+    // This read took the place of the one `open` began for the same chat, which let go of its answer
+    // without ending its spinner: the spinner ends here, whatever this read brought.
+    setLoadingChat(false);
     if (again.ok) {
       setMessages(again.value.rows);
       setOlder(again.value.next);

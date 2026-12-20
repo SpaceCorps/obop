@@ -891,6 +891,68 @@ describe("a turn that outlives the chat that is open", () => {
     expect(document.body.textContent).toContain("How can I help?");
   });
 
+  // The turn of a chat ends while that chat is being read for the first time: the read that the end
+  // of the turn makes takes the place of the one that was begun, and must also end the spinner of it.
+  const SLOW_DONE = [
+    { id: "n1", role: "user", content: "Slow question" },
+    { id: "n2", role: "assistant", content: "The slow answer" },
+  ];
+  /** Holds every read of a chat's messages until the returned function is called. */
+  const slowReads = () => {
+    let open: () => void = () => {};
+    gate = new Promise<void>((r) => (open = r));
+    return () =>
+      act(async () => {
+        gate = null;
+        open();
+      });
+  };
+
+  it("does not leave the thread on its spinner when the turn ends while the sheet opens on its chat", async () => {
+    await openSheet();
+    hold();
+    await ask("Slow question");
+    messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
+    await press(document.body, "Escape");
+    expect(q("[role=dialog]")).toBeNull();
+    // The sheet is opened again on its chat, whose read is slow, and the turn ends meanwhile.
+    const letThrough = slowReads();
+    await act(async () => button("AI assistant")!.click());
+    await settle();
+    expect(q("[aria-label='Loading the chat']")).toBeTruthy();
+    messagesBy["s-new"] = SLOW_DONE;
+    await answerOk();
+    await letThrough();
+    await settleAll();
+    expect(q("[aria-label='Loading the chat']")).toBeNull();
+    expect(document.body.textContent).toContain("The slow answer");
+    expect(box().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(WORKING);
+  });
+
+  it("does not leave the thread on its spinner when the turn ends while its chat is opened from the history", async () => {
+    await openSheet();
+    hold();
+    sessions.unshift({ id: "s-new", title: "Slow question", modified_at: now(), archived: false });
+    messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
+    await ask("Slow question");
+    await openChat("Old plan");
+    // The person goes back to the chat that is working, whose read is slow, and the turn ends meanwhile.
+    const letThrough = slowReads();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Slow question")!.click());
+    await settle();
+    expect(q("[aria-label='Loading the chat']")).toBeTruthy();
+    messagesBy["s-new"] = SLOW_DONE;
+    await answerOk();
+    await letThrough();
+    await settleAll();
+    expect(q("[aria-label='Loading the chat']")).toBeNull();
+    expect(document.body.textContent).toContain("The slow answer");
+    expect(box().disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(WORKING);
+  });
+
   it("shows the question once when the chat cannot be read again after the turn", async () => {
     await openSheet();
     // The reply carries the person's row and the assistant's; the re-read of the chat fails.
