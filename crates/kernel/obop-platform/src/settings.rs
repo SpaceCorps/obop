@@ -12,26 +12,6 @@ const STRIPE_BASE: &str = "https://api.stripe.com";
 /// sign-up costs real tokens but pays nothing.
 pub const TEST_MODE_KEY_CAP_USD: f64 = 0.50;
 
-/// Whether a Stripe secret key is a live one or a test one, from its prefix alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StripeMode {
-    Live,
-    Test,
-}
-
-/// The mode of a key: `sk_live_` and `rk_live_` are live, `sk_test_` and `rk_test_` are test,
-/// anything else is not a Stripe secret key.
-pub fn stripe_mode(key: &str) -> Option<StripeMode> {
-    let k = key.trim();
-    if k.starts_with("sk_live_") || k.starts_with("rk_live_") {
-        Some(StripeMode::Live)
-    } else if k.starts_with("sk_test_") || k.starts_with("rk_test_") {
-        Some(StripeMode::Test)
-    } else {
-        None
-    }
-}
-
 fn flag(env: &dyn Fn(&str) -> Option<String>, k: &str) -> bool {
     get(env, k)
         .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
@@ -86,7 +66,7 @@ pub fn billing_from(
     // A key that is neither a live nor a test key is a mistake (a pasted publishable key, a
     // webhook secret, a placeholder): refuse it rather than guess which money it moves. The
     // key is never put into the message.
-    if stripe_mode(&key).is_none() {
+    if billing::Mode::of_key(&key).is_none() {
         return Err("OBOP_STRIPE_SECRET_KEY is not a Stripe secret key: it must start with sk_live_ or rk_live_ (live mode) or sk_test_ or rk_test_ (test mode)".into());
     }
     let hook = hook.ok_or_else(|| missing("OBOP_STRIPE_WEBHOOK_SECRET"))?;
@@ -153,8 +133,8 @@ impl Platform {
                 "OBOP_LLMPROXY_URL is set but Stripe is not (OBOP_STRIPE_SECRET_KEY, OBOP_STRIPE_WEBHOOK_SECRET, OBOP_STRIPE_PRICE_*), and the control plane listens on {bind}: every sign-up would get an instance and an AI allowance free. Set the Stripe variables, listen on a loopback address, or set OBOP_ALLOW_FREE_HOSTED=1 to give both away on purpose"
             ));
         }
-        let mode = get(env, "OBOP_STRIPE_SECRET_KEY").and_then(|k| stripe_mode(&k));
-        let cap = (mode == Some(StripeMode::Test) && !flag(env, "OBOP_STRIPE_TEST_FUNDS"))
+        let mode = get(env, "OBOP_STRIPE_SECRET_KEY").and_then(|k| billing::Mode::of_key(&k));
+        let cap = (mode == Some(billing::Mode::Test) && !flag(env, "OBOP_STRIPE_TEST_FUNDS"))
             .then_some(TEST_MODE_KEY_CAP_USD);
         self.set_billing(billing);
         self.set_llmproxy(llm);
@@ -260,10 +240,22 @@ mod tests {
 
     #[test]
     fn a_stripe_key_is_live_or_test_and_anything_else_stops_the_start_without_being_printed() {
-        assert_eq!(stripe_mode("sk_live_abc"), Some(StripeMode::Live));
-        assert_eq!(stripe_mode(" rk_live_abc "), Some(StripeMode::Live));
-        assert_eq!(stripe_mode("sk_test_abc"), Some(StripeMode::Test));
-        assert_eq!(stripe_mode("rk_test_abc"), Some(StripeMode::Test));
+        assert_eq!(
+            billing::Mode::of_key("sk_live_abc"),
+            Some(billing::Mode::Live)
+        );
+        assert_eq!(
+            billing::Mode::of_key(" rk_live_abc "),
+            Some(billing::Mode::Live)
+        );
+        assert_eq!(
+            billing::Mode::of_key("sk_test_abc"),
+            Some(billing::Mode::Test)
+        );
+        assert_eq!(
+            billing::Mode::of_key("rk_test_abc"),
+            Some(billing::Mode::Test)
+        );
         for bad in [
             "pk_test_abc",
             "whsec_abc",
@@ -271,7 +263,7 @@ mod tests {
             "changeme",
             "SK_TEST_abc",
         ] {
-            assert_eq!(stripe_mode(bad), None, "{bad}");
+            assert_eq!(billing::Mode::of_key(bad), None, "{bad}");
             let e = billing_from(&lookup(&full_env(bad))).err().unwrap();
             assert!(e.contains("sk_test_") && e.contains("sk_live_"), "{e}");
             assert!(!e.contains(bad), "the key is never printed: {e}");

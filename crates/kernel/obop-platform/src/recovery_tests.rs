@@ -100,7 +100,8 @@ fn pay(r: &Rig, name: &str) -> String {
         name,
         &json!({"id": format!("evt_{name}"), "type": "checkout.session.completed",
             "data": {"object": {"client_reference_id": i.id, "customer": format!("cus_{name}"),
-                "subscription": format!("sub_{name}"), "mode": "subscription"}}})
+                "subscription": format!("sub_{name}"), "mode": "subscription",
+                "payment_status": "paid"}}})
         .to_string(),
     );
     i.id
@@ -744,7 +745,8 @@ fn an_unpaid_instance_gives_its_name_and_its_slot_back_after_48_hours() {
         "late",
         &json!({"id": "evt_late", "type": "checkout.session.completed",
             "data": {"object": {"client_reference_id": i.id, "customer": "cus_9",
-                "subscription": "sub_9", "mode": "subscription"}}})
+                "subscription": "sub_9", "mode": "subscription",
+                "payment_status": "paid"}}})
         .to_string(),
     );
     assert!(

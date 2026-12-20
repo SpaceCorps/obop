@@ -243,8 +243,10 @@ impl Platform {
             .clone()
     }
 
-    fn alert(&self, line: String) {
-        eprintln!("{line}");
+    /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`) and keep a copy
+    /// for the tests, which cannot read the thread of a recovery run.
+    fn alert(&self, what: String) {
+        let line = crate::alerts::alert(&what);
         let mut a = self
             .alerts
             .lock()
@@ -424,7 +426,7 @@ impl Platform {
         self.finish_record(id, &p);
         if paid {
             self.alert(format!(
-                "ALERT obop-platform: paid instance {id} could not be set up; subscription {}; refund due",
+                "paid instance {id} could not be set up; subscription {}; refund due",
                 if cancelled {
                     "cancelled"
                 } else {

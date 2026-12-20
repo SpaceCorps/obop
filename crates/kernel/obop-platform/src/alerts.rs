@@ -13,9 +13,10 @@ thread_local! {
     static KEPT: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
 }
 
-/// A line the operator must see: `ALERT obop-platform: <what>`.
-pub(crate) fn alert(what: &str) {
-    emit(format!("ALERT obop-platform: {what}"));
+/// A line the operator must see: `ALERT obop-platform: <what>`. The line as written is given
+/// back, for a caller that keeps its own copy (the recovery threads, which are not the test thread).
+pub(crate) fn alert(what: &str) -> String {
+    emit(format!("ALERT obop-platform: {what}"))
 }
 
 /// A note that is not an alarm: `platform: <what>`.
@@ -23,15 +24,16 @@ pub(crate) fn info(what: &str) {
     emit(format!("platform: {what}"));
 }
 
-fn emit(line: String) {
+fn emit(line: String) -> String {
     // One line, whatever the text carried (a Stripe id is signed data, but never trust a log).
     let line: String = line.chars().filter(|c| !c.is_control()).collect();
     eprintln!("{line}");
     KEPT.with(|k| {
         if let Some(lines) = k.borrow_mut().as_mut() {
-            lines.push(line);
+            lines.push(line.clone());
         }
     });
+    line
 }
 
 /// Start keeping this thread's lines, from now on, for [`take`]. Only the tests read them.
