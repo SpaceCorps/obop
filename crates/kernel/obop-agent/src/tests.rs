@@ -16,7 +16,10 @@ use crate::turn::{
     CUT_OFF_ANSWER, CUT_OFF_CALL, Caps, REFUSED, Status, TurnInput, run_turn, stored_copy,
     system_prompt, wrap_result,
 };
-use obop_commands::{Dispatcher, Principal};
+use crate::vault::{self, Restorer, TABLE};
+use obop_commands::{Dispatcher, Principal, Vault};
+use obop_keys::KeyRing;
+use obop_masking::restore_text;
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -508,7 +511,7 @@ fn a_tool_call_cut_off_by_the_length_limit_is_not_run() {
         LlmReply::tools(&[("c1", "obop__meta", json!({}))]).stopped("max_tokens"),
         LlmReply::text("never asked"),
     ]);
-    let out = run_turn(&turn(&d, &p, &*llm));
+    let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
     assert_eq!(out.status, Status::Failed);
     assert_eq!(out.status.name(), "failed");
     assert_eq!(out.notice.as_deref(), Some(CUT_OFF_CALL));
@@ -528,7 +531,7 @@ fn an_answer_cut_off_by_the_length_limit_shows_that_it_was() {
     let llm = FakeLlm::replies(vec![
         LlmReply::text("The first three leads are Acme, Berg and").stopped("max_tokens"),
     ]);
-    let out = run_turn(&turn(&d, &p, &*llm));
+    let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
     assert_eq!(out.status, Status::Ok);
     assert!(
         out.text
@@ -554,7 +557,7 @@ fn a_refusal_is_told_and_not_left_as_an_empty_answer() {
     let spoken = LlmReply::text("I cannot help with that.").stopped("refusal");
     for (reply, said) in [(empty, false), (spoken, true)] {
         let llm = FakeLlm::replies(vec![reply]);
-        let out = run_turn(&turn(&d, &p, &*llm));
+        let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
         assert_eq!(out.status, Status::Ok);
         assert!(out.text.contains(REFUSED), "{}", out.text);
         assert_eq!(out.text.contains("I cannot help with that."), said);
@@ -569,7 +572,7 @@ fn a_refusal_that_carries_a_tool_call_runs_nothing() {
     let llm = FakeLlm::replies(vec![
         LlmReply::tools(&[("c1", "obop__meta", json!({}))]).stopped("refusal"),
     ]);
-    let out = run_turn(&turn(&d, &p, &*llm));
+    let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
     assert!(out.tool_calls.is_empty());
     assert!(out.text.contains(REFUSED));
 }
@@ -594,7 +597,7 @@ fn the_policy_is_asked_before_every_call_of_a_turn_and_a_refusal_ends_it() {
     };
     let mut inp = turn(&d, &p, &*llm);
     inp.gate = &gate;
-    let out = run_turn(&inp);
+    let out = run_turn(&inp, &mut Vault::new());
     assert_eq!(asked.get(), 2, "once before each call");
     assert_eq!(out.status, Status::Disabled);
     assert_eq!(out.status.name(), "disabled");
@@ -716,4 +719,119 @@ fn the_default_model_is_a_current_model_id() {
     assert_eq!(DEFAULT_MODEL, "claude-sonnet-5-5");
     assert!(CURRENT_MODELS.contains(&DEFAULT_MODEL));
     assert_eq!(Config::default().model, DEFAULT_MODEL);
+}
+
+// ---- the chat's vault ---------------------------------------------------------------------------
+
+const STAMP: &str = "2026-12-20T10:00:00Z";
+
+#[test]
+fn a_vault_is_sealed_bound_to_its_chat_and_comes_back_whole() {
+    let b = obop_storage::open("memory:").unwrap();
+    let ring = KeyRing::for_tests();
+    // A chat that has no vault yet has an empty one.
+    let fresh = vault::load(&*b, &ring, "s1", "ada").unwrap();
+    assert!(!fresh.is_dirty());
+    let mut v = Vault::new();
+    let name = v.mask("CONTACT_NAME", "lead:l1", "Erika Example");
+    assert!(v.is_dirty());
+    vault::save(&*b, &ring, "s1", "ada", &mut v, STAMP).unwrap();
+    assert!(!v.is_dirty(), "a saved vault is clean");
+    // What is kept is sealed: no value, no token, no field name in the clear; the owner is named.
+    let rec = b.get(TABLE, "s1").unwrap().unwrap();
+    let sealed = rec["value"].as_str().unwrap();
+    assert!(obop_keys::is_sealed(sealed), "{sealed}");
+    for plain in ["Erika", "CONTACT_NAME", "lead:l1"] {
+        assert!(!sealed.contains(plain), "{plain} is in the clear");
+    }
+    assert_eq!(rec["owner"], "ada");
+    // It comes back whole, and the numbering goes on from it.
+    let mut back = vault::load(&*b, &ring, "s1", "ada").unwrap();
+    assert_eq!(
+        restore_text(&back, &format!("is {name}")),
+        "is Erika Example"
+    );
+    assert_eq!(
+        back.mask("CONTACT_NAME", "lead:l2", "Anna Schmidt"),
+        "CONTACT_NAME_2"
+    );
+    // A vault that the turn did not change is not written again.
+    let mut same = vault::load(&*b, &ring, "s1", "ada").unwrap();
+    b.update(
+        TABLE,
+        "s1",
+        &serde_json::from_value(json!({"modified_at": "kept"})).unwrap(),
+    )
+    .unwrap();
+    vault::save(&*b, &ring, "s1", "ada", &mut same, STAMP).unwrap();
+    assert_eq!(b.get(TABLE, "s1").unwrap().unwrap()["modified_at"], "kept");
+    // Saved again after a change, the record is updated and not made twice.
+    vault::save(&*b, &ring, "s1", "ada", &mut back, STAMP).unwrap();
+    assert_eq!(b.list(TABLE).unwrap().len(), 1);
+    assert_eq!(b.get(TABLE, "s1").unwrap().unwrap()["modified_at"], STAMP);
+    // Deleted with its chat; deleting what is not there is not an error.
+    vault::delete(&*b, "s1").unwrap();
+    assert!(b.get(TABLE, "s1").unwrap().is_none());
+    vault::delete(&*b, "s1").unwrap();
+}
+
+#[test]
+fn a_vault_that_cannot_be_read_is_an_error_and_never_an_empty_vault() {
+    let b = obop_storage::open("memory:").unwrap();
+    let ring = KeyRing::for_tests();
+    let mut v = Vault::new();
+    v.mask("CONTACT_NAME", "lead:l1", "Erika Example");
+    vault::save(&*b, &ring, "s1", "ada", &mut v, STAMP).unwrap();
+    // Somebody else's chat.
+    assert!(vault::load(&*b, &ring, "s1", "bob").is_err());
+    // The sealed value moved to another chat does not open there: the chat id is bound into it.
+    let mut moved = b.get(TABLE, "s1").unwrap().unwrap();
+    moved.insert("owner".into(), json!("ada"));
+    b.insert(TABLE, "s2", &moved).unwrap();
+    let e = vault::load(&*b, &ring, "s2", "ada")
+        .err()
+        .expect("an error");
+    assert!(
+        e.contains("Start a new chat") && !e.contains("Erika"),
+        "{e}"
+    );
+    // A key that is not the one that sealed it.
+    let other = KeyRing::from_secrets("another-test-key-not-a-secret-123", &[]).unwrap();
+    assert!(vault::load(&*b, &other, "s1", "ada").is_err());
+    // A record that holds no sealed value.
+    b.update(
+        TABLE,
+        "s1",
+        &serde_json::from_value(json!({"value": "plain text"})).unwrap(),
+    )
+    .unwrap();
+    assert!(vault::load(&*b, &ring, "s1", "ada").is_err());
+}
+
+#[test]
+fn the_owner_reads_values_back_from_the_chats_own_vault_and_nowhere_else() {
+    let b = obop_storage::open("memory:").unwrap();
+    let ring = KeyRing::for_tests();
+    let mut v = Vault::new();
+    let t = v.mask("CONTACT_NAME", "lead:l1", "Erika Example");
+    vault::save(&*b, &ring, "s1", "ada", &mut v, STAMP).unwrap();
+    let text = format!("The contact is {t}.");
+    let mut r = Restorer::new(&*b, Some(ring.clone()), "ada");
+    assert_eq!(r.text("s1", &text), "The contact is Erika Example.");
+    // Another chat has no such token; no chat at all; no key ring: the text stays as written.
+    assert_eq!(r.text("s2", &text), text);
+    assert_eq!(r.text("", &text), text);
+    assert_eq!(Restorer::new(&*b, None, "ada").text("s1", &text), text);
+    // Nobody else's vault opens for a reader.
+    assert_eq!(
+        Restorer::new(&*b, Some(ring.clone()), "bob").text("s1", &text),
+        text
+    );
+    // A JSON value: every string, and the keys stay.
+    let mut j = json!({"input": {"contact_name": t.clone()}, "n": 1});
+    r.json("s1", &mut j);
+    assert_eq!(
+        j,
+        json!({"input": {"contact_name": "Erika Example"}, "n": 1})
+    );
 }

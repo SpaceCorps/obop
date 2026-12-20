@@ -411,10 +411,10 @@
         "type": "object"
       },
       "ai_message": {
-        "description": "One message of a chat: what the person typed, what the agent answered, or what a tool returned (kept as the person saw it, personal data masked). Only the owner of the chat reads it. Filter by session and order by seq",
+        "description": "One message of a chat: what the person typed, what the agent answered, or what a tool returned. Personal data that the agent read is kept as mask tokens and put back, for the owner who reads it, from the chat's own sealed vault; the model only ever gets the tokens. Only the owner of the chat reads it. Filter by session and order by seq",
         "properties": {
           "content": {
-            "description": "The text (personal data: agents see it masked)",
+            "description": "The text. Mask tokens of personal data are put back for the owner who reads it; what is stored and what the model gets is the token (personal data: agents see it masked)",
             "type": "string"
           },
           "owner": {
@@ -457,7 +457,7 @@
         "type": "object"
       },
       "ai_session": {
-        "description": "A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages for good. list and search take q: words that its title or a message contain",
+        "description": "A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages and the sealed table of its mask tokens for good. list and search take q: words that its title or a message contain (the words as stored: a person's name that the agent read from a record is a token there)",
         "properties": {
           "archived": {
             "description": "Hidden from the default list when true",
@@ -478,7 +478,7 @@
             "type": "string"
           },
           "preview": {
-            "description": "The start of the latest message (personal data: agents see it masked)",
+            "description": "The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked)",
             "type": "string"
           },
           "recorded_at": {
@@ -4016,7 +4016,7 @@
                     "type": "string"
                   },
                   "preview": {
-                    "description": "The start of the latest message (personal data: agents see it masked)",
+                    "description": "The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -4863,7 +4863,7 @@
                     "type": "string"
                   },
                   "preview": {
-                    "description": "The start of the latest message (personal data: agents see it masked)",
+                    "description": "The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked)",
                     "maxLength": 2048,
                     "type": "string"
                   },

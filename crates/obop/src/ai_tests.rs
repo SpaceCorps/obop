@@ -800,6 +800,401 @@ async fn the_agent_asks_no_model_when_the_data_flow_policy_cannot_be_read() {
     assert_eq!(b["value"]["status"], "ok", "{b}");
 }
 
+/// Everything the model is sent in one request: the system prompt, the history and the tool results.
+fn all_the_model_got(req: &obop_agent::LlmRequest) -> String {
+    format!(
+        "{}\n{}\n{}",
+        req.system,
+        serde_json::to_string(&req.messages).unwrap(),
+        serde_json::to_string(&req.tools).unwrap()
+    )
+}
+
+/// The messages of a chat as its owner reads them.
+async fn read_chat(w: &World, who: &str, session: &str) -> Vec<J> {
+    let t = token(&w.r, who).await;
+    let (s, m) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_message/list",
+        json!({"filter": [{"field": "session", "op": "eq", "value": session}]}),
+    )
+    .await;
+    assert_eq!(s, 200, "{m}");
+    m["value"].as_array().unwrap().clone()
+}
+
+/// The contents that are stored, which are what the model is given again and what a backup holds.
+fn stored_texts(w: &World) -> Vec<String> {
+    w.app
+        .store
+        .backend()
+        .list("ai_message")
+        .unwrap()
+        .into_iter()
+        .map(|(_, f)| f["content"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+/// AGT3, UI1: the person reads the value where the model wrote its token, in the reply and in the
+/// history; the model never gets the value, in no request of any turn; what the chat stores is the
+/// token.
+#[tokio::test]
+async fn the_owner_reads_the_values_behind_the_tokens_and_the_model_never_does() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("The contact is CONTACT_NAME_1."),
+        LlmReply::text("Yes: CONTACT_NAME_1 is still the contact."),
+    ]);
+    w.model(&llm);
+    let (_, b) = w
+        .say("ada", "who is the contact of the Acme renewal lead?", None)
+        .await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    // The reply: `display` and the messages carry the name.
+    assert_eq!(b["value"]["display"], "The contact is Erika Example.");
+    let msgs = b["value"]["messages"].as_array().unwrap();
+    assert_eq!(
+        msgs.last().unwrap()["content"],
+        "The contact is Erika Example."
+    );
+    assert!(
+        msgs.iter()
+            .all(|m| !m["content"].as_str().unwrap().contains("CONTACT_NAME_")),
+        "{msgs:?}"
+    );
+    // What the chat stores is the token, nowhere the name.
+    let stored = stored_texts(&w);
+    assert!(
+        stored.iter().any(|t| t == "The contact is CONTACT_NAME_1."),
+        "{stored:?}"
+    );
+    assert!(stored.iter().all(|t| !t.contains("Erika")), "{stored:?}");
+    // The owner's list, one message, a search and the chat's preview give the name.
+    let rows = read_chat(&w, "ada", &session).await;
+    let texts: Vec<&str> = rows
+        .iter()
+        .map(|r| r["content"].as_str().unwrap())
+        .collect();
+    assert!(
+        texts.contains(&"The contact is Erika Example."),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().all(|t| !t.contains("CONTACT_NAME_")),
+        "{texts:?}"
+    );
+    let ada = token(&w.r, "ada").await;
+    let answer = rows
+        .iter()
+        .find(|r| r["content"] == "The contact is Erika Example.")
+        .unwrap();
+    let (_, one) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_message/get",
+        json!({"id": answer["id"]}),
+    )
+    .await;
+    assert_eq!(one["value"]["content"], "The contact is Erika Example.");
+    let (_, f) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_message/search",
+        json!({"filter": [{"field": "role", "op": "eq", "value": "assistant"}]}),
+    )
+    .await;
+    let found = f["value"]["rows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{f}"));
+    // The agent's two messages: the step that called the tool (no text) and the answer.
+    assert_eq!(found.len(), 2, "{f}");
+    assert!(
+        found
+            .iter()
+            .any(|r| r["content"] == "The contact is Erika Example."),
+        "{f}"
+    );
+    assert!(!f.to_string().contains("CONTACT_NAME_"), "{f}");
+    let (_, l) = post(&w.r, Some(&ada), "/api/ai_session/list", json!({})).await;
+    assert_eq!(l["value"][0]["preview"], "The contact is Erika Example.");
+    let (_, g) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai_session/get",
+        json!({"id": session}),
+    )
+    .await;
+    assert_eq!(g["value"]["preview"], "The contact is Erika Example.");
+    // The tool result that the person can open shows the value too.
+    let tool = rows.iter().find(|r| r["role"] == "tool").unwrap();
+    assert!(
+        tool["content"].as_str().unwrap().contains("Erika Example"),
+        "{tool}"
+    );
+    // A second turn of the same chat, which replays the first answer to the model.
+    let (_, b2) = w.say("ada", "is that still so?", Some(&session)).await;
+    assert_eq!(
+        b2["value"]["display"],
+        "Yes: Erika Example is still the contact."
+    );
+    let reqs = llm.requests();
+    assert_eq!(reqs.len(), 3);
+    for req in &reqs {
+        assert!(
+            !all_the_model_got(req).contains("Erika"),
+            "the name reached the model"
+        );
+    }
+    assert!(
+        all_the_model_got(&reqs[2]).contains("The contact is CONTACT_NAME_1."),
+        "the history carries the token"
+    );
+}
+
+/// AGT4, PRV4, ABU10, BLG3, API10: a token means one value for the whole chat. A number that the
+/// first turn gave to one person is not given to another in the second; a token of the first turn is
+/// put back when the model writes it as a whole value; a token inside a longer text is refused, so
+/// that a placeholder is never stored as if it were the data.
+#[tokio::test]
+async fn a_token_means_one_value_for_the_whole_chat() {
+    let w = world();
+    w.level(1);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        // Turn 1: the first masked value of the chat.
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("CONTACT_NAME_1 is the contact."),
+        // Turn 2, after that lead is gone and another one exists: a new value, a new number.
+        LlmReply::tools(&[("c2", "lead__list", json!({}))]),
+        LlmReply::text("Now it is CONTACT_NAME_2."),
+        // Turn 3: the token of turn 1 as a whole value, then a token inside a longer text.
+        LlmReply::tools(&[
+            (
+                "c3",
+                "lead__update",
+                json!({"id": "l2", "contact_name": "CONTACT_NAME_1"}),
+            ),
+            (
+                "c4",
+                "lead__update",
+                json!({"id": "l2", "title": "Call CONTACT_NAME_2 on Monday"}),
+            ),
+        ]),
+        LlmReply::text("Done."),
+    ]);
+    w.model(&llm);
+    let (_, b1) = w.say("ada", "who is the contact?", None).await;
+    let session = b1["value"]["session"].as_str().unwrap().to_string();
+    w.app.store.backend().delete("lead", "l1").unwrap();
+    w.lead("l2", "Berg offer", "Anna Schmidt");
+    let (_, b2) = w.say("ada", "and now?", Some(&session)).await;
+    assert_eq!(b2["value"]["display"], "Now it is Anna Schmidt.");
+    // The second turn's tool result has the new number, not the first person's.
+    let reqs = llm.requests();
+    let read2 = read_by_model(&reqs[3]);
+    assert!(read2.contains("CONTACT_NAME_2"), "{read2}");
+    assert!(!read2.contains("CONTACT_NAME_1"), "{read2}");
+    // Both answers read right for the owner, each with its own person.
+    let texts: Vec<String> = read_chat(&w, "ada", &session)
+        .await
+        .iter()
+        .map(|r| r["content"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        texts.contains(&"Erika Example is the contact.".to_string()),
+        "{texts:?}"
+    );
+    assert!(
+        texts.contains(&"Now it is Anna Schmidt.".to_string()),
+        "{texts:?}"
+    );
+    // Turn 3.
+    let (_, b3) = w.say("ada", "use the first one", Some(&session)).await;
+    assert_eq!(statuses(&b3), ["ok", "refused"], "{b3}");
+    // The token of turn 1 was put back as what it stands for: the real name, not the placeholder.
+    assert_eq!(w.field("lead", "l2", "contact_name"), "Erika Example");
+    // The token inside a longer text was not written, and the model is told how to say it.
+    assert_eq!(w.field("lead", "l2", "title"), "Berg offer");
+    let told = read_by_model(&llm.requests()[5]);
+    assert!(told.contains("CONTACT_NAME_2 is a placeholder"), "{told}");
+    assert!(!told.contains("Anna") && !told.contains("Erika"), "{told}");
+    // The person's view of the calls shows the values, never the placeholders.
+    let calls = b3["value"]["tool_calls"].as_array().unwrap();
+    assert_eq!(calls[0]["input"]["contact_name"], "Erika Example");
+    assert_eq!(calls[1]["input"]["title"], "Call Anna Schmidt on Monday");
+    // One record of the vault for the chat, not one for each turn.
+    assert_eq!(
+        w.app.store.backend().list("obop_ai_vault").unwrap().len(),
+        1
+    );
+}
+
+/// The vault is a sealed record that no surface reaches, that only its chat's owner can use, and that
+/// goes with the chat.
+#[tokio::test]
+async fn the_chat_vault_is_sealed_hidden_private_and_goes_with_its_chat() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("The contact is CONTACT_NAME_1."),
+    ]);
+    w.model(&llm);
+    let (_, b) = w.say("ada", "who is the contact?", None).await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    // The record: sealed, bound to its chat, owned by the person.
+    let backend = w.app.store.backend();
+    let rec = backend
+        .get("obop_ai_vault", &session)
+        .unwrap()
+        .expect("the chat's vault");
+    assert_eq!(rec["owner"], "ada");
+    let sealed = rec["value"].as_str().unwrap();
+    assert!(obop_keys::is_sealed(sealed), "{sealed}");
+    assert!(!sealed.contains("Erika") && !sealed.contains("CONTACT_NAME"));
+    let (_, ring) = w.app.dispatcher.shared_parts().unwrap();
+    let plain = ring
+        .open_str(&format!("ai-vault:{session}"), sealed)
+        .unwrap();
+    assert!(plain.contains("Erika Example"), "the vault holds the value");
+    assert!(ring.open_str("ai-vault:another-chat", sealed).is_err());
+    // No model, no route, no tool.
+    assert!(!w.app.dispatcher.has_model("obop_ai_vault"));
+    for who in ["ada", "root"] {
+        let t = token(&w.r, who).await;
+        for route in ["list", "get", "search"] {
+            let (s, body) = post(
+                &w.r,
+                Some(&t),
+                &format!("/api/obop_ai_vault/{route}"),
+                json!({"id": session}),
+            )
+            .await;
+            assert!(s >= 400, "{who} {route}: {s} {body}");
+            assert!(!body.to_string().contains("Erika"), "{body}");
+        }
+    }
+    let ada = Principal::user("ada", &["crm.user", "base.user", "platform.admin"]);
+    for level in 0..=3u8 {
+        let cat = catalogue::build(&w.app.dispatcher, &ada, level, &[]);
+        assert!(
+            cat.offered.keys().all(|k| !k.contains("vault")),
+            "level {level}"
+        );
+    }
+    // Another person cannot read the chat, and cannot send into it.
+    assert!(read_chat(&w, "bob", &session).await.is_empty());
+    let before = backend.list("ai_message").unwrap().len();
+    let (s, body) = w.say("bob", "hello", Some(&session)).await;
+    assert!(s >= 400, "{s} {body}");
+    assert_eq!(backend.list("ai_message").unwrap().len(), before);
+    assert_eq!(
+        backend.get("obop_ai_vault", &session).unwrap().unwrap()["owner"],
+        "ada"
+    );
+    // Deleting the chat deletes its messages and its vault.
+    let t = token(&w.r, "ada").await;
+    let (s, body) = post(
+        &w.r,
+        Some(&t),
+        "/api/ai_session/delete",
+        json!({"id": session}),
+    )
+    .await;
+    assert_eq!(s, 200, "{body}");
+    assert!(backend.get("obop_ai_vault", &session).unwrap().is_none());
+    assert!(backend.list("ai_message").unwrap().is_empty());
+    assert!(backend.list("ai_session").unwrap().is_empty());
+}
+
+/// A vault that is there and cannot be opened ends the send. It is never replaced by an empty one,
+/// whose numbering would start again from 1 under the tokens that the chat already holds (D74).
+#[tokio::test]
+async fn a_vault_that_cannot_be_opened_stops_the_chat_and_is_not_started_again_from_one() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("The contact is CONTACT_NAME_1."),
+        // For the new chat at the end; the chat whose vault cannot be opened never asks for it.
+        LlmReply::text("Hello."),
+    ]);
+    w.model(&llm);
+    let (_, b) = w.say("ada", "who is the contact?", None).await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    let backend = w.app.store.backend();
+    // The key that sealed it is gone, as far as this instance can tell.
+    let (_, ring) = w.app.dispatcher.shared_parts().unwrap();
+    let foreign = ring.seal_str("ai-vault:another-chat", "{}").unwrap();
+    let mut patch = obop_storage::Fields::new();
+    patch.insert("value".into(), json!(foreign));
+    backend.update("obop_ai_vault", &session, &patch).unwrap();
+    let before = backend.list("ai_message").unwrap().len();
+    let (s, body) = w.say("ada", "and again?", Some(&session)).await;
+    assert!(s >= 400, "{s} {body}");
+    assert!(body.to_string().contains("Start a new chat"), "{body}");
+    assert_eq!(llm.requests().len(), 2, "the model was asked again");
+    assert_eq!(
+        backend.list("ai_message").unwrap().len(),
+        before,
+        "nothing was stored"
+    );
+    // The old chat still reads, with the tokens as they were stored.
+    let texts: Vec<String> = read_chat(&w, "ada", &session)
+        .await
+        .iter()
+        .map(|r| r["content"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        texts.iter().any(|t| t == "The contact is CONTACT_NAME_1."),
+        "{texts:?}"
+    );
+    // A new chat is not held back by it.
+    let (s, b) = w.say("ada", "hello", None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+}
+
+/// The vault is kept when the turn did not finish: the tokens that its tool results made are in the
+/// chat, so the table behind them must be too.
+#[tokio::test]
+async fn the_vault_is_kept_when_a_turn_ends_in_a_failure() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::new(vec![
+        Ok(LlmReply::tools(&[("c1", "lead__list", json!({}))])),
+        Err(LlmError::Unavailable(obop_agent::llm::unavailable_notice())),
+    ]);
+    w.model(&llm);
+    let (_, b) = w.say("ada", "who is the contact?", None).await;
+    assert_eq!(b["value"]["status"], "unavailable", "{b}");
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    assert!(
+        w.app
+            .store
+            .backend()
+            .get("obop_ai_vault", &session)
+            .unwrap()
+            .is_some(),
+        "the vault of a failed turn is kept"
+    );
+    // The tool result that the chat holds is masked, and reads with the value for its owner.
+    assert!(stored_texts(&w).iter().all(|t| !t.contains("Erika")));
+    let rows = read_chat(&w, "ada", &session).await;
+    let tool = rows.iter().find(|r| r["role"] == "tool").unwrap();
+    assert!(
+        tool["content"].as_str().unwrap().contains("Erika Example"),
+        "{tool}"
+    );
+}
+
 /// DOC1: the default model is one that the hosted plans offer, and every model of every plan is a
 /// current id, so the control plane and the agent cannot drift apart unnoticed.
 #[test]
@@ -1086,7 +1481,7 @@ async fn every_command_of_every_installed_module_is_a_tool() {
                 }
             }
             for a in &m.actions {
-                if !never_for_mobile(&a.permission_group) {
+                if !never_for_mobile(a.permission_group) {
                     add(a.id.split_once('.').unwrap().1);
                 }
             }
@@ -1442,22 +1837,25 @@ async fn a_turn_stops_at_its_step_cap() {
         .collect();
     let llm = FakeLlm::replies(script);
     let person = Principal::user("ada", &["crm.user"]);
-    let out = obop_agent::run_turn(&obop_agent::TurnInput {
-        dispatcher: &w.app.dispatcher,
-        person: &person,
-        level: 0,
-        disabled: &[],
-        history: vec![],
-        user_text: "loop",
-        llm: &*llm,
-        model: "m",
-        caps: obop_agent::Caps {
-            max_steps: 3,
-            ..Default::default()
+    let out = obop_agent::run_turn(
+        &obop_agent::TurnInput {
+            dispatcher: &w.app.dispatcher,
+            person: &person,
+            level: 0,
+            disabled: &[],
+            history: vec![],
+            user_text: "loop",
+            llm: &*llm,
+            model: "m",
+            caps: obop_agent::Caps {
+                max_steps: 3,
+                ..Default::default()
+            },
+            business: "b",
+            gate: &|| Ok(()),
         },
-        business: "b",
-        gate: &|| Ok(()),
-    });
+        &mut Vault::new(),
+    );
     assert_eq!(out.status, obop_agent::Status::Capped);
     assert_eq!(out.steps, 3);
     assert!(out.notice.unwrap().contains("stopped"));

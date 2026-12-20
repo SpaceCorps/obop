@@ -12,9 +12,11 @@ use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
 use crate::settings::{self, Config, LEVELS};
 use crate::turn::{self, Caps, Status, TurnInput};
+use crate::vault::{self, Restorer};
 use obop_commands::{
-    ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, audit,
+    ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, Vault, audit,
 };
+use obop_masking::{restore_json, restore_text};
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module, ModuleMeta};
 use obop_storage::{Backend, Fields};
 use obop_types::DataClass::{Internal, None as NoClass};
@@ -94,7 +96,7 @@ fn p(name: &'static str, desc: &'static str) -> F {
 fn session_model() -> ModelDef {
     ModelDef {
         name: SESSION,
-        description: "A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages for good. list and search take q: words that its title or a message contain",
+        description: "A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages and the sealed table of its mask tokens for good. list and search take q: words that its title or a message contain (the words as stored: a person's name that the agent read from a record is a token there)",
         read_group: ANY_GROUP,
         write_group: ANY_GROUP,
         access: None,
@@ -105,7 +107,11 @@ fn session_model() -> ModelDef {
             ),
             t("owner", "The account that owns the chat").readonly(),
             t("archived", "Hidden from the default list when true").kind(FieldKind::Bool),
-            p("preview", "The start of the latest message").readonly(),
+            p(
+                "preview",
+                "The start of the latest message (mask tokens put back for the owner)",
+            )
+            .readonly(),
             t("message_count", "How many messages the chat holds")
                 .kind(FieldKind::Number)
                 .readonly(),
@@ -124,7 +130,7 @@ fn session_model() -> ModelDef {
 fn message_model() -> ModelDef {
     ModelDef {
         name: MESSAGE,
-        description: "One message of a chat: what the person typed, what the agent answered, or what a tool returned (kept as the person saw it, personal data masked). Only the owner of the chat reads it. Filter by session and order by seq",
+        description: "One message of a chat: what the person typed, what the agent answered, or what a tool returned. Personal data that the agent read is kept as mask tokens and put back, for the owner who reads it, from the chat's own sealed vault; the model only ever gets the tokens. Only the owner of the chat reads it. Filter by session and order by seq",
         read_group: ANY_GROUP,
         write_group: ANY_GROUP,
         access: None,
@@ -133,7 +139,7 @@ fn message_model() -> ModelDef {
             t("owner", "The account that owns the chat").readonly(),
             t("seq", "The place of the message in the chat, from 1").kind(FieldKind::Number).readonly(),
             t("role", "Who wrote it: user, assistant or tool").select(&["user", "assistant", "tool"]).readonly(),
-            p("content", "The text").kind(FieldKind::LongText).readonly(),
+            p("content", "The text. Mask tokens of personal data are put back for the owner who reads it; what is stored and what the model gets is the token").kind(FieldKind::LongText).readonly(),
             t("tool_calls", "The tool calls an assistant message made, or the call a tool message answers: name, input, status (ok, error, proposed, refused) and plan_id")
                 .kind(FieldKind::Json)
                 .readonly(),
@@ -158,8 +164,8 @@ fn ai_model() -> ModelDef {
             p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
             t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token or time cap stopped the turn) or failed (the model was cut off in the middle of a tool call: nothing was run)"),
             t("notice", "send: a sentence to show the person when status is not ok"),
-            p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (not stored)").kind(FieldKind::LongText),
-            p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results)").kind(FieldKind::Json),
+            p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (the same text as the last answer in messages)").kind(FieldKind::LongText),
+            p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results), with the values behind mask tokens put back for the person; the chat stores the tokens").kind(FieldKind::Json),
             t("plan_ids", "send: ids of the proposals made; each waits for a person in the approvals inbox").kind(FieldKind::Json),
             t("tool_calls", "send: the tool calls of the turn with their status").kind(FieldKind::Json),
             t("usage", "send: tokens and steps of the turn").kind(FieldKind::Json),
@@ -268,6 +274,61 @@ fn now_secs() -> u64 {
     u64::try_from(now_micros() / 1_000_000).unwrap_or(0)
 }
 
+/// The key ring of the instance, which seals the chats' vaults.
+fn ring_of(d: &Dispatcher) -> Option<obop_keys::KeyRing> {
+    d.shared_parts().map(|(_, r)| r)
+}
+
+/// `preview` of a chat's row with its tokens put back (the owner's own chat).
+fn restore_session_fields(r: &mut Restorer<'_>, id: &str, f: &mut Fields) {
+    if let Some(J::String(p)) = f.get("preview") {
+        let restored = r.text(id, p);
+        f.insert("preview".into(), J::from(restored));
+    }
+}
+
+/// `content` and `tool_calls` of a message's row with their tokens put back.
+fn restore_message_fields(r: &mut Restorer<'_>, f: &mut Fields) {
+    let session = f
+        .get("session")
+        .and_then(J::as_str)
+        .unwrap_or("")
+        .to_string();
+    if let Some(J::String(c)) = f.get("content") {
+        let restored = r.text(&session, c);
+        f.insert("content".into(), J::from(restored));
+    }
+    if let Some(calls) = f.get_mut("tool_calls") {
+        r.json(&session, calls);
+    }
+}
+
+/// The same for a row as the command returns it, a list of rows, or the answer of a search (an
+/// object whose `rows` are the rows).
+fn restore_message_value(r: &mut Restorer<'_>, v: &mut Value) {
+    match v {
+        Value::List(items) => items.iter_mut().for_each(|x| restore_message_value(r, x)),
+        Value::Map(m) => {
+            if let Some(rows) = m.get_mut("rows") {
+                restore_message_value(r, rows);
+            }
+            let Some(Value::Text(session)) = m.get("session").cloned() else {
+                return;
+            };
+            if let Some(Value::Text(c)) = m.get("content") {
+                let restored = r.text(&session, c);
+                m.insert("content".into(), Value::Text(restored));
+            }
+            if let Some(calls) = m.get("tool_calls") {
+                let mut j = calls.to_json();
+                r.json(&session, &mut j);
+                m.insert("tool_calls".into(), Value::from_json(&j));
+            }
+        }
+        _ => {}
+    }
+}
+
 fn with_id(id: &str, f: &Fields) -> Value {
     let mut o = f.clone();
     o.insert("id".into(), J::from(id));
@@ -349,15 +410,18 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
     let defs: BTreeMap<&str, ModelDef> = m.models.iter().map(|x| (x.name, x.clone())).collect();
 
     // ---- sessions ------------------------------------------------------------------------
-    let b = backend.clone();
+    let (b, w) = (backend.clone(), Arc::downgrade(d));
     d.register_with_actor(
         &m,
         SESSION,
         "get",
         Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let owner = caller_id(input)?;
             let id = txt(map(input)?, "id").to_string();
-            Ok(with_id(&id, &owned(&*b, SESSION, &id, &owner)?))
+            let mut row = owned(&*b, SESSION, &id, &owner)?;
+            restore_session_fields(&mut Restorer::new(&*b, ring_of(&d), &owner), &id, &mut row);
+            Ok(with_id(&id, &row))
         }),
     );
     for cmd in ["list", "search"] {
@@ -375,6 +439,10 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                 let d = w.upgrade().ok_or("the dispatcher is gone")?;
                 let owner = caller_id(input)?;
                 let mut rows = rows_of(&*b, SESSION, &owner)?;
+                let mut restorer = Restorer::new(&*b, ring_of(&d), &owner);
+                for (id, f) in &mut rows {
+                    restore_session_fields(&mut restorer, id, f);
+                }
                 let mut x = map(input)?.clone();
                 // Full text over the history: `q` keeps the chats whose title or any message
                 // contains the words (case does not matter).
@@ -438,12 +506,13 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             Ok(with_id(&id, &f))
         }),
     );
-    let b = backend.clone();
+    let (b, w) = (backend.clone(), Arc::downgrade(d));
     d.register_with_actor(
         &m,
         SESSION,
         "update",
         Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let owner = caller_id(input)?;
             let x = map(input)?;
             let id = txt(x, "id").to_string();
@@ -475,7 +544,9 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             if !patch.is_empty() {
                 b.update(SESSION, &id, &patch)?;
             }
-            Ok(with_id(&id, &owned(&*b, SESSION, &id, &owner)?))
+            let mut row = owned(&*b, SESSION, &id, &owner)?;
+            restore_session_fields(&mut Restorer::new(&*b, ring_of(&d), &owner), &id, &mut row);
+            Ok(with_id(&id, &row))
         }),
     );
     let b = backend.clone();
@@ -487,28 +558,33 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             let owner = caller_id(input)?;
             let id = txt(map(input)?, "id").to_string();
             owned(&*b, SESSION, &id, &owner)?;
-            // Real deletion: the messages first, so a failure leaves a chat that can be deleted
-            // again and never messages with no chat.
+            // Real deletion: the messages first, then the sealed table of the chat's mask tokens,
+            // so a failure leaves a chat that can be deleted again and never messages with no chat
+            // or tokens with no table.
             for (mid, f) in rows_of(&*b, MESSAGE, &owner)? {
                 if f.get("session").and_then(J::as_str) == Some(id.as_str()) {
                     b.delete(MESSAGE, &mid)?;
                 }
             }
+            vault::delete(&*b, &id)?;
             b.delete(SESSION, &id)?;
             Ok(Value::map([("id", Value::text(&id))]))
         }),
     );
 
     // ---- messages ------------------------------------------------------------------------
-    let b = backend.clone();
+    let (b, w) = (backend.clone(), Arc::downgrade(d));
     d.register_with_actor(
         &m,
         MESSAGE,
         "get",
         Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let owner = caller_id(input)?;
             let id = txt(map(input)?, "id").to_string();
-            Ok(with_id(&id, &owned(&*b, MESSAGE, &id, &owner)?))
+            let mut row = owned(&*b, MESSAGE, &id, &owner)?;
+            restore_message_fields(&mut Restorer::new(&*b, ring_of(&d), &owner), &mut row);
+            Ok(with_id(&id, &row))
         }),
     );
     for cmd in ["list", "search"] {
@@ -532,11 +608,15 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                 let mut x = map(input)?.clone();
                 with_default_order(&mut x, "seq", "asc");
                 let input = Value::Map(x);
-                if cmd == "list" {
-                    Ok(Value::List(d.list_rows(&st, &dd, &input, rows)?))
+                // The values behind the tokens go back after the query has chosen its rows, and
+                // only into the rows it chose: a chat's vault is opened for those alone.
+                let mut answer = if cmd == "list" {
+                    Value::List(d.list_rows(&st, &dd, &input, rows)?)
                 } else {
-                    d.search_rows(&st, &dd, &input, rows)
-                }
+                    d.search_rows(&st, &dd, &input, rows)?
+                };
+                restore_message_value(&mut Restorer::new(&*b, ring_of(&d), &owner), &mut answer);
+                Ok(answer)
             }),
         );
     }
@@ -719,9 +799,12 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     if let Err(why) = gate() {
         return Ok(notice_answer("disabled", &why));
     }
+    // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
+    let ring =
+        ring_of(d).ok_or("the instance has no key ring, so a chat cannot keep its mask tokens")?;
     // The chat: the one named (it must be the caller's), or a new one titled from the text.
     let sid = txt(x, "session");
-    let (session, mut sf, history) = if sid.is_empty() {
+    let (session, mut sf, history, mut vault) = if sid.is_empty() {
         let id = uuid::Uuid::now_v7().to_string();
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
@@ -731,9 +814,13 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         f.insert("recorded_at".into(), J::from(stamp()));
         f.insert("modified_at".into(), J::from(stamp()));
         b.insert(SESSION, &id, &f)?;
-        (id, f, Vec::new())
+        (id, f, Vec::new(), Vault::new())
     } else {
         let f = owned(b, SESSION, sid, &who.id)?;
+        // Before anything is written: a vault that cannot be opened ends the send, and the
+        // person starts a new chat. It is never replaced by an empty one (the tokens would be
+        // numbered again from 1 under the old ones).
+        let vault = vault::load(b, &ring, sid, &who.id)?;
         let mut mine: Vec<(String, Fields)> = rows_of(b, MESSAGE, &who.id)?
             .into_iter()
             .filter(|(_, f)| f.get("session").and_then(J::as_str) == Some(sid))
@@ -759,7 +846,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
                 )
             })
             .collect();
-        (sid.to_string(), f, history)
+        (sid.to_string(), f, history, vault)
     };
     let mut seq = sf.get("message_count").and_then(J::as_i64).unwrap_or(0);
     let mut new_rows: Vec<J> = Vec::new();
@@ -778,19 +865,25 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
 
     let groups: Vec<&str> = who.groups.iter().map(String::as_str).collect();
     let person = Principal::user(&who.id, &groups);
-    let outcome = turn::run_turn(&TurnInput {
-        dispatcher: d,
-        person: &person,
-        level: s.level,
-        disabled: &s.disabled_modules,
-        history,
-        user_text: text,
-        llm: &*llm,
-        model: &a.cfg.model,
-        caps: a.caps,
-        business: "this business",
-        gate: &gate,
-    });
+    let outcome = turn::run_turn(
+        &TurnInput {
+            dispatcher: d,
+            person: &person,
+            level: s.level,
+            disabled: &s.disabled_modules,
+            history,
+            user_text: text,
+            llm: &*llm,
+            model: &a.cfg.model,
+            caps: a.caps,
+            business: "this business",
+            gate: &gate,
+        },
+        &mut vault,
+    );
+    // The vault is kept before the messages that hold its tokens: a token that was stored with no
+    // table behind it could never be put back, and the numbering would start again under it.
+    vault::save(b, &ring, &session, &who.id, &mut vault, &stamp())?;
     for m in &outcome.messages {
         put(
             m.role,
@@ -835,17 +928,30 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             outcome.status.name()
         ),
     );
+    // The person gets the values behind the tokens, as `ai_message.list` gives them later; the chat
+    // and the model keep the tokens.
+    let mut shown_rows = new_rows;
+    for row in &mut shown_rows {
+        if let Some(J::String(c)) = row.get("content") {
+            row["content"] = J::from(restore_text(&vault, c));
+        }
+        if let Some(calls) = row.get_mut("tool_calls") {
+            restore_json(&vault, calls);
+        }
+    }
     let mut v = json!({
         "session": session,
         "title": sf.get("title").cloned().unwrap_or(J::Null),
         "status": outcome.status.name(),
         "notice": outcome.notice,
         "display": outcome.display,
-        "messages": new_rows,
+        "messages": shown_rows,
         "plan_ids": outcome.plan_ids,
-        "tool_calls": outcome.tool_calls.iter().map(|c| json!({
-            "id": c.id, "name": c.name, "input": c.input, "status": c.status, "plan_id": c.plan_id
-        })).collect::<Vec<_>>(),
+        "tool_calls": outcome.tool_calls.iter().map(|c| {
+            let mut input = c.input.clone();
+            restore_json(&vault, &mut input);
+            json!({"id": c.id, "name": c.name, "input": input, "status": c.status, "plan_id": c.plan_id})
+        }).collect::<Vec<_>>(),
         "usage": {
             "input_tokens": outcome.input_tokens,
             "output_tokens": outcome.output_tokens,

@@ -6024,9 +6024,9 @@ export interface components {
              */
             status: "waiting" | "approved" | "rejected" | "failed" | "expired";
         };
-        /** @description One message of a chat: what the person typed, what the agent answered, or what a tool returned (kept as the person saw it, personal data masked). Only the owner of the chat reads it. Filter by session and order by seq */
+        /** @description One message of a chat: what the person typed, what the agent answered, or what a tool returned. Personal data that the agent read is kept as mask tokens and put back, for the owner who reads it, from the chat's own sealed vault; the model only ever gets the tokens. Only the owner of the chat reads it. Filter by session and order by seq */
         ai_message: {
-            /** @description The text (personal data: agents see it masked) */
+            /** @description The text. Mask tokens of personal data are put back for the owner who reads it; what is stored and what the model gets is the token (personal data: agents see it masked) */
             content?: string;
             /** @description The account that owns the chat */
             owner?: string;
@@ -6052,7 +6052,7 @@ export interface components {
             /** @description Tokens the model used for this message (any JSON value; it cannot be filtered or ordered) */
             usage?: unknown;
         };
-        /** @description A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages for good. list and search take q: words that its title or a message contain */
+        /** @description A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages and the sealed table of its mask tokens for good. list and search take q: words that its title or a message contain (the words as stored: a person's name that the agent read from a record is a token there) */
         ai_session: {
             /** @description Hidden from the default list when true */
             archived?: boolean;
@@ -6066,7 +6066,7 @@ export interface components {
             modified_at?: string;
             /** @description The account that owns the chat */
             owner?: string;
-            /** @description The start of the latest message (personal data: agents see it masked) */
+            /** @description The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked) */
             preview?: string;
             /**
              * Format: date-time
@@ -7998,7 +7998,7 @@ export interface operations {
                     modified_at?: string;
                     /** @description The account that owns the chat */
                     owner?: string;
-                    /** @description The start of the latest message (personal data: agents see it masked) */
+                    /** @description The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked) */
                     preview?: string;
                     /**
                      * Format: date-time
@@ -8470,7 +8470,7 @@ export interface operations {
                     modified_at?: string;
                     /** @description The account that owns the chat */
                     owner?: string;
-                    /** @description The start of the latest message (personal data: agents see it masked) */
+                    /** @description The start of the latest message (mask tokens put back for the owner) (personal data: agents see it masked) */
                     preview?: string;
                     /**
                      * Format: date-time
