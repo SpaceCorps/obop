@@ -800,6 +800,14 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     patch.insert("message_count".into(), J::from(seq));
     patch.insert("modified_at".into(), J::from(stamp()));
     patch.insert("preview".into(), J::from(preview_of(last)));
+    // A chat made empty-titled by `ai_session.create` is named after its first question.
+    if sf
+        .get("title")
+        .and_then(J::as_str)
+        .is_none_or(str::is_empty)
+    {
+        patch.insert("title".into(), J::from(title_of(text)));
+    }
     b.update(SESSION, &session, &patch)?;
     sf.extend(patch);
     audit::record_event(

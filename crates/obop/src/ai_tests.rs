@@ -145,6 +145,30 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
 }
 
 #[tokio::test]
+async fn a_chat_made_without_a_title_is_named_after_its_first_question() {
+    let w = world();
+    let llm = FakeLlm::replies(vec![LlmReply::text("Hello.")]);
+    w.model(&llm);
+    let ada = token(&w.r, "ada").await;
+    let (s, b) = post(&w.r, Some(&ada), "/api/ai_session/create", json!({})).await;
+    assert_eq!(s, 200, "{b}");
+    let id = b["value"]["id"].as_str().unwrap().to_string();
+    assert_eq!(b["value"]["title"], "");
+    let (_, b) = w
+        .say("ada", "  which   invoices are overdue? ", Some(&id))
+        .await;
+    assert_eq!(b["value"]["title"], "which invoices are overdue?", "{b}");
+    let row = w
+        .app
+        .store
+        .backend()
+        .get("ai_session", &id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row["title"], "which invoices are overdue?");
+}
+
+#[tokio::test]
 async fn at_level_one_the_agent_drafts_but_does_not_post_or_delete() {
     let w = world();
     w.level(1);
