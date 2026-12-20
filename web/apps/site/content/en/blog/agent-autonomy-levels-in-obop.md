@@ -1,0 +1,90 @@
+---
+title: "A slider for how much the agent does: autonomy levels in obop"
+description: "obop has one setting for how far its AI agent goes: read only, read and draft, assistant or full. What each level allows, where to set it, what Full still refuses."
+date: "2026-12-20"
+author: "obop"
+---
+
+How much should an AI agent be allowed to do in a business system? In obop the answer is one setting with four positions, a slider for the autonomy of the agent, and the server enforces it through what the agent is offered and what happens to its calls, not through a request in a prompt. This post lists what each level allows, exactly as the code in [pull request 306](https://github.com/SpaceCorps/obop/pull/306) has it. That pull request is open and not on main, the decision behind it (D110) is proposed, and nothing here has run against a real model. It is the second of three posts; the first is about [the agent itself](/blog/the-ai-agent-inside-obop/).
+
+## What are the four levels?
+
+The server gives each level a name and a sentence, and we quote them as they are:
+
+- **0, Read only:** "Reads and answers; no change is offered to the agent."
+- **1, Read and draft:** "Also creates and edits draft records; nothing is posted, sent or paid."
+- **2, Assistant (the default):** "Proposes every change; each waits in the approvals inbox until a person approves it."
+- **3, Full:** "Draft changes apply at once; anything that posts, sends or pays still waits for a person."
+
+"AI-native", as we use the word, includes this: the limit on the agent is a setting of the product with four named positions, and the same catalogue of commands sits behind all of them.
+
+<figure style="margin:1.5rem 0">
+<img src="/blog/agent-autonomy-levels-in-obop/diagram-four-levels-what-is-offered.png" alt="Diagram, not a screenshot: a table of the four levels against reads, drafts and everything else, showing for each whether it is not offered, applied at once or proposed to the approvals inbox." width="1100" height="416" loading="lazy" style="max-width:100%;height:auto">
+<figcaption>A diagram, not a screenshot. Green happens when the assistant asks, blue waits for a person, grey is not offered.</figcaption>
+</figure>
+
+## How does the server enforce a level?
+
+Every command has an effect, decided from its name. `get`, `list`, `search` and `history` are reads. `create`, `update`, `bulk_create` and `bulk_upsert` are drafts, unless the command is marked as needing approval. Everything else is a commit: an action such as posting or confirming, a delete, and anything that needs approval. A command the code cannot classify counts as a commit, which the source calls the safe reading.
+
+The level then does two things. It decides what is offered: level 0 offers reads, level 1 offers reads and drafts, levels 2 and 3 offer everything. And it decides what is proposed instead of run: at level 2 every change, at level 3 only commits. Level 0 has a second lock, because even a write that reached the server is refused there with "read only: nothing can be changed at this level". The levels can be read from the server. This is the `value` of the answer of `ai.autonomy_get` (`POST /api/ai/autonomy_get`) on a local build, cut down: each level also carries its sentence from the list above, and two more fields of the current level are left out:
+
+```json
+{
+  "autonomy": 2,
+  "label": "Assistant",
+  "stored": false,
+  "levels": [
+    { "level": 0, "label": "Read only" },
+    { "level": 1, "label": "Read and draft" },
+    { "level": 2, "label": "Assistant" },
+    { "level": 3, "label": "Full" }
+  ]
+}
+```
+
+`"stored": false` means that no person has saved a level yet, so the default applies. The pull request's tests in `crates/obop/src/ai_tests.rs` script a model through REST with a real sign-in and check each level. With Read only, four write attempts are refused and nothing changes. With Read and draft, a create goes through while a delete and an action are refused. With Assistant, a create comes back as a proposal and the lead list of the [CRM app](/apps/crm/) stays empty until a person approves it. With Full, a create goes through while an action and a delete come back as proposals. We read those tests and did not re-run them for this post.
+
+## Where is the level set, and who can set it?
+
+There are five places, and they write the same setting or hand it over.
+
+1. **The first-run step.** After the first administrator is created, the set-up page asks "How much should your agents do for you?" and offers Save and continue or Decide later.
+2. **The set-up card** on the home page has a step, "Choose how much the agent does", that ticks once a person has saved a level.
+3. **Customize, AI** has a switch to turn the assistant on and the same slider, with a Save button.
+4. **The chip beside the composer** in the AI panel opens the slider.
+5. **The sign-up app** of the planned hosted service has the slider too and hands the level to the new instance as its starting level.
+
+<figure style="margin:1.5rem 0">
+<img src="/blog/agent-autonomy-levels-in-obop/first-run-step-agent-level.png" alt="Screenshot of the first-run step of a local obop instance: the question How much should your agents do for you, a slider with the four stops Read only, Read and draft, Assistant and Full, and the buttons Save and continue and Decide later." width="1100" height="720" loading="lazy" style="max-width:100%;height:auto">
+<figcaption>A real screenshot of the first-run step on a local build of the pull request branch, at the default position, Assistant.</figcaption>
+</figure>
+
+The slider works from the keyboard, with the arrow keys, Home, End, Page Up and Page Down, and a sentence under it says what the position means. For Full it reads: "Applies drafts at once. Posting, sending and paying still wait for you. It can never approve anything or touch users and keys."
+
+<figure style="margin:1.5rem 0">
+<img src="/blog/agent-autonomy-levels-in-obop/customize-ai-slider-at-full.png" alt="Screenshot of the Customize page, AI tab, on a local build: the switch Turn the AI assistant on, the slider moved to Full with its sentence about drafts, and a Save button that has not been pressed." width="1100" height="720" loading="lazy" style="max-width:100%;height:auto">
+<figcaption>A real screenshot of Customize, AI. We moved the slider to Full and did not press Save.</figcaption>
+</figure>
+
+The level is stored with the instance's settings: one level for the whole instance, not one per person or per module. Until a person saves one, it is Assistant, or the value of the environment variable `OBOP_AI_AUTONOMY` (0 to 3) if the operator set it. Any signed-in person can read the level. Only an administrator, a holder of `platform.admin`, can change it: in our run a person without that group got a 404 for `ai.autonomy_set`. Each change goes to the security log as "from X to Y". The agent cannot change its own level, because the assistant's own commands are not in its tool list.
+
+## What does Full still refuse?
+
+Full is not unsupervised. Three things stay true at Full.
+
+1. **A commit is still a proposal.** Posting an invoice in the [Invoicing app](/apps/invoicing/), confirming an order, deleting a record and anything marked as needing approval comes back as a plan that waits in the [approvals inbox](/docs/agents/approvals/), the rule of [workflows and approvals](/docs/concepts/workflows-and-approvals/).
+2. **Some things are never offered, at any level:** accounts and sign-in settings, keys and tokens, devices, connections that hold credentials, billing, HR and payroll, the security log, every command of the administrator group (installing or removing modules, for example), and approving or rejecting a plan. The comment in the code ties the HR, payroll and credit-scoring part to [Article 22 of the GDPR](https://gdpr-info.eu/art-22-gdpr/), on decisions taken only by automated means; that is not legal advice.
+3. **The caps of a turn stay:** 8 steps, 80,000 tokens and 120 seconds. Masking does not depend on the level either: personal data comes back as placeholders at all four, as the [masking page](/docs/agents/masking/) describes.
+
+What Full changes is the draft. At levels 1 and 3 a created or edited record is a real change that nobody approved, which is the price of those levels. A setting in the instance can also take a whole module out of the agent's reach, `ai.disabled_modules`; there is no screen for it yet.
+
+We read the OWASP entry on [excessive agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/) as three separate causes: excessive functionality, excessive permissions and excessive autonomy. The tool list answers the first, the person's own groups answer the second, and the level, with the approvals behind it, answers the third. A level is a limit on what is possible, not a promise about what a model will choose. The repository's tests plant an instruction in a record and check that, at every level, a scripted model cannot be pushed past the level; that is a statement about the structure, and no real model has been in the loop.
+
+## What is not built, and what is not verified?
+
+Not built: a level per person or per module, since the level is for the instance, and changing the level from the chat. The spec foresees a phrase such as "be more careful" doing that, but the agent cannot touch the setting at all. Not verified: any run against a real model. We have no data on how often a real model would propose something odd, or how a person copes with many proposals at level 2; the limits of 100 waiting requests per agent and 7 days are in the code, and whether they suit a real team is untested. The words of the slider exist in seven languages, and the six besides English are machine-drafted. The first-run step and the Customize tab were opened in a browser by us on a local build, but the pull request lists a browser test of the panel as not done. For an outside view of the range between a person doing everything and an agent doing everything, here is a third-party video: [4 Types of AI Agent Loops: From Human-Led to Autonomous](https://www.youtube.com/watch?v=4LINhsEZEDI) by IBM Technology. It is about agent loops in general, not about obop.
+
+## What to read next
+
+Read [the AI agent inside obop](/blog/the-ai-agent-inside-obop/) for what stands behind the slider, and [Hosted obop with an AI allowance](/blog/hosted-obop-with-an-ai-allowance-planned/) for the plans that are planned and not offered. The earlier post [How obop lets AI agents propose and people approve](/blog/how-obop-agents-propose-and-people-approve/) covers the approval loop, and the [safety page](/docs/agents/safety/) says what to do before an agent runs unattended. The [roadmap](/roadmap/) shows what is planned. For the rights the agent inherits, read the [agents overview](/docs/agents/), the [permission groups](/docs/concepts/permission-groups/) page and [agent tokens, scopes and revocation](/blog/obop-agent-tokens-scopes-and-revocation/).
