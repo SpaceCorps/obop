@@ -764,6 +764,20 @@ fn an_unpaid_instance_gives_its_name_and_its_slot_back_after_48_hours() {
             .contains(&StripeCall::Cancel("sub_9".into()))
     );
     assert_eq!(r.p.reconcile(), 0);
+    // The customer paid for an instance that is gone: the record says so (the operator finds the
+    // refunds by this flag), the alert is in the list the control plane keeps, and nothing was
+    // started from the deleted record, whose name somebody else holds now.
+    assert_eq!(rec(&r.p, &i.id)["refund_due"], true);
+    assert!(
+        r.p.alerts()
+            .iter()
+            .any(|a| a.contains("late payment for deleted instance") && a.contains("sub_9")),
+        "{:?}",
+        r.p.alerts()
+    );
+    assert_eq!(status(&r.p, &i.id), "deleted");
+    assert!(r.fake.created.lock().unwrap().is_empty());
+    assert!(generates(&r).is_empty());
 }
 
 #[test]
@@ -1164,4 +1178,150 @@ fn the_first_pass_of_the_timer_hands_the_provisioner_the_address_of_the_control_
         specs[0].control_url, "https://obop.test",
         "the instance is told where to reach the control plane"
     );
+}
+
+// ---- F1: an instance whose customer has paid is not expired out from under them ---------------------
+
+/// A new instance whose checkout completed with the payment still open (a bank debit): the record
+/// is `awaiting_payment` and holds the subscription.
+fn unpaid_checkout(r: &Rig, name: &str) -> String {
+    let (i, url) =
+        r.p.create_instance_with(&r.tok, name, "solo", 2, true)
+            .unwrap();
+    assert!(url.is_some());
+    deliver(
+        &r.p,
+        name,
+        &json!({"id": format!("evt_{name}_checkout"), "type": "checkout.session.completed",
+            "data": {"object": {"client_reference_id": i.id, "customer": format!("cus_{name}"),
+                "subscription": format!("sub_{name}"), "mode": "subscription",
+                "payment_status": "unpaid"}}})
+        .to_string(),
+    );
+    assert_eq!(status(&r.p, &i.id), "awaiting_payment");
+    assert_eq!(
+        rec(&r.p, &i.id)["stripe_subscription"],
+        format!("sub_{name}")
+    );
+    i.id
+}
+
+fn refund_due(p: &Platform, id: &str) -> bool {
+    rec(p, id)
+        .get("refund_due")
+        .and_then(J::as_bool)
+        .unwrap_or(false)
+}
+
+#[test]
+fn a_bank_debit_that_settles_after_the_48_hours_still_gets_its_instance() {
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = unpaid_checkout(&r, "acme-shop");
+    // The customer paid by debit on a Friday evening: the instance holds a subscription, so the
+    // timer leaves it alone far beyond the 48 hours of one that has none.
+    for days in [2u64, 3, 5, 14, 20] {
+        r.p.set_clock(T0 + days * 24 * 3600 + 5);
+        assert_eq!(r.p.reconcile(), 0, "day {days}");
+        assert_eq!(status(&r.p, &id), "awaiting_payment", "day {days}");
+    }
+    assert_eq!(cancels(&r), 0);
+    // The debit settles: the instance is made as if nothing had been waited for.
+    deliver(
+        &r.p,
+        "settled",
+        &json!({"id": "evt_settled", "type": "checkout.session.async_payment_succeeded",
+            "data": {"object": {"client_reference_id": id, "customer": "cus_acme-shop",
+                "subscription": "sub_acme-shop", "mode": "subscription",
+                "payment_status": "paid"}}})
+        .to_string(),
+    );
+    until("running", || status(&r.p, &id) == "running");
+    idle(&r.p, &id);
+    assert_eq!(rec(&r.p, &id)["stripe_subscription"], "sub_acme-shop");
+    assert!(!refund_due(&r.p, &id));
+    assert_eq!(cancels(&r), 0);
+    assert!(r.p.alerts().is_empty(), "{:?}", r.p.alerts());
+    assert_eq!(r.fake.created.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn an_instance_with_a_subscription_is_expired_at_21_days_its_subscription_ended_and_an_alert_raised()
+ {
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = unpaid_checkout(&r, "acme-shop");
+    r.p.set_clock(T0 + recovery::AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS - 1);
+    assert_eq!(r.p.recover(), 0);
+    assert_eq!(status(&r.p, &id), "awaiting_payment");
+    r.p.set_clock(T0 + recovery::AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS);
+    assert_eq!(
+        recovery::AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS,
+        21 * 24 * 3600
+    );
+    assert_eq!(r.p.recover(), 1);
+    // The name is free, and the end of the subscription is owed in the same write.
+    let f = rec(&r.p, &id);
+    assert_eq!(f["status"], "deleted");
+    assert_eq!(f["billing_sync"], "cancel");
+    assert_eq!(
+        f["stripe_subscription"], "sub_acme-shop",
+        "still there for the reconciler"
+    );
+    assert_eq!(cancels(&r), 0, "Stripe is asked by the reconciler");
+    let said = r.p.alerts();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with("ALERT obop-platform: ")
+            && said[0].contains("expired after 21 days")
+            && said[0].contains(&id)
+            && said[0].contains("sub_acme-shop"),
+        "{said:?}"
+    );
+    // The reconciler ends the subscription and the debt is gone.
+    assert_eq!(r.p.reconcile_keys(), 1);
+    assert_eq!(cancels(&r), 1);
+    let f = rec(&r.p, &id);
+    assert_eq!(
+        (
+            f["stripe_subscription"].as_str().unwrap(),
+            f["billing_sync"].as_str().unwrap()
+        ),
+        ("", "")
+    );
+    assert!(r.p.list(&r.tok).unwrap().is_empty());
+    r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+        .unwrap();
+}
+
+#[test]
+fn an_instance_that_gained_a_subscription_since_the_timer_listed_it_is_not_expired_at_48_hours() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+            .unwrap();
+    r.p.set_clock(T0 + 48 * 3600);
+    // The timer lists the records (an instance of 48 hours, no subscription), and before it takes
+    // the lock to expire it the checkout completes: the record is not what the list said.
+    let held = r.p.backend.lock("platform.instances").unwrap();
+    flaky.reset_reads();
+    let p = r.p.clone();
+    let timer = std::thread::spawn(move || p.recover());
+    until("the timer has listed the records", || {
+        flaky.reads().lists > 0
+    });
+    r.p.patch(
+        &i.id,
+        &[
+            ("stripe_customer", J::from("cus_1")),
+            ("stripe_subscription", J::from("sub_1")),
+        ],
+    )
+    .unwrap();
+    drop(held);
+    assert_eq!(timer.join().unwrap(), 0, "decided on the record as it is");
+    assert_eq!(status(&r.p, &i.id), "awaiting_payment");
 }

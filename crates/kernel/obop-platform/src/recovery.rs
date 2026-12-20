@@ -30,6 +30,15 @@ pub const MAX_ATTEMPTS: u64 = 6;
 /// How long an instance may wait for its payment before its name is given back. Stripe's own
 /// Checkout link lives 24 hours.
 pub const AWAITING_PAYMENT_MAX_AGE_SECS: u64 = 48 * 3600;
+/// How long an instance whose checkout has completed (its record holds a Stripe subscription)
+/// may wait for the money. A bank debit settles in days and its failure is reported later still,
+/// and Stripe sends a webhook again for days when the control plane did not answer it (it was
+/// down, or its signing secret was wrong until somebody fixed it). The 48 hours of an instance
+/// that has no subscription would delete an instance whose customer has paid and cancel the
+/// subscription behind their back (integration review F1). At this limit the name is given back
+/// and the subscription is ended by the reconciler, and an alert says that Stripe has to be
+/// looked at.
+pub const AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS: u64 = 21 * 24 * 3600;
 
 /// The phase text while a set-up is being retried.
 pub const RETRYING: &str = "Setting up your instance";
@@ -299,7 +308,7 @@ impl Platform {
 
     /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`) and keep a copy
     /// for the tests, which cannot read the thread of a recovery run.
-    fn alert(&self, what: String) {
+    pub(crate) fn alert(&self, what: String) {
         let line = crate::alerts::alert(&what);
         let mut a = self
             .alerts
@@ -633,10 +642,13 @@ impl Platform {
                     started += 1;
                 }
                 "awaiting_payment" => {
+                    // The shorter limit is the first test only: whether the record is due is
+                    // decided again, on the record as it is under the lock, by `expire_unpaid`
+                    // (a checkout may have completed since this list was made).
                     let made = num("created_at");
                     if made > 0
                         && at >= made + AWAITING_PAYMENT_MAX_AGE_SECS
-                        && self.expire_unpaid(&id)
+                        && self.expire_unpaid(&id, at)
                     {
                         started += 1;
                     }
@@ -647,9 +659,13 @@ impl Platform {
         started
     }
 
-    /// Give the name of an instance that was never paid for back.
-    fn expire_unpaid(&self, id: &str) -> bool {
-        let Ok(_g) = self.backend.lock("platform.instances") else {
+    /// Give the name of an instance that was never paid for back. An instance that holds a Stripe
+    /// subscription (its checkout completed and the money has not been confirmed) waits for
+    /// [`AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS`] and not for the 48 hours of one that
+    /// has none, and its subscription is ended by the reconciler: the expiry writes the debt
+    /// (`billing_sync`) in the same step as the status, as a deletion does.
+    fn expire_unpaid(&self, id: &str, at: u64) -> bool {
+        let Ok(held) = self.backend.lock("platform.instances") else {
             return false;
         };
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
@@ -658,13 +674,41 @@ impl Platform {
         if f.get("status").and_then(J::as_str) != Some("awaiting_payment") {
             return false;
         }
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("")
+            .to_string();
+        let limit = if sub.is_empty() {
+            AWAITING_PAYMENT_MAX_AGE_SECS
+        } else {
+            AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS
+        };
+        let made = f.get("created_at").and_then(J::as_u64).unwrap_or(0);
+        if made == 0 || at < made + limit {
+            return false;
+        }
         let mut p = Fields::new();
         p.insert("status".into(), J::from("deleted"));
         p.insert("phase".into(), J::from(""));
+        if !sub.is_empty() {
+            p.insert("billing_sync".into(), J::from("cancel"));
+        }
         if self.backend.update(TABLE, id, &p).is_err() {
             return false;
         }
-        eprintln!("platform: instance {id} was not paid for in 48 hours; its name is free again");
+        drop(held);
+        if sub.is_empty() {
+            eprintln!(
+                "platform: instance {id} was not paid for in 48 hours; its name is free again"
+            );
+        } else {
+            // Nothing says whether money was taken: Stripe has the answer, and a payment whose
+            // event never came has to be found there by hand.
+            self.alert(format!(
+                "unpaid instance {id} expired after 21 days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund"
+            ));
+        }
         true
     }
 

@@ -509,6 +509,10 @@ impl Platform {
         }
         let mut p = Fields::new();
         p.insert("status".into(), J::from("provisioning"));
+        // The money has come: a cancellation that a failed delayed payment left to do belongs to
+        // a payment that is no longer the last word, and must not end the subscription that was
+        // just paid for.
+        p.insert("billing_sync".into(), J::from(""));
         self.backend.update(TABLE, id, &p)?;
         drop(_g);
         self.spawn_provision(id);
@@ -915,7 +919,7 @@ impl Platform {
                 subscription,
                 paid,
             } => {
-                let _held = self.event_lock(instance)?;
+                let held = self.event_lock(instance)?;
                 let Some(f) = self.backend.get(TABLE, instance)? else {
                     alerts::info(
                         "ignored a Checkout Session for an instance this control plane does not know",
@@ -924,13 +928,20 @@ impl Platform {
                 };
                 if f.get("status").and_then(J::as_str) == Some("deleted") {
                     // Paid for an instance that was deleted meanwhile (its Checkout page stayed
-                    // open): the subscription ends, but ending a subscription refunds nothing.
-                    // Refunds stay manual, in Stripe's Dashboard, until one has been rehearsed in
-                    // Stripe's test mode: this line is what tells the operator to make it.
+                    // open, or its webhook came after the instance was given up): the
+                    // subscription ends, but ending a subscription refunds nothing. Refunds stay
+                    // manual, in Stripe's Dashboard, until one has been rehearsed in Stripe's
+                    // test mode: the flag on the record and the alert are what tell the operator
+                    // to make it. Nothing is provisioned from a deleted record: its name may
+                    // belong to somebody else by now. The flag is written first and the lock let
+                    // go of before Stripe is asked, so a Stripe that is down fails the event (it
+                    // is sent again) and holds up nothing else.
+                    self.patch(instance, &[("refund_due", J::from(true))])?;
+                    drop(held);
                     if let Some(b) = self.billing() {
                         b.cancel(subscription)?;
                     }
-                    alerts::alert(&format!(
+                    self.alert(format!(
                         "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
                     ));
                     return Ok(Outcome::Handled);
@@ -954,9 +965,19 @@ impl Platform {
                 }
             }
             Kind::CheckoutPaymentFailed { instance } => {
-                alerts::alert(&format!(
-                    "a delayed payment failed, the instance stays awaiting payment and nothing is provisioned (instance {instance})"
+                self.alert(format!(
+                    "a delayed payment failed, nothing is provisioned and the subscription is being cancelled (instance {instance})"
                 ));
+                // The payment will not come: the subscription behind it is ended by the
+                // reconciler (which clears its id), and the instance, which then holds no
+                // subscription, gives its name back after the 48 hours of an unpaid one. Only an
+                // instance that is still waiting for this payment is touched.
+                let _held = self.event_lock(instance)?;
+                if let Some(f) = self.backend.get(TABLE, instance)?
+                    && f.get("status").and_then(J::as_str) == Some("awaiting_payment")
+                {
+                    self.patch(instance, &[("billing_sync", J::from("cancel"))])?;
+                }
             }
             Kind::InvoicePaid {
                 subscription,
@@ -1003,7 +1024,17 @@ impl Platform {
                 let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
-                if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)?
+                if f.get("status").and_then(J::as_str) == Some("awaiting_payment") {
+                    // The payment failed, or the subscription ended before it was paid: nothing
+                    // was ever running to suspend. The id goes, so that nothing later cancels or
+                    // renews a subscription that is gone, and the status stays: a suspended
+                    // record is one `recover` never ends, which would keep the name and the
+                    // account's instance slot for ever, while this one gives them back after the
+                    // 48 hours of an unpaid instance.
+                    if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
+                        self.patch(&id, &[("stripe_subscription", J::from(""))])?;
+                    }
+                } else if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)?
                     && !matches!(
                         f.get("status").and_then(J::as_str).unwrap_or(""),
                         "deleting" | "suspended"
