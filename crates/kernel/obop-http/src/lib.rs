@@ -1498,12 +1498,18 @@ async fn p_signup(
     blocking(move || p_signup_blocking(api, &client, b)).await
 }
 
-/// The answer to a sign-up the limit refused: 429 and the time to wait.
+/// The answer to a sign-up the limit refused: 429 and the time to wait. The limit counts an hour,
+/// so the hint of a 429 that says "a minute" would be wrong here: it points at `Retry-After`.
 fn too_many_signups(wait: u64) -> Response {
-    let mut r = err(
+    let mut r = (
         StatusCode::TOO_MANY_REQUESTS,
-        "too many sign-ups from this address, try again later".into(),
-    );
+        Json(json!({
+            "error": "too many sign-ups from this address, try again later",
+            "code": "rate_limited",
+            "hint": "Try again after the number of seconds in the Retry-After header.",
+        })),
+    )
+        .into_response();
     r.headers_mut().insert(
         axum::http::header::RETRY_AFTER,
         axum::http::HeaderValue::from(wait.max(1)),

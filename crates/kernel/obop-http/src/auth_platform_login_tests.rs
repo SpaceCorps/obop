@@ -6,12 +6,17 @@ use axum::body::Body;
 use axum::http::Request as HttpRequest;
 use tower::ServiceExt;
 
-/// A control plane whose login answers with `answer`.
+/// A control plane whose login answers with `answer` and whose sign-up limit, when `wait` is set,
+/// refuses every address for that many seconds.
 struct Plane {
     answer: &'static str,
+    wait: Option<u64>,
 }
 
 impl PlatformApi for Plane {
+    fn signup_allowed(&self, _: &str) -> Result<(), u64> {
+        self.wait.map_or(Ok(()), Err)
+    }
     fn signup(&self, _: &str, _: &str) -> Result<String, String> {
         Err("no".into())
     }
@@ -33,7 +38,7 @@ impl PlatformApi for Plane {
 }
 
 async fn login(answer: &'static str) -> (StatusCode, Option<String>, String) {
-    let r = platform_router(Arc::new(Plane { answer }), None);
+    let r = platform_router(Arc::new(Plane { answer, wait: None }), None);
     let req = HttpRequest::builder()
         .method("POST")
         .uri("/api/platform/login")
@@ -71,4 +76,44 @@ async fn a_refused_read_of_the_account_is_a_503_and_never_a_wrong_password() {
         login("too many failed attempts, try again later").await.0,
         StatusCode::TOO_MANY_REQUESTS
     );
+}
+
+#[tokio::test]
+async fn a_refused_sign_up_is_a_429_that_points_at_retry_after_and_not_at_a_minute() {
+    let r = platform_router(
+        Arc::new(Plane {
+            answer: "",
+            wait: Some(2400),
+        }),
+        None,
+    );
+    let req = HttpRequest::builder()
+        .method("POST")
+        .uri("/api/platform/signup")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"email":"a@example.com","password":"correct horse battery"}"#,
+        ))
+        .unwrap();
+    let resp = r.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        resp.headers()
+            .get(axum::http::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok()),
+        Some("2400")
+    );
+    let bytes = axum::body::to_bytes(resp.into_body(), 1 << 16)
+        .await
+        .unwrap();
+    let body: J = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["code"], "rate_limited");
+    // The sentence the sign-up app matches (web/apps/platform/src/serverMessage.ts).
+    assert_eq!(
+        body["error"],
+        "too many sign-ups from this address, try again later"
+    );
+    let hint = body["hint"].as_str().unwrap();
+    assert!(hint.contains("Retry-After"), "{hint}");
+    assert!(!hint.contains("minute"), "the limit counts an hour: {hint}");
 }
