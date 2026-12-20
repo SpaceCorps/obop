@@ -398,6 +398,7 @@ fn an_unpaid_instance_can_be_deleted_and_a_payment_that_arrives_late_cancels_the
  {
     // Cancelling a subscription refunds nothing: the refund is made by hand in Stripe's
     // Dashboard, and the alert line below is what tells the operator to make it (audit DOC7).
+    crate::alerts::keep();
     let r = rig();
     let tok = account(&r);
     let (i, _) =

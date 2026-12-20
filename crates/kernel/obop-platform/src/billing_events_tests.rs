@@ -21,6 +21,8 @@ struct Rig {
 }
 
 fn rig_with(stripe: FakeStripe, backend: Arc<dyn Backend>) -> Rig {
+    // Every test starts on its own thread: keep the alert lines this one writes.
+    alerts::keep();
     let fake = Arc::new(Fake::default());
     let p = Platform::new(
         Arc::new(Auth::with_test_params(backend.clone())),
