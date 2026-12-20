@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { InstanceLogo, LanguageSelect, t, twoFactorMessage, useI18n, type Wording } from "@obop/ui";
 import { setupCreate, type LoginResult } from "./api.ts";
+import { aiStatus } from "./ai/aiApi.ts";
+import { AutonomyStep } from "./ai/AutonomyStep.tsx";
 import { storageFaultMessage } from "./serverMessage.ts";
 import { Button, Input, Notice } from "./ui.tsx";
 
@@ -84,6 +86,8 @@ export function SetUp({
   // Field messages are kept as how to word them too (D9).
   const [errors, setErrors] = useState<Partial<Record<Field, Wording>>>({});
   const [needsKey, setNeedsKey] = useState(needsSecretKey);
+  // After the administrator exists: the question of how much the agents do, before the app opens.
+  const [ask, setAsk] = useState<{ token: string; user: string } | null>(null);
   const alert = useRef<HTMLDivElement>(null);
   const i18n = useI18n();
   // Focus goes to the notice of a refusal, so a screen reader reads it and the keyboard is there.
@@ -120,8 +124,15 @@ export function SetUp({
       ...(name ? { instance_name: name } : {}),
     });
     setBusy(false);
-    if (r.kind === "session") onDone(r.token, username.toLowerCase(), r.enrolment);
-    else if (r.kind === "error") {
+    if (r.kind === "session") {
+      const user = username.toLowerCase();
+      // The first administrator is asked once how much the agents may do, when AI is on here and
+      // the session may use it (a session that must first set up two-factor cannot: the set-up
+      // card asks later).
+      const ai = r.enrolment ? null : await aiStatus(r.token);
+      if (ai?.ok && ai.value?.enabled) setAsk({ token: r.token, user });
+      else onDone(r.token, user, r.enrolment);
+    } else if (r.kind === "error") {
       const why = setupFailure(r);
       if (why.needsKey) setNeedsKey(true);
       if (why.field) {
@@ -139,6 +150,28 @@ export function SetUp({
     if (failure && !failure.closed && FIELDS.includes(name)) setFailure(null);
   }
 
+  if (ask)
+    return (
+      <div className="signin setup">
+        <h1 className="signin-logo">
+          <InstanceLogo variant="full" size={30} />
+        </h1>
+        <div className="signin-head">
+          <h2>{t("How much should your agents do for you?")}</h2>
+          <p className="hint">
+            {t(
+              "Choose how far the AI assistant may go. You can change this any time in Customize.",
+            )}
+          </p>
+        </div>
+        <AutonomyStep
+          token={ask.token}
+          saveLabel={t("Save and continue")}
+          onSaved={() => onDone(ask.token, ask.user, false)}
+          onSkip={() => onDone(ask.token, ask.user, false)}
+        />
+      </div>
+    );
   const off = needsKey;
   return (
     <form className="signin setup" onSubmit={(e) => void submit(e)} onChange={changed} noValidate>

@@ -8,6 +8,7 @@ import { Button, Icon, pageBrand, t } from "@obop/ui";
 import { aggregate, call, loadSettings, saveSettings, type Settings } from "./api.ts";
 import { modulesHref } from "./modules/route.ts";
 import { href } from "./route.ts";
+import { autonomyGet } from "./ai/aiApi.ts";
 
 /** What the settings keep of the setup (the settings document accepts any key). */
 type Setup = { dismissed?: boolean; done?: string[] };
@@ -40,9 +41,12 @@ export function SetupCard({
   hasContacts: boolean;
 }) {
   const setup = (settings as WithSetup).setup ?? {};
-  const [counts, setCounts] = useState<{ people: number | null; contacts: number | null } | null>(
-    null,
-  );
+  const [counts, setCounts] = useState<{
+    people: number | null;
+    contacts: number | null;
+    /** Whether a person has chosen how much the agent does; null: no AI on this server. */
+    ai: boolean | null;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (setup.dismissed) return;
@@ -50,7 +54,10 @@ export function SetupCard({
     void Promise.all([
       peopleCount(token),
       hasContacts ? countOf(token, "party") : Promise.resolve(null),
-    ]).then(([people, contacts]) => live && setCounts({ people, contacts }));
+      autonomyGet(token),
+    ]).then(([people, contacts, auto]) => {
+      if (live) setCounts({ people, contacts, ai: auto.ok ? auto.value?.stored === true : null });
+    });
     return () => {
       live = false;
     };
@@ -91,6 +98,19 @@ export function SetupCard({
           },
         ]
       : []),
+    ...(counts.ai === null
+      ? []
+      : [
+          {
+            id: "ai",
+            title: t("Choose how much the agent does"),
+            hint: t(
+              "Set how much your AI assistant may do on its own. You can change it any time.",
+            ),
+            to: href({ app: "customize", model: "ai", tab: "ai" }),
+            done: counts.ai,
+          },
+        ]),
     {
       id: "apps",
       title: t("Choose your apps"),
