@@ -63,7 +63,7 @@ test.describe("control plane (fake provisioner)", () => {
     await expect(page.getByText("You have no instances yet.")).toBeVisible();
 
     const name = nameFor(uid);
-    await page.getByLabel("New instance").fill(name);
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByRole("button", { name: "Create" }).click();
 
     const item = page.locator("ul.instances li", { hasText: name });
@@ -92,7 +92,7 @@ test.describe("control plane (fake provisioner)", () => {
     });
 
     const name = nameFor(uid);
-    await page.getByLabel("New instance").fill(name);
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByRole("button", { name: "Create" }).click();
     const item = page.locator("ul.instances li", { hasText: name });
     const progress = item.getByRole("status");
@@ -114,7 +114,7 @@ test.describe("control plane (fake provisioner)", () => {
   }) => {
     await signUp(page, emailFor(uid));
     const name = nameFor(uid);
-    await page.getByLabel("New instance").fill(name);
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByRole("button", { name: "Create" }).click();
     const item = page.locator("ul.instances li", { hasText: name });
     await expect(item.getByRole("link", { name: /\.fake\.test$/ })).toBeVisible();

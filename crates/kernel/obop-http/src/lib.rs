@@ -57,6 +57,7 @@ mod brand_scan_tests;
 mod error_tests;
 #[cfg(test)]
 mod passthrough_tests;
+pub mod platform_billing;
 #[cfg(test)]
 mod platform_health_tests;
 #[cfg(test)]
@@ -1222,6 +1223,32 @@ pub trait PlatformApi: Send + Sync {
     fn list(&self, token: &str) -> Result<Vec<J>, String>;
     fn create(&self, token: &str, name: &str) -> Result<J, String>;
     fn delete(&self, token: &str, id: &str) -> Result<J, String>;
+    /// The hosted plans (D110). Public.
+    fn plans(&self) -> Result<J, String> {
+        Err("this control plane has no plans".into())
+    }
+    /// Create with the whole request body (`plan`, `autonomy`, D110); the reply carries
+    /// `checkout_url` when payment comes first.
+    fn create_with(&self, token: &str, name: &str, _body: &J) -> Result<J, String> {
+        self.create(token, name)
+    }
+    /// A verified Stripe webhook, from the raw body and its headers.
+    fn stripe_webhook(
+        &self,
+        _header: &dyn Fn(&str) -> Option<String>,
+        _body: &[u8],
+    ) -> Result<(), platform_billing::HookError> {
+        Err(platform_billing::HookError::NotConfigured)
+    }
+    fn billing_portal(&self, _token: &str, _id: &str) -> Result<J, String> {
+        Err("billing is not set up".into())
+    }
+    fn change_plan(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
+        Err("plans are not set up".into())
+    }
+    fn ai_usage(&self, _token: &str, _id: &str) -> Result<J, String> {
+        Err("AI is not set up".into())
+    }
     /// The published core releases (D63). Public.
     fn releases(&self) -> Result<J, String> {
         Err("this control plane publishes no releases".into())
@@ -1325,6 +1352,23 @@ pub fn platform_router_with_metrics(
         .route("/api/platform/me", get(p_me))
         .route("/api/platform/instances", get(p_list).post(p_create))
         .route("/api/platform/instances/{id}/delete", post(p_delete))
+        .route("/api/platform/plans", get(platform_billing::p_plans))
+        .route(
+            "/api/platform/stripe/webhook",
+            post(platform_billing::p_stripe_webhook),
+        )
+        .route(
+            "/api/platform/instances/{id}/billing-portal",
+            post(platform_billing::p_billing_portal),
+        )
+        .route(
+            "/api/platform/instances/{id}/plan",
+            post(platform_billing::p_change_plan),
+        )
+        .route(
+            "/api/platform/instances/{id}/ai-usage",
+            get(platform_billing::p_ai_usage),
+        )
         .route("/api/releases", get(p_releases))
         .route("/api/platform/releases", get(p_releases))
         .route("/api/platform/update/status", get(p_update_status))
@@ -1491,7 +1535,7 @@ async fn p_create(State(api): Api, h: HeaderMap, Json(b): Json<J>) -> Response {
 }
 
 fn p_create_blocking(api: Arc<dyn PlatformApi>, h: HeaderMap, b: J) -> Response {
-    match api.create(bearer(&h), b["name"].as_str().unwrap_or("")) {
+    match api.create_with(bearer(&h), b["name"].as_str().unwrap_or(""), &b) {
         Ok(i) => (StatusCode::ACCEPTED, Json(i)).into_response(),
         Err(e) if e == "not signed in" => err(StatusCode::UNAUTHORIZED, e),
         Err(e) => err(StatusCode::BAD_REQUEST, e),

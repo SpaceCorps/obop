@@ -37,6 +37,7 @@ obop-community = { path = "crates/kernel/obop-community" }
 obop-site = { path = "crates/kernel/obop-site" }
 obop-http = { path = "crates/kernel/obop-http" }
 obop-mcp = { path = "crates/kernel/obop-mcp" }
+obop-agent = { path = "crates/kernel/obop-agent" }
 obop-sie = { path = "crates/kernel/obop-sie" }
 obop-edi = { path = "crates/kernel/obop-edi" }
 obop-native = { path = "crates/kernel/obop-native" }

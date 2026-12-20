@@ -31,6 +31,7 @@ obop-payments.workspace = true
 obop-mail.workspace = true
 obop-jobs.workspace = true
 obop-jobs-module.workspace = true
+obop-agent.workspace = true
 obop-platform.workspace = true
 obop-update.workspace = true
 obop-mcp.workspace = true

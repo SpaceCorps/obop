@@ -1,6 +1,7 @@
 [
   "Active",
   "Article",
+  "Assistant",
   "Budget",
   "Classes",
   "Code",
@@ -22,6 +23,7 @@
   "Lot",
   "Maintenance",
   "Message",
+  "Messages",
   "Minutes",
   "Module",
   "Note",

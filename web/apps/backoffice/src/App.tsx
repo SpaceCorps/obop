@@ -42,6 +42,8 @@ import { rememberRecord } from "./recent.ts";
 import { SetupCard } from "./SetupCard.tsx";
 import { parseModulesRoute } from "./modules/route.ts";
 import { isApprovals } from "./approvals/route.ts";
+import { AI_PAGE } from "./ai/AiPanel.tsx";
+import { AiPage } from "./ai/AiEntry.tsx";
 import {
   PRODUCT_DOC_TABS,
   holdsMailServers,
@@ -539,6 +541,8 @@ export function App() {
                   onModulesChanged={() => void refresh()}
                   notify={notify}
                 />
+              ) : route.app === AI_PAGE ? (
+                <AiPage token={token} />
               ) : isApprovals(route) ? (
                 <ApprovalsPage route={route} go={go} />
               ) : extPage ? (

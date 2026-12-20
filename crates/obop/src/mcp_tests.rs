@@ -799,19 +799,21 @@ async fn stdio_and_http_list_the_same_tools() {
         let http = tools_of(&r, token, &sid).await;
         let p = app::dev_principal(token, &app).unwrap();
         let mut s = obop_mcp::Session::new();
-        let line = obop_mcp::handle(
-            &app.dispatcher,
-            &p,
-            &mut s,
-            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
-        )
-        .unwrap();
-        let stdio: J = serde_json::from_str(&line).unwrap();
-        assert_eq!(
-            stdio["result"]["tools"].as_array().unwrap(),
-            &http,
-            "{token}"
-        );
+        // The list is paged on both surfaces: follow the cursor, as `tools_of` does.
+        let mut stdio: Vec<J> = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let params = cursor.as_ref().map_or(json!({}), |c| json!({"cursor": c}));
+            let req = json!({"jsonrpc":"2.0","id":1,"method":"tools/list","params":params});
+            let line = obop_mcp::handle(&app.dispatcher, &p, &mut s, &req.to_string()).unwrap();
+            let resp: J = serde_json::from_str(&line).unwrap();
+            stdio.extend(resp["result"]["tools"].as_array().unwrap().clone());
+            match resp["result"]["nextCursor"].as_str() {
+                Some(c) => cursor = Some(c.to_string()),
+                None => break,
+            }
+        }
+        assert_eq!(stdio, http, "{token}");
     }
 }
 
@@ -1598,3 +1600,21 @@ const LOGO_ADDRESS_API_PINS: &[(&str, &str)] = &[
     ("api_only/post", "39252dd2a34eca81eb92a358f89d76949b1d25f4060f41e7ee88ab4477df73e1"),
     ("api_only/post_with_token", "39252dd2a34eca81eb92a358f89d76949b1d25f4060f41e7ee88ab4477df73e1"),
 ];
+
+#[tokio::test]
+async fn person_only_ai_commands_are_not_listed_to_an_agent_token() {
+    let r = router();
+    for (token, listed) in [("dev-agent", false), ("dev-admin", true)] {
+        let sid = session(&r, token).await;
+        let names: Vec<String> = tools_of(&r, token, &sid)
+            .await
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        // autonomy_set also needs platform.admin, which the dev tokens do not hold.
+        for n in ["ai__send", "ai__status", "ai__autonomy_get"] {
+            assert_eq!(names.iter().any(|x| x == n), listed, "{token}: {n}");
+        }
+        assert!(!names.iter().any(|x| x == "ai__autonomy_set"), "{token}");
+    }
+}
