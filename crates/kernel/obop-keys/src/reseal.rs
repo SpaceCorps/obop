@@ -3,7 +3,7 @@
 //!
 //! The inventory below is the one list of where the server keeps sealed material: second-factor
 //! secrets, connector credentials and OAuth tokens, the client secret of the Microsoft sign-in, the
-//! stored pseudonym keys, the tokens of the mask vaults, the payloads of queued deliveries, and the short-lived sealed values (approval
+//! stored pseudonym keys, the tokens of the mask vaults, the mask vault of each chat of the in-app agent, the payloads of queued deliveries, and the short-lived sealed values (approval
 //! plans, REST vaults, MCP sessions). A test in `obop-ops` checks it against the code that seals.
 //!
 //! The run is in two passes. The first only reads: it opens every value with the key ring and
@@ -103,6 +103,12 @@ pub const FIELDS: &[SealedField] = &[
         model: "auth_sso_provider",
         field: "client_secret",
         purpose: Purpose::Fixed("sso-client-secret"),
+    },
+    // The mask vault of a chat of the in-app agent (D110): the values behind its tokens.
+    SealedField {
+        model: "obop_ai_vault",
+        field: "value",
+        purpose: Purpose::WithId("ai-vault:"),
     },
 ];
 

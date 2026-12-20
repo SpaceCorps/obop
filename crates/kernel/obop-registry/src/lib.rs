@@ -742,6 +742,7 @@ pub const INTERNAL_TABLES: [&str; 63] = [
     "oauth_client",
     "oauth_grant",
     "oauth_refresh",
+    "obop_ai_vault",
     "obop_backup",
     "obop_blob",
     "obop_drill_probe",

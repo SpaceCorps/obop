@@ -3,7 +3,8 @@
 //! generator as the MCP server (`obop_mcp::schema::tools`), so every installed module is there,
 //! now and later, and a tool means exactly what it means over MCP.
 
-use obop_commands::{ADMIN_GROUP, Dispatcher, Principal, Surface};
+use obop_commands::devices::never_for_mobile;
+use obop_commands::{Dispatcher, Principal, Surface};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,16 +72,24 @@ fn model_excluded(model: &str, module: &str) -> bool {
         || matches!(module, "hr" | "payroll")
 }
 
-/// Whether the agent may never use the command: its model is excluded, its group is the
-/// instance administrator's, or the person turned its module off.
+/// Whether the agent may never use the command: its model is excluded, the group it needs is
+/// administrative or approving, or the person turned its module off.
+///
+/// "Administrative or approving" is the one predicate that keeps such groups off a phone's token
+/// (`obop_commands::devices::never_for_mobile`: the groups of the platform, every `*.admin`,
+/// `*_admin`, `*.manager`, `*.approver`, `*_approver`, `*.officer`, `*.designer`, `*.reviewer`,
+/// `*.publisher`, `*.preparer`, `*.owner` and `*_owner`, and a list of named ones). Exposure is
+/// therefore decided by the group a command asks for and not by a list of models: a model that a
+/// module adds next year, behind an administrative group, is out of the agent's reach by default
+/// (AGT6). The model names above stay as a second line for models behind a plain user group.
 pub fn excluded(model: &str, module: &str, group: &str, disabled: &[String]) -> bool {
     model_excluded(model, module)
-        || group == ADMIN_GROUP
+        || never_for_mobile(group)
         || (!module.is_empty() && disabled.iter().any(|m| m == module))
 }
 
 /// Whether the level offers an effect at all.
-fn offers(level: u8, e: Effect) -> bool {
+pub fn offers(level: u8, e: Effect) -> bool {
     match level {
         0 => e == Effect::Read,
         1 => e != Effect::Commit,
@@ -103,6 +112,35 @@ pub fn proposes(level: u8, e: Effect) -> bool {
 pub struct Offered {
     pub id: String,
     pub effect: Effect,
+    /// For the `update` of a model that has governed state fields (D48: a field that is the target
+    /// of an action, such as a lead's `stage`): their names. An update that names one of them is an
+    /// action, not an edit (see [`Offered::effect_of_call`]); empty for every other command.
+    pub governed: Vec<String>,
+}
+
+impl Offered {
+    /// The governed fields that a call with these arguments names (AGT1). Naming one is enough, also
+    /// with the value it already has: whether it is a move is the dispatcher's business, and the
+    /// agent takes the safe reading.
+    pub fn moves(&self, args: &J) -> Vec<&str> {
+        self.governed
+            .iter()
+            .map(String::as_str)
+            .filter(|g| args.get(*g).is_some())
+            .collect()
+    }
+
+    /// What this call does, as far as the autonomy levels care. The class of the command is its
+    /// effect, except that an `update` which names a governed field is the action that moves it
+    /// (the generated `update` runs the model's transition for it, with that action's group and
+    /// approval), and so a commit: the levels that offer no actions refuse it, the others propose it.
+    pub fn effect_of_call(&self, args: &J) -> Effect {
+        if self.effect == Effect::Draft && !self.moves(args).is_empty() {
+            Effect::Commit
+        } else {
+            self.effect
+        }
+    }
 }
 
 /// The tools of a turn.
@@ -140,11 +178,20 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
         if c.permission_group != obop_commands::ANY_GROUP {
             scopes.insert(c.permission_group.to_string());
         }
+        // The generated `update` also moves a status when the call names it (AGT1).
+        let governed: Vec<String> = if c.id.ends_with(".update") {
+            d.model_def(model)
+                .map(|m| m.governed_fields().into_iter().map(String::from).collect())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         by_name.insert(
             obop_commands::names::to_mcp(&c.id),
             Offered {
                 id: c.id.clone(),
                 effect,
+                governed,
             },
         );
     }
@@ -159,10 +206,20 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
             continue;
         };
         if let Some(o) = by_name.get(name) {
+            let mut schema = t["inputSchema"].clone();
+            // A level that offers no actions does not show a status as a field to set: the call
+            // would be refused (see `Offered::effect_of_call`).
+            if !offers(level, Effect::Commit)
+                && let Some(props) = schema["properties"].as_object_mut()
+            {
+                for g in &o.governed {
+                    props.remove(g.as_str());
+                }
+            }
             tools.push(json!({
                 "name": name,
                 "description": t["description"],
-                "input_schema": t["inputSchema"],
+                "input_schema": schema,
             }));
             offered.insert(name.to_string(), o.clone());
         }

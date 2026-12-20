@@ -1445,6 +1445,7 @@ version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-connectors",
+ "obop-keys",
  "obop-masking",
  "obop-mcp",
  "obop-registry",

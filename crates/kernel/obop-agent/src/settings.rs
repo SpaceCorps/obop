@@ -28,6 +28,14 @@ pub const LEVELS: [(&str, &str); 4] = [
 /// The level when nothing says otherwise: Assistant.
 pub const DEFAULT_LEVEL: u8 = 2;
 
+/// The model asked when `OBOP_AI_MODEL` is not set: the middle one of the three that the hosted
+/// plans may call. The ids are those of the proxy (`obop-platform` `plans.rs`, hosted-ai.md section
+/// 1); a test holds this one to [`CURRENT_MODELS`], so that a retired id cannot stay as the default.
+pub const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
+
+/// The model ids that are current at the time of this release: what the hosted plans offer.
+pub const CURRENT_MODELS: [&str; 3] = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
+
 /// What the environment says. The key is never printed.
 #[derive(Clone)]
 pub struct Config {
@@ -59,7 +67,7 @@ impl Default for Config {
             off: false,
             base_url: None,
             key: None,
-            model: "claude-sonnet-4-5".into(),
+            model: DEFAULT_MODEL.into(),
             default_level: DEFAULT_LEVEL,
             plan: None,
         }
