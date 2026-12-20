@@ -596,6 +596,8 @@ fn a_stop_before_the_proxy_or_stripe_is_asked_leaves_both_debts_on_the_record() 
 
 #[test]
 fn a_retry_never_meets_the_half_made_service_of_the_attempt_before() {
+    // A `create` that returned an error and left its half-made service behind, as a provider
+    // can. A stop in the wait for the service is not this case: it is the next test.
     let r = rig(RetryPolicy::instant());
     *r.fake.strict_names.lock().unwrap() = true;
     *r.fake.residue_on_failure.lock().unwrap() = true;
@@ -615,6 +617,56 @@ fn a_retry_never_meets_the_half_made_service_of_the_attempt_before() {
     );
     assert!(r.fake.live.lock().unwrap().contains("acme-shop"));
     assert_eq!(cancels(&r), 0);
+}
+
+#[test]
+fn a_stop_while_the_service_comes_up_leaves_nothing_for_the_retry_to_meet() {
+    // On Sliplane the service is made, and then comes a wait of minutes for it to be live; the
+    // id of the service used to reach the record only when the whole wait was over. Like Sliplane
+    // the fake refuses a name that is taken and removes a service only when it is given its id.
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    *r.fake.strict_names.lock().unwrap() = true;
+    *r.fake.service_needs_id.lock().unwrap() = true;
+    *r.fake.wait_for_service.lock().unwrap() = true;
+    let coming_up = r.fake.coming_up.lock().unwrap();
+    let id = pay(&r, "acme-shop");
+    until("the service has its id on the record", || {
+        rec(&r.p, &id)["external_id"] == "fake-acme-shop"
+    });
+    assert_eq!(
+        status(&r.p, &id),
+        "provisioning",
+        "the service is still coming up"
+    );
+    assert!(r.fake.live.lock().unwrap().contains("acme-shop"));
+
+    // The process stops here: nothing finishes this attempt, and its lease runs out. Another
+    // control plane over the same database takes the instance up.
+    let p2 = restarted(&r);
+    p2.set_clock(T0 + 10);
+    assert_eq!(p2.reconcile(), 0, "the lease may still be alive");
+    p2.set_clock(T0 + 301);
+    assert_eq!(p2.reconcile(), 1);
+    until("running", || status(&p2, &id) == "running");
+    idle(&p2, &id);
+    // The interrupted attempt's service was removed by the id on the record, so the retry made
+    // its own under a name that was free again; without the id it meets "already exists" on
+    // every attempt and the paid instance ends `failed`.
+    assert_eq!(*r.fake.deleted_ids.lock().unwrap(), ["fake-acme-shop"]);
+    assert_eq!(*r.fake.create_calls.lock().unwrap(), 2);
+    assert_eq!(num(&p2, &id, "provision_attempts"), 1);
+    assert!(r.fake.live.lock().unwrap().contains("acme-shop"));
+    assert_eq!(rec(&p2, &id)["external_id"], "fake-acme-shop");
+    assert_eq!(r.proxy.live_keys().len(), 1, "one key for one instance");
+    assert_eq!(cancels(&r), 0);
+    assert!(p2.alerts().is_empty());
+
+    // The thread of the stopped process, let go at the end, finds the instance made already and
+    // leaves it so.
+    drop(coming_up);
+    idle(&r.p, &id);
+    assert_eq!(status(&r.p, &id), "running");
 }
 
 #[test]

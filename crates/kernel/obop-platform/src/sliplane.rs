@@ -2,7 +2,7 @@
 //! PostgreSQL, one service per instance. The CLI is the only thing that talks to Sliplane, so
 //! it is behind a trait and the whole flow is tested without a network.
 
-use crate::provision::{InstanceSpec, Progress, Provisioned, Provisioner};
+use crate::provision::{InstanceSpec, OnService, Progress, Provisioned, Provisioner};
 use obop_auth::Auth;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -512,6 +512,15 @@ fn new_secret_key() -> Result<String, String> {
 
 impl Provisioner for Sliplane {
     fn create(&self, spec: &InstanceSpec, progress: Progress) -> Result<Provisioned, String> {
+        self.create_noting(spec, progress, &|_| {})
+    }
+
+    fn create_noting(
+        &self,
+        spec: &InstanceSpec,
+        progress: Progress,
+        on_service: OnService,
+    ) -> Result<Provisioned, String> {
         progress("Creating the database");
         let urls = self.cell.create_database(&spec.slug)?;
         let mut service_id: Option<String> = None;
@@ -594,6 +603,10 @@ impl Provisioner for Sliplane {
                 .ok_or("sliplane returned no service id")?
                 .to_string();
             service_id = Some(id.clone());
+            // The service exists. Its id goes to the caller before the wait for it to come up,
+            // which takes minutes: a stop in that wait leaves a service that only this id can
+            // find, and the caller keeps it where the clean-up of the next attempt reads it.
+            on_service(&id);
             let domain = j["network"]["managedDomain"]
                 .as_str()
                 .ok_or("sliplane returned no domain")?;
@@ -1017,6 +1030,98 @@ mod tests {
             !args.contains("--env OBOP_DATABASE_URL"),
             "the database URL is a secret env, never a plain one"
         );
+    }
+
+    /// The service is made, and then comes a wait of minutes for it to be live. Its id goes to the
+    /// caller as soon as the CLI has answered the creation, before that wait: a stop in the wait
+    /// must not leave a service that no record can name (audit PRX5, BIL3).
+    #[test]
+    fn the_id_of_the_service_is_told_before_the_wait_for_it_to_come_up() {
+        let (runner, cell) = (
+            Arc::new(FakeRunner::default()),
+            Arc::new(FakeCell::default()),
+        );
+        runner.reply.lock().unwrap().extend([
+            Ok(CREATED.into()),
+            Ok(r#"{"status":"pending"}"#.into()),
+            Ok("[]".into()),
+            Ok(LIVE.into()),
+        ]);
+        let s = Sliplane::new(
+            cfg(Source::Image("ghcr.io/x/obop:1".into())),
+            runner.clone(),
+            cell,
+        );
+        // How many calls the CLI had had when the id was told.
+        let told = Mutex::new(Vec::<(String, usize)>::new());
+        let p = s
+            .create_noting(&spec(), NOOP, &|id| {
+                told.lock()
+                    .unwrap()
+                    .push((id.into(), runner.calls.lock().unwrap().len()));
+            })
+            .unwrap();
+        assert_eq!(
+            *told.lock().unwrap(),
+            [("service_9".to_string(), 1)],
+            "told once, after the creation and before the first look at the service"
+        );
+        assert_eq!(p.external_id, "service_9");
+        assert_eq!(runner.calls.lock().unwrap().len(), 4);
+    }
+
+    /// A wait that fails has told the id too, and the service is gone when `create` answers.
+    #[test]
+    fn a_wait_that_fails_has_told_the_id_and_removed_the_service_itself() {
+        let (runner, cell) = (
+            Arc::new(FakeRunner::default()),
+            Arc::new(FakeCell::default()),
+        );
+        let mut c = cfg(Source::Image("i".into()));
+        c.timeout = std::time::Duration::ZERO;
+        runner.reply.lock().unwrap().extend([
+            Ok(CREATED.into()),
+            Ok(r#"{"status":"pending"}"#.into()),
+            Ok("[]".into()),
+            Ok(r#"{"name":"obop-acme"}"#.into()),
+            Ok("{}".into()),
+        ]);
+        let told = Mutex::new(Vec::<String>::new());
+        let e = Sliplane::new(c, runner.clone(), cell.clone())
+            .create_noting(&spec(), NOOP, &|id| told.lock().unwrap().push(id.into()))
+            .unwrap_err();
+        assert!(e.contains("in time"), "{e}");
+        assert_eq!(*told.lock().unwrap(), ["service_9"]);
+        assert!(
+            runner
+                .calls
+                .lock()
+                .unwrap()
+                .last()
+                .unwrap()
+                .join(" ")
+                .contains("services delete")
+        );
+        assert_eq!(cell.log.lock().unwrap().last().unwrap(), "drop acme");
+    }
+
+    /// A creation that fails has no id to tell.
+    #[test]
+    fn a_creation_that_fails_tells_no_id() {
+        let (runner, cell) = (
+            Arc::new(FakeRunner::default()),
+            Arc::new(FakeCell::default()),
+        );
+        runner
+            .reply
+            .lock()
+            .unwrap()
+            .push(Err("rate_limited".into()));
+        let told = Mutex::new(Vec::<String>::new());
+        Sliplane::new(cfg(Source::Image("i".into())), runner, cell)
+            .create_noting(&spec(), NOOP, &|id| told.lock().unwrap().push(id.into()))
+            .unwrap_err();
+        assert!(told.lock().unwrap().is_empty());
     }
 
     /// D53: each instance gets its own 32-byte key, passed only as a secret env.

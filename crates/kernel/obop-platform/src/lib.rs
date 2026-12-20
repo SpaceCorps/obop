@@ -532,7 +532,17 @@ impl Platform {
             ai,
         };
         let report = |ph: &str| self.set_phase(id, ph);
-        self.provisioner.create(&spec, &report)
+        // The provider's id of the service goes on the record the moment the service exists,
+        // before the long wait for it to come up. A stop in that wait then leaves the id where
+        // the clean-up of the next attempt reads it (`recovery::clean_up_attempt` hands it to the
+        // provisioner's `delete`), so the retry never meets a service of its own that no record
+        // names (audit PRX5, BIL3).
+        let on_service = |ext: &str| {
+            let mut p = Fields::new();
+            p.insert("external_id".into(), J::from(ext));
+            self.finish_record(id, &p);
+        };
+        self.provisioner.create_noting(&spec, &report, &on_service)
     }
 
     // ---- the instance's AI key (D110) -----------------------------------------------------
