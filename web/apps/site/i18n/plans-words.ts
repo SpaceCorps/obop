@@ -14,10 +14,14 @@ export const PLAN_WORDS = {
   blurb: {
     solo: "For one small business and its first agent.",
     team: "More AI, and a stronger model for harder work.",
-    business: "The strongest models and room for three instances.",
+    business: "The biggest allowance and all three models.",
   } as Record<string, string>,
   features: (p: (typeof PLANS)[number]) => [
-    `${p.instances} instance${p.instances === 1 ? "" : "s"}`,
+    // The count is the most an account may hold, not what the price includes: every instance is
+    // its own subscription, billed at the plan it is on, with its own allowance (audit SGN3, DOC6).
+    p.instances === 1
+      ? "1 instance"
+      : `Up to ${p.instances} instances. Each one is billed on its own and has its own AI allowance.`,
     `AI allowance: about ${p.approxTokensM} million tokens a month`,
     `Models: ${p.models.join(", ")}`,
     `Up to ${p.rpm} AI requests a minute`,

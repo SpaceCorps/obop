@@ -110,7 +110,16 @@ export function PlanPicker({
             </span>
             <span className="hint">{t("excluding VAT")}</span>
             <ul>
-              <li>{t("Instances: {count}", { count: p.instances })}</li>
+              <li>
+                {/* A plan's count is the most an account may hold, not what its price includes:
+                    every instance is its own subscription (D110, audit SGN3, DOC6). */}
+                {p.instances > 1
+                  ? t(
+                      "Up to {count} instances. Each one is billed on its own and has its own AI allowance.",
+                      { count: p.instances },
+                    )
+                  : t("One instance")}
+              </li>
               <li>
                 {t("AI allowance: about {tokens} tokens a month", {
                   tokens: tokens(p.approx_tokens),

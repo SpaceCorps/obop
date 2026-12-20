@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
 import { PLANS } from "../../data/plans.ts";
+import { PLAN_WORDS } from "../../i18n/plans-words.ts";
 
 // The Rust table is the source: the control plane charges and caps by it.
 const rust = readFileSync(
@@ -33,5 +34,32 @@ describe("the plans of the pricing page", () => {
     const want = rustPlans();
     expect(want).toHaveLength(3);
     expect(PLANS.map(({ name: _name, ...p }) => p)).toEqual(want);
+  });
+});
+
+// The control plane makes one subscription per instance, at the price of the plan that instance is
+// on, with its own AI allowance; a plan's count is the most an account may hold (docs/DEPLOY.md,
+// "Hosted plans, Stripe and the llmproxy"). A card must not read as three instances for the price
+// (D110, audit SGN3, DOC6).
+describe("what the cards say about instances", () => {
+  test("a plan that holds more than one says each is billed on its own", () => {
+    for (const p of PLANS) {
+      const first = PLAN_WORDS.features(p)[0]!;
+      if (p.instances === 1) expect(first, p.id).toBe("1 instance");
+      else {
+        expect(first, p.id).toContain(`Up to ${p.instances} instances`);
+        expect(first, p.id).toContain("billed on its own");
+        expect(first, p.id).toContain("its own AI allowance");
+      }
+    }
+  });
+
+  test("nothing on a card says the instances are included in the price", () => {
+    const words = [
+      ...Object.values(PLAN_WORDS.blurb),
+      ...PLANS.flatMap((p) => PLAN_WORDS.features(p)),
+    ];
+    for (const w of words)
+      expect(w, w).not.toMatch(/room for|instances? included|included instances?/i);
   });
 });
