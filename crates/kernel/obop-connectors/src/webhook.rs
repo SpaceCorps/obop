@@ -70,12 +70,25 @@ impl std::fmt::Display for VerifyError {
     }
 }
 
-/// The key bytes of a secret: `whsec_<base64>` is decoded (the Standard Webhooks convention),
-/// anything else is used as its UTF-8 bytes.
+/// The key bytes of a Standard Webhooks secret: `whsec_<base64>` is decoded (that spec's
+/// convention), anything else is used as its UTF-8 bytes. Only [`Scheme::Standard`] and the
+/// webhooks we send use this: Stripe's `whsec_...` is NOT base64 for signing purposes, and
+/// decoding it makes every genuine delivery fail (see [`key_for`]).
 pub fn secret_bytes(secret: &str) -> Vec<u8> {
     match secret.strip_prefix("whsec_") {
         Some(b) => B64.decode(b).unwrap_or_else(|_| secret.as_bytes().to_vec()),
         None => secret.as_bytes().to_vec(),
+    }
+}
+
+/// The HMAC key an inbound request of `scheme` is signed with. Standard Webhooks signs with
+/// the decoded bytes of its `whsec_<base64>` secret. Stripe signs with the WHOLE `whsec_...`
+/// string as UTF-8 bytes (its libraries do `hmac(secret.encode("utf-8"), ...)`), and GitHub with
+/// the secret as typed: decoding either one gives a key that no sender uses.
+fn key_for(scheme: Scheme, secret: &str) -> Vec<u8> {
+    match scheme {
+        Scheme::Standard => secret_bytes(secret),
+        Scheme::Stripe | Scheme::GitHub | Scheme::Header => secret.as_bytes().to_vec(),
     }
 }
 
@@ -131,7 +144,7 @@ pub fn verify(
     body: &[u8],
     now: u64,
 ) -> Result<Verified, VerifyError> {
-    let key = secret_bytes(secret);
+    let key = key_for(scheme, secret);
     let body_id = || format!("sha256:{}", crate::util::sha256_hex(body));
     match scheme {
         Scheme::Standard => {
@@ -219,10 +232,12 @@ pub fn verify(
     }
 }
 
-/// Test helper: the hex a Stripe-style sender would put in `v1=`.
+/// Test helper: the hex a Stripe-style sender would put in `v1=`. It signs with the secret's
+/// own bytes, as Stripe does, and shares no key derivation with [`verify`]: the golden vectors
+/// in the tests below pin it to values computed outside this crate.
 pub fn stripe_signature(secret: &str, ts: u64, body: &[u8]) -> String {
     hex(&mac(
-        &secret_bytes(secret),
+        secret.as_bytes(),
         &[ts.to_string().as_bytes(), b".", body],
     ))
 }
@@ -232,6 +247,28 @@ pub fn stripe_signature(secret: &str, ts: u64, body: &[u8]) -> String {
 pub struct Seen;
 
 impl Seen {
+    /// The row that holds `event_id` of `connection`.
+    fn row(connection: &str, event_id: &str) -> String {
+        format!(
+            "{connection}:{}",
+            crate::util::sha256_hex(event_id.as_bytes())
+        )
+    }
+
+    /// Whether `event_id` was recorded for `connection`, without recording it. For a caller that
+    /// records an event only after it was applied (so an event that failed is never taken for a
+    /// replay). A store that cannot answer is `Err(Storage)`: neither new nor seen.
+    pub fn seen(
+        backend: &dyn Backend,
+        connection: &str,
+        event_id: &str,
+    ) -> Result<bool, VerifyError> {
+        backend
+            .get("connector_seen", &Self::row(connection, event_id))
+            .map(|row| row.is_some())
+            .map_err(|_| VerifyError::Storage)
+    }
+
     /// Record `event_id` for `connection`; `Err(Replay)` if it was recorded before.
     pub fn claim(
         backend: &dyn Backend,
@@ -239,10 +276,7 @@ impl Seen {
         event_id: &str,
         now: u64,
     ) -> Result<(), VerifyError> {
-        let id = format!(
-            "{connection}:{}",
-            crate::util::sha256_hex(event_id.as_bytes())
-        );
+        let id = Self::row(connection, event_id);
         let mut f = Fields::new();
         f.insert("at".into(), now.into());
         match backend.insert("connector_seen", &id, &f) {
@@ -265,10 +299,7 @@ impl Seen {
     /// replay. Allowed after a refused call (it undoes what this request did) and tried again
     /// while the store is busy.
     pub fn release(backend: &dyn Backend, connection: &str, event_id: &str) {
-        let id = format!(
-            "{connection}:{}",
-            crate::util::sha256_hex(event_id.as_bytes())
-        );
+        let id = Self::row(connection, event_id);
         let r = obop_storage::fault::patiently(4, std::time::Duration::from_millis(150), || {
             obop_storage::fault::bookkeeping(|| backend.delete("connector_seen", &id))
         });
@@ -501,6 +532,141 @@ mod tests {
         );
     }
 
+    // ---- Stripe and GitHub with signatures computed outside this crate (audit BIL1, BIL9) -------
+    //
+    // Stripe signs `<t>.<body>` with HMAC-SHA256 and the key is the WHOLE `whsec_...` string as
+    // UTF-8 bytes: nothing is base64-decoded (stripe-python: `hmac.new(secret.encode("utf-8"),
+    // ...)`). The hex literals below were computed with Python (`hmac.new(secret.encode(),
+    // f"{t}.{body}".encode(), hashlib.sha256).hexdigest()`) and cross-checked with
+    // `openssl dgst -sha256 -hmac`, never with code of this crate. Both secrets are valid base64,
+    // which is the shape the old code decoded and so never matched Stripe.
+    const GOLDEN_TS: u64 = 1_800_000_000;
+    const GOLDEN_BODY: &str =
+        r#"{"id":"evt_golden_0001","object":"event","type":"checkout.session.completed"}"#;
+    /// What `stripe listen` prints: `whsec_` and 64 hexadecimal characters.
+    const GOLDEN_LISTEN_SECRET: &str =
+        "whsec_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const GOLDEN_LISTEN_V1: &str =
+        "653bc1a9f604d9fd488b87b3919b7402e05dc52d2684d6f7cfdbc6d123ba3ced";
+    /// What the dashboard shows for an endpoint: `whsec_` and 32 letters and digits.
+    const GOLDEN_DASHBOARD_SECRET: &str = "whsec_Ab3dEf6hIj9lMn2pQr5tUv8xYz1B4c7D";
+    const GOLDEN_DASHBOARD_V1: &str =
+        "07ce6b65ce95ac0679128af3aaf40fb69305f60d7a73549d8826c387d54b7d1c";
+    /// GitHub's scheme signs the body alone with the secret as typed (same dashboard secret).
+    const GOLDEN_GITHUB_SHA256: &str =
+        "275b959d61d734425eef0fd18783237365de8bdb1235b11ba198113d331dbf69";
+
+    fn stripe_header(ts: u64, v1: &str) -> impl Fn(&str) -> Option<String> + use<> {
+        headers(&[("stripe-signature", format!("t={ts},v1={v1}"))])
+    }
+
+    #[test]
+    fn a_stripe_signature_made_outside_this_crate_verifies_for_both_real_secret_shapes() {
+        for (secret, v1) in [
+            (GOLDEN_LISTEN_SECRET, GOLDEN_LISTEN_V1),
+            (GOLDEN_DASHBOARD_SECRET, GOLDEN_DASHBOARD_V1),
+        ] {
+            let body = GOLDEN_BODY.as_bytes();
+            let h = stripe_header(GOLDEN_TS, v1);
+            assert_eq!(
+                verify(Scheme::Stripe, secret, &h, body, GOLDEN_TS)
+                    .unwrap_or_else(|e| panic!("{secret}: {e}"))
+                    .event_id,
+                format!("sha256:{}", crate::util::sha256_hex(body))
+            );
+            // One character of the body, one of the secret, one of the timestamp: no longer valid.
+            let tampered = GOLDEN_BODY.replace("0001", "0002");
+            assert_eq!(
+                verify(Scheme::Stripe, secret, &h, tampered.as_bytes(), GOLDEN_TS),
+                Err(VerifyError::BadSignature),
+                "{secret}"
+            );
+            let mut other = secret.to_string();
+            other.pop();
+            other.push(if secret.ends_with('A') { 'B' } else { 'A' });
+            assert_eq!(
+                verify(Scheme::Stripe, &other, &h, body, GOLDEN_TS),
+                Err(VerifyError::BadSignature),
+                "{secret}"
+            );
+            let later = stripe_header(GOLDEN_TS + 1, v1);
+            assert_eq!(
+                verify(Scheme::Stripe, secret, &later, body, GOLDEN_TS),
+                Err(VerifyError::BadSignature),
+                "{secret}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_stripe_test_helper_makes_the_signature_stripe_makes() {
+        // The helper is what every test of the control plane, the shop and the connectors signs
+        // with: pinned to the Python values, so a wrong key derivation cannot sign and verify
+        // itself into a green suite.
+        assert_eq!(
+            stripe_signature(GOLDEN_LISTEN_SECRET, GOLDEN_TS, GOLDEN_BODY.as_bytes()),
+            GOLDEN_LISTEN_V1
+        );
+        assert_eq!(
+            stripe_signature(GOLDEN_DASHBOARD_SECRET, GOLDEN_TS, GOLDEN_BODY.as_bytes()),
+            GOLDEN_DASHBOARD_V1
+        );
+    }
+
+    #[test]
+    fn the_github_scheme_uses_the_secret_as_typed_too() {
+        let h = headers(&[(
+            "x-hub-signature-256",
+            format!("sha256={GOLDEN_GITHUB_SHA256}"),
+        )]);
+        assert!(
+            verify(
+                Scheme::GitHub,
+                GOLDEN_DASHBOARD_SECRET,
+                &h,
+                GOLDEN_BODY.as_bytes(),
+                NOW
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            verify(
+                Scheme::GitHub,
+                "whsec_other",
+                &h,
+                GOLDEN_BODY.as_bytes(),
+                NOW
+            ),
+            Err(VerifyError::BadSignature)
+        );
+    }
+
+    #[test]
+    fn a_standard_webhooks_secret_is_still_decoded_and_the_other_schemes_do_not_decode() {
+        // Standard Webhooks writes its secret as `whsec_<base64>` and signs with the decoded
+        // bytes (the spec vector above). The same text under Scheme::Stripe is a different key.
+        let secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+        let body = br#"{"test": 2432232314}"#.as_slice();
+        let std = standard(secret, "msg_p5jXN8AQM9LWM0D4loKWxJek", 1_614_265_330, body);
+        assert!(verify(Scheme::Standard, secret, &std, body, 1_614_265_330).is_ok());
+        let as_stripe = stripe_header(
+            1_614_265_330,
+            &stripe_signature(secret, 1_614_265_330, body),
+        );
+        assert!(verify(Scheme::Stripe, secret, &as_stripe, body, 1_614_265_330).is_ok());
+        let decoded_key_signature = {
+            let key = secret_bytes(secret);
+            assert_ne!(key, secret.as_bytes(), "the secret is valid base64");
+            hex(&mac(&key, &[b"1614265330", b".", body]))
+        };
+        let wrong = stripe_header(1_614_265_330, &decoded_key_signature);
+        assert_eq!(
+            verify(Scheme::Stripe, secret, &wrong, body, 1_614_265_330),
+            Err(VerifyError::BadSignature),
+            "a Stripe signature is never made with the base64-decoded secret"
+        );
+    }
+
     #[test]
     fn a_store_that_refuses_is_neither_a_new_event_nor_a_replay_and_a_claim_can_be_given_back() {
         use obop_storage::fault;
@@ -532,6 +698,27 @@ mod tests {
             Seen::claim(&*b, "c1", "evt_1", NOW).is_ok(),
             "the id is new again"
         );
+    }
+
+    #[test]
+    fn seen_looks_without_recording_and_a_busy_store_is_neither_new_nor_seen() {
+        use obop_storage::testing::{Flaky, Mode};
+        let (flaky, b) = Flaky::memory();
+        assert_eq!(Seen::seen(&*b, "c1", "evt_1"), Ok(false));
+        assert_eq!(
+            Seen::seen(&*b, "c1", "evt_1"),
+            Ok(false),
+            "looking records nothing"
+        );
+        assert!(Seen::claim(&*b, "c1", "evt_1", NOW).is_ok());
+        assert_eq!(Seen::seen(&*b, "c1", "evt_1"), Ok(true));
+        assert_eq!(
+            Seen::seen(&*b, "c2", "evt_1"),
+            Ok(false),
+            "another connection"
+        );
+        flaky.set(Mode::All);
+        assert_eq!(Seen::seen(&*b, "c1", "evt_1"), Err(VerifyError::Storage));
     }
 
     #[test]

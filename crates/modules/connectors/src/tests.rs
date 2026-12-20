@@ -2649,7 +2649,10 @@ fn stripe_takes_form_encoded_customers_and_signed_events_through_one_connection(
     let r = Receiver::new(200);
     enable(&e, "stripe", false);
     let api_key = "sk_live_stripe_test_key_9876";
-    let whsec = "whsec_stripe_inbound_secret_0001";
+    // The shape the Stripe dashboard shows (`whsec_` and 32 letters and digits): valid base64, so
+    // a verifier that decoded it would never accept a delivery Stripe signed (audit BIL1). The
+    // helper that signs below is pinned to Python-computed values in `webhook::tests`.
+    let whsec = "whsec_Qk7mP2vXr9Lc4TnB8dYw3HzJ6sFa5GeU";
     let c = ok(
         &e,
         &admin(),
@@ -2711,7 +2714,11 @@ fn stripe_takes_form_encoded_customers_and_signed_events_through_one_connection(
     assert!(e.rt.receive_webhook(&id, &hdr, event.as_bytes()).is_err());
     let forged = format!(
         "t={ts},v1={}",
-        webhook::stripe_signature("whsec_other_secret_other_secret", ts, event.as_bytes())
+        webhook::stripe_signature(
+            "whsec_Zx3nM8qRv1Kd6TbW9cYh4JsLp2FgAe7U",
+            ts,
+            event.as_bytes()
+        )
     );
     let bad = |k: &str| (k == "stripe-signature").then(|| forged.clone());
     assert_eq!(
