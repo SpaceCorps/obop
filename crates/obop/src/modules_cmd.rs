@@ -200,7 +200,7 @@ pub(super) fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
 pub(super) fn modules_list(o: &Opts) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let core = obop_types::CORE_VERSION;
     println!(
@@ -245,7 +245,7 @@ pub(super) fn modules_list(o: &Opts) -> Exit {
 pub(super) fn modules_tree(o: &Opts, id: Option<&str>) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     print!("{}", app.installer.tree(id).map_err(|e| fail(&e))?);
     Ok(())
@@ -256,7 +256,7 @@ pub(super) fn modules_tree(o: &Opts, id: Option<&str>) -> Exit {
 pub(super) fn modules_plan(o: &Opts, target: &str) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let (text, ok) = if std::path::Path::new(target).is_file() {
         let manifest =
@@ -275,7 +275,7 @@ pub(super) fn modules_plan(o: &Opts, target: &str) -> Exit {
 pub(super) fn modules_market(o: &Opts) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let items = app.market.list().map_err(|e| fail(&e))?;
     for l in items {
@@ -287,7 +287,7 @@ pub(super) fn modules_market(o: &Opts) -> Exit {
 pub(super) fn modules_install(o: &Opts, file: Option<&str>, market_id: Option<&str>) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let by = "operator";
     let r = match (file, market_id) {
@@ -320,7 +320,7 @@ pub(super) fn modules_install(o: &Opts, file: Option<&str>, market_id: Option<&s
 pub(super) fn modules_uninstall(o: &Opts, id: &str) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     app.installer.uninstall(id).map_err(|e| fail(&e))?;
     println!("uninstalled {id}; its data stays in the database");
@@ -330,7 +330,7 @@ pub(super) fn modules_uninstall(o: &Opts, id: &str) -> Exit {
 pub(super) fn modules_updates(o: &Opts) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let ups = app.installer.updates();
     if ups.is_empty() {
@@ -357,7 +357,7 @@ pub(super) fn modules_updates(o: &Opts) -> Exit {
 pub(super) fn modules_update(o: &Opts, id: Option<&str>) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let by = "operator";
     match id {
@@ -389,7 +389,7 @@ pub(super) fn modules_update(o: &Opts, id: Option<&str>) -> Exit {
 pub(super) fn modules_rollback(o: &Opts, id: &str) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let p = app
         .installer

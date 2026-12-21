@@ -4,7 +4,7 @@ use std::io::BufRead;
 pub(super) fn admin_create(o: &Opts, user: &str, groups: Option<&str>, all: bool) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let groups = if all { app.all_groups() } else { csv(groups) };
     eprintln!("password for {user} (min 12 characters), then Enter:");
@@ -66,7 +66,7 @@ pub(crate) fn service_key_line(
 pub(super) fn admin_reset_mfa(o: &Opts, user: &str) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     Auth::new(app.store.backend())
         .operator_reset_mfa(user)
@@ -77,23 +77,10 @@ pub(super) fn admin_reset_mfa(o: &Opts, user: &str) -> Exit {
     Ok(())
 }
 
-pub(super) fn clone_opts(o: &Opts) -> Opts {
-    Opts {
-        db: o.db.clone(),
-        token: o.token.clone(),
-        demo: o.demo,
-        dev_auth: o.dev_auth,
-        public_site: o.public_site,
-        trust_proxy: o.trust_proxy,
-        admin_prefix: o.admin_prefix.clone(),
-        build: o.build.clone(),
-    }
-}
-
 pub(super) fn agent_token(o: &Opts, user: &str, scopes: Option<&str>, label: Option<&str>) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let auth = Auth::new(app.store.backend());
     let owner = auth

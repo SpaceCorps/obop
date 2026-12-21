@@ -527,6 +527,7 @@ pub fn run(build: Build) -> ExitCode {
     result.map_or_else(|c| c, |()| ExitCode::SUCCESS)
 }
 
+#[derive(Clone)]
 struct Opts {
     db: Option<String>,
     token: Option<String>,
@@ -745,7 +746,7 @@ fn memory_app(build: &Build) -> Result<App, ExitCode> {
 fn sequences_backfill(o: &Opts, model: Option<&str>, field: Option<&str>) -> Exit {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let done = app
         .dispatcher
