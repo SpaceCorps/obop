@@ -132,8 +132,8 @@
     "date": "2026-12-14"
   },
   "/blog/": {
-    "hash": "1b555ed1d78223ba",
-    "date": "2026-12-20"
+    "hash": "2ef7dd3f38872cde",
+    "date": "2026-12-21"
   },
   "/blog/agent-autonomy-levels-in-obop/": {
     "hash": "bbf28fa353005044",
@@ -146,6 +146,10 @@
   "/blog/books-protected-by-the-database/": {
     "hash": "b11f8d635db900c3",
     "date": "2026-12-19"
+  },
+  "/blog/connectors-webhooks-and-gdpr-data-flows/": {
+    "hash": "a422a50db1e5e406",
+    "date": "2026-12-21"
   },
   "/blog/contacts-and-products-base/": {
     "hash": "f172c060685e087b",
@@ -223,8 +227,16 @@
     "hash": "c5aa3c99e2034607",
     "date": "2026-12-21"
   },
+  "/blog/swedish-accounting-sie-and-the-accounting-se-package/": {
+    "hash": "daa19b7def9b9ca4",
+    "date": "2026-12-21"
+  },
   "/blog/the-ai-agent-inside-obop/": {
     "hash": "85f9335ee61d0af6",
+    "date": "2026-12-21"
+  },
+  "/blog/two-factor-sign-in-and-passkeys/": {
+    "hash": "11b704ed8d69d7e4",
     "date": "2026-12-21"
   },
   "/blog/what-obop-is-and-is-not-yet/": {
@@ -240,7 +252,7 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "f7e8d954d07fec95",
+    "hash": "5803171a1b9c22a1",
     "date": "2026-12-21"
   },
   "/contact/": {
@@ -372,8 +384,8 @@
     "date": "2026-12-14"
   },
   "/de/blog/": {
-    "hash": "c46bee7323fe33f4",
-    "date": "2026-12-20"
+    "hash": "bc22dd38cc51224e",
+    "date": "2026-12-21"
   },
   "/de/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "d77f4627c473cdd1",
@@ -644,8 +656,8 @@
     "date": "2026-12-14"
   },
   "/es/blog/": {
-    "hash": "7cb6cb5885d8d240",
-    "date": "2026-12-20"
+    "hash": "b7322a1583017ec3",
+    "date": "2026-12-21"
   },
   "/es/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "1fb768d8cfbf45e0",
@@ -804,8 +816,8 @@
     "date": "2026-12-14"
   },
   "/fi/blog/": {
-    "hash": "43537d2932ce6c0e",
-    "date": "2026-12-20"
+    "hash": "76fb473da4bb59c3",
+    "date": "2026-12-21"
   },
   "/fi/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "351ee8595ad9b2bc",
@@ -964,8 +976,8 @@
     "date": "2026-12-14"
   },
   "/fr/blog/": {
-    "hash": "cc921971d0370d24",
-    "date": "2026-12-20"
+    "hash": "f26f4e311652742e",
+    "date": "2026-12-21"
   },
   "/fr/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "e1df0631b36a67fb",
@@ -1128,8 +1140,8 @@
     "date": "2026-12-14"
   },
   "/pl/blog/": {
-    "hash": "d922f7eb8e99cffe",
-    "date": "2026-12-20"
+    "hash": "a1de0c3cefa53bf4",
+    "date": "2026-12-21"
   },
   "/pl/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "095d463cacf81033",
@@ -1312,8 +1324,8 @@
     "date": "2026-12-14"
   },
   "/sv/blog/": {
-    "hash": "7456868e35f1cada",
-    "date": "2026-12-20"
+    "hash": "f8618a944abd0e7b",
+    "date": "2026-12-21"
   },
   "/sv/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "888bc177a6423923",
