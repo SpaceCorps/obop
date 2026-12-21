@@ -6,6 +6,7 @@ mod alerts;
 pub mod billing;
 #[cfg(test)]
 mod billing_events_tests;
+mod keys;
 pub mod llmproxy;
 pub mod names;
 pub mod plans;
@@ -56,25 +57,45 @@ enum Outcome {
     Unmatched,
 }
 
-/// What `Platform::change_if` writes: the fields to set, and the fields besides the status that
-/// the record must still hold for the write to be made.
+/// What `Platform::change_if` writes: the fields to set, the fields besides the status that the
+/// record must still hold for the write to be made, and the change of the AI key (`update`,
+/// `unblock`, `block` or `delete`) that goes with it, written down in the same step.
 struct Change {
     patch: Fields,
     expect: Vec<(&'static str, J)>,
+    owe: Option<&'static str>,
 }
 
 impl Change {
-    /// A change of the status alone (plus what goes with it).
+    /// A change of the status (plus what goes with it).
     fn to(status: &str, more: &[(&str, J)]) -> Change {
+        let mut c = Change::of(more);
+        c.patch.insert("status".into(), J::from(status));
+        c
+    }
+
+    /// A change of other fields.
+    fn of(fields: &[(&str, J)]) -> Change {
         let mut patch = Fields::new();
-        patch.insert("status".into(), J::from(status));
-        for (k, v) in more {
+        for (k, v) in fields {
             patch.insert((*k).into(), v.clone());
         }
         Change {
             patch,
             expect: Vec::new(),
+            owe: None,
         }
+    }
+
+    /// No change of fields: only what `owing` adds.
+    fn keep() -> Change {
+        Change::of(&[])
+    }
+
+    /// The key is owed `op` along with this change.
+    fn owing(mut self, op: &'static str) -> Change {
+        self.owe = Some(op);
+        self
     }
 }
 
@@ -165,6 +186,12 @@ pub struct Platform {
     key_cap_usd: std::sync::Mutex<Option<f64>>,
     /// The `ALERT` lines printed so far (see `recovery`).
     alerts: std::sync::Mutex<Vec<String>>,
+    /// The instances whose key changes this process is applying right now, one thread each (see
+    /// `keys`).
+    key_guard: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// For each instance, the start of the debt of its key that has been alerted about (see
+    /// `keys`).
+    key_alerted: std::sync::Mutex<std::collections::HashMap<String, u64>>,
 }
 
 /// A keyed hash of `data` for `purpose`, under a secret that never leaves this database: 16 hex
@@ -268,6 +295,8 @@ impl Platform {
             signup_limit: std::sync::atomic::AtomicU64::new(SIGNUPS_PER_ADDRESS_PER_HOUR),
             key_cap_usd: std::sync::Mutex::new(None),
             alerts: std::sync::Mutex::default(),
+            key_guard: std::sync::Mutex::default(),
+            key_alerted: std::sync::Mutex::default(),
         })
     }
 
@@ -587,6 +616,7 @@ impl Platform {
             p.insert("ai_key_id".into(), J::from(k.id.as_str()));
             // The new key supersedes whatever an old, refused deletion was still to remove.
             p.insert("ai_sync".into(), J::from(""));
+            p.insert("ai_sync_since".into(), J::from(0u64));
             self.backend.update(TABLE, id, &p)?;
             // The subscription may have ended while the key was being made: its end asked for a
             // block when the record held no key, so the block found nothing to do. The record is
@@ -637,97 +667,6 @@ impl Platform {
     }
 
     // ---- the instance's AI key (D110) -----------------------------------------------------
-
-    /// Delete the key of an instance that did not start, and forget it.
-    fn drop_key(&self, id: &str) {
-        self.sync_key(id, "delete");
-    }
-
-    /// Apply `op` (`update`, `unblock`, `block` or `delete`) to the instance's key. A refusal
-    /// is remembered on the record (`ai_sync`) and retried by `reconcile_keys`, so a failed call
-    /// never leaves a key that outlives its subscription for good.
-    fn sync_key(&self, id: &str, op: &str) {
-        self.sync_key_of(id, Some(op));
-    }
-
-    /// What the reconciler does for one instance: apply the change the record owes its key *now*
-    /// (`ai_sync`, read here and not taken from a list made earlier, so a debt that a provisioning
-    /// thread settled since is not applied to the key that replaced the old one), and leave the
-    /// instance alone while a thread of this process works on it or its record holds a lease that
-    /// has not run out (another process works on it): that work owns the key (audit PRX5, BIL3).
-    /// True when a call was made.
-    fn settle_key(&self, id: &str) -> bool {
-        self.sync_key_of(id, None)
-    }
-
-    /// `op` is the change an event asks for; `None` is "whatever the record owes now" (the
-    /// reconciler). True when the proxy was asked, or the change was only written down.
-    fn sync_key_of(&self, id: &str, op: Option<&str>) -> bool {
-        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
-            return false;
-        };
-        let owed = f.get("ai_sync").and_then(J::as_str).unwrap_or("");
-        let op = match op {
-            Some(op) => op,
-            None if owed.is_empty() || self.is_busy(id, &f) => return false,
-            None => owed,
-        };
-        let key = f.get("ai_key_id").and_then(J::as_str).unwrap_or("");
-        let mut p = Fields::new();
-        if key.is_empty() {
-            // Nothing to change: a debt that was left for a key that is gone is forgotten.
-            if owed.is_empty() {
-                return false;
-            }
-            p.insert("ai_sync".into(), J::from(""));
-            self.finish_record(id, &p);
-            return true;
-        }
-        let Some(llm) = self.llm() else {
-            p.insert("ai_sync".into(), J::from(op));
-            self.finish_record(id, &p);
-            return true;
-        };
-        let limits = plans::plan(f.get("plan").and_then(J::as_str).unwrap_or(""))
-            .map(|p| self.key_limits(p));
-        let r = match (op, limits) {
-            ("block", _) => llm.block(key),
-            ("delete", _) => llm.delete(key),
-            ("unblock", Some(l)) => llm.update(key, &l).and_then(|()| llm.unblock(key)),
-            ("update", Some(l)) => llm.update(key, &l),
-            _ => Err("the plan is unknown".into()),
-        };
-        match r {
-            Ok(()) => {
-                p.insert("ai_sync".into(), J::from(""));
-                if op == "delete" {
-                    p.insert("ai_key_id".into(), J::from(""));
-                }
-            }
-            Err(e) => {
-                eprintln!("platform: the AI key of instance {id} could not be changed ({op}): {e}");
-                p.insert("ai_sync".into(), J::from(op));
-            }
-        }
-        // The call took a while. If the record has moved on meanwhile (a provisioning thread
-        // stored the key that replaced this one, or someone else wrote a debt), the outcome of
-        // this call is not written over it: it would forget the new key, or a debt not yet paid.
-        let held = |k: &str| f.get(k).cloned().unwrap_or(J::Null);
-        let wrote = self.finish_record_if(
-            id,
-            &p,
-            &[
-                ("ai_key_id", held("ai_key_id")),
-                ("ai_sync", held("ai_sync")),
-            ],
-        );
-        if !wrote {
-            eprintln!(
-                "platform: the record of instance {id} changed during the call to the llmproxy ({op}); its outcome was not written down"
-            );
-        }
-        true
-    }
 
     /// Whether the reconciler must leave the instance alone: a thread of this process works on it,
     /// or the lease on its record has not run out (another process works on it).
@@ -1056,7 +995,7 @@ impl Platform {
                 subscription,
                 period_end,
             } => {
-                let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
+                let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
                 if let Some(t) = period_end {
@@ -1071,7 +1010,10 @@ impl Platform {
                     }
                     "past_due" | "suspended" => {
                         // On the record as it is now: a delete that started since the event was
-                        // read is not undone by the status this event would have set.
+                        // read is not undone by the status this event would have set. The key
+                        // of a suspended instance was blocked with its subscription and is
+                        // opened again: the change is written down in the same step, and the
+                        // proxy is asked after the event lock is let go.
                         let before = self.change_if(&id, |f| {
                             matches!(status_of(f), "past_due" | "suspended").then(|| {
                                 let back =
@@ -1080,11 +1022,17 @@ impl Platform {
                                     } else {
                                         "running"
                                     };
-                                Change::to(back, &[])
+                                let c = Change::to(back, &[]);
+                                if status_of(f) == "suspended" {
+                                    c.owing("unblock")
+                                } else {
+                                    c
+                                }
                             })
                         })?;
+                        drop(held);
                         if before.is_some_and(|b| status_of(&b) == "suspended") {
-                            self.sync_key(&id, "unblock");
+                            self.apply_key(&id);
                         }
                     }
                     _ => {}
@@ -1101,7 +1049,7 @@ impl Platform {
                 }
             }
             Kind::SubscriptionDeleted { subscription } => {
-                let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
+                let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
                 if f.get("status").and_then(J::as_str) == Some("awaiting_payment") {
@@ -1115,15 +1063,21 @@ impl Platform {
                         self.patch(&id, &[("stripe_subscription", J::from(""))])?;
                     }
                 } else if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
+                    // The status and the block of the key are written in one step; the proxy is
+                    // asked after the event lock is let go.
                     let changed = self.change_if(&id, |f| {
                         (!matches!(
                             status_of(f),
                             "deleting" | "suspended" | "deleted" | "awaiting_payment"
                         ))
-                        .then(|| Change::to("suspended", &[("suspended_at", J::from(now()))]))
+                        .then(|| {
+                            Change::to("suspended", &[("suspended_at", J::from(now()))])
+                                .owing("block")
+                        })
                     })?;
+                    drop(held);
                     if changed.is_some() {
-                        self.sync_key(&id, "block");
+                        self.apply_key(&id);
                     }
                 }
             }
@@ -1132,7 +1086,7 @@ impl Platform {
                 plan,
                 period_end,
             } => {
-                let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
+                let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
                 if let Some(t) = period_end {
@@ -1144,8 +1098,16 @@ impl Platform {
                 if let Some(p) = plan.as_deref().filter(|p| {
                     plans::plan(p).is_some() && f.get("plan").and_then(J::as_str) != Some(*p)
                 }) {
-                    self.patch(&id, &[("plan", J::from(p))])?;
-                    self.sync_key(&id, "update");
+                    // The plan and the change of the key's limits are written in one step; the
+                    // proxy is asked after the event lock is let go.
+                    let changed = self.change_if(&id, |f| {
+                        (f.get("plan").and_then(J::as_str) != Some(p))
+                            .then(|| Change::of(&[("plan", J::from(p))]).owing("update"))
+                    })?;
+                    drop(held);
+                    if changed.is_some() {
+                        self.apply_key(&id);
+                    }
                 }
             }
             Kind::Ignored => {}
@@ -1227,8 +1189,12 @@ impl Platform {
                     PLAN_CHANGE_FAILED.to_string()
                 })?;
         }
-        self.patch(id, &[("plan", J::from(plan.id))])?;
-        self.sync_key(id, "update");
+        // The plan and the change of the key's limits are written in one step, and the proxy is
+        // asked after it.
+        self.change_if(id, |_| {
+            Some(Change::of(&[("plan", J::from(plan.id))]).owing("update"))
+        })?;
+        self.apply_key(id);
         self.get(token, id)
     }
 
@@ -1412,9 +1378,17 @@ impl Platform {
             let Some(f) = self.backend.get(TABLE, id)? else {
                 return Ok(None);
             };
-            let Some(change) = decide(&f) else {
+            let Some(mut change) = decide(&f) else {
                 return Ok(None);
             };
+            // The change of the key is written in the same step, merged with what the record
+            // owes already; the write then also rests on what it was merged with.
+            if let Some(op) = change.owe {
+                self.owe_key(&f, op, &mut change.patch, &mut change.expect);
+            }
+            if change.patch.is_empty() {
+                return Ok(Some(f));
+            }
             let mut expect = vec![("status", f.get("status").cloned().unwrap_or(J::Null))];
             expect.extend(change.expect.iter().map(|(k, v)| (*k, v.clone())));
             if self.patch_if(id, &change.patch, &expect)? {

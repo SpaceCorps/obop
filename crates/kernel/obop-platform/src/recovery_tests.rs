@@ -140,12 +140,15 @@ fn generates(r: &Rig) -> Vec<llmproxy::NewKey> {
 /// The fake proxy with a hand on each call. A `before` hook runs once, on the thread that makes
 /// the call, right before the call is answered: another writer doing its part in the middle of
 /// this one. It does not run while the hook list is locked, so a hook may make calls of its own.
+/// `inside` is for a check that holds for every call.
 struct Hooked {
     inner: Arc<FakeProxy>,
     before: std::sync::Mutex<Vec<(&'static str, Hook)>>,
+    inside: std::sync::Mutex<Option<Probe>>,
 }
 
 type Hook = Box<dyn FnOnce() + Send>;
+type Probe = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl Hooked {
     /// Put a hooked proxy in front of the rig's fake: the log of `r.proxy` stays the one record.
@@ -153,9 +156,16 @@ impl Hooked {
         let h = Arc::new(Hooked {
             inner: r.proxy.clone(),
             before: std::sync::Mutex::new(Vec::new()),
+            inside: std::sync::Mutex::new(None),
         });
         r.p.set_llmproxy(Some(h.clone()));
         h
+    }
+
+    /// `f` runs in every call, with the name of the call (a check that no lock is held across
+    /// the call).
+    fn inside(&self, f: impl Fn(&str) + Send + Sync + 'static) {
+        *self.inside.lock().unwrap() = Some(Arc::new(f));
     }
 
     fn before(&self, op: &'static str, f: impl FnOnce() + Send + 'static) {
@@ -163,6 +173,10 @@ impl Hooked {
     }
 
     fn run(&self, op: &str) {
+        let probe = self.inside.lock().unwrap().clone();
+        if let Some(f) = probe {
+            f(op);
+        }
         let hook = {
             let mut b = self.before.lock().unwrap();
             b.iter().position(|(o, _)| *o == op).map(|i| b.remove(i).1)
@@ -989,12 +1003,13 @@ fn the_outcome_of_a_slow_call_to_the_proxy_does_not_overwrite_a_key_stored_meanw
     idle(&r.p, &id);
     let old_key = rec(&r.p, &id)["ai_key_id"].as_str().unwrap().to_string();
     r.p.patch(&id, &[("ai_sync", J::from("delete"))]).unwrap();
-    // Right after the reconciler read the record (and so decided to delete the old key), a
-    // set-up stores the key that replaces it and ends the debt.
+    // Right after the reconciler read the record for the call (and so decided to delete the old
+    // key), a set-up stores the key that replaces it and ends the debt. The reconciler reads the
+    // record twice: to see that something is owed, and again where the call is made.
     let same = id.clone();
     flaky.after_the_get_of(
         TABLE,
-        0,
+        1,
         Box::new(move |inner| {
             let mut p = Fields::new();
             p.insert("ai_key_id".into(), J::from("hash-new"));
@@ -1846,4 +1861,450 @@ fn a_subscription_that_ends_while_a_failed_attempt_is_cleaned_up_is_not_written_
             "attempts {attempts}: the failure was counted on a record that is not the set-up's"
         );
     }
+}
+
+// ---- F3: the key changes of an instance, written first and applied after -----------------------------
+
+/// Deletes a SQLite file and its side files when the test is over.
+struct RemoveDb(std::path::PathBuf);
+
+impl Drop for RemoveDb {
+    fn drop(&mut self) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let mut name = self.0.clone().into_os_string();
+            name.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(name));
+        }
+    }
+}
+
+/// Run `body` on a rig over each store: memory, a SQLite file and, when `OBOP_TEST_POSTGRES_URL`
+/// is set, a scratch PostgreSQL database (the production store).
+fn each_backend(body: impl Fn(&str, Rig)) {
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    static N: AtomicU32 = AtomicU32::new(0);
+    body("memory", rig(RetryPolicy::instant()));
+    let path = std::env::temp_dir().join(format!(
+        "obop-p4-{}-{}.db",
+        std::process::id(),
+        N.fetch_add(1, SeqCst)
+    ));
+    let _clean = RemoveDb(path.clone());
+    let url = format!("sqlite://{}", path.display());
+    body(
+        "sqlite",
+        rig_on(obop_storage::open(&url).unwrap(), RetryPolicy::instant()),
+    );
+    if let Some(db) = obop_storage::testing::TestDb::new() {
+        body(
+            "postgres",
+            rig_on(
+                obop_storage::open(db.url()).unwrap(),
+                RetryPolicy::instant(),
+            ),
+        );
+    }
+}
+
+/// An event of Stripe, delivered at once. It has no time, so every one is taken.
+fn stripe_says(p: &Arc<Platform>, tag: &str, ty: &str, object: J) {
+    deliver(
+        p,
+        tag,
+        &json!({"id": format!("evt_{tag}"), "type": ty, "data": {"object": object}}).to_string(),
+    );
+}
+
+fn sub_ends(p: &Arc<Platform>, name: &str, tag: &str) {
+    stripe_says(
+        p,
+        tag,
+        "customer.subscription.deleted",
+        json!({"id": format!("sub_{name}")}),
+    );
+}
+
+fn sub_paid(p: &Arc<Platform>, name: &str, tag: &str) {
+    stripe_says(
+        p,
+        tag,
+        "invoice.paid",
+        json!({"subscription": format!("sub_{name}")}),
+    );
+}
+
+fn sub_plan(p: &Arc<Platform>, name: &str, tag: &str, price: &str) {
+    stripe_says(
+        p,
+        tag,
+        "customer.subscription.updated",
+        json!({"id": format!("sub_{name}"), "items": {"data": [{"price": {"id": price}}]}}),
+    );
+}
+
+/// The changes of a key the proxy accepted, in order.
+fn key_calls(r: &Rig) -> Vec<&'static str> {
+    r.proxy
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ProxyCall::Block(_) => Some("block"),
+            ProxyCall::Unblock(_) => Some("unblock"),
+            ProxyCall::Update(..) => Some("update"),
+            ProxyCall::Delete(_) => Some("delete"),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A paid instance that is running, with its key.
+fn running_instance(r: &Rig) -> String {
+    let id = pay(r, "acme-shop");
+    until("running", || status(&r.p, &id) == "running");
+    idle(&r.p, &id);
+    id
+}
+
+fn refuse(r: &Rig, op: &str) {
+    r.proxy
+        .fail
+        .lock()
+        .unwrap()
+        .push((op.into(), "the llmproxy refused".into()));
+}
+
+fn recover_proxy(r: &Rig) {
+    r.proxy.fail.lock().unwrap().clear();
+}
+
+fn owed(r: &Rig, id: &str) -> String {
+    rec(&r.p, id)
+        .get("ai_sync")
+        .and_then(J::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+#[test]
+fn two_changes_of_a_key_merge_by_the_rules_of_the_intents() {
+    use keys::merge;
+    // delete is terminal
+    for p in ["", "update", "unblock", "block"] {
+        assert_eq!(merge(p, "delete"), ("delete", true), "{p} + delete");
+    }
+    for op in ["update", "unblock", "block", "delete"] {
+        assert_eq!(merge("delete", op), ("delete", false), "delete + {op}");
+    }
+    // block and unblock replace each other and an update
+    assert_eq!(merge("unblock", "block"), ("block", true));
+    assert_eq!(merge("update", "block"), ("block", true));
+    assert_eq!(merge("", "block"), ("block", true));
+    assert_eq!(merge("block", "unblock"), ("unblock", true));
+    assert_eq!(merge("update", "unblock"), ("unblock", true));
+    // the same change twice moves nothing
+    assert_eq!(merge("block", "block"), ("block", false));
+    assert_eq!(merge("unblock", "unblock"), ("unblock", false));
+    // an update is kept only when nothing stronger is owed ...
+    assert_eq!(merge("", "update"), ("update", true));
+    assert_eq!(merge("block", "update"), ("block", false));
+    // ... and over an unblock or an update it moves the generation without changing the intent,
+    // so a call that is on its way with the older plan is not taken as having applied it
+    assert_eq!(merge("unblock", "update"), ("unblock", true));
+    assert_eq!(merge("update", "update"), ("update", true));
+}
+
+#[test]
+fn a_block_that_lands_during_a_slow_unblock_is_applied_after_it_and_the_key_ends_blocked() {
+    each_backend(|name, r| {
+        let hooked = Hooked::on(&r);
+        let id = running_instance(&r);
+        sub_ends(&r.p, "acme-shop", "end1");
+        assert_eq!(status(&r.p, &id), "suspended");
+        assert_eq!(key_calls(&r), ["block"], "{name}");
+        // The payment comes and the key is to be opened. While the call that does it is on its
+        // way, the subscription ends again: that writer finds the instance being applied and
+        // leaves its intent on the record.
+        let p = r.p.clone();
+        hooked.before("unblock", move || sub_ends(&p, "acme-shop", "end2"));
+        sub_paid(&r.p, "acme-shop", "paid1");
+        assert_eq!(status(&r.p, &id), "suspended", "{name}");
+        // The older call was not taken for the newer: its success cleared nothing, and the newer
+        // intent was applied after it. The writer made no call inside the other's.
+        assert_eq!(
+            key_calls(&r),
+            ["block", "update", "unblock", "block"],
+            "{name}"
+        );
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+#[test]
+fn an_unblock_that_lands_during_a_slow_block_is_applied_after_it_and_the_key_ends_open() {
+    each_backend(|name, r| {
+        let hooked = Hooked::on(&r);
+        let id = running_instance(&r);
+        let p = r.p.clone();
+        hooked.before("block", move || sub_paid(&p, "acme-shop", "paid1"));
+        sub_ends(&r.p, "acme-shop", "end1");
+        assert_eq!(status(&r.p, &id), "running", "{name}");
+        assert_eq!(key_calls(&r), ["block", "update", "unblock"], "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+#[test]
+fn a_plan_change_over_a_pending_delete_never_gives_up_the_delete() {
+    each_backend(|name, r| {
+        let id = running_instance(&r);
+        // The deletion of the key was refused earlier and is owed.
+        r.p.patch(
+            &id,
+            &[
+                ("ai_sync", J::from("delete")),
+                ("ai_sync_gen", J::from(1u64)),
+                ("ai_sync_since", J::from(T0)),
+            ],
+        )
+        .unwrap();
+        refuse(&r, "delete");
+        sub_plan(&r.p, "acme-shop", "plan1", "price_business");
+        let f = rec(&r.p, &id);
+        assert_eq!(f["plan"], "business", "{name}");
+        assert_eq!(
+            owed(&r, &id),
+            "delete",
+            "{name}: the update did not replace it"
+        );
+        assert_eq!(f["ai_sync_gen"], 1, "{name}");
+        assert_eq!(
+            key_calls(&r),
+            Vec::<&str>::new(),
+            "{name}: no update was made"
+        );
+        // The proxy recovers and the reconciler pays the debt.
+        recover_proxy(&r);
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}");
+        assert_eq!(key_calls(&r), ["delete"], "{name}");
+        let f = rec(&r.p, &id);
+        assert_eq!(
+            (f["ai_key_id"].as_str().unwrap(), owed(&r, &id).as_str()),
+            ("", "")
+        );
+        assert!(r.proxy.live_keys().is_empty(), "{name}");
+    });
+}
+
+#[test]
+fn two_writers_whose_calls_are_both_refused_leave_the_block_and_the_reconciler_pays_it() {
+    each_backend(|name, r| {
+        // The block is on its way (and refused) when a plan change is written.
+        let hooked = Hooked::on(&r);
+        let id = running_instance(&r);
+        refuse(&r, "block");
+        refuse(&r, "update");
+        let p = r.p.clone();
+        hooked.before("block", move || {
+            sub_plan(&p, "acme-shop", "plan1", "price_business")
+        });
+        sub_ends(&r.p, "acme-shop", "end1");
+        let f = rec(&r.p, &id);
+        assert_eq!(f["status"], "suspended", "{name}");
+        assert_eq!(f["plan"], "business", "{name}");
+        assert_eq!(
+            owed(&r, &id),
+            "block",
+            "{name}: the block is not lost to the update"
+        );
+        recover_proxy(&r);
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}");
+        // The key is blocked, and the update that would have opened nothing was never needed.
+        assert_eq!(key_calls(&r), ["block"], "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+#[test]
+fn a_plan_change_whose_call_is_refused_loses_to_a_block_that_lands_during_it() {
+    each_backend(|name, r| {
+        // The update is on its way (and refused) when the subscription ends.
+        let hooked = Hooked::on(&r);
+        let id = running_instance(&r);
+        refuse(&r, "block");
+        refuse(&r, "update");
+        let p = r.p.clone();
+        hooked.before("update", move || sub_ends(&p, "acme-shop", "end1"));
+        sub_plan(&r.p, "acme-shop", "plan1", "price_business");
+        let f = rec(&r.p, &id);
+        assert_eq!(f["status"], "suspended", "{name}");
+        assert_eq!(
+            owed(&r, &id),
+            "block",
+            "{name}: the block replaced the update"
+        );
+        recover_proxy(&r);
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}");
+        assert_eq!(key_calls(&r), ["block"], "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+#[test]
+fn a_debt_that_is_an_hour_old_raises_one_alert_for_that_debt() {
+    each_backend(|name, r| {
+        r.p.set_clock(T0);
+        let id = running_instance(&r);
+        refuse(&r, "block");
+        sub_ends(&r.p, "acme-shop", "end1");
+        let f = rec(&r.p, &id);
+        assert_eq!(f["ai_sync"], "block", "{name}");
+        assert_eq!(f["ai_sync_since"], T0, "{name}");
+        // Later the payment comes while the proxy still refuses: what is owed changes, and the
+        // debt is the same one, so it keeps the date it was first written.
+        r.p.set_clock(T0 + 1000);
+        refuse(&r, "unblock");
+        refuse(&r, "update");
+        sub_paid(&r.p, "acme-shop", "paid1");
+        let f = rec(&r.p, &id);
+        assert_eq!(f["ai_sync"], "unblock", "{name}");
+        assert_eq!(f["ai_sync_since"], T0, "{name}");
+        // Not yet an hour since the first.
+        r.p.set_clock(T0 + 3599);
+        r.p.reconcile_keys();
+        assert!(r.p.alerts().is_empty(), "{name}: {:?}", r.p.alerts());
+        // An hour: one alert, with the instance and the change and no key.
+        r.p.set_clock(T0 + 3601);
+        r.p.reconcile_keys();
+        let alerts = r.p.alerts();
+        assert_eq!(alerts.len(), 1, "{name}: {alerts:?}");
+        let key = rec(&r.p, &id)["ai_key_id"].as_str().unwrap().to_string();
+        assert!(alerts[0].starts_with("ALERT obop-platform: "), "{name}");
+        assert!(
+            alerts[0].contains(&id) && alerts[0].contains("unblock"),
+            "{name}: {}",
+            alerts[0]
+        );
+        assert!(
+            !alerts[0].contains(&key) && !alerts[0].contains("sk-"),
+            "{name}: {}",
+            alerts[0]
+        );
+        // The same debt does not alert again.
+        r.p.set_clock(T0 + 7300);
+        r.p.reconcile_keys();
+        assert_eq!(r.p.alerts().len(), 1, "{name}");
+        // The proxy recovers and the debt is paid. A later one is a new debt: it alerts once
+        // more when it is old.
+        recover_proxy(&r);
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+        assert_eq!(rec(&r.p, &id)["ai_sync_since"], 0, "{name}");
+        refuse(&r, "block");
+        sub_ends(&r.p, "acme-shop", "end2");
+        assert_eq!(rec(&r.p, &id)["ai_sync_since"], T0 + 7300, "{name}");
+        r.p.set_clock(T0 + 7300 + 3700);
+        r.p.reconcile_keys();
+        assert_eq!(r.p.alerts().len(), 2, "{name}: {:?}", r.p.alerts());
+    });
+}
+
+#[test]
+fn no_lock_is_held_while_the_proxy_is_asked() {
+    each_backend(|name, r| {
+        let hooked = Hooked::on(&r);
+        let id = running_instance(&r);
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let (backend, found, count, same) =
+            (r.p.backend.clone(), seen.clone(), asked.clone(), id.clone());
+        hooked.inside(move |op| {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            for lock in [
+                format!("platform.event.{same}"),
+                "platform.instances".to_string(),
+            ] {
+                let free =
+                    obop_storage::with_lock_wait(std::time::Duration::from_millis(50), || {
+                        backend.lock(&lock).is_ok()
+                    });
+                if !free {
+                    found.lock().unwrap().push(format!("{op}: {lock} is held"));
+                }
+            }
+        });
+        // Every writer of a key change: the three events, the plan change of the account holder,
+        // and the deletion.
+        sub_ends(&r.p, "acme-shop", "end1");
+        sub_paid(&r.p, "acme-shop", "paid1");
+        sub_plan(&r.p, "acme-shop", "plan1", "price_team");
+        r.p.change_plan(&r.tok, &id, "business").unwrap();
+        r.p.delete_instance(&r.tok, &id).unwrap();
+        until("deleted", || status(&r.p, &id) == "deleted");
+        idle(&r.p, &id);
+        assert!(
+            asked.load(std::sync::atomic::Ordering::SeqCst) >= 6,
+            "{name}: the proxy was asked {} times",
+            asked.load(std::sync::atomic::Ordering::SeqCst)
+        );
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "{name}: {:?}",
+            seen.lock().unwrap()
+        );
+    });
+}
+
+#[test]
+fn a_debt_written_before_the_generation_existed_is_still_applied_and_cleared() {
+    each_backend(|name, r| {
+        let id = running_instance(&r);
+        // The record as the code before the generation left it: the debt and nothing else.
+        r.p.patch(&id, &[("ai_sync", J::from("block"))]).unwrap();
+        assert!(rec(&r.p, &id).get("ai_sync_gen").is_none());
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}");
+        assert_eq!(key_calls(&r), ["block"], "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+#[test]
+fn an_intent_written_just_before_the_applier_lets_go_is_applied_by_it() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    let id = running_instance(&r);
+    r.p.patch(
+        &id,
+        &[
+            ("ai_sync", J::from("update")),
+            ("ai_sync_gen", J::from(1u64)),
+        ],
+    )
+    .unwrap();
+    // The applier makes its call and reads the record once more, which says that nothing is
+    // owed. Right after that read, another writer writes its intent, and finds the instance
+    // being applied (the applier has not let go yet): it leaves.
+    let (p, same) = (r.p.clone(), id.clone());
+    let answer = Arc::new(std::sync::Mutex::new(None));
+    let kept = answer.clone();
+    flaky.after_the_get_of(
+        TABLE,
+        1,
+        Box::new(move |inner| {
+            let mut f = Fields::new();
+            f.insert("ai_sync".into(), J::from("block"));
+            f.insert("ai_sync_gen".into(), J::from(2u64));
+            inner.update(TABLE, &same, &f).unwrap();
+            *kept.lock().unwrap() = Some(p.apply_key(&same));
+        }),
+    );
+    r.p.apply_key(&id);
+    assert_eq!(
+        *answer.lock().unwrap(),
+        Some(false),
+        "the second writer found the instance being applied"
+    );
+    // Nobody is left to apply it but the applier, which looks again after it lets go.
+    assert_eq!(key_calls(&r), ["update", "block"]);
+    assert_eq!(owed(&r, &id), "");
 }

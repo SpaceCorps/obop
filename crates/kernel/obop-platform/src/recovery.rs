@@ -661,18 +661,18 @@ impl Platform {
                     };
                     let mut p = patch.clone();
                     p.insert("status".into(), J::from("deleted"));
-                    if held("ai_key_id") {
-                        p.insert("ai_sync".into(), J::from("delete"));
-                    }
-                    if held("stripe_subscription") {
-                        p.insert("billing_sync".into(), J::from("cancel"));
-                    }
                     let seen = |k: &str| now.get(k).cloned().unwrap_or(J::Null);
-                    let expect = [
+                    let mut expect = vec![
                         ("status", J::from("deleting")),
                         ("ai_key_id", seen("ai_key_id")),
                         ("stripe_subscription", seen("stripe_subscription")),
                     ];
+                    if held("ai_key_id") {
+                        self.owe_key(&now, "delete", &mut p, &mut expect);
+                    }
+                    if held("stripe_subscription") {
+                        p.insert("billing_sync".into(), J::from("cancel"));
+                    }
                     if self.finish_record_if(id, &p, &expect) {
                         written = true;
                         break;
@@ -694,7 +694,7 @@ impl Platform {
             }
         }
         if deleted {
-            self.sync_key(id, "delete");
+            self.apply_key(id);
             self.cancel_subscription(id);
         }
     }
