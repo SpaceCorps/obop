@@ -482,18 +482,19 @@ impl Platform {
     /// customer ended the subscription while the attempt ran, so it is `suspended`) is left as
     /// the event made it: the failure is not a failed set-up of a paid instance, so there is no
     /// `failed`, no refund flag and no alert, and no second attempt. What the attempt made on the
-    /// provider's side is removed; its key keeps the fate the event gave it (blocked, or deleted).
+    /// provider's side is removed. Its key too, except when the attempt stopped on purpose before
+    /// the provisioner was asked (`NO_LONGER_SET_UP`): that key was given its fate (blocked, or
+    /// deleted) where it was made, and stays as it is.
     fn attempt_failed(self: &Arc<Self>, id: &str, reason: &str) -> Next {
+        // Read before the text is redacted: it is a decision, not a message.
+        let stopped_on_purpose = reason == crate::NO_LONGER_SET_UP;
         let reason = redact(reason);
         let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
             return Next::Over;
         };
         let status = status_of(&f);
         if status != "provisioning" {
-            // Stopped on purpose, before the provisioner was asked: the key just made was given
-            // its fate (blocked, or deleted) where it was made, and stays as it is. Any other
-            // failure cleans up all it made.
-            if reason == crate::NO_LONGER_SET_UP {
+            if stopped_on_purpose {
                 self.clean_up_service(id);
             } else {
                 self.clean_up_attempt(id);
@@ -567,12 +568,12 @@ impl Platform {
     }
 
     /// The record is no longer `provisioning` (`status`): the subscription ended while the
-    /// attempt ran, or the record moved on under it. What the record says is the customer's
-    /// act, not the set-up's: the sign of life (phase text and lease) is taken off and nothing
-    /// else is written, so the record keeps the status the event gave it.
+    /// attempt ran, or the record moved on under it. What the record says is an event's or the
+    /// customer's, not the set-up's: the sign of life (phase text and lease) is taken off and
+    /// nothing else is written, so the record keeps the status it was given.
     fn left_alone(&self, id: &str, status: &str, reason: &str) -> Next {
         eprintln!(
-            "platform: the set-up of instance {id} stopped ({reason}); the record is {status}, the subscription ended by the customer's own act, so nothing is written"
+            "platform: the set-up of instance {id} stopped ({reason}); the record is {status}, changed by an event or by the customer and not by the set-up, so nothing is written"
         );
         self.still_provisioning(id);
         Next::Over
@@ -793,7 +794,8 @@ impl Platform {
             // Nothing says whether money was taken: Stripe has the answer, and a payment whose
             // event never came has to be found there by hand.
             self.alert(format!(
-                "unpaid instance {id} expired after 21 days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund"
+                "unpaid instance {id} expired after {} days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund",
+                AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS / 86_400
             ));
         }
         true

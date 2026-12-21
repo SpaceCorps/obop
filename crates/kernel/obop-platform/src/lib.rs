@@ -911,8 +911,16 @@ impl Platform {
     ) -> Result<Outcome, String> {
         self.patch(instance, &[("refund_due", J::from(true))])?;
         drop(held);
-        if let Some(b) = self.billing() {
-            b.cancel(subscription)?;
+        if let Some(b) = self.billing()
+            && let Err(e) = b.cancel(subscription)
+        {
+            // The event fails and Stripe sends it again, but for as long as Stripe cannot be
+            // reached nobody would hear that this customer paid for nothing: the operator is
+            // told now, and again each time the event comes.
+            self.alert(format!(
+                "late payment for deleted instance, refund due, and the subscription could not be cancelled yet; the event is sent again (subscription {subscription})"
+            ));
+            return Err(e);
         }
         self.alert(format!(
             "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
@@ -977,18 +985,25 @@ impl Platform {
                 }
             }
             Kind::CheckoutPaymentFailed { instance } => {
-                self.alert(format!(
-                    "a delayed payment failed, nothing is provisioned and the subscription is being cancelled (instance {instance})"
-                ));
                 // The payment will not come: the subscription behind it is ended by the
                 // reconciler (which clears its id), and the instance, which then holds no
                 // subscription, gives its name back after the 48 hours of an unpaid one. Only an
-                // instance that is still waiting for this payment is touched.
+                // instance that is still waiting for this payment is touched, and only then is
+                // the operator told that its subscription is ending.
                 let _held = self.event_lock(instance)?;
-                if let Some(f) = self.backend.get(TABLE, instance)?
-                    && f.get("status").and_then(J::as_str) == Some("awaiting_payment")
-                {
+                let waiting = self
+                    .backend
+                    .get(TABLE, instance)?
+                    .is_some_and(|f| status_of(&f) == "awaiting_payment");
+                if waiting {
                     self.patch(instance, &[("billing_sync", J::from("cancel"))])?;
+                    self.alert(format!(
+                        "a delayed payment failed, nothing is provisioned and the subscription is being cancelled (instance {instance})"
+                    ));
+                } else {
+                    alerts::info(
+                        "a delayed payment failed for an instance that is not waiting for it: nothing changes",
+                    );
                 }
             }
             Kind::InvoicePaid {
@@ -1395,8 +1410,9 @@ impl Platform {
                 return Ok(Some(f));
             }
         }
-        // The instance kept changing under the handler: the event is sent again.
-        Err("the instance changed while the event was applied".into())
+        // The instance kept changing under the handler: an event is sent again, and a person who
+        // asked for the change is told to ask again.
+        Err("the instance changed while the change was being made; try again".into())
     }
 
     fn set_phase(&self, id: &str, phase: &str) {

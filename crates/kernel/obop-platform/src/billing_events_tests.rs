@@ -576,6 +576,43 @@ fn a_payment_for_a_deleted_instance_cancels_the_subscription_and_asks_for_a_refu
     );
 }
 
+#[test]
+fn a_late_payment_whose_subscription_cannot_be_ended_yet_tells_the_operator_at_once() {
+    let r = rig();
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "solo");
+    r.p.delete_instance(&tok, &i.id).unwrap();
+    gone(&r.p, &tok, &i.id);
+    alerts::take();
+    // Stripe cannot be reached: the event fails, and Stripe sends it again. Until it does go
+    // through, the customer has paid for an instance that is gone, and the operator has to know.
+    *r.stripe.fail.lock().unwrap() = Some("stripe is down".into());
+    let late = completed("evt_late", &i.id, "sub_9", Some("paid"));
+    assert!(deliver(&r.p, &late).is_err());
+    let said = alerts::take();
+    assert_eq!(
+        said,
+        [
+            "ALERT obop-platform: late payment for deleted instance, refund due, and the subscription could not be cancelled yet; the event is sent again (subscription sub_9)"
+        ]
+    );
+    assert_eq!(record(&r, &i.id)["refund_due"], true);
+    // The event comes again once Stripe is back: the subscription ends, and the line says so.
+    *r.stripe.fail.lock().unwrap() = None;
+    deliver(&r.p, &late).unwrap();
+    assert!(
+        r.stripe
+            .calls()
+            .contains(&StripeCall::Cancel("sub_9".into()))
+    );
+    assert_eq!(
+        alerts::take(),
+        [
+            "ALERT obop-platform: late payment for deleted instance, subscription cancelled, refund due (subscription sub_9)"
+        ]
+    );
+}
+
 // ---- BIL5: events arrive in any order ----------------------------------------------------------
 
 #[test]
@@ -1279,6 +1316,7 @@ fn a_failed_delayed_payment_changes_nothing_of_an_instance_that_is_not_waiting_f
     let r = rig();
     let tok = account(&r);
     let (i, sub) = running(&r, &tok, "acme-shop", "solo");
+    alerts::take();
     deliver(&r.p, &payment_failed("evt_f", &i.id, &sub, T0 + 5)).unwrap();
     let f = record(&r, &i.id);
     assert_eq!(owes(&f, "status"), "running");
@@ -1286,6 +1324,12 @@ fn a_failed_delayed_payment_changes_nothing_of_an_instance_that_is_not_waiting_f
     assert_eq!(owes(&f, "stripe_subscription"), sub);
     assert_eq!(r.p.reconcile_keys(), 0);
     assert_eq!(cancels(&r), 0);
+    // Nothing is ending, so the operator is not told that a subscription is.
+    let said = alerts::take();
+    assert!(
+        said.iter().all(|l| !l.starts_with("ALERT")),
+        "no alarm for an instance that is not waiting for the payment: {said:?}"
+    );
 }
 
 #[test]

@@ -2183,6 +2183,10 @@ fn a_debt_that_is_an_hour_old_raises_one_alert_for_that_debt() {
         assert_eq!(r.p.reconcile_keys(), 1, "{name}");
         assert_eq!(owed(&r, &id), "", "{name}");
         assert_eq!(rec(&r.p, &id)["ai_sync_since"], 0, "{name}");
+        assert!(
+            r.p.key_alerted.lock().unwrap().is_empty(),
+            "{name}: the memory of the alert outlived its debt"
+        );
         refuse(&r, "block");
         sub_ends(&r.p, "acme-shop", "end2");
         assert_eq!(rec(&r.p, &id)["ai_sync_since"], T0 + 7300, "{name}");
@@ -2291,4 +2295,103 @@ fn an_intent_written_just_before_the_applier_lets_go_is_applied_by_it() {
     // Nobody is left to apply it but the applier, which looks again after it lets go.
     assert_eq!(key_calls(&r), ["update", "block"]);
     assert_eq!(owed(&r, &id), "");
+}
+
+// ---- review leftovers of F2 and F3 -------------------------------------------------------------
+
+#[test]
+fn a_key_stored_while_the_end_of_the_subscription_is_applied_is_blocked_too() {
+    use obop_storage::testing::Flaky;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    let mut windows = 0;
+    // The set-up stores its key after each of the reads of the record in turn: before the
+    // handler has decided, and between its read (which saw no key, so it owes none) and its write.
+    for after in 0..6 {
+        let (flaky, backend) = Flaky::memory();
+        let r = rig_on(backend, RetryPolicy::instant());
+        let (i, _) =
+            r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+                .unwrap();
+        // A set-up that is under way and has made no key yet; the test plays the set-up.
+        r.p.patch(
+            &i.id,
+            &[
+                ("status", J::from("provisioning")),
+                ("stripe_subscription", J::from("sub_acme-shop")),
+            ],
+        )
+        .unwrap();
+        let stored = Arc::new(AtomicBool::new(false));
+        let (same, seen) = (i.id.clone(), stored.clone());
+        flaky.after_the_get_of(
+            TABLE,
+            after,
+            Box::new(move |inner| {
+                let f = inner.get(TABLE, &same).unwrap().unwrap();
+                let no_key = f
+                    .get("ai_key_id")
+                    .and_then(J::as_str)
+                    .unwrap_or("")
+                    .is_empty();
+                // A read after the handler has written its status is too late for this test.
+                if f["status"] == "provisioning" && no_key {
+                    seen.store(true, SeqCst);
+                    let mut p = Fields::new();
+                    p.insert("ai_key_id".into(), J::from("hash-made-meanwhile"));
+                    inner.update(TABLE, &same, &p).unwrap();
+                }
+            }),
+        );
+        deliver(
+            &r.p,
+            "end",
+            &json!({"id": "evt_end", "type": "customer.subscription.deleted", "created": T0,
+                "data": {"object": {"id": "sub_acme-shop"}}})
+            .to_string(),
+        );
+        if !stored.load(SeqCst) {
+            continue;
+        }
+        windows += 1;
+        assert_eq!(
+            status(&r.p, &i.id),
+            "suspended",
+            "key stored after read {after}"
+        );
+        assert!(
+            r.proxy
+                .calls()
+                .contains(&ProxyCall::Block("hash-made-meanwhile".into())),
+            "key stored after read {after}: the key made meanwhile was left open: {:?}",
+            r.proxy.calls()
+        );
+        assert_eq!(owed(&r, &i.id), "", "key stored after read {after}");
+    }
+    // The handler reads the record at least twice before it writes (the copy that finds the
+    // instance, and the one the write rests on).
+    assert!(windows >= 2, "only {windows} windows were tried");
+}
+
+#[test]
+fn a_block_is_written_only_while_the_instance_is_still_suspended() {
+    each_backend(|name, r| {
+        let id = running_instance(&r);
+        let before = key_calls(&r);
+        // Whoever asks has read the instance `suspended`. A payment that resumed it since asked
+        // for the key to be opened, and a block written now would replace that.
+        r.p.sync_key(&id, "block");
+        assert_eq!(
+            key_calls(&r),
+            before,
+            "{name}: the key of a running instance was blocked"
+        );
+        assert_eq!(owed(&r, &id), "", "{name}");
+        // While it is suspended the block is written and applied.
+        r.p.patch(&id, &[("status", J::from("suspended"))]).unwrap();
+        r.p.sync_key(&id, "block");
+        let after = key_calls(&r);
+        assert_eq!(after.len(), before.len() + 1, "{name}: {after:?}");
+        assert_eq!(after.last(), Some(&"block"), "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
 }

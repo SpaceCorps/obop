@@ -17,7 +17,7 @@
 //! instance at once are not ordered by this (the compare-and-set loses no intent, but a slow call
 //! of one can land at the proxy after a newer call of the other).
 
-use crate::{Change, Platform, TABLE, llmproxy, plans};
+use crate::{Change, Platform, TABLE, llmproxy, plans, status_of};
 use obop_storage::Fields;
 use serde_json::Value as J;
 
@@ -104,10 +104,11 @@ fn call(
 impl Platform {
     /// Add the intent `op` to a write of the record `f`, merged with the one it holds. The write
     /// then rests on the intent and the generation it was merged with, so an intent written
-    /// meanwhile makes it lose and the writer decide again. Nothing is added when the instance
-    /// has no key and owes none (there is nothing to change; a key made by an attempt that is
-    /// still under way is looked for again by that attempt), or when what is owed already covers
-    /// `op`.
+    /// meanwhile makes it lose and the writer decide again. Nothing is added when what is owed
+    /// already covers `op`, nor when the instance has no key and owes none: there is nothing to
+    /// change then, but the write rests on there being no key yet, so that the key which an
+    /// attempt that is under way stores meanwhile makes it lose and the writer decides again with
+    /// the key in view (the write would otherwise end the instance and leave its new key open).
     pub(crate) fn owe_key(
         &self,
         f: &Fields,
@@ -117,6 +118,8 @@ impl Platform {
     ) {
         let pending = text(f, "ai_sync");
         if text(f, "ai_key_id").is_empty() && pending.is_empty() {
+            expect.push(("ai_key_id", raw(f, "ai_key_id")));
+            expect.push(("ai_sync", raw(f, "ai_sync")));
             return;
         }
         let (merged, moved) = merge(pending, op);
@@ -139,9 +142,14 @@ impl Platform {
 
     /// Write `op` as the intent of the instance's key and apply it. A refusal of the proxy leaves
     /// the intent on the record, where `reconcile_keys` finds it, so a failed call never leaves
-    /// a key that outlives its subscription for good.
+    /// a key that outlives its subscription for good. A `block` is written only while the
+    /// instance is still `suspended`: whoever asks has read it so, and a payment that resumed it
+    /// since has asked for the key to be opened, which a block written now would replace.
     pub(crate) fn sync_key(&self, id: &str, op: &'static str) {
-        match self.change_if(id, |_| Some(Change::keep().owing(op))) {
+        let decided = self.change_if(id, |f| {
+            (op != "block" || status_of(f) == "suspended").then(|| Change::keep().owing(op))
+        });
+        match decided {
             Ok(_) => {
                 self.apply_key(id);
             }
@@ -163,6 +171,7 @@ impl Platform {
             return false;
         };
         if text(&f, "ai_sync").is_empty() {
+            self.forget_alert(id);
             return false;
         }
         self.alert_if_old(id, &f);
@@ -187,9 +196,11 @@ impl Platform {
             let refused = self.apply_rounds(id, &mut called);
             drop(applying);
             let more = match self.backend.get(TABLE, id) {
-                Ok(Some(f)) => {
-                    !text(&f, "ai_sync").is_empty() && Some(number(&f, "ai_sync_gen")) != refused
+                Ok(Some(f)) if text(&f, "ai_sync").is_empty() => {
+                    self.forget_alert(id);
+                    false
                 }
+                Ok(Some(f)) => Some(number(&f, "ai_sync_gen")) != refused,
                 _ => false,
             };
             if !more {
@@ -258,6 +269,15 @@ impl Platform {
             }
         }
         refused
+    }
+
+    /// The debt of the instance is paid: the memory that it raised an alert is dropped with it
+    /// (a later debt is a new one and alerts once more when it is old).
+    fn forget_alert(&self, id: &str) {
+        self.key_alerted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
     }
 
     /// A change that has waited for more than an hour raises one alert for that debt: the
