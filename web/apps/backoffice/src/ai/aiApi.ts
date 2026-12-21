@@ -70,22 +70,9 @@ export type AiMessage = {
 
 /** What a refused call said: the status and the stable code (`network` when nothing answered). */
 export type AiFail = { ok: false; status: number; code: string; error: string };
-/** `next` is the cursor of the next page, when the server pages the answer. */
-export type AiReply<T> = { ok: true; value: T; next?: string | null } | AiFail;
+export type AiReply<T> = { ok: true; value: T } | AiFail;
 
 const READS = new Set(["status", "list", "get", "search", "autonomy_get"]);
-
-/** The cursor of the next page, wherever the server puts it: beside the value, or inside it. */
-function cursorOf(json: Record<string, unknown>): string | null {
-  const value = json.value;
-  const inner = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  for (const from of [json, inner as Record<string, unknown>])
-    for (const key of ["next_cursor", "next"]) {
-      const v = from[key];
-      if (typeof v === "string" && v) return v;
-    }
-  return null;
-}
 
 async function post<T>(token: string, command: string, body: object = {}): Promise<AiReply<T>> {
   const [model, cmd] = command.split(".") as [string, string];
@@ -109,7 +96,7 @@ async function post<T>(token: string, command: string, body: object = {}): Promi
     throw e;
   }
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (res.ok) return { ok: true, value: json.value as T, next: cursorOf(json) };
+  if (res.ok) return { ok: true, value: json.value as T };
   return {
     ok: false,
     status: res.status,
@@ -134,12 +121,9 @@ const toSession = (r: RawSession): AiSession => ({
 type RawMessage = Omit<AiMessage, "created_at"> & { recorded_at?: string };
 const toMessage = (r: RawMessage): AiMessage => ({ ...r, created_at: r.recorded_at });
 
-async function mapped<A, B>(
-  r: Promise<AiReply<A>>,
-  f: (a: A, next: string | null) => B,
-): Promise<AiReply<B>> {
+async function mapped<A, B>(r: Promise<AiReply<A>>, f: (a: A) => B): Promise<AiReply<B>> {
   const x = await r;
-  return x.ok ? { ok: true, value: f(x.value, x.next ?? null), next: x.next ?? null } : x;
+  return x.ok ? { ok: true, value: f(x.value) } : x;
 }
 
 /** Rows of a list reply: the plain array, or an object that holds them as `rows`. */
@@ -149,8 +133,13 @@ function rowsOf<T>(value: unknown): T[] {
   return Array.isArray(rows) ? (rows as T[]) : [];
 }
 
-/** A page of a list: its rows and the cursor of the next page (null: there is no more). */
-export type Page<T> = { rows: T[]; next: string | null };
+/**
+ * A page of a list: its rows, and where the next page starts (null: there is no more). The server's
+ * `list` answers a plain array and has no cursor, so the place is worked out from how the page was
+ * asked for: the offset of the next page for the chats, and the `seq` the older messages of a chat
+ * lie below.
+ */
+export type Page<T> = { rows: T[]; next: number | null };
 
 /** The reasons a turn is refused that the panel words itself. */
 export type SendProblem = "allowance" | "not_configured" | "disabled" | "network" | "other";
@@ -170,22 +159,30 @@ export const aiStatus = (token: string) =>
   }));
 
 const archivedIs = (archived: boolean) => [{ field: "archived", op: "eq", value: archived }];
-/** The most chats one page of the history holds; more are asked for by the cursor, when there is one. */
+/** The most chats one page of the history holds; more are asked for with `offset`. */
 export const SESSION_PAGE = 200;
-/** The most messages one page of a chat holds (the newest first; older ones by the cursor). */
+/** The most messages one page of a chat holds: the newest first, older ones with `before`. */
 export const MESSAGE_PAGE = 200;
 
-/** The chats, newest first: the live ones, or the archived ones when `archived` is true. */
-export const sessionList = (token: string, opts: { archived?: boolean; cursor?: string } = {}) =>
-  mapped(
+/**
+ * The chats, newest first: the live ones, or the archived ones when `archived` is true. `list`
+ * pages by `limit` and `offset`, so a full page says there may be more (`next` is their offset).
+ */
+export const sessionList = (token: string, opts: { archived?: boolean; offset?: number } = {}) => {
+  const offset = opts.offset ?? 0;
+  return mapped(
     post<unknown>(token, "ai_session.list", {
       filter: archivedIs(!!opts.archived),
       order: [{ field: "modified_at", dir: "desc" }],
       limit: SESSION_PAGE,
-      ...(opts.cursor ? { cursor: opts.cursor } : {}),
+      ...(offset > 0 ? { offset } : {}),
     }),
-    (value, next): Page<AiSession> => ({ rows: rowsOf<RawSession>(value).map(toSession), next }),
+    (value): Page<AiSession> => {
+      const rows = rowsOf<RawSession>(value).map(toSession);
+      return { rows, next: rows.length >= SESSION_PAGE ? offset + rows.length : null };
+    },
   );
+};
 export const sessionSearch = (token: string, query: string) =>
   mapped(post<unknown>(token, "ai_session.search", { q: query, limit: 100 }), (value) =>
     rowsOf<RawSession>(value).map(toSession),
@@ -207,29 +204,37 @@ function inOrder(rows: AiMessage[]): AiMessage[] {
 }
 
 /**
- * One page of a chat: the newest messages (asked newest first, shown oldest first), and the cursor
- * of the older ones when the server has them (`ai_message.list` pages by `limit` and `cursor`).
+ * One page of a chat: the newest messages (asked newest first, shown oldest first), or, with
+ * `before`, the page of those below that `seq` (`ai_message.list` takes `before` beside `limit`).
+ * A full page whose oldest message is not the first of the chat says there are older ones: `next`
+ * is the `seq` to ask below.
  */
-export const messageList = (token: string, session: string, opts: { cursor?: string } = {}) =>
+export const messageList = (token: string, session: string, opts: { before?: number } = {}) =>
   mapped(
     post<unknown>(token, "ai_message.list", {
       filter: [{ field: "session", op: "eq", value: session }],
       order: [{ field: "seq", dir: "desc" }],
       limit: MESSAGE_PAGE,
-      ...(opts.cursor ? { cursor: opts.cursor } : {}),
+      ...(opts.before !== undefined ? { before: opts.before } : {}),
     }),
-    (value, next): Page<AiMessage> => ({
-      rows: inOrder(rowsOf<RawMessage>(value).map(toMessage)),
-      next,
-    }),
+    (value): Page<AiMessage> => {
+      const rows = inOrder(rowsOf<RawMessage>(value).map(toMessage));
+      const oldest = rows[0]?.seq;
+      return {
+        rows,
+        next:
+          rows.length >= MESSAGE_PAGE && typeof oldest === "number" && oldest > 1 ? oldest : null,
+      };
+    },
   );
 
 /**
  * What `ai.send` answered, in full. It answers 200 for every outcome of a turn and says which in
  * `status`: `ok`, `capped`, `rejected`, `unavailable`, `allowance_used`, `failed`, `busy`,
- * `not_configured`, `disabled`, and whatever the server adds later. `notice` is a sentence for the
- * person when the status is not `ok`. `messages` are the rows the turn stored (the person's own
- * first); a reply with none stored nothing.
+ * `rate_limited`, `read_only`, `gone`, `not_configured`, `disabled`, and whatever the server adds
+ * later. `notice` is a sentence for the person when the status is not `ok`. `messages` are the rows
+ * the turn stored (the person's own first and, when the turn ended without an answer, the
+ * assistant's note that says what happened); a reply with none stored nothing.
  */
 export type SendOutcome = {
   status: string;

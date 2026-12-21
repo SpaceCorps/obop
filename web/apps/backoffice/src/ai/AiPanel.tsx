@@ -140,14 +140,16 @@ export function AiPanel({
   useI18n();
   const { draft, active, working, notes, ended } = useAiState();
   const [sessions, setSessions] = useState<AiSession[]>([]);
-  const [moreChats, setMoreChats] = useState<string | null>(null);
+  // Where the next page of chats starts (its offset), or null when the list is all shown.
+  const [moreChats, setMoreChats] = useState<number | null>(null);
   const [loadingChats, setLoadingChats] = useState(false);
   const [listing, setListing] = useState(true);
   const [archived, setArchived] = useState(false);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [messages, setMessages] = useState<AiMessage[]>([]);
-  const [older, setOlder] = useState<string | null>(null);
+  // The `seq` the messages not yet shown lie below, or null when the chat is shown from its start.
+  const [older, setOlder] = useState<number | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -271,10 +273,10 @@ export function AiPanel({
   }
 
   async function loadOlder() {
-    if (!active || !older || loadingOlder) return;
-    const [chat, cursor, mine] = [active, older, reads.current];
+    if (!active || older === null || loadingOlder) return;
+    const [chat, before, mine] = [active, older, reads.current];
     setLoadingOlder(true);
-    const r = await messageList(token, chat, { cursor });
+    const r = await messageList(token, chat, { before });
     setLoadingOlder(false);
     if (reads.current !== mine || !r.ok) return;
     const el = thread.current;
@@ -287,10 +289,10 @@ export function AiPanel({
   }
 
   async function loadMoreChats() {
-    if (!moreChats || loadingChats) return;
-    const [cursor, shown] = [moreChats, archivedRef.current];
+    if (moreChats === null || loadingChats) return;
+    const [offset, shown] = [moreChats, archivedRef.current];
     setLoadingChats(true);
-    const r = await sessionList(token, { archived: shown, cursor });
+    const r = await sessionList(token, { archived: shown, offset });
     setLoadingChats(false);
     if (!r.ok || archivedRef.current !== shown || queryRef.current.trim()) return;
     setSessions((rows) => {
@@ -378,7 +380,7 @@ export function AiPanel({
         setMoreChats(null);
         setArchived(a);
       }}
-      onMore={moreChats ? () => void loadMoreChats() : undefined}
+      onMore={moreChats !== null ? () => void loadMoreChats() : undefined}
       moreBusy={loadingChats}
       onQuery={setQuery}
       onOpen={(id) => void open(id)}
@@ -457,7 +459,7 @@ export function AiPanel({
               </div>
             ) : (
               <>
-                {older && (
+                {older !== null && (
                   <div className="ai-older">
                     <button
                       type="button"

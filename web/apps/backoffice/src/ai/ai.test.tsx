@@ -9,6 +9,7 @@ import { provideCatalogue, setLanguage } from "@obop/ui";
 import { SignIn } from "../SignIn.tsx";
 import { TopBar } from "../Chrome.tsx";
 import { AiEntry, AiPage } from "./AiEntry.tsx";
+import { MESSAGE_PAGE, SESSION_PAGE } from "./aiApi.ts";
 import { AiSettings } from "./AiSettings.tsx";
 import { AutonomySlider } from "./AutonomySlider.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
@@ -24,11 +25,6 @@ let sessions: Record<string, unknown>[];
 let messages: Record<string, unknown>[];
 /** The rows of a chat by its id, where a test wants a chat of its own; any other chat has `messages`. */
 let messagesBy: Record<string, Record<string, unknown>[]>;
-/** The cursors the server hands out, and what they lead to. */
-let sessionNext: string | null;
-let moreSessions: Record<string, unknown>[];
-let messageNext: string | null;
-let olderMessages: Record<string, unknown>[];
 /** The status of each plan the cards ask about (`plan.get`). */
 let plans: Record<string, string>;
 /** While set, `ai_message.list` waits for it (a chat that is slow to load). */
@@ -49,6 +45,22 @@ const json = (code: number, body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 const now = () => new Date().toISOString();
+
+/**
+ * The options a `list` takes (`obop-commands/src/query.rs`), and, on the messages, `session` and
+ * `before`, which the chat commands read before the query does. The real server answers 400 to
+ * any other, `cursor` among them (checked against the built binary), so the stub does too: a panel
+ * that pages by a cursor of its own is refused here as it would be there.
+ */
+const LIST_OPTIONS = ["filter", "order", "limit", "offset", "aggregate", "lang"];
+const refusedOption = (body: Record<string, unknown>, more: string[] = []) => {
+  const bad = Object.keys(body).find((k) => ![...LIST_OPTIONS, ...more].includes(k));
+  return bad
+    ? json(400, {
+        error: `unknown option "${bad}" (use filter, order, limit, offset, aggregate and lang)`,
+      })
+    : null;
+};
 
 // The panel goes on working after a test's last step (a list that is read again, a plan card that asks
 // for its plan), and React reports each such update as "not wrapped in act". They are the point of
@@ -79,10 +91,6 @@ beforeEach(async () => {
     },
   ];
   messagesBy = {};
-  sessionNext = null;
-  moreSessions = [];
-  messageNext = null;
-  olderMessages = [];
   plans = { "plan-9": "waiting" };
   gate = null;
   settingsFail = null;
@@ -113,13 +121,15 @@ beforeEach(async () => {
         case "ai.status":
           return status ? json(200, { value: status }) : json(404, {});
         case "ai_session.list": {
-          // The filter says which half: the live chats or the archived ones.
+          const refused = refusedOption(body);
+          if (refused) return refused;
+          // The filter says which half: the live chats or the archived ones. The page is cut as the
+          // server cuts it: `offset` rows are skipped, then `limit` are taken; the answer is a plain array.
           const archived = JSON.stringify(body.filter ?? []).includes('"value":true');
-          if (body.cursor === "more-chats") return json(200, { value: moreSessions });
-          return json(200, {
-            value: sessions.filter((s) => Boolean(s.archived) === archived),
-            ...(sessionNext && !archived ? { next_cursor: sessionNext } : {}),
-          });
+          const rows = sessions.filter((s) => Boolean(s.archived) === archived);
+          const from = typeof body.offset === "number" ? body.offset : 0;
+          const take = typeof body.limit === "number" ? body.limit : rows.length;
+          return json(200, { value: rows.slice(from, from + take) });
         }
         case "ai_session.search":
           return json(200, {
@@ -133,12 +143,19 @@ beforeEach(async () => {
           return json(200, { value: { id: "s-new", title: "", modified_at: now() } });
         case "ai_message.list": {
           if (gate) await gate;
-          if (body.cursor === "older") return json(200, { value: olderMessages });
+          const refused = refusedOption(body, ["session", "before"]);
+          if (refused) return refused;
           const chat = String((body.filter as { value?: unknown }[] | undefined)?.[0]?.value);
-          return json(200, {
-            value: messagesBy[chat] ?? messages,
-            ...(messageNext ? { next_cursor: messageNext } : {}),
-          });
+          let rows = [...(messagesBy[chat] ?? messages)];
+          // `before` keeps the rows below a `seq`; the newest page is cut after ordering by `seq`.
+          const seqOf = (m: Record<string, unknown>) => m.seq as number;
+          const numbered = rows.every((m) => typeof m.seq === "number");
+          if (typeof body.before === "number")
+            rows = rows.filter((m) => numbered && seqOf(m) < (body.before as number));
+          if (numbered && JSON.stringify(body.order ?? []).includes('"desc"'))
+            rows.sort((a, b) => seqOf(b) - seqOf(a));
+          if (typeof body.limit === "number") rows = rows.slice(0, body.limit);
+          return json(200, { value: rows });
         }
         case "plan.get":
           return plans[String(body.id)]
@@ -272,9 +289,12 @@ describe("the history", () => {
     expect(of("ai_session.list")?.filter).toEqual([{ field: "archived", op: "eq", value: false }]);
     // The newest messages first, so a long chat shows its end; the panel puts them in order.
     expect(of("ai_message.list")?.order).toEqual([{ field: "seq", dir: "desc" }]);
-    // A cursor is sent only after the server has handed one out.
-    expect(of("ai_session.list")).not.toHaveProperty("cursor");
-    expect(of("ai_message.list")).not.toHaveProperty("cursor");
+    // The first read of each is the first page: a limit, and no place to start from. The server
+    // has no cursor (it answers 400 to the option); the pages after the first go by `offset` and `before`.
+    expect(of("ai_session.list")?.limit).toBe(SESSION_PAGE);
+    expect(of("ai_message.list")?.limit).toBe(MESSAGE_PAGE);
+    for (const c of ["ai_session.list", "ai_message.list"])
+      for (const key of ["cursor", "offset", "before"]) expect(of(c)).not.toHaveProperty(key);
   });
 
   it("lists the chats under day headings and opens one", async () => {
@@ -1321,21 +1341,34 @@ describe("the welcome", () => {
 // ---------------------------------------------------------------------------------------------
 
 describe("the history and the long chat", () => {
-  it("asks for the archived chats on their own, and for earlier chats only when the server has them", async () => {
+  it("asks for the archived chats on their own, and for earlier chats by offset when the first page was full", async () => {
     sessions.push({ id: "s3", title: "Archived thing", modified_at: now(), archived: true });
-    sessionNext = "more-chats";
-    moreSessions = [
-      { id: "s9", title: "Much older chat", modified_at: "2019-05-01T10:00:00Z", archived: false },
-    ];
+    // Two live chats are there already; with these the first page is full, and one lies beyond it.
+    for (let i = 0; i < SESSION_PAGE - 2; i++)
+      sessions.push({
+        id: `f${i}`,
+        title: `Filler chat ${i}`,
+        modified_at: "2021-03-01T10:00:00Z",
+        archived: false,
+      });
+    sessions.push({
+      id: "s9",
+      title: "Much older chat",
+      modified_at: "2019-05-01T10:00:00Z",
+      archived: false,
+    });
     await openSheet();
     await act(async () => button("Chat history")!.click());
     await settleAll();
     expect(document.body.textContent).not.toContain("Archived thing");
+    expect(document.body.textContent).not.toContain("Much older chat");
     await act(async () => button("Show earlier chats")!.click());
     await settleAll();
-    expect(
-      calls.some((c) => c.command === "ai_session.list" && c.body.cursor === "more-chats"),
-    ).toBe(true);
+    // The server pages the chats by `limit` and `offset`: the next page starts after the first.
+    const more = calls.filter((c) => c.command === "ai_session.list").at(-1)!;
+    expect(more.body.offset).toBe(SESSION_PAGE);
+    expect(more.body.limit).toBe(SESSION_PAGE);
+    expect(more.body).not.toHaveProperty("cursor");
     expect(document.body.textContent).toContain("Much older chat");
     expect(button("Show earlier chats")).toBeUndefined();
     await act(async () => button("Show archived chats")!.click());
@@ -1357,25 +1390,70 @@ describe("the history and the long chat", () => {
     expect(button("Show earlier chats")).toBeUndefined();
   });
 
-  it("loads older messages in front of the ones shown, when the server has them", async () => {
-    messageNext = "older";
-    olderMessages = [{ id: "m0", role: "user", content: "An earlier question", seq: 0 }];
+  /** `n` rows of one chat, `seq` 1 to `n`; the first is "An earlier question". */
+  const rowsOfChat = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `r${i + 1}`,
+      role: i % 2 ? "assistant" : "user",
+      content: i === 0 ? "An earlier question" : `Row ${i + 1}`,
+      seq: i + 1,
+    }));
+
+  it("loads older messages in front of the ones shown, asking below the oldest `seq` it has", async () => {
+    // Two rows more than a page: the newest page holds seq 3 and up, and two lie before it.
+    messagesBy.s1 = rowsOfChat(MESSAGE_PAGE + 2);
     await openSheet();
     await act(async () => button("Chat history")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settleAll();
     expect(button("Load older messages")).toBeTruthy();
+    expect(q(".ai-thread")!.textContent).not.toContain("An earlier question");
     await act(async () => button("Load older messages")!.click());
     await settleAll();
-    expect(calls.some((c) => c.command === "ai_message.list" && c.body.cursor === "older")).toBe(
-      true,
-    );
+    // The server has no cursor; the older page is asked for below the oldest `seq` shown, 3.
+    const asked = calls.filter((c) => c.command === "ai_message.list").at(-1)!;
+    expect(asked.body.before).toBe(3);
+    expect(asked.body).not.toHaveProperty("cursor");
     const text = q(".ai-thread")!.textContent ?? "";
     expect(text.indexOf("An earlier question")).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf("An earlier question")).toBeLessThan(
-      text.indexOf("Which invoices are overdue?"),
-    );
+    expect(text.indexOf("An earlier question")).toBeLessThan(text.indexOf("Row 3"));
+    // Nothing lies below seq 1, so there is nothing more to load.
     expect(button("Load older messages")).toBeUndefined();
+  });
+
+  it("offers no older messages for a full page that starts at the first message of the chat", async () => {
+    messagesBy.s1 = rowsOfChat(MESSAGE_PAGE);
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Overdue invoices")!.click());
+    await settleAll();
+    expect(q(".ai-thread")!.textContent).toContain("An earlier question");
+    expect(button("Load older messages")).toBeUndefined();
+  });
+
+  it("keeps loading older pages until the first message of a long chat is shown", async () => {
+    // Two and a half pages: three reads, each below the oldest `seq` of the one before.
+    const total = MESSAGE_PAGE * 2 + MESSAGE_PAGE / 2;
+    messagesBy.s1 = rowsOfChat(total);
+    await openSheet();
+    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Overdue invoices")!.click());
+    await settleAll();
+    const reads = () => calls.filter((c) => c.command === "ai_message.list");
+    expect(reads().map((c) => c.body.before)).toEqual([undefined]);
+    await act(async () => button("Load older messages")!.click());
+    await settleAll();
+    await act(async () => button("Load older messages")!.click());
+    await settleAll();
+    // The first read shows seq 301 to 500, the second 101 to 300, the third 1 to 100.
+    expect(reads().map((c) => c.body.before)).toEqual([
+      undefined,
+      total - MESSAGE_PAGE + 1,
+      total - 2 * MESSAGE_PAGE + 1,
+    ]);
+    expect(button("Load older messages")).toBeUndefined();
+    expect(q(".ai-thread")!.textContent).toContain("An earlier question");
+    expect(q(".ai-thread")!.querySelectorAll(".ai-msg").length).toBe(total);
   });
 
   it("puts the rows of a page in the order of the chat, whatever order the server sends them in", async () => {
