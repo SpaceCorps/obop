@@ -82,7 +82,7 @@ impl AuthConfig {
         let keys = match KeyRing::from_env() {
             Ok(k) => {
                 // `KeyRing::current` in the form of a function, so that the scan of the brand
-                // (`obop-http/src/brand_scan_tests.rs`), which counts the calls `.current(` of
+                // (`obop-http/tests/guards/brand_scan_tests.rs`), which counts the calls `.current(` of
                 // this file as reads of the brand reader, finds none here.
                 if KeyRing::current(&k)
                     .is_some_and(|c| c.source() == obop_keys::KeySource::Development)

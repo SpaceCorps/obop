@@ -1229,7 +1229,7 @@ async fn while_the_cell_is_fresh_a_failing_store_is_not_met() {
 }
 
 /// The bound of the reader's cell: the constant `DEFAULT_BOUND` of
-/// `crates/kernel/obop-commands/src/brand/reader.rs`, itself (pinned at two seconds by
+/// `crates/kernel/obop-command-brand/src/brand/reader.rs`, itself (pinned at two seconds by
 /// `brand/tests/cache.rs`). The dispatcher's reader has this bound, and a test in this crate cannot
 /// make it shorter or expire the cell by hand. The tests below that wait for the cell to go stale
 /// wait for the bound the reader has, and not for a copy of it that could drift.

@@ -65,7 +65,7 @@ pub(crate) fn set_brand(app: &App) {
 }
 
 /// The reader of the app keeps a good read for two seconds (`DEFAULT_BOUND` in
-/// `obop-commands/src/brand/reader.rs`, which a test of this crate cannot shorten): wait until the
+/// `obop-command-brand/src/brand/reader.rs`, which a test of this crate cannot shorten): wait until the
 /// cell that the read before `filled` made is stale. The loop is on the clock, so an early wake-up
 /// does not end it early. If the constant grows, the request that the test expects to be refused is
 /// answered 200 and the test fails loudly.

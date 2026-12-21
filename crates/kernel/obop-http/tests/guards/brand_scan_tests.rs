@@ -57,11 +57,11 @@
 //! until it is added to `readers`. It makes a second reader visible; it does not stop one who works
 //! around it. The behaviour is held by `crates/obop/tests/support/brand_row_tests.rs`: with a
 //! row, every output that is pinned is what it was without one (the logo path is the exception: it
-//! answers the artwork with a row, `crates/obop/src/brand_http_tests.rs`).
+//! answers the artwork with a row, `crates/obop/tests/access/brand_http_tests.rs`).
 //! Since S1c the pages of the OAuth authorization flow are the next exception (`oauth_tests/brand.rs`),
 //! and since S1e there are two more: the enrolment texts. With a row the label and `issuer=` of an
 //! authenticator entry and the relying party name of a passkey are the name of the record, and the
-//! enrolment asks the reader for it (`crates/obop/src/brand_enrol_tests.rs`, and the
+//! enrolment asks the reader for it (`crates/obop/tests/access/brand_enrol_tests.rs`, and the
 //! `with_a_brand_row_*` tests of `mfa_tests` and `passkey_tests`).
 
 use crate::src_scan::{Lexed, after_brace, line_of, non_test, read_tree, tree, words};
@@ -3091,7 +3091,7 @@ fn the_scan_of_the_page_context_sees_a_public_field_a_missing_one_and_two() {
 // ---- The scan for literals, extended (slice S3) ------------------------------------------------------
 //
 // From S3 `initialize`, the discovery documents and the title of the OpenAPI document read the row (their
-// tests name the words that change: `crates/obop/src/brand_docs_tests.rs`), and so does the Slack message
+// tests name the words that change: `crates/obop/tests/surfaces/brand_docs_tests.rs`), and so does the Slack message
 // (`crates/modules/connectors/src/tests.rs`), besides the OAuth pages of S1c; the module doc above is
 // the first slice's and is left as it was. The row of `kernel/obop-http/src/lib.rs` in `ALLOWED` says
 // that `api_routes` reads nothing, and that stays true of the scan of that file; the OpenAPI handler

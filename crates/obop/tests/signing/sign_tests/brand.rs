@@ -1144,7 +1144,7 @@ async fn the_door_shows_the_title_of_the_pages_own_language_in_all_seven() {
 // ---- After a good read, and a read that fails in no class of D74 (D74) -----------------------------
 
 /// The half "inside the bound" of the test below, which is a race with the clock: the cell of the
-/// reader is good for two seconds (`DEFAULT_BOUND` in `obop-commands/src/brand/reader.rs`, which a
+/// reader is good for two seconds (`DEFAULT_BOUND` in `obop-command-brand/src/brand/reader.rs`, which a
 /// test of this crate cannot shorten), and a request that comes later than that is a refill, which
 /// the store refuses. The brand is set (which fills the cell), a good page is asked for, the store is
 /// made to refuse, and the next request must be answered from the cell: 200, the brand, and the

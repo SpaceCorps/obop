@@ -155,11 +155,26 @@ docs/  examples/  rfcs/   # specs and research; compiled examples; RFCs
 - **Eligibility and the current pin (RATIFIED, D23, OR-8, I-3).** What "latest" means (the cooldown, the x.y.1 shortcut, the adoption window, the skip list and today's pin with its dated facts) is kept only in [DECISIONS.md section 1.1](DECISIONS.md#11-pin-policy-what-latest-means-d23); this section does not restate it, so the two cannot drift. The engineering mechanics are: a weekly Renovate toolchain group holds the bump until the release is eligible under that rule, and merges it only once debug and release-mode CI pass; never pin a version the dist channel does not serve; a compiler or std advisory overrides the wait on every branch; release branches inside their security-fix window (D85) keep a per-branch toolchain in a digest-pinned builder image, changed only for such an advisory. Re-check through the weekly Renovate group, a nightly beta canary and the six-week release Thursday.
 - **Crate graph.** A strict DAG with `*-api` crates holding types, traits and events only (D27); `unsafe_code` forbidden except in allow-listed crates (Proposed, after Hyperswitch [R06 s3.16]).
 
-#### Stock commands and integration tests
+#### Rust crate boundaries
 
-`crates/obop` assembles the application and handles CLI arguments, authentication and output. The host calls `obop_finance::register` once for the stock financial commands. SIE file operations and typed commands share the same implementation in `obop-finance`. The OAS importer in `obop-import-oas` takes the destination dispatcher and store. Both crates use the dependency-free `obop-account-types` mapping so neither implementation depends on the other (D27).
+`crates/obop` assembles the application. Its CLI modules own the subcommands and pass typed calls to the dispatcher. The host calls `obop_finance::register` once for stock financial commands. SIE file operations and typed commands share the implementation in `obop-finance`. The OAS importer in `obop-import-oas` takes the destination dispatcher and store. Both use the dependency-free `obop-account-types` mapping.
 
-Tests that use the assembled application through its public API live in separate Cargo targets. Run one with `cargo test --locked -p obop --test workflows`, substituting `identity`, `routes` or `signing` for the other suites. Shared fixtures live under `crates/obop/tests/support`. Keep tests of private helpers with their implementation. `cargo test --locked -p obop` includes the integration targets, while `--lib` selects only the host's unit tests.
+Keep business implementations in `crates/modules`. Share contracts through a kernel library or a module's `-api` crate (D27). Only the host links implementations together. Run `cargo test --locked -p obop --test dependencies` to check the workspace graph, including build dependencies.
+
+The existing kernel crates continue to expose their public entry points. Pick the narrowest library that provides the functionality you need. Names in the table omit the `obop-` prefix.
+
+| Area | Libraries and responsibilities |
+| --- | --- |
+| Commands | `command-api` holds values, principals and provider contracts. `command-query`, `command-validation`, `command-brand` and `command-sign` handle queries, field checks, branding and signing utilities. `commands` owns dispatch and transactions. |
+| Storage | `storage-records` defines records, `storage-pool` manages connections, `storage-query` handles query expressions and `storage-modules` handles module SQL. `storage` implements the backends. |
+| Transport | `cli` handles conversion, development principals and output. `http-routes`, `http-session`, `http-openapi` and `http-signing` support the router in `http`. |
+| Identity and external services | `auth-protocols` verifies identity protocols. `connector-core` owns connector policies, queues and credentials. `outbound` handles network requests. |
+| Packages and operations | `pkg-manifest` parses and validates packages. `pkg-catalog` resolves dependencies. `migration-sql` handles DDL and SQL checks. `backup` reads and writes backups, and `backup-schedule` manages schedules and retention. `ops-testkit` provides a fault-injecting store for tests only. |
+| Website and community | `site-render` and `community-render` render pages. `community-data` handles community persistence. |
+
+Run library tests with commands such as `cargo test --locked -p obop-pkg-manifest`. Select a cross-crate suite with `cargo test --locked -p obop-storage --test conformance`, `cargo test --locked -p obop-http --test guards` or `cargo test --locked -p obop-commands --test dispatcher`.
+
+Tests that use the assembled application through its public API live in separate Cargo targets. Run one with `cargo test --locked -p obop --test workflows`, substituting `access`, `identity`, `routes`, `signing`, `surfaces` or `tables` for the other suites. Shared fixtures live under `crates/obop/tests/support`. Keep tests of private helpers with their implementation. `cargo test --locked -p obop` includes the integration targets, while `--lib` selects only the host's unit tests.
 
 ### 2.3 Vite+ and pnpm, driven by `vp`
 

@@ -314,7 +314,7 @@ fn once_the_name_is_repaired_the_next_enrolment_is_made() {
 }
 
 /// A row that exists and has a name that cannot be shown does not stop a second-factor sign-in: the
-/// sign-in writes no name. (The passkey routes: `crates/obop/src/brand_enrol_tests.rs`.)
+/// sign-in writes no name. (The passkey routes: `crates/obop/tests/access/brand_enrol_tests.rs`.)
 #[test]
 fn a_bad_stored_name_still_lets_a_person_who_is_enrolled_sign_in_with_the_code() {
     let r = rig();

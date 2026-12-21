@@ -627,6 +627,24 @@ pub struct Page {
     pub overflow: bool,
 }
 
+impl Page {
+    /// Build a result page using the last returned row as the continuation point.
+    pub fn from_rows(
+        rows: Vec<(String, Fields)>,
+        total: Option<u64>,
+        total_is_estimate: bool,
+        overflow: bool,
+    ) -> Self {
+        Self {
+            last: rows.last().map(|(id, _)| id.clone()),
+            rows,
+            total,
+            total_is_estimate,
+            overflow,
+        }
+    }
+}
+
 /// The period a date or an instant is cut into (D105): the units of `date_trunc` and the labels
 /// that sort in time order as text. A closed set, so a unit and a label form are written into a
 /// statement as constants and never as values.
@@ -777,6 +795,24 @@ pub struct AggPage {
     pub overflow: bool,
 }
 
+impl AggPage {
+    pub fn from_groups(groups: Vec<AggGroup>, total: u64) -> Self {
+        Self {
+            groups,
+            total,
+            overflow: false,
+        }
+    }
+
+    /// The group limit was exceeded. No partial groups are returned.
+    pub fn overflow() -> Self {
+        Self {
+            overflow: true,
+            ..Self::default()
+        }
+    }
+}
+
 /// What a backend can answer in the database (D76). The default is nothing: memory and SQLite
 /// keep the in-memory evaluator.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -798,6 +834,14 @@ pub struct QueryCaps {
 }
 
 impl QueryCaps {
+    /// A backend that executes queries before any collation probes have run.
+    pub fn pushdown() -> Self {
+        Self {
+            pushdown: true,
+            ..Self::default()
+        }
+    }
+
     /// The database's text rules can follow `coll` here.
     pub fn follows(&self, coll: &CollName) -> bool {
         matches!(&self.database, Some((c, true)) if c == coll)
