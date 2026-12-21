@@ -535,14 +535,17 @@ async fn the_openapi_document_has_the_keywords_on_inputs_and_not_on_records() {
                 let fname = f["name"].as_str().unwrap();
                 // A command that is written by hand takes the fields of its shape and no others
                 // (`obop_commands::shapes`); the rest of the model is the server's, and no part of
-                // the input.
-                if obop_commands::shapes::shape(name, "create")
-                    .is_some_and(|s| !s.takes.contains(&fname))
-                {
+                // the input. The length its shape gives a field is the one its handler holds it to,
+                // and the document says that one.
+                let shape = obop_commands::shapes::shape(name, "create");
+                if shape.is_some_and(|s| !s.takes.contains(&fname)) {
                     continue;
                 }
+                let want = shape
+                    .and_then(|s| s.lengths.iter().find(|(field, _, _)| *field == fname))
+                    .map_or_else(|| f["max_length"].clone(), |(_, _, most)| json!(most));
                 assert_eq!(
-                    props[fname]["maxLength"], f["max_length"],
+                    props[fname]["maxLength"], want,
                     "{name}.{fname}: {}",
                     props[fname]
                 );

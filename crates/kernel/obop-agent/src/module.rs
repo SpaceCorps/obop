@@ -32,7 +32,7 @@ pub const AI: &str = "ai";
 /// The longest message a person may send.
 pub const MAX_TEXT_CHARS: usize = 8_000;
 /// The longest title of a session.
-pub const MAX_TITLE_CHARS: usize = 120;
+pub const MAX_TITLE_CHARS: usize = obop_commands::shapes::CHAT_TITLE_MAX as usize;
 
 /// The agent of an instance: its settings from the environment and the model it talks to.
 pub struct Agent {

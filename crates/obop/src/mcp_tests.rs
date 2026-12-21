@@ -1667,5 +1667,18 @@ async fn the_chat_tools_of_a_person_list_what_their_handlers_take() {
         assert_eq!(t["description"], s.summary, "{}", s.command);
         let want: BTreeSet<String> = s.takes.iter().map(|k| k.to_string()).collect();
         assert_eq!(keys(&t), want, "{}", s.command);
+        for (field, fewest, most) in s.lengths {
+            let p = &t["inputSchema"]["properties"][*field];
+            assert_eq!(p["maxLength"], json!(most), "{}.{field}: {p}", s.command);
+            if *fewest > 0 {
+                assert_eq!(p["minLength"], json!(fewest), "{}.{field}: {p}", s.command);
+            } else {
+                assert!(p["minLength"].is_null(), "{}.{field}: {p}", s.command);
+            }
+        }
     }
+    assert_eq!(
+        create["inputSchema"]["properties"]["title"]["maxLength"],
+        120
+    );
 }

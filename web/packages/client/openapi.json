@@ -4010,7 +4010,7 @@
                 "properties": {
                   "title": {
                     "description": "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked)",
-                    "maxLength": 2048,
+                    "maxLength": 120,
                     "type": "string"
                   }
                 },
@@ -4831,7 +4831,8 @@
                   },
                   "title": {
                     "description": "The name of the chat; made from the first message, and the owner can rename it (at most 120 characters) (personal data: agents see it masked)",
-                    "maxLength": 2048,
+                    "maxLength": 120,
+                    "minLength": 1,
                     "type": "string"
                   }
                 },

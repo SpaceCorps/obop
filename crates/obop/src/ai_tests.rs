@@ -3119,6 +3119,57 @@ async fn the_documents_of_the_chat_commands_say_what_the_handlers_take() {
         assert_eq!(after, before, "{f} was written");
     }
 
+    // The length of the title: what the table says is what the handlers hold it to, on both
+    // commands, at the edge and one past it. The chats that `create` makes here are deleted again.
+    let mut made: Vec<String> = Vec::new();
+    for (command, shape) in [("create", create), ("update", update)] {
+        let (field, fewest, most) = shape.lengths[0];
+        assert_eq!(field, "title");
+        let body = |title: String| {
+            let mut b = json!({ "title": title });
+            if command == "update" {
+                b["id"] = json!(id);
+            }
+            b
+        };
+        let path = format!("/api/ai_session/{command}");
+        let long = "t".repeat(most as usize + 1);
+        let (s, b) = post(&w.r, Some(&ada), &path, body(long)).await;
+        assert_eq!(s, 400, "{command}: one character too long: {b}");
+        let edge = "é".repeat(most as usize);
+        let (s, b) = post(&w.r, Some(&ada), &path, body(edge.clone())).await;
+        assert_eq!(
+            s, 200,
+            "{command}: {most} characters (not bytes) are taken: {b}"
+        );
+        if command == "update" {
+            assert_eq!(w.field("ai_session", &id, "title"), json!(edge));
+        } else {
+            made.push(b["value"]["id"].as_str().unwrap().to_string());
+        }
+        if fewest > 0 {
+            let (s, b) = post(&w.r, Some(&ada), &path, body(String::new())).await;
+            assert_eq!(s, 400, "{command}: an empty title: {b}");
+        } else {
+            let (s, b) = post(&w.r, Some(&ada), &path, body(String::new())).await;
+            assert_eq!(
+                s, 200,
+                "{command}: an empty title names the chat later: {b}"
+            );
+            made.push(b["value"]["id"].as_str().unwrap().to_string());
+        }
+    }
+    for chat in made {
+        let (s, b) = post(
+            &w.r,
+            Some(&ada),
+            "/api/ai_session/delete",
+            json!({"id": chat}),
+        )
+        .await;
+        assert_eq!(s, 200, "{b}");
+    }
+
     // delete: the id, and the answer carries the two counts the document names.
     assert_eq!(delete.takes, ["id"]);
     let (s, b) = post(

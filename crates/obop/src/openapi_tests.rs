@@ -429,6 +429,19 @@ fn the_chat_operations_list_what_their_handlers_take_and_say_they_are_for_a_pers
     // The three commands, with the fields written down here as well as read from the table, so a
     // change of the table shows up in this file.
     assert_eq!(keys_of(&body_of("/api/ai_session/create")), set(&["title"]));
+    // The title is at most 120 characters (the handlers refuse more), and an update gives it at
+    // least one.
+    for path in ["/api/ai_session/create", "/api/ai_session/update"] {
+        assert_eq!(
+            body_of(path)["properties"]["title"]["maxLength"],
+            120,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        body_of("/api/ai_session/update")["properties"]["title"]["minLength"],
+        1
+    );
     assert_eq!(
         keys_of(&body_of("/api/ai_session/update")),
         set(&["id", "title", "archived"])
@@ -470,6 +483,24 @@ fn the_chat_operations_list_what_their_handlers_take_and_say_they_are_for_a_pers
             assert!(body["required"].is_null(), "{path}: {body}");
         } else {
             assert_eq!(body["required"], serde_json::json!(s.requires), "{path}");
+        }
+        // The length the handler holds a text field to is the length the document gives it.
+        for (field, fewest, most) in s.lengths {
+            let p = &body["properties"][*field];
+            assert_eq!(
+                p["maxLength"],
+                serde_json::json!(most),
+                "{path}.{field}: {p}"
+            );
+            if *fewest > 0 {
+                assert_eq!(
+                    p["minLength"],
+                    serde_json::json!(fewest),
+                    "{path}.{field}: {p}"
+                );
+            } else {
+                assert!(p["minLength"].is_null(), "{path}.{field}: {p}");
+            }
         }
         // For a person, said in the operation and not left to be guessed.
         assert!(s.summary.contains("a person only"), "{path}: {}", s.summary);

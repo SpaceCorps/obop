@@ -113,6 +113,16 @@ fn shaped(schema: &J, shape: &obop_commands::shapes::Shape) -> J {
     if let Some(props) = out["properties"].as_object_mut() {
         props.retain(|k, _| shape.takes.contains(&k.as_str()));
     }
+    for (field, fewest, most) in shape.lengths {
+        if let Some(p) = out["properties"].get_mut(*field).and_then(J::as_object_mut) {
+            p.insert("maxLength".into(), json!(most));
+            if *fewest > 0 {
+                p.insert("minLength".into(), json!(fewest));
+            } else {
+                p.remove("minLength");
+            }
+        }
+    }
     if shape.requires.is_empty() {
         if let Some(o) = out.as_object_mut() {
             o.remove("required");
