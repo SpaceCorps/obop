@@ -487,6 +487,16 @@ impl Auth {
             .filter(|g| !desired.contains(g))
             .cloned()
             .collect();
+        // With no break-glass administrator asked for, nothing else keeps an administrator: the
+        // list (an entry removed or replaced, a file imported, an address no longer admitted)
+        // does not take platform.admin from the last enabled one.
+        let kept_admin = self.break_glass_min() == 0
+            && out.removed.iter().any(|g| g == ADMIN_GROUP)
+            && u["disabled"].as_bool() != Some(true)
+            && self.other_admins(user).map_err(mfa_to_sso)? == 0;
+        if kept_admin {
+            out.removed.retain(|g| g != ADMIN_GROUP);
+        }
         let mut groups: Vec<String> = held
             .iter()
             .filter(|g| !out.removed.contains(g))
@@ -539,6 +549,14 @@ impl Auth {
                 list(&out.held)
             ));
         }
+        if kept_admin {
+            if detail.is_empty() {
+                detail = format!("the grant list of the Microsoft sign-in ({why})");
+            }
+            detail.push_str(&format!(
+                "; kept: {ADMIN_GROUP} (the last enabled administrator keeps it)"
+            ));
+        }
         if !detail.is_empty() {
             self.event(user, "user_groups", actor, &detail);
         }
@@ -585,11 +603,21 @@ impl Auth {
         open: &Open,
     ) -> Result<Vec<Applied>, SsoError> {
         let mut out = Vec::new();
+        let mut todo = Vec::new();
         for (_, l) in self.governed()? {
             let Some(user) = l["user"].as_str() else {
                 continue;
             };
             let want = self.desired(open, l["email"].as_str())?;
+            todo.push((user.to_string(), want));
+        }
+        // With no break-glass number the last administrator keeps the role (apply_to), so the
+        // accounts that are to have it come first: a role that moves does not stay behind.
+        if self.break_glass_min() == 0 {
+            todo.sort_by_key(|(_, want)| !want.iter().any(|g| g == ADMIN_GROUP));
+        }
+        for (user, want) in todo {
+            let user = user.as_str();
             let a = self.apply_to(user, &want, actor, why)?;
             if !a.changed {
                 // A change of the trust alone changes no group, but it changes what the sessions
@@ -697,11 +725,19 @@ impl Auth {
                 .update(LINK_TABLE, link_id, &p)
                 .map_err(unavailable)?;
         }
+        let want = self.desired(open, email.as_deref())?;
+        // With no break-glass number the last administrator keeps the role (apply_to): the account
+        // signing in gets it before another binding of the address loses it.
+        let admin_first = self.break_glass_min() == 0 && want.iter().any(|g| g == ADMIN_GROUP);
+        if admin_first {
+            self.apply_to(&user, &want, SIGN_IN_ACTOR, "a sign-in")?;
+        }
         if let Some(e) = &email {
             self.take_address(e, link_id, open)?;
         }
-        let want = self.desired(open, email.as_deref())?;
-        self.apply_to(&user, &want, SIGN_IN_ACTOR, "a sign-in")?;
+        if !admin_first {
+            self.apply_to(&user, &want, SIGN_IN_ACTOR, "a sign-in")?;
+        }
         Ok(())
     }
 

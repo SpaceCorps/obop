@@ -880,6 +880,94 @@ fn with_a_number_of_zero_the_open_sign_in_needs_no_local_administrator() {
     );
 }
 
+#[test]
+fn with_a_number_of_zero_the_list_never_takes_the_last_administrator() {
+    let r = rig_with(enforcing());
+    r.a.operator_sso_configure(TENANT, CLIENT, Some(SECRET), Some(true))
+        .unwrap();
+    r.a.set_break_glass_min_for_test(0);
+    set_open(
+        &r,
+        SsoOpenChange {
+            auto_create: Some(true),
+            allowed_domains: Some(vec!["example.test".into()]),
+            default_groups: Some(vec!["staff.user".into()]),
+            trust_idp_for_admins: Some(true),
+        },
+    )
+    .unwrap();
+    let is_admin = |u: &str| groups(&r, u).contains(&ADMIN_GROUP.to_string());
+    grant(&r, ADA, &[ADMIN_GROUP]);
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    // The only administrator keeps the role when its entry is replaced, removed or left out of
+    // an imported file, and at a sign-in whose address is no longer admitted.
+    grant(&r, ADA, &["sales.manager"]);
+    assert!(is_admin(ADA_LOGIN));
+    r.a.operator_grant_remove(ADA).unwrap();
+    assert!(is_admin(ADA_LOGIN));
+    r.a.operator_grants_import(&[], &known(), false).unwrap();
+    assert!(is_admin(ADA_LOGIN));
+    set_open(
+        &r,
+        SsoOpenChange {
+            allowed_domains: Some(vec!["mistyped.test".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    assert!(is_admin(ADA_LOGIN));
+    assert!(events(&r, "user_groups").iter().any(|(_, _, d)| {
+        d.contains("(a sign-in)") && d.contains("the last enabled administrator keeps it")
+    }));
+    // It stays a role of the list: with a second administrator the next apply takes it away.
+    set_open(
+        &r,
+        SsoOpenChange {
+            allowed_domains: Some(vec!["example.test".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // The address is recorded again at a sign-in that admits it.
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    assert!(is_admin(ADA_LOGIN));
+    grant(&r, BOB, &[ADMIN_GROUP]);
+    sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap();
+    r.a.operator_grants_apply().unwrap();
+    assert!(!is_admin(ADA_LOGIN));
+    let bob =
+        r.b.list("auth_user")
+            .unwrap()
+            .into_iter()
+            .map(|(n, _)| n)
+            .find(|n| n != ADA_LOGIN)
+            .unwrap();
+    assert!(is_admin(&bob));
+    // Now that one is the last.
+    r.a.operator_grant_remove(BOB).unwrap();
+    assert!(is_admin(&bob));
+    // An imported file that moves the role leaves it with the new holder only, in either
+    // direction (so whichever account is looked at first).
+    let row = |email: &str| SsoGrantRow {
+        line: 2,
+        email: email.into(),
+        groups: vec![ADMIN_GROUP.to_string()],
+    };
+    r.a.operator_grants_import(&[row(ADA)], &known(), false)
+        .unwrap();
+    assert!(is_admin(ADA_LOGIN) && !is_admin(&bob));
+    r.a.operator_grants_import(&[row(BOB)], &known(), false)
+        .unwrap();
+    assert!(!is_admin(ADA_LOGIN) && is_admin(&bob));
+    // So does a sign-in that takes the address of the only administrator.
+    r.a.operator_grants_import(&[row(ADA)], &known(), false)
+        .unwrap();
+    assert!(is_admin(ADA_LOGIN) && !is_admin(&bob));
+    sign_in(&r, &person(&r, BOB_OID, ADA)).unwrap();
+    assert!(!is_admin(ADA_LOGIN) && is_admin(&bob));
+}
+
 /// `solo`, an administrator with a password and an app, and two who sign in with Microsoft only:
 /// `boss`, made so by hand, and the one the grant list made (`ADA_LOGIN`). Only a number of 0 (or
 /// 1) lets `boss` be made Microsoft-only beside one local administrator. The number is left at 0.
