@@ -92,6 +92,30 @@
       "slug": "asa-oberg"
     },
     {
+      "name": "Cafe\u0301 Cre\u0300me",
+      "slug": "cafe-creme"
+    },
+    {
+      "name": "Zo\u0308e Co",
+      "slug": "zoe-co"
+    },
+    {
+      "name": "A\u0308\u0301bc",
+      "slug": "abc"
+    },
+    {
+      "name": "\u0301abc",
+      "error": "characters"
+    },
+    {
+      "name": "abc1\u0301",
+      "error": "characters"
+    },
+    {
+      "name": "abc \u0301d",
+      "error": "characters"
+    },
+    {
       "name": "ab",
       "error": "length"
     },
