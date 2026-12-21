@@ -13,8 +13,8 @@ use crate::mfa::EVENT_TABLE;
 use crate::mfa_tests::{PW, Rig, T0, enforcing, enrol, rig_with, user_with};
 use crate::{Auth, AuthConfig};
 use obop_commands::{
-    ADMIN_GROUP, Authenticator, LoginOutcome, MfaError, Principal, SsoApi, SsoError, SsoGrantRow,
-    SsoIdentity, SsoOpenChange,
+    ADMIN_GROUP, AccountsApi, Authenticator, BREAK_GLASS_MIN, LoginOutcome, MfaApi, MfaError,
+    Principal, SsoApi, SsoError, SsoGrantRow, SsoIdentity, SsoOpenChange, break_glass_min_from,
 };
 use serde_json::{Value as J, json};
 
@@ -810,6 +810,267 @@ fn the_open_sign_in_is_switched_on_only_with_two_break_glass_administrators() {
         r.a.operator_sso_status().unwrap()["provider"]["auto_create"],
         true
     );
+}
+
+// ---- the number of local administrators (OBOP_SSO_BREAK_GLASS_MIN) -----------------------------
+
+#[test]
+fn the_break_glass_number_is_two_unless_the_setting_is_a_whole_number() {
+    // Unset, empty, not a number, negative and a number too large to hold: the rule stays.
+    for v in [
+        None,
+        Some(""),
+        Some("   "),
+        Some("two"),
+        Some("2.0"),
+        Some("-1"),
+        Some("-0"),
+        Some("99999999999999999999999999"),
+    ] {
+        assert_eq!(break_glass_min_from(v), 2, "{v:?}");
+    }
+    for (v, n) in [("0", 0), ("1", 1), ("3", 3), (" 3\n", 3)] {
+        assert_eq!(break_glass_min_from(Some(v)), n, "{v:?}");
+    }
+    assert_eq!(BREAK_GLASS_MIN, 2);
+    // A test rig takes the default, not the environment of whoever runs the tests.
+    assert_eq!(rig_with(AuthConfig::insecure_dev()).a.break_glass_min(), 2);
+}
+
+#[test]
+fn with_a_number_of_zero_the_open_sign_in_needs_no_local_administrator() {
+    // Administrators must have a second factor here: `trust_idp_for_admins` is what spares the
+    // administrator from the list an obop one, as with any number.
+    let r = rig_with(enforcing());
+    r.a.operator_sso_configure(TENANT, CLIENT, Some(SECRET), Some(true))
+        .unwrap();
+    let on = SsoOpenChange {
+        auto_create: Some(true),
+        allowed_domains: Some(vec!["example.test".into()]),
+        default_groups: Some(vec!["staff.user".into()]),
+        trust_idp_for_admins: Some(true),
+    };
+    let e = set_open(&r, on.clone()).unwrap_err();
+    assert!(e.contains("at least 2 administrators"), "{e}");
+    r.a.set_break_glass_min_for_test(0);
+    assert_eq!(set_open(&r, on).unwrap()["auto_create"], true);
+    // The first sign-in makes a Microsoft-only account with platform.admin and a whole session.
+    grant(&r, ADA, &[ADMIN_GROUP]);
+    let (name, out) = sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    assert_eq!(name, ADA_LOGIN);
+    let (token, limited) = session(&out);
+    assert!(!limited);
+    let p = r.a.resolve(&token).unwrap();
+    assert!(p.groups.contains(ADMIN_GROUP) && !p.mfa_limited);
+    // An entry added later gives it at once to an account that exists.
+    sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap();
+    let done = grant(&r, BOB, &[ADMIN_GROUP]);
+    assert_eq!(done["applied"][0]["added"], json!([ADMIN_GROUP]));
+    assert_eq!(done["applied"][0]["held"], json!([]));
+    // There is no local administrator, and that is enough.
+    let s = r.a.operator_sso_status().unwrap();
+    assert_eq!(s["break_glass"], json!([]));
+    assert_eq!(s["break_glass_enough"], true);
+    assert_eq!(accounts(&r), 2);
+    assert!(
+        r.b.list("auth_user")
+            .unwrap()
+            .iter()
+            .all(|(_, u)| u["sso_only"] == true)
+    );
+}
+
+/// `solo`, an administrator with a password and an app, and two who sign in with Microsoft only:
+/// `boss`, made so by hand, and the one the grant list made (`ADA_LOGIN`). Only a number of 0 (or
+/// 1) lets `boss` be made Microsoft-only beside one local administrator. The number is left at 0.
+fn solo_and_two_microsoft_only_administrators() -> Rig {
+    let r = rig_with(AuthConfig::insecure_dev());
+    user_with(&r.a, "solo", &[ADMIN_GROUP]);
+    enrol(&r.a, "solo");
+    user_with(&r.a, "boss", &[ADMIN_GROUP]);
+    r.a.operator_sso_configure(TENANT, CLIENT, Some(SECRET), Some(true))
+        .unwrap();
+    r.a.operator_sso_bind("boss", BOB_OID).unwrap();
+    sign_in(&r, &person(&r, BOB_OID, "boss@elsewhere.test")).unwrap();
+    let e = r.a.operator_sso_only("boss", true).unwrap_err();
+    assert!(e.contains("at least 2 other enabled administrators"), "{e}");
+    r.a.set_break_glass_min_for_test(0);
+    r.a.operator_sso_only("boss", true).unwrap();
+    set_open(
+        &r,
+        SsoOpenChange {
+            auto_create: Some(true),
+            allowed_domains: Some(vec!["example.test".into()]),
+            default_groups: None,
+            trust_idp_for_admins: Some(true),
+        },
+    )
+    .unwrap();
+    grant(&r, ADA, &[ADMIN_GROUP]);
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    r
+}
+
+#[test]
+fn with_zero_the_last_local_administrator_goes_once_any_other_administrator_remains() {
+    let r = solo_and_two_microsoft_only_administrators();
+    let actor = admin("boss");
+    let to_base = ["base.user".to_string()];
+    // With 2 the administrators who sign in with Microsoft only do not count, as before.
+    r.a.set_break_glass_min_for_test(2);
+    for refusal in [
+        r.a.set_user_disabled(&actor, "solo", true),
+        r.a.offboard_user(&actor, "solo", "").map(|_| ()),
+        r.a.set_user_groups(&actor, "solo", &to_base, &known())
+            .map(|_| ()),
+    ] {
+        let m = format!("{:?}", refusal.unwrap_err());
+        assert!(
+            m.contains("last enabled administrator") && m.contains("not counted"),
+            "{m}"
+        );
+    }
+    // With 0 each of them is allowed.
+    r.a.set_break_glass_min_for_test(0);
+    r.a.set_user_groups(&actor, "solo", &to_base, &known())
+        .unwrap();
+    assert!(!groups(&r, "solo").contains(&ADMIN_GROUP.to_string()));
+    r.a.set_user_groups(&actor, "solo", &[ADMIN_GROUP.to_string()], &known())
+        .unwrap();
+    r.a.set_user_disabled(&actor, "solo", true).unwrap();
+    r.a.set_user_disabled(&actor, "solo", false).unwrap();
+    r.a.offboard_user(&actor, "solo", "left").unwrap();
+    // Two are left, one made Microsoft-only by hand and one from the grant list, and each counts
+    // for the other...
+    r.a.operator_set_disabled("boss", true).unwrap();
+    // ...and the last enabled administrator of all stays, whoever asks.
+    for refusal in [
+        r.a.set_user_disabled(&actor, ADA_LOGIN, true),
+        r.a.offboard_user(&actor, ADA_LOGIN, "").map(|_| ()),
+        r.a.set_user_groups(&actor, ADA_LOGIN, &to_base, &known())
+            .map(|_| ()),
+    ] {
+        let m = format!("{:?}", refusal.unwrap_err());
+        assert!(
+            m.contains("last enabled administrator") && !m.contains("not counted"),
+            "{m}"
+        );
+    }
+    let e = r.a.operator_set_disabled(ADA_LOGIN, true).unwrap_err();
+    assert!(e.contains("last enabled administrator"), "{e}");
+    assert!(r.a.operator_offboard(ADA_LOGIN, "").is_err());
+    assert!(
+        r.a.operator_set_groups(ADA_LOGIN, &to_base, &known())
+            .is_err()
+    );
+    assert!(groups(&r, ADA_LOGIN).contains(&ADMIN_GROUP.to_string()));
+    // The one that was disabled counts again once it is enabled.
+    r.a.operator_set_disabled("boss", false).unwrap();
+    r.a.operator_set_disabled(ADA_LOGIN, true).unwrap();
+}
+
+#[test]
+fn with_zero_no_change_is_refused_for_the_way_in_without_microsoft() {
+    // Two local administrators and one Microsoft-only account: with 2, whatever takes a local
+    // sign-in away from one of them is refused.
+    let r = world_with(AuthConfig::insecure_dev());
+    user_with(&r.a, "ada", &["base.user"]);
+    r.a.operator_sso_bind("ada", ADA_OID).unwrap();
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    r.a.operator_sso_only("ada", true).unwrap();
+    let root = admin("root1");
+    let to_base = ["base.user".to_string()];
+    for refusal in [
+        r.a.set_user_disabled(&root, "root2", true),
+        r.a.offboard_user(&root, "root2", "").map(|_| ()),
+        r.a.set_user_groups(&root, "root2", &to_base, &known())
+            .map(|_| ()),
+        r.a.admin_reset(&root, "root2"),
+    ] {
+        let m = format!("{:?}", refusal.unwrap_err());
+        assert!(m.contains("fewer than 2"), "{m}");
+    }
+    // With 0 none is. The guard of the second factors (an app or a passkey) is the same one.
+    r.a.set_break_glass_min_for_test(0);
+    assert_eq!(r.a.break_glass_shortfall("root2").unwrap(), None);
+    r.a.admin_reset(&root, "root2").unwrap();
+    r.a.set_user_groups(&root, "root2", &to_base, &known())
+        .unwrap();
+    r.a.set_user_groups(&root, "root2", &[ADMIN_GROUP.to_string()], &known())
+        .unwrap();
+    r.a.set_user_disabled(&root, "root2", true).unwrap();
+    r.a.set_user_disabled(&root, "root2", false).unwrap();
+    r.a.offboard_user(&root, "root2", "").unwrap();
+    // Nor is the operator warned.
+    r.a.operator_reset_mfa("root1").unwrap();
+    for kind in ["reset", "user_disable", "user_offboard", "user_groups"] {
+        let lines = events(&r, kind);
+        assert!(!lines.is_empty(), "{kind}");
+        assert!(
+            lines.iter().all(|(_, _, d)| !d.contains("WARNING")),
+            "{lines:?}"
+        );
+    }
+}
+
+#[test]
+fn another_number_behaves_as_two_did() {
+    let r = world_with(AuthConfig::insecure_dev());
+    r.a.set_break_glass_min_for_test(3);
+    let on = SsoOpenChange {
+        auto_create: Some(true),
+        allowed_domains: Some(vec!["example.test".into()]),
+        ..Default::default()
+    };
+    let e = set_open(&r, on.clone()).unwrap_err();
+    assert!(
+        e.contains("at least 3 administrators") && e.contains("there are 2 now"),
+        "{e}"
+    );
+    assert_eq!(
+        r.a.operator_sso_status().unwrap()["break_glass_enough"],
+        false
+    );
+    user_with(&r.a, "root3", &[ADMIN_GROUP]);
+    enrol(&r.a, "root3");
+    set_open(&r, on).unwrap();
+    assert_eq!(
+        r.a.operator_sso_status().unwrap()["break_glass_enough"],
+        true
+    );
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    // One of the three goes (the operator is warned, not stopped): the platform.admin of the list
+    // is held back and no account is made.
+    r.a.operator_set_disabled("root3", true).unwrap();
+    assert!(
+        events(&r, "user_disable")
+            .iter()
+            .any(|(_, _, d)| d.contains("WARNING") && d.contains("fewer than 3"))
+    );
+    let done = grant(&r, ADA, &[ADMIN_GROUP]);
+    assert_eq!(done["applied"][0]["held"], json!([ADMIN_GROUP]));
+    assert!(
+        events(&r, "user_groups")
+            .iter()
+            .any(|(_, _, d)| d.contains("at least 3 administrators"))
+    );
+    let e = refused(sign_in(&r, &person(&r, BOB_OID, BOB)));
+    assert!(
+        e.contains("fewer than 3 administrators") && e.contains("(2 now)"),
+        "{e}"
+    );
+    // An account is made Microsoft-only only with three others.
+    user_with(&r.a, "carol", &["base.user"]);
+    r.a.operator_sso_bind("carol", CAT_OID).unwrap();
+    sign_in(&r, &person(&r, CAT_OID, "carol@elsewhere.test")).unwrap();
+    let e = r.a.operator_sso_only("carol", true).unwrap_err();
+    assert!(e.contains("at least 3 other enabled administrators"), "{e}");
+    r.a.operator_set_disabled("root3", false).unwrap();
+    r.a.operator_sso_only("carol", true).unwrap();
+    // And a request that would leave two is refused.
+    let refusal = r.a.set_user_disabled(&admin("root1"), "root2", true);
+    let m = format!("{:?}", refusal.unwrap_err());
+    assert!(m.contains("fewer than 3"), "{m}");
 }
 
 // ---- the file form, the log, the address ------------------------------------------------------------

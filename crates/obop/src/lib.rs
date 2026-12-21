@@ -265,7 +265,8 @@ const USAGE: &str = "usage: obop <command>
   admin sso bind USER OID | unbind USER         bind an existing account to a person's object id in the directory, or remove that
   admin sso only USER on|off                    make USER sign in with Microsoft only (needs a binding, one sign-in with the button
                                                 after it, and two other administrators who keep a password
-                                                and a second factor), or turn that off
+                                                and a second factor; OBOP_SSO_BREAK_GLASS_MIN sets another
+                                                number, 0 asks for none), or turn that off
   admin sso set auto_create|trust_idp_for_admins on|off
   admin sso set allowed_domains|default_groups LIST
                                                 the open sign-in (D106): make an account at a person's first Microsoft sign-in

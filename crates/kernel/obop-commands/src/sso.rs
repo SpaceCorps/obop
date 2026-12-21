@@ -8,6 +8,47 @@
 //! verified and dropped; no token of the provider is stored.
 
 use crate::{LoginOutcome, MfaError, Principal};
+use std::io::Write;
+
+/// The administrators who keep a sign-in of their own (password and a second factor) while accounts
+/// sign in with Microsoft only, when the server says no other number (D91 decision 6).
+pub const BREAK_GLASS_MIN: usize = 2;
+
+/// The server setting that replaces [`BREAK_GLASS_MIN`]: a whole number. 0 asks for none, for an
+/// instance that signs in with Microsoft only; the way in when Microsoft cannot be reached is then a
+/// shell on the server.
+pub const BREAK_GLASS_MIN_VAR: &str = "OBOP_SSO_BREAK_GLASS_MIN";
+
+/// The number a value of [`BREAK_GLASS_MIN_VAR`] says. A value that is unset, empty, negative or
+/// otherwise no whole number is [`BREAK_GLASS_MIN`]: a mistake in the setting never takes the rule
+/// away. A function of its own, so a test can hold the rule without changing the environment of the
+/// process.
+pub fn break_glass_min_from(value: Option<&str>) -> usize {
+    value
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(BREAK_GLASS_MIN)
+}
+
+/// [`break_glass_min_from`] of the environment of the process: what the server and the
+/// `obop admin` commands both read. A value that is set and is no whole number is named on standard
+/// error, once for the process (the value itself is not echoed).
+pub fn break_glass_min_from_env() -> usize {
+    let value = std::env::var_os(BREAK_GLASS_MIN_VAR).map(|v| v.to_string_lossy().into_owned());
+    if value
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|v| !v.is_empty() && v.parse::<usize>().is_err())
+    {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            let _ = writeln!(
+                std::io::stderr(),
+                "warning: {BREAK_GLASS_MIN_VAR} is not a whole number: {BREAK_GLASS_MIN} is used"
+            );
+        });
+    }
+    break_glass_min_from(value.as_deref())
+}
 
 /// What a line of [`SsoApi::audit_throttled`] is about. A fixed set: it is part of the key under
 /// which a line is counted, so a caller cannot choose it, and it decides which hourly ceiling
@@ -395,8 +436,9 @@ pub trait SsoApi: Send + Sync {
     fn unbind(&self, admin: &Principal, user: &str) -> Result<serde_json::Value, SsoError>;
 
     /// Make the account SSO-only (it refuses the password and the passkey on its own) or turn
-    /// that off. Turning it on needs a binding, and leaves at least two other enabled
-    /// administrators that are not SSO-only and hold a working second factor (break-glass).
+    /// that off. Turning it on needs a binding, and leaves at least [`BREAK_GLASS_MIN`] (the
+    /// server's [`BREAK_GLASS_MIN_VAR`]; 0 asks for none) other enabled administrators that are
+    /// not SSO-only and hold a working second factor (break-glass).
     fn set_sso_only(
         &self,
         admin: &Principal,

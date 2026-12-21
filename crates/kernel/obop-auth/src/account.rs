@@ -643,15 +643,17 @@ impl Auth {
         let is_admin = str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP);
         let was = u["disabled"].as_bool() == Some(true);
         // The rule counts the administrators who sign in without Microsoft only (D91): an
-        // account that has no sign-in of its own does not keep the instance reachable. A refused
-        // list is the store's trouble, not "none".
-        if disabled && !was && is_admin && self.other_local_admins(&target)? == 0 {
+        // account that has no sign-in of its own does not keep the instance reachable (with
+        // `OBOP_SSO_BREAK_GLASS_MIN` 0 every administrator counts). A refused list is the store's
+        // trouble, not "none".
+        if disabled && !was && is_admin && self.other_admins(&target)? == 0 {
             return Err(MfaError::Invalid(format!(
                 "the last enabled administrator cannot be disabled{}",
                 self.microsoft_only_admins_note()
             )));
         }
-        // While accounts depend on Microsoft, two administrators keep a sign-in of their own.
+        // While accounts depend on Microsoft, the break-glass administrators (2 unless the server
+        // says another number) keep a sign-in of their own.
         let warning = if disabled && !was {
             self.guard_break_glass(&target, actor_user.is_none())?
         } else {

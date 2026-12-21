@@ -894,7 +894,8 @@ impl PasskeyApi for Auth {
             ));
         }
         // The last passkey of an administrator who has no authenticator app that works: while
-        // accounts depend on Microsoft, two administrators keep a sign-in of their own (D91).
+        // accounts depend on Microsoft, the break-glass administrators keep a sign-in of their own
+        // (D91; `break_glass_min`).
         if left == 0 && !self.working_totp(name, &self.user_record(name)?) {
             self.guard_break_glass(name, false)?;
         }

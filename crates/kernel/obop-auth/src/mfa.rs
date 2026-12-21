@@ -1024,7 +1024,7 @@ impl MfaApi for Auth {
             )));
         }
         // The reset takes every second factor of the account: while accounts depend on Microsoft,
-        // two administrators keep a sign-in of their own (D91).
+        // the break-glass administrators keep a sign-in of their own (D91; `break_glass_min`).
         self.guard_break_glass(&target, false)?;
         let previous = self.owe_revocation(&target, "mfa_reset", None)?;
         let before = obop_storage::fault::change_count();

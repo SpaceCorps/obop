@@ -326,13 +326,14 @@ impl Auth {
                         .into(),
                 ));
             }
-            if u["disabled"].as_bool() != Some(true) && self.other_local_admins(&target)? == 0 {
+            if u["disabled"].as_bool() != Some(true) && self.other_admins(&target)? == 0 {
                 return Err(MfaError::Invalid(format!(
                     "the last enabled administrator keeps the group; make another administrator first{}",
                     self.microsoft_only_admins_note()
                 )));
             }
-            // While accounts depend on Microsoft, two administrators keep a sign-in of their own.
+            // While accounts depend on Microsoft, the break-glass administrators keep a sign-in
+            // of their own.
             if u["disabled"].as_bool() != Some(true)
                 && let Some(w) = self.guard_break_glass(&target, actor_user.is_none())?
             {
@@ -389,13 +390,14 @@ impl Auth {
         let u = self.known_user(&target)?;
         let is_admin = str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP);
         let enabled_now = u["disabled"].as_bool() != Some(true);
-        if is_admin && enabled_now && self.other_local_admins(&target)? == 0 {
+        if is_admin && enabled_now && self.other_admins(&target)? == 0 {
             return Err(MfaError::Invalid(format!(
                 "the last enabled administrator cannot be offboarded{}",
                 self.microsoft_only_admins_note()
             )));
         }
-        // While accounts depend on Microsoft, two administrators keep a sign-in of their own.
+        // While accounts depend on Microsoft, the break-glass administrators keep a sign-in of
+        // their own.
         let warning = if enabled_now {
             self.guard_break_glass(&target, actor_user.is_none())?
         } else {

@@ -10,7 +10,7 @@ use obop_storage::{Backend, Fields};
 use serde_json::{Value as J, json};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod account;
@@ -49,6 +49,9 @@ pub struct Auth {
     /// The groups of the first administrator made on the set-up page (`enable_setup`); unset: the
     /// page is off.
     setup_groups: std::sync::OnceLock<Vec<String>>,
+    /// The administrators who have to keep a sign-in of their own while accounts sign in with
+    /// Microsoft only ([`Auth::break_glass_min`]). Atomic so a test can set it on a shared `Auth`.
+    break_glass_min: AtomicUsize,
 }
 
 fn now_system() -> u64 {
@@ -116,6 +119,7 @@ impl Auth {
             fake_now: AtomicU64::new(0),
             oidc_authority: std::sync::RwLock::new(oidc::authority_from_env()),
             setup_groups: std::sync::OnceLock::new(),
+            break_glass_min: AtomicUsize::new(obop_commands::break_glass_min_from_env()),
         }
     }
 
@@ -132,8 +136,24 @@ impl Auth {
             // A test chooses its authority (`set_oidc_authority_for_test`); the environment of the
             // process that runs the tests does not.
             oidc_authority: std::sync::RwLock::new(None),
+            // Nor the break-glass number (`set_break_glass_min_for_test`).
+            break_glass_min: AtomicUsize::new(obop_commands::BREAK_GLASS_MIN),
             ..Self::with_config(backend, config)
         }
+    }
+
+    /// The number of administrators who have to keep a sign-in of their own (password and a second
+    /// factor, not Microsoft-only, not from the grant list) while accounts sign in with Microsoft
+    /// only: what `OBOP_SSO_BREAK_GLASS_MIN` says, 2 otherwise. 0 asks for none. Read when the
+    /// `Auth` is made, so the server and the `obop admin` commands read it the same way.
+    pub fn break_glass_min(&self) -> usize {
+        self.break_glass_min.load(Ordering::Relaxed)
+    }
+
+    /// For tests: [`Auth::break_glass_min`] of this `Auth`, without changing the environment.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_break_glass_min_for_test(&self, min: usize) {
+        self.break_glass_min.store(min, Ordering::Relaxed);
     }
 
     pub fn user_count(&self) -> usize {
