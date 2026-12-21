@@ -1072,7 +1072,7 @@ fn two_events_made_in_the_same_second_are_both_applied_in_the_order_they_arrive(
 
 #[test]
 fn an_event_that_failed_after_its_time_was_written_is_applied_by_the_retry_of_the_same_event() {
-    use obop_storage::testing::{Flaky, Mode};
+    use obop_storage::testing::Flaky;
     let (flaky, backend) = Flaky::memory();
     let r = rig_with(FakeStripe::new(), backend);
     let tok = account(&r);
@@ -1085,12 +1085,10 @@ fn an_event_that_failed_after_its_time_was_written_is_applied_by_the_retry_of_th
         json!({"subscription": sub}),
     );
     // The first write of the event is the time of the newest event of its kind; the store
-    // refuses every write after it, so the change of status fails and Stripe is told to retry.
+    // refuses every atomic write after it (the change of status is a compare-and-set), so the
+    // change of status fails and Stripe is told to retry.
     let refuse = flaky.clone();
-    flaky.after_the_next_update_of(
-        TABLE,
-        Box::new(move |_| refuse.refuse_model(TABLE, Mode::Updates)),
-    );
+    flaky.after_the_next_update_of(TABLE, Box::new(move |_| refuse.refuse_applies(5)));
     assert!(matches!(deliver(&r.p, &paid), Err(HookError::Failed(_))));
     assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "past_due");
     assert_eq!(

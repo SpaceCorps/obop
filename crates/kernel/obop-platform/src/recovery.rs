@@ -442,32 +442,35 @@ impl Platform {
     }
 
     fn provisioned(&self, id: &str, p: provision::Provisioned) {
+        let mut patch = Fields::new();
+        patch.insert("phase".into(), J::from(""));
+        patch.insert("error".into(), J::from(""));
+        patch.insert("failure".into(), J::from(""));
+        patch.insert("url".into(), J::from(p.url));
+        patch.insert("external_id".into(), J::from(p.external_id));
+        patch.insert("lease_until".into(), J::from(0u64));
+        patch.insert("attempt_started_at".into(), J::from(0u64));
+        patch.insert("next_attempt_at".into(), J::from(0u64));
+        // The instance is `running` only if it is still `provisioning` at the moment of the
+        // write, by compare-and-set: an end of the subscription (`suspended`) that lands between
+        // a read and a write is not overwritten, whichever lock the event takes. The service
+        // exists either way, so what the set-up made (its address and its provider id, which a
+        // later teardown needs) is written whatever became of the status.
+        let mut running = patch.clone();
+        running.insert("status".into(), J::from("running"));
+        if self.finish_record_if(id, &running, &[("status", J::from("provisioning"))]) {
+            return;
+        }
+        self.finish_record(id, &patch);
         // An instance whose subscription ended while it was being set up stays what it became.
-        let status = {
-            let _g = patient(|| self.backend.lock("platform.instances")).ok();
-            let status = patient(|| self.backend.get(TABLE, id))
-                .ok()
-                .flatten()
-                .and_then(|f| f.get("status").and_then(J::as_str).map(String::from))
-                .unwrap_or_default();
-            let mut patch = Fields::new();
-            if status == "provisioning" {
-                patch.insert("status".into(), J::from("running"));
-            }
-            patch.insert("phase".into(), J::from(""));
-            patch.insert("error".into(), J::from(""));
-            patch.insert("failure".into(), J::from(""));
-            patch.insert("url".into(), J::from(p.url));
-            patch.insert("external_id".into(), J::from(p.external_id));
-            patch.insert("lease_until".into(), J::from(0u64));
-            patch.insert("attempt_started_at".into(), J::from(0u64));
-            patch.insert("next_attempt_at".into(), J::from(0u64));
-            self.finish_record(id, &patch);
-            status
-        };
         // The end of the subscription asked for a block while this attempt had made no key yet,
-        // so the block found nothing to do. The key made since is blocked here, after the lock is
-        // let go (the call to the proxy is a network call).
+        // so the block found nothing to do: the key made since is blocked here (the call to the
+        // proxy is a network call, so no lock is held).
+        let status = patient(|| self.backend.get(TABLE, id))
+            .ok()
+            .flatten()
+            .and_then(|f| f.get("status").and_then(J::as_str).map(String::from))
+            .unwrap_or_default();
         if status == "suspended" {
             self.sync_key(id, "block");
         }
@@ -561,7 +564,7 @@ impl Platform {
         std::thread::spawn(move || me.run_deletion(&id));
     }
 
-    fn run_deletion(self: &Arc<Self>, id: &str) {
+    pub(crate) fn run_deletion(self: &Arc<Self>, id: &str) {
         let Some(_claim) = self.claim(id, "deleting") else {
             return;
         };
@@ -570,10 +573,17 @@ impl Platform {
         };
         let g = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
         let (slug, ext) = (g("slug"), g("external_id"));
+        // The shortcut for an instance that was never paid for holds only while the record still
+        // shows that nothing was made for it: whatever a set-up left on it since the flag was
+        // written (a service, a key, an attempt) is torn down, not skipped. The provisioner's
+        // `delete` is safe on what does not exist.
         let never_started = f
             .get("delete_never_started")
             .and_then(J::as_bool)
-            .unwrap_or(false);
+            .unwrap_or(false)
+            && ext.is_empty()
+            && g("ai_key_id").is_empty()
+            && f.get("provision_attempts").and_then(J::as_u64).unwrap_or(0) == 0;
         let report = |ph: &str| self.set_phase(id, ph);
         let torn = if never_started {
             Ok(())
@@ -586,15 +596,49 @@ impl Platform {
         let deleted = torn.is_ok();
         match torn {
             Ok(()) => {
-                patch.insert("status".into(), J::from("deleted"));
                 // The key and the subscription end with the instance (D110). What is owed is
                 // written in the same step as the end, so a stop between the two leaves a
-                // record the reconciler finishes.
-                if !g("ai_key_id").is_empty() {
-                    patch.insert("ai_sync".into(), J::from("delete"));
+                // record the reconciler finishes. It is decided on the record as it is when the
+                // service is gone, not as it was when the deletion began: a payment that arrives
+                // meanwhile stores its subscription, and one that is not seen here is never
+                // ended. The write is a compare-and-set on the ids it was decided from, so one
+                // that lands between the read and the write is seen at the next round.
+                let mut written = false;
+                for _ in 0..5 {
+                    let Ok(Some(now)) = patient(|| self.backend.get(TABLE, id)) else {
+                        return;
+                    };
+                    if now.get("status").and_then(J::as_str) != Some("deleting") {
+                        return;
+                    }
+                    let held = |k: &str| {
+                        now.get(k)
+                            .and_then(J::as_str)
+                            .is_some_and(|v| !v.is_empty())
+                    };
+                    let mut p = patch.clone();
+                    p.insert("status".into(), J::from("deleted"));
+                    if held("ai_key_id") {
+                        p.insert("ai_sync".into(), J::from("delete"));
+                    }
+                    if held("stripe_subscription") {
+                        p.insert("billing_sync".into(), J::from("cancel"));
+                    }
+                    let seen = |k: &str| now.get(k).cloned().unwrap_or(J::Null);
+                    let expect = [
+                        ("status", J::from("deleting")),
+                        ("ai_key_id", seen("ai_key_id")),
+                        ("stripe_subscription", seen("stripe_subscription")),
+                    ];
+                    if self.finish_record_if(id, &p, &expect) {
+                        written = true;
+                        break;
+                    }
                 }
-                if !g("stripe_subscription").is_empty() {
-                    patch.insert("billing_sync".into(), J::from("cancel"));
+                if !written {
+                    // The record kept changing, or the store did not answer: it is still
+                    // `deleting`, and the reconciler takes the deletion up again.
+                    return;
                 }
             }
             Err(e) => {
@@ -603,9 +647,9 @@ impl Platform {
                 patch.insert("status".into(), J::from("failed"));
                 patch.insert("failure".into(), J::from(e));
                 patch.insert("error".into(), J::from(DELETE_FAILED));
+                self.finish_record(id, &patch);
             }
         }
-        self.finish_record(id, &patch);
         if deleted {
             self.sync_key(id, "delete");
             self.cancel_subscription(id);

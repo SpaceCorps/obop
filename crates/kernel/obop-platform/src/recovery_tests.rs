@@ -1325,3 +1325,324 @@ fn an_instance_that_gained_a_subscription_since_the_timer_listed_it_is_not_expir
     assert_eq!(timer.join().unwrap(), 0, "decided on the record as it is");
     assert_eq!(status(&r.p, &i.id), "awaiting_payment");
 }
+
+// ---- F4: a delete that races the paid event, and status writes from an old copy -----------------------
+
+fn paid_checkout_body(name: &str, instance: &str) -> String {
+    json!({"id": format!("evt_{name}_paid"), "type": "checkout.session.completed",
+        "data": {"object": {"client_reference_id": instance, "customer": format!("cus_{name}"),
+            "subscription": format!("sub_{name}"), "mode": "subscription",
+            "payment_status": "paid"}}})
+    .to_string()
+}
+
+#[test]
+fn a_delete_that_races_the_paid_event_is_refused_and_the_instance_is_the_customers() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    // The set-up of the paid instance stops once its service is made, so the instance stays
+    // `provisioning` for as long as the test holds the lock.
+    *r.fake.wait_for_service.lock().unwrap() = true;
+    let coming_up = r.fake.coming_up.lock().unwrap();
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+            .unwrap();
+    // Right after the delete has read the record (it was still waiting for its payment, as the
+    // delete saw it) the payment arrives and the set-up begins.
+    let (p, id) = (r.p.clone(), i.id.clone());
+    flaky.after_the_get_of(
+        TABLE,
+        0,
+        Box::new(move |_| deliver(&p, "race", &paid_checkout_body("acme-shop", &id))),
+    );
+    let answer = r.p.delete_instance(&r.tok, &i.id);
+    // The delete decides on the record as it is when it writes: the set-up has begun, so it is
+    // refused (it used to write `deleting` over `provisioning`, and the set-up then left a
+    // service behind a record that said it was gone).
+    assert_eq!(answer.unwrap_err(), "wait until provisioning finishes");
+    assert_eq!(status(&r.p, &i.id), "provisioning");
+    assert_ne!(
+        rec(&r.p, &i.id).get("delete_never_started"),
+        Some(&json!(true))
+    );
+    drop(coming_up);
+    until("running", || status(&r.p, &i.id) == "running");
+    idle(&r.p, &i.id);
+    assert!(r.fake.live.lock().unwrap().contains("acme-shop"));
+    assert_eq!(r.proxy.live_keys().len(), 1);
+    assert_eq!(cancels(&r), 0);
+}
+
+#[test]
+fn a_payment_that_arrives_while_the_instance_is_being_deleted_is_flagged_and_its_subscription_ended()
+ {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+            .unwrap();
+    // The delete has begun: nothing was made for an instance that was never paid for.
+    r.p.patch(
+        &i.id,
+        &[
+            ("status", J::from("deleting")),
+            ("delete_never_started", J::from(true)),
+            ("lease_until", J::from(0u64)),
+        ],
+    )
+    .unwrap();
+    // The deletion has read the record (no subscription on it) when the payment arrives: the
+    // claim reads it first, the deletion second.
+    let (p, id) = (r.p.clone(), i.id.clone());
+    flaky.after_the_get_of(
+        TABLE,
+        1,
+        Box::new(move |_| deliver(&p, "late", &paid_checkout_body("acme-shop", &id))),
+    );
+    r.p.run_deletion(&i.id);
+    let f = rec(&r.p, &i.id);
+    assert_eq!(f["status"], "deleted");
+    // Nothing is made from the payment ...
+    assert!(r.fake.created.lock().unwrap().is_empty());
+    assert!(generates(&r).is_empty());
+    // ... its subscription is ended with the instance, which the deletion read again to see, and
+    // the customer who paid for nothing is flagged for a refund.
+    assert_eq!(cancels(&r), 1, "{:?}", r.stripe.calls());
+    assert_eq!(f["refund_due"], true);
+    assert!(
+        r.p.alerts()
+            .iter()
+            .any(|a| a.contains("being deleted") && a.contains("refund due")),
+        "{:?}",
+        r.p.alerts()
+    );
+    assert_eq!(f.get("billing_sync").and_then(J::as_str).unwrap_or(""), "");
+    assert_eq!(
+        f.get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or(""),
+        ""
+    );
+}
+
+#[test]
+fn a_payment_that_arrives_just_after_the_deletion_ended_is_a_late_payment() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+            .unwrap();
+    // The payment event has read the record while it was being deleted (and so is going to say
+    // so), and the deletion ends before the event looks again.
+    r.p.patch(&i.id, &[("status", J::from("deleting"))])
+        .unwrap();
+    let (p, id) = (r.p.clone(), i.id.clone());
+    flaky.after_the_get_of(
+        TABLE,
+        0,
+        Box::new(move |_| {
+            p.run_deletion(&id);
+        }),
+    );
+    deliver(&r.p, "late", &paid_checkout_body("acme-shop", &i.id));
+    let f = rec(&r.p, &i.id);
+    assert_eq!(f["status"], "deleted");
+    // Whichever of the two ended the subscription, it is ended, and the refund is owed.
+    assert!(cancels(&r) >= 1, "{:?}", r.stripe.calls());
+    assert_eq!(f["refund_due"], true);
+    assert!(
+        r.p.alerts().iter().any(|a| a.contains("refund due")),
+        "{:?}",
+        r.p.alerts()
+    );
+    assert!(r.fake.created.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_service_a_set_up_left_on_a_record_flagged_never_started_is_still_torn_down() {
+    let r = rig(RetryPolicy::instant());
+    let id = pay(&r, "acme-shop");
+    until("running", || status(&r.p, &id) == "running");
+    idle(&r.p, &id);
+    // What the old race left: `deleting`, the flag of an instance that was never paid for, and
+    // the service, the key and the subscription of one that was.
+    r.p.patch(
+        &id,
+        &[
+            ("status", J::from("deleting")),
+            ("delete_never_started", J::from(true)),
+            ("lease_until", J::from(0u64)),
+        ],
+    )
+    .unwrap();
+    assert_eq!(r.p.reconcile(), 1);
+    until("deleted", || status(&r.p, &id) == "deleted");
+    idle(&r.p, &id);
+    assert_eq!(
+        *r.fake.deleted_ids.lock().unwrap(),
+        ["fake-acme-shop"],
+        "the provisioner was asked to remove the service by its id"
+    );
+    assert!(!r.fake.live.lock().unwrap().contains("acme-shop"));
+    until("key and subscription ended", || {
+        r.proxy.live_keys().is_empty() && cancels(&r) == 1
+    });
+}
+
+#[test]
+fn an_instance_that_was_never_paid_for_is_deleted_without_asking_the_provisioner() {
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, "acme-shop", "solo", 2, true)
+            .unwrap();
+    let d = r.p.delete_instance(&r.tok, &i.id).unwrap();
+    assert_eq!(d.status, "deleting");
+    until("deleted", || status(&r.p, &i.id) == "deleted");
+    idle(&r.p, &i.id);
+    assert!(
+        r.fake.deleted.lock().unwrap().is_empty(),
+        "nothing to tear down"
+    );
+    assert_eq!(rec(&r.p, &i.id)["delete_never_started"], true);
+    // One that holds a service (a set-up that began and was given up) has it torn down, whatever
+    // its status says.
+    let (j, _) =
+        r.p.create_instance_with(&r.tok, "other-shop", "solo", 2, true)
+            .unwrap();
+    r.p.patch(&j.id, &[("external_id", J::from("svc-left-over"))])
+        .unwrap();
+    r.p.delete_instance(&r.tok, &j.id).unwrap();
+    until("deleted", || status(&r.p, &j.id) == "deleted");
+    idle(&r.p, &j.id);
+    assert_eq!(*r.fake.deleted_ids.lock().unwrap(), ["svc-left-over"]);
+    assert_eq!(
+        rec(&r.p, &j.id)["delete_never_started"],
+        false,
+        "an instance that holds a service is never marked as one that was never made"
+    );
+}
+
+#[test]
+fn an_event_never_overwrites_a_delete_that_started_after_it_was_read() {
+    use obop_storage::testing::Flaky;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    // (the status the instance is in, the event that moves it)
+    let cases = [
+        ("past_due", "invoice.paid"),
+        ("suspended", "invoice.paid"),
+        ("running", "invoice.payment_failed"),
+        ("running", "customer.subscription.deleted"),
+    ];
+    let mut windows = 0;
+    for (from, ty) in cases {
+        // The delete starts after each of the reads of the record in turn: before the handler
+        // has decided, and between its last read and its write.
+        for after in 0..6 {
+            let (flaky, backend) = Flaky::memory();
+            let r = rig_on(backend, RetryPolicy::instant());
+            let id = pay(&r, "acme-shop");
+            until("running", || status(&r.p, &id) == "running");
+            idle(&r.p, &id);
+            r.p.patch(&id, &[("status", J::from(from))]).unwrap();
+            let calls_before = r.proxy.calls().len();
+            let early = Arc::new(AtomicBool::new(false));
+            let (same, seen) = (id.clone(), early.clone());
+            flaky.after_the_get_of(
+                TABLE,
+                after,
+                Box::new(move |inner| {
+                    // A read after the handler has written its status is too late for this test.
+                    if inner.get(TABLE, &same).unwrap().unwrap()["status"] == from {
+                        seen.store(true, SeqCst);
+                        let mut p = Fields::new();
+                        p.insert("status".into(), J::from("deleting"));
+                        inner.update(TABLE, &same, &p).unwrap();
+                    }
+                }),
+            );
+            let object = if ty.starts_with("invoice") {
+                json!({"subscription": "sub_acme-shop"})
+            } else {
+                json!({"id": "sub_acme-shop"})
+            };
+            deliver(
+                &r.p,
+                "event",
+                &json!({"id": format!("evt_{ty}"), "type": ty, "created": T0,
+                    "data": {"object": object}})
+                .to_string(),
+            );
+            if !early.load(SeqCst) {
+                continue;
+            }
+            windows += 1;
+            assert_eq!(
+                status(&r.p, &id),
+                "deleting",
+                "{from} + {ty}, delete after read {after}: the delete was written over"
+            );
+            let new_calls = r.proxy.calls().split_off(calls_before);
+            assert!(
+                new_calls
+                    .iter()
+                    .all(|c| !matches!(c, ProxyCall::Block(_) | ProxyCall::Unblock(_))),
+                "{from} + {ty}, delete after read {after}: the key of an instance being deleted was changed: {new_calls:?}"
+            );
+        }
+    }
+    // The handlers read the record at least twice before they write (the copy that finds the
+    // instance, and the one the write rests on), so each case has two windows or more.
+    assert!(windows >= 8, "only {windows} windows were tried");
+}
+
+#[test]
+fn a_set_up_that_ends_after_the_subscription_did_leaves_the_instance_suspended_with_its_key_blocked()
+ {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    // The service is made and the set-up waits for it to come up.
+    *r.fake.wait_for_service.lock().unwrap() = true;
+    let coming_up = r.fake.coming_up.lock().unwrap();
+    let id = pay(&r, "acme-shop");
+    until("the service has its id", || {
+        rec(&r.p, &id)["external_id"] == "fake-acme-shop"
+    });
+    // The subscription ends in the instant between the set-up's last look at the status and its
+    // write of `running`: right before that write, the end of the subscription lands.
+    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (same, seen) = (id.clone(), fired.clone());
+    flaky.before_the_next_apply(Box::new(move |inner| {
+        seen.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut p = Fields::new();
+        p.insert("status".into(), J::from("suspended"));
+        p.insert("suspended_at".into(), J::from(1u64));
+        inner.update(TABLE, &same, &p).unwrap();
+    }));
+    drop(coming_up);
+    idle(&r.p, &id);
+    assert!(
+        fired.load(std::sync::atomic::Ordering::SeqCst),
+        "the end of the subscription landed before the write of the status"
+    );
+    let f = rec(&r.p, &id);
+    assert_eq!(
+        f["status"], "suspended",
+        "the set-up did not make it running"
+    );
+    assert_eq!(
+        f["url"], "https://acme-shop.fake.test",
+        "the service exists"
+    );
+    assert_eq!(f["external_id"], "fake-acme-shop");
+    assert_eq!(num(&r.p, &id, "lease_until"), 0);
+    assert!(
+        r.proxy.calls().contains(&ProxyCall::Block("hash-1".into())),
+        "the key is blocked: {:?}",
+        r.proxy.calls()
+    );
+}
