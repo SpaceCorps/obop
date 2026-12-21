@@ -1124,6 +1124,30 @@ a.kpi.ov-kpi:hover {
     overflow-y: visible;
   }
 }
+/* The compact menu unfolds below the header. Keep the desktop rail stationary.
+   Browsers without discrete transitions retain the immediate display toggle. */
+@media (max-width: 40rem) and (prefers-reduced-motion: no-preference) {
+  .sidebar {
+    opacity: 0;
+    translate: 0 -0.5rem;
+    transition:
+      opacity 150ms ease,
+      translate 200ms cubic-bezier(0.2, 0, 0, 1),
+      display 200ms allow-discrete;
+  }
+  .sidebar.open {
+    opacity: 1;
+    translate: 0 0;
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.5rem;
+    }
+  }
+  .sidebar:not(.open) {
+    pointer-events: none;
+  }
+}
+
 @media (max-width: 40rem) {
   /* No frame on a phone: the panel is the page, with one 16 px gutter inside it. */
   .workspace {
