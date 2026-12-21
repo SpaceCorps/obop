@@ -93,6 +93,17 @@ mod pin;
 mod plans_cli_tests;
 #[cfg(test)]
 mod read_only_tests;
+// These route tests inject a key ring through the private App constructor.
+#[cfg(test)]
+mod binary_routes_tests;
+#[cfg(test)]
+#[path = "../tests/support/pdf.rs"]
+mod pdf;
+#[cfg(test)]
+#[path = "../tests/support/route_client.rs"]
+mod route_client;
+#[cfg(test)]
+mod route_counters_tests;
 mod routes_cmd;
 #[cfg(test)]
 #[path = "../tests/support/service_account.rs"]
