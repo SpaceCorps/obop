@@ -1697,9 +1697,15 @@ test.describe("website without JavaScript", () => {
       "€679/month",
     ]);
     await expect(page.locator(".page > .plans article")).toHaveCount(7);
-    // The planned hosted plans with an AI allowance (D110) are a second table, also marked planned.
+    // The hosted plans with an AI allowance (D110) are a second table, labelled as a proposal that
+    // is not decided, not offered and not charged (audit SGN6).
     await expect(page.locator(".ai-plans .plans article")).toHaveCount(3);
-    await expect(page.locator(".ai-plans")).toContainText("Planned, not yet offered or charged");
+    await expect(page.locator(".ai-plans h2")).toHaveText(
+      "Proposed hosted plans (not decided, not offered)",
+    );
+    await expect(page.locator(".ai-plans")).toContainText(
+      "Proposal only. Not decided, not offered, not charged",
+    );
     await expect(page.getByText("Extra NVMe storage: €15 per 50 GB and month.")).toBeVisible();
     // The old paid plans are gone.
     for (const old of ["€49", "€249", "€899"])

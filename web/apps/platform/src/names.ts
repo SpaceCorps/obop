@@ -4,10 +4,11 @@
 // tested against `names.fixtures.json`; change the rule in both places and in the fixtures.
 //
 // A name becomes the address part `<slug>`: lowercase letters a to z, digits and single hyphens,
-// 3 to 30 characters. Accented Latin letters are folded to plain ones (ä to a, ß to ss). Spaces
-// and ASCII punctuation become a hyphen. Any other character (Cyrillic, Greek, CJK, symbols) is
-// refused, because turning it into a hyphen silently would give the person an address that
-// looks nothing like what they typed.
+// 3 to 30 characters. Accented Latin letters are folded to plain ones (ä to a, ß to ss), also
+// when written as the letter and a combining accent. Spaces and ASCII punctuation become a
+// hyphen. Any other character (Cyrillic, Greek, CJK, symbols) is refused, because turning it
+// into a hyphen silently would give the person an address that looks nothing like what they
+// typed.
 
 /** Shortest and longest address part. */
 export const SLUG_MIN = 3;
@@ -101,14 +102,35 @@ function trimmed(name: string): string {
   return name.replace(SPACE_AT_ENDS, "");
 }
 
-/** The address part of `name`, or why there is none. Does not look at the reserved list. */
+/** A combining accent of the block Latin letters use (U+0300 to U+036F), as `names.rs` counts one. */
+function isCombiningAccent(c: string): boolean {
+  const n = c.codePointAt(0) ?? 0;
+  return n >= 0x300 && n <= 0x36f;
+}
+
+/**
+ * The address part of `name`, or why there is none. Does not look at the reserved list. An accented
+ * letter written as two characters (the letter and a combining accent, which is how a copy from
+ * some documents and some keyboards delivers it) folds to the same plain letter as the one-character
+ * form; an accent with no letter before it is refused, as on the server.
+ */
 export function slugOf(name: string): NameCheck {
   let out = "";
+  // The last character was a letter that a combining accent may sit on.
+  let base = false;
   for (const c of trimmed(name)) {
-    if (/^[A-Za-z0-9]$/.test(c)) out += c.toLowerCase();
-    else if (FOLD.has(c)) out += FOLD.get(c);
-    else if (c.charCodeAt(0) < 128 || IS_SPACE.test(c)) out += "-";
-    else return { ok: false, problem: "characters" };
+    if (/^[A-Za-z0-9]$/.test(c)) {
+      out += c.toLowerCase();
+      base = /^[A-Za-z]$/.test(c);
+    } else if (FOLD.has(c)) {
+      out += FOLD.get(c);
+      base = true;
+    } else if (base && isCombiningAccent(c)) {
+      // The letter before it is already in, plain: the accent adds nothing.
+    } else if (c.charCodeAt(0) < 128 || IS_SPACE.test(c)) {
+      out += "-";
+      base = false;
+    } else return { ok: false, problem: "characters" };
   }
   const slug = out
     .split("-")

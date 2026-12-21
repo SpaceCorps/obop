@@ -400,3 +400,146 @@ fn the_device_update_operation_says_it_renames_and_takes_only_the_name() {
     assert_eq!(keys, BTreeSet::from(["id", "name"]), "{body}");
     assert_eq!(body["required"], serde_json::json!(["id", "name"]));
 }
+
+/// B6 of the wave-2 review of the agent (audit API6): the chat commands are written by hand
+/// (`obop-agent/src/module.rs`), and the document used to describe them with the generic text of
+/// the model engine: every field of `ai_session` in the body of `create` and `update`, "a status
+/// field only moves along a declared action", "agents only propose" of a delete that no agent can
+/// see. The table `obop_commands::shapes` says what the handlers take, the document reads it, and
+/// the test of the handlers (`ai_tests.rs`, `the_documents_of_the_chat_commands...`) holds them to
+/// the same table, so what is listed here is what the command accepts.
+#[test]
+fn the_chat_operations_list_what_their_handlers_take_and_say_they_are_for_a_person() {
+    use obop_commands::shapes::SHAPES;
+    let doc: J = serde_json::from_str(&document()).unwrap();
+    let body_of = |path: &str| -> J {
+        doc["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"].clone()
+    };
+    let keys_of = |body: &J| -> BTreeSet<String> {
+        body["properties"]
+            .as_object()
+            .unwrap_or_else(|| panic!("no properties: {body}"))
+            .keys()
+            .cloned()
+            .collect()
+    };
+    let set =
+        |names: &[&str]| -> BTreeSet<String> { names.iter().map(|s| s.to_string()).collect() };
+
+    // The three commands, with the fields written down here as well as read from the table, so a
+    // change of the table shows up in this file.
+    assert_eq!(keys_of(&body_of("/api/ai_session/create")), set(&["title"]));
+    // The title is at most 120 characters (the handlers refuse more), and an update gives it at
+    // least one.
+    for path in ["/api/ai_session/create", "/api/ai_session/update"] {
+        assert_eq!(
+            body_of(path)["properties"]["title"]["maxLength"],
+            120,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        body_of("/api/ai_session/update")["properties"]["title"]["minLength"],
+        1
+    );
+    assert_eq!(
+        keys_of(&body_of("/api/ai_session/update")),
+        set(&["id", "title", "archived"])
+    );
+    assert_eq!(keys_of(&body_of("/api/ai_session/delete")), set(&["id"]));
+    assert!(
+        body_of("/api/ai_session/create")["required"].is_null(),
+        "a chat can be started with no field at all: {}",
+        body_of("/api/ai_session/create")
+    );
+    assert_eq!(
+        body_of("/api/ai_session/update")["required"],
+        serde_json::json!(["id"])
+    );
+    // The server's own fields are no part of a request.
+    for path in ["/api/ai_session/create", "/api/ai_session/update"] {
+        let keys = keys_of(&body_of(path));
+        for server_side in [
+            "owner",
+            "preview",
+            "message_count",
+            "recorded_at",
+            "modified_at",
+            "deleted_messages",
+            "turn_stopped",
+        ] {
+            assert!(!keys.contains(server_side), "{path} lists {server_side}");
+        }
+    }
+    // Every row of the table is what the document says, to the letter.
+    for s in SHAPES {
+        let path = format!("/api/{}/{}", s.model, s.command);
+        let op = &doc["paths"][&path]["post"];
+        assert_eq!(op["summary"], s.summary, "{path}");
+        let body = body_of(&path);
+        let want: BTreeSet<String> = s.takes.iter().map(|k| k.to_string()).collect();
+        assert_eq!(keys_of(&body), want, "{path}");
+        if s.requires.is_empty() {
+            assert!(body["required"].is_null(), "{path}: {body}");
+        } else {
+            assert_eq!(body["required"], serde_json::json!(s.requires), "{path}");
+        }
+        // The length the handler holds a text field to is the length the document gives it.
+        for (field, fewest, most) in s.lengths {
+            let p = &body["properties"][*field];
+            assert_eq!(
+                p["maxLength"],
+                serde_json::json!(most),
+                "{path}.{field}: {p}"
+            );
+            if *fewest > 0 {
+                assert_eq!(
+                    p["minLength"],
+                    serde_json::json!(fewest),
+                    "{path}.{field}: {p}"
+                );
+            } else {
+                assert!(p["minLength"].is_null(), "{path}.{field}: {p}");
+            }
+        }
+        // For a person, said in the operation and not left to be guessed.
+        assert!(s.summary.contains("a person only"), "{path}: {}", s.summary);
+    }
+
+    // None of the generic sentences that described another command is left on a chat operation.
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        if !(path.starts_with("/api/ai_session/") || path.starts_with("/api/ai_message/")) {
+            continue;
+        }
+        let op = &item["post"];
+        let text = format!("{} {}", op["summary"], op["description"]);
+        for generic in ["agents only propose", "a status field only moves"] {
+            assert!(!text.contains(generic), "{path}: {text}");
+        }
+    }
+    // A message is written by the turn: it has a read, a list and a search and no command that
+    // writes, and a chat has no bulk command.
+    let ops: BTreeSet<String> = doc["paths"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|p| p.starts_with("/api/ai_message/") || p.starts_with("/api/ai_session/"))
+        .cloned()
+        .collect();
+    let mut want = BTreeSet::new();
+    for c in ["get", "list", "search"] {
+        want.insert(format!("/api/ai_message/{c}"));
+    }
+    for c in ["create", "delete", "get", "list", "search", "update"] {
+        want.insert(format!("/api/ai_session/{c}"));
+    }
+    assert_eq!(ops, want);
+    // The two fields that carry a unique rule only so that an index finds the rows are not called
+    // unique: their value is no more unique than any other owner or chat.
+    for (schema, field) in [("ai_session", "owner"), ("ai_message", "session")] {
+        let d = doc["components"]["schemas"][schema]["properties"][field]["description"]
+            .as_str()
+            .unwrap();
+        assert!(!d.contains("unique"), "{schema}.{field}: {d}");
+    }
+}

@@ -39,7 +39,7 @@ description = "Milloin viimeisin viesti tuli"
 
 [labels.fi.model.ai_message]
 name = "Viesti"
-description = "Yksi keskustelun viesti: mitä henkilö kirjoitti, mitä agentti vastasi tai mitä työkalu palautti (tallennettu sellaisena kuin henkilö sen näki, henkilötiedot peitettyinä). Vain keskustelun omistaja lukee sen. Suodata istunnon mukaan ja järjestä seq:n mukaan"
+description = "Yksi keskustelun viesti: mitä henkilö kirjoitti, mitä agentti vastasi tai mitä työkalu palautti. Henkilötiedot pysyvät peitetunnisteina ja palautetaan omistajalle keskustelun omasta holvista. Vain omistaja lukee sen. Suodata istunnon mukaan, järjestä seq:n mukaan; uusimmat viestit: seq laskevasti rajan kanssa, taaksepäin before-arvolla"
 
 [labels.fi.model.ai_message.field.session]
 label = "Istunto"
@@ -96,7 +96,7 @@ description = "send: mitä henkilö sanoo (1–8000 merkkiä)"
 
 [labels.fi.model.ai.field.status]
 label = "Tila"
-description = "send: ok, allowance_used (kuukauden tekoälykiintiö on käytetty), unavailable, rejected, not_configured, disabled tai capped (askel- tai aikaraja pysäytti vuoron)"
+description = "send: ok, allowance_used (kuukauden tekoälykiintiö käytetty), unavailable, rejected, not_configured, disabled, capped (askel-, token-, aika- tai muutosraja), failed, busy (vuoro on käynnissä: mitään ei ajettu), rate_limited (liian monta lähetystä), read_only (vanha keskustelu: luetaan, ei jatketa) tai gone (keskustelu poistettiin kesken). Useimmat jättävät avustajan viestin"
 
 [labels.fi.model.ai.field.notice]
 label = "Ilmoitus"
@@ -140,7 +140,7 @@ description = "status: miksi agenttia ei voi käyttää, jos ei voi"
 
 [labels.fi.model.ai.field.model]
 label = "Malli"
-description = "status: malli, jolta se kysyy"
+description = "status: pyydettävä malli: instanssin sallituista valitsema, muuten oletus"
 
 [labels.fi.model.ai.field.plan]
 label = "Paketti"
@@ -189,3 +189,31 @@ description = "Autonomiataso (0 Vain luku, 1 Luku ja luonnos, 2 Avustaja, 3 Täy
 [labels.fi.model.ai.action.autonomy_set]
 label = "Aseta autonomia"
 description = "Aseta autonomiataso: anna level, 0–3. Vaatii platform.admin-oikeuden, vain henkilöille; agentti ei voi nostaa omaa tasoaan"
+
+[labels.fi.model.ai_session.field.deleted_messages]
+label = "Poistetut viestit"
+description = "delete: kuinka monta viestiä poisto poisti"
+
+[labels.fi.model.ai_session.field.turn_stopped]
+label = "Kierros pysäytetty"
+description = "delete: tosi, jos keskustelun kierros oli käynnissä; se ei kirjoita enää, ja sen vastaus kertoo, että keskustelu on poistettu"
+
+[labels.fi.model.ai_message.field.note]
+label = "Huomautus"
+description = "Asetetaan riville, jonka palvelin kirjoittaa kertoakseen, miten kierros päättyi (tila: failed, capped, unavailable, rejected, allowance_used tai disabled); teksti kertoo, mitä muutettiin. Malli ei koskaan kirjoita sitä"
+
+[labels.fi.model.ai.field.changed]
+label = "Muutettu"
+description = "send: kierroksen kutsut, jotka muuttivat tietoja: name, status (ok: toteutettu, proposed: odottaa henkilöä) ja plan_id"
+
+[labels.fi.model.ai.field.models]
+label = "Mallit"
+description = "status: mallit, joita tämä instanssi saa käyttää (ensimmäinen on oletus)"
+
+[labels.fi.model.ai.field.model_note]
+label = "Mallin huomautus"
+description = "status: miksi käytössä oleva malli ei ole valittu malli, jos näin on"
+
+[labels.fi.model.ai.field.allowance]
+label = "Käyttökiintiö"
+description = "status: mitä tekoälypalvelu kertoo tämän instanssin kiintiöstä: spent_usd, limit_usd ja resets_at, kukin null, jos tuntematon; null, jos palvelu ei kerro"

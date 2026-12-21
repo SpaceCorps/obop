@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { tr } from "../support/catalogue.ts";
 import { aiUrl, appUrl, fakeModelBinary } from "../support/env.ts";
 import { expect, test, type Api } from "../support/fixtures.ts";
 
@@ -127,6 +128,10 @@ test.describe("the assistant on an instance that has a model", () => {
     // chip for sam (audit UI9). The server answers a command a person may not run exactly as it
     // answers one that does not exist, 404 with {"error":"not found"}, never 403 (see
     // permissions.spec.ts). The administrator's test is the control that the command is there.
+    // "No chip" is only worth something once the page has settled: the chip waits for the command
+    // catalogue, and so does the approvals entry, which is drawn after it has been read. Without the
+    // wait the count is zero before the chip could have come.
+    await expect(page.getByRole("link", { name: /^Approvals, / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Autonomy:/ })).toHaveCount(0);
     const refused = await api.post("/api/ai/autonomy_set", { level: 3 }, await api.token("sam"));
     expect(refused.status).toBe(404);
@@ -186,14 +191,14 @@ test.describe("the assistant on an instance that has a model", () => {
       before + 1,
     );
 
-    // The turn is in the security log: who, the level, the tool call and the proposal.
+    // The turn is in the security log: who, the level, the model, the tool call and the proposal.
     const log = (await api.run("root", "security_event.list", { limit: 1000 })) as any[];
     expect(
       log.some(
         (e) =>
           e.kind === "ai_turn" &&
           e.user === "sam" &&
-          e.detail.endsWith("level 2, 2 steps, 1 tool calls, 1 proposals, status ok"),
+          /level 2, model [^,]+, 2 steps, 1 tool calls, 1 proposals, status ok$/.test(e.detail),
       ),
     ).toBe(true);
   });
@@ -214,7 +219,10 @@ test.describe("the assistant on an instance that has a model", () => {
       // A key press only moves the slider (audit UI9): nothing is stored until the choice is made.
       await page.keyboard.press("ArrowRight");
       await expect(slider).toHaveAttribute("aria-valuenow", "3");
-      await expect(slider).toHaveAttribute("aria-valuetext", /^Full\. Applies drafts at once/);
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        /^Full\. Creates and edits records at once/,
+      );
       expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 2 });
       // Enter makes the choice: one write, and the chip names the new level once the server has it.
       await page.keyboard.press("Enter");
@@ -392,7 +400,7 @@ test.describe("the assistant on an instance that has a model", () => {
     expect(kept.map((m: any) => m.role)).toEqual(["user", "assistant"]);
   });
 
-  test("a spent allowance is told in plain words, and what the person typed stays in the composer", async ({
+  test("a spent allowance is told in plain words; the question the server stored is in the chat, not back in the composer", async ({
     page,
     signIn,
   }) => {
@@ -402,16 +410,27 @@ test.describe("the assistant on an instance that has a model", () => {
     const words = `What is left of the budget this month ${tag()}?`;
     await composer(sheet(page)).fill(words);
     await composer(sheet(page)).press("Enter");
-    const notice = sheet(page).getByText("This month's AI allowance is used");
+    // The panel's own notice (its title is exactly this) and, in the thread, the sentence the server
+    // wrote into the chat for the turn that stopped (it says more, so it is not an exact match).
+    const notice = sheet(page).getByText("This month's AI allowance is used", { exact: true });
     await expect(notice).toBeVisible();
     await expect(
       sheet(page).getByText("You can read your chats. The assistant answers again when"),
     ).toBeVisible();
-    await expect(composer(sheet(page))).toHaveValue(words);
+    // The server stores the question before it asks the model, so the chat has it once: it is read
+    // back into the thread, and the composer is empty (the words would otherwise be sent twice) and
+    // waits, because the allowance is used (audit ABU7, UI3).
+    await expect(thread(sheet(page)).locator(".ai-msg.mine")).toHaveCount(1);
+    await expect(thread(sheet(page))).toContainText(words);
+    await expect(composer(sheet(page))).toHaveValue("");
     await expect(composer(sheet(page))).toBeDisabled();
     await expect(sheet(page).getByRole("button", { name: "Send", exact: true })).toBeDisabled();
-    // The person's words are not shown as a message that was answered, and no error page came.
-    await expect(thread(sheet(page)).locator(".ai-msg")).toHaveCount(0);
+    // The model did not answer and no answer is made up for it: the one assistant message is the
+    // note the server wrote for a turn that stopped, which says what happened and that nothing changed.
+    const notes = thread(sheet(page)).locator(".ai-msg:not(.mine)");
+    await expect(notes).toHaveCount(1);
+    await expect(notes).toContainText("This month's AI allowance is used");
+    await expect(notes).toContainText("Nothing was changed.");
   });
 
   test("the administrator can switch the assistant off for everybody in Customize, and on again", async ({
@@ -487,6 +506,146 @@ test.describe("the assistant on an instance that has a model", () => {
     } finally {
       await api.run("root", "setting.update", { id: "instance", value: before });
     }
+  });
+});
+
+// The panel at the narrowest widths and in the longest languages (audit UI7, UI8, UI11): the sheet and
+// its header fit the screen, the names of the four levels do not run into each other, and the way in
+// is there at 320 px, where the bar has no room for its button. The numbers are those of the boxes in
+// the real browser; nothing is saved of the pictures.
+for (const language of ["en", "de", "fi"] as const) {
+  test.describe(`the assistant fits a phone, in ${language}`, () => {
+    test.use({ baseURL: aiUrl(), language });
+
+    for (const width of [320, 375, 768]) {
+      test(`at ${width} px the sheet, its header and the level names fit`, async ({
+        page,
+        signIn,
+      }) => {
+        await page.setViewportSize({ width, height: 820 });
+        await signIn("root");
+        const entry = page.locator("button.ai-entry");
+        if (width <= 336) {
+          // 21rem: the bar's button gives way, and the account menu carries the way in.
+          await expect(entry).toBeHidden();
+          await page.locator(".avatar-btn").click();
+          await page.getByRole("menuitem", { name: tr(language, "AI assistant") }).click();
+        } else {
+          await expect(entry).toBeVisible();
+          await entry.click();
+        }
+        // The account menu opens the full page (as the approvals item does); the bar's button, the sheet.
+        const where = width <= 336 ? "section.ai-page" : "[role=dialog].ai-sheet";
+        const sheet = page.locator(where);
+        await expect(sheet).toBeVisible();
+        await expect(sheet.locator(".ai-head")).toBeVisible();
+        // Settled: the composer is there and the chip (an administrator's) has been drawn.
+        await expect(sheet.locator("textarea")).toBeEnabled();
+        await expect(sheet.locator("button.ai-chip")).toBeVisible();
+
+        // A panel that is still sliding in sits a few pixels to the side: measure it at rest.
+        const atRest = () =>
+          page.evaluate(() =>
+            Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))),
+          );
+        const measured = async () => {
+          await atRest();
+          return page.evaluate((where) => {
+            const vw = document.documentElement.clientWidth;
+            const sheet = document.querySelector<HTMLElement>(where)!;
+            const head = sheet.querySelector<HTMLElement>(".ai-head")!;
+            const outside: string[] = [];
+            for (const el of sheet.querySelectorAll<HTMLElement>("*")) {
+              const r = el.getBoundingClientRect();
+              if (r.width && el.closest("[hidden], [aria-hidden=true], .sr-only") === null)
+                if (r.right > vw + 1 || r.left < -1)
+                  outside.push(
+                    `${el.tagName.toLowerCase()}.${el.className} ${Math.round(r.left)}..${Math.round(r.right)}`,
+                  );
+            }
+            return {
+              vw,
+              sheet: { scroll: sheet.scrollWidth, client: sheet.clientWidth },
+              head: { scroll: head.scrollWidth, client: head.clientWidth },
+              page: document.documentElement.scrollWidth,
+              outside,
+            };
+          }, where);
+        };
+        let m = await measured();
+        expect(
+          m.sheet.scroll,
+          `the sheet scrolls sideways: ${JSON.stringify(m)}`,
+        ).toBeLessThanOrEqual(m.sheet.client);
+        expect(m.head.scroll, `the header overflows: ${JSON.stringify(m)}`).toBeLessThanOrEqual(
+          m.head.client,
+        );
+        expect(m.page, `the page scrolls sideways: ${JSON.stringify(m)}`).toBeLessThanOrEqual(m.vw);
+        expect(m.outside).toEqual([]);
+
+        // The slider's names: four, side by side, none on top of its neighbour, all inside the screen.
+        await sheet.locator("button.ai-chip").click();
+        const names = page.locator(".ai-slider-names li");
+        await expect(names).toHaveCount(4);
+        await atRest();
+        const boxes = await names.evaluateAll((items) =>
+          items.map((li) => {
+            const r = li.getBoundingClientRect();
+            return { left: r.left, right: r.right, width: r.width, text: li.textContent ?? "" };
+          }),
+        );
+        for (let i = 0; i < boxes.length; i++) {
+          expect(boxes[i]!.width, `${boxes[i]!.text} has a box`).toBeGreaterThan(0);
+          expect(boxes[i]!.left).toBeGreaterThanOrEqual(-1);
+          expect(boxes[i]!.right).toBeLessThanOrEqual(width + 1);
+          if (i > 0)
+            expect(
+              boxes[i - 1]!.right,
+              `${boxes[i - 1]!.text} runs into ${boxes[i]!.text}`,
+            ).toBeLessThanOrEqual(boxes[i]!.left + 1);
+        }
+        m = await measured();
+        expect(
+          m.page,
+          `the page scrolls sideways with the slider open: ${JSON.stringify(m)}`,
+        ).toBeLessThanOrEqual(m.vw);
+        expect(m.outside).toEqual([]);
+        await page.keyboard.press("Escape");
+      });
+    }
+  });
+}
+
+test.describe("the page of the assistant on a narrow screen", () => {
+  test.use({ baseURL: aiUrl() });
+
+  // Below 50rem the history and the chat do not fit side by side: one shows at a time, and a button in
+  // the header goes between them (audit UI11). Above it both stand side by side and there is no button.
+  test("reaches the history by the header's button below 50rem, and shows both above it", async ({
+    page,
+    api,
+    signIn,
+  }) => {
+    const question = `Where is the Plover invoice ${tag()}?`;
+    await chat(api, "sam", question);
+    await page.setViewportSize({ width: 700, height: 820 });
+    await signIn("sam", "/ai");
+    const toggle = page.getByRole("button", { name: "Chat history", exact: true });
+    await expect(toggle).toBeVisible();
+    await expect(history(page)).toBeHidden();
+    await toggle.click();
+    await expect(history(page)).toBeVisible();
+    const row = history(page).getByRole("button", { name: question, exact: true });
+    await expect(row).toBeVisible();
+    // Choosing a chat shows it, and the button is back to opening the history.
+    await row.click();
+    await expect(thread(page)).toContainText(question);
+    await expect(page.getByRole("button", { name: "Chat history", exact: true })).toBeVisible();
+
+    await page.setViewportSize({ width: 1200, height: 820 });
+    await expect(history(page)).toBeVisible();
+    await expect(thread(page)).toBeVisible();
+    await expect(page.locator(".ai-page .ai-history-btn")).toBeHidden();
   });
 });
 

@@ -1,3 +1,5 @@
+import { PLANS } from "../../data/plans.ts";
+import { PLAN_WORDS } from "../../i18n/plans-words.ts";
 import type { Messages } from "../../i18n/types.ts";
 import { appName, type App } from "./apps.ts";
 
@@ -70,8 +72,22 @@ export function pricingMirror(m: Messages): string {
     for (const f of plan.features) out.push(`- ${f}`);
     out.push("");
   }
+  out.push(p.note, "");
+  // The proposed hosted plans with AI (D110): the heading and the label in the page's language, the
+  // English words as the page shows them. A proposal, never an offer (audit SGN6).
+  out.push(`## ${p.proposedTitle}`, "", `*${p.proposedBadge}*`, "", PLAN_WORDS.lead, "");
+  for (const plan of PLANS) {
+    out.push(
+      `### ${plan.name}: ${PLAN_WORDS.eur(plan.eur)}${PLAN_WORDS.period}`,
+      "",
+      PLAN_WORDS.blurb[plan.id]!,
+      "",
+    );
+    for (const f of PLAN_WORDS.features(plan)) out.push(`- ${f}`);
+    out.push("");
+  }
   out.push(
-    p.note,
+    PLAN_WORDS.note,
     "",
     `## ${p.selfHostTitle}`,
     "",

@@ -74,6 +74,11 @@ pub enum Kind {
     },
     /// Signed and well formed, but not one of ours to act on.
     Ignored,
+    /// Signed and well formed, but made by the other Stripe (a test event at a live key or the
+    /// reverse): somebody's mix-up of keys or endpoints. Nothing is applied and the event is not
+    /// written down as seen, so a resend from the Dashboard after the key is right applies it
+    /// (audit BIL7).
+    WrongMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -485,7 +490,7 @@ impl Stripe {
             alerts::alert("stripe webhook refused (livemode does not match the Stripe key)");
             return Ok(Event {
                 id,
-                kind: Kind::Ignored,
+                kind: Kind::WrongMode,
                 created,
             });
         }

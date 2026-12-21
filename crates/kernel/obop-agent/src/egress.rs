@@ -24,8 +24,7 @@ use obop_storage::Backend;
 /// Said when the operator switched every data flow off.
 pub const FLOWS_OFF: &str = "Data flows are switched off for this instance.";
 /// Said when the policy could not be read: nothing was sent.
-pub const UNREADABLE: &str =
-    "Data flows could not be checked just now, so nothing was sent to the AI service. Try again.";
+pub const UNREADABLE: &str = "Data flows could not be checked just now, so nothing was sent to the AI service. This is temporary: try again in a minute.";
 /// Said when the operator's list of hosts does not name the model's endpoint.
 pub const HOST_NOT_ALLOWED: &str =
     "The AI service's address is not on this instance's list of allowed hosts.";

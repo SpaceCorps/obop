@@ -1,0 +1,387 @@
+//! The storage side of a chat (D110): the keyed reads of its rows, the atomic write of one step,
+//! the lease that lets one turn run in a chat at a time, the history a retry replays and the delete.
+//!
+//! Nothing here reads a whole model. A chat's messages are found by the unique index of
+//! `ai_message (session, seq)` and a person's chats by the one of `ai_session (owner, recorded_at)`,
+//! so what a send or a list reads grows with that chat or that person and not with the instance
+//! (audit AGT9, API3, ABU2). A step is written in one batch under the chat's lock, so a chat that
+//! is deleted while its turn runs is found gone and nothing is written to it (AGT5, ABU12).
+
+use crate::module::{MESSAGE, SESSION};
+use crate::turn::{NewMessage, RecordError};
+use crate::vault;
+use obop_commands::Vault;
+use obop_keys::KeyRing;
+use obop_storage::{Backend, Fields, Op};
+use serde_json::{Value as J, json};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
+/// How many times one person may send in a minute. A send that passes it is answered
+/// `rate_limited` and runs nothing.
+pub const SENDS_PER_MINUTE: u64 = 20;
+/// How many turns one person may have running at once, in different chats.
+pub const MAX_RUNNING_TURNS: usize = 3;
+/// How long a running turn holds its lease when nobody releases it (a process that was killed).
+/// It is longer than a turn can take: the cap of a turn is 120 seconds.
+const LEASE_TTL_MS: u64 = 5 * 60 * 1000;
+
+/// What a person is told when the chat already has a turn running.
+pub const BUSY_CHAT: &str = "The assistant is still answering your last message in this chat. Wait for it to finish, then send this again.";
+/// What a person is told when too many of their chats are being answered at once.
+pub const BUSY_PERSON: &str = "The assistant is already working on several of your chats. Wait for one to finish, then send this again.";
+
+/// What a person is told when a chat that was made before chats kept their own placeholders still
+/// holds placeholders: it reads, but it is not continued (a new placeholder would take the number of
+/// an old one and restore to another value).
+pub const LEGACY_NOTICE: &str = "This chat was made before chats kept their own placeholders, so it can be read here but not continued. Start a new chat.";
+
+/// Whether a chat with no vault record holds placeholders in what the agent read or wrote. Only a
+/// chat from before the vault existed has no record: every chat that this code stores gets one with
+/// its first message (`vault::keep`), so a code of the token's shape in a record or an answer (an
+/// order number, an SKU) never makes a new chat one that cannot be continued.
+pub fn holds_orphan_tokens(rows: &[(String, Fields)]) -> bool {
+    rows.iter().any(|(_, f)| {
+        f.get("role").and_then(J::as_str) != Some("user")
+            && f.get("content")
+                .and_then(J::as_str)
+                .is_some_and(obop_masking::has_token_shaped_word)
+    })
+}
+
+/// What a person is told when they sent too many messages in a minute.
+pub fn rate_notice(wait_secs: u64) -> String {
+    format!(
+        "You are sending messages faster than the assistant takes them (at most {SENDS_PER_MINUTE} a minute). Wait about {wait_secs} seconds and send this again."
+    )
+}
+
+fn lock_key(session: &str) -> String {
+    format!("ai_session:{session}")
+}
+fn chat_key(session: &str) -> String {
+    format!("ai:turn:chat:{session}")
+}
+fn person_prefix(owner: &str) -> String {
+    format!("ai:turn:person:{owner}:")
+}
+
+/// The right to run one turn in one chat. Given back when it is dropped, whatever ended the turn
+/// (an answer, an error, a panic), and also when a storage fault was noted during the request: the
+/// guard refuses every change of a request that met a fault, and a lease that stays held makes the
+/// next send in the chat, and with three of them every chat of the person, answer busy for the five
+/// minutes of its expiry. Giving it back rests on nothing the request read, so it is allowed.
+pub struct Lease<'a> {
+    b: &'a dyn Backend,
+    keys: Vec<String>,
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        obop_storage::fault::allow(|| {
+            for k in &self.keys {
+                let _ = self.b.kv_delete(k);
+            }
+        });
+    }
+}
+
+pub enum Admit<'a> {
+    Granted(Lease<'a>),
+    /// A turn of this chat is running.
+    ChatBusy,
+    /// The person has [`MAX_RUNNING_TURNS`] turns running already.
+    TooMany,
+}
+
+/// Ask to run a turn in `session` for `owner`. The lease is an expiring entry of the shared store,
+/// so it holds across processes, and it is not a lock held for the turn (a lock pins a database
+/// session for as long as it is held).
+pub fn admit<'a>(b: &'a dyn Backend, owner: &str, session: &str) -> Result<Admit<'a>, String> {
+    let chat = chat_key(session);
+    if !b.kv_put_new(&chat, owner, Some(LEASE_TTL_MS))? {
+        return Ok(Admit::ChatBusy);
+    }
+    let mut lease = Lease {
+        b,
+        keys: vec![chat],
+    };
+    let mine = format!("{}{session}", person_prefix(owner));
+    b.kv_put_new(&mine, "1", Some(LEASE_TTL_MS))?;
+    lease.keys.push(mine);
+    if b.kv_scan(&person_prefix(owner))?.len() > MAX_RUNNING_TURNS {
+        return Ok(Admit::TooMany);
+    }
+    Ok(Admit::Granted(lease))
+}
+
+/// Whether a turn of `session` is running now.
+pub fn running(b: &dyn Backend, session: &str) -> bool {
+    b.kv_get(&chat_key(session)).ok().flatten().is_some()
+}
+
+pub fn seq_of(f: &Fields) -> i64 {
+    f.get("seq").and_then(J::as_i64).unwrap_or(0)
+}
+
+/// The rows of one chat, by the index of `(session, seq)`, in order. Only the chat's own rows.
+pub fn messages_of(b: &dyn Backend, session: &str) -> Result<Vec<(String, Fields)>, String> {
+    let mut rows = b.find_unique(MESSAGE, &["session"], &[json!(session)])?;
+    rows.sort_by_key(|(id, f)| (seq_of(f), id.clone()));
+    Ok(rows)
+}
+
+/// The chats of one person, by the index of `(owner, recorded_at)`. Only that person's.
+pub fn sessions_of(b: &dyn Backend, owner: &str) -> Result<Vec<(String, Fields)>, String> {
+    let mut rows = b.find_unique(SESSION, &["owner"], &[json!(owner)])?;
+    rows.retain(|(_, f)| f.get("owner").and_then(J::as_str) == Some(owner));
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(rows)
+}
+
+/// Make the two indexes that the reads above rely on (the module's models declare them as unique
+/// rules, so the install gate and the orphan check know them). A database that refuses one still
+/// answers right, by scanning.
+pub fn ensure_indexes(b: &dyn Backend, defs: &[obop_registry::ModelDef]) {
+    obop_commands::ensure_unique_indexes(b, "ai", defs.iter());
+}
+
+/// A message row as stored.
+#[allow(clippy::too_many_arguments)]
+pub fn message_fields(
+    session: &str,
+    owner: &str,
+    seq: i64,
+    role: &str,
+    content: &str,
+    tool_calls: J,
+    plan_ids: J,
+    usage: J,
+    note: Option<&str>,
+    now: &str,
+) -> Fields {
+    let mut f = Fields::new();
+    f.insert("session".into(), J::from(session));
+    f.insert("owner".into(), J::from(owner));
+    f.insert("seq".into(), J::from(seq));
+    f.insert("role".into(), J::from(role));
+    f.insert("content".into(), J::from(content));
+    f.insert("tool_calls".into(), tool_calls);
+    f.insert("plan_ids".into(), plan_ids);
+    if !usage.is_null() {
+        f.insert("usage".into(), usage);
+    }
+    if let Some(n) = note {
+        f.insert("note".into(), J::from(n));
+    }
+    f.insert("recorded_at".into(), J::from(now));
+    f
+}
+
+/// Where the rows that were stored are collected for the reply (with their ids and places).
+pub type Shown = RefCell<Vec<J>>;
+
+/// Keep `rows` as the next messages of `session`, and the chat's vault before them, in one step
+/// under the chat's lock. `Gone` when the chat does not exist (its owner deleted it): nothing is
+/// written. The write is the turn's own bookkeeping, so a storage fault that an earlier read of
+/// the request met does not stop it (ABU6).
+#[allow(clippy::too_many_arguments)]
+pub fn record(
+    b: &dyn Backend,
+    ring: &KeyRing,
+    session: &str,
+    owner: &str,
+    first_text: &str,
+    rows: &[NewMessage],
+    vault: &mut Vault,
+    shown: &Shown,
+    now: &dyn Fn() -> String,
+) -> Result<(), RecordError> {
+    obop_storage::fault::allow(|| {
+        let _guard = b.lock(&lock_key(session)).map_err(RecordError::Store)?;
+        let sf = match b.get(SESSION, session).map_err(RecordError::Store)? {
+            Some(f) if f.get("owner").and_then(J::as_str) == Some(owner) => f,
+            _ => return Err(RecordError::Gone),
+        };
+        // The chat has its vault record from its first message on (empty while no token was made):
+        // a chat with no record is one from before the vault existed, and only that one is held to
+        // `holds_orphan_tokens`.
+        vault::keep(b, ring, session, owner, vault, &now()).map_err(RecordError::Store)?;
+        let base = sf.get("message_count").and_then(J::as_i64).unwrap_or(0);
+        let mut ops: Vec<Op> = Vec::with_capacity(rows.len() + 1);
+        let mut kept: Vec<J> = Vec::with_capacity(rows.len());
+        for (i, m) in rows.iter().enumerate() {
+            let id = uuid::Uuid::now_v7().to_string();
+            let f = message_fields(
+                session,
+                owner,
+                base + 1 + i64::try_from(i).unwrap_or(0),
+                m.role,
+                &m.content,
+                J::Array(m.tool_calls.clone()),
+                json!(m.plan_ids),
+                m.usage.clone(),
+                m.note.as_deref(),
+                &now(),
+            );
+            ops.push(Op::Insert {
+                model: MESSAGE.into(),
+                id: id.clone(),
+                fields: f.clone(),
+            });
+            let mut o = f;
+            o.insert("id".into(), J::from(id));
+            kept.push(J::Object(o));
+        }
+        let last = rows
+            .iter()
+            .rev()
+            .find(|m| m.role == "assistant" && !m.content.is_empty())
+            .map_or(first_text, |m| m.content.as_str());
+        let mut patch = Fields::new();
+        patch.insert(
+            "message_count".into(),
+            J::from(base + i64::try_from(rows.len()).unwrap_or(0)),
+        );
+        patch.insert("modified_at".into(), J::from(now()));
+        patch.insert("preview".into(), J::from(crate::module::preview_of(last)));
+        // A chat made with no title is named after its first question.
+        if sf
+            .get("title")
+            .and_then(J::as_str)
+            .is_none_or(str::is_empty)
+        {
+            patch.insert("title".into(), J::from(crate::module::title_of(first_text)));
+        }
+        ops.push(Op::Merge {
+            model: SESSION.into(),
+            id: session.into(),
+            patch,
+        });
+        b.apply(&ops).map_err(RecordError::Store)?;
+        shown.borrow_mut().extend(kept);
+        Ok(())
+    })
+}
+
+/// What each call of a chat returned, by call id, as a short line.
+fn results_of(rows: &[(String, Fields)]) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (_, f) in rows {
+        if f.get("role").and_then(J::as_str) != Some("tool") {
+            continue;
+        }
+        let id = f
+            .get("tool_calls")
+            .and_then(J::as_array)
+            .and_then(|a| a.first())
+            .and_then(|c| c["id"].as_str())
+            .unwrap_or("");
+        if id.is_empty() {
+            continue;
+        }
+        let body: String = f
+            .get("content")
+            .and_then(J::as_str)
+            .unwrap_or("")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let short: String = body.chars().take(240).collect();
+        let cut = if body.chars().count() > 240 {
+            "..."
+        } else {
+            ""
+        };
+        out.insert(id.to_string(), format!("{short}{cut}"));
+    }
+    out
+}
+
+/// What the model is told of a chat's past: the person's messages and the assistant's, with each
+/// tool call an assistant message made written out as a line (the tool, what became of it, the plan
+/// when it waits, a short copy of what it returned inside the `<tool_result>` wrapper that marks it
+/// as data). A retry after a turn that stopped half way therefore sees what that turn already
+/// changed. Rows in the same role are joined.
+pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
+    let results = results_of(rows);
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (_, f) in rows {
+        let role = f.get("role").and_then(J::as_str).unwrap_or("");
+        if role != "user" && role != "assistant" {
+            continue;
+        }
+        let mut text = f
+            .get("content")
+            .and_then(J::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if role == "assistant"
+            && let Some(calls) = f.get("tool_calls").and_then(J::as_array)
+        {
+            for c in calls {
+                let name = crate::turn::tool_label(c["name"].as_str().unwrap_or(""));
+                let status = c["status"].as_str().unwrap_or("done");
+                let plan = c["plan_id"]
+                    .as_str()
+                    .map(|p| format!(", waiting for approval as {p}"))
+                    .unwrap_or_default();
+                // What the tool returned is text from the business's records or from other people:
+                // in the assistant's turn of the history it would read as the assistant's own words,
+                // so it keeps the wrapper that marks it as data, as it had when it was fresh.
+                let what = c["id"]
+                    .as_str()
+                    .and_then(|id| results.get(id))
+                    .map(|r| format!(" returned: {}", crate::turn::wrap_result(&name, r)))
+                    .unwrap_or_default();
+                if !text.is_empty() {
+                    text.push('\n');
+                }
+                text.push_str(&format!("[Tool call {name}: {status}{plan}{what}]"));
+            }
+        }
+        if text.is_empty() {
+            continue;
+        }
+        match out.last_mut() {
+            Some((r, t)) if r == role => {
+                t.push_str("\n\n");
+                t.push_str(&text);
+            }
+            _ => out.push((role.to_string(), text)),
+        }
+    }
+    out
+}
+
+/// What the delete of a chat removed.
+pub struct Deleted {
+    pub messages: usize,
+    /// A turn of the chat was running; it finds the chat gone at its next write and stops.
+    pub turn_stopped: bool,
+}
+
+/// Delete a chat for good: its messages, the sealed table of its mask tokens, then the chat, under
+/// the chat's lock, so a turn that is writing is either before it (and its rows go too) or after
+/// it (and finds the chat gone). A failure leaves a chat that can be deleted again.
+pub fn delete_chat(b: &dyn Backend, session: &str) -> Result<Deleted, String> {
+    let _guard = b.lock(&lock_key(session))?;
+    let rows = messages_of(b, session)?;
+    for part in rows.chunks(200) {
+        let ops: Vec<Op> = part
+            .iter()
+            .map(|(id, _)| Op::Delete {
+                model: MESSAGE.into(),
+                id: id.clone(),
+            })
+            .collect();
+        b.apply(&ops)?;
+    }
+    vault::delete(b, session)?;
+    b.delete(SESSION, session)?;
+    Ok(Deleted {
+        messages: rows.len(),
+        turn_stopped: running(b, session),
+    })
+}

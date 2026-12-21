@@ -879,3 +879,301 @@ fn the_control_plane_refuses_to_start_on_price_ids_that_are_the_same_or_not_pric
         }
     }
 }
+
+// ---- BIL8: with billing on, a plan change needs a subscription -----------------------------------
+
+#[test]
+fn with_billing_on_an_instance_without_a_subscription_cannot_change_plan_for_nothing() {
+    let r = rig();
+    let tok = account(&r);
+    let (i, _) = running(&r, &tok, "acme-shop", "solo");
+    // An instance with no subscription on a control plane that charges: made before billing was
+    // switched on, or one whose subscription an operator took away.
+    r.p.patch(&i.id, &[("stripe_subscription", J::from(""))])
+        .unwrap();
+    let proxy_before = r.proxy.calls().len();
+    let e = r.p.change_plan(&tok, &i.id, "business").unwrap_err();
+    assert_eq!(e, PLAN_NEEDS_SUBSCRIPTION);
+    assert!(!e.contains("Stripe") && !e.contains("sk_"), "{e}");
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().plan, "solo");
+    assert!(
+        r.stripe
+            .calls()
+            .iter()
+            .all(|c| !matches!(c, StripeCall::ChangePlan(..))),
+        "Stripe was not asked"
+    );
+    assert_eq!(
+        r.proxy.calls().len(),
+        proxy_before,
+        "the allowance did not grow"
+    );
+    // Staying on the plan it has is not a change.
+    assert_eq!(r.p.change_plan(&tok, &i.id, "solo").unwrap().plan, "solo");
+}
+
+#[test]
+fn with_billing_off_a_plan_changes_with_no_subscription_as_before() {
+    let r = rig();
+    let tok = account(&r);
+    // A local trial: no Stripe, an instance is made at once and nothing is charged.
+    r.p.set_billing(None);
+    let (i, url) =
+        r.p.create_instance_with(&tok, "acme-shop", "solo", 2, true)
+            .unwrap();
+    assert!(url.is_none());
+    wait_for(&r.p, &tok, &i.id, "running");
+    let up = r.p.change_plan(&tok, &i.id, "business").unwrap();
+    assert_eq!(up.plan, "business");
+    assert!(r.proxy.calls().iter().any(
+        |c| matches!(c, ProxyCall::Update(_, l) if l.max_budget_usd == 35.0 && l.models.len() == 3)
+    ));
+    assert!(r.stripe.calls().is_empty(), "Stripe was never asked");
+}
+
+// ---- BIL7: an event that found nothing to apply to is not written down ----------------------------
+
+#[test]
+fn an_event_of_the_other_stripe_mode_is_applied_when_it_is_sent_again_after_the_key_is_right() {
+    use obop_connectors::webhook::Seen;
+    // The control plane runs on a live key and a test-mode event reaches it.
+    let r = rig_with(
+        FakeStripe::with_key("sk_live_fake"),
+        obop_storage::open("memory:").unwrap(),
+    );
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "solo");
+    let mut ev: J =
+        serde_json::from_str(&completed("evt_mode", &i.id, "sub_1", Some("paid"))).unwrap();
+    ev["livemode"] = json!(false);
+    let body = ev.to_string();
+    alerts::take();
+    deliver(&r.p, &body).unwrap();
+    assert_eq!(
+        alerts::take(),
+        ["ALERT obop-platform: stripe webhook refused (livemode does not match the Stripe key)"]
+    );
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "awaiting_payment");
+    assert_eq!(
+        Seen::seen(&*r.p.backend, "platform-stripe", "evt_mode"),
+        Ok(false),
+        "an event that was not applied is not written down"
+    );
+    // The operator sets the key of the mode the event was made in and sends it again from the
+    // Dashboard: the same event id is applied.
+    r.p.set_billing(Some(Arc::new(FakeStripe::with_key("sk_test_fake"))));
+    deliver(&r.p, &body).unwrap();
+    wait_for(&r.p, &tok, &i.id, "running");
+    assert_eq!(
+        Seen::seen(&*r.p.backend, "platform-stripe", "evt_mode"),
+        Ok(true)
+    );
+    assert_eq!(made(&r), 1);
+}
+
+#[test]
+fn an_event_for_an_instance_this_control_plane_does_not_know_is_applied_when_it_is_sent_again() {
+    use obop_connectors::webhook::Seen;
+    let r = rig();
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "solo");
+    // This control plane lost the record (a restore from before it was made): the instance is
+    // not here when the event comes.
+    let saved = record(&r, &i.id);
+    r.p.backend.delete(TABLE, &i.id).unwrap();
+    let done = completed("evt_1", &i.id, "sub_1", Some("paid"));
+    deliver(&r.p, &done).unwrap();
+    assert_eq!(
+        Seen::seen(&*r.p.backend, "platform-stripe", "evt_1"),
+        Ok(false)
+    );
+    assert_eq!(made(&r), 0);
+    // The record is back, and the Dashboard sends the same event again.
+    r.p.backend.insert(TABLE, &i.id, &saved).unwrap();
+    deliver(&r.p, &done).unwrap();
+    wait_for(&r.p, &tok, &i.id, "running");
+    assert_eq!(
+        Seen::seen(&*r.p.backend, "platform-stripe", "evt_1"),
+        Ok(true)
+    );
+    assert_eq!(made(&r), 1);
+}
+
+#[test]
+fn an_invoice_that_came_before_its_checkout_is_applied_when_it_is_sent_again() {
+    use obop_connectors::webhook::Seen;
+    let r = rig();
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "solo");
+    // A payment that was still open (a bank debit): `invoice.paid` is the first to arrive and no
+    // instance carries its subscription yet.
+    let invoice = event(
+        "evt_inv",
+        "invoice.paid",
+        T0,
+        json!({"subscription": "sub_1"}),
+    );
+    deliver(&r.p, &invoice).unwrap();
+    assert_eq!(
+        Seen::seen(&*r.p.backend, "platform-stripe", "evt_inv"),
+        Ok(false)
+    );
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "awaiting_payment");
+    // The checkout follows, with the payment still open: the instance now carries the
+    // subscription and waits.
+    deliver(&r.p, &completed("evt_co", &i.id, "sub_1", Some("unpaid"))).unwrap();
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "awaiting_payment");
+    // The invoice is sent again, and now it starts the set-up.
+    deliver(&r.p, &invoice).unwrap();
+    wait_for(&r.p, &tok, &i.id, "running");
+    assert_eq!(made(&r), 1);
+}
+
+// ---- BIL5: the order of events, and the lock of an instance ---------------------------------------
+
+#[test]
+fn two_events_made_in_the_same_second_are_both_applied_in_the_order_they_arrive() {
+    let r = rig();
+    let tok = account(&r);
+    let (i, sub) = running(&r, &tok, "acme-shop", "solo");
+    let status = || r.p.get(&tok, &i.id).unwrap().status;
+    // Stripe's `created` has the grain of a second: an event made in the same second as the
+    // newest one applied is not an older one.
+    let at = T0 + 5;
+    deliver(
+        &r.p,
+        &event(
+            "evt_fail",
+            "invoice.payment_failed",
+            at,
+            json!({"subscription": sub}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(status(), "past_due");
+    deliver(
+        &r.p,
+        &event("evt_paid", "invoice.paid", at, json!({"subscription": sub})),
+    )
+    .unwrap();
+    assert_eq!(status(), "running", "the second event of the second counts");
+    deliver(
+        &r.p,
+        &event(
+            "evt_fail_2",
+            "invoice.payment_failed",
+            at,
+            json!({"subscription": sub}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(status(), "past_due");
+}
+
+#[test]
+fn an_event_that_failed_after_its_time_was_written_is_applied_by_the_retry_of_the_same_event() {
+    use obop_storage::testing::{Flaky, Mode};
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_with(FakeStripe::new(), backend);
+    let tok = account(&r);
+    let (i, sub) = running(&r, &tok, "acme-shop", "solo");
+    set_status(&r, &i.id, "past_due");
+    let paid = event(
+        "evt_paid",
+        "invoice.paid",
+        T0 + 10,
+        json!({"subscription": sub}),
+    );
+    // The first write of the event is the time of the newest event of its kind; the store
+    // refuses every write after it, so the change of status fails and Stripe is told to retry.
+    let refuse = flaky.clone();
+    flaky.after_the_next_update_of(
+        TABLE,
+        Box::new(move |_| refuse.refuse_model(TABLE, Mode::Updates)),
+    );
+    assert!(matches!(deliver(&r.p, &paid), Err(HookError::Failed(_))));
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "past_due");
+    assert_eq!(
+        record(&r, &i.id)[STATUS_EVENT_AT],
+        T0 + 10,
+        "the time was written before the change failed"
+    );
+    flaky.allow_models();
+    // Stripe's retry carries the same time: it must be applied, not taken for an older event.
+    deliver(&r.p, &paid).unwrap();
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "running");
+}
+
+#[test]
+fn two_events_of_one_instance_in_two_threads_never_interleave() {
+    use obop_storage::testing::Flaky;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    // The newest of two events must win in whatever order two deliveries run: the instance is
+    // past due, `invoice.paid` is made at T+1 and `invoice.payment_failed` at T+2, so the
+    // instance ends past due. Without the lock of the instance a delivery reads the record, the
+    // other one changes it, and the first one writes over that change with what it read: it ends
+    // `running`, whichever of the two read first.
+    //
+    // The interleaving is made, not hoped for: right after the first read of the record, whoever
+    // read it waits until the other delivery has finished, for 10 ms at the most. Without the
+    // lock the other one gets in at once and the wait ends early; with it the other one cannot
+    // get in, the wait runs out and the delivery goes on alone. The assertion is the same either
+    // way, so the wait only widens the window and no result depends on how long it lasts. Only
+    // a very slow machine, where the other thread does not even start within 10 ms, can let a
+    // round pass without the interleaving, and 40 rounds make that all but impossible.
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_with(FakeStripe::new(), backend);
+    let tok = account(&r);
+    let (i, sub) = running(&r, &tok, "acme-shop", "solo");
+    for round in 0..40 {
+        r.p.patch(
+            &i.id,
+            &[
+                ("status", J::from("past_due")),
+                (STATUS_EVENT_AT, J::from(0u64)),
+            ],
+        )
+        .unwrap();
+        let paid = event(
+            &format!("evt_paid_{round}"),
+            "invoice.paid",
+            T0 + 1,
+            json!({"subscription": sub}),
+        );
+        let failed = event(
+            &format!("evt_failed_{round}"),
+            "invoice.payment_failed",
+            T0 + 2,
+            json!({"subscription": sub}),
+        );
+        let finished = Arc::new(AtomicUsize::new(0));
+        let seen = finished.clone();
+        flaky.after_the_get_of(
+            TABLE,
+            0,
+            Box::new(move |_| {
+                let until = std::time::Instant::now() + std::time::Duration::from_millis(10);
+                while seen.load(SeqCst) == 0 && std::time::Instant::now() < until {
+                    std::thread::yield_now();
+                }
+            }),
+        );
+        let gate = std::sync::Barrier::new(2);
+        let (gate, done, rig) = (&gate, &*finished, &r);
+        std::thread::scope(|s| {
+            for body in [&paid, &failed] {
+                s.spawn(move || {
+                    gate.wait();
+                    deliver(&rig.p, body).unwrap();
+                    done.fetch_add(1, SeqCst);
+                });
+            }
+        });
+        assert_eq!(
+            r.p.get(&tok, &i.id).unwrap().status,
+            "past_due",
+            "round {round}: the newer event decides"
+        );
+    }
+    flaky.allow_models();
+}

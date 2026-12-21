@@ -1618,3 +1618,67 @@ async fn person_only_ai_commands_are_not_listed_to_an_agent_token() {
         assert!(!names.iter().any(|x| x == "ai__autonomy_set"), "{token}");
     }
 }
+
+/// B6 of the wave-2 review of the agent (audit API6): `tools/list` shows a person the three chat
+/// commands that are written by hand with the fields their handlers take (`obop_commands::shapes`,
+/// the table the OpenAPI document reads too) and says they are for a person, not the generic text
+/// of the model engine ("needs human approval", "a status field only moves through its action").
+#[tokio::test]
+async fn the_chat_tools_of_a_person_list_what_their_handlers_take() {
+    use std::collections::BTreeSet;
+    let r = router();
+    let sid = session(&r, "dev-admin").await;
+    let tools = tools_of(&r, "dev-admin", &sid).await;
+    let tool = |name: &str| -> J {
+        tools
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap_or_else(|| panic!("no tool {name}"))
+            .clone()
+    };
+    let keys = |t: &J| -> BTreeSet<String> {
+        t["inputSchema"]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect()
+    };
+    let set =
+        |names: &[&str]| -> BTreeSet<String> { names.iter().map(|s| s.to_string()).collect() };
+    let create = tool("ai_session__create");
+    let update = tool("ai_session__update");
+    let delete = tool("ai_session__delete");
+    assert_eq!(keys(&create), set(&["title"]), "{create}");
+    assert!(create["inputSchema"]["required"].is_null(), "{create}");
+    assert_eq!(keys(&update), set(&["id", "title", "archived"]), "{update}");
+    assert_eq!(update["inputSchema"]["required"], json!(["id"]), "{update}");
+    assert_eq!(keys(&delete), set(&["id"]), "{delete}");
+    for t in [&create, &update, &delete] {
+        let d = t["description"].as_str().unwrap();
+        assert!(d.contains("a person only"), "{d}");
+        for generic in ["Needs human approval", "A status field only moves"] {
+            assert!(!d.contains(generic), "{d}");
+        }
+    }
+    // Every row of the table is what the tool says.
+    for s in obop_commands::shapes::SHAPES {
+        let t = tool(&format!("{}__{}", s.model, s.command));
+        assert_eq!(t["description"], s.summary, "{}", s.command);
+        let want: BTreeSet<String> = s.takes.iter().map(|k| k.to_string()).collect();
+        assert_eq!(keys(&t), want, "{}", s.command);
+        for (field, fewest, most) in s.lengths {
+            let p = &t["inputSchema"]["properties"][*field];
+            assert_eq!(p["maxLength"], json!(most), "{}.{field}: {p}", s.command);
+            if *fewest > 0 {
+                assert_eq!(p["minLength"], json!(fewest), "{}.{field}: {p}", s.command);
+            } else {
+                assert!(p["minLength"].is_null(), "{}.{field}: {p}", s.command);
+            }
+        }
+    }
+    assert_eq!(
+        create["inputSchema"]["properties"]["title"]["maxLength"],
+        120
+    );
+}

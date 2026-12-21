@@ -2507,16 +2507,11 @@ fn platform_serve(
     // printed, which say what the limit counts.
     platform.set_trust_proxy(o.trust_proxy);
     // Stripe and the llmproxy (D110): both optional, a half-given setting stops the start, and
-    // so does an AI proxy without Stripe on an address other than this machine's.
+    // so does an AI proxy without Stripe on an address other than this machine's. This also sets
+    // the address instances are told to reach this control plane at (OBOP_CONTROL_URL, else
+    // OBOP_PUBLIC_URL; their update token and OBOP_UPDATE_URL, D63), before the timer that
+    // recovers half-made instances starts: its first pass already needs it.
     platform.configure_from_env(addr).map_err(|e| fail(&e))?;
-    // The address instances are told to reach this control plane at (their update token and
-    // OBOP_UPDATE_URL, D63).
-    if let Some(u) = std::env::var("OBOP_CONTROL_URL")
-        .ok()
-        .or_else(|| std::env::var("OBOP_PUBLIC_URL").ok())
-    {
-        platform.set_public_url(&u);
-    }
     // The public forum (/community) and status page (/status), with their background checker.
     let community =
         obop_community::Community::open(obop_community::Config::from_env(), auth, backend.clone())

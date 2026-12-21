@@ -124,16 +124,33 @@ fn fold(c: char) -> Option<&'static str> {
     })
 }
 
-/// The address part of `name`, or why there is none. Does not look at the reserved list.
+/// Whether `c` is a combining accent of the block that Latin letters use (U+0300 to U+036F:
+/// the grave, the acute, the diaeresis, the ring, the caron and the rest). Combining marks of
+/// other blocks are not Latin accents and are refused like any other foreign character.
+fn is_combining_accent(c: char) -> bool {
+    ('\u{300}'..='\u{36f}').contains(&c)
+}
+
+/// The address part of `name`, or why there is none. Does not look at the reserved list. An
+/// accented letter written as two characters (the letter and a combining accent, which is how a
+/// copy from some documents and some keyboards delivers it) folds to the same plain letter as
+/// the one-character form; an accent with no letter before it is refused.
 pub fn slug_of(name: &str) -> Result<String, NameError> {
     let mut out = String::new();
+    // The last character was a letter that a combining accent may sit on.
+    let mut base = false;
     for c in name.trim().chars() {
         if c.is_ascii_alphanumeric() {
             out.push(c.to_ascii_lowercase());
+            base = c.is_ascii_alphabetic();
         } else if let Some(f) = fold(c) {
             out.push_str(f);
+            base = true;
+        } else if base && is_combining_accent(c) {
+            // The letter before it is already in, plain: the accent adds nothing.
         } else if c.is_ascii() || c.is_whitespace() {
             out.push('-');
+            base = false;
         } else {
             return Err(NameError::Characters);
         }
@@ -215,6 +232,49 @@ mod tests {
         assert_eq!(slug_of("日本語の会社"), Err(NameError::Characters));
         assert_eq!(slug_of("Москва"), Err(NameError::Characters));
         assert_eq!(slug_of("acme 🚀 trading"), Err(NameError::Characters));
+    }
+
+    #[test]
+    fn an_accent_written_as_a_second_character_folds_like_the_one_character_form() {
+        // Each pair is the same name, composed and decomposed (the letter and its accent).
+        for (composed, decomposed) in [
+            ("Caf\u{e9}", "Cafe\u{301}"),
+            ("M\u{fc}ller GmbH", "Mu\u{308}ller GmbH"),
+            ("Pe\u{f1}a", "Pen\u{303}a"),
+            ("\u{17d}i\u{17e}ek", "Z\u{30c}iz\u{30c}ek"),
+            ("\u{c5}ngstr\u{f6}m", "A\u{30a}ngstro\u{308}m"),
+            (
+                "Cr\u{e8}me br\u{fb}l\u{e9}e",
+                "Cre\u{300}me bru\u{302}le\u{301}e",
+            ),
+        ] {
+            let plain = slug_of(composed).unwrap();
+            assert_eq!(
+                slug_of(decomposed).as_deref(),
+                Ok(plain.as_str()),
+                "{composed}"
+            );
+            assert_eq!(check(decomposed), check(composed), "{composed}");
+        }
+        assert_eq!(
+            slug_of("Cafe\u{301} Cre\u{300}me").as_deref(),
+            Ok("cafe-creme")
+        );
+        // Two accents on one letter are both folded.
+        assert_eq!(slug_of("e\u{301}\u{302}cole").as_deref(), Ok("ecole"));
+        // An accent that sits on nothing, or on a digit or a space, is refused, and so is a
+        // combining mark of another block.
+        for odd in [
+            "\u{301}abc",
+            "ab \u{301}cd",
+            "ab1\u{301}cd",
+            "ab-\u{301}cd",
+            "a\u{20dd}bc",
+        ] {
+            assert_eq!(slug_of(odd), Err(NameError::Characters), "{odd:?}");
+        }
+        // A foreign letter with its accent is still foreign.
+        assert_eq!(slug_of("\u{438}\u{306}abc"), Err(NameError::Characters));
     }
 
     #[test]

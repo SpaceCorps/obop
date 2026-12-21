@@ -271,6 +271,8 @@ export const sv: Messages = {
       ],
     }),
     plannedBadge: "Planerat, erbjuds eller debiteras inte ännu",
+    proposedTitle: "Föreslagna hostingpaket (inte beslutade, erbjuds inte)",
+    proposedBadge: "Endast ett förslag. Inte beslutat, erbjuds inte, inget debiteras",
     note: `Planerade priser i euro per server och månad, exklusive moms. Extra NVMe-lagring: ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB och månad. Det här är planer, inte ett erbjudande eller ett avtal.`,
     selfHostTitle: "Gratis, och du kör det själv",
     selfHostBody:

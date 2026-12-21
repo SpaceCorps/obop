@@ -120,14 +120,32 @@ pub fn llmproxy_from(
 }
 
 impl Platform {
-    /// Read the Stripe and llmproxy settings from the environment, set them up, start the
-    /// timer that retries and recovers (it runs once at once, so what a restart left is taken
-    /// up) and print the notices to stderr. `bind` is the address the control plane listens
-    /// on. An error means a setting is half given or wrong, or that the control plane would
-    /// give AI away free on a public address; it should not start.
+    /// Read the Stripe and llmproxy settings and the address of the control plane from the
+    /// environment, set them up, start the timer that retries and recovers (it runs once at
+    /// once, so what a restart left is taken up, with everything set) and print the notices to
+    /// stderr. `bind` is the address the control plane listens on. An error means a setting is
+    /// half given or wrong, or that the control plane would give AI away free on a public
+    /// address; it should not start.
     pub fn configure_from_env(self: &Arc<Self>, bind: &str) -> Result<(), String> {
-        self.configure_with(&|k: &str| std::env::var(k).ok(), bind)?;
-        self.spawn_reconciler(std::time::Duration::from_secs(300));
+        self.configure_and_run(
+            &|k: &str| std::env::var(k).ok(),
+            bind,
+            std::time::Duration::from_secs(300),
+        )
+    }
+
+    /// `configure_with`, and only then the timer, which runs once at once: the order is the
+    /// point. The first pass sets up what a restart left half made, and the spec it hands the
+    /// provisioner carries the address of the control plane, so that address has to be set
+    /// before the timer starts (audit PRX5). If the settings are refused, no timer is started.
+    pub(crate) fn configure_and_run(
+        self: &Arc<Self>,
+        env: &dyn Fn(&str) -> Option<String>,
+        bind: &str,
+        every: std::time::Duration,
+    ) -> Result<(), String> {
+        self.configure_with(env, bind)?;
+        self.spawn_reconciler(every);
         Ok(())
     }
 
@@ -160,6 +178,14 @@ impl Platform {
         self.set_key_cap_usd(cap);
         if let Some(n) = signups {
             self.set_signup_limit(n);
+        }
+        // The address instances are told to reach this control plane at (their update token and
+        // `OBOP_UPDATE_URL`, D63): `OBOP_CONTROL_URL`, else `OBOP_PUBLIC_URL`. It is set here and
+        // not by the caller afterwards, so it is there before `configure_from_env` starts the
+        // timer: the timer's first pass sets up what a restart left half made, and the spec of
+        // that instance carries this address (audit PRX5).
+        if let Some(u) = get(env, "OBOP_CONTROL_URL").or_else(|| get(env, "OBOP_PUBLIC_URL")) {
+            self.set_public_url(&u);
         }
         for line in self.announce() {
             eprintln!("platform: {line}");
@@ -251,6 +277,50 @@ mod tests {
             .unwrap_err();
         assert!(e.contains(KEY), "{e}");
         assert_eq!(p.signup_limit(), crate::SIGNUPS_PER_ADDRESS_PER_HOUR);
+    }
+
+    #[test]
+    fn the_address_instances_are_told_is_the_control_url_else_the_public_url() {
+        let told = |pairs: &[(&str, &str)]| {
+            let p = platform();
+            p.configure_with(&env(pairs), "127.0.0.1:8090").unwrap();
+            p.public_url()
+        };
+        assert_eq!(told(&[]), "", "nothing set, nothing told");
+        assert_eq!(
+            told(&[("OBOP_PUBLIC_URL", "https://obop.test/")]),
+            "https://obop.test",
+            "the trailing slash goes"
+        );
+        assert_eq!(
+            told(&[
+                ("OBOP_PUBLIC_URL", "https://obop.test"),
+                ("OBOP_CONTROL_URL", "https://control.test"),
+            ]),
+            "https://control.test",
+            "the control address wins for what instances are told"
+        );
+        assert_eq!(
+            told(&[
+                ("OBOP_PUBLIC_URL", "https://obop.test"),
+                ("OBOP_CONTROL_URL", "  "),
+            ]),
+            "https://obop.test",
+            "a blank setting is no setting"
+        );
+        // Settings that are refused set nothing.
+        let p = platform();
+        assert!(
+            p.configure_with(
+                &env(&[
+                    ("OBOP_PUBLIC_URL", "https://obop.test"),
+                    ("OBOP_STRIPE_SECRET_KEY", "sk_test_x"),
+                ]),
+                "127.0.0.1:8090",
+            )
+            .is_err()
+        );
+        assert_eq!(p.public_url(), "");
     }
 
     fn full_env(key: &str) -> Vec<(&'static str, String)> {

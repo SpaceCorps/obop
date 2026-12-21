@@ -11,7 +11,12 @@ export const AUTONOMY_STOPS = [
   { label: msg("Read only"), says: msg("Reads and answers. It can change nothing.") },
   {
     label: msg("Read and draft"),
-    says: msg("Also drafts records. Nothing is posted, sent or paid."),
+    // Level 1 applies a plain create or update at once; what it cannot do is a commit: post, send,
+    // pay, confirm, delete or move a status. The words say so, not "drafts" (docs/DEPLOY.md, "The
+    // agent", the level table; audit SGN14).
+    says: msg(
+      "Creates and edits records at once, without asking. It cannot post, send, pay, confirm, delete or move a status.",
+    ),
   },
   {
     label: msg("Assistant"),
@@ -19,7 +24,9 @@ export const AUTONOMY_STOPS = [
   },
   {
     label: msg("Full"),
-    says: msg("Applies drafts at once. Sending, paying and anything external still wait for you."),
+    says: msg(
+      "Creates and edits records at once, without asking. Posting, sending, paying, deleting, moving a status and anything else that needs approval still wait for you.",
+    ),
   },
 ] as const;
 
@@ -47,15 +54,16 @@ export function AutonomySlider({
         max={AUTONOMY_STOPS.length - 1}
         step={1}
         value={value}
-        aria-valuetext={t(stop.label)}
-        aria-describedby={`${id}-says`}
+        aria-valuetext={`${t(stop.label)}. ${t(stop.says)}`}
         onChange={(e) => onChange(Number(e.currentTarget.value))}
       />
       <div className="autonomy-ends" aria-hidden="true">
         <span>{t("Most restricted")}</span>
         <span>{t("Most freedom")}</span>
       </div>
-      <p id={`${id}-says`} className="autonomy-says" aria-live="polite">
+      {/* The words are the slider's value text, said once when the value changes; no live region
+          and no description repeat them (audit SGN13). */}
+      <p className="autonomy-says">
         <strong>{t(stop.label)}</strong> {t(stop.says)}
       </p>
     </div>

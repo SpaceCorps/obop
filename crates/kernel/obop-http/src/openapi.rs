@@ -105,6 +105,34 @@ fn ok(schema: J, description: &str) -> J {
     json!({"description": description, "content": {"application/json": {"schema": schema}}})
 }
 
+/// The object schema `schema` narrowed to the fields of `shape` (what a command that is written
+/// by hand takes): only the properties the shape names stay, and the required fields are the ones
+/// it names, none when it names none.
+fn shaped(schema: &J, shape: &obop_commands::shapes::Shape) -> J {
+    let mut out = schema.clone();
+    if let Some(props) = out["properties"].as_object_mut() {
+        props.retain(|k, _| shape.takes.contains(&k.as_str()));
+    }
+    for (field, fewest, most) in shape.lengths {
+        if let Some(p) = out["properties"].get_mut(*field).and_then(J::as_object_mut) {
+            p.insert("maxLength".into(), json!(most));
+            if *fewest > 0 {
+                p.insert("minLength".into(), json!(fewest));
+            } else {
+                p.remove("minLength");
+            }
+        }
+    }
+    if shape.requires.is_empty() {
+        if let Some(o) = out.as_object_mut() {
+            o.remove("required");
+        }
+    } else {
+        out["required"] = json!(shape.requires);
+    }
+    out
+}
+
 /// The answer of `search` can also be a stream (D78 Decision 12): with `Accept:
 /// application/x-ndjson`, one JSON object per line.
 fn ndjson(mut answer: J) -> J {
@@ -157,10 +185,10 @@ pub fn platform(base: &str) -> J {
                 "post": {"operationId": "createInstance", "summary": "Create an instance (returns at once; poll the list for status and phase)", "security": s.clone(), "requestBody": json_body(json!({"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "minLength": 3, "maxLength": 30}, "plan": {"type": "string", "enum": ["solo", "team", "business"], "default": "solo"}, "autonomy": {"description": "0 to 3, or read_only, draft, assistant (default) or full", "oneOf": [{"type": "integer", "minimum": 0, "maximum": 3}, {"type": "string"}]}}})), "responses": {"202": ok(json!({"$ref": "#/components/schemas/Instance"}), "Provisioning started."), "400": error_responses()["400"].clone(), "401": error_responses()["401"].clone()}}
             },
             "/api/platform/instances/{id}/delete": {"post": {"operationId": "deleteInstance", "summary": "Delete an instance (returns at once with status deleting)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"202": ok(json!({"$ref": "#/components/schemas/Instance"}), "Teardown started."), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
-            "/api/platform/plans": {"get": {"operationId": "plans", "summary": "The hosted plans (D110, planned: not yet offered or charged): price in EUR per month excluding VAT, instances, the AI allowance as a USD cap per 30 days and about that many tokens, the models on the key and the rate limit. Public", "responses": {"200": {"description": "{plans: [{id, name, price_eur, currency, interval, instances, ai_cap_usd, approx_tokens, models, rpm}]}"}}}},
-            "/api/platform/stripe/webhook": {"post": {"operationId": "stripeWebhook", "summary": "Stripe's webhook (checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated and .deleted). The raw body is checked against the Stripe-Signature header; a replayed event id is ignored. Not for people", "responses": {"200": {"description": "Received."}, "400": {"description": "The signature or the body is not valid."}, "404": {"description": "Billing is not set up."}, "503": {"description": "The database is busy; Stripe retries."}}}},
+            "/api/platform/plans": {"get": {"operationId": "plans", "summary": "The hosted plans (D110, proposed: not offered or charged): price in EUR per month (no VAT is added), the most instances an account may hold (each billed as its own subscription), the AI allowance as a USD cap per budget period (30d at the proxy, which resets it on the 1st of the month, UTC) and about that many tokens, the models on the key and the rate limit. Public", "responses": {"200": {"description": "{plans: [{id, name, price_eur, currency, interval, instances, ai_cap_usd, approx_tokens, models, rpm}]}"}}}},
+            "/api/platform/stripe/webhook": {"post": {"operationId": "stripeWebhook", "summary": "Stripe's webhook (checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, invoice.paid, invoice.payment_failed, customer.subscription.updated and customer.subscription.deleted). The raw body is checked against the Stripe-Signature header. An event id is written down after the event was applied; an id that was applied is answered 200 and ignored. Not for people", "responses": {"200": {"description": "Received."}, "400": {"description": "The signature or the body is not valid."}, "404": {"description": "Billing is not set up."}, "503": {"description": "The database is busy; Stripe retries."}}}},
             "/api/platform/instances/{id}/billing-portal": {"post": {"operationId": "billingPortal", "summary": "A Stripe customer portal address for the instance's subscription (payment method, invoices, cancel)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": ok(json!({"type": "object", "properties": {"url": {"type": "string"}}}), "The portal address."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
-            "/api/platform/instances/{id}/plan": {"post": {"operationId": "changePlan", "summary": "Move an instance to another plan: the subscription and the AI key follow. The account's instance count must fit the new plan", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": json_body(json!({"type": "object", "required": ["plan"], "properties": {"plan": {"type": "string", "enum": ["solo", "team", "business"]}}})), "responses": {"200": ok(json!({"$ref": "#/components/schemas/Instance"}), "The instance on its new plan."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
+            "/api/platform/instances/{id}/plan": {"post": {"operationId": "changePlan", "summary": "Move an instance to another plan: the subscription and the AI key follow. Works only while the instance is running with its payments up to date. A dearer plan is invoiced at once, and the change fails if that payment fails. The account's instance count must fit the new plan", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": json_body(json!({"type": "object", "required": ["plan"], "properties": {"plan": {"type": "string", "enum": ["solo", "team", "business"]}}})), "responses": {"200": ok(json!({"$ref": "#/components/schemas/Instance"}), "The instance on its new plan."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
             "/api/platform/instances/{id}/ai-usage": {"get": {"operationId": "aiUsage", "summary": "What the instance has used of its AI allowance this period, from the llmproxy", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": ok(json!({"type": "object", "properties": {"spend_usd": {"type": "number"}, "cap_usd": {"type": "number"}, "approx_tokens_used": {"type": "integer"}, "approx_tokens_cap": {"type": "integer"}, "resets_at": {"type": ["string", "null"]}}}), "The allowance."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
             "/api/releases": {"get": {"operationId": "releases", "summary": "The published core releases (D63): version, notes, image, min_from and a SHA-256 digest each. Public; instances read it when an administrator checks for updates", "responses": {"200": {"description": "{releases: [...]}"}}}},
             "/api/platform/update/status": {"get": {"operationId": "updateStatus", "summary": "State of an instance's update. Authenticated with the instance's update token (obu_...), which opens nothing else", "security": s.clone(), "responses": {"200": {"description": "state idle|running|succeeded|failed|rolled_back, phase, target, from, image, error, can_rollback."}, "401": error_responses()["401"].clone()}}},
@@ -364,7 +392,10 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                 }
                 desc.push_str(&f.limits_note);
                 limit_kw.insert(f.name.to_string(), limit_keywords(f));
-                if f.unique && !f.sequence {
+                if f.unique
+                    && !f.sequence
+                    && !obop_commands::shapes::unique_is_only_an_index(name, f.name)
+                {
                     desc.push_str(" (unique)");
                 }
                 if f.governed {
@@ -414,6 +445,13 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
             if !required.is_empty() {
                 create_schema["required"] = json!(required);
             }
+            // A model whose command is written by hand takes the fields its shape names, and the
+            // document says no more (`obop_commands::shapes`).
+            let mut create_summary = format!("Create a {name}");
+            if let Some(s) = obop_commands::shapes::shape(name, "create") {
+                create_summary = s.summary.into();
+                create_schema = shaped(&create_schema, s);
+            }
             paths.insert(
                 format!("/api/{name}/list"),
                 op("list", &format!("List {name} records"), None, rows.clone()),
@@ -436,7 +474,7 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     format!("/api/{name}/create"),
                     op(
                         "create",
-                        &format!("Create a {name}"),
+                        &create_summary,
                         Some(json_body(create_schema)),
                         one.clone(),
                     ),
@@ -606,17 +644,26 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     }
                     upd["required"] = json!(["id", "name"]);
                 }
+                // The chats take a title and an archived flag, and no other field.
+                if let Some(s) = obop_commands::shapes::shape(name, "update") {
+                    summary = s.summary.into();
+                    upd = shaped(&upd, s);
+                }
                 paths.insert(
                     format!("/api/{name}/update"),
                     op("update", &summary, Some(json_body(upd)), one.clone()),
                 );
             }
             if model.can_delete {
+                let delete_summary = obop_commands::shapes::shape(name, "delete").map_or_else(
+                    || format!("Delete a {name} (agents only propose)"),
+                    |s| s.summary.to_string(),
+                );
                 paths.insert(
                     format!("/api/{name}/delete"),
                     op(
                         "delete",
-                        &format!("Delete a {name} (agents only propose)"),
+                        &delete_summary,
                         Some(id_body.clone()),
                         ok(json!({"type": "object"}), "Deleted."),
                     ),

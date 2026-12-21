@@ -900,15 +900,11 @@ struct Hand {
     store: Store,
     backend: &'static str,
     _db: Option<obop_storage::testing::TestDb>,
-    file: Option<std::path::PathBuf>,
-}
-
-impl Drop for Hand {
-    fn drop(&mut self) {
-        if let Some(f) = &self.file {
-            let _ = std::fs::remove_file(f);
-        }
-    }
+    // Last on purpose: fields drop in the order they are declared, so the connections above are
+    // closed before the file is removed. Windows will not remove an open file, and a `Drop for
+    // Hand` that ran first left every one of these databases in the temp folder. `TempPath` also
+    // takes the `-wal` and `-shm` files and the `.blobs` directory that the store keeps beside it.
+    _file: Option<obop_storage::testing::TempPath>,
 }
 
 /// The backends the hand-made tests run on: memory, SQLite, and PostgreSQL when there is a
@@ -919,10 +915,12 @@ fn hands() -> Vec<Hand> {
         let (store, db, file) = match backend {
             "memory" => (Store::open("memory:").unwrap(), None, None),
             "sqlite" => {
-                let path = std::env::temp_dir()
-                    .join(format!("obop-join-{}.db", uuid::Uuid::now_v7().simple()));
-                let url = format!("sqlite://{}", path.display().to_string().replace('\\', "/"));
-                (Store::open(&url).unwrap(), None, Some(path))
+                let file = obop_storage::testing::TempPath::new("obop-join");
+                let url = format!(
+                    "sqlite://{}",
+                    file.path().display().to_string().replace('\\', "/")
+                );
+                (Store::open(&url).unwrap(), None, Some(file))
             }
             _ => {
                 let Some(db) = obop_storage::testing::TestDb::new() else {
@@ -951,7 +949,7 @@ fn hands() -> Vec<Hand> {
             store,
             backend,
             _db: db,
-            file,
+            _file: file,
         });
     }
     out

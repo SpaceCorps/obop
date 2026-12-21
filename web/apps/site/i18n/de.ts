@@ -274,6 +274,8 @@ export const de: Messages = {
       ],
     }),
     plannedBadge: "Geplant, noch nicht angeboten oder berechnet",
+    proposedTitle: "Vorgeschlagene Hosting-Tarife (nicht beschlossen, nicht angeboten)",
+    proposedBadge: "Nur ein Vorschlag. Nicht beschlossen, nicht angeboten, nichts wird berechnet",
     note: `Geplante Preise in Euro pro Server und Monat, zzgl. MwSt. Zusätzlicher NVMe-Speicher: ${eur(HOSTING.extraStorage.eur)} pro ${HOSTING.extraStorage.blockGb} GB und Monat. Das sind Pläne, kein Angebot und kein Vertrag.`,
     selfHostTitle: "Kostenlos, und Sie betreiben es selbst",
     selfHostBody:

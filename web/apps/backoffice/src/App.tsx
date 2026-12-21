@@ -3,8 +3,8 @@ import { describeFor, setInstanceDefaults, t, tx, useI18n, type ToastAction } fr
 import {
   call,
   discardSsoReturn,
-  loadSettings,
   meta,
+  readSettings,
   restorePlace,
   type ModuleMeta,
   type Row,
@@ -171,17 +171,21 @@ export function App() {
     const at = sessions.current();
     const [m, s, hideDocs] = await Promise.all([
       meta(token),
-      loadSettings(token),
+      readSettings(token),
       readProductDocsHidden(token),
     ]);
     // Signed out while the read ran: what it read belongs to the session that ended.
     if (!sessions.live(at)) return;
     if (m === null) return signOut();
-    if (m === "failed") {
+    // A read of the instance settings that failed is a failed load too: the language, the currency
+    // and the theme would otherwise be drawn from defaults, and every screen that shows a setting
+    // (the assistant's autonomy among them) would show the default as if it were the choice.
+    if (m === "failed" || (m !== "enrolment" && m !== "password" && s.kind === "error")) {
       // Keep what is on screen after a failed refresh; show the recovery screen on a first load.
       setLoadFailed(true);
       return;
     }
+    const settingsRead: Settings = s.kind === "ok" ? s.settings : {};
     setLoadFailed(false);
     setLimited(m === "enrolment");
     setMustChange(m === "password");
@@ -191,15 +195,18 @@ export function App() {
     if (hideDocs !== undefined) setProductDocsHidden(hideDocs);
     // The instance language is loaded before the first screen, so it is drawn in that language and
     // not first in the browser's (D12). A catalogue that fails to load leaves the language as it is.
-    await setInstanceDefaults({ language: s.language, currency: s.currency }).catch(() => {});
+    await setInstanceDefaults({
+      language: settingsRead.language,
+      currency: settingsRead.currency,
+    }).catch(() => {});
     if (!sessions.live(at)) {
       // Put back the defaults of the sign-in screen that the stale read just replaced.
       await setInstanceDefaults({}).catch(() => {});
       return;
     }
     setModules(m);
-    setSettings(s);
-    applyTheme(resolveTheme(s.theme));
+    setSettings(settingsRead);
+    applyTheme(resolveTheme(settingsRead.theme));
     setReady(true);
   }, [token, signOut, sessions]);
 

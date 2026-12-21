@@ -17,8 +17,10 @@
 //!
 //! A vault that exists and cannot be read is an error and never an empty vault: numbering the tokens
 //! again from 1 under the old ones is exactly the wrong-person bug the vault exists to prevent (D74).
-//! Two turns of one chat that run at the same time read the same vault and the last one to finish
-//! writes it; serialising them is the finding of the concurrent sends, not of this module.
+//! Two turns of one chat do not run at the same time (the chat's lease, `chat::admit`), so a vault is
+//! read and written by one turn at a time. Every chat that this code stores has a record from its
+//! first message on (`keep`), empty while no token was made; a chat with no record was made before the
+//! vault existed.
 
 use obop_commands::Vault;
 use obop_keys::KeyRing;
@@ -74,6 +76,38 @@ pub fn save(
     if !vault.is_dirty() {
         return Ok(());
     }
+    write(b, ring, session, owner, vault, now)
+}
+
+/// As [`save`], and the chat has a record from here on, an empty one when no token was made. A chat
+/// made by this code is stored through this, from its first message, so that "no record" means one
+/// thing only: the chat was made before the vault existed. The guard that keeps such a chat from
+/// being continued (`chat::holds_orphan_tokens`) rests on that, and a chat that never held personal
+/// data (it has no token, and a code of the token's shape in a record or an answer is only a code)
+/// is never taken for one.
+pub fn keep(
+    b: &dyn Backend,
+    ring: &KeyRing,
+    session: &str,
+    owner: &str,
+    vault: &mut Vault,
+    now: &str,
+) -> Result<(), String> {
+    if vault.is_dirty() || !exists(b, session)? {
+        return write(b, ring, session, owner, vault, now);
+    }
+    Ok(())
+}
+
+/// Seal `vault` and write it as the record of `session`, over the old one when there is one.
+fn write(
+    b: &dyn Backend,
+    ring: &KeyRing,
+    session: &str,
+    owner: &str,
+    vault: &mut Vault,
+    now: &str,
+) -> Result<(), String> {
     let sealed = ring
         .seal_str(&purpose(session), &vault.to_json().to_string())
         .map_err(|e| format!("the chat's placeholders could not be sealed: {e}"))?;
@@ -95,6 +129,13 @@ pub fn save(
     }
     vault.mark_clean();
     Ok(())
+}
+
+/// Whether `session` has a vault record.
+pub fn exists(b: &dyn Backend, session: &str) -> Result<bool, String> {
+    Ok(b.get(TABLE, session)
+        .map_err(|e| format!("the chat's placeholders could not be read: {e}"))?
+        .is_some())
 }
 
 /// Delete the vault of `session`. Nothing there is not an error.

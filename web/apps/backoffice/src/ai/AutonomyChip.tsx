@@ -6,8 +6,11 @@
 // where there used to be a slider that moved and snapped back without a word (audit UI9).
 //
 // A key press only moves the slider. The level is sent once, when the choice is made: a click on a
-// stop, Enter, or the slider losing focus. Closing the popover with Escape drops a choice that was
-// not made. A refusal is said in the popover and the slider goes back to the level the server has.
+// stop, Enter, or the focus leaving the slider for another part of the page (Tab, or a click on the
+// chip's own button). A choice that was not made is dropped, not sent, when the person closes the
+// popover with Escape or presses anywhere else on the page: the click that went to the composer is
+// not a decision to change what every person on the instance gets. A refusal is said in the popover
+// and the slider goes back to the level the server has.
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Icon, Notice, Popover, t } from "@obop/ui";
 import { followSettings, type Settings } from "../api.ts";
@@ -80,6 +83,25 @@ function ChipPanel({
   // `chosen` as the handler of the event that set it can read it, before the next render.
   const latest = useRef<Autonomy>(level);
   const sending = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  // A press outside the popover or Escape has dropped the choice: the focus that leaves with it
+  // is not a decision, and nothing is sent. (The popover closes itself on the same press.)
+  const dropped = useRef(false);
+  useEffect(() => {
+    const press = (e: MouseEvent) => {
+      const popover = root.current?.closest(".dropdown");
+      if (popover && !e.composedPath().includes(popover)) dropped.current = true;
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") dropped.current = true;
+    };
+    addEventListener("mousedown", press, true);
+    addEventListener("keydown", key, true);
+    return () => {
+      removeEventListener("mousedown", press, true);
+      removeEventListener("keydown", key, true);
+    };
+  }, []);
 
   function choose(n: Autonomy) {
     latest.current = n;
@@ -90,13 +112,20 @@ function ChipPanel({
   /** Send the level the slider stands at, once, when it is not the one the instance has. */
   async function commit() {
     const n = latest.current;
-    if (n === level || sending.current) return;
+    if (n === level || sending.current || dropped.current) return;
     sending.current = true;
     setBusy(true);
-    const r = await autonomySet(token, n);
-    sending.current = false;
-    setBusy(false);
-    if (r.ok) {
+    let saved = false;
+    try {
+      saved = (await autonomySet(token, n)).ok;
+    } catch {
+      // A call that threw is a choice that was not saved, like a refusal.
+    } finally {
+      // Whatever happened, the slider is free again.
+      sending.current = false;
+      setBusy(false);
+    }
+    if (saved) {
       onChanged(n);
       void followSettings(token, onSettings);
     } else {
@@ -108,6 +137,7 @@ function ChipPanel({
 
   return (
     <div
+      ref={root}
       className="ai-chip-panel"
       // A click on a stop or on a name has chosen it (the slider told `choose` first).
       onClick={() => void commit()}

@@ -32,6 +32,22 @@ export function nameProblem(problem: NameProblem): string {
   }
 }
 
+/**
+ * A sentence for the error `code` the control plane sends with every refusal (`err()` in
+ * obop-http: `unauthorized`, `not_found`, `rate_limited`, `invalid_input`, `error`, and
+ * `unavailable` for a database that could not be reached). It is shown when no rule below knows the
+ * message, so a person who reads German is never handed an English sentence they cannot read, and
+ * a refusal with no message at all still says something (audit SGN13).
+ */
+const CODE_SENTENCES: Record<string, () => string> = {
+  rate_limited: () => t("Too many attempts. Try again in a minute."),
+  unauthorized: () => t("You are not signed in"),
+  not_found: () => t("That could not be found."),
+  invalid_input: () => t("That was not accepted. Check what you entered and try again."),
+  error: () => t("Something went wrong. Try again in a moment."),
+  unavailable: () => t("Something went wrong. Try again in a moment."),
+};
+
 type Rule = [RegExp, (m: RegExpExecArray) => string];
 
 const RULES: Rule[] = [
@@ -44,10 +60,32 @@ const RULES: Rule[] = [
   [/^that name is reserved, choose another$/, () => nameProblem("reserved")],
   [/^the name is too long \(80 characters at most\)$/, () => nameProblem("too_long")],
   [/^the name (\S+) is taken$/, (m) => t("The name {name} is taken", { name: m[1]! })],
+  // What the control plane says when an account holds as many instances as its plans allow
+  // (`create_instance_with`). The old rule read "an account can have N instances", a sentence the
+  // server no longer sends (audit SGN13).
   [
-    /^an account can have (\d+) instances$/,
-    (m) => t("An account can have {count} instances", { count: Number(m[1]) }),
+    /^the (\S+) plan allows (\d+) instances?; choose a bigger plan to add more$/,
+    (m) =>
+      t("Instance limit of the {plan} plan: {count}. Choose a bigger plan to add more.", {
+        plan: m[1]!,
+        count: Number(m[2]),
+      }),
   ],
+  [/^choose a plan: solo, team or business$/, () => t("Choose a plan")],
+  [/^the plan is unknown$/, () => t("Choose a plan")],
+  [/^account not found$/, () => t("You are not signed in")],
+  [
+    /^payment could not be started, try again in a minute$/,
+    () => t("The payment could not be started. Try again in a minute."),
+  ],
+  [
+    /^(?:billing is not set up|Billing is not available right now, try again later)$/,
+    () => t("Billing is not available right now. Try again later."),
+  ],
+  [/^this instance has no subscription yet$/, () => t("This instance has no subscription yet.")],
+  [/^username must be letters, digits or \. _ - @$/, () => t("Enter a valid email address")],
+  // The 503 of a lock or a database that did not answer in time (`unavailable()` in obop-http).
+  [/^the server is busy, try again$/, () => t("The server is busy. Try again in a moment.")],
   [
     /^password must be at least 12 characters$/,
     () => t("The password must be at least 12 characters"),
@@ -93,16 +131,23 @@ const RULES: Rule[] = [
   ],
 ];
 
-export function serverMessage(raw: string | undefined | null): string {
-  if (!raw) return "";
-  const word = CODE_WORDS[raw];
+/**
+ * A refusal of the control plane in the person's language. `raw` is its `error` text, `code` its
+ * `code`. English shows the server's own sentence as received. Another language gets the rule for
+ * the sentence, else the sentence of the code, else (a code the app does not know) the text as
+ * received. A refusal that carries no text still says something, by its code.
+ */
+export function serverMessage(raw: string | undefined | null, code?: string | null): string {
+  const text = raw ?? "";
+  const word = CODE_WORDS[text] ?? (code ? CODE_WORDS[code] : undefined);
   if (word) return word();
-  if (getLang() === "en") return raw;
+  if (text && getLang() === "en") return text;
   for (const [re, fn] of RULES) {
-    const m = re.exec(raw);
+    const m = re.exec(text);
     if (m) return fn(m);
   }
-  return raw;
+  const byCode = code ? CODE_SENTENCES[code] : undefined;
+  return byCode ? byCode() : text;
 }
 
 const clock = (m: string, s: string) => t("{minutes}m {seconds}s", { minutes: m, seconds: s });

@@ -407,13 +407,19 @@ describe("Customize, AI", () => {
     expect(JSON.parse(stored)).toEqual(held());
   });
 
-  it("still does not overwrite the object when the first read failed and the screen opened anyway", async () => {
+  it("shows an error with a retry instead of a switch drawn from defaults when the first read failed, and saves nothing", async () => {
     readFails = 500;
     const notify = vi.fn();
     await screen(none, notify);
-    await click(toggle("Turn the AI assistant on"));
+    // No switch is drawn "on" from a read that failed: there is nothing to flip over the object.
+    expect(toggle("Turn the AI assistant on")).toBeUndefined();
+    expect(document.body.textContent).toContain("The AI settings could not be read.");
     expect(updates()).toEqual([]);
-    expect(notify).toHaveBeenCalledWith("The setting could not be saved. Try again.", "error");
+    readFails = null;
+    await click(button("Try again"));
+    // Read again, the screen shows what the server holds (off), and still nothing was written.
+    expect(toggle("Turn the AI assistant on")?.checked).toBe(false);
+    expect(updates()).toEqual([]);
   });
 
   it("hands the settings on after the level is saved, which lives in them", async () => {

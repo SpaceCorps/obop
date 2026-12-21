@@ -37,7 +37,7 @@ import {
 } from "./api.ts";
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
 import { NAME_MAX, checkName } from "./names.ts";
-import { PlanPicker, tokens, usePlans } from "./plans.tsx";
+import { PlanPicker, usd, usePlans } from "./plans.tsx";
 import { clock, nameProblem, phaseText, serverMessage } from "./serverMessage.ts";
 
 function stored(): string {
@@ -129,7 +129,7 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
             try {
               const r =
                 mode === "signup" ? await signup(email, password) : await login(email, password);
-              if (!r.ok) return setError(() => serverMessage(r.error));
+              if (!r.ok) return setError(() => serverMessage(r.error, r.code));
               if ("mfa_required" in r.value && r.value.mfa_required && r.value.mfa_token)
                 return setStep(r.value.mfa_token);
               if (r.value.token) onToken(r.value.token);
@@ -257,8 +257,13 @@ const STATUS = {
   deleting: ["warning", msg("Deleting")],
 } as const;
 
-/** What an instance has used of its monthly AI allowance, as a bar with its numbers in words. */
-function Allowance({ token, instance }: { token: string; instance: Instance }) {
+/**
+ * What an instance has used of its AI allowance in the current 30 days, as a bar with its amounts in
+ * words. The proxy meters money, so the meter shows money: `spend_usd` of `cap_usd`. A token count
+ * would be true for one model only (audit SGN5). A spend a little over the cap, which the proxy only
+ * stops at the next call, is shown as the whole allowance, never as more than it.
+ */
+export function Allowance({ token, instance }: { token: string; instance: Instance }) {
   const [use, setUse] = useState<AiUsage | null>(null);
   useEffect(() => {
     let live = true;
@@ -267,11 +272,12 @@ function Allowance({ token, instance }: { token: string; instance: Instance }) {
       live = false;
     };
   }, [token, instance.id]);
-  if (!use || use.approx_tokens_cap <= 0) return null;
-  const share = Math.min(1, use.approx_tokens_used / use.approx_tokens_cap);
-  const text = t("{used} of about {cap} AI tokens used this month", {
-    used: tokens(use.approx_tokens_used),
-    cap: tokens(use.approx_tokens_cap),
+  if (!use || !(use.cap_usd > 0)) return null;
+  const used = Math.min(Math.max(use.spend_usd, 0), use.cap_usd);
+  const share = used / use.cap_usd;
+  const text = t("{used} of {cap} AI allowance used in this 30-day period", {
+    used: usd(used),
+    cap: usd(use.cap_usd),
   });
   return (
     <div className="allowance">
@@ -405,8 +411,10 @@ export function App() {
                         t(
                           "The last payment failed. Update your payment method to keep the instance.",
                         )}
+                      {/* No code keeps or purges a suspended instance's data for any period, so
+                          no number of days is promised here (D110, audit SGN10). */}
                       {i.status === "suspended" &&
-                        t("The subscription ended. The data is kept for 30 days.")}
+                        t("The subscription ended. The data is kept. How long is not decided yet.")}
                     </div>
                   </div>
                   {i.billing && (
@@ -416,7 +424,7 @@ export function App() {
                       onClick={async () => {
                         const r = await billingPortal(token, i.id);
                         if (r.ok) window.location.assign(r.value.url);
-                        else setError(() => serverMessage(r.error));
+                        else setError(() => serverMessage(r.error, r.code));
                       }}
                     >
                       {t("Billing")}
@@ -460,7 +468,7 @@ export function App() {
                 setError(() =>
                   t("Could not tell whether the instance was created. Check the list above."),
                 );
-              } else setError(() => serverMessage(r.error));
+              } else setError(() => serverMessage(r.error, r.code));
               await refresh();
             } finally {
               // However the call ended, the button is usable again (D110, audit SGN12).
@@ -537,7 +545,7 @@ export function App() {
             );
             void (async () => {
               const r = await remove(token, i.id);
-              if (!r.ok) setError(() => serverMessage(r.error));
+              if (!r.ok) setError(() => serverMessage(r.error, r.code));
               await refresh();
             })();
           }}
