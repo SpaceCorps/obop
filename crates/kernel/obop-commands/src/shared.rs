@@ -469,4 +469,13 @@ mod tests {
             .unwrap();
         assert!(pa.get(Some(&a), "p3").is_none());
     }
+
+    #[test]
+    fn a_service_kind_is_never_rebuilt_from_a_stored_plan() {
+        let stored = serde_json::json!({
+            "principal": {"id": "service:x", "kind": "service", "groups": ["a"], "scopes": null},
+            "command": "party.erase", "input": {}, "clear": [],
+        });
+        assert!(crate::shared::Pending::from_json(&stored).is_none());
+    }
 }

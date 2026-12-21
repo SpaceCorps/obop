@@ -27,7 +27,12 @@ pub mod literal;
 pub mod mcp;
 pub mod mfa;
 pub mod oauth;
-pub mod openapi;
+/// OpenAPI generation shared by the instance and control plane.
+pub mod openapi {
+    pub use obop_http_openapi::{
+        describe_brand, describe_commands, describe_oauth, describe_plans, instance, platform,
+    };
+}
 pub mod ops;
 pub(crate) mod passkeys;
 pub mod passthrough;
@@ -36,23 +41,17 @@ pub mod public;
 pub mod public_urls;
 pub mod routes;
 mod setup;
-pub(crate) mod shared;
+use obop_http_session as shared;
 pub mod shell;
 mod sign;
-mod sign_page;
-pub mod sign_text;
+use obop_http_signing::sign_page;
+pub use obop_http_signing::sign_text;
 pub(crate) mod sso;
 mod stream;
 pub mod website;
 
 #[cfg(test)]
-mod addr_scan_tests;
-#[cfg(test)]
-mod audit_kind_tests;
-#[cfg(test)]
 mod auth_platform_login_tests;
-#[cfg(test)]
-mod brand_scan_tests;
 #[cfg(test)]
 mod error_tests;
 #[cfg(test)]
@@ -64,8 +63,6 @@ mod platform_health_tests;
 mod route_keys_tests;
 #[cfg(test)]
 mod serve_tests;
-#[cfg(test)]
-mod src_scan;
 #[cfg(test)]
 mod stream_tests;
 

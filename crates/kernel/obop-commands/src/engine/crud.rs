@@ -15,7 +15,7 @@ use crate::guards;
 use crate::kinds::{self, Path};
 use crate::paging::Found;
 use crate::pushdown::{self, Mode};
-use crate::query::{PathEnv, Query, TotalMode};
+use crate::query::{PathEnv, Query};
 use crate::store::{declared_fields, id_of};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, is_valid_date};
 use obop_storage::Fields;
@@ -418,7 +418,7 @@ pub(crate) fn query(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<(Vec<
     q.no_aggregate()?;
     if eng.pushdown.paging() {
         // `list` answers a bare array: nobody asks for the count.
-        q.total = TotalMode::None;
+        q.skip_total();
     }
     crate::paging::prepare(eng, def, &mut q, input, &actor, false)?;
     Ok(find(eng, def, &q, &actor)?.values())

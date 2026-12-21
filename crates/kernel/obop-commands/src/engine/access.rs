@@ -19,8 +19,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// How far `via` chains are followed. The pushdown (D76) compiles the same limit into SQL.
-pub(crate) const MAX_HOPS: usize = 4;
+use obop_command_query::pushdown::MAX_HOPS;
 
 pub(crate) struct Gate<'a> {
     reads: &'a dyn Reads,

@@ -3,19 +3,12 @@
 
 pub mod accounts;
 pub mod brand;
-pub mod check;
-pub mod describe;
+pub use obop_pkg_catalog::{check, files, marketplace, resolve};
+pub use obop_pkg_manifest::{describe, manifest, migrate, semver, spdx};
 pub mod devices;
-pub mod files;
 pub mod installer;
-pub mod manifest;
-pub mod marketplace;
-pub mod migrate;
-pub mod resolve;
 mod route_owner;
-pub mod semver;
 pub mod service_accounts;
-pub mod spdx;
 mod sso;
 pub use sso::{grant_rows, grants_csv};
 mod sync;

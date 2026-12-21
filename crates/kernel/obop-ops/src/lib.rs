@@ -5,21 +5,16 @@
 //! binary wires them to the command line; nothing here talks to a network except the database
 //! it is given and the sinks it is handed.
 
-pub mod backup;
-pub mod catalog;
+pub use obop_backup::{backup, fsutil, modbackup};
+pub use obop_backup_schedule::{catalog, retention, schedule, sink};
 pub mod doctor;
 pub mod drill;
-pub mod fsutil;
 pub mod gates;
 pub mod indexes;
-pub mod modbackup;
 pub mod pgadmin;
-pub mod retention;
-pub mod schedule;
 pub mod secrets;
-pub mod sink;
 #[cfg(test)]
-pub(crate) mod testkit;
+use obop_ops_testkit as testkit;
 
 /// One line of the security log (`security_event`) in the shape `obop-commands` writes it, as
 /// `(id, fields)`, so that a migration rollback shows up beside the other things that happened to

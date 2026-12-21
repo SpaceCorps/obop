@@ -216,7 +216,3 @@ fn most_at_once(spans: &[(J, J)], inclusive: bool, wide: bool) -> u64 {
     }
     most as u64
 }
-
-#[cfg(test)]
-#[path = "model_rules_tests.rs"]
-mod tests;

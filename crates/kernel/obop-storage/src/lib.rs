@@ -12,118 +12,60 @@ use serde_json::Value as J;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-pub type Fields = serde_json::Map<String, J>;
+pub use obop_storage_records::{Fields, Op, Result, Row, RowSink, Swap, unique_matches};
+use obop_storage_records::{ident, unique_head, unique_index_ident};
 
 /// The model of the security log (written by `obop-commands::audit`): an entry in it is not
 /// counted as a change of the request that wrote it (see `fault`).
 pub(crate) const LOG_MODEL: &str = "security_event";
-pub type Result<T> = std::result::Result<T, String>;
+
+pub use obop_storage_pool::{fault, pool, refusal, tls};
+use obop_storage_pool::{pgpool, trip};
+
+pub use obop_storage_query::{index, keyexpr, keyset, spec, typed, typed_num, typed_time};
+
+/// Public query limits and test mutations. SQL emission is internal to the backend.
+pub mod pg_sql {
+    #[cfg(any(test, feature = "test-support"))]
+    pub use obop_storage_query::pg_sql::mutants;
+    pub use obop_storage_query::pg_sql::{MAX_PARENT_DEPTH, Mutant};
+}
+
+use obop_storage_modules::backend as module_backend;
+pub use obop_storage_modules::{moderase, modlink};
+
+pub mod modbackup {
+    pub use obop_storage_modules::modbackup::{
+        Chunk, MODEL_PREFIX, ModuleExport, ModuleExportSpec, ModuleExported, ModuleLoad,
+        ModuleTable, SEQUENCE, TEXT_SETTINGS, TableClass, TableFacts, is_pseudo, pseudo_model,
+        split_pseudo,
+    };
+}
+
+pub mod modddl {
+    pub use obop_storage_modules::modddl::{DdlLimits, SchemaFacts};
+}
+
+pub mod modread {
+    pub use obop_storage_modules::modread::{
+        GUARD_RULES, MARKER, OWN_PREFIX, RULE_MESSAGE, ReadAllow, ReadPlan, SqlRead, view_name,
+    };
+}
+
+pub mod modsql {
+    pub use obop_storage_modules::modsql::{
+        DatabaseLocale, ModuleSql, ModuleSqlConfig, ModuleSqlPool, Row, SqlSession, ToSql,
+        check_login_role, check_module_id, group_role_of, isolation_problems,
+        isolation_problems_reads, isolation_problems_with, provision, provision_linked,
+        provision_sql, provision_sql_repeatable, schema_of,
+    };
+}
 
 mod atomic;
 pub mod blob;
 
 pub use atomic::ApplyError;
 use atomic::{TxView, run_ops};
-
-/// One step of an atomic batch (see `Backend::apply`).
-#[derive(Debug, Clone, PartialEq)]
-pub enum Op {
-    /// Add a new record. Fails when the id exists.
-    Insert {
-        model: String,
-        id: String,
-        fields: Fields,
-    },
-    /// Create the record, or replace it entirely when it exists (migrations, version stamps).
-    Put {
-        model: String,
-        id: String,
-        fields: Fields,
-    },
-    /// Merge fields into an existing record. Fails when it does not exist.
-    Merge {
-        model: String,
-        id: String,
-        patch: Fields,
-    },
-    /// Remove an existing record. Fails when it does not exist.
-    Delete { model: String, id: String },
-    /// Add `delta` to the integer `field` (absent or null counts as 0) and refuse the whole batch
-    /// if the result leaves `[min, max]` or overflows. With `create`, a missing record is
-    /// inserted with those fields first (an upsert counter); without it a missing record is a
-    /// conflict. The check and the change happen under one lock or row lock, so two callers
-    /// cannot both take the last unit.
-    Add {
-        model: String,
-        id: String,
-        field: String,
-        delta: i64,
-        min: Option<i64>,
-        max: Option<i64>,
-        create: Option<Fields>,
-    },
-    /// Merge `patch` into a record only if every `expect` field currently equals the given value
-    /// (compare-and-set, for state changes that must happen once). A missing field equals null.
-    Patch {
-        model: String,
-        id: String,
-        patch: Fields,
-        expect: Vec<(String, J)>,
-    },
-    /// Erase the values from the change history of a record, in the same transaction and after
-    /// every other step has written its entries (D75): the entries stay, with `{"t":"erased"}`
-    /// where a value was, except for the fields the model's tracking keeps. Needs `apply_ctx` or
-    /// `apply_checked`. Not for a pseudo-model.
-    EraseHistory { model: String, id: String },
-}
-
-impl Op {
-    /// The model of the record this step works on.
-    pub fn model(&self) -> &str {
-        match self {
-            Op::Insert { model, .. }
-            | Op::Put { model, .. }
-            | Op::Merge { model, .. }
-            | Op::Delete { model, .. }
-            | Op::Add { model, .. }
-            | Op::Patch { model, .. }
-            | Op::EraseHistory { model, .. } => model,
-        }
-    }
-
-    pub fn add(model: &str, id: &str, field: &str, delta: i64) -> Op {
-        Op::Add {
-            model: model.into(),
-            id: id.into(),
-            field: field.into(),
-            delta,
-            min: None,
-            max: None,
-            create: None,
-        }
-    }
-
-    pub fn min(mut self, v: i64) -> Op {
-        if let Op::Add { min, .. } = &mut self {
-            *min = Some(v);
-        }
-        self
-    }
-
-    pub fn max(mut self, v: i64) -> Op {
-        if let Op::Add { max, .. } = &mut self {
-            *max = Some(v);
-        }
-        self
-    }
-
-    pub fn or_create(mut self, fields: Fields) -> Op {
-        if let Op::Add { create, .. } = &mut self {
-            *create = Some(fields);
-        }
-        self
-    }
-}
 
 pub trait Backend: Send + Sync {
     fn insert(&self, model: &str, id: &str, fields: &Fields) -> Result<()>;
@@ -600,7 +542,7 @@ pub trait Backend: Send + Sync {
         _limits: &DdlLimits,
         _role: Option<&ModuleRole>,
     ) -> Result<()> {
-        modddl::unsupported()
+        obop_storage_modules::modddl::unsupported()
     }
     /// Make the grants that D99 Decision 17 declares between modules, in ONE transaction on this
     /// connection (the owner role): for each declared import whose view exists, `USAGE` on the
@@ -610,12 +552,12 @@ pub trait Backend: Send + Sync {
     /// ([`modlink::check`]). `strict` makes a declared import or export that does not exist a
     /// problem. Nothing is kept when anything is. PostgreSQL only.
     fn module_links_sync(&self, _plan: &LinkPlan, _strict: bool) -> Result<LinkSynced> {
-        modddl::unsupported()
+        obop_storage_modules::modddl::unsupported()
     }
     /// The catalogue's answer to the declared exports and imports (`modlink::check`), without
     /// changing anything: one line per problem. PostgreSQL only.
     fn module_links_check(&self, _plan: &LinkPlan, _strict: bool) -> Result<Vec<String>> {
-        modddl::unsupported()
+        obop_storage_modules::modddl::unsupported()
     }
     /// Run one statement of a `SqlConcurrent` step alone: on a connection of its own, in no
     /// transaction block, with the limits and the `search_path` set for that connection only.
@@ -626,7 +568,7 @@ pub trait Backend: Send + Sync {
         _statement: &str,
         _limits: &DdlLimits,
     ) -> Result<()> {
-        modddl::unsupported()
+        obop_storage_modules::modddl::unsupported()
     }
     /// The time zone a module's session declares, when this server does not list it in
     /// `pg_timezone_names`, and nothing when it does. Asked before a module's steps run, because
@@ -636,10 +578,10 @@ pub trait Backend: Send + Sync {
         &self,
         session: &modsql::SqlSession,
     ) -> Result<Option<&'static str>> {
-        if session.zone() == "UTC" {
+        if module_backend::zone(session) == "UTC" {
             Ok(None)
         } else {
-            modddl::unsupported()
+            obop_storage_modules::modddl::unsupported()
         }
     }
     /// The line to say when the database was created with another locale than the module's
@@ -651,8 +593,8 @@ pub trait Backend: Send + Sync {
         _module: &str,
         session: &modsql::SqlSession,
     ) -> Result<Option<String>> {
-        if session.has_locale() {
-            modddl::unsupported()
+        if module_backend::has_locale(session) {
+            obop_storage_modules::modddl::unsupported()
         } else {
             Ok(None)
         }
@@ -665,7 +607,7 @@ pub trait Backend: Send + Sync {
         _tables: &[String],
         _group_role: Option<&str>,
     ) -> Result<SchemaFacts> {
-        modddl::unsupported()
+        obop_storage_modules::modddl::unsupported()
     }
 
     // ---- module tables in a backup (D99, S3a; see `modbackup`) -----------------------------
@@ -683,21 +625,21 @@ pub trait Backend: Send + Sync {
         sink: &mut RowSink<'_>,
     ) -> Result<ModuleExported> {
         if modules.is_some() {
-            return modbackup::unsupported();
+            return obop_storage_modules::modbackup::unsupported();
         }
         self.export(batch, sink)?;
         Ok(ModuleExported::default())
     }
     /// The relations of a module's schema (what a restore checks for emptiness). PostgreSQL only.
     fn module_tables(&self, _schema: &str) -> Result<Vec<ModuleTable>> {
-        modbackup::unsupported()
+        obop_storage_modules::modbackup::unsupported()
     }
     /// Drop everything a module's schema holds, keeping the schema and its grants (the `--force`
     /// of a restore). On this connection (the owner role). PostgreSQL only. A view of another
     /// module that reads the schema (D99 Decision 17) would go with it: that is refused, except
     /// for a view in a schema of `readers`, which the caller is wiping and replaying too.
     fn module_wipe(&self, _schema: &str, _readers: &[String]) -> Result<()> {
-        modbackup::unsupported()
+        obop_storage_modules::modbackup::unsupported()
     }
     /// Put the rows of one module's schema back, in ONE transaction, on this connection (the owner
     /// role): `next` is called until it returns `None`. The tables and sequences exist already (the
@@ -708,7 +650,7 @@ pub trait Backend: Send + Sync {
         _job: &ModuleLoad,
         _next: &mut dyn FnMut() -> Result<Option<Chunk>>,
     ) -> Result<Vec<TableFacts>> {
-        modbackup::unsupported()
+        obop_storage_modules::modbackup::unsupported()
     }
 
     // ---- shared state for several server processes on one database (B1, D59) ---------------
@@ -919,47 +861,6 @@ pub(crate) fn find_in_by_list<B: Backend + ?Sized>(
         .collect())
 }
 
-/// The first field and value of a keyed lookup, after checking that every field has a value.
-pub(crate) fn unique_head<'a>(fields: &[&'a str], values: &'a [J]) -> Result<(&'a str, &'a J)> {
-    match (fields.first(), values.first()) {
-        (Some(f), Some(v)) if fields.len() == values.len() => Ok((*f, v)),
-        _ => Err("a keyed lookup needs a value for each of one or more fields".to_string()),
-    }
-}
-
-/// Whether `rec` is a record that [`Backend::find_unique`] returns for `fields` and `values`: the
-/// first field holds the first value, and every other field holds its value or, where the stored
-/// field is missing or null, the empty text. This is the rule of `unique_with` (D57), written
-/// once: the command layer applies it to the records of a unit in progress and the backends to the
-/// candidates the database returns.
-pub fn unique_matches(rec: &Fields, fields: &[&str], values: &[J]) -> bool {
-    let (Some((first, rest)), Some((want, wanted))) = (fields.split_first(), values.split_first())
-    else {
-        return false;
-    };
-    rec.get(*first) == Some(want)
-        && rest.len() == wanted.len()
-        && rest.iter().zip(wanted).all(|(f, w)| match rec.get(*f) {
-            None | Some(J::Null) => matches!(w, J::String(s) if s.is_empty()),
-            Some(v) => v == w,
-        })
-}
-
-/// One compare-and-set of a text field of a record.
-#[derive(Debug, Clone)]
-pub struct Swap {
-    pub model: String,
-    pub id: String,
-    pub field: String,
-    pub old: String,
-    pub new: String,
-}
-
-/// One stored record: model, id, fields.
-pub type Row = (String, String, Fields);
-/// Receives the batches of `Backend::export`.
-pub type RowSink<'a> = dyn FnMut(&[Row]) -> Result<()> + 'a;
-
 /// How long `Backend::lock` waits before giving up, for every key but the migration lock.
 pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -1108,31 +1009,6 @@ impl LocalLocks {
     }
 }
 
-/// A name [`Backend::drop_unique_index`] may drop: an identifier that starts with `obop_uq_`.
-pub(crate) fn unique_index_ident(name: &str) -> Result<&str> {
-    let n = ident(name)?;
-    if n.starts_with("obop_uq_") {
-        Ok(n)
-    } else {
-        Err(format!(
-            "{name:?} is not the name of a unique index of obop"
-        ))
-    }
-}
-
-/// Names that go into DDL: lowercase letters, digits and underscore.
-fn ident(s: &str) -> Result<&str> {
-    if !s.is_empty()
-        && s.len() <= 64
-        && s.chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-    {
-        Ok(s)
-    } else {
-        Err(format!("{s:?} is not an identifier"))
-    }
-}
-
 /// Whether the process may issue DDL (create tables) when it opens a PostgreSQL database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ddl {
@@ -1272,34 +1148,19 @@ fn merged(mut base: Fields, patch: &Fields) -> Fields {
     base
 }
 
-pub mod ctx;
-pub mod fault;
 #[cfg(test)]
-mod golden_tests;
+#[path = "../tests/support/batches.rs"]
+mod batches;
+#[cfg(test)]
+#[path = "../tests/support/changes.rs"]
+mod changes;
+pub mod ctx;
 mod guard;
 pub mod history;
-pub mod index;
-pub mod keyexpr;
-pub mod keyset;
 pub mod limit;
 #[cfg(test)]
 mod lock_wait_tests;
 mod memory;
-pub mod modbackup;
-#[cfg(test)]
-mod modbackup_tests;
-pub mod modddl;
-pub mod moderase;
-#[cfg(test)]
-mod moderase_tests;
-pub mod modlink;
-pub mod modread;
-#[cfg(test)]
-mod modread_tests;
-mod modsession;
-pub mod modsql;
-#[cfg(test)]
-mod modsql_tests;
 mod pg;
 mod pg_hist;
 #[cfg(test)]
@@ -1317,40 +1178,23 @@ mod pg_pool_tests;
 mod pg_query;
 #[cfg(test)]
 mod pg_query_tests;
-pub mod pg_sql;
 mod pg_swap;
 mod pg_typed;
-mod pgpool;
-pub mod pool;
-#[cfg(test)]
-mod pool_tests;
-pub mod refusal;
 pub mod schema;
 #[cfg(test)]
 mod seams_tests;
-#[cfg(test)]
-mod shared_tests;
-pub mod spec;
 mod sqlite;
-#[cfg(test)]
-mod start_tests;
 #[cfg(test)]
 mod sys_tests;
 pub mod sysfields;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
-pub mod tls;
-#[cfg(test)]
-mod tls_tests;
 pub mod tracked;
-mod trip;
-pub mod typed;
-pub mod typed_num;
 #[cfg(test)]
-mod typed_pg_tests;
+#[path = "../tests/support/typed_fixture.rs"]
+mod typed_fixture;
 #[cfg(test)]
 mod typed_swap_tests;
-pub mod typed_time;
 #[cfg(test)]
 mod unique_tests;
 

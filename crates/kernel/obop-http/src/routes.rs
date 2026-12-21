@@ -29,6 +29,12 @@ use crate::document;
 pub use crate::document::ErrorMap;
 pub use crate::literal::{Literal, Preflight};
 use crate::passthrough::{self, Fallback, Gates, Owner, Pass, Relayed, Rt, SERVED_BY, Upstream};
+pub(crate) use obop_http_routes::contract_ok;
+pub use obop_http_routes::{
+    Access, Bind, BlobFrom, CorsMode, ErrorShape, Kind, Out, Refusal, RefusalKind, Render, Shaped,
+    Source, Verb,
+};
+use obop_http_routes::{CARRIED, convert, describe, id_ok, name_ok, prefix_ok, segments};
 mod binary;
 mod contract_doc;
 pub use binary::{OpenRoute, UNKNOWN_CALLERS_PER_DAY};
@@ -93,45 +99,6 @@ impl std::error::Error for RouteError {}
 
 fn bad<T>(text: String) -> Result<T, RouteError> {
     Err(RouteError(text))
-}
-
-/// A request method a route may answer. `Get` answers `HEAD` too.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Verb {
-    Get,
-    Post,
-    Put,
-    Patch,
-    Delete,
-}
-
-impl Verb {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Verb::Get => "GET",
-            Verb::Post => "POST",
-            Verb::Put => "PUT",
-            Verb::Patch => "PATCH",
-            Verb::Delete => "DELETE",
-        }
-    }
-
-    fn has_body(self) -> bool {
-        matches!(self, Verb::Post | Verb::Put | Verb::Patch)
-    }
-}
-
-/// Who may read the answer of a route in a browser (Decision 14).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CorsMode {
-    /// No cross-origin answer at all: the route is for servers. A preflight is refused.
-    None,
-    /// The origins of `OBOP_ALLOWED_ORIGINS` (D68), with the same rules: an origin that is not on
-    /// the list gets nothing, and the origin echoed is never `*`.
-    Instance,
-    /// `Access-Control-Allow-Origin: *`, never with credentials, for a route whose callers are
-    /// browsers anywhere. The only mode that may carry the wildcard.
-    Open,
 }
 
 /// What a key reader found in a request. Its `Debug` form never holds a key.
@@ -389,247 +356,13 @@ impl std::fmt::Debug for KeyReader {
 
 // ---- the tree's own error shape (Decision 14, Q217, Q218) ----------------------------------
 
-/// Why a route refused a request. A tree's [`ErrorShape`] sees this and answers in the shape of
-/// the contract it keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum RefusalKind {
-    /// No key the reader can use: none, a place that holds two, or more candidates than
-    /// [`CANDIDATES_MAX`] (obop: 401, no body).
-    NoKey,
-    /// A key that nobody holds, or one that ended or was revoked (obop: 401, no body).
-    UnknownKey,
-    /// A key of another contract, or a core key (obop: 403 `service_account`).
-    WrongContract,
-    /// The account's calls a minute, the route's own rate, a rate the command keeps, or the limit
-    /// of an open route per address and day (obop: 429 with `Retry-After`).
-    RateLimited,
-    /// The account may not call the route or its command (obop: 404 `not_found`, the answer of the
-    /// command route for a command the caller may not see), or the route does not forward a write
-    /// (obop: 403 `relay_writes_off`).
-    Forbidden,
-    /// The route could not read the request (a path part, a query parameter, a header or the body
-    /// is not what the route reads), or the path of a forwarded call is not one obop sends (obop:
-    /// 400 `bad_request`).
-    BadRequest,
-    /// The body is larger than the route reads (obop: 413 `payload_too_large`).
-    TooLarge,
-    /// The body of a forwarded call did not arrive in time (obop: 408 `request_timeout`).
-    Timeout,
-    /// The record the command was asked for does not exist, or the account may not see it (obop:
-    /// 400 `record_not_found`, as on every surface); or the file a binary route serves does not
-    /// exist or may not be read by the account, or is not public on an open route (obop: 404
-    /// `blob_not_found`).
-    NotFound,
-    /// Any other refusal of the command (a value it does not take, a version that changed, a
-    /// state it cannot leave): obop's status and code are those of the command route.
-    CommandRefused,
-    /// A path under the tree that no route has (obop: 404 `not_found`).
-    NoRoute,
-    /// A method the route does not answer (obop: 405 `method_not_allowed`, with `Allow`).
-    MethodNotAllowed,
-    /// The upstream service did not answer, timed out, redirected or answered too much (obop: 502
-    /// or 504 `upstream_*`).
-    Upstream,
-    /// The breaker is open, too many forwarded calls are on their way, or the store did not
-    /// answer (obop: 503 with `Retry-After`).
-    Unavailable,
-    /// The command answered in a shape the route does not render (obop: 500 `route_shape`).
-    Internal,
-}
-
-impl RefusalKind {
-    /// Every kind, in the order above.
-    pub const ALL: [RefusalKind; 15] = [
-        RefusalKind::NoKey,
-        RefusalKind::UnknownKey,
-        RefusalKind::WrongContract,
-        RefusalKind::RateLimited,
-        RefusalKind::Forbidden,
-        RefusalKind::BadRequest,
-        RefusalKind::TooLarge,
-        RefusalKind::Timeout,
-        RefusalKind::NotFound,
-        RefusalKind::CommandRefused,
-        RefusalKind::NoRoute,
-        RefusalKind::MethodNotAllowed,
-        RefusalKind::Upstream,
-        RefusalKind::Unavailable,
-        RefusalKind::Internal,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RefusalKind::NoKey => "no_key",
-            RefusalKind::UnknownKey => "unknown_key",
-            RefusalKind::WrongContract => "wrong_contract",
-            RefusalKind::RateLimited => "rate_limited",
-            RefusalKind::Forbidden => "forbidden",
-            RefusalKind::BadRequest => "bad_request",
-            RefusalKind::TooLarge => "too_large",
-            RefusalKind::Timeout => "timeout",
-            RefusalKind::NotFound => "not_found",
-            RefusalKind::CommandRefused => "command_refused",
-            RefusalKind::NoRoute => "no_route",
-            RefusalKind::MethodNotAllowed => "method_not_allowed",
-            RefusalKind::Upstream => "upstream",
-            RefusalKind::Unavailable => "unavailable",
-            RefusalKind::Internal => "internal",
-        }
+fn checked_shape(shape: &Shaped) -> Option<(StatusCode, HeaderValue)> {
+    let status = StatusCode::from_u16(shape.status).ok()?;
+    if !(200..=599).contains(&shape.status) || matches!(shape.status, 204 | 205 | 304) {
+        return None;
     }
-}
-
-/// One refusal, as a tree's [`ErrorShape`] sees it: the kind, the status and the code word obop
-/// would answer, a message obop wrote, the route that refused and the values of the route's own
-/// path and query inputs (Q218). It never holds the key, a header value or the body, nor the
-/// command's own text (which can quote the body). A message that names a part of the request names
-/// it as the route declares it ("the query parameter limit"), never its value.
-///
-/// More may be told later, so it is `non_exhaustive`: a test of a shape builds one with
-/// [`Refusal::new`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Refusal<'a> {
-    pub kind: RefusalKind,
-    /// The status obop's own answer has.
-    pub status: u16,
-    /// obop's code word (`service_account`, `record_not_found`, `upstream_timeout`, ...);
-    /// `unauthorized` for the two kinds whose own answer has no body.
-    pub code: &'a str,
-    pub message: &'a str,
-    /// The id of the route that refused (the fallback's id for a path the fallback serves);
-    /// `None` for the tree's own 404 and 405, which belong to no route.
-    pub route: Option<&'a str>,
-    /// The values of the path parts the route binds, by the name the route declares, as the
-    /// request gave them.
-    pub path: &'a [(String, String)],
-    /// The values of the query parameters the route binds, by name, as the request gave them (a
-    /// parameter given twice is left out). The parameter that holds the key is never here, and a
-    /// tree whose reader of its own reads the URI is told no path or query value at all.
-    pub query: &'a [(String, String)],
-}
-
-impl<'a> Refusal<'a> {
-    /// A refusal with no route and no values of the request.
-    pub fn new(kind: RefusalKind, status: u16, code: &'a str, message: &'a str) -> Self {
-        Self {
-            kind,
-            status,
-            code,
-            message,
-            route: None,
-            path: &[],
-            query: &[],
-        }
-    }
-
-    /// The same refusal, of the route `id`, with the values of its path and query inputs.
-    pub fn of_route(
-        mut self,
-        id: &'a str,
-        path: &'a [(String, String)],
-        query: &'a [(String, String)],
-    ) -> Self {
-        self.route = Some(id);
-        self.path = path;
-        self.query = query;
-        self
-    }
-
-    /// The value of the path part `name`, if the route binds it.
-    pub fn path_value(&self, name: &str) -> Option<&'a str> {
-        self.path
-            .iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.as_str())
-    }
-
-    /// The value of the query parameter `name`, if the route binds it and the request gave it once.
-    pub fn query_value(&self, name: &str) -> Option<&'a str> {
-        self.query
-            .iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.as_str())
-    }
-}
-
-/// The answer an [`ErrorShape`] gives for a refusal: the status, the `Content-Type` and the body.
-/// obop keeps the headers of its own answer that are not about the body (`Retry-After`, `Allow`,
-/// `ETag`, `X-Obop-*`) and adds the route's (`X-Obop-Contract`, `Cache-Control: no-store`,
-/// `Vary`, cross-origin) as for every answer.
-///
-/// `non_exhaustive`, like [`Refusal`]: a build makes one with [`Shaped::new`] or [`Shaped::json`], so
-/// that a field (the headers Q217 names as the alternative) can be added without breaking it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Shaped {
-    /// 200 to 599, but not 204, 205 or 304 (they have no body).
-    pub status: u16,
-    pub content_type: String,
-    pub body: Vec<u8>,
-}
-
-impl Shaped {
-    pub fn new(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Self {
-        Self {
-            status,
-            content_type: content_type.to_string(),
-            body: body.into(),
-        }
-    }
-
-    /// A JSON body (`application/json`).
-    pub fn json(status: u16, body: &J) -> Self {
-        Self::new(status, "application/json", body.to_string())
-    }
-
-    fn checked(&self) -> Option<(StatusCode, HeaderValue)> {
-        let status = StatusCode::from_u16(self.status).ok()?;
-        if !(200..=599).contains(&self.status) || matches!(self.status, 204 | 205 | 304) {
-            return None;
-        }
-        let ct = HeaderValue::from_str(&self.content_type).ok()?;
-        (!self.content_type.trim().is_empty()).then_some((status, ct))
-    }
-}
-
-type ShapeFn = dyn Fn(&Refusal<'_>) -> Shaped + Send + Sync;
-
-/// How a tree answers its refusals, when its contract fixes an error body of its own (D102
-/// Decision 14). The build supplies it beside the key reader. It shapes every refusal of the
-/// tree's routes, its own 404 and 405 and obop's 502, 503 and 504 of a forwarded call; it never
-/// touches an answer of the upstream service, which is already the contract's. Without one, a
-/// tree answers in obop's own shape, as before.
-#[derive(Clone)]
-pub struct ErrorShape {
-    label: String,
-    shape: Arc<ShapeFn>,
-}
-
-impl ErrorShape {
-    pub fn new(
-        label: &str,
-        shape: impl Fn(&Refusal<'_>) -> Shaped + Send + Sync + 'static,
-    ) -> Self {
-        Self {
-            label: label.to_string(),
-            shape: Arc::new(shape),
-        }
-    }
-
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-
-    pub fn shape(&self, r: &Refusal<'_>) -> Shaped {
-        (self.shape)(r)
-    }
-}
-
-impl std::fmt::Debug for ErrorShape {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ErrorShape({})", self.label)
-    }
+    let ct = HeaderValue::from_str(&shape.content_type).ok()?;
+    (!shape.content_type.trim().is_empty()).then_some((status, ct))
 }
 
 /// The mark obop puts on an answer that is its own refusal under a tree: what the shape function
@@ -688,7 +421,7 @@ pub(crate) fn apply_shape(resp: Response, shape: &ErrorShape, asked: &Asked) -> 
     told.path = &asked.path;
     told.query = &asked.query;
     let out = shape.shape(&told);
-    let Some((status, ct)) = out.checked() else {
+    let Some((status, ct)) = checked_shape(&out) else {
         super::log_line(&format!(
             "route error shape {:?} gave a status or a content type that cannot be sent for {}; obop's own answer was sent",
             shape.label(),
@@ -749,177 +482,6 @@ pub(crate) fn shape_fault(r: Response, original: &Response, code: &'static str) 
         ),
         None => r,
     }
-}
-
-/// Where an input of the command comes from.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Source {
-    /// A `{param}` of the path.
-    Path(String),
-    /// A query parameter (the first one of that name; a name given twice is refused).
-    Query(String),
-    /// A field of the JSON body.
-    Body(String),
-    /// A request header; it must be in the route's `request_headers`.
-    Header(String),
-    /// A value the route fixes (a limit, a filter): the caller cannot change it.
-    Fixed(J),
-}
-
-/// How text from the path, the query or a header becomes the input's value. A field of the body
-/// keeps its JSON type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Text,
-    Int,
-    Bool,
-}
-
-/// One input of the command and the part of the request that fills it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Bind {
-    pub input: String,
-    pub from: Source,
-    pub kind: Kind,
-    pub required: bool,
-    pub default: Option<J>,
-}
-
-impl Bind {
-    fn new(input: &str, from: Source, required: bool) -> Self {
-        Self {
-            input: input.to_string(),
-            from,
-            kind: Kind::Text,
-            required,
-            default: None,
-        }
-    }
-
-    /// A segment of the path (always present).
-    pub fn path(input: &str, param: &str) -> Self {
-        Self::new(input, Source::Path(param.to_string()), true)
-    }
-
-    /// A query parameter (optional).
-    pub fn query(input: &str, name: &str) -> Self {
-        Self::new(input, Source::Query(name.to_string()), false)
-    }
-
-    /// A field of the JSON body (optional).
-    pub fn body(input: &str, field: &str) -> Self {
-        Self::new(input, Source::Body(field.to_string()), false)
-    }
-
-    /// A request header (optional).
-    pub fn header(input: &str, name: &str) -> Self {
-        Self::new(input, Source::Header(name.to_ascii_lowercase()), false)
-    }
-
-    /// A value of the route's own.
-    pub fn fixed(input: &str, value: J) -> Self {
-        Self::new(input, Source::Fixed(value), false)
-    }
-
-    pub fn required(mut self) -> Self {
-        self.required = true;
-        self
-    }
-
-    pub fn int(mut self) -> Self {
-        self.kind = Kind::Int;
-        self
-    }
-
-    pub fn flag(mut self) -> Self {
-        self.kind = Kind::Bool;
-        self
-    }
-
-    /// The value when the request has none (not with `required`).
-    pub fn default_to(mut self, value: J) -> Self {
-        self.default = Some(value);
-        self
-    }
-}
-
-/// One field of an answer: the name the caller sees and the field of the command's answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Out {
-    pub name: String,
-    pub field: String,
-}
-
-impl Out {
-    pub fn new(name: &str, field: &str) -> Self {
-        Self {
-            name: name.to_string(),
-            field: field.to_string(),
-        }
-    }
-
-    /// The caller sees the field under its own name.
-    pub fn same(field: &str) -> Self {
-        Self::new(field, field)
-    }
-}
-
-/// What goes back to the caller. It reshapes what the command's output model already shaped (what
-/// the principal may not read is already left out) and cannot add a field the command did not
-/// return: a field of the answer that is absent is `null`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Render {
-    /// The answer is one record: an object with these fields.
-    Record(Vec<Out>),
-    /// The answer is a list (`list`) or `{rows, total}` (`search`): an array of objects with these
-    /// fields; with `wrap` the array is the value of that key of an object, and with `total` (and
-    /// `wrap`) the total of a `search` is the value of that key beside it. `carry` (with `wrap`
-    /// and a search) passes on keys of the search's answer beside the rows, under the caller's
-    /// names: `next` (the cursor of the next page, `null` on the last page or when the search
-    /// does not page by key), `next_since` (`null` when the answer has none) and
-    /// `total_is_estimate` (`false` when the total is exact). A total that the search only
-    /// estimated is never passed on as an exact number: when the route does not carry
-    /// `total_is_estimate`, the `total` key of such an answer is `null`, as it is for a search
-    /// that counts nothing.
-    Rows {
-        fields: Vec<Out>,
-        wrap: Option<String>,
-        total: Option<String>,
-        carry: Vec<Out>,
-    },
-    /// The command's answer as the command shaped it, in the JSON of the REST surface.
-    Raw,
-    /// No body (204 unless the route says another status).
-    Empty,
-    /// The command answers as a document (`obop_commands::document`: a map of `status`, `body`,
-    /// and optionally `content_type` and `headers`) and the route sends it as it is (D102
-    /// Decision 19): the status the command chose, the body text byte for byte, the headers it
-    /// named under the policy of `obop_commands::document::refused_header`. `ok_status` and the
-    /// fields of the other renders do not apply. A command that answers anything else is a 500
-    /// `route_shape`. With `Route::on_error`, the command's refusals can have a chosen status
-    /// and body too.
-    Document,
-}
-
-/// Who a route answers to (D102 Decision 16).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Access {
-    /// A service key of the route's contract, read by the tree's key reader. The default.
-    Service,
-    /// Nobody in particular (`auth = none`): no key is read and no principal exists. Only a binary
-    /// route addressed by a hash may be open, and it serves only a blob that is public.
-    Open,
-}
-
-/// Where a binary route finds the file it serves (D102 Decision 16).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BlobFrom {
-    /// The path part of this name is the blob's own id (64 lower case hexadecimal digits, the
-    /// SHA-256 of the stored bytes): the content is addressed by a hash in the path.
-    Hash(String),
-    /// This field of the answer of the route's command holds the blob's id: the file of a record.
-    /// The same address can come to hold another file, so it is not addressed by a hash.
-    Field(String),
 }
 
 /// One route of a tree.
@@ -1295,84 +857,6 @@ impl RouteTree {
 }
 
 // ---- validation ----------------------------------------------------------------------------
-
-fn prefix_ok(p: &str) -> bool {
-    !p.is_empty()
-        && p.len() <= 32
-        && p.starts_with(|c: char| c.is_ascii_lowercase())
-        && p.chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
-}
-
-fn id_ok(p: &str) -> bool {
-    !p.is_empty()
-        && p.len() <= 64
-        && p.starts_with(|c: char| c.is_ascii_lowercase())
-        && p.chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
-}
-
-pub(crate) fn contract_ok(c: &str) -> bool {
-    let Some((name, major)) = c.split_once('@') else {
-        return false;
-    };
-    !name.is_empty()
-        && name.len() <= 32
-        && name.starts_with(|ch: char| ch.is_ascii_lowercase())
-        && name.chars().all(|ch| {
-            ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '.' | '_' | '-')
-        })
-        && (1..=4).contains(&major.len())
-        && major.chars().all(|ch| ch.is_ascii_digit())
-}
-
-fn name_ok(n: &str) -> bool {
-    !n.is_empty()
-        && n.len() <= 64
-        && n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-        && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// The pieces of a path pattern: `Ok(segments)` with `Err(name)` for a parameter.
-fn segments(path: &str) -> Result<Vec<Result<&str, &str>>, String> {
-    if !path.starts_with('/') {
-        return Err("a path starts with /".into());
-    }
-    if path == "/" {
-        return Ok(Vec::new());
-    }
-    if path.ends_with('/') {
-        return Err("a path does not end with /".into());
-    }
-    let mut out = Vec::new();
-    for seg in path[1..].split('/') {
-        if seg.is_empty() {
-            return Err("a path has no empty segment".into());
-        }
-        if let Some(inner) = seg.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-            if inner.starts_with('*')
-                || !name_ok(inner)
-                || inner.starts_with(|c: char| c.is_ascii_digit())
-            {
-                return Err(format!(
-                    "{seg:?} is not a parameter: write {{name}} for one whole segment"
-                ));
-            }
-            out.push(Err(inner));
-        } else if seg.contains(['{', '}', '*', '?', '#', '%', ':'])
-            || !seg
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '-'))
-        {
-            return Err(format!(
-                "{seg:?} is not a static segment: letters, digits and . _ ~ - only"
-            ));
-        } else {
-            out.push(Ok(seg));
-        }
-    }
-    Ok(out)
-}
 
 const HOP_BY_HOP: [&str; 14] = [
     "connection",
@@ -2928,26 +2412,6 @@ fn call_command(
         .map_err(|e| store_unavailable(&e))
 }
 
-fn convert(kind: Kind, text: &str, what: &str) -> Result<J, String> {
-    match kind {
-        Kind::Text => Ok(J::String(text.to_string())),
-        Kind::Int => {
-            let digits = text.strip_prefix('-').unwrap_or(text);
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(format!("{what} is not a whole number"));
-            }
-            text.parse::<i64>()
-                .map(J::from)
-                .map_err(|_| format!("{what} is not a whole number in range"))
-        }
-        Kind::Bool => match text {
-            "true" => Ok(J::Bool(true)),
-            "false" => Ok(J::Bool(false)),
-            _ => Err(format!("{what} is true or false")),
-        },
-    }
-}
-
 fn build_input(
     route: &Route,
     h: &HeaderMap,
@@ -3078,27 +2542,6 @@ fn shape_inputs(
     asked
 }
 
-fn describe(s: &Source) -> String {
-    match s {
-        Source::Path(n) => format!("the path part {n}"),
-        Source::Query(n) => format!("the query parameter {n}"),
-        Source::Body(n) => format!("the body field {n}"),
-        Source::Header(n) => format!("the header {n}"),
-        Source::Fixed(_) => "a fixed value".into(),
-    }
-}
-
-fn pick(row: &J, fields: &[Out]) -> J {
-    let mut m = serde_json::Map::new();
-    for o in fields {
-        m.insert(
-            o.name.clone(),
-            row.get(&o.field).cloned().unwrap_or(J::Null),
-        );
-    }
-    J::Object(m)
-}
-
 pub(crate) fn shape_error() -> Response {
     const TEXT: &str = "the command answered in a shape this route does not render";
     refused(
@@ -3114,66 +2557,15 @@ pub(crate) fn shape_error() -> Response {
     )
 }
 
-/// The keys of a search's answer, beside its rows, that `Render::Rows` can carry.
-const CARRIED: [&str; 3] = ["next", "next_since", "total_is_estimate"];
-
 fn render(route: &Route, value: J) -> Response {
     let status = route.status();
-    let body = match &route.render {
-        Render::Empty => return (status, Body::empty()).into_response(),
-        // `run` answers a document from the command's own value and never gets here.
-        Render::Document => return shape_error(),
-        Render::Raw => json!({"value": value}),
-        Render::Record(fields) => {
-            if !value.is_object() {
-                return shape_error();
-            }
-            pick(&value, fields)
-        }
-        Render::Rows {
-            fields,
-            wrap,
-            total,
-            carry,
-        } => {
-            let (rows, envelope) = match &value {
-                J::Array(a) => (a.clone(), None),
-                J::Object(m) => match m.get("rows") {
-                    Some(J::Array(a)) => (a.clone(), Some(m)),
-                    _ => return shape_error(),
-                },
-                _ => return shape_error(),
-            };
-            let items = J::Array(rows.iter().map(|r| pick(r, fields)).collect());
-            match wrap {
-                None => items,
-                Some(w) => {
-                    let mut m = serde_json::Map::new();
-                    m.insert(w.clone(), items);
-                    if let (Some(t), Some(env)) = (total, envelope) {
-                        let estimate = env.get("total_is_estimate") == Some(&J::Bool(true));
-                        let says_estimate = carry.iter().any(|o| o.field == "total_is_estimate");
-                        let v = if estimate && !says_estimate {
-                            J::Null
-                        } else {
-                            env.get("total").cloned().unwrap_or(J::Null)
-                        };
-                        m.insert(t.clone(), v);
-                    }
-                    for o in carry {
-                        let v = match (o.field.as_str(), envelope.and_then(|e| e.get(&o.field))) {
-                            (_, Some(v)) => v.clone(),
-                            ("total_is_estimate", None) => J::Bool(false),
-                            (_, None) => J::Null,
-                        };
-                        m.insert(o.name.clone(), v);
-                    }
-                    J::Object(m)
-                }
-            }
-        }
-    };
-    (status, axum::Json(body)).into_response()
+    if matches!(route.render, Render::Empty) {
+        return (status, Body::empty()).into_response();
+    }
+    match obop_http_routes::project(&route.render, value) {
+        Some(body) => (status, axum::Json(body)).into_response(),
+        None => shape_error(),
+    }
 }
 
 #[cfg(test)]
@@ -3243,56 +2635,6 @@ mod tests {
         s.parse().unwrap()
     }
 
-    /// The list a build may not claim from is held against the routes the router mounts: every
-    /// string literal of the non-test code of this crate that is a path under `/api/` names a first
-    /// segment, and each is in [`OBOP_FIRST_SEGMENTS`] (a segment that starts a parameter is the
-    /// model route). A new route with a new first segment fails here until it is listed, so a
-    /// build can never be handed a prefix that obop serves itself.
-    #[test]
-    fn every_first_segment_the_router_mounts_is_reserved() {
-        use crate::src_scan::{non_test, read_tree};
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files = BTreeMap::new();
-        read_tree(&root, &root, &mut files);
-        let mut seen: BTreeSet<String> = BTreeSet::new();
-        for (path, lexed) in non_test(&files) {
-            for (_, _, text) in &lexed.strings {
-                let Some(rest) = text.strip_prefix("/api/") else {
-                    continue;
-                };
-                let first = rest.split(['/', '?', ' ']).next().unwrap_or("");
-                if first.is_empty() || first.starts_with('{') {
-                    continue;
-                }
-                seen.insert(first.to_string());
-                assert!(
-                    OBOP_FIRST_SEGMENTS.contains(&first),
-                    "{path}: the path {text:?} has the first segment {first:?}, which OBOP_FIRST_SEGMENTS does not hold: add it, so that no build can take it"
-                );
-            }
-        }
-        // The scan sees the routes it is meant to see.
-        for must in [
-            "auth",
-            "approve",
-            "blobs",
-            "commands",
-            "drive",
-            "meta",
-            "openapi.json",
-        ] {
-            assert!(
-                seen.contains(must),
-                "the scan did not find {must}: {seen:?}"
-            );
-        }
-        // The list holds no name twice and is sorted.
-        let mut sorted = OBOP_FIRST_SEGMENTS.to_vec();
-        sorted.sort();
-        sorted.dedup();
-        assert_eq!(sorted, OBOP_FIRST_SEGMENTS);
-    }
-
     #[test]
     fn the_bearer_reader_takes_one_bearer_header_and_nothing_else() {
         let r = KeyReader::bearer();
@@ -3360,58 +2702,11 @@ mod tests {
     }
 
     #[test]
-    fn paths_are_static_segments_and_whole_segment_parameters() {
-        assert_eq!(segments("/").unwrap().len(), 0);
-        assert_eq!(
-            segments("/notices/{id}/photos").unwrap(),
-            [Ok("notices"), Err("id"), Ok("photos")]
-        );
-        for bad in [
-            "",
-            "notices",
-            "/notices/",
-            "//a",
-            "/a//b",
-            "/a/{}",
-            "/a/{*rest}",
-            "/a/b{id}",
-            "/a/{id}x",
-            "/a/{1x}",
-            "/a/%41",
-            "/a?x=1",
-            "/a b",
-            "/a/:id",
-        ] {
-            assert!(segments(bad).is_err(), "{bad:?}");
-        }
-    }
-
-    #[test]
     fn the_day_of_a_counter_is_the_utc_date() {
         assert_eq!(day_of(0), "19700101");
         assert_eq!(day_of(1_700_000_000), "20231114");
         assert_eq!(day_of(951_782_399), "20000228");
         assert_eq!(day_of(951_782_400), "20000229");
-    }
-
-    #[test]
-    fn a_conversion_refuses_what_is_not_the_kind() {
-        assert_eq!(convert(Kind::Int, "-12", "x").unwrap(), json!(-12));
-        for bad in [
-            "",
-            "+1",
-            "1.5",
-            "1e3",
-            "x",
-            "99999999999999999999",
-            "-",
-            " 1",
-        ] {
-            assert!(convert(Kind::Int, bad, "x").is_err(), "{bad:?}");
-        }
-        assert_eq!(convert(Kind::Bool, "true", "x").unwrap(), json!(true));
-        assert!(convert(Kind::Bool, "yes", "x").is_err());
-        assert_eq!(convert(Kind::Text, "a b", "x").unwrap(), json!("a b"));
     }
 
     async fn body_text(r: Response) -> String {
@@ -3645,19 +2940,6 @@ mod tests {
         let custom = KeyReader::custom("own", &[], true, |_, _| Credential::Absent);
         let a = shape_inputs(&custom, &route, &uri, &params);
         assert!(a.path.is_empty() && a.query.is_empty(), "{a:?}");
-    }
-
-    #[test]
-    fn every_kind_has_its_own_word() {
-        let words: BTreeSet<&str> = RefusalKind::ALL.iter().map(|k| k.as_str()).collect();
-        assert_eq!(words.len(), RefusalKind::ALL.len());
-    }
-
-    #[test]
-    fn a_render_takes_the_named_fields_and_never_adds_one() {
-        let row = json!({"id": "1", "name": "a", "secret": "no"});
-        let out = pick(&row, &[Out::new("title", "name"), Out::same("missing")]);
-        assert_eq!(out, json!({"title": "a", "missing": null}));
     }
 
     #[test]

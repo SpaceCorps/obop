@@ -12,10 +12,10 @@
 use crate::index::{IndexSpec, SpecCol, SpecKind};
 use crate::keyexpr::Slot;
 use crate::pg_query::boxed;
-use crate::pg_sql::{self, DocLayout};
 use crate::spec::QuerySpec;
 use crate::testing::TestDb;
 use crate::{Backend, Fields, Op};
+use obop_storage_query::pg_sql::{self, DocLayout};
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 

@@ -32,11 +32,10 @@ use serde_json::Value as J;
 use std::sync::Arc;
 use std::time::Instant;
 
-pub mod ddl;
+pub use obop_migration_sql::{ddl, sqllint};
 pub mod ledger;
 pub mod modsteps;
 pub mod plan;
-pub mod sqllint;
 mod steps;
 
 pub use ddl::Class as DdlClass;
@@ -1145,17 +1144,5 @@ mod modread_tests;
 mod modsteps_tests;
 #[cfg(test)]
 mod review_tests;
-#[cfg(test)]
-mod sqllint_escape_tests;
-#[cfg(test)]
-mod sqllint_forms_tests;
-#[cfg(test)]
-mod sqllint_round3_tests;
-#[cfg(test)]
-mod sqllint_round4_tests;
-#[cfg(test)]
-mod sqllint_round5_tests;
-#[cfg(test)]
-mod sqllint_tests;
 #[cfg(test)]
 mod tests;

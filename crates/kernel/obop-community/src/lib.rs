@@ -6,17 +6,11 @@
 //! [`Resp`], and `obop-http` (the only crate allowed to use axum, D29) adapts it to the router.
 //! See `docs/COMMUNITY.md`.
 
-pub mod accounts;
-pub mod assets;
+pub use obop_community_data::{accounts, status, store};
+pub use obop_community_render::{assets, http, i18n, layout, md, util};
+
 pub mod forum;
-pub mod http;
-pub mod i18n;
-pub mod layout;
-pub mod md;
-pub mod status;
 pub mod status_pages;
-pub mod store;
-pub mod util;
 
 pub use forum::{SitemapUrl, sitemap_xml};
 pub use http::{MAX_BODY, Req, Resp};

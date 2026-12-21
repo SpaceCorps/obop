@@ -1,0 +1,17 @@
+[package]
+name = "obop-command-sign"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+getrandom = "0.4"
+# Incremental certificate pages only. Keep chrono and rayon disabled.
+lopdf = { version = "0.47.0", default-features = false }
+sha2 = "0.11"
+
+[lints]
+workspace = true

@@ -923,7 +923,7 @@ fn batches_that_name_the_same_records_in_opposite_order_do_not_deadlock() {
     // two processes, and as the one process that used to serialise them behind one connection.
     let a = open(&url).unwrap();
     let b = open(&url).unwrap();
-    crate::shared_tests::concurrent_batches(a, b);
+    crate::batches::concurrent_batches(a, b);
 }
 
 #[test]

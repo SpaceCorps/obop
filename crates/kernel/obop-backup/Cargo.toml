@@ -1,0 +1,27 @@
+[package]
+name = "obop-backup"
+description = "Logical backup, restore and verification for records, blobs and module SQL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-keys.workspace = true
+obop-migrate.workspace = true
+obop-storage.workspace = true
+obop-types.workspace = true
+base64 = "0.22"
+flate2 = "1"
+serde_json = "1"
+sha2 = "0.11"
+
+[dev-dependencies]
+obop-storage = { workspace = true, features = ["test-support"] }
+obop-ops-testkit.workspace = true
+postgres = "0.19"
+
+[lints]
+workspace = true

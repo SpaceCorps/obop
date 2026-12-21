@@ -14,13 +14,13 @@
 //! can quote data, so its first 200 characters are logged on the server and never returned.
 
 use crate::pg::Pg;
-use crate::pg_sql::{self, Param, Statement};
 use crate::pgpool::{Class, PErr, PR, connection_failed};
 use crate::spec::{
     AggGroup, AggPage, AggSpec, Cell, Col, CollName, CollTag, CollationProbe, Ident, Page, Pred,
     QueryCaps, QuerySpec, Slot, TextAnswer, TextAsk, Total, Vals,
 };
 use crate::{Ddl, Fields, J, Result, keyexpr, schema};
+use obop_storage_query::pg_sql::{self, Param, Statement};
 use postgres::Transaction;
 use postgres::error::SqlState;
 use postgres::types::ToSql;
@@ -287,7 +287,7 @@ fn query_after(
     pg: &Pg,
     spec: &QuerySpec,
     bound: &crate::keyset::Bound,
-    layouts: &dyn crate::pg_sql::Layouts,
+    layouts: &dyn pg_sql::Layouts,
 ) -> Result<Option<Page>> {
     let want = spec.limit.ok_or("a keyset page needs a limit")?;
     if spec.offset != 0 {

@@ -102,14 +102,14 @@ pub(crate) fn prepare_counted(
     }
     let on = eng.pushdown.paging();
     // What a new argument refuses, whatever the switch says.
-    if q.after.is_some() {
-        if q.offset != 0 {
+    if q.after().is_some() {
+        if q.parts().offset != 0 {
             return Err(
                 "offset cannot be used with after: the cursor already says where to continue"
                     .into(),
             );
         }
-        if q.limit.is_none() {
+        if q.parts().limit.is_none() {
             return Err(coded(
                 code::LIMIT_REQUIRED,
                 "after needs a limit (1 to 5000)",
@@ -118,7 +118,7 @@ pub(crate) fn prepare_counted(
     }
     // What changes a call that works today: only with the switch on (Q54).
     if on {
-        if q.offset > MAX_OFFSET {
+        if q.parts().offset > MAX_OFFSET {
             return Err(coded(
                 code::OFFSET_TOO_LARGE,
                 &format!(
@@ -126,7 +126,7 @@ pub(crate) fn prepare_counted(
                 ),
             ));
         }
-        if q.limit.is_none()
+        if q.parts().limit.is_none()
             && let Some(cap) = eng.pushdown.candidate_cap()
             && count()? as u64 > cap
         {
@@ -139,16 +139,14 @@ pub(crate) fn prepare_counted(
             ));
         }
     }
-    q.by_id = q.after.is_some() || (on && (q.limit.is_some() || q.offset > 0));
-    let keyset = search && q.limit.is_some() && (q.after.is_some() || on || !q.order.is_empty());
-    q.extra = usize::from(keyset);
+    let keyset = q.prepare_page(on, search);
     let mut prepared = Prepared {
         keyset,
         since: None,
     };
-    if let Some(c) = q.after.clone() {
-        let (bound, since) = open(eng, def, q, input, actor, &c)?;
-        q.bound = Some(bound);
+    if let Some(c) = q.after() {
+        let (bound, since) = open(eng, def, q, input, actor, c)?;
+        q.set_bound(bound);
         prepared.since = since;
     }
     // One iteration reports one `next_since`: the store's clock at its first page minus the
@@ -156,7 +154,7 @@ pub(crate) fn prepare_counted(
     // the one the stamps of `updated_at` come from, never the engine's, so a host clock that is
     // ahead or behind the database's neither loses nor repeats a change. It is read before the
     // page, so a change the page does not see is stamped after it.
-    if search && q.updated_since.is_some() && prepared.since.is_none() {
+    if search && q.updated_since().is_some() && prepared.since.is_none() {
         let overlap = eng.pushdown.sync_overlap_ms() as i64;
         let at = eng
             .backend()
@@ -331,12 +329,12 @@ fn open(
             return None;
         }
         let ks = body["k"].as_array()?;
-        if ks.len() != q.order.len() {
+        if ks.len() != q.parts().order.len() {
             return None;
         }
         let keys = ks
             .iter()
-            .zip(&q.order)
+            .zip(q.parts().order)
             .map(|(j, s)| key_from_json(&s.kind, s.wide, &s.field, j))
             .collect::<Option<Vec<_>>>()?;
         let id = body["i"].as_str()?.to_string();
@@ -384,14 +382,11 @@ pub(crate) fn answer(
     prepared: &Prepared,
     mut found: Found,
 ) -> Result<Value, String> {
-    let limit = q.limit.unwrap_or(usize::MAX);
+    let limit = q.parts().limit.unwrap_or(usize::MAX);
     let more = prepared.keyset && found.rows.len() > limit;
     found.rows.truncate(limit);
     // The watermark `prepare` fixed (Decision 9), carried in the cursor.
-    let since = q
-        .updated_since
-        .as_ref()
-        .and_then(|_| prepared.since.clone());
+    let since = q.updated_since().and_then(|_| prepared.since.clone());
     let next = if more {
         let last = found.rows.last().ok_or("an empty page has a next")?;
         Some(seal(eng, def, q, input, actor, last, since.as_deref())?)
@@ -411,7 +406,7 @@ pub(crate) fn answer(
     );
     out.insert(
         "total".to_string(),
-        match (q.total, found.total) {
+        match (q.total(), found.total) {
             (TotalMode::None, _) | (_, None) => Value::Null,
             (_, Some(n)) => Value::Int(n as i64),
         },

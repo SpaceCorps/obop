@@ -325,7 +325,7 @@ fn a_bulk_row_does_not_offer_the_image_and_file_fields_that_bulk_create_refuses(
 /// the committed `openapi.json`, held by `the_committed_openapi_document_is_current`.)
 #[tokio::test]
 async fn pins_the_anonymous_openapi_document_as_an_instance_with_no_brand_sends_it() {
-    use crate::mfa_tests::pin;
+    use crate::pin;
     let mut now = Vec::new();
     for inst in pin::instances().await {
         now.push((
@@ -362,7 +362,7 @@ const OPENAPI_ANONYMOUS_PINS: &[(&str, &str)] = &[
 /// title put back, the digest is the pinned one: nothing else of the document moved.
 #[tokio::test]
 async fn with_a_brand_row_the_anonymous_openapi_document_is_what_it_was_but_for_its_title() {
-    use crate::mfa_tests::pin;
+    use crate::pin;
     let mut now = Vec::new();
     for inst in pin::instances().await {
         crate::brand_row_tests::set_brand(&inst.app);

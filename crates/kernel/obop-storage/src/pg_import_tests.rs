@@ -12,7 +12,7 @@ use crate::pg_import::{ImportBatch, tests::WRITES};
 use crate::pgpool::PgPoolConfig;
 use crate::testing::TestDb;
 use crate::typed::{IdDefault, IdType, PgType, TypedField, TypedSpec};
-use crate::typed_pg_tests::{everything, fields, insert, sample};
+use crate::typed_fixture::{everything, fields, insert, sample};
 use serde_json::json;
 
 fn store(db: &TestDb, rows: usize, bytes: usize) -> Arc<dyn Backend> {

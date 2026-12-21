@@ -8,18 +8,18 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-pkg-catalog.workspace = true
+obop-pkg-manifest.workspace = true
 obop-types.workspace = true
-obop-values.workspace = true
 obop-registry.workspace = true
 obop-commands.workspace = true
 obop-storage.workspace = true
 obop-migrate.workspace = true
-serde = { version = "1", features = ["derive"] }
 toml = "1"
-ureq = "3"
 serde_json = "1"
 
 [dev-dependencies]
+serde = { version = "1", features = ["derive"] }
 obop-storage = { workspace = true, features = ["test-support"] }
 
 [lints]

@@ -14,6 +14,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering::SeqCst};
 
+/// Run a backend against a counter measured in microseconds. The test owns the counter
+/// and can advance it or move it backwards without sleeping.
+pub struct TestClock(crate::sysfields::Clock);
+
+impl TestClock {
+    pub fn new(now: Arc<AtomicI64>) -> Self {
+        Self(crate::sysfields::Clock::from_source(move || {
+            now.load(SeqCst)
+        }))
+    }
+
+    pub fn memory(self) -> Arc<crate::Tracked> {
+        crate::Tracked::new(Arc::new(crate::Memory::with_clock(self.0)))
+    }
+
+    pub fn sqlite(self, path: &str) -> Result<Arc<crate::Tracked>> {
+        let db = crate::Sqlite::open_with_clock(path, self.0)?;
+        Ok(crate::Tracked::new(Arc::new(db)))
+    }
+
+    pub fn postgres(self, url: &str, cfg: crate::PgPoolConfig) -> Result<Arc<crate::Tracked>> {
+        let db = crate::Pg::connect_with(url, cfg)?.with_clock(self.0);
+        Ok(crate::Tracked::new(Arc::new(db)))
+    }
+}
+
 /// A time to wait for something in a test, in seconds, scaled by `OBOP_TEST_TIME_FACTOR` (a
 /// number, default 1) so that a slow or shared runner can be given more without editing tests.
 /// Tests wait for a condition up to this long; they do not sleep for it.

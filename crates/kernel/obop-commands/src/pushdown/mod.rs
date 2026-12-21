@@ -54,8 +54,9 @@
 //! collation an error).
 
 pub(crate) mod lookup;
-pub(crate) mod lower;
-pub(crate) mod rule;
+#[cfg(test)]
+pub(crate) use obop_command_query::pushdown::mutants;
+use obop_command_query::pushdown::{lower, rule};
 
 use crate::Value;
 use crate::collate::{DbRules, TextOrder};
@@ -620,11 +621,11 @@ pub(crate) fn oracle_rules(eng: &Engine) -> Option<DbRules<'_>> {
 /// `lower`). `Some(None)` when there is no bound; `None` when it cannot be expressed, and the call
 /// takes the oracle.
 fn storage_bound(q: &Query, keys: usize) -> Option<Option<obop_storage::spec::keyset::Bound>> {
-    let Some(b) = &q.bound else {
+    let Some(b) = q.bound() else {
         return Some(None);
     };
     let mut out = Vec::new();
-    for (s, k) in q.order.iter().zip(&b.keys) {
+    for (s, k) in q.parts().order.iter().zip(&b.keys) {
         let id_field = s.field == "id";
         if !id_field && slot_of(&s.kind).is_none() {
             continue;
@@ -634,7 +635,7 @@ fn storage_bound(q: &Query, keys: usize) -> Option<Option<obop_storage::spec::ke
             Some(k) => Some(lower::val(&s.kind, id_field, k)?),
         });
     }
-    if out.is_empty() && !q.order.is_empty() {
+    if out.is_empty() && !q.parts().order.is_empty() {
         out.push(Some(obop_storage::spec::Val::Text(b.id.clone())));
     }
     (out.len() == keys).then_some(Some(obop_storage::spec::keyset::Bound {
@@ -676,10 +677,10 @@ fn plan(
     match lowered.order {
         Some(order) if lowered.exact && !aggregate => {
             spec.order = order;
-            spec.id_order = q.by_id;
-            spec.limit = parts.limit.map(|l| l as u64 + q.extra as u64);
+            spec.id_order = q.by_id();
+            spec.limit = parts.limit.map(|l| l as u64 + q.extra() as u64);
             spec.offset = parts.offset as u64;
-            spec.total = match q.total {
+            spec.total = match q.total() {
                 TotalMode::None => Total::Skip,
                 TotalMode::Estimate => Total::Estimate,
                 // Exact up to 50,000, then the planner's estimate: D78 Decision 7, which only
@@ -1041,49 +1042,6 @@ fn difference(a: &(Vec<Value>, usize), b: &(Vec<Value>, usize)) -> Option<String
     None
 }
 
-/// Deliberate mistakes of the lowering and the rule compiler, for `pushdown_mutants_are_caught`
-/// (the emitter has its own, `obop_storage::pg_sql::Mutant`). Only a test turns one on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Cmd {
-    /// The own field grants whenever it is set, whoever it names.
-    OwnIgnoresActor,
-    /// The read group of a parent's model is not checked.
-    ViaIgnoresReadGroup,
-    /// Five parents instead of four.
-    FiveHops,
-    /// The see_all groups are ignored.
-    SeeAllIgnored,
-    /// A select sorts by its text instead of its option position.
-    SelectOrderByText,
-}
-
-/// Whether the mistake `m` is planted: never outside tests.
-#[cfg(test)]
-pub(crate) fn mutant(m: Cmd) -> bool {
-    mutants::is(m)
-}
-
-#[cfg(not(test))]
-pub(crate) fn mutant(_: Cmd) -> bool {
-    false
-}
-
-/// The order keys as the planted mistake changes them; outside tests, as they are.
-pub(crate) fn mutate_order(keys: &mut [obop_storage::spec::OrderKey]) {
-    use obop_storage::spec::{Col, OrderCol, Slot};
-    if !mutant(Cmd::SelectOrderByText) {
-        return;
-    }
-    for k in keys {
-        if let OrderCol::Col(Col::SelPos { field, .. }) = &k.col {
-            k.col = OrderCol::Col(Col::Field {
-                slot: Slot::Str,
-                field: field.clone(),
-            });
-        }
-    }
-}
-
 /// The strategy of the last call on this thread, for the coverage guard of the tests.
 #[cfg(test)]
 pub(crate) mod trace {
@@ -1098,32 +1056,6 @@ pub(crate) mod force {
     thread_local! {
         pub(crate) static ORACLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         pub(crate) static PATHS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod mutants {
-    pub(crate) use super::Cmd;
-    use std::cell::Cell;
-
-    pub(crate) const ALL: [Cmd; 5] = [
-        Cmd::OwnIgnoresActor,
-        Cmd::ViaIgnoresReadGroup,
-        Cmd::FiveHops,
-        Cmd::SeeAllIgnored,
-        Cmd::SelectOrderByText,
-    ];
-
-    thread_local! {
-        static ON: Cell<Option<Cmd>> = const { Cell::new(None) };
-    }
-
-    pub(crate) fn set(m: Option<Cmd>) {
-        ON.with(|c| c.set(m));
-    }
-
-    pub(crate) fn is(m: Cmd) -> bool {
-        ON.with(|c| c.get()) == Some(m)
     }
 }
 

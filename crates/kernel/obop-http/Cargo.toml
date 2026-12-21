@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-http-openapi.workspace = true
+obop-http-session.workspace = true
+obop-http-signing.workspace = true
+obop-http-routes.workspace = true
 obop-brand.workspace = true
 obop-commands.workspace = true
 obop-connectors.workspace = true

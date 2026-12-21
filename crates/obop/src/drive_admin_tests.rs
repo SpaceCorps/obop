@@ -1038,7 +1038,7 @@ fn the_google_addresses_cannot_be_pointed_anywhere_but_loopback() {
 /// one for any other connection); this one needs the fake Google, so it is a scenario of the test
 /// above, which shares that fake. It is what an instance with no brand sends today.
 async fn pins_the_return_page_after_a_drive_sign_in() {
-    use crate::mfa_tests::pin;
+    use crate::pin;
     let answer = drive_return_page(&rig().await).await;
     assert!(
         answer.contains("Connected") && answer.contains("href=\"/#/connectors/google_drive\""),
@@ -1066,7 +1066,7 @@ async fn drive_return_uri(r: &Rig) -> String {
 
 /// The whole answer of `GET uri` on `r`, as the pin holds it.
 async fn answer_of(r: &Rig, uri: &str) -> String {
-    use crate::mfa_tests::pin;
+    use crate::pin;
     let req = Request::get(uri).body(Body::empty()).unwrap();
     pin::answer(r.router.clone().oneshot(req).await.unwrap()).await
 }

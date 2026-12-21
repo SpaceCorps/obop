@@ -57,7 +57,7 @@ impl Memory {
     }
 
     /// A store whose stamps read `clock` instead of the host clock (tests).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn with_clock(clock: Clock) -> Self {
         Self {
             clock,

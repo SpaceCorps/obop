@@ -367,7 +367,7 @@ impl State {
     }
 
     /// Stamp with `clock` instead of the database's (tests; the statements still run).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = Some(clock);
         self

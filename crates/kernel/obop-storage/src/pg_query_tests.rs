@@ -644,3 +644,47 @@ fn shared_contract_find_in() {
     }
     assert_eq!(want[0].len(), 2, "both records whose code is exactly \"a\"");
 }
+
+/// The key `NaN`, `Infinity` and `-Infinity` of a numeric column stays as it is (D105
+/// Decision 4 (a), amended 2026-12-02): they have no scale, so `round(k, max(scale(k)))` alone
+/// would write `null`. The document layout cannot hold them (its decimal slot refuses them),
+/// so the key expression of the statement is run here over a table of numerics.
+#[test]
+fn nan_and_infinities_are_group_keys_unrounded() {
+    use crate::spec::{AggKey, AggSpec};
+    use obop_storage_query::pg_sql::{DocLayout, emit_aggregate};
+    let s = AggSpec::new(
+        QuerySpec::new(Ident::new("t_thing").unwrap()),
+        vec![AggKey::Col(Col::Field {
+            slot: Slot::Dec,
+            field: Ident::new("price").unwrap(),
+        })],
+        vec![],
+    );
+    let sql = emit_aggregate(&s, &DocLayout).unwrap().stmt.sql;
+    let key = sql
+        .strip_prefix("SELECT ")
+        .and_then(|r| r.split_once(", count(*)"))
+        .map(|(k, _)| k.to_string())
+        .unwrap();
+    let Some(db) = crate::testing::TestDb::new() else {
+        return;
+    };
+    let q = format!(
+        "SELECT {key}, count(*) FROM (SELECT v::numeric AS k1 FROM unnest(ARRAY['NaN',              'Infinity', '-Infinity', '1.5', '1.50', '2', 'NaN']) AS v) s GROUP BY k1              ORDER BY k1 ASC NULLS LAST"
+    );
+    let rows = db.connect().query(&q, &[]).unwrap();
+    let got: Vec<(String, i64)> = rows
+        .iter()
+        .map(|r| (r.get::<_, String>(0), r.get::<_, i64>(1)))
+        .collect();
+    let want = [
+        ("-Infinity", 1),
+        ("1.50", 2),
+        ("2", 1),
+        ("Infinity", 1),
+        ("NaN", 2),
+    ];
+    let want: Vec<(String, i64)> = want.iter().map(|(k, n)| (k.to_string(), *n)).collect();
+    assert_eq!(got, want, "{q}");
+}

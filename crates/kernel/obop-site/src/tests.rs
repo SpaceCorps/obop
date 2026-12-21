@@ -1860,18 +1860,46 @@ fn security_private_fields_of_published_records_are_never_rendered() {
 
 #[test]
 fn security_the_site_makes_no_outbound_requests_and_logs_nothing() {
-    let manifest = include_str!("../Cargo.toml");
-    for dep in [
-        "ureq", "reqwest", "hyper", "curl", "tokio", "tracing", "log =",
+    for manifest in [
+        include_str!("../Cargo.toml"),
+        include_str!("../../obop-site-render/Cargo.toml"),
     ] {
-        assert!(!manifest.contains(dep), "{dep}");
+        for dep in [
+            "ureq", "reqwest", "hyper", "curl", "tokio", "tracing", "log =",
+        ] {
+            assert!(!manifest.contains(dep), "{dep}");
+        }
     }
     for (name, src) in [
         ("lib", include_str!("lib.rs")),
         ("content", include_str!("content.rs")),
         ("shop", include_str!("shop.rs")),
         ("seo", include_str!("seo.rs")),
-        ("layout", include_str!("layout.rs")),
+        (
+            "assets",
+            include_str!("../../obop-site-render/src/assets.rs"),
+        ),
+        (
+            "countries",
+            include_str!("../../obop-site-render/src/countries.rs"),
+        ),
+        ("http", include_str!("../../obop-site-render/src/http.rs")),
+        ("i18n", include_str!("../../obop-site-render/src/i18n.rs")),
+        (
+            "layout",
+            include_str!("../../obop-site-render/src/layout.rs"),
+        ),
+        ("md", include_str!("../../obop-site-render/src/md.rs")),
+        (
+            "pricing",
+            include_str!("../../obop-site-render/src/pricing.rs"),
+        ),
+        (
+            "settings",
+            include_str!("../../obop-site-render/src/settings.rs"),
+        ),
+        ("theme", include_str!("../../obop-site-render/src/theme.rs")),
+        ("util", include_str!("../../obop-site-render/src/util.rs")),
     ] {
         for call in [
             "println!",

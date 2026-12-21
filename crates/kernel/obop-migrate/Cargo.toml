@@ -9,6 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-migration-sql.workspace = true
 obop-types.workspace = true
 obop-storage.workspace = true
 obop-keys.workspace = true

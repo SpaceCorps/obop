@@ -9,6 +9,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-backup-schedule.workspace = true
+obop-backup.workspace = true
 obop-types.workspace = true
 obop-storage.workspace = true
 obop-keys.workspace = true
@@ -16,12 +18,12 @@ obop-migrate.workspace = true
 obop-connectors.workspace = true
 serde_json = "1"
 sha2 = "0.11"
-flate2 = "1"
-base64 = "0.22"
 fs4 = "1.1.0"
 postgres = "0.19"
 
 [dev-dependencies]
+obop-ops-testkit.workspace = true
+flate2 = "1"
 # `testing::TempPath`: a directory of a test's own, removed again.
 obop-storage = { workspace = true, features = ["test-support"] }
 
