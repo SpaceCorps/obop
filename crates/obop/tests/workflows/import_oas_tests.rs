@@ -4,23 +4,11 @@
 use crate::app::App;
 use obop_commands::{ADMIN_GROUP, Principal};
 use obop_import_oas::test_support::{Voucher, canonical, sha256_hex};
-use obop_import_oas::{Destination, LEGACY_MAP_MODEL, Options, Report};
+use obop_import_oas::{Destination, LEGACY_MAP_MODEL, Options, Report, import};
 use obop_pkg::{Bundled, Marketplace};
 use rusqlite::{Connection, params};
 use serde_json::Value as J;
 use std::path::{Path, PathBuf};
-
-fn import(app: &App, p: &Principal, path: &Path, opts: &Options) -> Result<Report, Report> {
-    obop_import_oas::import(
-        Destination {
-            dispatcher: &app.dispatcher,
-            store: &app.store,
-        },
-        p,
-        path,
-        opts,
-    )
-}
 
 /// 2026-09-14.
 const SEPTEMBER_2026: i64 = 1_789_400_000;
@@ -350,6 +338,15 @@ struct Fix {
     app: App,
 }
 
+impl Fix {
+    fn destination(&self) -> Destination<'_> {
+        Destination {
+            dispatcher: &self.app.dispatcher,
+            store: &self.app.store,
+        }
+    }
+}
+
 fn fix() -> Fix {
     let d = Dir::new();
     let (oas, docs) = (d.0.join("oas.db"), d.0.join("docs"));
@@ -382,7 +379,7 @@ fn a_dry_run_writes_nothing_and_lists_every_skipped_table_with_counts() {
         dry_run: true,
         ..opts(&f.docs)
     };
-    let rep = ok(import(&f.app, &admin(), &f.oas, &o));
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &o));
     assert_eq!(counts(&f.app), before, "a dry run must write nothing");
     assert!(before.iter().all(|n| *n == 0));
     let text = rep.to_string();
@@ -424,7 +421,7 @@ fn account_types_must_be_confirmed_before_anything_is_written() {
         default_account_types: false,
         ..opts(&f.docs)
     };
-    let p = problems(import(&f.app, &admin(), &f.oas, &o));
+    let p = problems(import(f.destination(), &admin(), &f.oas, &o));
     assert!(p.contains("7 account(s) have no confirmed type"), "{p}");
     assert!(counts(&f.app).iter().all(|n| *n == 0));
     // A file can confirm them one by one.
@@ -434,7 +431,7 @@ fn account_types_must_be_confirmed_before_anything_is_written() {
         account_types: Some(file.into()),
         ..opts(&f.docs)
     };
-    ok(import(&f.app, &admin(), &f.oas, &o));
+    ok(import(f.destination(), &admin(), &f.oas, &o));
     let types: Vec<_> = recs(&f.app, "accounting_account")
         .iter()
         .map(|(_, r)| {
@@ -453,7 +450,7 @@ fn account_types_must_be_confirmed_before_anything_is_written() {
 #[test]
 fn drafts_keep_the_oas_number_and_the_trial_balance_equals_oas() {
     let f = fix();
-    let rep = ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     let verified = rep.verified.clone().unwrap();
     assert!(
         verified.contains("trial balance equals OAS: 6 account(s), 4 move(s), 10 line(s)"),
@@ -524,7 +521,7 @@ fn post_runs_the_real_action_in_oas_order_and_a_rerun_creates_nothing() {
         post: true,
         ..opts(&f.docs)
     };
-    let rep = ok(import(&f.app, &admin(), &f.oas, &o));
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &o));
     assert!(
         rep.verified.as_ref().unwrap().contains("all posted"),
         "{rep}"
@@ -544,7 +541,7 @@ fn post_runs_the_real_action_in_oas_order_and_a_rerun_creates_nothing() {
     assert!(moves.iter().all(|(_, m)| m["state"] == "posted"));
     // Same file again: nothing new, same answer.
     let before = counts(&f.app);
-    let again = ok(import(&f.app, &admin(), &f.oas, &o));
+    let again = ok(import(f.destination(), &admin(), &f.oas, &o));
     assert_eq!(counts(&f.app), before, "a re-run must create nothing");
     assert!(again.verified.unwrap().contains("trial balance equals OAS"));
 }
@@ -552,16 +549,16 @@ fn post_runs_the_real_action_in_oas_order_and_a_rerun_creates_nothing() {
 #[test]
 fn a_rerun_of_a_draft_import_creates_nothing_and_post_can_follow() {
     let f = fix();
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     let before = counts(&f.app);
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert_eq!(counts(&f.app), before, "a re-run must create nothing");
     // Post afterwards, in a later run.
     let o = Options {
         post: true,
         ..opts(&f.docs)
     };
-    ok(import(&f.app, &admin(), &f.oas, &o));
+    ok(import(f.destination(), &admin(), &f.oas, &o));
     assert!(
         recs(&f.app, "accounting_move")
             .iter()
@@ -575,7 +572,7 @@ fn a_receipt_whose_hash_does_not_match_is_refused_before_anything_is_written() {
     let f = fix();
     let sha = sha256_hex(RECEIPTS[1].1.as_bytes());
     std::fs::write(f.docs.join(&sha[..2]).join(&sha), "tampered after the fact").unwrap();
-    let p = problems(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    let p = problems(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert!(p.contains("SHA-256 MISMATCH"), "{p}");
     assert!(p.contains("receipt-two.txt"), "{p}");
     assert!(
@@ -584,7 +581,7 @@ fn a_receipt_whose_hash_does_not_match_is_refused_before_anything_is_written() {
     );
     // A missing file is refused too.
     std::fs::remove_file(f.docs.join(&sha[..2]).join(&sha)).unwrap();
-    let p = problems(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    let p = problems(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert!(p.contains("no file under"), "{p}");
 }
 
@@ -599,7 +596,7 @@ fn a_broken_chain_is_refused_unless_told_to_continue() {
     )
     .unwrap();
     drop(c);
-    let p = problems(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    let p = problems(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert!(
         p.contains("A2: hash mismatch, the voucher was altered"),
         "{p}"
@@ -609,7 +606,7 @@ fn a_broken_chain_is_refused_unless_told_to_continue() {
         allow_broken_chain: true,
         ..opts(&f.docs)
     };
-    let rep = ok(import(&f.app, &admin(), &f.oas, &o));
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &o));
     assert!(rep.to_string().contains("chain BROKEN"));
 }
 
@@ -624,7 +621,7 @@ fn an_unbalanced_voucher_is_always_refused() {
         allow_broken_chain: true,
         ..opts(&f.docs)
     };
-    let p = problems(import(&f.app, &admin(), &f.oas, &o));
+    let p = problems(import(f.destination(), &admin(), &f.oas, &o));
     assert!(p.contains("A1: entries do not balance"), "{p}");
 }
 
@@ -644,7 +641,7 @@ fn post_is_refused_for_an_agent_and_for_a_person_without_the_approver_group() {
             "accounting.approver",
         ],
     );
-    let p = problems(import(&f.app, &agent, &f.oas, &o));
+    let p = problems(import(f.destination(), &agent, &f.oas, &o));
     assert!(p.contains("--post runs the real post action"), "{p}");
     let clerk = Principal::user(
         "clerk",
@@ -655,7 +652,7 @@ fn post_is_refused_for_an_agent_and_for_a_person_without_the_approver_group() {
             "documents.user",
         ],
     );
-    let p = problems(import(&f.app, &clerk, &f.oas, &o));
+    let p = problems(import(f.destination(), &clerk, &f.oas, &o));
     assert!(p.contains("--post runs the real post action"), "{p}");
     assert!(counts(&f.app).iter().all(|n| *n == 0));
 }
@@ -663,7 +660,7 @@ fn post_is_refused_for_an_agent_and_for_a_person_without_the_approver_group() {
 #[test]
 fn a_difference_from_the_oas_trial_balance_fails_the_run() {
     let f = fix();
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     // Someone edits a draft line after the import; the next run notices.
     let (line, _) = recs(&f.app, "accounting_move_line")
         .into_iter()
@@ -678,14 +675,14 @@ fn a_difference_from_the_oas_trial_balance_fails_the_run() {
             &[("debit".to_string(), J::from(1))].into_iter().collect(),
         )
         .unwrap();
-    let p = problems(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    let p = problems(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert!(p.contains("TRIAL BALANCE DIFFERS from OAS"), "{p}");
 }
 
 #[test]
 fn a_changed_voucher_after_import_is_refused() {
     let f = fix();
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     let c = Connection::open(&f.oas).unwrap();
     c.execute("UPDATE voucher SET hash = 'beef' WHERE id = 1", [])
         .unwrap();
@@ -694,7 +691,7 @@ fn a_changed_voucher_after_import_is_refused() {
         allow_broken_chain: true,
         ..opts(&f.docs)
     };
-    let p = problems(import(&f.app, &admin(), &f.oas, &o));
+    let p = problems(import(f.destination(), &admin(), &f.oas, &o));
     assert!(p.contains("the OAS history changed"), "{p}");
 }
 
@@ -702,14 +699,14 @@ fn a_changed_voucher_after_import_is_refused() {
 fn the_oas_file_is_opened_read_only() {
     let f = fix();
     let before = std::fs::read(&f.oas).unwrap();
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert_eq!(std::fs::read(&f.oas).unwrap(), before);
 }
 
 #[test]
 fn every_record_has_an_entry_in_the_shared_import_map_and_no_private_ledger_is_written() {
     let f = fix();
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     let entries = recs(&f.app, "import_map");
     // company 1, accounts 7, journals 2, customers 2, vouchers 4, receipts 2.
     assert_eq!(entries.len(), 18, "{entries:?}");
@@ -748,7 +745,7 @@ fn every_record_has_an_entry_in_the_shared_import_map_and_no_private_ledger_is_w
 #[test]
 fn a_private_ledger_of_an_earlier_version_is_adopted_into_the_shared_map() {
     let f = fix();
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     let before = counts(&f.app);
     // Turn the shared entries back into rows of the old private ledger.
     let backend = f.app.store.backend();
@@ -776,12 +773,12 @@ fn a_private_ledger_of_an_earlier_version_is_adopted_into_the_shared_map() {
         dry_run: true,
         ..opts(&f.docs)
     };
-    let rep = ok(import(&f.app, &admin(), &f.oas, &dry));
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &dry));
     assert!(rep.problems.is_empty(), "{rep}");
     assert_eq!(recs(&f.app, LEGACY_MAP_MODEL).len(), 18);
     assert!(recs(&f.app, "import_map").is_empty());
     // A real run adopts the rows, creates nothing, and empties the private table.
-    let rep = ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert!(rep.to_string().contains("adopted 18 row(s)"), "{rep}");
     assert_eq!(counts(&f.app), before);
     assert!(recs(&f.app, LEGACY_MAP_MODEL).is_empty());
@@ -790,13 +787,13 @@ fn a_private_ledger_of_an_earlier_version_is_adopted_into_the_shared_map() {
 #[test]
 fn the_lines_of_an_interrupted_run_are_written_by_the_next_one() {
     let f = fix();
-    ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     // The moves are in the import map but their lines are gone (a run that stopped in between).
     let backend = f.app.store.backend();
     for (id, _) in recs(&f.app, "accounting_move_line") {
         backend.delete("accounting_move_line", &id).unwrap();
     }
-    let rep = ok(import(&f.app, &admin(), &f.oas, &opts(&f.docs)));
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &opts(&f.docs)));
     assert_eq!(recs(&f.app, "accounting_move").len(), 4);
     assert_eq!(recs(&f.app, "accounting_move_line").len(), 10);
     assert!(

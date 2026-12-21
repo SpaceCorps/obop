@@ -626,8 +626,6 @@ fn the_break_glass_command_resets_a_user_in_a_real_database() {
 pub(crate) mod pin {
     use super::{Arc, Auth, AuthConfig, PW, send};
     use crate::app::App;
-    pub(crate) use crate::login::*;
-    pub(crate) use crate::mfa::*;
     use serde_json::json;
 
     /// The SHA-256 of a text, as lowercase hex. With `OBOP_SHOW_PINNED=1` the text is printed too
@@ -791,6 +789,7 @@ pub(crate) mod pin {
         path: &str,
         token: Option<&str>,
     ) -> String {
+        use tower::ServiceExt;
         let mut req = axum::http::Request::builder()
             .method(method)
             .uri(path)
