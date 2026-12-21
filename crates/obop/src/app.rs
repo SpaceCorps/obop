@@ -1,8 +1,6 @@
 //! Composition root: the linked first-party modules, one dispatcher and one store.
 
 use crate::build::{Build, BuildError};
-#[cfg(test)]
-use obop_commands::Principal;
 use obop_commands::{Authenticator, Dispatcher, Store};
 use obop_connectors::{Config as ConnectorConfig, Runtime as Connectors, SecretBox};
 use obop_native::{Ctx, NativeModule};
@@ -348,7 +346,7 @@ pub(crate) fn dev_auth(app: &App) -> DevAuth {
 /// Build a dev principal for a given token, as `--dev-auth` resolves it for this app.
 /// Returns `None` for unknown tokens.
 #[cfg(test)]
-pub(crate) fn dev_principal(token: &str, app: &App) -> Option<Principal> {
+pub(crate) fn dev_principal(token: &str, app: &App) -> Option<obop_commands::Principal> {
     dev_auth(app).resolve(token)
 }
 
